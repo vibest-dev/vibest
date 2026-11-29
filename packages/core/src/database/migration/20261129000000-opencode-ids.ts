@@ -1,6 +1,9 @@
+import { Event } from "@vibest/schema/event"
 import { ID } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
-import { Effect } from "effect"
+import { MachineEvent } from "@vibest/schema/machine-event"
+import { SessionEvent } from "@vibest/schema/session-event"
+import { Clock, Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import type { Migration } from "../migration.ts"
@@ -154,6 +157,58 @@ const recreateProjectTable = (tx: SqlClient.SqlClient) =>
     for (const row of rows) yield* tx`INSERT INTO project (id, directory) VALUES (${row.id}, ${row.directory})`
   })
 
+const appender = (tx: SqlClient.SqlClient, at: number) => {
+  const ids = Identifier.make()
+
+  return (
+    aggregate: string,
+    definition: { type: string; durable: { version: number } },
+    data: Event.Data<typeof SessionEvent.Unlinked> | Event.Data<typeof MachineEvent.OutboxAcked>,
+  ) =>
+    Effect.gen(function* () {
+      const [sequence] = yield* tx<{ seq: number }>`INSERT INTO event_sequence (aggregate_id, seq)
+        VALUES (${aggregate}, 1) ON CONFLICT(aggregate_id) DO UPDATE SET seq = seq + 1 RETURNING seq`
+
+      yield* tx`INSERT INTO event (id, aggregate_id, seq, created, type, data)
+        VALUES (${`evt_${ids.ascending(at)}`}, ${aggregate}, ${sequence!.seq}, ${at},
+          ${Event.versionedType(definition.type, definition.durable.version)}, ${JSON.stringify(data)})`
+    })
+}
+
+const isOldId = (value: string | null) => value !== null && ID.test(value)
+
+const dropUnmappedRemoteReferences = (tx: SqlClient.SqlClient) =>
+  Effect.gen(function* () {
+    const at = yield* Clock.currentTimeMillis
+    const append = appender(tx, at)
+
+    const edges = yield* tx<{ from: string; remote: string; to: string }>`SELECT from_session_id AS "from",
+      to_remote_id AS remote, to_session_id AS "to" FROM session_edge WHERE to_remote_id <> ''`
+
+    for (const edge of edges.filter((row) => isOldId(row.to))) {
+      yield* append(edge.from, SessionEvent.Unlinked, { sessionId: edge.from, to: edge.to, remote: edge.remote })
+      yield* tx`DELETE FROM session_edge WHERE from_session_id = ${edge.from} AND to_remote_id = ${edge.remote}
+        AND to_session_id = ${edge.to}`
+    }
+
+    const pending = yield* tx<{ id: string; remote: string; session: string; recipient: string | null }>`SELECT id,
+      remote_id AS remote, session_id AS session, recipient FROM outbox WHERE acked_at IS NULL AND remote_id <> ''`
+
+    const stuck = Map.groupBy(
+      pending.filter((row) => isOldId(row.session) || isOldId(row.recipient)),
+      (row) => row.remote,
+    )
+
+    for (const [remoteId, [first, ...rest]] of stuck) {
+      if (first === undefined) continue
+
+      const ids = [first.id, ...rest.map((row) => row.id)] as const
+      yield* append(remoteId, MachineEvent.OutboxAcked, { remoteId, ids })
+      yield* tx`UPDATE outbox SET acked_at = ${at} WHERE remote_id = ${remoteId} AND acked_at IS NULL
+        AND ${tx.in("id", ids)}`
+    }
+  })
+
 export const opencodeIdsMigration: Migration = {
   id: OPENCODE_IDS_MIGRATION_ID,
   up: (tx) =>
@@ -167,5 +222,6 @@ export const opencodeIdsMigration: Migration = {
       yield* rewriteLedger(tx, events, sessions, rewrite)
       yield* rewriteTables(tx, rewrite)
       yield* recreateProjectTable(tx)
+      yield* dropUnmappedRemoteReferences(tx)
     }),
 }

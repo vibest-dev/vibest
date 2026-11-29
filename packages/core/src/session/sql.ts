@@ -810,14 +810,7 @@ export const sessionSql = (
 
   const ids = Identifier.make()
 
-  const unusedId = Clock.currentTimeMillis.pipe(
-    Effect.map((at) => `ses_${ids.descending(at)}`),
-    Effect.flatMap((id) =>
-      sql`SELECT 1 FROM session WHERE id = ${id}`.pipe(Effect.map((rows) => (rows.length > 0 ? undefined : id))),
-    ),
-    Effect.repeat({ until: (id): id is string => id !== undefined }),
-    Effect.map((id) => id!),
-  )
+  const unusedId = Clock.currentTimeMillis.pipe(Effect.map((at) => `ses_${ids.descending(at)}`))
 
   const fromCurrentHarness = (sessionId: string, current: number, reporter?: number, pid?: number) =>
     Effect.gen(function* () {

@@ -58,8 +58,9 @@ appending facts.
   `time * 0x1000 + counter` (inverted for descending ids) and 14 random base62 characters. Sessions are `ses_`
   (descending, so the newest sorts first), events `evt_` and automations `aut_` (ascending). People and JSON see the
   full session id; every command that takes one takes it or a unique prefix that starts with `ses_`. The herdr agent
-  of a session is `s-` and its id (herdr names are at most 32 characters). A new project's id is OpenCode's: the SHA-1
-  hex of `directory:<path>` (with `:<n>` appended when that id is already taken); a project created before keeps its
+  of a session is `s-` and its id (herdr names are at most 32 characters). A new project's id is the SHA-1 hex of
+  `"directory:" + path` (with `:<n>` appended when that id is already taken): vibest keeps its explicit directory
+  identity rather than OpenCode's grouping by git remote; a project created before keeps its
   UUID. Migration `20261129000000_opencode_ids` rewrote older UUID session, event and automation ids in place.
 
 ## Projects

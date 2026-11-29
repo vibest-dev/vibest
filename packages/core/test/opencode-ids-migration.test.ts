@@ -24,6 +24,8 @@ const LEAD = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 const WORKER = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 const REMOTE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
 const OUTBOX = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+const STUCK = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
+const REMOTE_SESSION = "ffffffff-ffff-4fff-8fff-ffffffffffff"
 const AUTOMATION = "aut_0000000003e81234567890abcdef"
 
 const OLD_PROJECT_TABLE = `CREATE TABLE project (
@@ -58,6 +60,7 @@ const seedOldLedger = Effect.gen(function* () {
         at,
       )
       yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, to: WORKER }, at)
+      yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, to: REMOTE_SESSION, remote: REMOTE }, at)
       yield* bus.publish(
         SessionEvent.InboxEnqueued,
         {
@@ -73,6 +76,11 @@ const seedOldLedger = Effect.gen(function* () {
       yield* bus.publish(
         MachineEvent.OutboxQueued,
         { remoteId: REMOTE, id: OUTBOX, session: WORKER, content: "done", from: { session: WORKER } },
+        at,
+      )
+      yield* bus.publish(
+        MachineEvent.OutboxQueued,
+        { remoteId: REMOTE, id: STUCK, session: WORKER, recipient: REMOTE_SESSION, kind: "send", content: "hi" },
         at,
       )
     }),
@@ -136,9 +144,14 @@ describe("20261129000000_opencode_ids", () => {
           yield* sql`SELECT sender_session_id AS sender, about_session_id AS about, sender_key AS skey, content FROM inbox`,
           [{ sender: lead, about: lead, skey: `/${lead}`, content: `from ${lead}` }],
         )
-        assert.deepStrictEqual(yield* sql`SELECT id, session_id AS session, from_session AS sender FROM outbox`, [
-          { id: OUTBOX, session: worker.id, sender: worker.id },
-        ])
+        assert.deepStrictEqual(
+          yield* sql`SELECT id, session_id AS session, from_session AS sender, acked_at IS NOT NULL AS acked
+            FROM outbox ORDER BY id`,
+          [
+            { id: OUTBOX, session: worker.id, sender: worker.id, acked: 0 },
+            { id: STUCK, session: worker.id, sender: null, acked: 1 },
+          ],
+        )
 
         const [automation] = yield* sql<{ id: string; session: string; action: string }>`SELECT id,
         session_id AS session, action FROM automation`
