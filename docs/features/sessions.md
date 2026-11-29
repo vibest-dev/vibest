@@ -48,8 +48,8 @@ run it again. A running session takes messages as usual whatever the limit. `vib
 
 ## S20. Ids and peek
 
-`vibest run` answers the session that ran it a UUID; herdr names the agent `s-` and 30 characters of it; `vibest result` takes the first 8
-characters and `vibest peek` 12; the session's system prompt is a file of its own. `vibest peek` prints the terminal, at
+`vibest run` answers the session that ran it a session id (`ses_` and 26 characters, newest first when sorted); herdr names the agent `s-` and
+that id; `vibest result` takes the full id and `vibest peek` a unique prefix of it; the session's system prompt is a file of its own. `vibest peek` prints the terminal, at
 most N lines with `--lines N`, and refuses an id it does not know.
 
 ## S27. Archiving with a process in the worktree

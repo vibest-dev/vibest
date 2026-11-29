@@ -16,7 +16,7 @@ import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import * as Listing from "@vibest/server/listing"
-import { makeRepository, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
+import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, served } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Layer, Predicate, Queue, Stream } from "effect"
@@ -196,7 +196,7 @@ describe("Watch with remote machines", () => {
           cliSnap.sessions.some((s) => s.id === bEntry.sessionId && s.projectId === bProject && s.machine === "box2"),
         )
 
-        const bSub = randomId()
+        const bSub = newSessionId()
         yield* b.run(
           Effect.flatMap(SessionStore.Service, (sessionStore) =>
             sessionStore.insertSession(
@@ -322,9 +322,9 @@ describe("Watch with remote machines", () => {
         const net = new Net()
         const a = yield* makeStack(net)
         const p1 = randomId()
-        const s1 = randomId()
+        const s1 = newSessionId()
         const p2 = randomId()
-        const s2 = randomId()
+        const s2 = newSessionId()
         let watchAttempts = 0
 
         const makeSession = (id: string, projectId: string, name: string) => ({
@@ -471,7 +471,7 @@ describe("Watch with remote machines", () => {
           ),
         )
 
-        const aSecondaryId = randomId()
+        const aSecondaryId = newSessionId()
         yield* a.run(
           Effect.flatMap(SessionStore.Service, (sessionStore) =>
             sessionStore.insertSession(
@@ -502,7 +502,7 @@ describe("Watch with remote machines", () => {
         const bRepo = yield* b.run(makeRepository)
         const bProject = yield* b.run(projectOf(bRepo))
 
-        const bRemoteId = randomId()
+        const bRemoteId = newSessionId()
         yield* b.run(
           Effect.flatMap(SessionStore.Service, (sessionStore) =>
             sessionStore.insertSession(

@@ -24,7 +24,7 @@ const ctx = (patch: Partial<PluginContext> = {}): PluginContext => ({
 })
 
 const session = (patch: Partial<LiveSession> = {}): LiveSession => ({
-  id: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
+  id: "ses_abcd1234abcdabcdabcdabcdab",
   agent: "general",
   harness: "pi",
   status: "working",
@@ -35,7 +35,7 @@ const session = (patch: Partial<LiveSession> = {}): LiveSession => ({
 const fake = (over: Partial<HerdrDaemon> = {}): HerdrDaemon => ({
   republish: () => Effect.succeed(0),
   openEntry: () => Effect.succeed({ action: "focused", place: "w1:p1" }),
-  spawn: () => Effect.succeed("abcd1234-abcd-4abc-8abc-abcd1234abcd"),
+  spawn: () => Effect.succeed("ses_abcd1234abcdabcdabcdabcdab"),
   interrupt: () => Effect.void,
   list: () => Effect.succeed([]),
   usage: () => Effect.succeed(undefined),
@@ -101,7 +101,7 @@ describe("herdr plugin context", () => {
         focused_pane_id: "w1:p1",
         focused_pane_cwd: "/repo",
         focused_pane_status: "unknown",
-        focused_pane_agent: "s-abcd1234abcd4abc8abcabcd1234ab",
+        focused_pane_agent: "s-ses_abcd1234abcdabcdabcdabcdab",
         worktree: { root: "/repo", checkout_path: "/repo", linked: false },
         selected_text: null,
       })
@@ -109,7 +109,7 @@ describe("herdr plugin context", () => {
       const parsed = yield* parsePluginContext(raw)
       assert.strictEqual(projectDirectory(parsed), "/repo")
       assert.strictEqual(parsed.focusedPaneId, "w1:p1")
-      assert.strictEqual(parsed.focusedPaneAgent, "s-abcd1234abcd4abc8abcabcd1234ab")
+      assert.strictEqual(parsed.focusedPaneAgent, "s-ses_abcd1234abcdabcdabcdabcdab")
       assert.notStrictEqual(projectDirectory(parsed), process.cwd())
     }),
   )
@@ -182,15 +182,15 @@ describe("herdr plugin commands", () => {
         }),
       )
 
-      assert.strictEqual(text, "stopped abcd1234")
-      assert.strictEqual(removed, "abcd1234-abcd-4abc-8abc-abcd1234abcd")
+      assert.strictEqual(text, "stopped ses_abcd1234abcdabcdabcdabcdab")
+      assert.strictEqual(removed, "ses_abcd1234abcdabcdabcdabcdab")
       assert.isUndefined(listed)
 
       removed = ""
 
       const moved = yield* shown(
         "stop",
-        ctx({ focusedPaneId: "w9:p9", focusedPaneAgent: "s-abcd1234abcd4abc8abcabcd1234ab" }),
+        ctx({ focusedPaneId: "w9:p9", focusedPaneAgent: "s-ses_abcd1234abcdabcdabcdabcdab" }),
         fake({
           list: () => Effect.succeed([session({ paneId: "w1:p2" })]),
           interrupt: (id) =>
@@ -200,8 +200,8 @@ describe("herdr plugin commands", () => {
         }),
       )
 
-      assert.strictEqual(moved, "stopped abcd1234")
-      assert.strictEqual(removed, "abcd1234-abcd-4abc-8abc-abcd1234abcd")
+      assert.strictEqual(moved, "stopped ses_abcd1234abcdabcdabcdabcdab")
+      assert.strictEqual(removed, "ses_abcd1234abcdabcdabcdabcdab")
     }),
   )
 
@@ -244,7 +244,7 @@ describe("herdr plugin commands", () => {
         ["4"],
       )
 
-      assert.strictEqual(runs, `${paletteMenu()}\nabcd1234  general  pi  working  w1:p2`)
+      assert.strictEqual(runs, `${paletteMenu()}\nses_abcd1234abcdabcdabcdabcdab  general  pi  working  w1:p2`)
       assert.strictEqual(directory, "/repo")
       let prompt = ""
 
@@ -256,13 +256,13 @@ describe("herdr plugin commands", () => {
             Effect.sync(() => {
               prompt = text
 
-              return "abcd1234-abcd-4abc-8abc-abcd1234abcd"
+              return "ses_abcd1234abcdabcdabcdabcdab"
             }),
         }),
         ["2", "fix the login bug"],
       )
 
-      assert.strictEqual(started, `${paletteMenu()}\nPrompt:\nstarted abcd1234`)
+      assert.strictEqual(started, `${paletteMenu()}\nPrompt:\nstarted ses_abcd1234abcdabcdabcdabcdab`)
       assert.strictEqual(prompt, "fix the login bug")
       assert.strictEqual(
         yield* shown("palette", project, fake(), ["9"]),

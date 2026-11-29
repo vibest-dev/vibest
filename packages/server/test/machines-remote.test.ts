@@ -197,19 +197,19 @@ describe("vibest run --machine and remote sessions", () => {
           }),
         )
 
-        assert.match(spawned.id, /^[0-9a-f-]{36}$/, "bare UUID id")
+        assert.match(spawned.id, /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/, "bare session id")
         assert.strictEqual(spawned.machine, "mb", "remote machine name")
         assert.isUndefined(yield* a.db.session.getSession(onB(spawned.id)), "A stores no session")
         assert.strictEqual(b.spawns[0]!.commit, COMMIT)
         yield* finish(b.db, onB(spawned.id), "General Agent completed")
         const [notice] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 1)
         assert.strictEqual(notice!.senderType, "vibest")
-        assert.strictEqual(unwrapped(notice!.content), `${spawned.id.slice(0, 8)} (on mb): General Agent completed`)
+        assert.strictEqual(unwrapped(notice!.content), `${spawned.id} (on mb): General Agent completed`)
         yield* until(b.run(outboxRows), (rows) => rows.length === 0)
-        const shortId = spawned.id.slice(0, 8)
+        const prefix = spawned.id.slice(0, 20)
 
         const got = yield* asEntry(
-          a.raw["server.session"]["session.get"]({ params: { id: shortId }, query: { machine: "mb" } }),
+          a.raw["server.session"]["session.get"]({ params: { id: prefix }, query: { machine: "mb" } }),
         )
 
         assert.strictEqual(got.id, spawned.id)
@@ -217,7 +217,7 @@ describe("vibest run --machine and remote sessions", () => {
         assert.deepStrictEqual(
           yield* asEntry(
             a.raw["server.session"]["session.send"]({
-              params: { id: shortId },
+              params: { id: prefix },
               payload: { machine: "mb", message: "more" },
             }),
           ),
@@ -245,7 +245,7 @@ describe("vibest run --machine and remote sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a send from B's session to its creator arrives on A with short <session-id> and <machine>", () =>
+  it.effect("a send from B's session to its creator arrives on A with its <session-id> and <machine>", () =>
     Effect.gen(function* () {
       const { a, b, entryId, asEntry } = yield* twoMachines()
 
@@ -255,11 +255,11 @@ describe("vibest run --machine and remote sessions", () => {
         }),
       )
 
-      const sentResult = yield* b.db.remote.sendToLinkedRemote(onB(spawned.id), entryId.slice(0, 8), "which branch?")
+      const sentResult = yield* b.db.remote.sendToLinkedRemote(onB(spawned.id), entryId, "which branch?")
       assert.deepStrictEqual(sentResult, { sent: entryId })
       const [sent] = yield* until(a.run(inboxOf(entryId)), (rows) => rows.length === 1)
       assert.notStrictEqual(sent!.senderType, "vibest")
-      assert.include(sent!.content, `<session-id>${spawned.id.slice(0, 8)}</session-id>\n<machine>mb</machine>`)
+      assert.include(sent!.content, `<session-id>${spawned.id}</session-id>\n<machine>mb</machine>`)
       assert.include(sent!.content, "which branch?")
       const asker = (yield* b.db.session.getSession(onB(spawned.id)))!
       assert.deepStrictEqual(yield* a.run(sendersTo(entryId)), [
@@ -435,7 +435,7 @@ describe("vibest run --machine and remote sessions", () => {
       assert.lengthOf(yield* b.run(outboxRows), 1, "it waits on B")
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mb2", target: "b-host" } }))
       const rows = yield* until(a.run(inboxOf(entryId)), (r) => r.length === 2)
-      assert.strictEqual(unwrapped(rows[1]!.content), `${onB(second.id).slice(0, 8)} (on mb2): after rm`)
+      assert.strictEqual(unwrapped(rows[1]!.content), `${onB(second.id)} (on mb2): after rm`)
       yield* until(b.run(outboxRows), (r) => r.length === 0)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )

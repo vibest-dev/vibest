@@ -10,9 +10,7 @@ const text = (name: string) =>
     Argument.withDescription("The text, or - to read it from stdin. Put -- before it when it starts with -"),
   )
 
-const id = Argument.String("id").pipe(
-  Argument.withDescription("A session id, or a unique prefix of at least 8 characters"),
-)
+const id = Argument.String("id").pipe(Argument.withDescription("A session id (ses_…), or a unique prefix of one"))
 
 const sessionMachine = Flag.String("machine").pipe(
   Flag.withDescription("Target a session on another machine (vibest machine ls)"),
@@ -128,7 +126,7 @@ const run = Spec.make("run", {
     ),
     share: Flag.String("share").pipe(
       Flag.withDescription(
-        "A session id, or a unique prefix of at least 8 characters. Run in its directory, on its runtime and machine, in a pane split from its pane, instead of a new worktree. The directory goes when the last live session in it is archived",
+        "A session id (ses_…), or a unique prefix of one. Run in its directory, on its runtime and machine, in a pane split from its pane, instead of a new worktree. The directory goes when the last live session in it is archived",
       ),
       Flag.optional,
     ),
@@ -249,7 +247,7 @@ const ls = Spec.make("ls", {
 
 const linkParams = {
   ids: Argument.String("id").pipe(
-    Argument.withDescription("Session ids, or unique prefixes of at least 8 characters"),
+    Argument.withDescription("Session ids (ses_…), or unique prefixes of them"),
     Argument.atLeast(1),
   ),
   machine: sessionMachine,
@@ -288,7 +286,7 @@ const events = Spec.make("events", {
     "Print the event log as JSON lines, for one session (--session) or all of them. --follow keeps printing new ones. Only the user runs this",
   params: {
     session: Flag.String("session").pipe(
-      Flag.withDescription("Only this session: its id, or a unique prefix of at least 8 characters"),
+      Flag.withDescription("Only this session: its id (ses_…), or a unique prefix of it"),
       Flag.optional,
     ),
     after: Flag.Int("after").pipe(

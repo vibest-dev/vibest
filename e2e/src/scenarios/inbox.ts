@@ -187,7 +187,7 @@ export const claudeEntry = async (
   const result = async (sub: string, title: string, marker: string, before: number) => {
     await until(`the ${marker} result delivered`, () => delivered(sub) > before, 180_000)
 
-    return shown(`Message from @General · ${title} (${sub.slice(0, 8)})\ndone-${marker}`, marker)
+    return shown(`Message from @General · ${title} (${sub})\ndone-${marker}`, marker)
   }
 
   const enter = () => herdr(socket, "pane.send_keys", { pane_id: pane(), keys: ["enter"] })
@@ -377,7 +377,7 @@ const checks: ReadonlyArray<Check> = [
           [a, "Answer probe alpha", "cmalpha"],
           [b, "Answer probe beta", "cmbeta"],
         ] as const) {
-          const line = `Message from @General · ${title} (${sub.slice(0, 8)})\ndone-${marker}`
+          const line = `Message from @General · ${title} (${sub})\ndone-${marker}`
           const n = entries.filter((e) => e.type === "user" && e.text.includes(line)).length
           expect(n === 1, `the line for ${sub} shows ${n} times`)
         }
@@ -664,7 +664,7 @@ const checks: ReadonlyArray<Check> = [
             fact("type = 'session.inbox.delivered.1' AND json_extract(data, '$.messageId') = ?") === 1,
           `the send ${sent()[0]!.id} has not exactly one session.inbox.enqueued and one session.inbox.delivered`,
         )
-        const line = `Message from @General · Send probe (${sub.slice(0, 8)})\nhello-claude`
+        const line = `Message from @General · Send probe (${sub})\nhello-claude`
         await until(
           "the line and the <vibest-agent-message> in the entry session's conversation",
           async () => {
@@ -677,7 +677,7 @@ const checks: ReadonlyArray<Check> = [
                   e.type === "attachment" &&
                   e.raw.includes("hook_additional_context") &&
                   e.raw.includes("<vibest-agent-message>") &&
-                  e.raw.includes(`<session-id>${sub.slice(0, 8)}</session-id>`) &&
+                  e.raw.includes(`<session-id>${sub}</session-id>`) &&
                   e.raw.includes("hello-claude"),
               )
             )
@@ -702,7 +702,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S20",
     title:
-      "ids: vibest run answers a UUID, result takes 8 characters and peek 12 (peek prints the terminal, at most N lines with --lines, and refuses an unknown id), and the system prompt is $TMPDIR/vibest/<id>/system-prompt.md",
+      "ids: vibest run answers a session id, result takes it and peek a unique prefix (peek prints the terminal, at most N lines with --lines, and refuses an unknown id), and the system prompt is $TMPDIR/vibest/<id>/system-prompt.md",
     run: async (w) => {
       for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = heldModel()
@@ -730,16 +730,12 @@ const checks: ReadonlyArray<Check> = [
           ) as { id: string }
         ).id
 
-        expect(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(sub), `run answered ${sub}`)
-        await until(
-          "the answer by its first 8 characters",
-          async () => (await replyOf(w, sub.slice(0, 8), repo)).includes("done-ids"),
-          60_000,
-        )
-        const peek = await w.vibest(["peek", sub.slice(0, 12)], { cwd: repo })
+        expect(/^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/.test(sub), `run answered ${sub}`)
+        await until("the answer by its id", async () => (await replyOf(w, sub, repo)).includes("done-ids"), 60_000)
+        const peek = await w.vibest(["peek", sub.slice(0, 20)], { cwd: repo })
         expect(
           peek.code === 0 && peek.stdout.includes("done-ids"),
-          `vibest peek ${sub.slice(0, 12)} exited ${peek.code}: ${peek.stderr}${peek.stdout}`,
+          `vibest peek ${sub.slice(0, 20)} exited ${peek.code}: ${peek.stderr}${peek.stdout}`,
         )
         const few = await w.ok(["peek", sub, "--lines", "3"], { cwd: repo })
         expect(few.trimEnd().split("\n").length <= 3, `--lines 3 printed:\n${few}`)
@@ -747,8 +743,8 @@ const checks: ReadonlyArray<Check> = [
         expect(unknown.code !== 0 && /NoSuchSession/.test(unknown.stderr), `${unknown.code}: ${unknown.stderr}`)
         const prompt = path.join(w.root, "tmp", "vibest", sub, "system-prompt.md")
         expect(await Bun.file(prompt).exists(), `no ${prompt}`)
-        const short = await w.vibest(["result", sub.slice(0, 7)], { cwd: repo })
-        expect(short.code !== 0 && short.stderr.includes("at least 8"), `7 characters: ${short.code} ${short.stderr}`)
+        const bare = await w.vibest(["result", "ses_"], { cwd: repo })
+        expect(bare.code !== 0 && bare.stderr.includes("a session id (ses_…)"), `ses_: ${bare.code} ${bare.stderr}`)
       } finally {
         model.stop()
         await dropHerdrSession(w, session)

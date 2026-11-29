@@ -1154,7 +1154,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
 - `Spawn`: `harness` is optional when a routing plugin picks it; `agent` defaults to general and may not be the
   entry session; `machine` defaults to `local`; `share` shares that session's worktree in a split of its pane.
 - `Send` queues and returns; vibestd delivers once the session is idle, and failures reach its entry session as
-  notices. An `id` is a session id or a unique prefix of at least 8 characters, and the answer names the full id.
+  notices. An `id` is a session id or a unique prefix of it that starts with `ses_`, and the answer names the full id.
 - `Archive`: only the session's own entry session or the user's command line. `Get` never waits. `Peek` reads the last
   `lines` (default 30) of the terminal when asked: screen text is never pushed to an agent, so a entry session looks
   there itself when an execution ended without a reply. `Report` goes to the caller's own entry session.

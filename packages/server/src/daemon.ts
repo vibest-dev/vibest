@@ -6,7 +6,7 @@ import type { DatabaseOpenFailed, SchemaMismatch } from "@vibest/core/database/s
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
 import type { InvalidDurableEvent } from "@vibest/schema/event"
-import { newId } from "@vibest/schema/id"
+import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Deferred, Duration, Effect, FileSystem, Layer, Option, Schedule, type Scope, Schema } from "effect"
@@ -145,7 +145,7 @@ export const run = (host: Host, replacements: Replacements, options: { readonly 
 
     const identity = {
       pid: facts.pid,
-      instance: yield* newId(),
+      instance: randomId(),
       command: yield* VibestCommand,
       startedAt: yield* Clock.currentTimeMillis,
     }

@@ -110,7 +110,7 @@ describe("vibest.sock", () => {
       yield* Ref.set(herdr.reachable, false)
 
       const failed = yield* Effect.flip(
-        c["server.session"]["session.archive"]({ params: { id: id.slice(0, 8) }, payload: {} }),
+        c["server.session"]["session.archive"]({ params: { id: id.slice(0, 20) }, payload: {} }),
       )
 
       assert.strictEqual(failed._tag, "RuntimeUnreachable")

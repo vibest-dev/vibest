@@ -88,7 +88,7 @@ describe("cross-machine directed session graph", () => {
       )
       yield* asRemote(
         b.raw["server.session"]["session.send"]({
-          params: { id: local.id.slice(0, 8) },
+          params: { id: local.id },
           payload: { message: "remote to local" },
         }),
       )
@@ -281,7 +281,7 @@ describe("cross-machine directed session graph", () => {
                 agent: "general",
                 machine: "mb",
                 prompt: "should not start",
-                with: [{ id: "00000000-0000-4000-8000-000000000000" }],
+                with: [{ id: "ses_00000000000000000000000000" }],
                 callerEnv: {},
               },
             }),
@@ -394,17 +394,17 @@ describe("cross-machine directed session graph", () => {
   )
 
   it.effect(
-    "unqualified remote prefix resolution works in Session.Link and Spawn --with, surfaces remote linkedTargets, and completes AmbiguousSession on 13-char prefix",
+    "unqualified remote prefix resolution works in Session.Link and Spawn --with, surfaces remote linkedTargets, and completes AmbiguousSession on a longer prefix",
     () =>
       Effect.gen(function* () {
         const { a, b, asEntry } = yield* twoMachines()
 
-        const r1Id = "756c38b6-101c-4da9-b8ba-b63399edb05a"
-        const r2Id = "756c38b6-202d-4da9-b8ba-b63399edb05b"
+        const r1Id = "ses_756c38b6101c4da9b8bab6339a"
+        const r2Id = "ses_756c38b6202d4da9b8bab6339b"
         const bRuntime = yield* b.run(FakeRuntime)
 
         for (const id of [r1Id, r2Id]) {
-          const pane = `p-${id.slice(9, 13)}`
+          const pane = `p-${id.slice(12, 16)}`
           yield* bRuntime.seedAgent(pane)
           yield* b.db.session.insertSession(
             {
@@ -433,7 +433,7 @@ describe("cross-machine directed session graph", () => {
         const ambigLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
-              payload: { spec: EdgeDirected.make({ from: [{ id: local.id.slice(0, 8) }], to: [{ id: "756c38b6" }] }) },
+              payload: { spec: EdgeDirected.make({ from: [{ id: local.id }], to: [{ id: "ses_756c38b6" }] }) },
             }),
           ),
         )
@@ -448,7 +448,7 @@ describe("cross-machine directed session graph", () => {
         const linked1 = yield* asEntry(
           a.raw["server.session"]["session.link"]({
             payload: {
-              spec: EdgeDirected.make({ from: [{ id: local.id.slice(0, 8) }], to: [{ id: "756c38b6-101c" }] }),
+              spec: EdgeDirected.make({ from: [{ id: local.id }], to: [{ id: "ses_756c38b6101c" }] }),
             },
           }),
         )
@@ -461,14 +461,14 @@ describe("cross-machine directed session graph", () => {
         yield* asEntry(
           a.raw["server.session"]["session.link"]({
             payload: {
-              spec: EdgeDirected.make({ from: [{ id: local.id.slice(0, 8) }], to: [{ id: "756c38b6-202d" }] }),
+              spec: EdgeDirected.make({ from: [{ id: local.id }], to: [{ id: "ses_756c38b6202d" }] }),
             },
           }),
         )
 
         const ambigSend = yield* Effect.flip(
           asLocal(
-            a.raw["server.session"]["session.send"]({ params: { id: "756c38b6" }, payload: { message: "ambig" } }),
+            a.raw["server.session"]["session.send"]({ params: { id: "ses_756c38b6" }, payload: { message: "ambig" } }),
           ),
         )
 
@@ -480,7 +480,7 @@ describe("cross-machine directed session graph", () => {
 
         const sent = yield* asLocal(
           a.raw["server.session"]["session.send"]({
-            params: { id: "756c38b6-101c" },
+            params: { id: "ses_756c38b6101c" },
             payload: { message: "resolved-13-chars" },
           }),
         )
@@ -493,7 +493,7 @@ describe("cross-machine directed session graph", () => {
             payload: {
               agent: "general",
               prompt: "spawned with unqualified remote",
-              with: [{ id: "756c38b6-202d" }],
+              with: [{ id: "ses_756c38b6202d" }],
               callerEnv: {},
             },
           }),
@@ -502,7 +502,7 @@ describe("cross-machine directed session graph", () => {
         const asSpawned = asSession(localWithRemote.id, a.project, a.directory)
         yield* asSpawned(
           a.raw["server.session"]["session.send"]({
-            params: { id: "756c38b6-202d" },
+            params: { id: "ses_756c38b6202d" },
             payload: { message: "from spawned --with" },
           }),
         )
@@ -511,13 +511,13 @@ describe("cross-machine directed session graph", () => {
   )
 
   it.effect(
-    "local+remote 8-char prefix collisions return AmbiguousSession on Session.Link and Spawn --with (including archived local), and 13-char prefix completes",
+    "local+remote prefix collisions return AmbiguousSession on Session.Link and Spawn --with (including archived local), and a longer prefix completes",
     () =>
       Effect.gen(function* () {
         const { a, b, asEntry } = yield* twoMachines()
 
-        const localCollidingId = "756c38b6-101c-4da9-b8ba-b63399edb05a"
-        const remoteCollidingId = "756c38b6-202d-4da9-b8ba-b63399edb05b"
+        const localCollidingId = "ses_756c38b6101c4da9b8bab6339a"
+        const remoteCollidingId = "ses_756c38b6202d4da9b8bab6339b"
         const aRuntime = yield* a.run(FakeRuntime)
         const bRuntime = yield* b.run(FakeRuntime)
 
@@ -552,7 +552,7 @@ describe("cross-machine directed session graph", () => {
         const ambigLiveLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
-              payload: { spec: EdgeDirected.make({ from: [{ id: peer.id.slice(0, 8) }], to: [{ id: "756c38b6" }] }) },
+              payload: { spec: EdgeDirected.make({ from: [{ id: peer.id }], to: [{ id: "ses_756c38b6" }] }) },
             }),
           ),
         )
@@ -569,7 +569,7 @@ describe("cross-machine directed session graph", () => {
               payload: {
                 agent: "general",
                 prompt: "colliding --with",
-                with: [{ id: "756c38b6" }],
+                with: [{ id: "ses_756c38b6" }],
                 callerEnv: {},
               },
             }),
@@ -588,7 +588,7 @@ describe("cross-machine directed session graph", () => {
         const ambigArchivedLocalLink = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.link"]({
-              payload: { spec: EdgeDirected.make({ from: [{ id: peer.id.slice(0, 8) }], to: [{ id: "756c38b6" }] }) },
+              payload: { spec: EdgeDirected.make({ from: [{ id: peer.id }], to: [{ id: "ses_756c38b6" }] }) },
             }),
           ),
         )
@@ -605,7 +605,7 @@ describe("cross-machine directed session graph", () => {
         const completedRemote = yield* asEntry(
           a.raw["server.session"]["session.link"]({
             payload: {
-              spec: EdgeDirected.make({ from: [{ id: peer.id.slice(0, 8) }], to: [{ id: "756c38b6-202d" }] }),
+              spec: EdgeDirected.make({ from: [{ id: peer.id }], to: [{ id: "ses_756c38b6202d" }] }),
             },
           }),
         )

@@ -9,7 +9,7 @@ modules `project-event.ts`, `session-event.ts`, `process-event.ts`, `machine-eve
 (`ProjectStore`, `SessionStore`, `InboxStore`, `RemoteStore`, built on top of `packages/core/src/database/database.ts`) answer their callers from the read model and change nothing but by
 appending facts.
 
-- `event`: the log. Each row is one durable fact of one aggregate: `id` (`evt_<12-hex-ms><16-hex-rand>` from `Event.createId`),
+- `event`: the log. Each row is one durable fact of one aggregate: `id` (`evt_` and an ascending OpenCode `Identifier`, minted by the Bus),
   `aggregate_id` (read from the payload field named by `durable.aggregate`), `seq` (monotonically allocated per
   `aggregate_id` via `event_sequence`), `created` (epoch ms), `type` (versioned string `name.version`, e.g.
   `session.created.1`), and `data`, the fact's fields as JSON, written once. `position` is the file's local order of all
@@ -54,10 +54,13 @@ appending facts.
 - Agent capabilities (spawn, message, tools) come from the agent definition in configuration, not from the
   database. A routing decision is not recorded separately: it is the recipient of the notice or send row.
 - Times are epoch milliseconds.
-- Project and session ids are UUIDv4 strings from one generator (`newId`, packages/schema/src/id.ts), which draws
-  again when the first 8 characters are already taken. People see the first 8 (`shortId`); every command that takes
-  a session id takes the full id or a unique prefix of 8 or more characters, and JSON output keeps the full id. The
-  herdr agent of a session is `s-` and the first 30 hex digits of its id (herdr names are at most 32 characters).
+- Ids follow OpenCode's `Identifier` (packages/schema/src/identifier.ts): a three-letter prefix, `_`, 12 hex digits of
+  `time * 0x1000 + counter` (inverted for descending ids) and 14 random base62 characters. Sessions are `ses_`
+  (descending, so the newest sorts first), events `evt_` and automations `aut_` (ascending). People and JSON see the
+  full session id; every command that takes one takes it or a unique prefix that starts with `ses_`. The herdr agent
+  of a session is `s-` and its id (herdr names are at most 32 characters). A new project's id is OpenCode's: the SHA-1
+  hex of `directory:<path>` (with `:<n>` appended when that id is already taken); a project created before keeps its
+  UUID. Migration `20261129000000_opencode_ids` rewrote older UUID session, event and automation ids in place.
 
 ## Projects
 
@@ -100,7 +103,7 @@ CREATE TABLE migration (id TEXT PRIMARY KEY, time_completed INTEGER NOT NULL) ST
 CREATE TABLE event_sequence (aggregate_id TEXT PRIMARY KEY, seq INTEGER NOT NULL) STRICT;
 CREATE TABLE event (                                  -- the log; append-only
   position     INTEGER PRIMARY KEY AUTOINCREMENT,     -- this file's order; never reused, read only by the bus
-  id           TEXT    NOT NULL UNIQUE,               -- evt_<12-hex-ms><16-hex-rand> from Event.createId
+  id           TEXT    NOT NULL UNIQUE,               -- evt_ + ascending Identifier, minted by the Bus
   aggregate_id TEXT    NOT NULL REFERENCES event_sequence(aggregate_id) ON DELETE CASCADE,
   seq          INTEGER NOT NULL,                      -- 1, 2, … within the aggregate
   created      INTEGER NOT NULL,                      -- epoch milliseconds
@@ -113,7 +116,7 @@ CREATE TRIGGER event_no_update BEFORE UPDATE ON event
   BEGIN SELECT RAISE(ABORT, 'event is append-only'); END;
 
 CREATE TABLE project (
-  id               TEXT PRIMARY KEY CHECK (length(id) = 36),  -- UUIDv4, never changed
+  id               TEXT PRIMARY KEY,                  -- SHA-1 hex of directory:<path> (UUIDv4 before), never changed
   directory        TEXT UNIQUE                        -- realpath of the project root; null: imported with none known
 ) STRICT;
 
@@ -125,7 +128,7 @@ CREATE TABLE project_repository (
 CREATE INDEX project_repository_project ON project_repository (project_id);
 
 CREATE TABLE session (
-  id                    TEXT PRIMARY KEY,             -- UUIDv4; also its aggregate id
+  id                    TEXT PRIMARY KEY,             -- ses_…; also its aggregate id
   project_id            TEXT NOT NULL,
   parent_session_id     TEXT,                         -- the session that created it; null: the user. Its notices go here while it lives
   agent                 TEXT NOT NULL,                -- agent definition name (open set)

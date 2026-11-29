@@ -614,8 +614,8 @@ const checks: ReadonlyArray<Check> = [
           said.includes(`vibest ${buildVersion} installed (was ${version})`) &&
             said.includes("vibestd handed over; agents kept running") &&
             said.includes("Restarting ") &&
-            said.includes(agents.before.entry.id.slice(0, 8)) &&
-            said.includes(agents.before.sub.id.slice(0, 8)),
+            said.includes(agents.before.entry.id) &&
+            said.includes(agents.before.sub.id),
           `unexpected: ${said}`,
         )
         expect(!said.includes("IncompatibleDaemon"), `the older vibest talked to the new vibestd: ${said}`)
@@ -654,8 +654,8 @@ const checks: ReadonlyArray<Check> = [
         expect(
           said.includes("vibestd handed over; agents kept running") &&
             said.includes("Restarting ") &&
-            said.includes(agents.before.entry.id.slice(0, 8)) &&
-            said.includes(agents.before.sub.id.slice(0, 8)),
+            said.includes(agents.before.entry.id) &&
+            said.includes(agents.before.sub.id),
           `unexpected: ${said}`,
         )
         await agents.restartedOnBuild()

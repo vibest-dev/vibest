@@ -66,7 +66,7 @@ const clipPreview = (s: string) => {
 }
 
 const agentHead = (sender: Extract<Detail["sender"], { readonly type: "agent" }>) => {
-  const id = sender.session.slice(0, 8)
+  const id = sender.session
 
   if (sender.agent !== undefined)
     return `Message from @${titledSender(sender.agent)} · ${sender.title ?? ""} (${sender.machine === undefined ? id : `${id} on ${sender.machine}`})`

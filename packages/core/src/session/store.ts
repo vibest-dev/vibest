@@ -1,5 +1,5 @@
 import { type ProcessEndReason, type Sender } from "@vibest/schema/event"
-import { entryLabel } from "@vibest/schema/id"
+import { entryLabel, SessionPrefix } from "@vibest/schema/id"
 import type { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import {
@@ -293,12 +293,13 @@ export const make = Effect.gen(function* () {
 
     resolveSession: Effect.fn("SessionStore.resolveSession")((input: string, scope?: RemoteScope) =>
       Effect.gen(function* () {
-        if (!/^[0-9a-f-]{8,36}$/.test(input))
+        if (!SessionPrefix.test(input))
           return yield* new NoSuchSession({
             id: input,
-            message: /^[0-9a-f-]{1,7}$/.test(input)
-              ? `${input}: a session id or a prefix of at least 8 of its characters`
-              : `no session ${input}`,
+            message:
+              input === "ses" || input === "ses_"
+                ? `${input}: a session id (ses_…) or a unique prefix of one`
+                : `no session ${input}`,
           })
 
         const rows = yield* sql<{

@@ -1,7 +1,7 @@
-import { newId } from "@vibest/schema/id"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
+import type { SqlError } from "effect/sql"
 
 import { Bus, SessionChanged } from "../bus.ts"
 import { Database } from "../database/database.ts"
@@ -11,10 +11,28 @@ import { projectSql, repositoriesOf } from "./sql.ts"
 
 export * as ProjectStore from "./store.ts"
 
+declare const crypto: {
+  readonly subtle: { readonly digest: (algorithm: string, data: Uint8Array) => Promise<ArrayBuffer> }
+}
+
+const sha1 = (text: string) =>
+  Effect.promise(() => crypto.subtle.digest("SHA-1", new TextEncoder().encode(text))).pipe(
+    Effect.map((buffer) => Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, "0")).join("")),
+  )
+
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const { publish, transaction: tx } = yield* Bus.Service
-  const { projectPrefixTaken, changedRepositories } = projectSql(sql)
+  const { projectIdTaken, changedRepositories } = projectSql(sql)
+
+  const unusedProjectId = (directory: string, attempt = 0): Effect.Effect<string, SqlError.SqlError> =>
+    sha1(attempt === 0 ? `directory:${directory}` : `directory:${directory}:${attempt}`).pipe(
+      Effect.flatMap((id) =>
+        projectIdTaken(id).pipe(
+          Effect.flatMap((taken) => (taken ? unusedProjectId(directory, attempt + 1) : Effect.succeed(id))),
+        ),
+      ),
+    )
 
   return {
     projectAt: Effect.fn("ProjectStore.projectAt")((root: string) =>
@@ -28,29 +46,32 @@ export const make = Effect.gen(function* () {
 
     createProject: Effect.fn("ProjectStore.createProject")(
       (directory: string, repositories: ReadonlyArray<RepositoryRow>) =>
-        tx(
-          Effect.gen(function* () {
-            const [existing] = yield* sql<{ id: string }>`SELECT id FROM project WHERE directory = ${directory}`
+        Effect.gen(function* () {
+          const fresh = yield* unusedProjectId(directory)
 
-            if (existing !== undefined) {
-              const changed = yield* changedRepositories(existing.id, repositories)
+          return yield* tx(
+            Effect.gen(function* () {
+              const [existing] = yield* sql<{ id: string }>`SELECT id FROM project WHERE directory = ${directory}`
 
-              if (changed.length > 0)
-                yield* publish(ProjectEvent.RepositoriesChanged, { projectId: existing.id, repositories: changed })
-            } else {
-              const id = yield* newId(projectPrefixTaken)
-              yield* publish(ProjectEvent.Created, {
-                projectId: id,
-                ...(directory && { directory }),
-                repositories: repositoriesOf(repositories),
-              })
-            }
+              if (existing !== undefined) {
+                const changed = yield* changedRepositories(existing.id, repositories)
 
-            const [row] = yield* sql<{ id: string }>`SELECT id FROM project WHERE directory = ${directory}`
+                if (changed.length > 0)
+                  yield* publish(ProjectEvent.RepositoriesChanged, { projectId: existing.id, repositories: changed })
+              } else {
+                yield* publish(ProjectEvent.Created, {
+                  projectId: fresh,
+                  ...(directory && { directory }),
+                  repositories: repositoriesOf(repositories),
+                })
+              }
 
-            return row!.id
-          }),
-        ).pipe(Effect.orDie),
+              const [row] = yield* sql<{ id: string }>`SELECT id FROM project WHERE directory = ${directory}`
+
+              return row!.id
+            }),
+          )
+        }).pipe(Effect.orDie),
     ),
 
     refreshRepositories: Effect.fn("ProjectStore.refreshRepositories")(

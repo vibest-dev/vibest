@@ -9,6 +9,7 @@ import {
   type StoredRow,
 } from "@vibest/schema/durable-event-manifest"
 import { Event, InvalidDurableEvent } from "@vibest/schema/event"
+import { Identifier } from "@vibest/schema/identifier"
 import { McpEvent } from "@vibest/schema/mcp-event"
 import { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -238,6 +239,8 @@ const make = Effect.gen(function* () {
   const pubsub = yield* PubSub.unbounded<BusEvent>()
   const typed = new Map<string, Set<PubSub.PubSub<BusEvent>>>()
   const projectors = new Map<string, (event: DurableEvent) => ReturnType<Projector<Definition>>>()
+  const ids = Identifier.make()
+  const eventId = (at: number) => `evt_${ids.ascending(at)}`
 
   const project = Effect.fn("Bus.project")(<D extends Definition>(definition: D, projector: Projector<D>) =>
     Effect.sync(
@@ -295,7 +298,7 @@ const make = Effect.gen(function* () {
 
   const deliver = (events: ReadonlyArray<BusEvent>) =>
     Effect.suspend(() => {
-      const all = withChanges(events)
+      const all = withChanges(events, eventId)
 
       if (all.length === 0) return Effect.void
       batches.push(all)
@@ -368,7 +371,7 @@ const make = Effect.gen(function* () {
         ON CONFLICT(aggregate_id) DO UPDATE SET seq = seq + 1
         RETURNING seq`
 
-      const id = Event.createId(created)
+      const id = eventId(created)
       const seq = sequence!.seq
       yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
         VALUES (${id}, ${aggregateId}, ${seq}, ${created}, ${versionedType}, ${data})`
@@ -392,7 +395,7 @@ const make = Effect.gen(function* () {
     if (definition.durability === "ephemeral") {
       return Effect.gen(function* () {
         const created = options?.at ?? (yield* Clock.currentTimeMillis)
-        const id = Event.createId(created)
+        const id = eventId(created)
 
         const event = yield* Schema.decodeUnknownEffect(definition)({
           id,
@@ -626,7 +629,10 @@ export const awaitEvent = <A, E, R>(
     }),
   )
 
-export const withChanges = (events: ReadonlyArray<BusEvent>): ReadonlyArray<BusEvent> => {
+export const withChanges = (
+  events: ReadonlyArray<BusEvent>,
+  eventId: (at: number) => string,
+): ReadonlyArray<BusEvent> => {
   const sessions = new Set<string>()
   const projects = new Set<string>()
 
@@ -646,7 +652,7 @@ export const withChanges = (events: ReadonlyArray<BusEvent>): ReadonlyArray<BusE
     ) {
       sessions.add(event.durable.aggregateId)
       changes.push({
-        id: Event.createId(event.created),
+        id: eventId(event.created),
         type: "session.changed",
         created: event.created,
         data: { sessionId: event.durable.aggregateId },
@@ -654,7 +660,7 @@ export const withChanges = (events: ReadonlyArray<BusEvent>): ReadonlyArray<BusE
     } else if (event.type.startsWith("project.") && !projects.has(event.durable.aggregateId)) {
       projects.add(event.durable.aggregateId)
       changes.push({
-        id: Event.createId(event.created),
+        id: eventId(event.created),
         type: "project.changed",
         created: event.created,
         data: { projectId: event.durable.aggregateId },
