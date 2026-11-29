@@ -43,22 +43,22 @@ describe("Project", () => {
             yield* fs.writeFileString(path.join(dir, rel), content)
           })
 
-        yield* write("docs/b/deep.md", "---\ndescription: deep doc\n---\nNeedle here")
-        yield* write("docs/a.txt", "first line\nno match")
+        yield* write("memories/b/deep.md", "---\ndescription: deep doc\n---\nNeedle here")
+        yield* write("memories/a.txt", "first line\nno match")
         yield* write("artifacts/w1-notes.md", "needle in artifacts")
-        yield* write("docs/skip.sh", "needle")
+        yield* write("memories/skip.sh", "needle")
 
         assert.deepStrictEqual(yield* project.search(scope, { query: "NEEDLE" }), [
-          "docs/b/deep.md:4: Needle here",
+          "memories/b/deep.md:4: Needle here",
           "artifacts/w1-notes.md:1: needle in artifacts",
         ])
-        assert.deepStrictEqual(yield* project.search(scope, { query: "needle", kind: "docs" }), [
-          "docs/b/deep.md:4: Needle here",
+        assert.deepStrictEqual(yield* project.search(scope, { query: "needle", kind: "memories" }), [
+          "memories/b/deep.md:4: Needle here",
         ])
         assert.deepStrictEqual(yield* project.info(scope), {
           directory: dir,
           preferences: path.join(dir, "preferences.md"),
-          docs: path.join(dir, "docs"),
+          notes: path.join(dir, "notes.md"),
           memories: path.join(dir, "memories"),
           artifacts: layout.artifacts(scope.id),
         })

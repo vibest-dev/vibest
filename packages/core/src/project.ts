@@ -17,7 +17,7 @@ export { ProjectInfoResult, ProjectKind, ProjectSearchInput } from "@vibest/sche
 const SEARCH_HITS = 50
 const EXTENSIONS = [".md", ".txt", ".json", ".jsonl"]
 
-const KINDS: ReadonlyArray<ProjectKind> = ["docs", "memories", "artifacts"]
+const KINDS: ReadonlyArray<ProjectKind> = ["memories", "artifacts"]
 
 export interface ProjectScope {
   readonly id: string
@@ -131,7 +131,7 @@ export const layer = Layer.effect(
       Effect.succeed({
         directory: layout.project(scope.id),
         preferences: path.join(layout.project(scope.id), "preferences.md"),
-        docs: dir(scope, "docs"),
+        notes: path.join(layout.project(scope.id), "notes.md"),
         memories: dir(scope, "memories"),
         artifacts: dir(scope, "artifacts"),
       }),

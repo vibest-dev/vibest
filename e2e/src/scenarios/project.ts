@@ -17,7 +17,7 @@ import {
 import { replyOf, binary, expect, herdr, paneOf, row, Skip, until } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
-type Info = { directory: string; preferences: string; docs: string; memories: string; artifacts: string }
+type Info = { directory: string; preferences: string; notes: string; memories: string; artifacts: string }
 
 const filesExecution =
   (results: Record<string, Array<string>>, names: { write: string; read: string; path: string; bash: string }) =>
@@ -39,11 +39,11 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P2",
     covers: ["P1"],
-    title: "project search finds text in docs, memories and artifacts files, as kind/path:line: text",
+    title: "project search finds text in memories and artifacts files, as kind/path:line: text",
     run: async (w) => {
       const info = await w.json<Info>(["project", "info"])
 
-      for (const kind of ["docs", "memories", "artifacts"] as const) {
+      for (const kind of ["memories", "artifacts"] as const) {
         await fs.mkdir(path.join(info[kind], "e2e"), { recursive: true })
         await fs.writeFile(path.join(info[kind], "e2e", `${kind}.md`), `# ${kind}\nneedle-${kind}\n`)
         const { hits } = await w.json<{ hits: Array<string> }>(["project", "search", `needle-${kind}`, "--kind", kind])
