@@ -72,10 +72,10 @@ The user, or a session for a session it started.
 
 ### Project folder
 
-| Command                         | For                                                                                                                                | Who           |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `vibest project info`           | Paths of the project folder and of preferences.md, docs, memories and artifacts. For an agent that folder is `VIBEST_PROJECT_DIR`. | User or agent |
-| `vibest project search <query>` | Case-insensitive search of that folder. `--kind` is `docs`, `memories` or `artifacts`.                                             | User or agent |
+| Command                         | For                                                                                                                                    | Who           |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `vibest project info`           | Paths of the project folder and of preferences.md, notes.md, memories and artifacts. For an agent that folder is `VIBEST_PROJECT_DIR`. | User or agent |
+| `vibest project search <query>` | Case-insensitive search of that folder. `--kind` is `memories` or `artifacts`.                                                         | User or agent |
 
 ### Agent definitions
 

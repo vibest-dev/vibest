@@ -1236,7 +1236,7 @@
                       "preferences": {
                         "type": "string"
                       },
-                      "docs": {
+                      "notes": {
                         "type": "string"
                       },
                       "memories": {
@@ -1249,7 +1249,7 @@
                     "required": [
                       "directory",
                       "preferences",
-                      "docs",
+                      "notes",
                       "memories",
                       "artifacts"
                     ],
@@ -1340,7 +1340,6 @@
               "schema": {
                 "type": "string",
                 "enum": [
-                  "docs",
                   "memories",
                   "artifacts"
                 ]

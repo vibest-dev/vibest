@@ -355,7 +355,7 @@ const agent = Spec.make("agent", {
 
 const project = Spec.make("project", {
   description:
-    "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, docs/, memories/ and artifacts/. Read and write them with your file tools",
+    "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memories/ and artifacts/. Read and write them with your file tools",
   commands: [
     Spec.make("create", {
       description:
@@ -398,14 +398,14 @@ const project = Spec.make("project", {
       params: { from: Argument.String("old-directory") },
     }),
     Spec.make("info", {
-      description: "The paths of the project folder and of its preferences.md, docs, memories and artifacts",
+      description: "The paths of the project folder and of its preferences.md, notes.md, memories and artifacts",
     }),
     Spec.make("search", {
       description: "Search the project folder, ignoring case. Each hit is kind/path:line: text",
       params: {
         query: Argument.String("query"),
         kind: Flag.Literals("kind", ProjectKind.literals).pipe(
-          Flag.withDescription("Only this kind: docs, memories or artifacts"),
+          Flag.withDescription("Only this kind: memories or artifacts"),
           Flag.optional,
         ),
       },
