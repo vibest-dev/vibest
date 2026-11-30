@@ -566,7 +566,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.mkdir(path.dirname(pluginFile), { recursive: true })
         await fs.writeFile(pluginFile, filesPlugin(seenFile))
         await until("the see-files plugin active", async () =>
-          (await w.json<Array<{ id: string; status: string }>>(["plugins"])).some(
+          (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"])).some(
             (plugin) => plugin.id === "see-files" && plugin.status === "active",
           ),
         )

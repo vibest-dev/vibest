@@ -117,7 +117,7 @@ const run = Spec.make("run", {
     ),
     model: Flag.String("model").pipe(
       Flag.withDescription(
-        "The model. With the harness left out, leave this out to use the caller's model. With a harness named, leave it out for that harness's default. See vibest models",
+        "The model. With the harness left out, leave this out to use the caller's model. With a harness named, leave it out for that harness's default. See vibest harness models",
       ),
       Flag.optional,
     ),
@@ -282,33 +282,29 @@ const session = Spec.make("session", {
   ],
 })
 
-const events = Spec.make("events", {
-  description:
-    "Print the event log as JSON lines, for one session (--session) or all of them. --follow keeps printing new ones. Only the user runs this",
-  params: {
-    session: Flag.String("session").pipe(
-      Flag.withDescription("Only this session: its id (ses_…), or a unique prefix of it"),
-      Flag.optional,
-    ),
-    after: Flag.Int("after").pipe(
-      Flag.withDescription("With --session: only events after this seq, the seq of the last one already seen"),
-      Flag.optional,
-    ),
-    follow: Flag.Boolean("follow").pipe(
-      Flag.withDescription("Keep running and print events as they are recorded"),
-      Flag.withDefault(false),
-    ),
-  },
-})
-
-const models = Spec.make("models", {
-  description:
-    "The models each harness accepts, as the harness reports them. Start a session with one entry's harness, provider (null: leave it out) and model",
-  params: {
-    target: Argument.String("harness").pipe(Argument.withDescription("Only this harness"), Argument.optional),
-    harness: Flag.String("harness").pipe(Flag.withDescription("Same as the harness argument"), Flag.optional),
-    provider: providerFlag,
-  },
+const event = Spec.make("event", {
+  description: "The event log vibestd records",
+  commands: [
+    Spec.make("list", {
+      alias: "ls",
+      description:
+        "Print the event log as JSON lines, for one session (--session) or all of them. --follow keeps printing new ones. Only the user runs this",
+      params: {
+        session: Flag.String("session").pipe(
+          Flag.withDescription("Only this session: its id (ses_…), or a unique prefix of it"),
+          Flag.optional,
+        ),
+        after: Flag.Int("after").pipe(
+          Flag.withDescription("With --session: only events after this seq, the seq of the last one already seen"),
+          Flag.optional,
+        ),
+        follow: Flag.Boolean("follow").pipe(
+          Flag.withDescription("Keep running and print events as they are recorded"),
+          Flag.withDefault(false),
+        ),
+      },
+    }),
+  ],
 })
 
 const harness = Spec.make("harness", {
@@ -326,8 +322,16 @@ const harness = Spec.make("harness", {
       },
     }),
     Spec.make("models", {
-      description: "The models one harness accepts. Same JSON as vibest models",
-      params: { harness: Argument.String("harness"), provider: providerFlag },
+      description:
+        "The models each harness accepts, as the harness reports them. Start a session with one entry's harness, provider (null: leave it out) and model",
+      params: {
+        target: Argument.String("harness").pipe(Argument.withDescription("Only this harness"), Argument.optional),
+        harness: Flag.String("harness").pipe(Flag.withDescription("Same as the harness argument"), Flag.optional),
+        provider: providerFlag,
+      },
+    }),
+    Spec.make("usage", {
+      description: "Each harness login and its usage limits, as last read",
     }),
   ],
 })
@@ -347,7 +351,7 @@ const agent = Spec.make("agent", {
         "Each agent definition with its description, the plugin that added it and the harness, provider and model it starts on when a run names none; invalid lists each definition file that failed to load and why",
       params: { machine: agentMachine },
     }),
-    Spec.make("show", {
+    Spec.make("get", {
       description: "One agent definition with the full prompt its sessions get before their session facts",
       params: { id: Argument.String("id"), machine: agentMachine },
     }),
@@ -398,7 +402,7 @@ const project = Spec.make("project", {
         "Continue, here, the project recorded at an old directory: same id, memories and sessions. Run it inside the repository at its new place, and only when the old directory is gone. Prints git worktree repair for each of your worktrees outside vibest's. Only the user runs this",
       params: { from: Argument.String("old-directory") },
     }),
-    Spec.make("info", {
+    Spec.make("get", {
       description: "The paths of the project folder and of its preferences.md, notes.md, memories and artifacts",
     }),
     Spec.make("search", {
@@ -414,12 +418,14 @@ const project = Spec.make("project", {
   ],
 })
 
-const plugins = Spec.make("plugins", {
-  description: "Plugins loaded from ~/.vibest/plugins and vibest.json, with hook counts since vibestd started",
-})
-
-const subscriptions = Spec.make("subscriptions", {
-  description: "Each harness login and its usage limits, as last read",
+const plugin = Spec.make("plugin", {
+  description: "Plugins loaded from ~/.vibest/plugins and vibest.json",
+  commands: [
+    Spec.make("list", {
+      alias: "ls",
+      description: "Plugins loaded from ~/.vibest/plugins and vibest.json, with hook counts since vibestd started",
+    }),
+  ],
 })
 
 const onboard = Spec.make("onboard", {
@@ -873,18 +879,16 @@ export const Commands = Spec.make("vibest", {
     archive,
     ls,
     session,
-    events,
-    models,
+    event,
     harness,
     agent,
     project,
     worktree,
-    plugins,
+    plugin,
     mcp,
     automation,
     task,
     attention,
-    subscriptions,
     onboard,
     doctor,
     update,

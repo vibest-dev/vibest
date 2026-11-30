@@ -176,7 +176,7 @@ export default Runtime.handler(Commands.commands.doctor, () =>
               text: Option.isNone(runtimes)
                 ? "vibestd did not list its runtimes"
                 : "none loaded; agents have nowhere to run",
-              fix: "vibest plugins",
+              fix: "vibest plugin list",
             },
           ],
         })

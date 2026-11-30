@@ -12,7 +12,7 @@ own harness settings may change in its project, and vibest does not read them.
 
 ## H2. Listing models
 
-`vibest harness models <harness>` and `vibest models` list a non-empty set of models for each installed harness; a
+`vibest harness models <harness>` and `vibest harness models` list a non-empty set of models for each installed harness; a
 harness that is not installed is left out.
 
 ## H3. Doctor
@@ -62,8 +62,8 @@ each. Whether this machine can start one is checked only when it is asked for: a
 
 ## H9. Antigravity (agy)
 
-`agy` appears in `vibest harness list` and its models in `vibest models`, read from the agy CLI without a model turn.
-`vibest subscriptions` has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
+`agy` appears in `vibest harness list` and its models in `vibest harness models`, read from the agy CLI without a model turn.
+`vibest harness usage` has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
 an interactive OAuth in the browser when it is signed out. vibest never reads agy's own config or credential files and never
 signs in.
 The definition's `binary` can be pointed at a wrapper such as `agyx` by a plugin of the user's own; nothing assumes it is

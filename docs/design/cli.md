@@ -74,7 +74,7 @@ The user, or a session for a session it started.
 
 | Command                         | For                                                                                                                                    | Who           |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `vibest project info`           | Paths of the project folder and of preferences.md, notes.md, memories and artifacts. For an agent that folder is `VIBEST_PROJECT_DIR`. | User or agent |
+| `vibest project get`            | Paths of the project folder and of preferences.md, notes.md, memories and artifacts. For an agent that folder is `VIBEST_PROJECT_DIR`. | User or agent |
 | `vibest project search <query>` | Case-insensitive search of that folder. `--kind` is `memories` or `artifacts`.                                                         | User or agent |
 
 ### Tasks and attention
@@ -91,10 +91,10 @@ The user, or a session for a session it started.
 
 ### Agent definitions
 
-| Command                  | For                                                                                                                                                                                        | Who           |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
-| `vibest agent list`      | Each definition: description, who added it, and the harness, provider and model a run uses when it names none. Invalid files are listed with the reason. `--machine` asks another machine. | User or agent |
-| `vibest agent show <id>` | One definition, including the prompt its sessions get before their session facts.                                                                                                          | User or agent |
+| Command                 | For                                                                                                                                                                                        | Who           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| `vibest agent list`     | Each definition: description, who added it, and the harness, provider and model a run uses when it names none. Invalid files are listed with the reason. `--machine` asks another machine. | User or agent |
+| `vibest agent get <id>` | One definition, including the prompt its sessions get before their session facts.                                                                                                          | User or agent |
 
 Definitions are the builtin ones, one file `~/.vibest/agents/<id>.md` each, and any a plugin adds.
 
@@ -106,12 +106,11 @@ Definitions are the builtin ones, one file `~/.vibest/agents/<id>.md` each, and 
 
 ### Harnesses and models
 
-| Command                           | For                                                                                                                                                                                | Who           |
-| --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `vibest models [<harness>]`       | Models each harness reports. A row's harness, provider and model are what `vibest run` takes. Provider null means leave it out.                                                    | User or agent |
-| `vibest harness list`             | Each harness: binary, whether it can start, default model, and why not when it cannot. `--machine` asks another machine. vibest does not read a repository's own harness settings. | User or agent |
-| `vibest harness models <harness>` | Same JSON as `vibest models` for one harness.                                                                                                                                      | User or agent |
-| `vibest subscriptions`            | Each harness login and its usage limits, as last read.                                                                                                                             | User or agent |
+| Command                             | For                                                                                                                                                                                | Who           |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `vibest harness list`               | Each harness: binary, whether it can start, default model, and why not when it cannot. `--machine` asks another machine. vibest does not read a repository's own harness settings. | User or agent |
+| `vibest harness models [<harness>]` | Models each harness reports, or one harness's (also `--harness`). A row's harness, provider and model are what `vibest run` takes. Provider null means leave it out.               | User or agent |
+| `vibest harness usage`              | Each harness login and its usage limits, as last read.                                                                                                                             | User or agent |
 
 ### Machines
 
@@ -137,8 +136,8 @@ Only the user. Another machine's vibestd is reached over ssh.
 | `vibest daemon restart`      | Replace the running vibestd with this vibest, after a confirmation. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations.                                                                                                                      | User          |
 | `vibest daemon import-check` | Check that this vibest can open the current database.                                                                                                                                                                                                                                                                         | User          |
 | `vibest update`              | Update vibest the way it was installed, try the new one aside (it must open the database), replace the running vibestd, then ask about restarting agents still on the old version. A stable install takes the newest stable release; a beta install takes the newest of either channel. `--yes` answers the restart question. | User          |
-| `vibest events`              | The event log as JSON lines. `--session` and `--after <seq>` read one session from a cursor; `--follow` keeps printing.                                                                                                                                                                                                       | User          |
-| `vibest plugins`             | Plugins loaded from `~/.vibest/plugins` and `vibest.json`, with hook counts since vibestd started.                                                                                                                                                                                                                            | User or agent |
+| `vibest event list`          | The event log as JSON lines. `--session` and `--after <seq>` read one session from a cursor; `--follow` keeps printing.                                                                                                                                                                                                       | User          |
+| `vibest plugin list`         | Plugins loaded from `~/.vibest/plugins` and `vibest.json`, with hook counts since vibestd started.                                                                                                                                                                                                                            | User or agent |
 
 ### herdr plugin
 

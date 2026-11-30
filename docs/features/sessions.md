@@ -100,7 +100,7 @@ You are a reviewer. Read the diff of the branch you are given against main …
 
 A saved file is listed by `vibest agent list` within a few seconds, without restarting vibestd, and removing it
 removes the agent. `vibest run --agent <id>` starts a session with that file's prompt, and the session facts of every
-new session list the agents it can start (`<id> (<description>)`, the first 20). `vibest agent show <id>` prints one
+new session list the agents it can start (`<id> (<description>)`, the first 20). `vibest agent get <id>` prints one
 definition with its whole prompt. A session takes an edited file at its next process start, never mid-conversation.
 
 ## S61. An invalid agent file
@@ -204,7 +204,7 @@ An agent file may declare `mcpServers` as an inline or block YAML list of centra
 inherits all enabled servers; `[]` or an empty block disables all external MCP servers). Claude Code inline server
 config objects and unconfigured or disabled server names never invalidate the agent or block `vibest run --agent <id>`:
 named inline entries extract the server name and surface non-blocking `warnings` in `vibest agent list` and
-`vibest agent show <id>`. For a session of a scoped agent, `vibestd` filters `Session facts`, `mcp.list`, `mcp.tools`,
+`vibest agent get <id>`. For a session of a scoped agent, `vibestd` filters `Session facts`, `mcp.list`, `mcp.tools`,
 `mcp.search`, and `codemode.declarations` to the allowlist, refuses disallowed servers with `Forbidden` before waking or
 connecting them across MCP, CodeMode, and Automation creation, and enforces the same allowlist during background
 execution of automations owned by that session.
