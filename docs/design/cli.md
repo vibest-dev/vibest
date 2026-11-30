@@ -20,6 +20,15 @@ Three aliases are still accepted, and are the same operations: `vibest upgrade` 
 
 `vibest machine rm` is not a session command. It forgets a machine.
 
+## Help
+
+`vibest --help` is the map, not the manual: the commands in groups (Sessions, Project, Agents & Tools,
+System), each on one line from its `summary`, then the paths of the vibest home and a section for AI agents that
+points at `vibest skill`. `vibest <command> --help` keeps the full description and flags. `connect` and `herdr` are
+callable and keep their own help but are left out of the root list: the first is run by another machine's vibestd over
+ssh, the second by the herdr plugin. A command's `group`, `summary` and `hidden` are set on its `Spec.make`; the
+footer is added by the help formatter for the root command only.
+
 ## Lifecycle
 
 Three levels, three verbs. Each leaves more of the session in place than the one below it.
@@ -138,6 +147,17 @@ Only the user. Another machine's vibestd is reached over ssh.
 | `vibest update`              | Update vibest the way it was installed, try the new one aside (it must open the database), replace the running vibestd, then ask about restarting agents still on the old version. A stable install takes the newest stable release; a beta install takes the newest of either channel. `--yes` answers the restart question. | User          |
 | `vibest event list`          | The event log as JSON lines. `--session` and `--after <seq>` read one session from a cursor; `--follow` keeps printing.                                                                                                                                                                                                       | User          |
 | `vibest plugin list`         | Plugins loaded from `~/.vibest/plugins` and `vibest.json`, with hook counts since vibestd started.                                                                                                                                                                                                                            | User or agent |
+
+### Skills
+
+| Command                    | For                                                                                                                                                | Who           |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `vibest skill list`        | The built-in skills with their descriptions, as JSON. Needs no vibestd and no repository.                                                          | User or agent |
+| `vibest skill get <name>`  | A skill's `SKILL.md` as Markdown.                                                                                                                  | User or agent |
+| `vibest skill path [name]` | The directory the skills are in, or one skill's. The compiled binary materializes them under `<VIBEST_HOME>/cache/assets/<version>-<hash>/skills`. | User or agent |
+
+`packages/skills` is the one source. `core` is the overview that routes to `delegate`, `pipeline` and `mcp`; like them it
+is also copied into each harness plugin, where only its description is in context until an agent reads it.
 
 ### herdr plugin
 

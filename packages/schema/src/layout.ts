@@ -4,9 +4,15 @@ export const UserUid = Context.Reference<number | undefined>("vibest/UserUid", {
   defaultValue: () => undefined,
 })
 
-export const EmbeddedHarnesses = Context.Reference<(home: string) => string | undefined>("vibest/EmbeddedHarnesses", {
-  defaultValue: () => () => undefined,
-})
+export interface EmbeddedAssetPaths {
+  readonly harnesses: string
+  readonly skills: string
+}
+
+export const EmbeddedAssets = Context.Reference<(home: string) => EmbeddedAssetPaths | undefined>(
+  "vibest/EmbeddedAssets",
+  { defaultValue: () => () => undefined },
+)
 
 export class Layout extends Context.Service<
   Layout,

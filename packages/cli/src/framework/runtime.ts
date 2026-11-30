@@ -2,7 +2,7 @@ import { type HttpConnector } from "@vibest/client/client"
 import { type SocketConnector } from "@vibest/client/socket-connector"
 import { type Layout } from "@vibest/schema/layout"
 import { Effect, Predicate, Stdio } from "effect"
-import { Command } from "effect/cli"
+import { CliOutput, Command } from "effect/cli"
 import { type HttpClient } from "effect/http"
 
 import { type Host } from "../host.ts"
@@ -88,12 +88,28 @@ export function run(
   options: {
     readonly version: string
     readonly extra: Extra
+    readonly rootFooter?: string
     readonly args?: (args: ReadonlyArray<string>) => ReadonlyArray<string>
   },
 ) {
   const command = Command.runWith(provide(commands, handlers, options.extra), { version: options.version })
 
-  return Stdio.Stdio.use(({ args }) => Effect.flatMap(args, (args) => command(options.args?.(args) ?? args)))
+  const program = Stdio.Stdio.use(({ args }) => Effect.flatMap(args, (args) => command(options.args?.(args) ?? args)))
+
+  return options.rootFooter === undefined
+    ? program
+    : program.pipe(Effect.provide(CliOutput.layer(withRootFooter(CliOutput.defaultFormatter(), options.rootFooter))))
+}
+
+function withRootFooter(base: CliOutput.Formatter, footer: string): CliOutput.Formatter {
+  return {
+    ...base,
+    formatHelpDoc: (doc) => {
+      const help = base.formatHelpDoc(doc)
+
+      return doc.commandPath?.length === 1 ? `${help}\n\n${footer}` : help
+    },
+  }
 }
 
 function provide(node: Spec.Any, handlers: ReadonlyArray<LazyHandler>, extra?: Extra): ProvidedCommand {
@@ -105,7 +121,11 @@ function provide(node: Spec.Any, handlers: ReadonlyArray<LazyHandler>, extra?: E
       )
     : node.spec
 
-  const children = Object.entries(node.commands).map(([name, child]) => [name, provide(child, handlers)] as const)
+  const children = Object.entries(node.commands).map(([name, child]) => {
+    const provided = provide(child, handlers)
+
+    return [name, child.group === undefined ? provided : { group: child.group, commands: [provided] }] as const
+  })
 
   if (children.length === 0) return spec
   const at = extra === undefined ? children.length : children.findIndex(([name]) => name === extra.after) + 1

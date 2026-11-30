@@ -347,6 +347,7 @@ export const herdrCommands = <E, R>(
   clients: VibestClients,
 ) =>
   Command.make("herdr").pipe(
+    Command.unlisted,
     Command.withDescription(
       "Commands the herdr plugin runs. The project directory comes from HERDR_PLUGIN_CONTEXT_JSON, not the working directory.",
     ),
