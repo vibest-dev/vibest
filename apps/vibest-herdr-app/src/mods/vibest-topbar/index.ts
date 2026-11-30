@@ -97,6 +97,7 @@ export default class Topbar extends View {
             panes: allPanes,
             herdrMachines: machines(),
             localLoaded: this.feed.loaded && this.feed.state.note === "",
+            localSettled: this.feed.settled,
             startActive: start !== null,
           })
         })()

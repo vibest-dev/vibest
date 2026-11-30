@@ -12,6 +12,7 @@ import {
   serializeWorkingSet,
   sessionEntryKey,
   type SessionWorkingEntry,
+  shouldRecordEntry,
   tabEntryKey,
   type TabWorkingEntry,
 } from "./working-set.ts"
@@ -216,5 +217,122 @@ describe("working-set", () => {
     expect(parseWorkingSet(null)).toEqual(EMPTY_WORKING_SET)
     expect(parseWorkingSet("{bad json")).toEqual(EMPTY_WORKING_SET)
     expect(parseWorkingSet(JSON.stringify({ entries: [{ kind: "unknown" }] }))).toEqual(EMPTY_WORKING_SET)
+  })
+
+  it("upgrades a regular tab entry in place to its Vibest session when the feed loads", () => {
+    let ws = EMPTY_WORKING_SET
+
+    ws = activateEntry(ws, session("s1", "Local"))
+    ws = activateEntry(ws, tab("mac-mini/tb59", "vibest", "mac-mini/sp1"))
+    ws = activateEntry(ws, tab("tb2", "shell", "sp2"))
+    ws = activateEntry(ws, tab("mac-mini/tb59", "vibest", "mac-mini/sp1"))
+
+    const remoteMeta = {
+      machine: "mac-mini",
+      sessionId: "ses_e646",
+      title: "main",
+      projectKey: "github.com/vibest-dev/vibest",
+      projectLabel: "vibest",
+    }
+
+    const reconciled = pruneWorkingSet(ws, {
+      sessions: [
+        { machine: "local", sessionId: "s1", title: "Local", projectKey: "repo:vibest", projectLabel: "vibest" },
+        remoteMeta,
+      ],
+      loadedSessionMachines: new Set(["local", "mac-mini"]),
+      tabs: [
+        { tabId: "mac-mini/tb59", spaceId: "mac-mini/sp1", title: "vibest" },
+        { tabId: "tb2", spaceId: "sp2", title: "shell" },
+      ],
+      loadedTabMachines: new Set(["local", "mac-mini"]),
+      localMachine: "local",
+      tabSessions: new Map([["mac-mini/tb59", [remoteMeta]]]),
+    })
+
+    expect(reconciled.entries).toEqual([
+      session("s1", "Local"),
+      session("ses_e646", "main", "mac-mini", "github.com/vibest-dev/vibest", "vibest"),
+      tab("tb2", "shell", "sp2"),
+    ])
+    expect(reconciled.activeKey).toBe(sessionEntryKey("mac-mini", "ses_e646"))
+    expect(reconciled.mru).toEqual([
+      sessionEntryKey("mac-mini", "ses_e646"),
+      tabEntryKey("tb2"),
+      sessionEntryKey("local", "s1"),
+    ])
+  })
+
+  it("deduplicates persisted tab and session entries for the same terminal while preserving activeKey and MRU", () => {
+    const remoteSession = session("ses_e646", "main", "mac-mini", "github.com/vibest-dev/vibest", "vibest")
+    const otherSession = session("s1", "Local")
+    const dupTab = tab("mac-mini/tb59", "vibest", "mac-mini/sp1")
+
+    const remoteMeta = {
+      machine: "mac-mini",
+      sessionId: "ses_e646",
+      title: "main",
+      projectKey: "github.com/vibest-dev/vibest",
+      projectLabel: "vibest",
+    }
+
+    const localMeta = {
+      machine: "local",
+      sessionId: "s1",
+      title: "Local",
+      projectKey: "repo:vibest",
+      projectLabel: "vibest",
+    }
+
+    const withTabAfter = {
+      entries: [remoteSession, otherSession, dupTab],
+      activeKey: tabEntryKey("mac-mini/tb59"),
+      mru: [tabEntryKey("mac-mini/tb59"), sessionEntryKey("local", "s1"), sessionEntryKey("mac-mini", "ses_e646")],
+    }
+
+    const healedAfter = pruneWorkingSet(withTabAfter, {
+      sessions: [remoteMeta, localMeta],
+      loadedSessionMachines: new Set(["local", "mac-mini"]),
+      tabs: [{ tabId: "mac-mini/tb59", spaceId: "mac-mini/sp1", title: "vibest" }],
+      loadedTabMachines: new Set(["local", "mac-mini"]),
+      localMachine: "local",
+      tabSessions: new Map([["mac-mini/tb59", [remoteMeta]]]),
+    })
+
+    expect(healedAfter.entries).toEqual([remoteSession, otherSession])
+    expect(healedAfter.activeKey).toBe(sessionEntryKey("mac-mini", "ses_e646"))
+    expect(healedAfter.mru).toEqual([sessionEntryKey("mac-mini", "ses_e646"), sessionEntryKey("local", "s1")])
+
+    const withTabBefore = {
+      entries: [dupTab, otherSession, remoteSession],
+      activeKey: sessionEntryKey("mac-mini", "ses_e646"),
+      mru: [sessionEntryKey("mac-mini", "ses_e646"), tabEntryKey("mac-mini/tb59"), sessionEntryKey("local", "s1")],
+    }
+
+    const healedBefore = pruneWorkingSet(withTabBefore, {
+      sessions: [remoteMeta, localMeta],
+      loadedSessionMachines: new Set(["local", "mac-mini"]),
+      tabs: [{ tabId: "mac-mini/tb59", spaceId: "mac-mini/sp1", title: "vibest" }],
+      loadedTabMachines: new Set(["local", "mac-mini"]),
+      localMachine: "local",
+      tabSessions: new Map([["mac-mini/tb59", [remoteMeta]]]),
+    })
+
+    expect(healedBefore.entries).toEqual([otherSession, remoteSession])
+    expect(healedBefore.activeKey).toBe(sessionEntryKey("mac-mini", "ses_e646"))
+    expect(healedBefore.mru).toEqual([sessionEntryKey("mac-mini", "ses_e646"), sessionEntryKey("local", "s1")])
+  })
+
+  it("blocks premature regular tab recording until that machine Vibest feed has settled", () => {
+    const localTab = tab("tb1", "shell", "sp1")
+    const remoteTab = tab("mac-mini/tb59", "vibest", "mac-mini/sp1")
+    const remoteSession = session("ses_e646", "main", "mac-mini")
+
+    expect(shouldRecordEntry(localTab, new Set(), "local")).toBe(false)
+    expect(shouldRecordEntry(remoteTab, new Set(["local"]), "local")).toBe(false)
+    expect(shouldRecordEntry(remoteSession, new Set(), "local")).toBe(true)
+
+    expect(shouldRecordEntry(localTab, new Set(["local"]), "local")).toBe(true)
+    expect(shouldRecordEntry(remoteTab, new Set(["local", "mac-mini"]), "local")).toBe(true)
   })
 })

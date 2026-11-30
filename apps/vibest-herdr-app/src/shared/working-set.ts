@@ -44,6 +44,7 @@ export interface PruneWorkingSetInput {
   readonly tabs: readonly LiveTabMeta[]
   readonly loadedTabMachines: ReadonlySet<string>
   readonly localMachine: string
+  readonly tabSessions?: ReadonlyMap<string, readonly LiveSessionMeta[]>
 }
 
 export interface CloseEntryResult {
@@ -260,22 +261,74 @@ export const entryAtIndex = (set: WorkingSet, oneBasedIndex: number): WorkingEnt
   return set.entries[oneBasedIndex - 1] ?? null
 }
 
-const tabMachineOf = (tabId: string, localMachine: string): string => {
+export const tabMachineOf = (tabId: string, localMachine: string): string => {
   const slash = tabId.indexOf("/")
 
   return slash > 0 ? tabId.slice(0, slash) : localMachine
 }
 
+export const shouldRecordEntry = (
+  entry: WorkingEntry,
+  settledSessionMachines: ReadonlySet<string>,
+  localMachine: string,
+): boolean => {
+  if (entry.kind === "session") return true
+
+  return settledSessionMachines.has(tabMachineOf(entry.tabId, localMachine))
+}
+
+const sessionFromLive = (live: LiveSessionMeta): SessionWorkingEntry => ({
+  kind: "session",
+  machine: live.machine,
+  sessionId: live.sessionId,
+  title: live.title,
+  projectKey: live.projectKey,
+  projectLabel: live.projectLabel,
+})
+
+const remapMru = (mru: readonly string[], remap: ReadonlyMap<string, string>, valid: ReadonlySet<string>): string[] => {
+  const seen = new Set<string>()
+  const next: string[] = []
+
+  for (const key of mru) {
+    const mapped = remap.get(key) ?? key
+
+    if (!valid.has(mapped) || seen.has(mapped)) continue
+
+    seen.add(mapped)
+    next.push(mapped)
+  }
+
+  return next
+}
+
 export const pruneWorkingSet = (set: WorkingSet, live: PruneWorkingSetInput): WorkingSet => {
   const liveSessions = new Map(live.sessions.map((s) => [sessionEntryKey(s.machine, s.sessionId), s]))
   const liveTabs = new Map(live.tabs.map((t) => [t.tabId, t]))
+  const survivingSessions = new Set<string>()
+
+  for (const entry of set.entries) {
+    if (entry.kind !== "session") continue
+
+    const key = sessionEntryKey(entry.machine, entry.sessionId)
+
+    if (liveSessions.has(key) || !live.loadedSessionMachines.has(entry.machine)) survivingSessions.add(key)
+  }
+
+  const remap = new Map<string, string>()
+  const emitted = new Set<string>()
   const entries: WorkingEntry[] = []
 
   for (const entry of set.entries) {
     if (entry.kind === "session") {
-      const match = liveSessions.get(sessionEntryKey(entry.machine, entry.sessionId))
+      const key = sessionEntryKey(entry.machine, entry.sessionId)
+
+      if (emitted.has(key)) continue
+
+      const match = liveSessions.get(key)
 
       if (match) {
+        emitted.add(key)
         entries.push({
           kind: "session",
           machine: entry.machine,
@@ -285,30 +338,59 @@ export const pruneWorkingSet = (set: WorkingSet, live: PruneWorkingSetInput): Wo
           projectLabel: match.projectLabel || entry.projectLabel,
         })
       } else if (!live.loadedSessionMachines.has(entry.machine)) {
+        emitted.add(key)
         entries.push(entry)
       }
-    } else {
-      const match = liveTabs.get(entry.tabId)
 
-      if (match) {
-        entries.push({
-          kind: "tab",
-          tabId: entry.tabId,
-          spaceId: match.spaceId || entry.spaceId,
-          title: match.title || entry.title,
-        })
-      } else if (!live.loadedTabMachines.has(tabMachineOf(entry.tabId, live.localMachine))) {
-        entries.push(entry)
+      continue
+    }
+
+    const tabKey = tabEntryKey(entry.tabId)
+    const hosted = live.tabSessions?.get(entry.tabId)
+
+    if (hosted && hosted.length > 0) {
+      const target = hosted.find((s) => survivingSessions.has(sessionEntryKey(s.machine, s.sessionId))) ?? hosted[0]
+
+      if (target) {
+        const targetKey = sessionEntryKey(target.machine, target.sessionId)
+
+        remap.set(tabKey, targetKey)
+
+        if (!survivingSessions.has(targetKey) && !emitted.has(targetKey)) {
+          survivingSessions.add(targetKey)
+          emitted.add(targetKey)
+          entries.push(sessionFromLive(target))
+        }
+
+        continue
       }
+    }
+
+    if (emitted.has(tabKey)) continue
+
+    const match = liveTabs.get(entry.tabId)
+
+    if (match) {
+      emitted.add(tabKey)
+      entries.push({
+        kind: "tab",
+        tabId: entry.tabId,
+        spaceId: match.spaceId || entry.spaceId,
+        title: match.title || entry.title,
+      })
+    } else if (!live.loadedTabMachines.has(tabMachineOf(entry.tabId, live.localMachine))) {
+      emitted.add(tabKey)
+      entries.push(entry)
     }
   }
 
   const valid = new Set(entries.map(entryKey))
-  const mru = set.mru.filter((k) => valid.has(k))
+  const mru = remapMru(set.mru, remap, valid)
+  const mappedActive = set.activeKey !== null ? (remap.get(set.activeKey) ?? set.activeKey) : null
 
   const activeKey =
-    set.activeKey !== null && valid.has(set.activeKey)
-      ? set.activeKey
+    mappedActive !== null && valid.has(mappedActive)
+      ? mappedActive
       : (mru[0] ?? (entries[0] ? entryKey(entries[0]) : null))
 
   return { entries, activeKey, mru }

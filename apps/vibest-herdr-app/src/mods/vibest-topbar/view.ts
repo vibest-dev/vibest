@@ -3,6 +3,7 @@ import { type Context, div, type Element, image, svg } from "gpui-kit"
 import { run } from "herdr"
 
 import { icon, iconButton } from "../../shared/icon-button.ts"
+import { machineIcon } from "../../shared/machine-icons.ts"
 import { HEADER_X } from "../../shared/metrics.ts"
 import type { ProjectMark } from "../../shared/project-mark.ts"
 import { TEXT } from "../../shared/text-size.ts"
@@ -29,6 +30,7 @@ const TAB_HEIGHT = 24
 const TAB_MIN_W = 64
 const TAB_MAX_W = 168
 const MARK = 14
+const REMOTE_ICON = 12
 const DOT = 6
 const CLOSE_SIZE = 16
 const CLOSE_ICON = 12
@@ -117,6 +119,8 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
           .text_color(active ? t.muted : t.dim)
       : projectBadge(tab.mark, tab.favicon)
 
+  const remoteMachine = tab.kind === "session" && tab.machine !== LOCAL ? tab.machine : null
+
   return h_flex()
     .id(`ws-tab-${index}`)
     .flex_initial()
@@ -138,6 +142,14 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     .on_click((_e, cx) => ui.select(tab, cx))
     .on_hover(ui.hover(tab.key))
     .child(lead)
+    .when(remoteMachine !== null, (el) =>
+      el.child(
+        svg(machineIcon(remoteMachine))
+          .size(REMOTE_ICON)
+          .flex_none()
+          .text_color(active ? t.muted : t.dim),
+      ),
+    )
     .child(div().flex_1().min_w(0).truncate().child(tab.title))
     .when(dot !== null, (el) => el.child(dot!))
     .when(active || hovered, (el) => el.child(closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))))

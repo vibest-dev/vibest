@@ -15,7 +15,9 @@ import {
   parseWorkingSet,
   pruneWorkingSet,
   serializeWorkingSet,
+  sessionEntryKey,
   type SessionWorkingEntry,
+  shouldRecordEntry,
   type WorkingEntry,
   type WorkingSet,
   workingSetsEqual,
@@ -218,6 +220,7 @@ export interface SyncWorkingSetInput {
   readonly panes: readonly PaneInfo[]
   readonly herdrMachines: readonly HerdrMachineLayout[]
   readonly localLoaded: boolean
+  readonly localSettled: boolean
   readonly startActive: boolean
 }
 
@@ -226,24 +229,55 @@ const sameSync = (a: SyncState, b: SyncState): boolean =>
 
 export const syncWorkingSet = (input: SyncWorkingSetInput): WorkingSet => {
   const bySession = groupLookup(input.groups)
+  const liveSessions: LiveSessionMeta[] = []
+  const sessionMetaByTerminal = new Map<string, LiveSessionMeta>()
 
-  const liveSessions: LiveSessionMeta[] = input.sessions.map((session) => {
+  for (const session of input.sessions) {
     const group = bySession.get(`${session.machine}:${session.id}`)
 
-    return {
+    const meta: LiveSessionMeta = {
       machine: session.machine,
       sessionId: session.id,
       title: session.name,
       projectKey: group?.key ?? "",
       projectLabel: group?.label ?? "",
     }
-  })
+
+    liveSessions.push(meta)
+
+    if (session.terminal !== null) sessionMetaByTerminal.set(session.terminal, meta)
+  }
+
+  const tabSessions = new Map<string, LiveSessionMeta[]>()
+
+  for (const pane of input.panes) {
+    if (pane.terminal === null) continue
+
+    const meta = sessionMetaByTerminal.get(pane.terminal)
+
+    if (!meta) continue
+
+    const list = tabSessions.get(pane.tab) ?? []
+    const key = sessionEntryKey(meta.machine, meta.sessionId)
+
+    if (!list.some((item) => sessionEntryKey(item.machine, item.sessionId) === key)) {
+      if (pane.focused) list.unshift(meta)
+      else list.push(meta)
+    }
+
+    tabSessions.set(pane.tab, list)
+  }
 
   const loadedSessionMachines = new Set<string>()
+  const settledSessionMachines = new Set<string>()
 
   if (input.localLoaded) loadedSessionMachines.add(LOCAL)
 
+  if (input.localLoaded || input.localSettled) settledSessionMachines.add(LOCAL)
+
   for (const machine of input.vibestMachines) {
+    settledSessionMachines.add(machine.name)
+
     if (machine.state === "connected") loadedSessionMachines.add(machine.name)
   }
 
@@ -283,13 +317,15 @@ export const syncWorkingSet = (input: SyncWorkingSetInput): WorkingSet => {
     tabs: liveTabs,
     loadedTabMachines,
     localMachine: LOCAL,
+    tabSessions,
   })
 
   const syncBefore = readSyncState()
   let syncNext = syncBefore
 
   if (!input.startActive) {
-    const liveFocus = focusedWorkingEntry(input.groups, input.sessions, input.spaces, input.panes)
+    const rawFocus = focusedWorkingEntry(input.groups, input.sessions, input.spaces, input.panes)
+    const liveFocus = rawFocus && shouldRecordEntry(rawFocus, settledSessionMachines, LOCAL) ? rawFocus : null
     const liveKey = liveFocus ? entryKey(liveFocus) : null
     const now = Date.now()
 
