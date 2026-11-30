@@ -94,7 +94,7 @@ export const agentsView = (t: Theme, shown: Selected | null, state: VibestState,
             div()
               .flex_none()
               .text_color(t.muted)
-              .child(group?.label ?? ""),
+              .child(shown?.top ? `${shown.group.label} / ${shown.top.name}` : (group?.label ?? "")),
           ),
         )
         .child(div().flex_1().min_w(0).truncate().text_right().text_size(SMALL()).text_color(t.dim).child(state.note)),
@@ -112,7 +112,7 @@ export const agentsView = (t: Theme, shown: Selected | null, state: VibestState,
               .p(8)
               .text_size(TEXT())
               .text_color(t.muted)
-              .child(group ? "No agents in this project." : "No vibest projects yet."),
+              .child(group ? "No agents under this conversation." : "No vibest projects yet."),
           ),
         )
         .children(rows.map((row) => agentRow(t, row, now, state.sessions)))

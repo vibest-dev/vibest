@@ -104,14 +104,13 @@ describe("mainSession", () => {
 describe("agentTree", () => {
   const s = (id: string, parentId: string | null): VibestSession => ({ ...mockState(NOW).sessions[0]!, id, parentId })
 
-  it("nests each session under its parent and lifts children of the main conversation to the top", () => {
-    const rows = agentTree([s("a", "main"), s("b", null), s("a1", "a"), s("a11", "a1")])
+  it("lists only the sessions under one conversation, each nested under its parent", () => {
+    const rows = agentTree([s("a", "main"), s("b", null), s("b1", "b"), s("a1", "a"), s("a11", "a1")], "main")
 
     expect(rows.map((r) => [r.session.id, r.depth])).toEqual([
       ["a", 0],
       ["a1", 1],
       ["a11", 2],
-      ["b", 0],
     ])
   })
 })
@@ -126,7 +125,7 @@ describe("groupAgents", () => {
     terminal: "t1",
   })
 
-  it("nests sessions across machines and lists the root conversations that are not shown", () => {
+  it("shows the agents under the chosen root conversation, across machines, and nothing without one", () => {
     const state = {
       ...mockState(NOW),
       projects: [
@@ -147,8 +146,9 @@ describe("groupAgents", () => {
     expect(groupAgents(group!, group!.tops[0]!).map((r) => [r.session.id, r.depth])).toEqual([
       ["helper", 0],
       ["remote-child", 1],
-      ["remote-root", 0],
     ])
+    expect(groupAgents(group!, group!.tops[1]!)).toEqual([])
+    expect(groupAgents(group!, null)).toEqual([])
   })
 })
 

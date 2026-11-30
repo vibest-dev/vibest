@@ -126,19 +126,13 @@ export interface AgentRow {
 
 const MAX_DEPTH = 3
 
-export const agentTree = (sessions: readonly VibestSession[]): AgentRow[] => {
-  const ids = new Set(sessions.map((s) => s.id))
+export const agentTree = (sessions: readonly VibestSession[], parentId: string, depth = 0): AgentRow[] =>
+  sessions
+    .filter((s) => s.parentId === parentId)
+    .flatMap((s) => [{ session: s, depth: Math.min(depth, MAX_DEPTH) }, ...agentTree(sessions, s.id, depth + 1)])
 
-  const walk = (parentId: string | null, depth: number): AgentRow[] =>
-    sessions
-      .filter((s) => (depth === 0 ? s.parentId === null || !ids.has(s.parentId) : s.parentId === parentId))
-      .flatMap((s) => [{ session: s, depth: Math.min(depth, MAX_DEPTH) }, ...walk(s.id, depth + 1)])
-
-  return walk(null, 0)
-}
-
-export const groupAgents = (group: ProjectGroup, shownTop: VibestSession | null): AgentRow[] =>
-  agentTree(group.sessions.filter((s) => s !== shownTop))
+export const groupAgents = (group: ProjectGroup, top: VibestSession | null): AgentRow[] =>
+  top ? agentTree(group.sessions, top.id) : []
 
 export const extraLinks = (session: VibestSession, sessions: readonly VibestSession[]): string[] => {
   const tree = new Set(sessions.flatMap((s) => (s.parentId === session.id ? [s.id] : [])))
