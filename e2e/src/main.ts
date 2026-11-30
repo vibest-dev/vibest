@@ -32,6 +32,7 @@ import rex from "./scenarios/rex.ts"
 import routing from "./scenarios/routing.ts"
 import sessions from "./scenarios/sessions.ts"
 import start from "./scenarios/start.ts"
+import taskAttention from "./scenarios/task-attention.ts"
 import terminalStatus from "./scenarios/terminal-status.ts"
 import update from "./scenarios/update.ts"
 import {
@@ -53,7 +54,7 @@ const areas = {
   agents,
   agy,
   daemon,
-  project,
+  project: [...project, ...taskAttention],
   plugins,
   harness,
   integration: [...integration, ...cursor],

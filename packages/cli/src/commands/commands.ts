@@ -1,6 +1,7 @@
 import { Automation } from "@vibest/schema/automation"
 import { Mcp } from "@vibest/schema/mcp"
 import { ProjectKind } from "@vibest/schema/project"
+import { Task } from "@vibest/schema/task"
 import { Argument, Flag } from "effect/cli"
 
 import { Spec } from "../framework/spec.ts"
@@ -355,7 +356,7 @@ const agent = Spec.make("agent", {
 
 const project = Spec.make("project", {
   description:
-    "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, docs/, memories/ and artifacts/. Read and write them with your file tools",
+    "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memories/ and artifacts/. Read and write them with your file tools",
   commands: [
     Spec.make("create", {
       description:
@@ -398,14 +399,14 @@ const project = Spec.make("project", {
       params: { from: Argument.String("old-directory") },
     }),
     Spec.make("info", {
-      description: "The paths of the project folder and of its preferences.md, docs, memories and artifacts",
+      description: "The paths of the project folder and of its preferences.md, notes.md, memories and artifacts",
     }),
     Spec.make("search", {
       description: "Search the project folder, ignoring case. Each hit is kind/path:line: text",
       params: {
         query: Argument.String("query"),
         kind: Flag.Literals("kind", ProjectKind.literals).pipe(
-          Flag.withDescription("Only this kind: docs, memories or artifacts"),
+          Flag.withDescription("Only this kind: memories or artifacts"),
           Flag.optional,
         ),
       },
@@ -757,6 +758,106 @@ const automation = Spec.make("automation", {
   ],
 })
 
+const taskRef = Argument.String("task").pipe(
+  Argument.withDescription(
+    "A task: its number (1 or T-1) in this project, its id (tsk_…), or a unique prefix of the id",
+  ),
+)
+
+const taskStatus = (description: string) =>
+  Flag.Literals("status", Task.Status.literals).pipe(Flag.withDescription(description), Flag.optional)
+
+const repeated = (name: string, description: string) =>
+  Flag.String(name).pipe(Flag.withDescription(description), Flag.atLeast(0))
+
+const ARTIFACT = "artifacts/<path> in the project folder, or an http(s) URL"
+
+const task = Spec.make("task", {
+  description:
+    "The project's tasks: numbered work items (T-1, T-2, …) with a status, the sessions working on them and their artifacts. Prints JSON",
+  commands: [
+    Spec.make("create", {
+      description: "Create a task in this project; its status is todo unless --status says otherwise",
+      params: {
+        title: Argument.String("title"),
+        status: taskStatus("backlog, todo, in_progress, in_review, blocked, done or canceled"),
+        session: repeated("session", "A session working on it (ses_… or a unique prefix). Repeat for each"),
+        artifact: repeated("artifact", `An artifact of it: ${ARTIFACT}. Repeat for each`),
+      },
+    }),
+    Spec.make("update", {
+      description: "Change a task's title, status, sessions or artifacts. A task changes only when told",
+      params: {
+        task: taskRef,
+        title: Flag.String("title").pipe(Flag.withDescription("Its new title"), Flag.optional),
+        status: taskStatus("Its new status"),
+        addSession: repeated("add-session", "Link a session to it. Repeat for each"),
+        removeSession: repeated("remove-session", "Unlink a session from it. Repeat for each"),
+        addArtifact: repeated("add-artifact", `Add an artifact: ${ARTIFACT}. Repeat for each`),
+        removeArtifact: repeated("remove-artifact", "Remove an artifact. Repeat for each"),
+      },
+    }),
+    Spec.make("list", {
+      alias: "ls",
+      description: "This project's tasks, by number",
+      params: { status: taskStatus("Only tasks with this status") },
+    }),
+    Spec.make("get", {
+      description: "One task",
+      params: { task: taskRef },
+    }),
+  ],
+})
+
+const attentionRef = Argument.String("id").pipe(
+  Argument.withDescription("An attention item id (att_…), or a unique prefix of one"),
+)
+
+const attention = Spec.make("attention", {
+  description:
+    "The user's attention queue: decisions, reviews and blockers that need a person. An agent has one open item at a time; opening another updates it. Prints JSON",
+  commands: [
+    Spec.make("open", {
+      description:
+        "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
+      params: {
+        summary: Argument.String("summary").pipe(Argument.withDescription("What the user needs to decide or do")),
+        task: Flag.String("task").pipe(
+          Flag.withDescription("The task it is about: its number (1 or T-1) or id (tsk_…)"),
+          Flag.optional,
+        ),
+      },
+    }),
+    Spec.make("reply", {
+      description:
+        "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
+      params: { id: attentionRef, message: text("message") },
+    }),
+    Spec.make("resolve", {
+      description:
+        "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
+      params: {
+        id: attentionRef.pipe(Argument.optional),
+        all: Flag.Boolean("all").pipe(
+          Flag.withDescription("Every open item of this project (the user only)"),
+          Flag.withDefault(false),
+        ),
+      },
+    }),
+    Spec.make("list", {
+      alias: "ls",
+      description: "This project's open items, the most recently changed first",
+      params: {
+        all: Flag.Boolean("all").pipe(Flag.withDescription("Resolved items too"), Flag.withDefault(false)),
+      },
+    }),
+    Spec.make("get", {
+      description: "One attention item",
+      params: { id: attentionRef },
+    }),
+  ],
+})
+
 export const Commands = Spec.make("vibest", {
   description: "In a project directory, open its entry session in this terminal. --new starts a new conversation",
   params: entryFlags,
@@ -781,6 +882,8 @@ export const Commands = Spec.make("vibest", {
     plugins,
     mcp,
     automation,
+    task,
+    attention,
     subscriptions,
     onboard,
     doctor,

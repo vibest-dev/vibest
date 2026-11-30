@@ -14,6 +14,7 @@ import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Predicate } from "effect"
 
+import { resolveOpenAttention } from "../attention/sql.ts"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import {
@@ -798,8 +799,10 @@ export const make = Effect.gen(function* () {
             if (typed === undefined || typed === "") return
             const open = yield* openExecution(sql, id)
 
-            if (open === undefined) yield* allocateExecution(sql, publish, id, at, typed)
-            else yield* noteInput(id, open, typed)
+            if (open === undefined) {
+              yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
+              yield* allocateExecution(sql, publish, id, at, typed)
+            } else yield* noteInput(id, open, typed)
 
             yield* setStatus(id, "working")
           }),

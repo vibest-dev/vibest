@@ -72,10 +72,22 @@ The user, or a session for a session it started.
 
 ### Project folder
 
-| Command                         | For                                                                                                                                | Who           |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `vibest project info`           | Paths of the project folder and of preferences.md, docs, memories and artifacts. For an agent that folder is `VIBEST_PROJECT_DIR`. | User or agent |
-| `vibest project search <query>` | Case-insensitive search of that folder. `--kind` is `docs`, `memories` or `artifacts`.                                             | User or agent |
+| Command                         | For                                                                                                                                    | Who           |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `vibest project info`           | Paths of the project folder and of preferences.md, notes.md, memories and artifacts. For an agent that folder is `VIBEST_PROJECT_DIR`. | User or agent |
+| `vibest project search <query>` | Case-insensitive search of that folder. `--kind` is `memories` or `artifacts`.                                                         | User or agent |
+
+### Tasks and attention
+
+| Command                                   | For                                                                                                                                                                                                                          | Who           |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `vibest task create <title>`              | A numbered task (T-1, T-2, …) in this project, `todo` unless `--status` says otherwise. `--session` and `--artifact` (`artifacts/<path>` or an http(s) URL) link it, each repeatable.                                        | User or agent |
+| `vibest task update <task>`               | Change its `--title`, `--status`, or `--add-session`/`--remove-session`/`--add-artifact`/`--remove-artifact`. `<task>` is `1`, `T-1` or a `tsk_` id prefix. Closing it (done or canceled) resolves its open attention items. | User or agent |
+| `vibest task list` / `get <task>`         | The project's tasks by number (`--status` limits it), or one.                                                                                                                                                                | User or agent |
+| `vibest attention open <summary>`         | Ask the user for a decision, a review or help with a blocker; `--task` names the task. From a session the item names that session, which has at most one open item: opening again updates it.                                | User or agent |
+| `vibest attention reply <id> <message>`   | Send the message to the item's session as the user, and resolve it.                                                                                                                                                          | User          |
+| `vibest attention resolve [<id>] [--all]` | Close an item without an answer: an agent withdraws its own; the user dismisses any, or every open one with `--all`.                                                                                                         | User or agent |
+| `vibest attention list` / `get <id>`      | Open items, most recently changed first (`--all` adds resolved ones), or one. A user message to the session (sent or typed in its terminal), its task closing, or its session's archive also resolves an item.               | User or agent |
 
 ### Agent definitions
 

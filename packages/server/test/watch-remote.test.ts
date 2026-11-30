@@ -364,7 +364,9 @@ describe("Watch with remote machines", () => {
               return Stream.concat(
                 Stream.make(
                   Listing.WatchEvents.Snapshot({
-                    projects: [{ id: p1, directory: "/remote/p1", activity: "idle", repositories: [] }],
+                    projects: [
+                      { id: p1, directory: "/remote/p1", activity: "idle", repositories: [], openAttentionCount: 0 },
+                    ],
                     sessions: [makeSession(s1, p1, "sess-1")],
                     machines: [],
                   }),
@@ -375,7 +377,9 @@ describe("Watch with remote machines", () => {
             return Stream.concat(
               Stream.make(
                 Listing.WatchEvents.Snapshot({
-                  projects: [{ id: p2, directory: "/remote/p2", activity: "idle", repositories: [] }],
+                  projects: [
+                    { id: p2, directory: "/remote/p2", activity: "idle", repositories: [], openAttentionCount: 0 },
+                  ],
                   sessions: [makeSession(s2, p2, "sess-2")],
                   machines: [],
                 }),

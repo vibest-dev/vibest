@@ -460,7 +460,7 @@ describe("Db", () => {
   )
 
   it.effect(
-    "an execution-error notice goes to the nearest creator that has not ended; with none left it writes no row",
+    "an execution-error notice goes to the nearest creator that has not ended; with none left it opens an attention item instead",
     () =>
       Effect.gen(function* () {
         const db = {
@@ -474,9 +474,9 @@ describe("Db", () => {
         const project = yield* projectOf("r")
 
         const [grand, parent, child] = [
-          "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-          "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-          "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "ses_ffffffffffff0ccccccccccccc",
+          "ses_ffffffffffff0bbbbbbbbbbbbb",
+          "ses_ffffffffffff0aaaaaaaaaaaaa",
         ] as const
 
         yield* db.session.insertSession(session(grand), project)
@@ -505,6 +505,10 @@ describe("Db", () => {
         yield* db.session.archive(grand)
         yield* execution("three")
         assert.deepStrictEqual(yield* recipientOf("three"), [])
+        assert.deepStrictEqual(
+          yield* sql`SELECT session_id AS session FROM attention WHERE resolved_at IS NULL AND instr(summary, 'three') > 0`,
+          [{ session: child }],
+        )
       }).pipe(Effect.provide(memoryDb())),
   )
 

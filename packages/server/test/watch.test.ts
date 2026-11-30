@@ -95,6 +95,7 @@ describe("Watch", () => {
           directory: repo,
           activity: "idle",
           repositories: [{ path: repo, identity: null }],
+          openAttentionCount: 0,
         },
       ])
       assert.deepStrictEqual(
@@ -128,6 +129,7 @@ describe("Watch", () => {
         directory: other,
         activity: "idle",
         repositories: [{ path: other, identity: null }],
+        openAttentionCount: 0,
       })
 
       yield* c["server.session"]["session.archive"]({ params: { id }, payload: {} })
@@ -445,6 +447,7 @@ describe("Watch", () => {
           directory: repo,
           activity: "idle",
           repositories: [{ path: repo, identity: "github.com/Org/Cached" }],
+          openAttentionCount: 0,
         },
       ])
 
