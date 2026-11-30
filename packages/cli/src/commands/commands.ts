@@ -920,29 +920,18 @@ const skillName = Argument.String("name").pipe(
 )
 
 const skill = Spec.make("skill", {
-  group: "Skills",
+  group: "Integrations",
   summary: "Built-in skills: list, read and locate them",
   description:
     "The skills built into this vibest, the same version as the CLI: how agents use vibest. Works without vibestd and outside a repository",
   commands: [
     Spec.make("list", {
       alias: "ls",
-      description: "Each built-in skill with its description and the references it has, as JSON",
+      description: "Each built-in skill with its description, as JSON",
     }),
     Spec.make("get", {
-      description:
-        "Print a skill's SKILL.md as Markdown. --ref prints one of its references instead; --full adds them all",
-      params: {
-        name: skillName,
-        ref: Flag.String("ref").pipe(
-          Flag.withDescription("Print references/<ref>.md of the skill instead of its SKILL.md"),
-          Flag.optional,
-        ),
-        full: Flag.Boolean("full").pipe(
-          Flag.withDescription("Print SKILL.md followed by every reference"),
-          Flag.withDefault(false),
-        ),
-      },
+      description: "Print a skill's SKILL.md as Markdown",
+      params: { name: skillName },
     }),
     Spec.make("path", {
       description: "Print the directory the built-in skills are in, or one skill's directory",

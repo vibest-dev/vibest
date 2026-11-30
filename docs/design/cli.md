@@ -22,7 +22,7 @@ Three aliases are still accepted, and are the same operations: `vibest upgrade` 
 
 ## Help
 
-`vibest --help` is the map, not the manual: the commands in groups (Sessions, Project & Work, Integrations, Skills,
+`vibest --help` is the map, not the manual: the commands in groups (Sessions, Project & Work, Integrations,
 Setup & Ops), each on one line from its `summary`, then the paths of the vibest home and a section for AI agents that
 points at `vibest skill`. `vibest <command> --help` keeps the full description and flags. `connect` and `herdr` are
 callable and keep their own help but are left out of the root list: the first is run by another machine's vibestd over
@@ -150,11 +150,11 @@ Only the user. Another machine's vibestd is reached over ssh.
 
 ### Skills
 
-| Command                                          | For                                                                                                                                                | Who           |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `vibest skill list`                              | The built-in skills with their descriptions and references, as JSON. Needs no vibestd and no repository.                                           | User or agent |
-| `vibest skill get <name> [--ref <ref>] [--full]` | A skill's `SKILL.md` as Markdown; `--ref` prints `references/<ref>.md` instead, `--full` appends every reference.                                  | User or agent |
-| `vibest skill path [name]`                       | The directory the skills are in, or one skill's. The compiled binary materializes them under `<VIBEST_HOME>/cache/assets/<version>-<hash>/skills`. | User or agent |
+| Command                    | For                                                                                                                                                | Who           |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `vibest skill list`        | The built-in skills with their descriptions, as JSON. Needs no vibestd and no repository.                                                          | User or agent |
+| `vibest skill get <name>`  | A skill's `SKILL.md` as Markdown.                                                                                                                  | User or agent |
+| `vibest skill path [name]` | The directory the skills are in, or one skill's. The compiled binary materializes them under `<VIBEST_HOME>/cache/assets/<version>-<hash>/skills`. | User or agent |
 
 `packages/skills` is the one source. `core` is the overview that routes to `delegate`, `pipeline` and `mcp`; like them it
 is also copied into each harness plugin, where only its description is in context until an agent reads it.

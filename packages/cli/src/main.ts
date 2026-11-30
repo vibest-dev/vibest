@@ -1,9 +1,8 @@
 #!/usr/bin/env bun
 import * as Logging from "@vibest/client/logging"
 import { commands } from "@vibest/plugin-builtins"
-import { EmbeddedHarnesses, Layout, VibestCommand } from "@vibest/schema/layout"
+import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { Effect } from "effect"
-import { Command } from "effect/cli"
 
 import * as Platform from "#platform"
 
@@ -118,17 +117,15 @@ const Handlers = Runtime.handlers(Commands, {
   },
 })
 
-const embeddedHarnesses = (home: string) => materializeEmbedded(home)?.harnesses
-
 const replacements = [...Platform.replacements, Platform.app({ version: VERSION }), Platform.updateCheck(updater)]
 
 Runtime.run(Commands, Handlers, {
   version: VERSION,
-  extra: { after: "update", commands: commands(userOnly, clients).map((command) => Command.unlisted(command)) },
+  extra: { after: "update", commands: commands(userOnly, clients) },
   rootFooter: ROOT_HELP_FOOTER,
 }).pipe(
   Cli.printFailure,
-  Effect.provideService(EmbeddedHarnesses, embeddedHarnesses),
+  Effect.provideService(EmbeddedAssets, materializeEmbedded),
   Effect.provide(Layout.layer),
   Effect.provide(Logging.layer),
   Effect.provideService(VibestCommand, Platform.selfCommand),

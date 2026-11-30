@@ -26,7 +26,6 @@ describe("vibest --help", () => {
           "Sessions:",
           "Project & Work:",
           "Integrations:",
-          "Skills:",
           "Setup & Ops:",
           "PATHS",
           "FOR AI AGENTS",
@@ -70,55 +69,48 @@ describe("vibest skill without vibestd", () => {
         const [list, ls] = yield* Effect.all([vibest(["skill", "list"]), vibest(["skill", "ls"])])
         assert.strictEqual(list.code, 0)
         assert.strictEqual(ls.stdout, list.stdout)
-        const skills = JSON.parse(list.stdout) as ReadonlyArray<{ name: string; description: string; refs: unknown }>
+        const skills = JSON.parse(list.stdout) as ReadonlyArray<{ name: string; description: string }>
         assert.deepStrictEqual(
           skills.map((skill) => skill.name),
           ["core", "delegate", "mcp", "pipeline"],
         )
 
-        for (const skill of skills) {
-          assert.isNotEmpty(skill.description)
-          assert.deepStrictEqual(skill.refs, [])
-        }
+        for (const skill of skills) assert.isNotEmpty(skill.description)
       }).pipe(Effect.provide(Platform.services)),
     TIMEOUT,
   )
 
   it.effect(
-    "get prints SKILL.md, and --full adds nothing for a skill with no references",
+    "get prints a skill's SKILL.md",
     () =>
       Effect.gen(function* () {
-        const [core, full, delegate] = yield* Effect.all([
+        const [core, delegate] = yield* Effect.all([
           vibest(["skill", "get", "core"]),
-          vibest(["skill", "get", "core", "--full"]),
           vibest(["skill", "get", "delegate"]),
         ])
 
         assert.strictEqual(core.code, 0)
         assert.match(core.stdout, /^---\nname: core\n/)
-        assert.strictEqual(full.stdout, core.stdout)
         assert.match(delegate.stdout, /^---\nname: delegate\n/)
       }).pipe(Effect.provide(Platform.services)),
     TIMEOUT,
   )
 
   it.effect(
-    "an unknown skill, a path, or a missing reference fails with the names that exist",
+    "an unknown skill or a path fails with the names that exist",
     () =>
       Effect.gen(function* () {
-        const [unknown, traversal, ref] = yield* Effect.all([
+        const [unknown, traversal] = yield* Effect.all([
           vibest(["skill", "get", "nope"]),
           vibest(["skill", "get", "../core"]),
-          vibest(["skill", "get", "core", "--ref", "missing"]),
         ])
 
-        assert.deepStrictEqual([unknown.code, traversal.code, ref.code], [1, 1, 1])
+        assert.deepStrictEqual([unknown.code, traversal.code], [1, 1])
         assert.match(
           unknown.stderr,
           /^UnknownSkill: no built-in skill "nope"; the skills are core, delegate, mcp, pipeline/,
         )
         assert.match(traversal.stderr, /^UnknownSkill: no built-in skill "\.\.\/core"/)
-        assert.match(ref.stderr, /^UnknownSkill: the skill core has no reference "missing"; it has none/)
       }).pipe(Effect.provide(Platform.services)),
     TIMEOUT,
   )

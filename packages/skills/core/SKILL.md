@@ -10,8 +10,8 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 ## Mental model
 
 - **Session**: one long-lived agent conversation on a harness (claude, pi, cursor, agy). Its id is `ses_…`; a unique prefix that starts with `ses_` works too.
-- **Entry session**: the one the user opened with bare `vibest` in a project. It starts other sessions and receives their messages.
-- **Subagent**: a session started with `vibest run`. It has a parent (its creator), its own worktree (detached, on no branch) and cannot see the parent's conversation: the task must be self-contained.
+- **Entry session**: the one the user opened with bare `vibest` in a project. The user talks to it.
+- **Subagent**: a session started with `vibest run`. Any session can run `vibest run`, the entry session or a subagent; the new session's creator is its parent, and what it sends with `vibest send` and its notices go to that creator. It has its own worktree (detached, on no branch) and cannot see its creator's conversation: the task must be self-contained.
 - **Messages are pushed**: a message from another session arrives as `<vibest-agent-message>`; a vibest notice as `<vibest-message>`. Never poll, sleep or loop on `vibest result` waiting for one: end your execution and the message wakes you. An execution end sends nothing by itself; a session reports with `vibest send`.
 - **Project folder** (`$VIBEST_PROJECT_DIR`, shared by every agent of the project): `preferences.md` (how the user likes work done), `notes.md` (where the project stands), `memories/` (`MEMORY.md` index plus one topic file per lesson), `artifacts/` (human-facing deliverables only). Scratch files and handoffs go in `$VIBEST_SCRATCHPAD_DIR`.
 

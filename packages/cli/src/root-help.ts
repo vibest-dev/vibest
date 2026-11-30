@@ -8,5 +8,5 @@ FOR AI AGENTS
   Otherwise read a skill instead of guessing flags:
   vibest skill list                  List built-in skills
   vibest skill get core              Core workflow guide (routes to delegate, pipeline, mcp)
-  vibest skill get <name> [--full]   Load a skill (--ref <topic> for one reference)
+  vibest skill get <name>            Load a skill
   vibest skill path [name]           Print the skill directory`

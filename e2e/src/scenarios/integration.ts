@@ -1,4 +1,5 @@
 import fs from "node:fs/promises"
+import os from "node:os"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
@@ -311,6 +312,59 @@ const checks: ReadonlyArray<Check> = [
           new RegExp(`^  ✗ ${h} +vibest's ${h} plugin is missing: ${path.join(missing, h)}$`, "m").test(refused.stdout),
           `${h}:\n${refused.stdout}`,
         )
+    },
+  },
+  {
+    id: "I15",
+    title:
+      "the built vibest, outside any repository with a fresh VIBEST_HOME and no vibestd, prints grouped root help with paths and agent guidance, and lists, prints and locates its built-in skills",
+    run: async (w) => {
+      const outside = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-i15-"))
+      const home = path.join(outside, "home")
+      const vibest = (...args: string[]) => w.run(outside, [compiled, ...args], { env: { VIBEST_HOME: home } })
+
+      try {
+        const help = await vibest("--help")
+        expect(help.code === 0, `--help exited ${help.code}: ${help.stderr}`)
+
+        for (const heading of [
+          "Sessions:",
+          "Project & Work:",
+          "Integrations:",
+          "Setup & Ops:",
+          "PATHS",
+          "FOR AI AGENTS",
+        ])
+          expect(help.stdout.includes(heading), `--help lacks ${heading}:\n${help.stdout}`)
+        expect(/^ {2}run +Start a session on a task and print its id$/m.test(help.stdout), help.stdout)
+        expect(/^ {2}skill +Built-in skills/m.test(help.stdout), help.stdout)
+        expect(!/^ {2}(connect|herdr)\b/m.test(help.stdout), `connect or herdr listed:\n${help.stdout}`)
+        expect(help.stdout.includes("vibest skill get core"), help.stdout)
+
+        const [list, ls] = [await vibest("skill", "list"), await vibest("skill", "ls")]
+        expect(list.code === 0 && ls.stdout === list.stdout, `skill list/ls: ${list.stderr}${ls.stderr}`)
+        const names = (JSON.parse(list.stdout) as Array<{ name: string }>).map((skill) => skill.name)
+        expect(names.join() === "core,delegate,mcp,pipeline", `skills: ${names.join()}`)
+
+        const core = await vibest("skill", "get", "core")
+        expect(
+          core.code === 0 && core.stdout.startsWith("---\nname: core\n"),
+          `skill get core: ${core.stdout}${core.stderr}`,
+        )
+
+        const dir = (await vibest("skill", "path", "core")).stdout.trim()
+        expect(await Bun.file(path.join(dir, "SKILL.md")).exists(), `skill path core: ${dir}`)
+        expect(dir.startsWith(path.join(home, "cache", "assets")), `not the embedded skills: ${dir}`)
+
+        const traversal = await vibest("skill", "get", "../core")
+        expect(
+          traversal.code === 1 && traversal.stderr.startsWith('UnknownSkill: no built-in skill "../core"'),
+          `skill get ../core: ${traversal.code} ${traversal.stderr}`,
+        )
+        expect(!(await Bun.file(path.join(home, "vibestd.pid")).exists()), "vibest skill started vibestd")
+      } finally {
+        await fs.rm(outside, { recursive: true, force: true })
+      }
     },
   },
   {
