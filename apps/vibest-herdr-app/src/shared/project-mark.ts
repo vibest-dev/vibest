@@ -1,6 +1,6 @@
-type Hex = `#${string}`
+export type Hex = `#${string}`
 
-const COLORS: readonly Hex[] = ["#22a99a", "#e3814f", "#5b8def", "#8b7cf6", "#3fae6a", "#d9649a"]
+export const COLORS: readonly Hex[] = ["#22a99a", "#e3814f", "#5b8def", "#8b7cf6", "#3fae6a", "#d9649a"]
 const WORD = /[\p{L}\p{N}]+/gu
 const ONE_GLYPH = /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}]/u
 
@@ -32,3 +32,44 @@ export const projectMark = (name: string): ProjectMark => {
 
   return { text: monogram(name), color, fill: `${color}24` }
 }
+
+export interface MarkChoice {
+  readonly text?: string
+  readonly color?: Hex
+}
+
+export const MARK_GLYPHS = 2
+
+export const chosenText = (typed: string): string => [...typed.trim()].slice(0, MARK_GLYPHS).join("")
+
+export const chosenMark = (name: string, choice: MarkChoice | undefined): ProjectMark => {
+  const made = projectMark(name)
+  const color = choice?.color ?? made.color
+
+  return { text: choice?.text || made.text, color, fill: `${color}24` }
+}
+
+export const FAVICONS = [
+  "favicon.svg",
+  "favicon.ico",
+  "favicon.png",
+  "public/favicon.svg",
+  "public/favicon.ico",
+  "public/favicon.png",
+  "app/favicon.ico",
+  "app/favicon.png",
+  "app/icon.svg",
+  "app/icon.png",
+  "app/icon.ico",
+  "src/favicon.ico",
+  "src/favicon.svg",
+  "src/app/favicon.ico",
+  "src/app/icon.svg",
+  "src/app/icon.png",
+  "assets/icon.svg",
+  "assets/icon.png",
+  "assets/logo.svg",
+  "assets/logo.png",
+  ".idea/icon.svg",
+  "web/favicon.png",
+]

@@ -1,9 +1,9 @@
-import { h_flex, v_flex } from "gpui-base"
-import { type Context, div, type Element, svg } from "gpui-kit"
+import { h_flex, Input, type InputState, v_flex } from "gpui-base"
+import { type Context, div, type Element, image, svg } from "gpui-kit"
 
 import { icon, iconButton } from "../../shared/icon-button.ts"
 import { awayNote, mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
-import { projectMark } from "../../shared/project-mark.ts"
+import { chosenMark, COLORS, type Hex, type MarkChoice } from "../../shared/project-mark.ts"
 import { newTop, openProject, openTop, type Selected, statusMark } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -13,6 +13,12 @@ export interface ProjectsUi {
   readonly hovered: string | null
   readonly now: number
   readonly selected: Selected | null
+  readonly marks: Readonly<Record<string, MarkChoice>>
+  readonly editing: string | null
+  readonly input: InputState
+  favicon(g: ProjectGroup): string | null
+  edit(key: string, cx: Context): void
+  colour(key: string, color: Hex | null, cx: Context): void
   hover(id: string): (on: boolean, cx: Context) => void
 }
 
@@ -68,6 +74,67 @@ export class ProjectsView {
       .child(machine)
   }
 
+  mark(g: ProjectGroup): Element {
+    const choice = this.ui.marks[g.key]
+    const picture = choice ? null : this.ui.favicon(g)
+
+    if (picture !== null) return image(picture).size(MARK).flex_none().rounded(4)
+
+    const mark = chosenMark(g.label, choice)
+
+    return h_flex()
+      .size(MARK)
+      .flex_none()
+      .rounded(4)
+      .bg(mark.fill)
+      .items_center()
+      .justify_center()
+      .text_size(8)
+      .font_bold()
+      .text_color(mark.color)
+      .child(mark.text)
+  }
+
+  markEditor(g: ProjectGroup): Element {
+    const t = this.t
+    const chosen = chosenMark(g.label, this.ui.marks[g.key]).color
+
+    return h_flex()
+      .id(`mark-editor-${g.key}`)
+      .h(ROW)
+      .px(8)
+      .gap(8)
+      .items_center()
+      .flex_none()
+      .child(
+        div()
+          .w(64)
+          .h(24)
+          .px(8)
+          .flex()
+          .items_center()
+          .rounded(4)
+          .border(1)
+          .border_color(t.border)
+          .child(Input.new(this.ui.input).h_full().text_size(SMALL()).text_color(t.foreground)),
+      )
+      .children(
+        COLORS.map((color) =>
+          div()
+            .id(`mark-${g.key}-${color}`)
+            .size(MARK)
+            .flex_none()
+            .rounded(4)
+            .bg(color)
+            .when(color === chosen, (el) => el.border(2).border_color(t.foreground))
+            .cursor_pointer()
+            .on_click((_, cx) => this.ui.colour(g.key, color, cx)),
+        ),
+      )
+      .child(div().flex_1())
+      .child(iconButton(t, `mark-reset-${g.key}`, "x", (cx) => this.ui.colour(g.key, null, cx)))
+  }
+
   topRow(g: ProjectGroup, s: VibestSession): Element {
     return this.row(`top-${s.machine}-${s.id}`, ROW, TOP_INDENT, this.ui.selected?.top === s, (cx) => openTop(g, s, cx))
       .child(this.title(s.name, false))
@@ -81,22 +148,10 @@ export class ProjectsView {
     const listed = g.tops.length > 0
     const chosen = this.ui.selected?.group.key === g.key
     const away = awayNote(g)
-    const mark = projectMark(g.label)
 
     const head = this.row(id, ROW, 0, chosen && (!listed || this.ui.selected?.top === null), (cx) => openProject(g, cx))
-      .child(
-        h_flex()
-          .size(MARK)
-          .flex_none()
-          .rounded(4)
-          .bg(mark.fill)
-          .items_center()
-          .justify_center()
-          .text_size(8)
-          .font_bold()
-          .text_color(mark.color)
-          .child(mark.text),
-      )
+      .on_mouse_down("right", (_e, cx) => this.ui.edit(g.key, cx))
+      .child(this.mark(g))
       .child(this.title(g.label, true))
       .when(away !== null, (el) =>
         el.child(
@@ -114,7 +169,9 @@ export class ProjectsView {
           : statusMark(t, g.activity, mainSession(g.tops)?.lastActive ?? null, this.ui.now),
       )
 
-    return listed ? [head, ...g.tops.map((s) => this.topRow(g, s))] : [head]
+    const rows = this.ui.editing === g.key ? [head, this.markEditor(g)] : [head]
+
+    return listed ? [...rows, ...g.tops.map((s) => this.topRow(g, s))] : rows
   }
 
   render(groups: readonly ProjectGroup[], note: string): Element {

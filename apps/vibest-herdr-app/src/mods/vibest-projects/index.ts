@@ -1,7 +1,9 @@
+import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, focused, nextCommand, run } from "herdr"
+import { appHome, checking, exec, focused, nextCommand, run } from "herdr"
 
-import { projectGroups } from "../../shared/project-groups.ts"
+import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
+import { chosenText, FAVICONS, type Hex, type MarkChoice } from "../../shared/project-mark.ts"
 import { isProjectTab } from "../../shared/project-space.ts"
 import {
   followProjects,
@@ -12,10 +14,34 @@ import {
   selected,
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
+import { LOCAL } from "../../shared/vibest-model.ts"
 import { VibestFeed } from "../../shared/vibest-source.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
 const CLOCK_MS = 30_000
+const MARKS = "vibest.project-marks"
+
+const savedMarks = (): Record<string, MarkChoice> => {
+  const marks: Record<string, MarkChoice> = JSON.parse(localStorage.getItem(MARKS) ?? "{}")
+
+  return marks
+}
+
+const ICONS = "cache/vibest-icons"
+
+const COPY_FIRST =
+  'to=$1; shift; for f in "$@"; do [ -f "$f" ] || continue; ext=${f##*.}; mkdir -p "${to%/*}"; cmp -s "$f" "$to.$ext" || cp "$f" "$to.$ext"; printf %s "$ext"; exit 0; done'
+
+const favicon = async (directory: string): Promise<string | null> => {
+  const name = `${ICONS}/${directory.replaceAll(/[^A-Za-z0-9]+/g, "_")}`
+  const candidates = FAVICONS.map((file) => `${directory}/${file}`)
+  const copied = await exec("sh", ["-c", COPY_FIRST, "favicon", `${appHome()}/${name}`, ...candidates])
+
+  return copied.stdout ? `${name}.${copied.stdout}` : null
+}
+
+const localDirectory = (g: ProjectGroup): string | null =>
+  g.members.find((m) => m.machine === LOCAL)?.project.directory ?? null
 
 const CLOSE = new Map([
   ["close-tab", "tab.close"],
@@ -28,9 +54,24 @@ export default class Projects extends View implements ProjectsUi {
   now: number
   feed: VibestFeed
   cx: AsyncContext
+  marks: Record<string, MarkChoice>
+  favicons: Map<string, string | null>
+  editing: string | null
+  input: InputState
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.hovered = null
+    this.marks = savedMarks()
+    this.favicons = new Map()
+    this.editing = null
+    this.input = InputState.new({ placeholder: "Aa" })
+    this.input.on("change", (_e, changed) => {
+      if (this.editing !== null) this.choose(this.editing, { text: chosenText(this.input.value()) }, changed)
+    })
+    this.input.on("submit", (_e, done) => {
+      this.editing = null
+      done.notify()
+    })
     this.now = Date.now()
     this.feed = new VibestFeed()
     this.cx = cx
@@ -63,6 +104,57 @@ export default class Projects extends View implements ProjectsUi {
     if (g) openProject(g, cx)
   }
 
+  favicon(g: ProjectGroup): string | null {
+    const directory = localDirectory(g)
+
+    return directory === null ? null : (this.favicons.get(directory) ?? null)
+  }
+
+  findFavicons(groups: readonly ProjectGroup[]): void {
+    for (const g of groups) {
+      const directory = localDirectory(g)
+
+      if (directory === null || this.favicons.has(directory)) continue
+
+      this.favicons.set(directory, null)
+      this.cx.spawn(async (task) => {
+        const found = await favicon(directory).catch((): null => null)
+
+        if (found === null) return
+
+        this.favicons.set(directory, found)
+        task.notify()
+      })
+    }
+  }
+
+  choose(key: string, choice: MarkChoice | null, cx: Context): void {
+    const { [key]: before, ...others } = this.marks
+
+    const { text, color } = { ...before, ...choice }
+    const kept: MarkChoice = { text: text || undefined, color }
+
+    this.marks = choice && (text || color) ? { ...others, [key]: kept } : others
+    localStorage.setItem(MARKS, JSON.stringify(this.marks))
+    cx.notify()
+  }
+
+  colour(key: string, color: Hex | null, cx: Context): void {
+    if (color !== null) return this.choose(key, { color }, cx)
+
+    this.editing = null
+    this.choose(key, null, cx)
+  }
+
+  edit(key: string, cx: Context): void {
+    this.editing = this.editing === key ? null : key
+    this.input.set_value(this.marks[key]?.text ?? "")
+
+    if (this.editing !== null) this.input.focus()
+
+    cx.notify()
+  }
+
   hover(id: string) {
     return (on: boolean, cx: Context): void => {
       if (on) this.hovered = id
@@ -80,6 +172,7 @@ export default class Projects extends View implements ProjectsUi {
 
     if (!checking()) {
       followProjects(groups, this.cx)
+      this.findFavicons(groups)
       seeFinished(state.sessions)
     }
 
