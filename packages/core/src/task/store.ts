@@ -5,7 +5,7 @@ import { Task } from "@vibest/schema/task"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
 
-import { resolveTaskAttention } from "../attention/sql.ts"
+import { resolveOpenAttention } from "../attention/sql.ts"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { Projectors } from "../reactor.ts"
@@ -62,17 +62,15 @@ export const make = Effect.gen(function* () {
 
   const merged = <E, R>(
     current: ReadonlyArray<string>,
-    replace: ReadonlyArray<string> | undefined,
     add: ReadonlyArray<string> | undefined,
     remove: ReadonlyArray<string> | undefined,
     check: (refs: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<string>, E, R>,
   ) =>
     Effect.gen(function* () {
-      const base = replace === undefined ? current : yield* check(replace)
       const added = yield* check(add ?? [])
       const removed = new Set(yield* check(remove ?? []))
 
-      return unique([...base, ...added]).filter((value) => !removed.has(value))
+      return unique([...current, ...added]).filter((value) => !removed.has(value))
     })
 
   const create = Effect.fn("TaskStore.create")((projectId: string, input: Task.CreateInput, actor: Sender) =>
@@ -104,26 +102,14 @@ export const make = Effect.gen(function* () {
     (projectId: string, ref: string, input: Task.UpdateInput, actor: Sender) =>
       tx(
         Effect.gen(function* () {
-          const current = yield* tasks.resolve(ref, projectId)
+          const current = yield* tasks.resolve(projectId, ref)
           const title = input.title === undefined ? current.title : yield* titleOf(input.title)
           const status = input.status ?? current.status
           const check = (refs: ReadonlyArray<string>) => sessionsOf(projectId, refs)
 
-          const sessions = yield* merged(
-            current.sessions,
-            input.sessions,
-            input.addSessions,
-            input.removeSessions,
-            check,
-          )
+          const sessions = yield* merged(current.sessions, input.addSessions, input.removeSessions, check)
 
-          const artifacts = yield* merged(
-            current.artifacts,
-            input.artifacts,
-            input.addArtifacts,
-            input.removeArtifacts,
-            artifactsOf,
-          )
+          const artifacts = yield* merged(current.artifacts, input.addArtifacts, input.removeArtifacts, artifactsOf)
 
           const changes = {
             ...(title !== current.title && { title }),
@@ -136,7 +122,7 @@ export const make = Effect.gen(function* () {
           yield* publish(ProjectEvent.TaskUpdated, { projectId, taskId: current.id, ...changes, actor })
 
           if (changes.status !== undefined && Task.CLOSED.has(changes.status))
-            yield* resolveTaskAttention(sql, publish, current.id, actor)
+            yield* resolveOpenAttention(sql, publish, sql`task_id = ${current.id}`, "task_closed", actor)
 
           return yield* tasks.byId(current.id)
         }),
@@ -146,7 +132,7 @@ export const make = Effect.gen(function* () {
   return {
     create,
     update,
-    get: Effect.fn("TaskStore.get")((projectId: string, ref: string) => tasks.resolve(ref, projectId)),
+    get: Effect.fn("TaskStore.get")((projectId: string, ref: string) => tasks.resolve(projectId, ref)),
     list: Effect.fn("TaskStore.list")((projectId: string, status?: Task.Status) => tasks.list(projectId, status)),
   }
 })

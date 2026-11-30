@@ -5,8 +5,6 @@ import { ProjectId, SessionId } from "./id.ts"
 
 export * as Task from "./task.ts"
 
-const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
-
 export const ID = Schema.String.check(Schema.isStartingWith("tsk_")).pipe(
   Schema.brand("Task.ID"),
   Schema.annotate({ identifier: "TaskId" }),
@@ -30,14 +28,11 @@ export const CLOSED: ReadonlySet<Status> = new Set(["done", "canceled"])
 
 const ARTIFACTS_FOLDER = "artifacts/"
 
-declare const URL: {
-  readonly canParse: (url: string) => boolean
-  new (url: string): { readonly protocol: string }
-}
-
-const isUrl = (value: string) => URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol)
+const URL_REF = /^https?:\/\/\S+$/i
 
 const unsafeCharacter = (c: string) => c === "\\" || c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f
+
+const isUrl = (value: string) => URL_REF.test(value) && !Array.from(value).some(unsafeCharacter)
 
 const isArtifactPath = (value: string) =>
   value.startsWith(ARTIFACTS_FOLDER) &&
@@ -63,22 +58,20 @@ export type Info = typeof Info.Type
 
 export const CreateInput = Schema.Struct({
   title: Schema.String,
-  status: optional(Status),
-  sessions: optional(Schema.Array(Schema.String)),
-  artifacts: optional(Schema.Array(Schema.String)),
+  status: Schema.optionalKey(Status),
+  sessions: Schema.optionalKey(Schema.Array(Schema.String)),
+  artifacts: Schema.optionalKey(Schema.Array(Schema.String)),
 }).annotate({ identifier: "TaskCreateInput" })
 
 export type CreateInput = typeof CreateInput.Type
 
 export const UpdateInput = Schema.Struct({
-  title: optional(Schema.String),
-  status: optional(Status),
-  sessions: optional(Schema.Array(Schema.String)),
-  artifacts: optional(Schema.Array(Schema.String)),
-  addSessions: optional(Schema.Array(Schema.String)),
-  removeSessions: optional(Schema.Array(Schema.String)),
-  addArtifacts: optional(Schema.Array(Schema.String)),
-  removeArtifacts: optional(Schema.Array(Schema.String)),
+  title: Schema.optionalKey(Schema.String),
+  status: Schema.optionalKey(Status),
+  addSessions: Schema.optionalKey(Schema.Array(Schema.String)),
+  removeSessions: Schema.optionalKey(Schema.Array(Schema.String)),
+  addArtifacts: Schema.optionalKey(Schema.Array(Schema.String)),
+  removeArtifacts: Schema.optionalKey(Schema.Array(Schema.String)),
 }).annotate({ identifier: "TaskUpdateInput" })
 
 export type UpdateInput = typeof UpdateInput.Type

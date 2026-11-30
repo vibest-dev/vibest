@@ -265,8 +265,8 @@ Both are project facts (aggregate: the project id), added by migration `20261129
 changed. Tasks sort by number; there is no manual order. An attention item is opened by
 `project.attention.opened`; a session has at most one open item, so opening again is `project.attention.updated` on
 it. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
-user sends its session a message, `vibest attention reply` included), `task_closed` (its task becomes done or
-canceled), `session_archived`, `withdrawn` (its agent resolves it) or `dismissed` (the user resolves it). A notice
+user sends its session a message, `vibest attention reply` included, or types into its terminal), `task_closed` (its task becomes done or
+canceled), `session_archived`, `withdrawn` (its own agent resolves it; an agent cannot resolve another session's item or pass `--all`) or `dismissed` (the user resolves it). A notice
 that finds no living creator above its session opens an item for that session instead of being dropped. The watch
 project row carries `openAttentionCount`.
 

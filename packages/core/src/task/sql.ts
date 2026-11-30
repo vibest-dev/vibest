@@ -26,14 +26,11 @@ const toInfo = (row: TaskRow) =>
 export const taskSql = (sql: SqlClient.SqlClient) => {
   const select = sql`SELECT id, project_id, number, title, status, sessions, artifacts, created_at, updated_at FROM task`
 
-  const resolve = (ref: string, projectId: string | undefined) =>
+  const resolve = (projectId: string, ref: string) =>
     Effect.gen(function* () {
       const number = NUMBER_REF.exec(ref)?.[1]
 
       if (number !== undefined) {
-        if (projectId === undefined)
-          return yield* new Task.InvalidTask({ message: `${ref} names a task by number; run it in a project` })
-
         const [row] =
           yield* sql<TaskRow>`${select} WHERE project_id = ${projectId} AND number = ${Number(number)}`.pipe(
             Effect.orDie,
@@ -45,7 +42,7 @@ export const taskSql = (sql: SqlClient.SqlClient) => {
       if (!ID_REF.test(ref)) return yield* new Task.NoSuchTask({ ref })
 
       const rows = yield* sql<TaskRow>`${select} WHERE id >= ${ref} AND id < ${`${ref}~`}
-        ${projectId === undefined ? sql`` : sql`AND project_id = ${projectId}`} ORDER BY id LIMIT 11`.pipe(Effect.orDie)
+        AND project_id = ${projectId} ORDER BY id LIMIT 11`.pipe(Effect.orDie)
 
       if (rows.length === 0) return yield* new Task.NoSuchTask({ ref })
 
@@ -55,7 +52,7 @@ export const taskSql = (sql: SqlClient.SqlClient) => {
     })
 
   return {
-    resolve: (ref: string, projectId?: string) => resolve(ref, projectId).pipe(Effect.flatMap(toInfo)),
+    resolve: (projectId: string, ref: string) => resolve(projectId, ref).pipe(Effect.flatMap(toInfo)),
 
     nextNumber: (projectId: string) =>
       sql<{

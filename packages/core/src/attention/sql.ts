@@ -58,6 +58,14 @@ export const attentionSql = (sql: SqlClient.SqlClient) => ({
     ),
 })
 
+const nextId = (sql: SqlClient.SqlClient, at: number) =>
+  sql<{ minted: number }>`SELECT count(*) AS minted FROM attention
+    WHERE id >= ${`att_${Identifier.encode(false, at, 0, "")}`} AND id < ${`att_${Identifier.encode(false, at + 1, 0, "")}`}`.pipe(
+    Effect.map(([row]) =>
+      Attention.ID.make(`att_${Identifier.encode(false, at, row!.minted + 1, Identifier.randomSuffix())}`),
+    ),
+  )
+
 export const openAttention = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
@@ -90,7 +98,7 @@ export const openAttention = (
       return attentionId
     }
 
-    const attentionId = Attention.ID.make(`att_${Identifier.make().ascending(at)}`)
+    const attentionId = yield* nextId(sql, at)
     yield* publish(
       ProjectEvent.AttentionOpened,
       {
@@ -129,21 +137,6 @@ export const resolveOpenAttention = (
     return rows.map((row) => row.id)
   })
 
-export const resolveSessionAttention = (
-  sql: SqlClient.SqlClient,
-  publish: Bus.Interface["publish"],
-  sessionId: string,
-  reason: Attention.ResolveReason,
-  actor: Sender,
-) => resolveOpenAttention(sql, publish, sql`session_id = ${sessionId}`, reason, actor)
-
-export const resolveTaskAttention = (
-  sql: SqlClient.SqlClient,
-  publish: Bus.Interface["publish"],
-  taskId: string,
-  actor: Sender,
-) => resolveOpenAttention(sql, publish, sql`task_id = ${taskId}`, "task_closed", actor)
-
 export const openOrphanAttention = (
   sql: SqlClient.SqlClient,
   publish: Bus.Interface["publish"],
@@ -155,5 +148,19 @@ export const openOrphanAttention = (
       parent_session_id FROM session WHERE id = ${sessionId}`
 
     if (session === undefined || session.parentSessionId === null) return
-    yield* openAttention(sql, publish, { projectId: session.projectId, sessionId, summary, actor: { type: "vibest" } })
+
+    const [open] = yield* sql<{ summary: string }>`SELECT summary FROM attention
+      WHERE session_id = ${sessionId} AND resolved_at IS NULL LIMIT 1`
+
+    const kept =
+      open === undefined || open.summary.includes(summary)
+        ? (open?.summary ?? summary)
+        : `${open.summary}\n\n${summary}`
+
+    yield* openAttention(sql, publish, {
+      projectId: session.projectId,
+      sessionId,
+      summary: kept,
+      actor: { type: "vibest" },
+    })
   })

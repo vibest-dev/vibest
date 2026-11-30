@@ -53,7 +53,7 @@ shows them by number. An artifact is `artifacts/<path>` or an http(s) URL: an ab
 
 An agent asks the user with `vibest attention open <summary>`; asking again while its item is open updates that item,
 so the queue holds one item per agent. Only the user can `vibest attention reply`: the reply reaches the agent as the
-user's message and resolves the item. An item also resolves when the user sends that agent a message, when its task
+user's message and resolves the item. An agent can withdraw only its own item. An item also resolves when the user sends that agent a message or types into its terminal, when its task
 becomes done or canceled, and when its agent is archived; `vibest attention list --all` shows resolved items with
 when they were resolved.
 

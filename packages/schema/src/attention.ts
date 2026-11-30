@@ -5,8 +5,6 @@ import { Task } from "./task.ts"
 
 export * as Attention from "./attention.ts"
 
-const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
-
 export const ID = Schema.String.check(Schema.isStartingWith("att_")).pipe(
   Schema.brand("Attention.ID"),
   Schema.annotate({ identifier: "AttentionId" }),
@@ -39,14 +37,14 @@ export type Info = typeof Info.Type
 
 export const OpenInput = Schema.Struct({
   summary: Schema.String,
-  task: optional(Schema.String),
+  task: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "AttentionOpenInput" })
 
 export type OpenInput = typeof OpenInput.Type
 
 export const ResolveInput = Schema.Struct({
-  id: optional(Schema.String),
-  all: optional(Schema.Boolean),
+  id: Schema.optionalKey(Schema.String),
+  all: Schema.optionalKey(Schema.Boolean),
 }).annotate({ identifier: "AttentionResolveInput" })
 
 export type ResolveInput = typeof ResolveInput.Type

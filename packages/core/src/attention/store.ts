@@ -22,7 +22,7 @@ export const make = Effect.gen(function* () {
   const taskOf = (projectId: string, ref: string | undefined) =>
     ref === undefined
       ? Effect.succeed(undefined)
-      : tasks.resolve(ref, projectId).pipe(
+      : tasks.resolve(projectId, ref).pipe(
           Effect.map((task) => task.id),
           Effect.mapError((e) => invalid(e.message)),
         )
@@ -42,38 +42,48 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.catchTag("SqlError", (e) => Effect.die(e))),
   )
 
-  const resolveWhere = (projectId: string, ref: string | undefined, reason: Attention.ResolveReason, actor: Sender) =>
-    tx(
-      Effect.gen(function* () {
-        if (ref === undefined) {
-          const ids = yield* resolveOpenAttention(sql, publish, sql`project_id = ${projectId}`, reason, actor)
-
-          return yield* Effect.forEach(ids, items.byId)
-        }
-
-        const item = yield* items.resolve(projectId, ref)
-        yield* resolveOpenAttention(sql, publish, sql`id = ${item.id}`, reason, actor)
-
-        return [yield* items.byId(item.id)]
-      }),
-    ).pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)))
-
   const resolve = Effect.fn("AttentionStore.resolve")(function* (
     projectId: string,
     input: Attention.ResolveInput,
     actor: Sender,
   ) {
-    if ((input.all === true) === (input.id !== undefined)) return yield* invalid("name one attention id, or pass --all")
+    const agent = actor.type === "agent" ? actor.session : undefined
 
-    return yield* resolveWhere(projectId, input.id, actor.type === "agent" ? "withdrawn" : "dismissed", actor)
+    if (agent !== undefined && input.all === true)
+      return yield* invalid("--all is only for the user; pass your attention id")
+
+    if ((input.all === true) === (input.id !== undefined)) return yield* invalid("name one attention id, or pass --all")
+    const ref = input.id
+
+    return yield* tx(
+      Effect.gen(function* () {
+        if (ref === undefined) {
+          const ids = yield* resolveOpenAttention(sql, publish, sql`project_id = ${projectId}`, "dismissed", actor)
+
+          return yield* Effect.forEach(ids, items.byId)
+        }
+
+        const item = yield* items.resolve(projectId, ref)
+
+        if (agent !== undefined && item.sessionId !== agent)
+          return yield* invalid(`${item.id} belongs to another session`)
+
+        yield* resolveOpenAttention(
+          sql,
+          publish,
+          sql`id = ${item.id}`,
+          agent === undefined ? "dismissed" : "withdrawn",
+          actor,
+        )
+
+        return [yield* items.byId(item.id)]
+      }),
+    ).pipe(Effect.catchTag("SqlError", (e) => Effect.die(e)))
   })
 
   return {
     open,
     resolve,
-    replied: Effect.fn("AttentionStore.replied")((projectId: string, id: string) =>
-      resolveWhere(projectId, id, "replied", { type: "user" }).pipe(Effect.map((resolved) => resolved[0]!)),
-    ),
     list: Effect.fn("AttentionStore.list")((projectId: string, all: boolean) => items.list(projectId, all)),
     get: Effect.fn("AttentionStore.get")((projectId: string, ref: string) => items.resolve(projectId, ref)),
   }

@@ -13,11 +13,11 @@ Plan → the user agrees → implement → review until the reviewer approves �
 vibest run [<harness>] --title 'Plan <topic>' -- 'Write an implementation plan for: <goal, paths, constraints>. Read the code. Send me the approach, the files to change, the steps, how to verify, and open questions. Do not modify files.'
 ```
 
-Create the task first: `vibest task create 'Pipeline: <topic>' --status in_progress` prints its number `<n>`; add `--session <planner id>` once it runs. Its session id (`id`, e.g. `ses_dd76e9ebaffeNVCBHFjryFYsB0`) is `<planner id>` (for another machine, pass `--machine <machine>`, never `<machine>/<id>`). Tell the user the plan is being written and end your execution.
+Create the task first: `vibest task create 'Pipeline: <topic>' --status in_progress` prints its number `<n>`; run `vibest task update <n> --add-session <planner id>` once it runs. Its session id (`id`, e.g. `ses_dd76e9ebaffeNVCBHFjryFYsB0`) is `<planner id>` (for another machine, pass `--machine <machine>`, never `<machine>/<id>`). Tell the user the plan is being written and end your execution.
 
 ## 2. Agree
 
-Show the plan in full, including open questions, and open `vibest attention open 'Approve the <topic> plan' --task <n>`. Do not implement until the user agrees; their answer resolves the item. If they change it, `vibest send <planner id> -- '<their changes>'` while the planner is open, or edit the plan text yourself before you save it. When the text is agreed, `vibest archive <planner id>`. The agreed text is the plan.
+Show the plan in full, including open questions. Do not implement until the user agrees. If they change it, `vibest send <planner id> -- '<their changes>'` while the planner is open, or edit the plan text yourself before you save it. When the text is agreed, `vibest archive <planner id>`. The agreed text is the plan.
 
 ## 3. Implement
 

@@ -4,7 +4,7 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import { Clock, Effect, Schema } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
 
-import { openOrphanAttention, resolveSessionAttention } from "../attention/sql.ts"
+import { openOrphanAttention, resolveOpenAttention } from "../attention/sql.ts"
 import type { Bus } from "../bus.ts"
 import {
   type InboxSql as InboxColumns,
@@ -199,7 +199,8 @@ export const queueSend = (
       request,
     })
 
-    if (sender.type === "user") yield* resolveSessionAttention(sql, publish, recipient, "replied", sender)
+    if (sender.type === "user")
+      yield* resolveOpenAttention(sql, publish, sql`session_id = ${recipient}`, "replied", sender)
 
     return (yield* inboxIn(sql, recipient, [id]))[0]!
   })

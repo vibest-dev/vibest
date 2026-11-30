@@ -835,10 +835,13 @@ const attention = Spec.make("attention", {
     }),
     Spec.make("resolve", {
       description:
-        "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or every open item with --all",
+        "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
       params: {
         id: attentionRef.pipe(Argument.optional),
-        all: Flag.Boolean("all").pipe(Flag.withDescription("Every open item of this project"), Flag.withDefault(false)),
+        all: Flag.Boolean("all").pipe(
+          Flag.withDescription("Every open item of this project (the user only)"),
+          Flag.withDefault(false),
+        ),
       },
     }),
     Spec.make("list", {

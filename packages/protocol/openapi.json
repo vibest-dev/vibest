@@ -17524,18 +17524,6 @@
             "status": {
               "$ref": "#/components/schemas/TaskStatus"
             },
-            "sessions": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "artifacts": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
             "addSessions": {
               "type": "array",
               "items": {

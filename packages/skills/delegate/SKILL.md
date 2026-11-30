@@ -28,7 +28,7 @@ vibest run [<harness>] [--agent <id>] --title '<Title>' -- '<self-contained task
 
 ## Tasks, notes, artifacts, attention
 
-- A piece of work is a project task: `vibest task create '<title>'` prints its number; link the session with `vibest task update <n> --add-session <id>` and name T-<n> in the prompt. Move its status as messages arrive (`--status in_progress|in_review|blocked|done|canceled`); `vibest task list` is the board.
+- A piece of work is a project task: `vibest task create '<title>'` prints its number; link the session with `vibest task update <n> --add-session <id>` and name T-<n> in the prompt. The agent on it keeps `in_progress`, `blocked` and `in_review` current itself; you set `--status done` or `--status canceled` once you have checked or accepted the result. `vibest task list` is the board.
 - `$VIBEST_PROJECT_DIR/notes.md` is where the project stands: update it with your file tool when work lands or plans change.
 - A deliverable in `artifacts/` gets linked to its task: `vibest task update <n> --add-artifact artifacts/<file>`.
 - What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --task <n>`. Agents open their own items; the user answers with `vibest attention reply`, and the answer reaches the agent that asked. `vibest attention list` shows what is open.
