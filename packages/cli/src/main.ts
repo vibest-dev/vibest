@@ -104,6 +104,7 @@ const Handlers = Runtime.handlers(Commands, {
   },
   onboard: () => import("./commands/handlers/onboard.ts"),
   doctor: () => import("./commands/handlers/doctor.ts"),
+  completion: () => import("./commands/handlers/completion.ts"),
   update: () => import("./commands/handlers/update.ts"),
   connect: () => import("./commands/handlers/connect.ts"),
   skill: {

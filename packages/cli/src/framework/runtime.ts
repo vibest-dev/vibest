@@ -1,7 +1,7 @@
 import { type HttpConnector } from "@vibest/client/client"
 import { type SocketConnector } from "@vibest/client/socket-connector"
 import { type Layout } from "@vibest/schema/layout"
-import { Effect, Predicate, Stdio } from "effect"
+import { Context, Effect, Predicate, Stdio } from "effect"
 import { CliOutput, Command } from "effect/cli"
 import { type HttpClient } from "effect/http"
 
@@ -9,8 +9,11 @@ import { type Host } from "../host.ts"
 import { withErasedInput } from "./runtime-erased.ts"
 import type { Spec } from "./spec.ts"
 
+export class RootCommand extends Context.Service<RootCommand, Command.Command.Any>()("@vibest/cli/RootCommand") {}
+
 export type Environment =
   | Command.Environment
+  | RootCommand
   | Host
   | Layout
   | SocketConnector.Service
@@ -92,9 +95,12 @@ export function run(
     readonly args?: (args: ReadonlyArray<string>) => ReadonlyArray<string>
   },
 ) {
-  const command = Command.runWith(provide(commands, handlers, options.extra), { version: options.version })
+  const root = provide(commands, handlers, options.extra)
+  const command = Command.runWith(root, { version: options.version })
 
-  const program = Stdio.Stdio.use(({ args }) => Effect.flatMap(args, (args) => command(options.args?.(args) ?? args)))
+  const program = Stdio.Stdio.use(({ args }) =>
+    Effect.flatMap(args, (args) => command(options.args?.(args) ?? args)),
+  ).pipe(Effect.provideService(RootCommand, root))
 
   return options.rootFooter === undefined
     ? program
