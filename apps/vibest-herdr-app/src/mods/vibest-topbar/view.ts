@@ -4,7 +4,6 @@ import { run } from "herdr"
 
 import { icon, iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { HEADER_X } from "../../shared/metrics.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
@@ -172,8 +171,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
   h_flex()
     .size_full()
     .min_w(0)
-    .pl(win.inset || HEADER_X)
-    .pr(HEADER_X - 4)
+    .pl(win.inset)
     .pt(win.pad)
     .gap(4)
     .items_center()
