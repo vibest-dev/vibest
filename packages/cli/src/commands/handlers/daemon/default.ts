@@ -2,7 +2,7 @@ import { probe, startDaemon } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
 import * as Daemon from "@vibest/server/daemon"
 import { HANDOFF_ENV } from "@vibest/server/server"
-import { Console, Effect } from "effect"
+import { Config, Console, Effect } from "effect"
 
 import { captureDaemonLog, restoreNormalJitPolicy } from "#platform"
 
@@ -21,7 +21,9 @@ export default Runtime.handler(Commands.commands.daemon, ({ foreground, handoff 
           const layout = yield* Layout
           delete process.env[HANDOFF_ENV]
 
-          if (!process.env.VIBEST_HARNESSES) yield* Effect.sync(() => materializeEmbedded(layout.home))
+          const harnesses = yield* Config.String("VIBEST_HARNESSES").pipe(Config.withDefault(""), Effect.orDie)
+
+          if (!harnesses) yield* Effect.sync(() => materializeEmbedded(layout.home))
           yield* Console.log(`vibestd log: ${layout.log}`)
           yield* captureDaemonLog(layout.log)
           yield* restoreNormalJitPolicy

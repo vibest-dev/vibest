@@ -70,7 +70,23 @@ const LOAD_TIMEOUT = Duration.seconds(3)
 export const RETRY_FIRST = Duration.millis(500)
 const RETRY_MAX = Duration.seconds(120)
 const RETRY_RESET = Duration.seconds(60)
-const RETRY = Host.reconnectSchedule({ first: RETRY_FIRST, max: RETRY_MAX })
+const BACKOFF = Host.reconnectSchedule({ first: RETRY_FIRST, max: RETRY_MAX })
+
+export const RETRY = Schedule.fromStep(
+  Effect.map(Schedule.toStep(BACKOFF), (initial) => {
+    let step = initial
+
+    return (now: number, steadyLinkLost: boolean) =>
+      steadyLinkLost
+        ? Effect.flatMap(Schedule.toStep(BACKOFF), (fresh) => {
+            step = fresh
+
+            return fresh(now, steadyLinkLost)
+          })
+        : step(now, steadyLinkLost)
+  }),
+)
+
 const EXIT_WAIT = Duration.seconds(1)
 export const REPAIR_PAUSE = Duration.seconds(30)
 
@@ -601,40 +617,35 @@ const make = Effect.gen(function* () {
       return yield* new MachineDown({ message: reason })
     }).pipe(Effect.scoped)
 
-  const supervise = (name: string, first: First | undefined): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      let step = yield* Schedule.toStep(RETRY)
-      let given = first
+  const supervise = (name: string, first: First | undefined): Effect.Effect<void> => {
+    let given = first
 
-      while (true) {
-        const row = given?.row ?? (yield* remoteStore.machineNamed(name))
+    return Effect.gen(function* () {
+      const row = given?.row ?? (yield* remoteStore.machineNamed(name))
 
-        if (row === undefined) return
-        const down = yield* connection(row, given).pipe(Effect.flip)
-        given = undefined
+      if (row === undefined) return
+      const down = yield* connection(row, given).pipe(Effect.flip)
+      given = undefined
 
-        if (down.stop !== undefined) {
-          yield* set(name, {
-            state: down.stop === "different" ? "different" : "incompatible",
-            reason: down.message,
-            stop: down.stop,
-          })
+      if (down.stop !== undefined) {
+        yield* set(name, {
+          state: down.stop === "different" ? "different" : "incompatible",
+          reason: down.message,
+          stop: down.stop,
+        })
 
-          return
-        }
-
-        const was = entries.get(name)
-        const now = yield* Clock.currentTimeMillis
-
-        if (was?.state === "connected" && now - was.since >= Duration.toMillis(RETRY_RESET)) {
-          step = yield* Schedule.toStep(RETRY)
-        }
-
-        yield* set(name, { state: "unreachable", reason: down.message })
-        const [, delay] = yield* Effect.orDie(step(now, undefined))
-        yield* Effect.sleep(delay)
+        return
       }
-    })
+
+      const was = entries.get(name)
+      const now = yield* Clock.currentTimeMillis
+      const steadyLinkLost = was?.state === "connected" && now - was.since >= Duration.toMillis(RETRY_RESET)
+
+      yield* set(name, { state: "unreachable", reason: down.message })
+
+      return yield* Effect.fail(steadyLinkLost)
+    }).pipe(Effect.retry(RETRY), Effect.orDie)
+  }
 
   const start = (name: string, first?: First) =>
     Effect.gen(function* () {
