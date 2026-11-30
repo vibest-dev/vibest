@@ -124,27 +124,32 @@ export class ProjectsView {
       .child(iconButton(t, `mark-reset-${g.key}`, "x", (cx) => this.ui.colour(g.key, null, cx)))
   }
 
-  rollup(g: ProjectGroup): Element {
+  activityIndicator(activity: ProjectGroup["activity"]): Element | null {
     const t = this.t
 
-    const dot =
-      g.activity === "idle"
-        ? null
-        : div()
-            .size(8)
-            .flex_none()
-            .rounded_full()
-            .bg(t[g.activity] ?? t.foreground)
+    if (activity === "working") {
+      return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)
+    }
+
+    if (activity === "idle") return null
+
+    return div()
+      .size(8)
+      .flex_none()
+      .rounded_full()
+      .bg(t[activity] ?? t.foreground)
+  }
+
+  rollup(g: ProjectGroup): Element {
+    const indicator = this.activityIndicator(g.activity)
 
     return h_flex()
       .flex_none()
       .gap(8)
       .items_center()
       .text_size(SMALL())
-      .text_color(t.dim)
-      .when(dot !== null, (el) =>
-        el.child(g.activity === "working" ? dot!.loop("opacity", { from: 0.5, to: 1, period: 2000 }) : dot!),
-      )
+      .text_color(this.t.dim)
+      .when(indicator !== null, (el) => el.child(indicator!))
       .child(String(g.tops.length))
   }
 

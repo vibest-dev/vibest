@@ -1,5 +1,5 @@
 import { h_flex } from "gpui-base"
-import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
+import { type AsyncContext, type Context, div, type Element, svg } from "gpui-kit"
 import { focused, hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, spaces } from "herdr"
 
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
@@ -62,16 +62,13 @@ export const statusMark = (t: Theme, status: string, lastActive: number | null, 
   if (label === null) return div().text_size(SMALL()).text_color(t.dim).child(relativeTime(lastActive, now))
 
   const color = t[status] ?? t.foreground
-  const dot = div().size(8).flex_none().rounded_full().bg(color)
 
-  return h_flex()
-    .gap(8)
-    .items_center()
-    .text_size(SMALL())
-    .font_medium()
-    .text_color(color)
-    .child(status === "working" ? dot.loop("opacity", { from: 0.5, to: 1, period: 2000 }) : dot)
-    .child(label)
+  const indicator =
+    status === "working"
+      ? svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(color).spin(900)
+      : div().size(8).flex_none().rounded_full().bg(color)
+
+  return h_flex().gap(8).items_center().text_size(SMALL()).font_medium().text_color(color).child(indicator).child(label)
 }
 
 const RECENT = "vibest.recent"

@@ -52,12 +52,15 @@ const panelButton = (t: Theme, shown: string | null, child: string, name: string
 }
 
 const statusDot = (t: Theme, status: string | null): Element | null => {
-  if (status !== "working" && status !== "blocked" && status !== "done") return null
+  if (status === "working") {
+    return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)
+  }
+
+  if (status !== "blocked" && status !== "done") return null
 
   const color = t[status] ?? t.foreground
-  const dot = div().size(DOT).flex_none().rounded_full().bg(color)
 
-  return status === "working" ? dot.loop("opacity", { from: 0.45, to: 1, period: 2000 }) : dot
+  return div().size(DOT).flex_none().rounded_full().bg(color)
 }
 
 const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Element =>
