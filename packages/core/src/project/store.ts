@@ -1,7 +1,7 @@
+import { Identifier } from "@vibest/schema/identifier"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer } from "effect"
-import type { SqlError } from "effect/sql"
+import { Clock, Context, Effect, Layer } from "effect"
 
 import { Bus, SessionChanged } from "../bus.ts"
 import { Database } from "../database/database.ts"
@@ -11,28 +11,11 @@ import { projectSql, repositoriesOf } from "./sql.ts"
 
 export * as ProjectStore from "./store.ts"
 
-declare const crypto: {
-  readonly subtle: { readonly digest: (algorithm: string, data: Uint8Array) => Promise<ArrayBuffer> }
-}
-
-const sha1 = (text: string) =>
-  Effect.promise(() => crypto.subtle.digest("SHA-1", new TextEncoder().encode(text))).pipe(
-    Effect.map((buffer) => Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, "0")).join("")),
-  )
-
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const { publish, transaction: tx } = yield* Bus.Service
-  const { projectIdTaken, changedRepositories } = projectSql(sql)
-
-  const unusedProjectId = (directory: string, attempt = 0): Effect.Effect<string, SqlError.SqlError> =>
-    sha1(attempt === 0 ? `directory:${directory}` : `directory:${directory}:${attempt}`).pipe(
-      Effect.flatMap((id) =>
-        projectIdTaken(id).pipe(
-          Effect.flatMap((taken) => (taken ? unusedProjectId(directory, attempt + 1) : Effect.succeed(id))),
-        ),
-      ),
-    )
+  const { changedRepositories } = projectSql(sql)
+  const ids = Identifier.make()
 
   return {
     projectAt: Effect.fn("ProjectStore.projectAt")((root: string) =>
@@ -47,7 +30,7 @@ export const make = Effect.gen(function* () {
     createProject: Effect.fn("ProjectStore.createProject")(
       (directory: string, repositories: ReadonlyArray<RepositoryRow>) =>
         Effect.gen(function* () {
-          const fresh = yield* unusedProjectId(directory)
+          const fresh = `prj_${ids.ascending(yield* Clock.currentTimeMillis)}`
 
           return yield* tx(
             Effect.gen(function* () {

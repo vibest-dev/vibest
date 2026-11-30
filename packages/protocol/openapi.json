@@ -1,5 +1,5 @@
 {
-  "protocol": 18,
+  "protocol": 19,
   "capabilities": {
     "http": true,
     "handoff": true,
@@ -164,7 +164,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "18"
+      "version": "19"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -785,7 +785,7 @@
                     "properties": {
                       "projectId": {
                         "type": "string",
-                        "minLength": 1
+                        "pattern": "^prj_"
                       },
                       "directory": {
                         "type": "string"
@@ -1107,7 +1107,7 @@
                     "properties": {
                       "projectId": {
                         "type": "string",
-                        "minLength": 1
+                        "pattern": "^prj_"
                       },
                       "directory": {
                         "type": "string"
@@ -2005,7 +2005,7 @@
                             },
                             "projectId": {
                               "type": "string",
-                              "minLength": 1
+                              "pattern": "^prj_"
                             },
                             "runtime": {
                               "type": "string"
@@ -2627,7 +2627,7 @@
                       },
                       "projectId": {
                         "type": "string",
-                        "minLength": 1
+                        "pattern": "^prj_"
                       },
                       "runtime": {
                         "type": "string"
@@ -4042,7 +4042,7 @@
                       },
                       "projectId": {
                         "type": "string",
-                        "minLength": 1
+                        "pattern": "^prj_"
                       },
                       "runtime": {
                         "type": "string"
@@ -4390,7 +4390,7 @@
                     "properties": {
                       "projectId": {
                         "type": "string",
-                        "minLength": 1
+                        "pattern": "^prj_"
                       },
                       "directory": {
                         "type": "string"
@@ -4821,7 +4821,7 @@
                       },
                       "projectId": {
                         "type": "string",
-                        "minLength": 1
+                        "pattern": "^prj_"
                       },
                       "runtime": {
                         "anyOf": [
@@ -14866,7 +14866,7 @@
                                     "properties": {
                                       "id": {
                                         "type": "string",
-                                        "minLength": 1
+                                        "pattern": "^prj_"
                                       },
                                       "directory": {
                                         "anyOf": [
@@ -15048,7 +15048,7 @@
                                       },
                                       "projectId": {
                                         "type": "string",
-                                        "minLength": 1
+                                        "pattern": "^prj_"
                                       },
                                       "runtime": {
                                         "type": "string"
@@ -15563,7 +15563,7 @@
                                   "properties": {
                                     "id": {
                                       "type": "string",
-                                      "minLength": 1
+                                      "pattern": "^prj_"
                                     },
                                     "directory": {
                                       "anyOf": [
@@ -15758,7 +15758,7 @@
                                     },
                                     "projectId": {
                                       "type": "string",
-                                      "minLength": 1
+                                      "pattern": "^prj_"
                                     },
                                     "runtime": {
                                       "type": "string"
@@ -16219,7 +16219,7 @@
                                 },
                                 "projectId": {
                                   "type": "string",
-                                  "minLength": 1
+                                  "pattern": "^prj_"
                                 },
                                 "machine": {
                                   "anyOf": [
@@ -17217,7 +17217,7 @@
             },
             "projectId": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^prj_"
             },
             "sessionId": {
               "anyOf": [
@@ -17431,7 +17431,7 @@
             },
             "projectId": {
               "type": "string",
-              "minLength": 1
+              "pattern": "^prj_"
             },
             "number": {
               "type": "integer",

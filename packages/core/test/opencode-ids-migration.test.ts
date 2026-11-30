@@ -135,7 +135,7 @@ describe("20261129000000_opencode_ids", () => {
           }>`SELECT aggregate_id AS aggregate FROM event_sequence ORDER BY aggregate_id`)
             .map((row) => row.aggregate)
             .sort(),
-          [PROJECT, REMOTE, lead, worker.id].sort(),
+          [(yield* sql<{ id: string }>`SELECT id FROM project`)[0]!.id, REMOTE, lead, worker.id].sort(),
         )
         assert.deepStrictEqual(yield* sql`SELECT from_session_id AS a, to_session_id AS b FROM session_edge`, [
           { a: lead, b: worker.id },

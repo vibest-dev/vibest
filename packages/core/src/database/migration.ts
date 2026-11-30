@@ -6,6 +6,7 @@ import { Bus, checkReplay } from "../bus.ts"
 import { automationMigration } from "./migration/20261125000000-automation.ts"
 import { opencodeIdsMigration } from "./migration/20261129000000-opencode-ids.ts"
 import { taskAttentionMigration } from "./migration/20261129000001-task-attention.ts"
+import { projectIdMigration } from "./migration/20261130000000-project-id.ts"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_SCHEMA,
@@ -16,12 +17,19 @@ import {
   PROJECTION_SCHEMA,
 } from "./schema.sql.ts"
 
+export type ProjectMove = { readonly from: string; readonly to: string }
+
 export type Migration = {
   readonly id: string
-  readonly up: (tx: SqlClient.SqlClient) => Effect.Effect<void, SqlError.SqlError>
+  readonly up: (tx: SqlClient.SqlClient) => Effect.Effect<ReadonlyArray<ProjectMove> | void, SqlError.SqlError>
 }
 
-export const migrations: ReadonlyArray<Migration> = [automationMigration, opencodeIdsMigration, taskAttentionMigration]
+export const migrations: ReadonlyArray<Migration> = [
+  automationMigration,
+  opencodeIdsMigration,
+  taskAttentionMigration,
+  projectIdMigration,
+]
 
 const appliedIds = (sql: SqlClient.SqlClient) =>
   sql<{ id: string }>`SELECT id FROM migration`.pipe(Effect.map((rows) => new Set(rows.map((row) => row.id))))
@@ -56,18 +64,21 @@ export const runMigrations = (
   pending: ReadonlyArray<Migration>,
   record: (id: string) => Effect.Effect<void, SqlError.SqlError>,
 ) =>
-  pending.length === 0
-    ? Effect.void
-    : Effect.gen(function* () {
-        yield* sql`DROP TRIGGER event_no_update`
+  Effect.gen(function* () {
+    const moves: Array<ProjectMove> = []
 
-        for (const migration of pending) {
-          yield* migration.up(sql)
-          yield* record(migration.id)
-        }
+    if (pending.length === 0) return moves
+    yield* sql`DROP TRIGGER event_no_update`
 
-        yield* sql.unsafe(APPEND_ONLY_TRIGGER)
-      })
+    for (const migration of pending) {
+      moves.push(...((yield* migration.up(sql)) ?? []))
+      yield* record(migration.id)
+    }
+
+    yield* sql.unsafe(APPEND_ONLY_TRIGGER)
+
+    return moves
+  })
 
 export const open = (input: ReadonlyArray<Migration> = migrations) =>
   Effect.gen(function* () {
@@ -77,14 +88,14 @@ export const open = (input: ReadonlyArray<Migration> = migrations) =>
     if ((yield* inspectSchema(known)) === "empty") {
       yield* bootstrap(sql, input)
 
-      return
+      return []
     }
 
-    yield* sql.withTransaction(
+    return yield* sql.withTransaction(
       Effect.gen(function* () {
         const pending = yield* pendingIn(sql, input)
 
-        if (pending.length > 0) yield* runMigrations(sql, pending, (id) => markApplied(sql, id))
+        return yield* runMigrations(sql, pending, (id) => markApplied(sql, id))
       }),
     )
   })

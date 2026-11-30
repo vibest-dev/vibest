@@ -56,12 +56,11 @@ appending facts.
 - Times are epoch milliseconds.
 - Ids follow OpenCode's `Identifier` (packages/schema/src/identifier.ts): a three-letter prefix, `_`, 12 hex digits of
   `time * 0x1000 + counter` (inverted for descending ids) and 14 random base62 characters. Sessions are `ses_`
-  (descending, so the newest sorts first), events `evt_`, automations `aut_`, tasks `tsk_` and attention items `att_` (ascending). People and JSON see the
+  (descending, so the newest sorts first), events `evt_`, automations `aut_`, projects `prj_`, tasks `tsk_` and attention items `att_` (ascending). People and JSON see the
   full session id; every command that takes one takes it or a unique prefix that starts with `ses_`. The herdr agent
-  of a session is `s-` and its id (herdr names are at most 32 characters). A new project's id is the SHA-1 hex of
-  `"directory:" + path` (with `:<n>` appended when that id is already taken): vibest keeps its explicit directory
-  identity rather than OpenCode's grouping by git remote; a project created before keeps its
-  UUID. Migration `20261129000000_opencode_ids` rewrote older UUID session, event and automation ids in place.
+  of a session is `s-` and its id (herdr names are at most 32 characters). A project is still found by its directory,
+  not by OpenCode's grouping by git remote. Migration `20261129000000_opencode_ids` rewrote older UUID session, event
+  and automation ids in place; migration `20261130000000_project_id` rewrote UUID and SHA-1 project ids the same way.
 
 ## Projects
 
@@ -117,7 +116,7 @@ CREATE TRIGGER event_no_update BEFORE UPDATE ON event
   BEGIN SELECT RAISE(ABORT, 'event is append-only'); END;
 
 CREATE TABLE project (
-  id               TEXT PRIMARY KEY,                  -- SHA-1 hex of directory:<path> (UUIDv4 before), never changed
+  id               TEXT PRIMARY KEY,                  -- prj_ id
   directory        TEXT UNIQUE                        -- realpath of the project root; null: imported with none known
 ) STRICT;
 
@@ -423,7 +422,10 @@ manifest round-trips.
 3. On reopen when all migrations are already applied, opening is O(1) — no drop-and-replay occurs. When pending
    migrations exist, one write transaction runs each unapplied migration in `migrations` in order with the
    `event_no_update` trigger lifted, records its id in `migration`, and restores the trigger. Any failure rolls all of it
-   back, trigger included.
+   back, trigger included. A migration that renames project ids returns the moves; after the transaction commits,
+   `Database.layer` renames each `projects/<old id>` folder to `projects/<new id>` when the old one exists and the new
+   one does not (a failed rename is logged, the committed database stays). `vibest daemon import-check` runs the
+   migrations on its `:memory:` copy and never touches the folders.
 4. An incremental migration is a module `packages/core/src/database/migration/<timestamp>_<name>.ts` with an `id` and an
    `up(tx)`, added to `migrations`. It modifies SQLite tables incrementally (`ALTER TABLE`, `CREATE TABLE`, `CREATE INDEX`,
    backfills) and imports only `effect`, never the event schema (an oxlint rule on the folder). There are no down

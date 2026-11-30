@@ -7,17 +7,14 @@ import { Clock, Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import type { Migration } from "../migration.ts"
-import { MIGRATION_TABLE, OPENCODE_IDS_MIGRATION_ID, PROJECT_TABLE } from "../schema.sql.ts"
+import { OPENCODE_IDS_MIGRATION_ID, PROJECT_TABLE } from "../schema.sql.ts"
+import { counted, rewriteTables, suffixFor } from "./rewrite.ts"
 
 const OPENCODE_EVENT_ID = /^evt_[0-9a-f]{12}[0-9A-Za-z]{14}$/
 
 const OLD_ID = /[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|aut_[0-9a-f]{28}/g
 
 const OLD_AUTOMATION_ID = /^aut_[0-9a-f]{28}$/
-
-const SUFFIX_LENGTH = 14
-
-const LEDGER_TABLES = ["event", "event_sequence", "kv", MIGRATION_TABLE]
 
 type EventRow = {
   readonly position: number
@@ -26,19 +23,6 @@ type EventRow = {
   readonly created: number
   readonly type: string
   readonly data: string
-}
-
-const suffixFor = (old: string) => old.replaceAll("-", "").slice(-SUFFIX_LENGTH)
-
-const counted = () => {
-  const counters = new Map<number, number>()
-
-  return (at: number) => {
-    const next = (counters.get(at) ?? 0) + 1
-    counters.set(at, next)
-
-    return next
-  }
 }
 
 const sessionsOf = (events: ReadonlyArray<EventRow>) => {
@@ -123,28 +107,6 @@ const rewriteLedger = (
     }
 
     for (const old of sessions.keys()) yield* tx`DELETE FROM event_sequence WHERE aggregate_id = ${old}`
-  })
-
-const rewriteTables = (tx: SqlClient.SqlClient, rewrite: (value: string) => string) =>
-  Effect.gen(function* () {
-    const tables = yield* tx<{ name: string }>`SELECT name FROM sqlite_schema
-      WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ${tx.in(LEDGER_TABLES)}`
-
-    for (const { name: table } of tables) {
-      const columns = yield* tx<{ name: string }>`SELECT name FROM pragma_table_info(${table}) WHERE type = 'TEXT'`
-
-      for (const { name: column } of columns) {
-        const rows = yield* tx.unsafe<{ r: number; v: string }>(
-          `SELECT rowid AS r, "${column}" AS v FROM "${table}" WHERE "${column}" IS NOT NULL`,
-        )
-
-        for (const row of rows) {
-          const next = rewrite(row.v)
-
-          if (next !== row.v) yield* tx.unsafe(`UPDATE "${table}" SET "${column}" = ? WHERE rowid = ?`, [next, row.r])
-        }
-      }
-    }
   })
 
 const recreateProjectTable = (tx: SqlClient.SqlClient) =>
