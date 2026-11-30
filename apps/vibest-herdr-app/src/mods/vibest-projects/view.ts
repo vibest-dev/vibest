@@ -21,10 +21,12 @@ const BOTTOM = 16
 const TOP_INDENT = 16
 const MARK = 16
 
-const awayMachine = (g: ProjectGroup): string | null => {
-  const machine = g.members[0]?.machine
+export const awayNote = (g: ProjectGroup): string | null => {
+  const away = g.members.flatMap((m) => (m.machine === LOCAL ? [] : [m.machine]))
 
-  return g.tops.length > 0 || machine === undefined || machine === LOCAL ? null : machine
+  if (away.length === 0) return null
+
+  return `${away.length < g.members.length ? "Also on" : "On"} ${away.join(", ")}`
 }
 
 export class ProjectsView {
@@ -85,7 +87,7 @@ export class ProjectsView {
     const id = `group-${g.key}`
     const listed = g.tops.length > 0
     const chosen = this.ui.selected?.group.key === g.key
-    const away = awayMachine(g)
+    const away = awayNote(g)
 
     const head = this.row(id, ROW, 0, chosen && (!listed || this.ui.selected?.top === null), (cx) => openProject(g, cx))
       .child(
@@ -97,7 +99,16 @@ export class ProjectsView {
           .child(svg(icon("mods/vibest-projects/project.svg")).size(MARK).text_color(t.muted)),
       )
       .child(this.title(g.label, true))
-      .when(away !== null, (el) => el.child(this.badge(away ?? "")))
+      .when(away !== null, (el) =>
+        el.child(
+          svg(icon("server"))
+            .id(`away-${g.key}`)
+            .size(MARK)
+            .flex_none()
+            .text_color(t.dim)
+            .tooltip(away ?? ""),
+        ),
+      )
       .child(
         this.ui.hovered === id
           ? iconButton(t, `new-${g.key}`, "plus", () => newTop(g, true))
