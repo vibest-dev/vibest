@@ -7,16 +7,14 @@ import { FORWARDED_CALLS, REMOTE_CALLS } from "@vibest/protocol/access"
 import { DaemonStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import {
   AdmissionMiddleware,
+  AgentCaller,
+  AgentMiddleware,
   Caller,
-  CallerMiddleware,
-  CliCaller,
-  CliOnlyMiddleware,
-  ProtocolMiddleware,
-  SessionCaller,
-  SessionOnlyMiddleware,
-  UserCaller,
-  UserOnlyMiddleware,
   type CallerIdentity,
+  CallerMiddleware,
+  ProtocolMiddleware,
+  UserCaller,
+  UserMiddleware,
 } from "@vibest/protocol/middleware"
 import {
   CALLER_HEADER,
@@ -310,20 +308,8 @@ export const userRefused = (method: string) => `only the user runs ${method}`
 
 export const CallerGuardsLive = Layer.mergeAll(
   Layer.succeed(
-    CliOnlyMiddleware,
-    CliOnlyMiddleware.of((effect, { endpoint }) =>
-      Effect.gen(function* () {
-        const c = yield* Caller
-
-        if (Predicate.isTagged(c, "Cli")) return yield* Effect.provideService(effect, CliCaller, c)
-
-        return yield* new Forbidden({ method: endpoint.identifier, message: userRefused(endpoint.identifier) })
-      }),
-    ),
-  ),
-  Layer.succeed(
-    UserOnlyMiddleware,
-    UserOnlyMiddleware.of((effect, { endpoint }) =>
+    UserMiddleware,
+    UserMiddleware.of((effect, { endpoint }) =>
       Effect.gen(function* () {
         const c = yield* Caller
 
@@ -335,16 +321,16 @@ export const CallerGuardsLive = Layer.mergeAll(
     ),
   ),
   Layer.succeed(
-    SessionOnlyMiddleware,
-    SessionOnlyMiddleware.of((effect, { endpoint }) =>
+    AgentMiddleware,
+    AgentMiddleware.of((effect, { endpoint }) =>
       Effect.gen(function* () {
         const c = yield* Caller
 
-        if (Predicate.isTagged(c, "Session")) return yield* Effect.provideService(effect, SessionCaller, c)
+        if (Predicate.isTagged(c, "Session")) return yield* Effect.provideService(effect, AgentCaller, c)
 
         return yield* new Forbidden({
           method: endpoint.identifier,
-          message: `${endpoint.identifier} is a session's own`,
+          message: `${endpoint.identifier} is an agent's own`,
         })
       }),
     ),

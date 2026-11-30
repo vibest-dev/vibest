@@ -1,6 +1,6 @@
 import { Inbox } from "@vibest/core/inbox"
 import { VibestApi } from "@vibest/protocol/api"
-import { SessionCaller } from "@vibest/protocol/middleware"
+import { AgentCaller } from "@vibest/protocol/middleware"
 import { Effect } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
@@ -14,12 +14,12 @@ export const InboxHandler = HttpApiBuilder.group(VibestApi, "server.inbox", (han
     return handlers
       .handle("inbox.take", () =>
         Effect.gen(function* () {
-          const { sessionId } = yield* SessionCaller
+          const { sessionId } = yield* AgentCaller
           const request = yield* HttpServerRequest.HttpServerRequest
 
           return yield* inbox.take(sessionId, processOf(reader(request.headers)))
         }),
       )
-      .handle("inbox.subscribe", () => Effect.map(SessionCaller, ({ sessionId }) => inbox.stream(sessionId)))
+      .handle("inbox.subscribe", () => Effect.map(AgentCaller, ({ sessionId }) => inbox.stream(sessionId)))
   }),
 )

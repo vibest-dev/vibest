@@ -8,7 +8,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
-import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
+import { Caller, type CallerIdentity, UserCaller } from "@vibest/protocol/middleware"
 import { NotInRepository } from "@vibest/schema/session"
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate } from "effect"
 
@@ -104,12 +104,21 @@ export const make = Effect.gen(function* () {
       return { id: "local", ...at }
     })
 
-  const userOnly = (method: MethodOf<"cli">) =>
+  const userOnly = (method: MethodOf<"user">) =>
     Effect.flatMap(Caller, (c) =>
       Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Ui")
         ? Effect.succeed(c)
         : Effect.fail(new Forbidden({ method, message: userRefused(method) })),
     )
+
+  const userDirectory = (method: MethodOf<"user" | "cli">, directory: string | undefined) =>
+    Effect.flatMap(UserCaller, (c) => {
+      const target = directory ?? (Predicate.isTagged(c, "Cli") ? c.repositoryRoot : undefined)
+
+      return target === undefined
+        ? Effect.fail(new Forbidden({ method, message: `${method} needs directory` }))
+        : Effect.succeed(target)
+    })
 
   const self = (method: MethodOf<"self">, id: string) =>
     Effect.gen(function* () {
@@ -147,6 +156,7 @@ export const make = Effect.gen(function* () {
     scope,
     machineFromCaller,
     userOnly,
+    userDirectory,
     self,
     mcpScope,
     requireMcpServer,

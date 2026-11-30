@@ -3,7 +3,7 @@ import { Mcp } from "@vibest/core/mcp"
 import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
-import { CliCaller } from "@vibest/protocol/middleware"
+import { UserCaller } from "@vibest/protocol/middleware"
 import { CALLER_HEADER, CWD_HEADER, REPOSITORY_HEADER } from "@vibest/protocol/protocol"
 import { Effect } from "effect"
 import { HttpServerRequest } from "effect/http"
@@ -73,7 +73,7 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
           }
         }),
       )
-      .handle("agent.outdated", () => CliCaller.use(() => sessions.outdated))
-      .handle("agent.restart", ({ payload: { ids, after } }) => CliCaller.use(() => sessions.restartLater(ids, after)))
+      .handle("agent.outdated", () => UserCaller.use(() => sessions.outdated))
+      .handle("agent.restart", ({ payload: { ids, after } }) => UserCaller.use(() => sessions.restartLater(ids, after)))
   }),
 )

@@ -13,7 +13,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, CliOnlyMiddleware, ProtocolMiddleware, UserOnlyMiddleware } from "../middleware.ts"
+import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { MachineAddSuccess } from "../payloads.ts"
 
 export const MachineGroup = HttpApiGroup.make("server.machine")
@@ -22,7 +22,7 @@ export const MachineGroup = HttpApiGroup.make("server.machine")
       success: Schema.Array(MachineInfo),
       error: [Forbidden],
     })
-      .middleware(UserOnlyMiddleware)
+      .middleware(UserMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "machine.list", summary: "List machines" })),
   )
   .add(
@@ -31,7 +31,7 @@ export const MachineGroup = HttpApiGroup.make("server.machine")
       success: MachineAddSuccess,
       error: [Forbidden, MachineFailed, MachineIncompatible, AlreadyAdded],
     })
-      .middleware(CliOnlyMiddleware)
+      .middleware(UserMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "machine.add", summary: "Add machine" })),
   )
   .add(
@@ -47,7 +47,7 @@ export const MachineGroup = HttpApiGroup.make("server.machine")
       success: Schema.Struct({ notes: Schema.Array(MachineNote) }),
       error: [Forbidden, UnknownMachine],
     })
-      .middleware(CliOnlyMiddleware)
+      .middleware(UserMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "machine.remove", summary: "Remove machine" })),
   )
   .middleware(CallerMiddleware)

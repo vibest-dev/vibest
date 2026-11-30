@@ -2,7 +2,7 @@ import type { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 
 import type { VibestApi } from "./api.ts"
 
-type Access = "open" | "session" | "agent" | "owner" | "cli" | "self" | "remote"
+type Access = "open" | "session" | "agent" | "owner" | "user" | "cli" | "self" | "remote"
 
 type ApiGroups<A> = A extends HttpApi.HttpApi<infer _Id, infer G> ? G : never
 
@@ -14,12 +14,12 @@ export const ACCESS = {
   "daemon.republish": "open",
   "daemon.stop": "cli",
   "daemon.handoff": "cli",
-  "project.open": ["cli", "remote"],
-  "project.create": "cli",
-  "project.move": "cli",
-  "project.archive": "cli",
-  "project.unarchive": "cli",
-  "project.list": "cli",
+  "project.open": ["user", "remote"],
+  "project.create": "user",
+  "project.move": "user",
+  "project.archive": "user",
+  "project.unarchive": "user",
+  "project.list": "user",
   "project.info": "agent",
   "project.search": "agent",
   "project.clone": ["agent", "remote"],
@@ -27,9 +27,9 @@ export const ACCESS = {
   "session.get": ["agent", "remote"],
   "session.peek": ["owner", "remote"],
   "session.spawn": "agent",
-  "session.launch": ["cli", "remote"],
+  "session.launch": ["user", "remote"],
   "session.attach": "cli",
-  "session.focus": "cli",
+  "session.focus": "user",
   "session.claim": "cli",
   "session.send": ["owner", "session", "remote"],
   "session.interrupt": ["owner", "remote"],
@@ -37,7 +37,7 @@ export const ACCESS = {
   "session.archive": ["owner", "remote"],
   "session.link": "agent",
   "session.unlink": "agent",
-  "session.seen": "cli",
+  "session.seen": "user",
   "inbox.take": "session",
   "inbox.subscribe": "session",
   "hook.ready": "session",
@@ -46,16 +46,16 @@ export const ACCESS = {
   "hook.guard": "session",
   "worktree.list": ["open", "remote"],
   "agent.list": ["open", "remote"],
-  "agent.outdated": "cli",
-  "agent.restart": "cli",
+  "agent.outdated": "user",
+  "agent.restart": "user",
   "harness.list": ["open", "remote"],
-  "harness.setup": "cli",
-  "harness.install": "cli",
+  "harness.setup": "user",
+  "harness.install": "user",
   "runtime.doctor": "open",
   "plugin.list": "open",
   "mcp.list": "agent",
-  "mcp.add": "cli",
-  "mcp.remove": "cli",
+  "mcp.add": "user",
+  "mcp.remove": "user",
   "mcp.connect": "agent",
   "mcp.disconnect": "agent",
   "mcp.tools": "agent",
@@ -65,25 +65,25 @@ export const ACCESS = {
   "mcp.events": "agent",
   "mcp.skills": "agent",
   "mcp.read": "agent",
-  "mcp.authStart": "cli",
-  "mcp.authComplete": "cli",
-  "mcp.authSetToken": "cli",
-  "mcp.authLogout": "cli",
+  "mcp.authStart": "user",
+  "mcp.authComplete": "user",
+  "mcp.authSetToken": "user",
+  "mcp.authLogout": "user",
   "codemode.execute": "agent",
   "codemode.declarations": "agent",
   "subscription.list": "open",
-  "machine.list": "cli",
-  "machine.add": "cli",
+  "machine.list": "user",
+  "machine.add": "user",
   "machine.load": ["cli", "remote"],
-  "machine.remove": "cli",
+  "machine.remove": "user",
   "remote.hello": "remote",
   "remote.spawn": "remote",
   "remote.outbox": "remote",
   "remote.ack": "remote",
   "remote.link": "remote",
   "remote.unlink": "remote",
-  "event.subscribe": "cli",
-  "watch.subscribe": ["cli", "remote"],
+  "event.subscribe": "user",
+  "watch.subscribe": ["user", "remote"],
   "automation.create": "agent",
   "automation.list": "agent",
   "automation.get": "agent",
@@ -97,20 +97,21 @@ export const ACCESS = {
   "task.list": "agent",
   "task.get": "agent",
   "attention.open": "agent",
-  "attention.reply": "cli",
+  "attention.reply": "user",
   "attention.resolve": "agent",
   "attention.list": "agent",
   "attention.get": "agent",
 } as const satisfies Record<EndpointId, Access | readonly Access[]>
 
+const kindsOf = (access: Access | readonly Access[]): ReadonlyArray<Access> => [access].flat()
+
+const callsFor = (kind: Access): ReadonlyArray<string> =>
+  Object.entries(ACCESS)
+    .filter(([, access]) => kindsOf(access).includes(kind))
+    .map(([method]) => method)
+
 export const UI_CALLS: ReadonlySet<string> = new Set([
-  "watch.subscribe",
-  "session.launch",
-  "project.open",
-  "project.create",
-  "project.archive",
-  "project.unarchive",
-  "project.list",
+  ...callsFor("user"),
   "session.send",
   "session.link",
   "session.unlink",
@@ -119,17 +120,11 @@ export const UI_CALLS: ReadonlySet<string> = new Set([
   "session.archive",
   "session.peek",
   "session.get",
-  "session.seen",
-  "machine.list",
   "harness.list",
   "agent.list",
 ])
 
-export const REMOTE_CALLS: ReadonlySet<string> = new Set(
-  Object.entries(ACCESS)
-    .filter(([, access]) => [access].flat().includes("remote"))
-    .map(([method]) => method),
-)
+export const REMOTE_CALLS: ReadonlySet<string> = new Set(callsFor("remote"))
 
 export const FORWARDED_CALLS: ReadonlySet<string> = new Set(
   [...REMOTE_CALLS].filter(

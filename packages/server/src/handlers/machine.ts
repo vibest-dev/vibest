@@ -1,6 +1,6 @@
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
-import { Caller, CliCaller, UserCaller } from "@vibest/protocol/middleware"
+import { Caller, UserCaller } from "@vibest/protocol/middleware"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -14,7 +14,7 @@ export const MachineHandler = HttpApiBuilder.group(VibestApi, "server.machine", 
 
     return handlers
       .handle("machine.list", () => UserCaller.use(() => machines.listing))
-      .handle("machine.add", ({ payload: { name, target } }) => CliCaller.use(() => machines.add(name, target)))
+      .handle("machine.add", ({ payload: { name, target } }) => UserCaller.use(() => machines.add(name, target)))
       .handle("machine.load", ({ query: { machine } }) =>
         Effect.gen(function* () {
           const caller = yield* Caller
@@ -37,6 +37,6 @@ export const MachineHandler = HttpApiBuilder.group(VibestApi, "server.machine", 
           return yield* machines.reading(machine)
         }),
       )
-      .handle("machine.remove", ({ params: { name } }) => CliCaller.use(() => machines.remove(name)))
+      .handle("machine.remove", ({ params: { name } }) => UserCaller.use(() => machines.remove(name)))
   }),
 )

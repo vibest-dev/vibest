@@ -240,7 +240,7 @@ const daemonOn = ({ withVibest }: VibestClients) => {
       ask(directory ?? "/", (client) => client["server.daemon"]["daemon.republish"]()),
     openEntry: (directory: string) =>
       Effect.gen(function* () {
-        const focused = yield* ask(directory, (client) => client["server.session"]["session.focus"]())
+        const focused = yield* ask(directory, (client) => client["server.session"]["session.focus"]({ payload: {} }))
 
         if (focused !== null)
           return {

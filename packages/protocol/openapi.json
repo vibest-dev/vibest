@@ -34,14 +34,14 @@
     "daemon.stop": "cli",
     "daemon.handoff": "cli",
     "project.open": [
-      "cli",
+      "user",
       "remote"
     ],
-    "project.create": "cli",
-    "project.move": "cli",
-    "project.archive": "cli",
-    "project.unarchive": "cli",
-    "project.list": "cli",
+    "project.create": "user",
+    "project.move": "user",
+    "project.archive": "user",
+    "project.unarchive": "user",
+    "project.list": "user",
     "project.info": "agent",
     "project.search": "agent",
     "project.clone": [
@@ -62,11 +62,11 @@
     ],
     "session.spawn": "agent",
     "session.launch": [
-      "cli",
+      "user",
       "remote"
     ],
     "session.attach": "cli",
-    "session.focus": "cli",
+    "session.focus": "user",
     "session.claim": "cli",
     "session.send": [
       "owner",
@@ -87,7 +87,7 @@
     ],
     "session.link": "agent",
     "session.unlink": "agent",
-    "session.seen": "cli",
+    "session.seen": "user",
     "inbox.take": "session",
     "inbox.subscribe": "session",
     "hook.ready": "session",
@@ -102,19 +102,19 @@
       "open",
       "remote"
     ],
-    "agent.outdated": "cli",
-    "agent.restart": "cli",
+    "agent.outdated": "user",
+    "agent.restart": "user",
     "harness.list": [
       "open",
       "remote"
     ],
-    "harness.setup": "cli",
-    "harness.install": "cli",
+    "harness.setup": "user",
+    "harness.install": "user",
     "runtime.doctor": "open",
     "plugin.list": "open",
     "mcp.list": "agent",
-    "mcp.add": "cli",
-    "mcp.remove": "cli",
+    "mcp.add": "user",
+    "mcp.remove": "user",
     "mcp.connect": "agent",
     "mcp.disconnect": "agent",
     "mcp.tools": "agent",
@@ -124,29 +124,29 @@
     "mcp.events": "agent",
     "mcp.skills": "agent",
     "mcp.read": "agent",
-    "mcp.authStart": "cli",
-    "mcp.authComplete": "cli",
-    "mcp.authSetToken": "cli",
-    "mcp.authLogout": "cli",
+    "mcp.authStart": "user",
+    "mcp.authComplete": "user",
+    "mcp.authSetToken": "user",
+    "mcp.authLogout": "user",
     "codemode.execute": "agent",
     "codemode.declarations": "agent",
     "subscription.list": "open",
-    "machine.list": "cli",
-    "machine.add": "cli",
+    "machine.list": "user",
+    "machine.add": "user",
     "machine.load": [
       "cli",
       "remote"
     ],
-    "machine.remove": "cli",
+    "machine.remove": "user",
     "remote.hello": "remote",
     "remote.spawn": "remote",
     "remote.outbox": "remote",
     "remote.ack": "remote",
     "remote.link": "remote",
     "remote.unlink": "remote",
-    "event.subscribe": "cli",
+    "event.subscribe": "user",
     "watch.subscribe": [
-      "cli",
+      "user",
       "remote"
     ],
     "automation.create": "agent",
@@ -162,7 +162,7 @@
     "task.list": "agent",
     "task.get": "agent",
     "attention.open": "agent",
-    "attention.reply": "cli",
+    "attention.reply": "user",
     "attention.resolve": "agent",
     "attention.list": "agent",
     "attention.get": "agent"
@@ -1217,6 +1217,16 @@
                   "properties": {
                     "from": {
                       "type": "string"
+                    },
+                    "directory": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -5183,7 +5193,30 @@
               }
             }
           },
-          "summary": "Focus entry session"
+          "summary": "Focus entry session",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "directory": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": true
+          }
         }
       },
       "/api/session/claim": {
@@ -12643,6 +12676,16 @@
                   "properties": {
                     "message": {
                       "type": "string"
+                    },
+                    "directory": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
