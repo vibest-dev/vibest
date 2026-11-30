@@ -46,6 +46,6 @@ Run `vibest harness setup agy` (or `vibest onboard`) once: it shows the entry it
 `~/.gemini/config/plugins.json` and writes it only when you answer `y`. Until then `vibest harness list` shows agy
 unavailable. The plugin ships inside `@vibest/cli` (`harnesses/agy`, written by its build from `src/plugin.ts`), and
 the registered path does not change across updates. Outside a vibest session (no `VIBEST_SESSION_ID`) its hooks report
-nothing, so agy on its own works as before.
+nothing and allow every tool call; vibest's skills are still listed in every agy session.
 To start agy through a wrapper such as agyx, add a plugin of your own that sets the definition's `binary` to the wrapper;
 vibest does not assume the binary is named `agy`.

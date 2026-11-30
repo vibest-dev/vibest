@@ -1,4 +1,4 @@
-import { Harness, harnessCatalog } from "@vibest/core/harness"
+import { Harness, harnessCatalog, pendingSetups } from "@vibest/core/harness"
 import { forProvider } from "@vibest/core/harness/models"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { VibestApi } from "@vibest/protocol/api"
@@ -19,23 +19,14 @@ export const HarnessHandler = HttpApiBuilder.group(VibestApi, "server.harness", 
     const remote = yield* Remote.Service
     const checks = yield* CallerChecks.Service
 
-    const pendingSetup = (id: string) =>
-      Effect.flatMap(harness.available(id), (installed) =>
-        installed ? Effect.map(harness.setup(id), (plan) => (plan === undefined ? [] : [plan])) : Effect.succeed([]),
-      )
-
     return handlers
       .handle("harness.setup", ({ query: { harness: only } }) =>
         Effect.andThen(
           checks.cliOnly("harness.setup"),
-          only === undefined
-            ? Effect.map(
-                Effect.forEach(harnesses.all, ({ id }) =>
-                  pendingSetup(id).pipe(Effect.catchTag("HarnessUnavailable", () => Effect.succeed([]))),
-                ),
-                (plans) => plans.flat(),
-              )
-            : harness.setup(only).pipe(Effect.map((plan) => (plan === undefined ? [] : [plan]))),
+          pendingSetups(only).pipe(
+            Effect.provideService(Harnesses.Service, harnesses),
+            Effect.provideService(Harness.Service, harness),
+          ),
         ),
       )
       .handle("harness.install", ({ payload: { harness: id, reviewed } }) =>

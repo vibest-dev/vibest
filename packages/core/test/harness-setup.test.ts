@@ -9,7 +9,7 @@ import { Layout } from "@vibest/schema/layout"
 import { harnessesLayer } from "@vibest/testkit/harnesses"
 import { ConfigProvider, Effect, Layer } from "effect"
 
-import { Harness, startable } from "../src/harness.ts"
+import { Harness, pendingSetups, startable } from "../src/harness.ts"
 
 const marked: HarnessPlugin.HarnessDefinition = {
   id: "marked",
@@ -106,4 +106,35 @@ describe("harness setup", () => {
       }).pipe(Effect.provide(w.layer))
     },
   )
+
+  it.effect("a broken file fails the list of every installed harness, and an unknown harness is refused", () => {
+    const w = world()
+    fs.mkdirSync(path.dirname(w.file), { recursive: true })
+    fs.writeFileSync(w.file, "broken")
+
+    return Effect.gen(function* () {
+      const broken = yield* Effect.flip(pendingSetups(undefined))
+      assert.strictEqual(broken.message, `${w.file}: broken`)
+      const unknown = yield* Effect.flip(pendingSetups("nope"))
+      assert.include(unknown.message, "no plugin provides harness nope")
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("writes through a symlinked file and keeps its mode", () => {
+    const w = world()
+    const dotfile = path.join(w.root, "dotfiles", "config.txt")
+    fs.mkdirSync(path.dirname(dotfile), { recursive: true })
+    fs.writeFileSync(dotfile, "mine\n")
+    fs.chmodSync(dotfile, 0o640)
+    fs.mkdirSync(path.dirname(w.file), { recursive: true })
+    fs.symlinkSync(dotfile, w.file)
+
+    return Effect.gen(function* () {
+      const harness = yield* Harness.Service
+      yield* harness.install("marked", "mine\n")
+      assert.isTrue(fs.lstatSync(w.file).isSymbolicLink())
+      assert.strictEqual(fs.readFileSync(dotfile, "utf8"), `mine\n${w.stable}\n`)
+      assert.strictEqual(fs.statSync(dotfile).mode & 0o777, 0o640)
+    }).pipe(Effect.provide(w.layer))
+  })
 })

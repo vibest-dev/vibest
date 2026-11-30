@@ -152,7 +152,10 @@ export const make = Effect.gen(function* () {
     )
 
   const setup = Effect.fn("Harness.setup")(function* (id: string) {
-    const definition = harnesses.find(id)?.setup
+    const found = harnesses.find(id)
+
+    if (found === undefined) return yield* unprovided(id, harnesses.all)
+    const definition = found.setup
 
     if (definition === undefined) return undefined
     const context = { home: userHome, pluginDir: yield* stablePlugin(id) }
@@ -173,6 +176,14 @@ export const make = Effect.gen(function* () {
     return { harness: id, description: definition.description, file, before: before ?? null, after: change.after }
   })
 
+  const keptTarget = (file: string) =>
+    Effect.gen(function* () {
+      const real = yield* fs.realPath(file)
+      const info = yield* fs.stat(real)
+
+      return { path: real, mode: info.mode & 0o7777 }
+    }).pipe(Effect.option, Effect.map(Option.getOrUndefined))
+
   return Service.of({
     setup,
     install: Effect.fn("Harness.install")(function* (id, reviewed) {
@@ -186,7 +197,9 @@ export const make = Effect.gen(function* () {
           message: `${plan.file} changed since you reviewed it; run vibest harness setup ${id} again`,
         })
 
-      yield* writeAtomic(fs, path, plan.file, plan.after).pipe(
+      const kept = plan.before === null ? undefined : yield* keptTarget(plan.file)
+
+      yield* writeAtomic(fs, path, kept?.path ?? plan.file, plan.after, kept?.mode).pipe(
         Effect.mapError(
           (e) => new HarnessUnavailable({ harness: id, message: `${plan.file} was not written: ${e.message}` }),
         ),
@@ -300,6 +313,21 @@ export const preflight = Effect.fn("Harness.preflight")(function* (
   }
 
   return models
+})
+
+export const pendingSetups = Effect.fn("Harness.pendingSetups")(function* (only: string | undefined) {
+  const harness = yield* Service
+  const harnesses = yield* Harnesses.Service
+
+  const installed = Effect.map(
+    Effect.forEach(harnesses.all, ({ id }) => Effect.map(harness.available(id), (yes) => (yes ? [id] : []))),
+    (ids) => ids.flat(),
+  )
+
+  const ids = only === undefined ? yield* installed : [only]
+  const plans = yield* Effect.forEach(ids, (id) => harness.setup(id))
+
+  return plans.filter((plan) => plan !== undefined)
 })
 
 export const harnessCatalog = Effect.flatMap(Harnesses.Service, (harnesses) =>

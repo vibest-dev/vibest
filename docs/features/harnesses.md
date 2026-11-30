@@ -101,4 +101,4 @@ install's `harnesses/agy` that vibestd keeps current. agy loads it once `vibest 
 has added that folder to `~/.gemini/config/plugins.json`, after showing the change and the user answering `y`; until
 then `vibest harness list` shows agy unavailable, naming the command. The launch adds no folder to agy's workspace
 (`--settings {"allowNonWorkspaceAccess":true}` reaches the project folder and scratchpad), agy's other settings are not
-changed, the hooks do nothing outside a vibest session, and vibest sets no status line and no title.
+changed, the hooks act only inside vibest sessions (vibest's skills are listed in every agy session), and vibest sets no status line and no title.

@@ -4,13 +4,20 @@ export * as PrivateFile from "./private-file.ts"
 
 const randomSuffix = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 
-export const writeAtomic = (fs: FileSystem.FileSystem, path: Path.Path, filePath: string, content: string) =>
+export const writeAtomic = (
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
+  filePath: string,
+  content: string,
+  mode?: number,
+) =>
   Effect.gen(function* () {
     const dir = path.dirname(filePath)
     yield* fs.makeDirectory(dir, { recursive: true })
     const tmpPath = path.join(dir, `.${path.basename(filePath)}.${randomSuffix()}.tmp`)
 
     yield* fs.writeFileString(tmpPath, content).pipe(
+      Effect.andThen(mode === undefined ? Effect.void : fs.chmod(tmpPath, mode)),
       Effect.andThen(fs.rename(tmpPath, filePath)),
       Effect.onError(() => fs.remove(tmpPath, { force: true }).pipe(Effect.ignore)),
     )
