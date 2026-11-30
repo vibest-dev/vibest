@@ -134,7 +134,16 @@ export const startRequest = (): StartRequest | null => {
   return request
 }
 
-export const inVibest = (): boolean => startRequest() !== null || isProjectTab(focused()?.tab)
+const OPENED = "vibest.opened-from-project"
+
+const openedFromProject = (): boolean => {
+  const terminal = shared(OPENED)
+  const tab = focused()?.tab
+
+  return Boolean(terminal) && panes().some((p) => p.tab === tab && p.terminal === String(terminal))
+}
+
+export const inVibest = (): boolean => startRequest() !== null || isProjectTab(focused()?.tab) || openedFromProject()
 
 export const startPlace = (request: StartRequest): StartPlace | undefined =>
   request.places.find((p) => p.machine === request.machine) ?? request.places[0]
@@ -146,7 +155,10 @@ const showStart = (request: StartRequest | null): void => {
   run("layout.select", { stack: MAIN, child: request ? "start" : "terminals" })
 }
 
-export const showTabs = (): void => showStart(null)
+export const showTabs = (): void => {
+  showStart(null)
+  setShared(OPENED, null)
+}
 
 export const chooseMachine = (machine: string): void => {
   const request = startRequest()
@@ -193,6 +205,7 @@ const focusWhenShown = (terminal: string, label: string, cx: Context, tries = FO
 
 const showMain = (terminal: string, label: string, s: VibestSession, cx: Context): void => {
   showStart(null)
+  setShared(OPENED, terminal)
   adopt(terminal, s)
   focusWhenShown(terminal, label, cx)
 }
