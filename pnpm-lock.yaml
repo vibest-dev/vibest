@@ -168,18 +168,18 @@ catalogs:
       specifier: 1.1.0
       version: 1.1.0
     '@effect/platform-bun':
-      specifier: 4.1.5
-      version: 4.1.5
+      specifier: 4.1.7
+      version: 4.1.7
     '@effect/sql-sqlite-bun':
-      specifier: 4.1.5
-      version: 4.1.5
+      specifier: 4.1.7
+      version: 4.1.7
     '@effect/vitest':
-      specifier: 4.1.5
-      version: 4.1.5
+      specifier: 4.1.7
+      version: 4.1.7
 
 overrides:
-  effect: 4.1.5
-  '@effect/platform-node-shared': 4.1.5
+  effect: 4.1.7
+  '@effect/platform-node-shared': 4.1.7
 
 importers:
 
@@ -187,7 +187,7 @@ importers:
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)(vitest@5.0.3)
+        version: 4.1.7(effect@4.1.7)(vitest@5.0.3)
       '@oxlint/plugins':
         specifier: 1.90.0
         version: 1.90.0
@@ -204,8 +204,8 @@ importers:
         specifier: 12.3.0
         version: 12.3.0
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
       lint-staged:
         specifier: 17.6.0
         version: 17.6.0
@@ -234,17 +234,17 @@ importers:
         specifier: workspace:*
         version: link:../packages/cli
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/cli:
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
       '@effect/sql-sqlite-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -285,8 +285,8 @@ importers:
         specifier: workspace:*
         version: link:../testkit
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/client:
     dependencies:
@@ -297,8 +297,8 @@ importers:
         specifier: workspace:*
         version: link:../schema
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/codemode:
     dependencies:
@@ -309,18 +309,18 @@ importers:
         specifier: workspace:*
         version: link:../util
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
       psychoscript:
         specifier: 0.3.0
-        version: 0.3.0(effect@4.1.5)
+        version: 0.3.0(effect@4.1.7)
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
       '@effect/vitest':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)(vitest@5.0.3)
+        version: 4.1.7(effect@4.1.7)(vitest@5.0.3)
 
   packages/core:
     dependencies:
@@ -334,18 +334,18 @@ importers:
         specifier: workspace:*
         version: link:../util
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
       '@effect/platform-node-shared':
-        specifier: 4.1.5
-        version: 4.1.5(effect@4.1.5)
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)
       '@effect/sql-sqlite-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -371,8 +371,8 @@ importers:
         specifier: workspace:*
         version: link:../schema
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/harness-cursor:
     devDependencies:
@@ -383,8 +383,8 @@ importers:
   packages/harness-pi:
     dependencies:
       '@effect/platform-node-shared':
-        specifier: 4.1.5
-        version: 4.1.5(effect@4.1.5)
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -395,8 +395,8 @@ importers:
         specifier: workspace:*
         version: link:../schema
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
     devDependencies:
       '@earendil-works/pi-coding-agent':
         specifier: 'catalog:'
@@ -420,22 +420,22 @@ importers:
   packages/herdr-core-sdk:
     dependencies:
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
 
   packages/herdr-sdk:
     dependencies:
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
 
   packages/mcp:
     dependencies:
@@ -455,24 +455,24 @@ importers:
         specifier: workspace:*
         version: link:../util
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
       '@effect/platform-node-shared':
-        specifier: 4.1.5
-        version: 4.1.5(effect@4.1.5)
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)
 
   packages/platform-bun:
     dependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
       '@effect/sql-sqlite-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -504,8 +504,8 @@ importers:
         specifier: workspace:*
         version: link:../util
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
     devDependencies:
       '@vibest/protocol':
         specifier: workspace:*
@@ -524,8 +524,8 @@ importers:
         version: link:../schema
     devDependencies:
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/plugin-builtins:
     dependencies:
@@ -551,8 +551,8 @@ importers:
         specifier: workspace:*
         version: link:../runtime-rex
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -560,8 +560,8 @@ importers:
   packages/plugin-harnesses:
     dependencies:
       '@effect/platform-node-shared':
-        specifier: 4.1.5
-        version: 4.1.5(effect@4.1.5)
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
@@ -569,8 +569,8 @@ importers:
         specifier: workspace:*
         version: link:../schema
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
     devDependencies:
       '@vibest/core':
         specifier: workspace:*
@@ -582,8 +582,8 @@ importers:
         specifier: workspace:*
         version: link:../plugin
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/plugin-report-reminder:
     dependencies:
@@ -591,8 +591,8 @@ importers:
         specifier: workspace:*
         version: link:../plugin
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/protocol:
     dependencies:
@@ -600,14 +600,14 @@ importers:
         specifier: workspace:*
         version: link:../schema
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/runtime-herdr:
     dependencies:
       '@effect/platform-node-shared':
-        specifier: 4.1.5
-        version: 4.1.5(effect@4.1.5)
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -624,14 +624,14 @@ importers:
         specifier: workspace:*
         version: link:../schema
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/runtime-herdr-core:
     dependencies:
       '@effect/platform-node-shared':
-        specifier: 4.1.5
-        version: 4.1.5(effect@4.1.5)
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)
       '@vibest/herdr-core-sdk':
         specifier: workspace:*
         version: link:../herdr-core-sdk
@@ -642,34 +642,34 @@ importers:
         specifier: workspace:*
         version: link:../schema
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
 
   packages/runtime-rex:
     dependencies:
       '@effect/platform-node-shared':
-        specifier: 4.1.5
-        version: 4.1.5(effect@4.1.5)
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
 
   packages/schema:
     dependencies:
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/server:
     dependencies:
@@ -692,12 +692,12 @@ importers:
         specifier: workspace:*
         version: link:../util
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
       '@vibest/plugin-harnesses':
         specifier: workspace:*
         version: link:../plugin-harnesses
@@ -711,13 +711,13 @@ importers:
     dependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
       '@effect/sql-sqlite-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
       '@effect/vitest':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)(vitest@5.0.3)
+        version: 4.1.7(effect@4.1.7)(vitest@5.0.3)
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
@@ -755,32 +755,32 @@ importers:
         specifier: workspace:*
         version: link:../util
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   packages/util:
     dependencies:
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   tools/bench:
     dependencies:
       '@effect/sql-sqlite-bun':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)
+        version: 4.1.7(effect@4.1.7)
       '@vibest/core':
         specifier: workspace:*
         version: link:../../packages/core
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   tools/eval:
     devDependencies:
       '@effect/vitest':
         specifier: 'catalog:'
-        version: 4.1.5(effect@4.1.5)(vitest@5.0.3)
+        version: 4.1.7(effect@4.1.7)(vitest@5.0.3)
       '@types/node':
         specifier: 26.6.5
         version: 26.6.5
@@ -788,8 +788,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/schema
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
   tools/tsconfig: {}
 
@@ -802,8 +802,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/cli
       effect:
-        specifier: 4.1.5
-        version: 4.1.5
+        specifier: 4.1.7
+        version: 4.1.7
 
 packages:
 
@@ -955,26 +955,26 @@ packages:
     resolution: {integrity: sha512-OdJCiYklkL3TqmdmGKUflHoLy9zw18GBYO0DPASZvGlP4RkDXAZzLLDt7cidJ6wUR7DBrKb13rrekDsXgMF60g==}
     engines: {node: '>=22.19.0'}
 
-  '@effect/platform-bun@4.1.5':
-    resolution: {integrity: sha512-VzUugWhIKQSWp/xtFrYIrCISDcUXWrCFfxSkqg8ul0DZgo23WRqfz+38Y3mJ2NenUv5kUj14FnjLohm2t8ZGCw==}
+  '@effect/platform-bun@4.1.7':
+    resolution: {integrity: sha512-UWWFcWhpjtV/A1EUBaIGqCghCIAZmKaJndjV2pHdv4M7Rz/mP+jGwaX5zApX6QYc1dz0CXLO0bkhovQGJI5Zhg==}
     peerDependencies:
-      effect: 4.1.5
+      effect: 4.1.7
 
-  '@effect/platform-node-shared@4.1.5':
-    resolution: {integrity: sha512-JzlrYe4uKaBFTWihBRXo2pDjkUVB39kQpKdGfXdbp7Co5sKT8hbcjOmdB5pg/WOYESdGTddd3fxD4lwlZELbZQ==}
+  '@effect/platform-node-shared@4.1.7':
+    resolution: {integrity: sha512-EDnlB5zL6EW0ahVAeQAUtpuMHc/0yruMLKBsX3nC4Zn3PuG4McWv2A6Rvdk2OUSFM/OFTCclt3sKWNCvk3pEUw==}
     engines: {node: '>=22.19.0'}
     peerDependencies:
-      effect: 4.1.5
+      effect: 4.1.7
 
-  '@effect/sql-sqlite-bun@4.1.5':
-    resolution: {integrity: sha512-HkO/wJTOFuZjGYLA1kJWod21C5JkCKdCPJ/IZ+Hey6xYx2cob0A01fFxenazXfQca4xnCqNnfbO3joNowIJByw==}
+  '@effect/sql-sqlite-bun@4.1.7':
+    resolution: {integrity: sha512-bnJAUku+uZy/CWdIwoI9ua89dSPl1sFh0HkZ8qGa6rcEtrSwM1Vw1gi7qJ7DhNsHpiuaqYHo8/IA9nu1qnJIgg==}
     peerDependencies:
-      effect: 4.1.5
+      effect: 4.1.7
 
-  '@effect/vitest@4.1.5':
-    resolution: {integrity: sha512-18u1013wkJtSelk1ZYLc/5aUnluTQyDfi2hAemkJW1GQ9qXw4mtPSiSf0AXZPhesmGCvG1Dk2C4JYD2sz+R72w==}
+  '@effect/vitest@4.1.7':
+    resolution: {integrity: sha512-4Rj7db3Zol7HtCkuQ2KZ26KrbIWIKAS2rpvH5s3drB1sMZh93nSaK6zXZ6EOtMtWl2CM/flz7tJ8ADaMCRHUWw==}
     peerDependencies:
-      effect: 4.1.5
+      effect: 4.1.7
       vitest: '>=5.0.0 <6.0.0'
 
   '@google/genai@2.21.0':
@@ -1759,8 +1759,8 @@ packages:
   ecdsa-sig-formatter@1.0.11:
     resolution: {integrity: sha512-nagl3RYrbNv6kQkeJIpt6NJZy8twLB/2vtz6yN9Z4vRKHN4/QZJIEbqohALSgwKdnksuY3k5Addp5lg8sVoVcQ==}
 
-  effect@4.1.5:
-    resolution: {integrity: sha512-xyR20KhQI0vg2gD8ILUSQRTTESEYJ0JKdP+QD8J37xbwPTqXRxFM/l0+vUVD9fuSvoYruoTqyt33C4FZv1s4TQ==}
+  effect@4.1.7:
+    resolution: {integrity: sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing==}
 
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
@@ -2111,7 +2111,7 @@ packages:
     resolution: {integrity: sha512-S4VohBlR6aXJtitKUZaYJ0OYs7AHjdKqBGYEL+6YoMU0oBFiVTFw8vTPrFujKBRuhjtj5kNu69CCJ/MBk4eM2g==}
     engines: {bun: '>=1.4', node: '>=24'}
     peerDependencies:
-      effect: 4.1.5
+      effect: 4.1.7
     peerDependenciesMeta:
       effect:
         optional: true
@@ -2662,30 +2662,30 @@ snapshots:
       get-east-asian-width: 1.6.0
       marked: 18.0.11
 
-  '@effect/platform-bun@4.1.5(effect@4.1.5)':
+  '@effect/platform-bun@4.1.7(effect@4.1.7)':
     dependencies:
-      '@effect/platform-node-shared': 4.1.5(effect@4.1.5)
-      effect: 4.1.5
+      '@effect/platform-node-shared': 4.1.7(effect@4.1.7)
+      effect: 4.1.7
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/platform-node-shared@4.1.5(effect@4.1.5)':
+  '@effect/platform-node-shared@4.1.7(effect@4.1.7)':
     dependencies:
       '@types/ws': 8.18.2
-      effect: 4.1.5
+      effect: 4.1.7
       ws: 8.23.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
 
-  '@effect/sql-sqlite-bun@4.1.5(effect@4.1.5)':
+  '@effect/sql-sqlite-bun@4.1.7(effect@4.1.7)':
     dependencies:
-      effect: 4.1.5
+      effect: 4.1.7
 
-  '@effect/vitest@4.1.5(effect@4.1.5)(vitest@5.0.3)':
+  '@effect/vitest@4.1.7(effect@4.1.7)(vitest@5.0.3)':
     dependencies:
-      effect: 4.1.5
+      effect: 4.1.7
       vitest: 5.0.3(@types/node@26.6.5)(@vitest/coverage-v8@5.0.3)(vite@8.3.4(@types/node@26.6.5)(jiti@2.7.0)(yaml@2.9.0))
 
   '@google/genai@2.21.0':
@@ -3186,7 +3186,7 @@ snapshots:
     dependencies:
       safe-buffer: 5.2.1
 
-  effect@4.1.5: {}
+  effect@4.1.7: {}
 
   es-module-lexer@2.3.2: {}
 
@@ -3512,11 +3512,11 @@ snapshots:
 
   proxy-agent-negotiate@1.1.0: {}
 
-  psychoscript@0.3.0(effect@4.1.5):
+  psychoscript@0.3.0(effect@4.1.7):
     dependencies:
       acorn: 8.15.0
     optionalDependencies:
-      effect: 4.1.5
+      effect: 4.1.7
 
   quansync@1.0.0: {}
 

@@ -1,5 +1,5 @@
 import type { HarnessOption } from "@vibest/plugin/effect"
-import { EmbeddedHarnesses, Layout, VibestCommand } from "@vibest/schema/layout"
+import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import type { HarnessChoice, HarnessSetup } from "@vibest/schema/session"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -86,8 +86,8 @@ export const make = Effect.gen(function* () {
 
   const envHarnesses = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_HARNESSES")))
   const layout = Option.getOrUndefined(yield* Effect.serviceOption(Layout))
-  const materialize = yield* EmbeddedHarnesses
-  const embedded = envHarnesses || layout === undefined ? undefined : materialize(layout.home)
+  const materialize = yield* EmbeddedAssets
+  const embedded = envHarnesses || layout === undefined ? undefined : materialize(layout.home)?.harnesses
   const plugins = envHarnesses || embedded || beside
   const searchPath = (yield* Config.String("PATH").pipe(Config.withDefault(""))).split(":").filter(Boolean)
   const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))

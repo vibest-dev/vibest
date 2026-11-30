@@ -4,6 +4,9 @@ import { childrenOf, noParams } from "./spec-erased.ts"
 
 type Options<Config extends Command.Command.Config, Commands extends ReadonlyArray<Any>> = {
   readonly description?: string
+  readonly summary?: string
+  readonly group?: string
+  readonly hidden?: boolean
   readonly alias?: string
   readonly params?: Config
   readonly commands?: Commands
@@ -15,6 +18,7 @@ export interface Node<
   Commands extends Children,
 > {
   readonly name: Name
+  readonly group: string | undefined
   readonly spec: Spec
   readonly commands: Commands
 }
@@ -34,11 +38,13 @@ export function make<
 >(name: Name, options: Options<Config, Commands> = {}) {
   const command = Command.make(name, options.params ?? noParams<Config>())
   const described = options.description ? command.pipe(Command.withDescription(options.description)) : command
-  const spec = options.alias ? described.pipe(Command.withAlias(options.alias)) : described
+  const summarized = options.summary ? described.pipe(Command.withShortDescription(options.summary)) : described
+  const aliased = options.alias ? summarized.pipe(Command.withAlias(options.alias)) : summarized
+  const spec = options.hidden ? aliased.pipe(Command.unlisted) : aliased
 
   const children = Object.fromEntries((options.commands ?? []).map((command) => [command.name, command]))
 
-  return { name, spec, commands: childrenOf<Commands>(children) }
+  return { name, group: options.group, spec, commands: childrenOf<Commands>(children) }
 }
 
 export * as Spec from "./spec.ts"

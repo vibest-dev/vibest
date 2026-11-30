@@ -73,6 +73,8 @@ export const entryFlags = {
 }
 
 const daemon = Spec.make("daemon", {
+  group: "System",
+  summary: "Start, restart or check vibestd",
   description: "Start vibestd in the background. Exits 0 when it is already running",
   params: {
     foreground: Flag.Boolean("foreground").pipe(
@@ -93,6 +95,8 @@ const daemon = Spec.make("daemon", {
 })
 
 const run = Spec.make("run", {
+  group: "Sessions",
+  summary: "Start a session on a task and print its id",
   description:
     "Start a session on a task and print its id. Only an agent in a session runs this; a person opens a session with bare vibest. Leave the harness out to use your own harness, provider and model. An execution end sends nothing: the session messages with vibest send, and its latest reply is vibest result. Each session gets its own worktree, detached and on no branch; in a project of several repositories, one worktree of each, side by side. Do not tell the session to make its own worktree, clone or copy. A plugin's harness choice shows on the session in vibest ls",
   params: {
@@ -180,34 +184,46 @@ const run = Spec.make("run", {
 })
 
 const send = Spec.make("send", {
+  group: "Sessions",
+  summary: "Queue a message for a session",
   description:
     "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
   params: { id, machine: sessionMachine, message: text("message") },
 })
 
 const status = Spec.make("status", {
+  group: "Sessions",
+  summary: "This vibest, vibestd and the terminal runtimes",
   description:
     "This vibest, whether vibestd is running, this machine's load when vibestd is running, and the terminal runtimes it has. Does not start vibestd",
 })
 
 const result = Spec.make("result", {
+  group: "Sessions",
+  summary: "A session and its latest reply, as JSON",
   description:
     "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
   params: { id, machine: sessionMachine },
 })
 
 const interrupt = Spec.make("interrupt", {
+  group: "Sessions",
+  summary: "Stop a session's running execution",
   description:
     "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
   params: { id, machine: sessionMachine },
 })
 
 const stop = Spec.make("stop", {
+  group: "Sessions",
+  summary: "End a session process; the next send resumes it",
   description: "End the session process and keep the session; the next vibest send resumes it",
   params: { id, machine: sessionMachine },
 })
 
 const peek = Spec.make("peek", {
+  group: "Sessions",
+  summary: "Print the last lines of a session's terminal",
   description:
     "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
   params: {
@@ -222,6 +238,8 @@ const peek = Spec.make("peek", {
 })
 
 const archive = Spec.make("archive", {
+  group: "Sessions",
+  summary: "End a session for good and remove its clean worktree",
   description:
     "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. Not the entry session: end that one in its terminal",
   params: {
@@ -235,6 +253,8 @@ const archive = Spec.make("archive", {
 })
 
 const ls = Spec.make("ls", {
+  group: "Sessions",
+  summary: "List sessions that have not exited, as JSON",
   description:
     "Sessions that have not exited, as JSON: each task, cut to 500 characters, its status, and its latest result. vibest result has the full task",
   params: {
@@ -267,6 +287,8 @@ const linkParams = {
 }
 
 const session = Spec.make("session", {
+  group: "Sessions",
+  summary: "Messaging links between sessions",
   description: "Manage messaging links between sessions in a project",
   commands: [
     Spec.make("link", {
@@ -283,6 +305,8 @@ const session = Spec.make("session", {
 })
 
 const event = Spec.make("event", {
+  group: "Agents & Tools",
+  summary: "The event log vibestd records",
   description: "The event log vibestd records",
   commands: [
     Spec.make("list", {
@@ -308,6 +332,8 @@ const event = Spec.make("event", {
 })
 
 const harness = Spec.make("harness", {
+  group: "Agents & Tools",
+  summary: "Harnesses: list, models, usage limits and setup",
   description: "The harnesses vibest runs",
   commands: [
     Spec.make("list", {
@@ -349,6 +375,8 @@ const agentMachine = Flag.String("machine").pipe(
 )
 
 const agent = Spec.make("agent", {
+  group: "Agents & Tools",
+  summary: "The agent definitions sessions run as",
   description:
     "The agent definitions sessions run as: the builtin ones, one per file in ~/.vibest/agents (<id>.md) and those plugins add",
   commands: [
@@ -366,6 +394,8 @@ const agent = Spec.make("agent", {
 })
 
 const project = Spec.make("project", {
+  group: "Project",
+  summary: "The project folder: create, clone, add, move, get, search",
   description:
     "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memories/ and artifacts/. Read and write them with your file tools",
   commands: [
@@ -426,6 +456,8 @@ const project = Spec.make("project", {
 })
 
 const plugin = Spec.make("plugin", {
+  group: "Agents & Tools",
+  summary: "The plugins vibestd loaded",
   description: "Plugins loaded from ~/.vibest/plugins and vibest.json",
   commands: [
     Spec.make("list", {
@@ -436,16 +468,22 @@ const plugin = Spec.make("plugin", {
 })
 
 const onboard = Spec.make("onboard", {
+  group: "System",
+  summary: "Choose the default runtime and harness",
   description:
-    "Set up where vibest runs agents and which coding agent it starts: pick a terminal runtime (offering to install herdr-core when none is found) and a harness, and save both as defaults in vibest.json. Works outside a git repository. Only the user runs this",
+    "Set up where vibest runs agents and which coding agent it starts: pick a terminal runtime (offering to install herdr-core when none is found) and a harness, and save both as defaults in vibest.json; an installed harness that needs a change outside vibest is offered as in vibest harness setup. Works outside a git repository. Only the user runs this",
 })
 
 const doctor = Spec.make("doctor", {
+  group: "System",
+  summary: "Check that vibest can work here",
   description:
     "Check that vibest can work here: the harnesses, vibestd, the runtimes agents run in, and plugins. Each problem says how to fix it. Starts vibestd when it is not running",
 })
 
 const update = Spec.make("update", {
+  group: "System",
+  summary: "Update vibest the way it was installed",
   alias: "upgrade",
   description:
     "Update vibest the way it was installed. install.sh takes a GitHub release; npm takes that exact version from the registry, with the package manager that installed it. The new one is tried aside first and must open the database. Then replaces the running vibestd and asks whether to restart agents still on the old version, keeping their conversations. A stable install updates to the newest stable release; a beta install updates to the newest release of either channel",
@@ -467,11 +505,14 @@ const update = Spec.make("update", {
 })
 
 const connect = Spec.make("connect", {
+  hidden: true,
   description:
     "What another machine's vibestd runs over ssh. Joins stdin and stdout to this machine's vibestd, and starts it when it is not running. Not for direct use",
 })
 
 const worktree = Spec.make("worktree", {
+  group: "Project",
+  summary: "The worktrees vibest made for sessions",
   description: "Worktrees vibest made for projects on this machine",
   commands: [
     Spec.make("list", {
@@ -493,6 +534,8 @@ const worktree = Spec.make("worktree", {
 })
 
 const machine = Spec.make("machine", {
+  group: "Agents & Tools",
+  summary: "Machines vibestd reaches over ssh",
   description:
     "Machines this vibestd connects to over ssh, so vibest run --machine can run agents there. Only the user runs these",
   commands: [
@@ -520,6 +563,8 @@ const machine = Spec.make("machine", {
 })
 
 const mcp = Spec.make("mcp", {
+  group: "Agents & Tools",
+  summary: "MCP servers, tools, resources and CodeMode",
   description: "Manage MCP servers, tools, SEP-2640 skills, SEP-3415 events, resources, and OAuth credentials",
   commands: [
     Spec.make("list", {
@@ -677,6 +722,8 @@ const mcp = Spec.make("mcp", {
 const automationId = Argument.String("id").pipe(Argument.withDescription("Automation id (aut_...)"))
 
 const automation = Spec.make("automation", {
+  group: "Agents & Tools",
+  summary: "Scheduled and MCP event automations",
   description: "Manage scheduled and MCP event automations",
   commands: [
     Spec.make("create", {
@@ -786,6 +833,8 @@ const repeated = (name: string, description: string) =>
 const ARTIFACT = "artifacts/<path> in the project folder, or an http(s) URL"
 
 const task = Spec.make("task", {
+  group: "Project",
+  summary: "The project's numbered tasks",
   description:
     "The project's tasks: numbered work items (T-1, T-2, …) with a status, the sessions working on them and their artifacts. Prints JSON",
   commands: [
@@ -827,6 +876,8 @@ const attentionRef = Argument.String("id").pipe(
 )
 
 const attention = Spec.make("attention", {
+  group: "Project",
+  summary: "The user's queue of decisions, reviews and blockers",
   description:
     "The user's attention queue: decisions, reviews and blockers that need a person. An agent has one open item at a time; opening another updates it. Prints JSON",
   commands: [
@@ -871,35 +922,61 @@ const attention = Spec.make("attention", {
   ],
 })
 
+const skillName = Argument.String("name").pipe(
+  Argument.withDescription("A built-in skill, as vibest skill list names it"),
+)
+
+const skill = Spec.make("skill", {
+  group: "Agents & Tools",
+  summary: "Built-in skills: list, read and locate them",
+  description:
+    "The skills built into this vibest, the same version as the CLI: how agents use vibest. Works without vibestd and outside a repository",
+  commands: [
+    Spec.make("list", {
+      alias: "ls",
+      description: "Each built-in skill with its description, as JSON",
+    }),
+    Spec.make("get", {
+      description: "Print a skill's SKILL.md as Markdown",
+      params: { name: skillName },
+    }),
+    Spec.make("path", {
+      description: "Print the directory the built-in skills are in, or one skill's directory",
+      params: { name: skillName.pipe(Argument.optional) },
+    }),
+  ],
+})
+
 export const Commands = Spec.make("vibest", {
   description: "In a project directory, open its entry session in this terminal. --new starts a new conversation",
   params: entryFlags,
   commands: [
-    daemon,
     run,
+    ls,
     send,
     status,
     result,
+    peek,
     interrupt,
     stop,
-    peek,
     archive,
-    ls,
     session,
-    event,
-    harness,
-    agent,
     project,
-    worktree,
-    plugin,
-    mcp,
-    automation,
     task,
     attention,
+    worktree,
+    harness,
+    agent,
+    mcp,
+    automation,
+    plugin,
+    machine,
+    event,
+    skill,
     onboard,
     doctor,
     update,
+    daemon,
     connect,
-    machine,
   ],
 })

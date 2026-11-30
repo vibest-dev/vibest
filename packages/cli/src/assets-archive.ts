@@ -16,6 +16,7 @@ export interface MaterializedAssets {
   readonly root: string
   readonly harnesses: string
   readonly herdrPlugin: string
+  readonly skills: string
 }
 
 export const encodeArchive = (entries: ReadonlyArray<ArchiveEntry>): Uint8Array => {
@@ -161,5 +162,6 @@ export const materializeAssets = (home: string, version: string, archive: Uint8A
     root: target,
     harnesses: path.join(target, "harnesses"),
     herdrPlugin,
+    skills: path.join(target, "skills"),
   }
 }
