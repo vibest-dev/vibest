@@ -4,7 +4,7 @@ import type * as VibestPlugin from "@vibest/plugin/effect"
 import { Runtime as RuntimeApi } from "@vibest/plugin/effect"
 import { isShellHandoff, launchLine, typedLine } from "@vibest/plugin/effect/launch"
 import { Host } from "@vibest/plugin/host"
-import { ID } from "@vibest/schema/id"
+import { SessionPrefix } from "@vibest/schema/id"
 import {
   Clock,
   Config,
@@ -119,7 +119,7 @@ const slug = (text: string) =>
 
 export const terminalName = (input: VibestPlugin.Runtime.OpenInput<HcTerminal>, attempt = 0) => {
   const id = input.launch.env["VIBEST_SESSION_ID"]
-  const session = id !== undefined && ID.test(id) ? id : undefined
+  const session = id !== undefined && SessionPrefix.test(id) ? id : undefined
 
   const base =
     session !== undefined
@@ -131,7 +131,7 @@ export const terminalName = (input: VibestPlugin.Runtime.OpenInput<HcTerminal>, 
             .at(-1) ?? "",
         )
 
-  const suffix = `${session?.slice(0, 4) ?? "main"}${attempt === 0 ? "" : `-${attempt + 1}`}`
+  const suffix = `${session?.slice(-4).toLowerCase() ?? "main"}${attempt === 0 ? "" : `-${attempt + 1}`}`
 
   return `${base ? `${base.slice(0, 31 - suffix.length).replace(/-+$/, "")}-` : ""}${suffix}`
 }

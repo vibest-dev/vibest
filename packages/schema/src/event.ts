@@ -1,15 +1,10 @@
 import { Schema } from "effect"
 
-import { randomId } from "./id.ts"
-
 export * as Event from "./event.ts"
 
 export const ID = Schema.String.check(Schema.isStartingWith("evt_"))
 
 export type ID = typeof ID.Type
-
-export const createId = (at = Date.now()): ID =>
-  `evt_${Math.max(0, Math.trunc(at)).toString(16).padStart(12, "0")}${randomId().replace(/-/g, "").slice(0, 16)}`
 
 export const Seq = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
 

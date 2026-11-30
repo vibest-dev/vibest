@@ -8,7 +8,7 @@ The command surface: what each command is for, and who calls it. Help text (`vib
 
 A session sends to, interrupts, peeks at and archives only the sessions it started, and may also send to the session that started it. The entry session is not interrupted, peeked at or archived this way: end it in its own terminal.
 
-An id is the session id, or a unique prefix of at least 8 characters. A text argument is literal, or `-` to read stdin. Put `--` before text that starts with `-`.
+An id is the session id (`ses_…`), or a unique prefix of it that starts with `ses_`. A text argument is literal, or `-` to read stdin. Put `--` before text that starts with `-`.
 
 ## Naming
 

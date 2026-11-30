@@ -3,7 +3,6 @@ import readline from "node:readline"
 import { Claim, type VibestClient, type VibestClients } from "@vibest/client/client"
 import { Host } from "@vibest/plugin/host"
 import type { SessionInfo } from "@vibest/protocol/schemas"
-import { shortId } from "@vibest/schema/id"
 import { Config, Console, Effect, Option, Predicate, Schema } from "effect"
 import { Command } from "effect/cli"
 
@@ -108,9 +107,7 @@ export const formatRuns = (sessions: ReadonlyArray<LiveSession>) => {
   if (sessions.length === 0) return "no live sessions"
 
   return sessions
-    .map((session) =>
-      [shortId(session.id), session.agent, session.harness, session.status, session.paneId ?? "-"].join("  "),
-    )
+    .map((session) => [session.id, session.agent, session.harness, session.status, session.paneId ?? "-"].join("  "))
     .join("\n")
 }
 
@@ -184,7 +181,7 @@ export const perform = <E, R>(
 
           if (prompt === "") return yield* new EmptyInput({ message: "the prompt is empty" })
 
-          return `started ${shortId(yield* daemon.spawn(yield* requireDirectory(context), prompt))}`
+          return `started ${yield* daemon.spawn(yield* requireDirectory(context), prompt)}`
         }
 
         case "stop": {
@@ -199,7 +196,7 @@ export const perform = <E, R>(
 
           yield* daemon.interrupt(id)
 
-          return `stopped ${shortId(id)}`
+          return `stopped ${id}`
         }
 
         case "runs":

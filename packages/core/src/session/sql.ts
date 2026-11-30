@@ -5,13 +5,14 @@ import {
   type ProcessEndReason,
   type Sender,
 } from "@vibest/schema/event"
-import { newId, sessionLabel } from "@vibest/schema/id"
+import { sessionLabel } from "@vibest/schema/id"
+import { Identifier } from "@vibest/schema/identifier"
 import { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import { type AgentStatus } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { canonicalTarget, TerminalTarget } from "@vibest/schema/terminal"
-import { Effect, Schema } from "effect"
+import { Clock, Effect, Schema } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
 
 import { type Bus, SessionChanged } from "../bus.ts"
@@ -807,12 +808,9 @@ export const sessionSql = (
       return rows.filter((r) => !moving.has(r.id))
     })
 
-  const sessionPrefixTaken = (short: string) =>
-    sql`SELECT 1 FROM session WHERE id >= ${short} AND id < ${`${short}~`} LIMIT 1`.pipe(
-      Effect.map((rows) => rows.length > 0),
-    )
+  const ids = Identifier.make()
 
-  const unusedId = newId(sessionPrefixTaken)
+  const unusedId = Clock.currentTimeMillis.pipe(Effect.map((at) => `ses_${ids.descending(at)}`))
 
   const fromCurrentHarness = (sessionId: string, current: number, reporter?: number, pid?: number) =>
     Effect.gen(function* () {

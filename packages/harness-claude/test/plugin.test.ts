@@ -312,7 +312,7 @@ describe("Claude plugin inbox", () => {
               type: "agent",
               agent: "general",
               title: "Upgrade",
-              session: "6b8b00e4-1111-4111-8111-111111111111",
+              session: "ses_6b8b00e4111141118111111111",
             },
             message: "hello",
           },
@@ -335,7 +335,15 @@ describe("Claude plugin inbox", () => {
       "no second take while a batch waits",
     )
     assert.strictEqual(await h.draw(), "drawn", "draws nothing of its own")
-    const first = ["Message from @General · Upgrade (6b8b00e4)", "hello", "", "Message from Vibest", "gone"].join("\n")
+
+    const first = [
+      "Message from @General · Upgrade (ses_6b8b00e4111141118111111111)",
+      "hello",
+      "",
+      "Message from Vibest",
+      "gone",
+    ].join("\n")
+
     assert.deepStrictEqual(h.submitted, [first])
     const own = await h.prompt(first, ownSubmit)
     assert.deepStrictEqual((own as { context: string[] }).context, ["full A"])

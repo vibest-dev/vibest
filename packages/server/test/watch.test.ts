@@ -405,10 +405,7 @@ describe("Watch", () => {
 
       const read = sessionStore.sessionIdentity
 
-      const ids = Array.from(
-        { length: WATCH_BACKLOG + 500 },
-        (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
-      )
+      const ids = Array.from({ length: WATCH_BACKLOG + 500 }, (_, i) => `ses_${String(i).padStart(26, "0")}`)
 
       const idSet = new Set(ids)
 

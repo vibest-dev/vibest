@@ -237,7 +237,7 @@ describe("sends from sessions", () => {
             agents: [],
           })
 
-          assert.include(prompt, `send ${A.slice(0, 8)} --`)
+          assert.include(prompt, `send ${A} --`)
           assert.include(prompt, "nearest session above it that is still running")
         }),
       ),

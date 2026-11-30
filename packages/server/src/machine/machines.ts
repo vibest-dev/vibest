@@ -9,7 +9,6 @@ import { type Runtime } from "@vibest/plugin/effect"
 import { Host } from "@vibest/plugin/host"
 import type { DaemonStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
 import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
-import { shortId } from "@vibest/schema/id"
 import {
   AlreadyAdded,
   type ListedMachine,
@@ -139,7 +138,7 @@ class MachineDown extends Schema.TaggedError<MachineDown>()("MachineDown", {
 }) {}
 
 const differentMessage = (name: string, answered: string) =>
-  `${name} now answers as a different vibestd (${shortId(answered)}): its database was replaced or the target points elsewhere; remove the machine and add it again`
+  `${name} now answers as a different vibestd (${answered.slice(0, 8)}): its database was replaced or the target points elsewhere; remove the machine and add it again`
 
 const exitReason = (name: string, exit: PipeExit) => {
   if (exit.code === 127) return `vibest is not installed on ${name}`
@@ -460,7 +459,7 @@ const make = Effect.gen(function* () {
   const receive = (row: MachineRow, link: Link, item: OutboxItem) =>
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.remoteId)) ?? row.name
-      const sender = shortId(item.session)
+      const sender = item.session
       const content = `${item.content}${item.cut ? `… (full text: vibest result ${sender} --machine ${name})` : ""}`
       const from = { machine: name, ...(item.from ?? { session: item.session }) }
       const sep = item.recipient.indexOf(":")

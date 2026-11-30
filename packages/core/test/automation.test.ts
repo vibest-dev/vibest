@@ -11,7 +11,13 @@ import { Bus, equalToReplay } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
 import { checkLedger, open } from "@vibest/core/database/migration"
-import { AUTOMATION_MIGRATION_ID, inspectSchema, LOG_SCHEMA, PROJECTION_SCHEMA } from "@vibest/core/database/schema.sql"
+import {
+  AUTOMATION_MIGRATION_ID,
+  inspectSchema,
+  LOG_SCHEMA,
+  OPENCODE_IDS_MIGRATION_ID,
+  PROJECTION_SCHEMA,
+} from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Mcp } from "@vibest/core/mcp"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -20,6 +26,7 @@ import { Session } from "@vibest/core/session"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
 import { randomId } from "@vibest/schema/id"
+import { Identifier } from "@vibest/schema/identifier"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { ProjectEvent } from "@vibest/schema/project-event"
@@ -769,10 +776,10 @@ describe("Automation core", () => {
           const applied = yield* sql<{ id: string }>`SELECT id FROM migration`
           assert.deepStrictEqual(
             applied.map((row) => row.id),
-            [AUTOMATION_MIGRATION_ID],
+            [AUTOMATION_MIGRATION_ID, OPENCODE_IDS_MIGRATION_ID],
           )
 
-          const automationId = AutomationSchema.createId(1_700_000_000_000)
+          const automationId = AutomationSchema.ID.make(`aut_${Identifier.make().ascending(1_700_000_000_000)}`)
           yield* sql`INSERT INTO automation (
             id, project_id, session_id, directory, name, trigger, tz, action,
             status, next_due_at, expires_at, run_count, failures, time_created, time_updated

@@ -109,7 +109,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "a session is named by its full id or a unique prefix of 8 or more characters; the answers name the full id",
+    "a session is named by its full id or a unique prefix of it; the answers name the full id",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
@@ -129,7 +129,7 @@ describe("vibest.sock", () => {
         "NoSuchSession",
       )
       assert.deepStrictEqual(
-        yield* c["server.session"]["session.send"]({ params: { id: id.slice(0, 12) }, payload: { message: "more" } }),
+        yield* c["server.session"]["session.send"]({ params: { id: id.slice(0, 20) }, payload: { message: "more" } }),
         { id },
       )
 
@@ -139,7 +139,7 @@ describe("vibest.sock", () => {
           callerEnv: {},
           harness: "pi",
           prompt: "beside it",
-          share: id.slice(0, 10),
+          share: id.slice(0, 20),
         },
       })
 
@@ -148,25 +148,25 @@ describe("vibest.sock", () => {
         yield* sessionStore.sessionDirectory(id),
         "--share takes a prefix",
       )
-      const twinWithSameFirst8 = `${id.slice(0, 8)}-0000-4000-8000-000000000000`
+      const twinWithSameFirst20 = `${id.slice(0, 20)}${(id[20] === "0" ? "1" : "0").repeat(10)}`
       const row = (yield* sessionStore.getSession(id))!
-      yield* sessionStore.insertSession(draftSession(twinWithSameFirst8), row.projectId)
+      yield* sessionStore.insertSession(draftSession(twinWithSameFirst20), row.projectId)
 
       const ambiguous = yield* Effect.flip(
-        c["server.session"]["session.get"]({ params: { id: id.slice(0, 8) }, query: {} }),
+        c["server.session"]["session.get"]({ params: { id: id.slice(0, 20) }, query: {} }),
       )
 
       assert.strictEqual(ambiguous._tag, "AmbiguousSession")
       assert.include(ambiguous.message, id)
-      assert.include(ambiguous.message, twinWithSameFirst8)
+      assert.include(ambiguous.message, twinWithSameFirst20)
       assert.include(ambiguous.message, "retry with more characters of the session id")
       assert.strictEqual(
-        (yield* c["server.session"]["session.get"]({ params: { id: id.slice(0, 13) }, query: {} })).id,
+        (yield* c["server.session"]["session.get"]({ params: { id: id.slice(0, 21) }, query: {} })).id,
         id,
       )
 
       const slashRef = yield* Effect.flip(
-        c["server.session"]["session.get"]({ params: { id: `mb/${id.slice(0, 8)}` }, query: {} }),
+        c["server.session"]["session.get"]({ params: { id: `mb/${id.slice(0, 20)}` }, query: {} }),
       )
 
       assert.strictEqual(slashRef._tag, "NoSuchSession")
@@ -562,7 +562,7 @@ describe("vibest.sock", () => {
       const sent = yield* inboxStore.latestInbox(launch.sessionId, "send")
       assert.match(
         sent!.message,
-        /^<vibest-agent-message>\n<session-id>[a-f0-9]{8}<\/session-id>\n<message>\nhalf way\n<\/message>\n<\/vibest-agent-message>$/,
+        /^<vibest-agent-message>\n<session-id>ses_[0-9a-f]{12}[0-9A-Za-z]{14}<\/session-id>\n<message>\nhalf way\n<\/message>\n<\/vibest-agent-message>$/,
       )
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
       assert.deepStrictEqual(

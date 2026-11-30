@@ -7,7 +7,7 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { defaultSessionName, NoSuchSession, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { resolveLiveTarget } from "@vibest/core/session/spawn"
-import { dedupePairs, expandEdgeSpec, SESSION_PREFIX } from "@vibest/core/session/sql-edges"
+import { dedupePairs, expandEdgeSpec } from "@vibest/core/session/sql-edges"
 import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
@@ -16,6 +16,7 @@ import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
 import { remoteHeaders } from "@vibest/protocol/protocol"
 import type { EdgeSpec } from "@vibest/protocol/schemas"
 import type { AgentFrom, AgentSender } from "@vibest/schema/event"
+import { SessionPrefix } from "@vibest/schema/id"
 import {
   MachineFailed,
   type MachineIncompatible,
@@ -211,7 +212,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           const machineRows = yield* remoteStore.machines
 
-          if (machineRows.length === 0 || !SESSION_PREFIX.test(ref.id)) return yield* resolveLocal
+          if (machineRows.length === 0 || !SessionPrefix.test(ref.id)) return yield* resolveLocal
 
           const remoteHits = (yield* Effect.forEach(
             machineRows,
@@ -247,7 +248,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           return remoteHits[0]!
         }
 
-        if (!SESSION_PREFIX.test(ref.id))
+        if (!SessionPrefix.test(ref.id))
           return yield* new NoSuchSession({ id: ref.id, message: `no session ${ref.id} on ${ref.machine}` })
         const machineRow = yield* remoteStore.machineNamed(ref.machine)
 

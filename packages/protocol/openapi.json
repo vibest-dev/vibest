@@ -1,5 +1,5 @@
 {
-  "protocol": 17,
+  "protocol": 18,
   "capabilities": {
     "http": true,
     "handoff": true,
@@ -155,7 +155,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "17"
+      "version": "18"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -776,8 +776,7 @@
                     "properties": {
                       "projectId": {
                         "type": "string",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                        "format": "uuid"
+                        "minLength": 1
                       },
                       "directory": {
                         "type": "string"
@@ -1099,8 +1098,7 @@
                     "properties": {
                       "projectId": {
                         "type": "string",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                        "format": "uuid"
+                        "minLength": 1
                       },
                       "directory": {
                         "type": "string"
@@ -1908,8 +1906,7 @@
                           "properties": {
                             "id": {
                               "type": "string",
-                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                              "format": "uuid"
+                              "pattern": "^ses_"
                             },
                             "name": {
                               "type": "string"
@@ -2000,8 +1997,7 @@
                             },
                             "projectId": {
                               "type": "string",
-                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                              "format": "uuid"
+                              "minLength": 1
                             },
                             "runtime": {
                               "type": "string"
@@ -2532,8 +2528,7 @@
                     "properties": {
                       "id": {
                         "type": "string",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                        "format": "uuid"
+                        "pattern": "^ses_"
                       },
                       "name": {
                         "type": "string"
@@ -2624,8 +2619,7 @@
                       },
                       "projectId": {
                         "type": "string",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                        "format": "uuid"
+                        "minLength": 1
                       },
                       "runtime": {
                         "type": "string"
@@ -3386,8 +3380,7 @@
                     "properties": {
                       "id": {
                         "type": "string",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                        "format": "uuid"
+                        "pattern": "^ses_"
                       },
                       "machine": {
                         "anyOf": [
@@ -4037,13 +4030,11 @@
                     "properties": {
                       "sessionId": {
                         "type": "string",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                        "format": "uuid"
+                        "pattern": "^ses_"
                       },
                       "projectId": {
                         "type": "string",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                        "format": "uuid"
+                        "minLength": 1
                       },
                       "runtime": {
                         "type": "string"
@@ -4391,8 +4382,7 @@
                     "properties": {
                       "projectId": {
                         "type": "string",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                        "format": "uuid"
+                        "minLength": 1
                       },
                       "directory": {
                         "type": "string"
@@ -4469,8 +4459,7 @@
                             "properties": {
                               "sessionId": {
                                 "type": "string",
-                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                                "format": "uuid"
+                                "pattern": "^ses_"
                               },
                               "harness": {
                                 "type": "string"
@@ -4707,8 +4696,7 @@
                         "properties": {
                           "sessionId": {
                             "type": "string",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                            "format": "uuid"
+                            "pattern": "^ses_"
                           },
                           "place": {
                             "type": "string"
@@ -4811,8 +4799,7 @@
                     "properties": {
                       "sessionId": {
                         "type": "string",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                        "format": "uuid"
+                        "pattern": "^ses_"
                       },
                       "harnessSessionId": {
                         "anyOf": [
@@ -4826,8 +4813,7 @@
                       },
                       "projectId": {
                         "type": "string",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                        "format": "uuid"
+                        "minLength": 1
                       },
                       "runtime": {
                         "anyOf": [
@@ -5676,8 +5662,7 @@
                         "properties": {
                           "id": {
                             "type": "string",
-                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                            "format": "uuid"
+                            "pattern": "^ses_"
                           },
                           "machine": {
                             "anyOf": [
@@ -13911,8 +13896,7 @@
                                     "properties": {
                                       "id": {
                                         "type": "string",
-                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                                        "format": "uuid"
+                                        "minLength": 1
                                       },
                                       "directory": {
                                         "anyOf": [
@@ -13987,8 +13971,7 @@
                                     "properties": {
                                       "id": {
                                         "type": "string",
-                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                                        "format": "uuid"
+                                        "pattern": "^ses_"
                                       },
                                       "name": {
                                         "type": "string"
@@ -14079,8 +14062,7 @@
                                       },
                                       "projectId": {
                                         "type": "string",
-                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                                        "format": "uuid"
+                                        "minLength": 1
                                       },
                                       "runtime": {
                                         "type": "string"
@@ -14595,8 +14577,7 @@
                                   "properties": {
                                     "id": {
                                       "type": "string",
-                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                                      "format": "uuid"
+                                      "minLength": 1
                                     },
                                     "directory": {
                                       "anyOf": [
@@ -14684,8 +14665,7 @@
                                   "properties": {
                                     "id": {
                                       "type": "string",
-                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                                      "format": "uuid"
+                                      "pattern": "^ses_"
                                     },
                                     "name": {
                                       "type": "string"
@@ -14776,8 +14756,7 @@
                                     },
                                     "projectId": {
                                       "type": "string",
-                                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                                      "format": "uuid"
+                                      "minLength": 1
                                     },
                                     "runtime": {
                                       "type": "string"
@@ -15234,13 +15213,11 @@
                                 },
                                 "id": {
                                   "type": "string",
-                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                                  "format": "uuid"
+                                  "pattern": "^ses_"
                                 },
                                 "projectId": {
                                   "type": "string",
-                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-                                  "format": "uuid"
+                                  "minLength": 1
                                 },
                                 "machine": {
                                   "anyOf": [
@@ -16223,8 +16200,7 @@
             },
             "sessionId": {
               "type": "string",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-              "format": "uuid"
+              "pattern": "^ses_"
             },
             "directory": {
               "type": "string"
@@ -16468,8 +16444,7 @@
           "properties": {
             "sessionId": {
               "type": "string",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-              "format": "uuid"
+              "pattern": "^ses_"
             }
           },
           "required": [
@@ -16643,8 +16618,7 @@
             },
             "sessionId": {
               "type": "string",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
-              "format": "uuid"
+              "pattern": "^ses_"
             },
             "expires": {
               "type": "string"

@@ -12,8 +12,8 @@ import { Projectors } from "@vibest/core/reactor"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
-import { Event } from "@vibest/schema/event"
 import { ID } from "@vibest/schema/id"
+import { Identifier } from "@vibest/schema/identifier"
 import { tempDirectory, projectOf } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { database, session, place } from "@vibest/testkit/unit-helpers"
@@ -232,8 +232,8 @@ describe("Db", () => {
       yield* Effect.void.pipe(Effect.provide(database(file)))
       yield* writeSql(file, [
         `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('${twice}', 2)`,
-        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('${Event.createId()}', '${twice}', 1, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-1","repositories":[]}')`,
-        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('${Event.createId()}', '${twice}', 2, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-2","repositories":[]}')`,
+        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', '${twice}', 1, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-1","repositories":[]}')`,
+        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', '${twice}', 2, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-2","repositories":[]}')`,
       ])
       const nothing: Migration = { id: "20270101000000_nothing", up: () => Effect.void }
 
@@ -254,7 +254,7 @@ describe("Db", () => {
         yield* Effect.void.pipe(Effect.provide(database(file)))
         yield* writeSql(file, [
           `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('${old}', 1)`,
-          `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('${Event.createId()}', '${old}', 1, 5, 'project.created.1', '{"projectId":"${old}","directory":"/old"}')`,
+          `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', '${old}', 1, 5, 'project.created.1', '{"projectId":"${old}","directory":"/old"}')`,
         ])
 
         const fill: Migration = {

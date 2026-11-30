@@ -1,4 +1,3 @@
-import { shortId } from "@vibest/schema/id"
 import type { MachineNote } from "@vibest/schema/machine"
 import { Console, Effect } from "effect"
 
@@ -23,7 +22,7 @@ export default Runtime.handler(Commands.commands.machine.commands.add, (o) =>
     ),
     Effect.flatMap((added) =>
       Console.log(
-        `added ${added.name}: vibestd ${added.vibestd} (${shortId(added.id)}), vibest ${added.version}; connected`,
+        `added ${added.name}: vibestd ${added.vibestd} (${added.id.slice(0, 8)}), vibest ${added.version}; connected`,
       ).pipe(Effect.andThen(printNotes(added.notes))),
     ),
   ),

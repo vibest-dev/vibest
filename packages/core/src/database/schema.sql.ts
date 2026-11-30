@@ -8,7 +8,9 @@ export const MIGRATION_TABLE = "migration"
 
 export const AUTOMATION_MIGRATION_ID = "20261125000000_automation"
 
-export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([AUTOMATION_MIGRATION_ID])
+export const OPENCODE_IDS_MIGRATION_ID = "20261129000000_opencode_ids"
+
+export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([AUTOMATION_MIGRATION_ID, OPENCODE_IDS_MIGRATION_ID])
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
     BEGIN SELECT RAISE(ABORT, 'event is append-only'); END`
@@ -118,11 +120,13 @@ export const objectCount = SqlClient.SqlClient.pipe(
   Effect.map((rows) => rows[0]?.n ?? 0),
 )
 
-export const PROJECTION_SCHEMA = [
-  `CREATE TABLE project (
-    id        TEXT PRIMARY KEY CHECK (length(id) = 36),
+export const PROJECT_TABLE = `CREATE TABLE project (
+    id        TEXT PRIMARY KEY,
     directory TEXT UNIQUE
-  ) STRICT`,
+  ) STRICT`
+
+export const PROJECTION_SCHEMA = [
+  PROJECT_TABLE,
   `CREATE TABLE project_repository (
     project_id TEXT NOT NULL,
     path       TEXT NOT NULL UNIQUE,

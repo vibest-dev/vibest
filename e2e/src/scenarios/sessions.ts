@@ -97,7 +97,7 @@ const spawningModel = (child: string, flags: string) => {
     fetch: async (req) => {
       const { messages = [] } = (await req.json()) as { messages?: Array<Message> }
       const system = text(messages.find((m) => m.role === "system" || m.role === "developer"))
-      const vibest = /run `([^`]+) send [0-9a-f-]{8,36} -- '<message>'`/.exec(system)?.[1]
+      const vibest = /run `([^`]+) send ses_[0-9A-Za-z]{26} -- '<message>'`/.exec(system)?.[1]
       const last = messages.at(-1)
 
       const answer =
@@ -212,7 +212,7 @@ const checks: ReadonlyArray<Check> = [
           expect(!bytes.includes(subDir), `${file} stores the --env value`)
         }
 
-        const b = await run("s1share", "--share", a.slice(0, 8))
+        const b = await run("s1share", "--share", a)
         await answered(w, p, b, "s1share")
         const sharer = (await ls(w, p)).find((e) => e.id === b)
         expect(
@@ -377,7 +377,7 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const implementer = await ready("implementer")
-        const reviewer = await p.runSub("reviewer", "--share", implementer.id.slice(0, 8))
+        const reviewer = await p.runSub("reviewer", "--share", implementer.id)
         await answered(w, p, reviewer, "reviewer")
         await until("reviewer idle", () => p.idle(reviewer), 30_000)
         const sharedOut = await archive(w, p, reviewer)
@@ -455,7 +455,7 @@ const checks: ReadonlyArray<Check> = [
         await until("the entry session to run both subagents", () => exists(`${out}.exit`), 180_000)
         const started = await fs.readFile(out, "utf8")
         expect((await fs.readFile(`${out}.exit`, "utf8")).trim() === "0", `the runs: ${started}`)
-        const [one, two] = [...started.matchAll(/"id":\s*"([0-9a-f-]{36})"/g)].map((m) => m[1]!)
+        const [one, two] = [...started.matchAll(/"id":\s*"(ses_[0-9A-Za-z]{26})"/g)].map((m) => m[1]!)
         expect(one !== undefined && two !== undefined, `two runs: ${started}`)
 
         const listed = async () => (await ls(w, p)) as Array<Listed & { waitingToStart?: true; runtime: string }>

@@ -1,4 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
+import { Identifier } from "@vibest/schema/identifier"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -73,6 +74,7 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const agents = yield* Agents.Service
   const projectStore = yield* ProjectStore.Service
+  const ids = Identifier.make()
   const path = yield* Path.Path
   const timers = yield* FiberMap.make<string>()
   const handlers = yield* FiberSet.make()
@@ -244,7 +246,7 @@ export const make = Effect.gen(function* () {
 
     const normalizedTrigger = freezeAtTrigger(input.trigger, nextDueAt)
     const projectId = yield* resolveProjectId(directory, input.projectId)
-    const automationId = Automation.createId(now)
+    const automationId = Automation.ID.make(`aut_${ids.ascending(now)}`)
 
     const created = yield* store.create({
       id: automationId,

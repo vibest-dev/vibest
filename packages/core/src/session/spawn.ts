@@ -1,4 +1,4 @@
-import { newId } from "@vibest/schema/id"
+import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import {
   AllocationFailed,
@@ -417,7 +417,7 @@ export const make = Effect.gen(function* () {
               harnessId,
               provider: provider ?? null,
               model: model ?? null,
-              harnessSessionId: adapter.ownSessionId ? yield* newId() : null,
+              harnessSessionId: adapter.ownSessionId ? randomId() : null,
               runtime: runtimeKind,
               terminal: null,
               status: "unknown",

@@ -61,9 +61,9 @@ describe("a Send retried with the same request across machines", () => {
         })
 
       const toCreator = randomId()
-      yield* sendTwice(middle, entryId.slice(0, 8), toCreator)
+      yield* sendTwice(middle, entryId, toCreator)
       yield* arrived(1)
-      yield* sendTwice(middle, entryId.slice(0, 8), toCreator)
+      yield* sendTwice(middle, entryId, toCreator)
       yield* arrived(1)
 
       yield* b.db.session.archive(middle)
@@ -140,7 +140,7 @@ describe("a Send retried with the same request across machines", () => {
         Effect.flatMap(Inbox.Service, (inbox) => inbox.enqueue({ sessionId: leafOnC, message: "leaf crashed" })),
       )
 
-      const expected = `${midOnB.slice(0, 8)} (on mb): ${leafOnC.slice(0, 8)} (on mc): leaf crashed`
+      const expected = `${midOnB} (on mb): ${leafOnC} (on mc): leaf crashed`
 
       const aRows = yield* until(a.run(inboxOf(entryId)), (rows) =>
         rows.some((r) => r.content.includes("leaf crashed")),

@@ -78,7 +78,7 @@ describe.concurrent("after a vibestd stop", () => {
         assert.strictEqual(notices.length, 1)
         assert.include(
           notices[0],
-          `${id.slice(0, 8)} (task) never finished starting (vibestd stopped while it started); its worktree was removed.`,
+          `${id} (task) never finished starting (vibestd stopped while it started); its worktree was removed.`,
         )
         const row = (yield* sessionStore.getSession(id))!
         assert.isNull(row.process?.placedAt ?? null)

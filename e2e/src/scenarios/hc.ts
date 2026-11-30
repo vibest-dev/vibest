@@ -153,7 +153,7 @@ const checks: ReadonlyArray<Check> = [
               model.seen.some(
                 (m) =>
                   m.includes("<vibest-agent-message>") &&
-                  !m.includes(`<session-id>${entryId.slice(0, 8)}</session-id>`) &&
+                  !m.includes(`<session-id>${entryId}</session-id>`) &&
                   m.includes(marker),
               ),
             180_000,
@@ -238,7 +238,7 @@ const checks: ReadonlyArray<Check> = [
           .replace(/-+$/, "")
 
         expect(
-          subTerminal.name === `${taskSlug}-${sub.slice(0, 4)}`,
+          subTerminal.name === `${taskSlug}-${sub.slice(-4).toLowerCase()}`,
           `the task-derived terminal name: ${subTerminal.name}`,
         )
         expect(onHcSocket(subAt.id, subTerminal.address, w.hcSocket), `the subagent identity changed: ${subAt.id}`)
@@ -276,7 +276,8 @@ const checks: ReadonlyArray<Check> = [
         const all = await Promise.all(listed.map((t) => core.get(t.address)))
         const titled = all.find((t) => t.parent === entryTerminal.address && t.address !== subTerminal.address)
         expect(
-          titled !== undefined && titled.name === `fix-login-bug-${titled.labels["vibest.session"]?.slice(0, 4)}`,
+          titled !== undefined &&
+            titled.name === `fix-login-bug-${titled.labels["vibest.session"]?.slice(-4).toLowerCase()}`,
           `the explicit-title terminal: ${JSON.stringify(titled)}`,
         )
         expect(
@@ -661,7 +662,7 @@ const checks: ReadonlyArray<Check> = [
 
         await until(
           "the subagent's plain vibest send reached its creator",
-          () => model.seen.some((m) => m.includes(pinned.slice(0, 8)) && m.includes("done-pinned")),
+          () => model.seen.some((m) => m.includes(pinned) && m.includes("done-pinned")),
           120_000,
         ).catch(async (e: Error) => {
           throw new Error(
@@ -697,8 +698,7 @@ const checks: ReadonlyArray<Check> = [
 
         const started = Date.now()
 
-        const told = () =>
-          model.seen.find((m) => m.includes(sub.slice(0, 8)) && m.includes("exited before it started working"))
+        const told = () => model.seen.find((m) => m.includes(sub) && m.includes("exited before it started working"))
 
         await until(
           "the creator told that the subagent exited before it started working",

@@ -30,7 +30,7 @@ import {
   RUNTIME_HEADER,
   SESSION_HEADER,
 } from "@vibest/protocol/protocol"
-import { ID } from "@vibest/schema/id"
+import { ID, SessionPrefix } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Data, Effect, Layer, Option, Predicate } from "effect"
 import * as Headers from "effect/http/Headers"
@@ -173,7 +173,7 @@ export const resolveCaller = (
 
       if (
         (by === undefined && FORWARDED_CALLS.has(method)) ||
-        (by !== undefined && by !== REMOTE_BY_USER && !ID.test(by))
+        (by !== undefined && by !== REMOTE_BY_USER && !SessionPrefix.test(by))
       )
         return yield* bad(`${method} is forwarded for the user or for a session; ${REMOTE_BY_HEADER} says neither`)
       const project = read(REMOTE_PROJECT_HEADER)

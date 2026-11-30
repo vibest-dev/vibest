@@ -9,6 +9,7 @@ import {
   PublicEvents,
 } from "../src/durable-event-manifest.ts"
 import { Event } from "../src/event.ts"
+import { Identifier } from "../src/identifier.ts"
 import { ProcessEvent } from "../src/process-event.ts"
 import { SessionEvent } from "../src/session-event.ts"
 
@@ -38,9 +39,8 @@ describe("event primitives and manifest", () => {
     assert.strictEqual(Ping.durability, "ephemeral")
     assert.strictEqual(Ping.durable, undefined)
 
-    const id = Event.createId(1_700_000_000_000)
-    assert.isTrue(id.startsWith("evt_"))
-    assert.strictEqual(id.length, 4 + 12 + 16)
+    const id = `evt_${Identifier.make().ascending(1_700_000_000_000)}`
+    assert.strictEqual(id.length, 30)
 
     const decoded = Schema.decodeUnknownSync(Ping)({
       id,
@@ -75,7 +75,7 @@ describe("event primitives and manifest", () => {
 
   it.effect("decodeRow decodes versioned types and refuses unknown types", () =>
     Effect.gen(function* () {
-      const id = Event.createId(100)
+      const id = `evt_${Identifier.make().ascending(100)}`
 
       const decoded = yield* decodeRow({
         id,

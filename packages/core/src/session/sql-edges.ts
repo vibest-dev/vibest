@@ -1,12 +1,10 @@
-import { shortId } from "@vibest/schema/id"
+import { SessionPrefix } from "@vibest/schema/id"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { SessionRef } from "@vibest/schema/terminal"
 import { Effect, Predicate } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import type { Bus } from "../bus.ts"
-
-export const SESSION_PREFIX = /^[0-9a-f-]{8,36}$/
 
 export type SessionEdge = {
   readonly from: string
@@ -119,7 +117,7 @@ export const queryRemoteEdges = (
   target: string,
   remoteId?: string,
 ) => {
-  if (!SESSION_PREFIX.test(target)) return Effect.succeed<ReadonlyArray<{ remote: string; session: string }>>([])
+  if (!SessionPrefix.test(target)) return Effect.succeed<ReadonlyArray<{ remote: string; session: string }>>([])
 
   return sql<{ remote: string; session: string }>`SELECT to_remote_id AS remote, to_session_id AS session
     FROM session_edge
@@ -231,7 +229,7 @@ export const sessionEdges = (sql: SqlClient.SqlClient, bus: Bus.Interface) => {
               row.remoteId === ""
                 ? row.name
                   ? `agent ${row.name}`
-                  : shortId(row.id)
+                  : row.id
                 : row.machine
                   ? `on ${row.machine}`
                   : "on another machine",

@@ -308,7 +308,7 @@ const checks: ReadonlyArray<Check> = [
 
         const yes = await update("y")
         expect(
-          yes.includes("Restarting ") && yes.includes(before.id.slice(0, 8)) && yes.includes(zero.slice(0, 8)),
+          yes.includes("Restarting ") && yes.includes(before.id) && yes.includes(zero),
           `the agents were not handed to vibestd for a restart: ${yes}`,
         )
         expect((await w.daemonPid()) === daemonAfter, `vibestd changed again on the second update: ${yes}`)
@@ -458,7 +458,7 @@ const checks: ReadonlyArray<Check> = [
             out,
           ) &&
             out.includes("Restarting ") &&
-            out.includes(id.slice(0, 8)),
+            out.includes(id),
           `the subagent was not offered for a restart: ${out}`,
         )
         const daemonAfter = await w.daemonPid()
@@ -624,7 +624,7 @@ const checks: ReadonlyArray<Check> = [
         const out = r.stdout.replace(/\r/g, "")
         expect(r.code === 0, `vibest daemon restart exited ${r.code}: ${out}${r.stderr}`)
         expect(
-          out.includes("Restarting ") && out.includes(id.slice(0, 8)),
+          out.includes("Restarting ") && out.includes(id),
           `the Claude subagent was not offered for a restart: ${out}`,
         )
 

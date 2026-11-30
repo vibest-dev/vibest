@@ -4,6 +4,7 @@ import { SqlClient, type SqlError } from "effect/sql"
 
 import { Bus, checkReplay } from "../bus.ts"
 import { automationMigration } from "./migration/20261125000000-automation.ts"
+import { opencodeIdsMigration } from "./migration/20261129000000-opencode-ids.ts"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_SCHEMA,
@@ -19,7 +20,7 @@ export type Migration = {
   readonly up: (tx: SqlClient.SqlClient) => Effect.Effect<void, SqlError.SqlError>
 }
 
-export const migrations: ReadonlyArray<Migration> = [automationMigration]
+export const migrations: ReadonlyArray<Migration> = [automationMigration, opencodeIdsMigration]
 
 const appliedIds = (sql: SqlClient.SqlClient) =>
   sql<{ id: string }>`SELECT id FROM migration`.pipe(Effect.map((rows) => new Set(rows.map((row) => row.id))))

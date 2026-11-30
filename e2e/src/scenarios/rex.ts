@@ -330,7 +330,7 @@ const lifecycle = async (
   expect(
     shownLabels.includes(`"Vibest/${path.basename(repo)}"`) &&
       shownLabels.includes('"Remember a codeword"') &&
-      !shownLabels.includes(id.slice(0, 8)),
+      !shownLabels.includes(id),
     `Rex shows the entry as Vibest/<project> and the worker by its title alone: ${shownLabels}`,
   )
 
