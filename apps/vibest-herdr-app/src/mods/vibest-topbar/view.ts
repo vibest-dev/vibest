@@ -26,8 +26,9 @@ export interface TopbarUi {
 }
 
 const CLEAR = "#00000000"
-const TAB_HEIGHT = 24
+const TAB_HEIGHT = 30
 const TAB_WIDTH = 152
+const TOPBAR_BUTTON = 28
 const REMOTE_ICON = 12
 const DOT = 6
 const CLOSE_SIZE = 16
@@ -46,7 +47,7 @@ const panelButton = (t: Theme, shown: string | null, child: string, name: string
       run("layout.select", { stack: RIGHT_PANEL, child })
       run("layout.show", { id: RIGHT_PANEL })
     },
-    { on },
+    { size: TOPBAR_BUTTON, on },
   )
 }
 
@@ -117,7 +118,7 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     .pr(4)
     .gap(6)
     .items_center()
-    .rounded(6)
+    .rounded(8)
     .border(1)
     .border_color(active ? t.border : CLEAR)
     .when(active, (el) => el.bg(t.selected).text_color(t.foreground))
@@ -152,8 +153,12 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
     .text_size(TEXT())
     .when(state.sidebarHidden, (el) =>
       el.child(
-        iconButton(t, "toggle-sidebar", "mods/vibest-topbar/panel-left-open.svg", () =>
-          run("layout.toggle", { id: "sidebar" }),
+        iconButton(
+          t,
+          "toggle-sidebar",
+          "mods/vibest-topbar/panel-left-open.svg",
+          () => run("layout.toggle", { id: "sidebar" }),
+          { size: TOPBAR_BUTTON },
         ),
       ),
     )
@@ -170,7 +175,9 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
           .children(state.tabs.map((tab, i) => tabElement(t, tab, i, ui))),
       ),
     )
-    .when(state.canAdd, (el) => el.child(iconButton(t, "topbar-new-tab", "plus", (cx) => ui.add(cx))))
+    .when(state.canAdd, (el) =>
+      el.child(iconButton(t, "topbar-new-tab", "plus", (cx) => ui.add(cx), { size: TOPBAR_BUTTON })),
+    )
     .child(div().flex_1().min_w(DRAG_MIN_W).h_full())
     .child(
       h_flex()
@@ -185,8 +192,8 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
         )
         .when(win.buttons, (el) =>
           el
-            .child(iconButton(t, "minimize", "minus", () => run("window.minimize")))
-            .child(iconButton(t, "maximize", "square", () => run("window.maximize")))
-            .child(iconButton(t, "close-window", "x", () => run("window.close"))),
+            .child(iconButton(t, "minimize", "minus", () => run("window.minimize"), { size: TOPBAR_BUTTON }))
+            .child(iconButton(t, "maximize", "square", () => run("window.maximize"), { size: TOPBAR_BUTTON }))
+            .child(iconButton(t, "close-window", "x", () => run("window.close"), { size: TOPBAR_BUTTON })),
         ),
     )

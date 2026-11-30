@@ -6,7 +6,7 @@
     "light": "vibest-light",
     "dark": "vibest-dark"
   },
-  "traffic_lights": [13, 12],
+  "traffic_lights": [13, 13],
   "preview": "layouts/vibest.svg",
   "terminal_padding": [4, 4],
   "background": "chrome",
@@ -26,7 +26,7 @@
           "id": "sidebar-header",
           "type": "block",
           "size": {
-            "px": 32
+            "px": 38
           },
           "window_drag": true,
           "content": {
@@ -92,7 +92,7 @@
           "id": "topbar",
           "type": "block",
           "size": {
-            "px": 32
+            "px": 38
           },
           "window_drag": true,
           "content": {
