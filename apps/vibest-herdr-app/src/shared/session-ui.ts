@@ -350,7 +350,7 @@ export const openProjectNewMenu = (
     mod: "vibest-new-menu",
     kind: "popup",
     width: 260,
-    height: 380,
+    height: 560,
     at,
     props: {
       projectKey: group.key,

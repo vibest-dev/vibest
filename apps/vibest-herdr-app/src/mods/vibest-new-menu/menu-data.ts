@@ -68,9 +68,11 @@ export const menuHarnessRows = (choices: readonly HarnessChoice[], known: readon
   })
 }
 
-export const menuHeight = (rowCount: number, hasMachinePicker: boolean, machinePickerExpanded: number): number => {
-  const base = 10 + 31 + 24 + (hasMachinePicker ? 31 + machinePickerExpanded * 31 + 11 : 0)
+export const MENU_MAX_HEIGHT = 540
+
+export const menuHeight = (rowCount: number, hasMachinePicker: boolean): number => {
+  const base = 14 + 31 + 28 + (hasMachinePicker ? 45 : 0)
   const list = Math.max(1, rowCount) * 31
 
-  return Math.min(380, base + list)
+  return Math.min(MENU_MAX_HEIGHT, base + list)
 }

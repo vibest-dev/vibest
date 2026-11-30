@@ -52,9 +52,9 @@ describe("menu-data", () => {
     ])
   })
 
-  it("caps dynamic menu height cleanly within 380px", () => {
-    expect(menuHeight(3, false, 0)).toBe(158)
-    expect(menuHeight(3, true, 1)).toBe(231)
-    expect(menuHeight(20, true, 2)).toBe(380)
+  it("calculates exact height for all harnesses without scrolling and caps cleanly within 540px", () => {
+    expect(menuHeight(3, false)).toBe(166)
+    expect(menuHeight(6, true)).toBe(304)
+    expect(menuHeight(20, true)).toBe(540)
   })
 })

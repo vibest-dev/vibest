@@ -2,7 +2,6 @@ import { h_flex, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, type FocusHandle, image, svg, View } from "gpui-kit"
 import { checking, closeOverlay, knownAgents, type Program, props, setShared, shared } from "herdr"
 
-import { icon } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { requestNewAgent, requestNewTerminal, type StartPlace } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
@@ -14,6 +13,7 @@ import { menuHarnessRows, menuHeight } from "./menu-data.ts"
 const HARNESS_CACHE = "vibest.new-menu.harnesses"
 const AGENT_CACHE = "vibest.new-menu.agents"
 const ROW_H = 31
+const CLEAR = "#00000000"
 
 interface NewMenuProps {
   readonly overlay?: string
@@ -23,7 +23,7 @@ interface NewMenuProps {
   readonly machine?: string
 }
 
-const machineLabel = (machine: string): string => (machine === LOCAL ? "This machine" : machine)
+const shortMachineLabel = (machine: string): string => (machine === LOCAL ? "Local" : machine)
 
 const readHarnessCache = (): Record<string, readonly HarnessChoice[]> => {
   const raw = shared(HARNESS_CACHE)
@@ -68,7 +68,6 @@ const writeAgentCache = (machine: string, list: readonly Program[]): void => {
 export default class VibestNewMenu extends View {
   handle: FocusHandle
   machine: string
-  pickingMachine: boolean
   choices: readonly HarnessChoice[]
   known: readonly Program[]
   loading: boolean
@@ -82,7 +81,6 @@ export default class VibestNewMenu extends View {
 
     this.handle = cx.focus_handle()
     this.machine = initial
-    this.pickingMachine = false
     this.choices = []
     this.known = []
     this.loading = false
@@ -175,8 +173,9 @@ export default class VibestNewMenu extends View {
   }
 
   pickMachine(machine: string, cx: Context): void {
+    if (this.machine === machine) return
+
     this.machine = machine
-    this.pickingMachine = false
     this.load(machine)
     cx.notify()
   }
@@ -210,18 +209,61 @@ export default class VibestNewMenu extends View {
       )
   }
 
+  machineBar(t: Theme, places: readonly StartPlace[]): Element {
+    return h_flex()
+      .id("new-menu-machines")
+      .h(30)
+      .p(2)
+      .mb(4)
+      .gap(2)
+      .rounded(8)
+      .bg(t.chrome)
+      .border(1)
+      .border_color(t.border)
+      .flex_none()
+      .items_center()
+      .children(
+        places.map((place) => {
+          const active = place.machine === this.machine
+
+          return h_flex()
+            .id(`new-menu-machine-${place.machine}`)
+            .flex_1()
+            .min_w(0)
+            .h_full()
+            .px(6)
+            .gap(6)
+            .rounded(6)
+            .items_center()
+            .justify_center()
+            .border(1)
+            .border_color(active ? t.border : CLEAR)
+            .when(active, (el) => el.bg(t.selected).text_color(t.foreground))
+            .when(!active, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
+            .cursor_pointer()
+            .on_click((_e, cx) => this.pickMachine(place.machine, cx))
+            .child(
+              svg(machineIcon(place.machine))
+                .size(12)
+                .flex_none()
+                .text_color(active ? t.foreground : t.dim),
+            )
+            .child(div().min_w(0).truncate().text_size(SMALL()).child(shortMachineLabel(place.machine)))
+        }),
+      )
+  }
+
   render(): Element {
     const t = themeColors()
     const places = this.menuProps().places ?? []
     const hasMachinePicker = places.length > 1
-    const otherMachines = this.pickingMachine ? places.filter((p) => p.machine !== this.machine) : []
     const rows = menuHarnessRows(this.choices, this.known)
     const usable = rows.filter((r) => r.enabled)
 
     const statusLine =
       this.error || (this.loading ? "Checking harnesses…" : rows.length === 0 ? "No harnesses found" : "")
 
-    const height = menuHeight(rows.length + (statusLine ? 1 : 0), hasMachinePicker, otherMachines.length)
+    const height = menuHeight(rows.length + (statusLine ? 1 : 0), hasMachinePicker)
 
     return v_flex()
       .id("vibest-new-menu")
@@ -251,46 +293,7 @@ export default class VibestNewMenu extends View {
 
         if (picked) this.startAgent(picked.harness)
       })
-      .when(hasMachinePicker, (el) =>
-        el
-          .child(
-            h_flex()
-              .id("new-menu-machine")
-              .h(ROW_H)
-              .px(9)
-              .gap(10)
-              .rounded(7)
-              .items_center()
-              .flex_none()
-              .text_color(t.foreground)
-              .cursor_pointer()
-              .hover((s) => s.bg(t.selected))
-              .on_click((_e, cx) => {
-                this.pickingMachine = !this.pickingMachine
-                cx.notify()
-              })
-              .child(svg(machineIcon(this.machine)).size(14).flex_none().text_color(t.muted))
-              .child(div().flex_1().min_w(0).truncate().child(machineLabel(this.machine)))
-              .child(
-                svg(icon(this.pickingMachine ? "chevron-down" : "chevron-right"))
-                  .size(14)
-                  .flex_none()
-                  .text_color(t.dim),
-              ),
-          )
-          .children(
-            otherMachines.map((place) =>
-              this.row(
-                t,
-                `new-menu-machine-${place.machine}`,
-                svg(machineIcon(place.machine)).size(14).flex_none().text_color(t.dim),
-                machineLabel(place.machine),
-                (cx) => this.pickMachine(place.machine, cx),
-              ),
-            ),
-          )
-          .child(div().h(1).mx(4).my(5).bg(t.border)),
-      )
+      .when(hasMachinePicker, (el) => el.child(this.machineBar(t, places)).child(div().h(1).mx(4).my(5).bg(t.border)))
       .child(
         this.row(
           t,
