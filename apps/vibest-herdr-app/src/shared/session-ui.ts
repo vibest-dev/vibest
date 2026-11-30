@@ -68,12 +68,14 @@ const focusedProjectId = (): string | null => {
 }
 
 export const selectedProject = (groups: readonly ProjectGroup[]): string | null => {
-  const id = startRequest()?.projectId ?? focusedProjectId()
-  const terminal = focused()?.terminal ?? null
+  const start = startRequest()
+  const id = start?.projectId ?? focusedProjectId()
+  const terminal = start ? null : (focused()?.terminal ?? null)
 
   return (
-    groups.find((g) => g.members.some((m) => m.project.id === id || (terminal && m.main?.terminal === terminal)))
-      ?.key ?? null
+    groups.find((g) => g.members.some((m) => m.project.id === id))?.key ??
+    groups.find((g) => g.members.some((m) => terminal !== null && m.main?.terminal === terminal))?.key ??
+    null
   )
 }
 
@@ -103,13 +105,19 @@ export interface StartRequest {
   readonly projectId: string
   readonly machine: string
   readonly label: string
+  readonly directory: string
 }
 
 export const startRequest = (): StartRequest | null => {
   const value = shared(START)
 
   return value instanceof Object && "projectId" in value && "machine" in value && "label" in value
-    ? { projectId: String(value.projectId), machine: String(value.machine), label: String(value.label) }
+    ? {
+        projectId: String(value.projectId),
+        machine: String(value.machine),
+        label: String(value.label),
+        directory: "directory" in value ? String(value.directory) : "",
+      }
     : null
 }
 
@@ -159,7 +167,7 @@ export const openProject = (key: string, label: string, m: MachineMember, cx: Co
   setShared(RECENT, [key, ...recentProjects().filter((k) => k !== key)].slice(0, RECENT_KEEP))
 
   if (terminal) showMain(terminal, label, m, cx)
-  else showStart({ projectId: m.project.id, machine: m.machine, label })
+  else showStart({ projectId: m.project.id, machine: m.machine, label, directory: m.project.directory })
 }
 
 export const followProjects = (groups: readonly ProjectGroup[], cx: Context): void => {

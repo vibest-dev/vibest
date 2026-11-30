@@ -1,6 +1,8 @@
 import type { Context } from "gpui-kit"
 import { focused, panes, spaces, watchFolder } from "herdr"
 
+import { startRequest } from "../../shared/session-ui.ts"
+import { LOCAL } from "../../shared/vibest-model.ts"
 import { directory, type Entry, gitMarks, PER_FOLDER, TOTAL } from "./tree.ts"
 
 interface Where {
@@ -22,6 +24,14 @@ export class Folder {
   error: string | null = null
 
   locate(): Where {
+    const start = startRequest()
+
+    if (start) {
+      const on = start.machine === LOCAL ? null : start.machine
+
+      return { key: JSON.stringify([start.directory, on, start.projectId]), cwd: start.directory || null, on }
+    }
+
     const f = focused()
     const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null
 

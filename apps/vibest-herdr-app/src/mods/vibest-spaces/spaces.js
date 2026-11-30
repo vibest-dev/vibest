@@ -23,7 +23,7 @@ import {
 } from "herdr"
 
 import { isProjectSpace } from "../../shared/project-space.ts"
-import { showTabs } from "../../shared/session-ui.ts"
+import { showTabs, startRequest } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 
 // Project main conversations live in their own space; the Projects list shows them, not this one.
@@ -713,7 +713,7 @@ export default class Spaces extends View {
   }
 
   row({ w, i, g, tree }, t) {
-    const on = w.active
+    const on = w.active && !startRequest()
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex((s) => s.id === this.pressed)
     const colors = shared("space.colors") ?? {}
     const color = colors[w.id] ?? "ansi6"
@@ -802,12 +802,12 @@ export default class Spaces extends View {
         .rounded(8)
         .justify_center()
         .items_center()
-        .when(w.active, (el) => el.bg(t.selected))
-        .when(!w.active, (el) => el.hover((s) => s.bg(t.hover)))
+        .when(w.active && !startRequest(), (el) => el.bg(t.selected))
+        .when(!w.active || Boolean(startRequest()), (el) => el.hover((s) => s.bg(t.hover)))
         .on_click(() => (showTabs(), run("space.select", { id: w.id })))
         .child(
           div()
-            .text_color(w.active ? t.foreground : t.muted)
+            .text_color(w.active && !startRequest() ? t.foreground : t.muted)
             .child(String(i + 1)),
         )
         .child(div().absolute().right(4).text_color(tone(t, w.status)).child(glyph(w.status))),
