@@ -22,14 +22,7 @@ describe("vibest --help", () => {
         const r = yield* vibest(["--help"])
         assert.strictEqual(r.code, 0)
 
-        for (const heading of [
-          "Sessions:",
-          "Project & Work:",
-          "Integrations:",
-          "Setup & Ops:",
-          "PATHS",
-          "FOR AI AGENTS",
-        ])
+        for (const heading of ["Sessions:", "Project:", "Agents & Tools:", "System:", "PATHS", "FOR AI AGENTS"])
           assert.include(r.stdout, heading)
 
         assert.match(r.stdout, /^ {2}run +Start a session on a task and print its id$/m)

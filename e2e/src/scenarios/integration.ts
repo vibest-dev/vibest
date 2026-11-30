@@ -327,14 +327,7 @@ const checks: ReadonlyArray<Check> = [
         const help = await vibest("--help")
         expect(help.code === 0, `--help exited ${help.code}: ${help.stderr}`)
 
-        for (const heading of [
-          "Sessions:",
-          "Project & Work:",
-          "Integrations:",
-          "Setup & Ops:",
-          "PATHS",
-          "FOR AI AGENTS",
-        ])
+        for (const heading of ["Sessions:", "Project:", "Agents & Tools:", "System:", "PATHS", "FOR AI AGENTS"])
           expect(help.stdout.includes(heading), `--help lacks ${heading}:\n${help.stdout}`)
         expect(/^ {2}run +Start a session on a task and print its id$/m.test(help.stdout), help.stdout)
         expect(/^ {2}skill +Built-in skills/m.test(help.stdout), help.stdout)

@@ -73,7 +73,7 @@ export const entryFlags = {
 }
 
 const daemon = Spec.make("daemon", {
-  group: "Setup & Ops",
+  group: "System",
   summary: "Start, restart or check vibestd",
   description: "Start vibestd in the background. Exits 0 when it is already running",
   params: {
@@ -305,7 +305,7 @@ const session = Spec.make("session", {
 })
 
 const event = Spec.make("event", {
-  group: "Integrations",
+  group: "Agents & Tools",
   summary: "The event log vibestd records",
   description: "The event log vibestd records",
   commands: [
@@ -332,7 +332,7 @@ const event = Spec.make("event", {
 })
 
 const harness = Spec.make("harness", {
-  group: "Integrations",
+  group: "Agents & Tools",
   summary: "Harnesses: list, models and usage limits",
   description: "The harnesses vibest runs",
   commands: [
@@ -368,7 +368,7 @@ const agentMachine = Flag.String("machine").pipe(
 )
 
 const agent = Spec.make("agent", {
-  group: "Integrations",
+  group: "Agents & Tools",
   summary: "The agent definitions sessions run as",
   description:
     "The agent definitions sessions run as: the builtin ones, one per file in ~/.vibest/agents (<id>.md) and those plugins add",
@@ -387,7 +387,7 @@ const agent = Spec.make("agent", {
 })
 
 const project = Spec.make("project", {
-  group: "Project & Work",
+  group: "Project",
   summary: "The project folder: create, clone, add, move, get, search",
   description:
     "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memories/ and artifacts/. Read and write them with your file tools",
@@ -449,7 +449,7 @@ const project = Spec.make("project", {
 })
 
 const plugin = Spec.make("plugin", {
-  group: "Integrations",
+  group: "Agents & Tools",
   summary: "The plugins vibestd loaded",
   description: "Plugins loaded from ~/.vibest/plugins and vibest.json",
   commands: [
@@ -461,21 +461,21 @@ const plugin = Spec.make("plugin", {
 })
 
 const onboard = Spec.make("onboard", {
-  group: "Setup & Ops",
+  group: "System",
   summary: "Choose the default runtime and harness",
   description:
     "Set up where vibest runs agents and which coding agent it starts: pick a terminal runtime (offering to install herdr-core when none is found) and a harness, and save both as defaults in vibest.json. Works outside a git repository. Only the user runs this",
 })
 
 const doctor = Spec.make("doctor", {
-  group: "Setup & Ops",
+  group: "System",
   summary: "Check that vibest can work here",
   description:
     "Check that vibest can work here: the harnesses, vibestd, the runtimes agents run in, and plugins. Each problem says how to fix it. Starts vibestd when it is not running",
 })
 
 const update = Spec.make("update", {
-  group: "Setup & Ops",
+  group: "System",
   summary: "Update vibest the way it was installed",
   alias: "upgrade",
   description:
@@ -504,7 +504,7 @@ const connect = Spec.make("connect", {
 })
 
 const worktree = Spec.make("worktree", {
-  group: "Project & Work",
+  group: "Project",
   summary: "The worktrees vibest made for sessions",
   description: "Worktrees vibest made for projects on this machine",
   commands: [
@@ -527,7 +527,7 @@ const worktree = Spec.make("worktree", {
 })
 
 const machine = Spec.make("machine", {
-  group: "Integrations",
+  group: "Agents & Tools",
   summary: "Machines vibestd reaches over ssh",
   description:
     "Machines this vibestd connects to over ssh, so vibest run --machine can run agents there. Only the user runs these",
@@ -556,7 +556,7 @@ const machine = Spec.make("machine", {
 })
 
 const mcp = Spec.make("mcp", {
-  group: "Integrations",
+  group: "Agents & Tools",
   summary: "MCP servers, tools, resources and CodeMode",
   description: "Manage MCP servers, tools, SEP-2640 skills, SEP-3415 events, resources, and OAuth credentials",
   commands: [
@@ -715,7 +715,7 @@ const mcp = Spec.make("mcp", {
 const automationId = Argument.String("id").pipe(Argument.withDescription("Automation id (aut_...)"))
 
 const automation = Spec.make("automation", {
-  group: "Integrations",
+  group: "Agents & Tools",
   summary: "Scheduled and MCP event automations",
   description: "Manage scheduled and MCP event automations",
   commands: [
@@ -826,7 +826,7 @@ const repeated = (name: string, description: string) =>
 const ARTIFACT = "artifacts/<path> in the project folder, or an http(s) URL"
 
 const task = Spec.make("task", {
-  group: "Project & Work",
+  group: "Project",
   summary: "The project's numbered tasks",
   description:
     "The project's tasks: numbered work items (T-1, T-2, …) with a status, the sessions working on them and their artifacts. Prints JSON",
@@ -869,7 +869,7 @@ const attentionRef = Argument.String("id").pipe(
 )
 
 const attention = Spec.make("attention", {
-  group: "Project & Work",
+  group: "Project",
   summary: "The user's queue of decisions, reviews and blockers",
   description:
     "The user's attention queue: decisions, reviews and blockers that need a person. An agent has one open item at a time; opening another updates it. Prints JSON",
@@ -920,7 +920,7 @@ const skillName = Argument.String("name").pipe(
 )
 
 const skill = Spec.make("skill", {
-  group: "Integrations",
+  group: "Agents & Tools",
   summary: "Built-in skills: list, read and locate them",
   description:
     "The skills built into this vibest, the same version as the CLI: how agents use vibest. Works without vibestd and outside a repository",

@@ -22,8 +22,8 @@ Three aliases are still accepted, and are the same operations: `vibest upgrade` 
 
 ## Help
 
-`vibest --help` is the map, not the manual: the commands in groups (Sessions, Project & Work, Integrations,
-Setup & Ops), each on one line from its `summary`, then the paths of the vibest home and a section for AI agents that
+`vibest --help` is the map, not the manual: the commands in groups (Sessions, Project, Agents & Tools,
+System), each on one line from its `summary`, then the paths of the vibest home and a section for AI agents that
 points at `vibest skill`. `vibest <command> --help` keeps the full description and flags. `connect` and `herdr` are
 callable and keep their own help but are left out of the root list: the first is run by another machine's vibestd over
 ssh, the second by the herdr plugin. A command's `group`, `summary` and `hidden` are set on its `Spec.make`; the
