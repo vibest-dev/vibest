@@ -10,7 +10,7 @@ when it counts as working.
 
 ## P1. Project info
 
-`vibest project info` in a repository prints the Project's folder and the paths of its subfolders.
+`vibest project get` in a repository prints the Project's folder and the paths of its subfolders.
 
 ## P2. Project search
 

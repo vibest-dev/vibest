@@ -157,7 +157,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H9",
     tier: "agent",
     title:
-      "agy (real): loaded by default, the harness is listed as available, its models come from the CLI without a model turn, and `vibest subscriptions` has no agy row",
+      "agy (real): loaded by default, the harness is listed as available, its models come from the CLI without a model turn, and `vibest harness usage` has no agy row",
     run: async (w) => {
       const binary = await signedIn(w)
       await w.stopDaemon()
@@ -171,7 +171,7 @@ const checks: ReadonlyArray<Check> = [
       const found = list.find((h) => h.harness === "agy")
       expect(found?.available === true && found.binary === binary, `harness list: ${JSON.stringify(list)}`)
 
-      const models = await w.json<{ models: Array<{ harness: string; model: string }> }>(["models"], {
+      const models = await w.json<{ models: Array<{ harness: string; model: string }> }>(["harness", "models"], {
         timeoutMs: 120_000,
       })
 
@@ -180,7 +180,7 @@ const checks: ReadonlyArray<Check> = [
         `models: ${JSON.stringify(models).slice(0, 500)}`,
       )
 
-      const rows = await w.json<Array<{ harness: string }>>(["subscriptions"])
+      const rows = await w.json<Array<{ harness: string }>>(["harness", "usage"])
       expect(!rows.some((r) => r.harness === "agy"), `subscriptions: ${JSON.stringify(rows)}`)
     },
   },

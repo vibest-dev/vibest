@@ -37,28 +37,32 @@ const Handlers = Runtime.handlers(Commands, {
     link: () => import("./commands/handlers/session/link.ts"),
     unlink: () => import("./commands/handlers/session/unlink.ts"),
   },
-  events: () => import("./commands/handlers/events.ts"),
-  models: () => import("./commands/handlers/models.ts"),
+  event: {
+    list: () => import("./commands/handlers/event/list.ts"),
+  },
   harness: {
     list: () => import("./commands/handlers/harness/list.ts"),
     models: () => import("./commands/handlers/harness/models.ts"),
+    usage: () => import("./commands/handlers/harness/usage.ts"),
   },
   agent: {
     list: () => import("./commands/handlers/agent/list.ts"),
-    show: () => import("./commands/handlers/agent/show.ts"),
+    get: () => import("./commands/handlers/agent/get.ts"),
   },
   project: {
     create: () => import("./commands/handlers/project/create.ts"),
     clone: () => import("./commands/handlers/project/clone.ts"),
     add: () => import("./commands/handlers/project/add.ts"),
     move: () => import("./commands/handlers/project/move.ts"),
-    info: () => import("./commands/handlers/project/info.ts"),
+    get: () => import("./commands/handlers/project/get.ts"),
     search: () => import("./commands/handlers/project/search.ts"),
   },
   worktree: {
     list: () => import("./commands/handlers/worktree/list.ts"),
   },
-  plugins: () => import("./commands/handlers/plugins.ts"),
+  plugin: {
+    list: () => import("./commands/handlers/plugin/list.ts"),
+  },
   mcp: {
     list: () => import("./commands/handlers/mcp/list.ts"),
     add: () => import("./commands/handlers/mcp/add.ts"),
@@ -96,7 +100,6 @@ const Handlers = Runtime.handlers(Commands, {
     list: () => import("./commands/handlers/attention/list.ts"),
     get: () => import("./commands/handlers/attention/get.ts"),
   },
-  subscriptions: () => import("./commands/handlers/subscriptions.ts"),
   onboard: () => import("./commands/handlers/onboard.ts"),
   doctor: () => import("./commands/handlers/doctor.ts"),
   update: () => import("./commands/handlers/update.ts"),

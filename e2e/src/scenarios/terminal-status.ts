@@ -272,7 +272,7 @@ const statusCore = async (
     await until(
       "the status-fixture plugin active",
       async () =>
-        (await w.json<Array<{ id: string; status: string }>>(["plugins"], { env })).some(
+        (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"], { env })).some(
           (p) => p.id === "status-fixture" && p.status === "active",
         ),
       30_000,
