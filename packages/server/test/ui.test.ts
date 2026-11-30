@@ -378,6 +378,26 @@ describe("local UI HTTP+SSE server", () => {
         yield* call("POST", `/api/session/${launched.sessionId}/seen`, { finished: 1 })
         yield* call("POST", `/api/session/${second.sessionId}/stop`)
         yield* call("POST", `/api/session/${second.sessionId}/archive`, {})
+
+        const other = (yield* call("POST", "/api/project/open", { directory: yield* makeRepository })) as {
+          readonly projectId: string
+        }
+
+        const archived = (yield* call("POST", "/api/project/archive", { project: other.projectId })) as {
+          readonly id: string
+        }
+
+        assert.strictEqual(archived.id, other.projectId)
+
+        const listed = (query: string) =>
+          call("GET", `/api/project/list${query}`).pipe(
+            Effect.map((rows) => (rows as ReadonlyArray<{ readonly id: string }>).map((row) => row.id)),
+          )
+
+        assert.notInclude(yield* listed(""), other.projectId)
+        assert.include(yield* listed("?all=true"), other.projectId)
+        yield* call("POST", "/api/project/unarchive", { project: other.projectId })
+        assert.include(yield* listed(""), other.projectId)
       }),
     ).pipe(Effect.provide(servedWithUi())),
   )

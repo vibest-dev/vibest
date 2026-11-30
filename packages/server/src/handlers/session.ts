@@ -12,7 +12,7 @@ import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, InvalidCaller } from "@vibest/protocol/errors"
-import { Caller, type CallerIdentity, CliCaller, UserCaller } from "@vibest/protocol/middleware"
+import { Caller, type CallerIdentity, UserCaller } from "@vibest/protocol/middleware"
 import { remoteHeaders } from "@vibest/protocol/protocol"
 import type { EdgeSpec } from "@vibest/protocol/schemas"
 import type { AgentFrom, AgentSender } from "@vibest/schema/event"
@@ -539,8 +539,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       )
       .handle("session.attach", ({ payload: { callerEnv, runtime, sessionId, fresh, agent, agentNamed } }) =>
         Effect.gen(function* () {
-          const c = yield* CliCaller
-          const project = yield* resolveAt(c.repositoryRoot)
+          const project = yield* resolveAt(yield* userDirectory("session.attach", undefined))
           const specs = yield* runtimes.callers
           const env = filterCallerEnv(specs, callerEnv)
           const hits = yield* specHits(specs, env, runtime).pipe(Effect.orDie)
@@ -591,7 +590,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           payload: { sessionId, harness, agent, agentNamed, fresh, move, terminal, runtime, provider, model, pid },
         }) =>
           Effect.gen(function* () {
-            const { id, directory } = yield* CliCaller.pipe(Effect.flatMap((c) => resolveAt(c.repositoryRoot)))
+            const { id, directory } = yield* resolveAt(yield* userDirectory("session.claim", undefined))
 
             return yield* sessionLaunch.claim({
               projectId: id,

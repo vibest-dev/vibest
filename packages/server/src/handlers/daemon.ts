@@ -7,7 +7,7 @@ import { machinesListing, Runtimes } from "@vibest/core/runtime/registry"
 import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, WrongInstance } from "@vibest/protocol/errors"
-import { Caller, CliCaller } from "@vibest/protocol/middleware"
+import { Caller, UserCaller } from "@vibest/protocol/middleware"
 import { CAPABILITIES } from "@vibest/protocol/protocol"
 import type { DaemonIdentity } from "@vibest/protocol/schemas"
 import { Layout, shellQuote } from "@vibest/schema/layout"
@@ -91,7 +91,7 @@ export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (h
       )
       .handle("daemon.handoff", ({ payload: { instance, command } }) =>
         Effect.gen(function* () {
-          yield* CliCaller
+          yield* UserCaller
 
           if (instance !== identity.instance)
             return yield* new WrongInstance({ expected: instance, actual: identity.instance ?? null })

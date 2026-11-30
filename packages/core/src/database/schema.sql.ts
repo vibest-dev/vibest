@@ -14,11 +14,14 @@ export const TASK_ATTENTION_MIGRATION_ID = "20261129000001_task_attention"
 
 export const PROJECT_ID_MIGRATION_ID = "20261130000000_project_id"
 
+export const PROJECT_ARCHIVE_MIGRATION_ID = "20261130000001_project_archive"
+
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
   OPENCODE_IDS_MIGRATION_ID,
   TASK_ATTENTION_MIGRATION_ID,
   PROJECT_ID_MIGRATION_ID,
+  PROJECT_ARCHIVE_MIGRATION_ID,
 ])
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
@@ -131,8 +134,9 @@ export const objectCount = SqlClient.SqlClient.pipe(
 )
 
 export const PROJECT_TABLE = `CREATE TABLE project (
-    id        TEXT PRIMARY KEY,
-    directory TEXT UNIQUE
+    id          TEXT PRIMARY KEY,
+    directory   TEXT UNIQUE,
+    archived_at INTEGER
   ) STRICT`
 
 export const CORE_PROJECTION_SCHEMA = [

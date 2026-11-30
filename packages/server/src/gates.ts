@@ -8,14 +8,11 @@ import { DaemonStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vib
 import {
   AdmissionMiddleware,
   AgentCaller,
-  AgentOnlyMiddleware,
   Caller,
   CallerMiddleware,
-  CliCaller,
-  CliOnlyMiddleware,
+  Guard,
   ProtocolMiddleware,
   UserCaller,
-  UserOnlyMiddleware,
   type CallerIdentity,
 } from "@vibest/protocol/middleware"
 import {
@@ -310,20 +307,8 @@ export const userRefused = (method: string) => `only the user runs ${method}`
 
 export const CallerGuardsLive = Layer.mergeAll(
   Layer.succeed(
-    CliOnlyMiddleware,
-    CliOnlyMiddleware.of((effect, { endpoint }) =>
-      Effect.gen(function* () {
-        const c = yield* Caller
-
-        if (Predicate.isTagged(c, "Cli")) return yield* Effect.provideService(effect, CliCaller, c)
-
-        return yield* new Forbidden({ method: endpoint.identifier, message: userRefused(endpoint.identifier) })
-      }),
-    ),
-  ),
-  Layer.succeed(
-    UserOnlyMiddleware,
-    UserOnlyMiddleware.of((effect, { endpoint }) =>
+    Guard.User,
+    Guard.User.of((effect, { endpoint }) =>
       Effect.gen(function* () {
         const c = yield* Caller
 
@@ -335,8 +320,8 @@ export const CallerGuardsLive = Layer.mergeAll(
     ),
   ),
   Layer.succeed(
-    AgentOnlyMiddleware,
-    AgentOnlyMiddleware.of((effect, { endpoint }) =>
+    Guard.Agent,
+    Guard.Agent.of((effect, { endpoint }) =>
       Effect.gen(function* () {
         const c = yield* Caller
 

@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware, UserOnlyMiddleware } from "../middleware.ts"
+import { CallerMiddleware, Guard, ProtocolMiddleware } from "../middleware.ts"
 
 const ServerPath = { server: Schema.String }
 const ServerToolPath = { server: Schema.String, tool: Schema.String }
@@ -22,7 +22,7 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       success: Mcp.ServerInfo,
       error: [Forbidden, Mcp.ConfigError],
     })
-      .middleware(UserOnlyMiddleware)
+      .middleware(Guard.User)
       .annotateMerge(OpenApi.annotations({ identifier: "mcp.add", summary: "Add or update an MCP server" })),
   )
   .add(
@@ -31,7 +31,7 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       success: Schema.Void,
       error: [Forbidden, Mcp.NotFoundError],
     })
-      .middleware(UserOnlyMiddleware)
+      .middleware(Guard.User)
       .annotateMerge(OpenApi.annotations({ identifier: "mcp.remove", summary: "Remove an MCP server" })),
   )
   .add(
@@ -128,7 +128,7 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       success: Mcp.AuthStartResult,
       error: [Forbidden, Mcp.NotFoundError, Mcp.AuthError],
     })
-      .middleware(UserOnlyMiddleware)
+      .middleware(Guard.User)
       .annotateMerge(OpenApi.annotations({ identifier: "mcp.authStart", summary: "Start MCP OAuth flow" })),
   )
   .add(
@@ -141,7 +141,7 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       success: Mcp.AuthCompleteResult,
       error: [Forbidden, Mcp.NotFoundError, Mcp.AuthError],
     })
-      .middleware(UserOnlyMiddleware)
+      .middleware(Guard.User)
       .annotateMerge(OpenApi.annotations({ identifier: "mcp.authComplete", summary: "Complete MCP OAuth flow" })),
   )
   .add(
@@ -156,7 +156,7 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       success: Mcp.AuthCompleteResult,
       error: [Forbidden, Mcp.NotFoundError, Mcp.AuthError],
     })
-      .middleware(UserOnlyMiddleware)
+      .middleware(Guard.User)
       .annotateMerge(OpenApi.annotations({ identifier: "mcp.authSetToken", summary: "Set static MCP token" })),
   )
   .add(
@@ -165,7 +165,7 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       success: Schema.Void,
       error: [Forbidden, Mcp.NotFoundError, Mcp.AuthError],
     })
-      .middleware(UserOnlyMiddleware)
+      .middleware(Guard.User)
       .annotateMerge(OpenApi.annotations({ identifier: "mcp.authLogout", summary: "Remove MCP OAuth credentials" })),
   )
   .middleware(CallerMiddleware)

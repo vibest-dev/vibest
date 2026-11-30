@@ -58,6 +58,7 @@ export const resolveProject = Effect.fn("Project.resolveProject")(function* (
   const found = yield* projectStore.projectAt(located.root)
 
   if (found !== undefined) {
+    if (found.archivedAt !== null) yield* projectStore.setArchived(found.id, false)
     yield* projectStore.refreshRepositories(found.id, located.repositories)
 
     return { id: found.id, directory: found.directory ?? located.root }
@@ -104,6 +105,7 @@ export const moveProjectHere = Effect.fn("Project.moveProjectHere")(function* (
     return yield* new MoveRefused({ message: `${old} still exists; the project has not moved` })
   const fixed = yield* repairWorktrees(located.repositories.map((r) => r.path))
   yield* projectStore.moveProject(recorded.id, located.root, located.repositories)
+  yield* projectStore.setArchived(recorded.id, false)
 
   return { id: recorded.id, directory: located.root, from: old, ...fixed }
 })

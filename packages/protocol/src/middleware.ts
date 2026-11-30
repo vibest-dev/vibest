@@ -24,26 +24,11 @@ export class Caller extends Context.Service<Caller, CallerIdentity>()("vibest/Ca
 
 type CallerOf<Tag extends CallerIdentity["_tag"]> = Extract<CallerIdentity, { readonly _tag: Tag }>
 
-export class CliCaller extends Context.Service<CliCaller, CallerOf<"Cli">>()("vibest/CliCaller") {}
-
 export class UserCaller extends Context.Service<UserCaller, CallerOf<"Cli" | "Ui">>()("vibest/UserCaller") {}
 
 export class AgentCaller extends Context.Service<AgentCaller, CallerOf<"Session">>()("vibest/AgentCaller") {}
 
-export class CliOnlyMiddleware extends HttpApiMiddleware.Service<
-  CliOnlyMiddleware,
-  { requires: Caller; provides: CliCaller }
->()("vibest/CliOnlyMiddleware", { error: [Forbidden] }) {}
-
-export class UserOnlyMiddleware extends HttpApiMiddleware.Service<
-  UserOnlyMiddleware,
-  { requires: Caller; provides: UserCaller }
->()("vibest/UserOnlyMiddleware", { error: [Forbidden] }) {}
-
-export class AgentOnlyMiddleware extends HttpApiMiddleware.Service<
-  AgentOnlyMiddleware,
-  { requires: Caller; provides: AgentCaller }
->()("vibest/AgentOnlyMiddleware", { error: [Forbidden] }) {}
+export * as Guard from "./guard.ts"
 
 export class ProtocolMiddleware extends HttpApiMiddleware.Service<ProtocolMiddleware>()("vibest/ProtocolMiddleware", {
   error: [ProtocolRejected],

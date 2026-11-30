@@ -185,6 +185,7 @@ export const WatchEvent = Schema.Union([
     machines: Schema.Array(ListedMachine),
   }),
   Schema.TaggedStruct("Project", { project: ProjectRow }),
+  Schema.TaggedStruct("ProjectRemoved", { id: ProjectId, machine: Schema.optional(MachineName) }),
   Schema.TaggedStruct("Session", { session: WatchSession }),
   Schema.TaggedStruct("SessionEnded", {
     id: SessionId,

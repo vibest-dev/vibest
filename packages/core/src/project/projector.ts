@@ -40,5 +40,13 @@ export const layer = Layer.effectDiscard(
     yield* bus.project(ProjectEvent.RepositoriesChanged, (event) =>
       putRepositories(sql, event.data.projectId, event.data.repositories),
     )
+    yield* bus.project(
+      ProjectEvent.Archived,
+      (event) => sql`UPDATE project SET archived_at = ${event.created} WHERE id = ${event.data.projectId}`,
+    )
+    yield* bus.project(
+      ProjectEvent.Unarchived,
+      (event) => sql`UPDATE project SET archived_at = NULL WHERE id = ${event.data.projectId}`,
+    )
   }),
 )

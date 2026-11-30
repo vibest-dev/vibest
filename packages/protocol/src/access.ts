@@ -17,6 +17,9 @@ export const ACCESS = {
   "project.open": ["user", "remote"],
   "project.create": "user",
   "project.move": "user",
+  "project.archive": "user",
+  "project.unarchive": "user",
+  "project.list": "user",
   "project.info": "agent",
   "project.search": "agent",
   "project.clone": ["agent", "remote"],
@@ -100,11 +103,15 @@ export const ACCESS = {
   "attention.get": "agent",
 } as const satisfies Record<EndpointId, Access | readonly Access[]>
 
+const kindsOf = (access: Access | readonly Access[]): ReadonlyArray<Access> => [access].flat()
+
+const callsFor = (kind: Access): ReadonlyArray<string> =>
+  Object.entries(ACCESS)
+    .filter(([, access]) => kindsOf(access).includes(kind))
+    .map(([method]) => method)
+
 export const UI_CALLS: ReadonlySet<string> = new Set([
-  "watch.subscribe",
-  "session.launch",
-  "project.open",
-  "project.create",
+  ...callsFor("user"),
   "session.send",
   "session.link",
   "session.unlink",
@@ -113,33 +120,11 @@ export const UI_CALLS: ReadonlySet<string> = new Set([
   "session.archive",
   "session.peek",
   "session.get",
-  "session.seen",
-  "session.focus",
-  "project.move",
-  "machine.list",
-  "machine.add",
-  "machine.remove",
   "harness.list",
-  "harness.setup",
-  "harness.install",
   "agent.list",
-  "agent.outdated",
-  "agent.restart",
-  "mcp.add",
-  "mcp.remove",
-  "mcp.authStart",
-  "mcp.authComplete",
-  "mcp.authSetToken",
-  "mcp.authLogout",
-  "event.subscribe",
-  "attention.reply",
 ])
 
-export const REMOTE_CALLS: ReadonlySet<string> = new Set(
-  Object.entries(ACCESS)
-    .filter(([, access]) => [access].flat().includes("remote"))
-    .map(([method]) => method),
-)
+export const REMOTE_CALLS: ReadonlySet<string> = new Set(callsFor("remote"))
 
 export const FORWARDED_CALLS: ReadonlySet<string> = new Set(
   [...REMOTE_CALLS].filter(

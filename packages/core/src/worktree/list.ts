@@ -102,9 +102,10 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
   const path = yield* Path.Path
   const layout = yield* Layout
 
-  const recorded = (yield* projectStore.watchProjects()).flatMap((row) =>
-    row.directory === null ? [] : [{ id: row.id, directory: row.directory }],
-  )
+  const recorded = (yield* projectStore.listProjects({ includeArchived: true })).map((row) => ({
+    id: row.id,
+    directory: row.directory,
+  }))
 
   const chosen = yield* Effect.gen(function* () {
     if (project === undefined) return recorded

@@ -111,7 +111,7 @@ export const make = Effect.gen(function* () {
         : Effect.fail(new Forbidden({ method, message: userRefused(method) })),
     )
 
-  const userDirectory = (method: MethodOf<"user">, directory: string | undefined) =>
+  const userDirectory = (method: MethodOf<"user" | "cli">, directory: string | undefined) =>
     Effect.flatMap(UserCaller, (c) => {
       const target = directory ?? (Predicate.isTagged(c, "Cli") ? c.repositoryRoot : undefined)
 
