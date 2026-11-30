@@ -331,7 +331,13 @@ export const newTop = (group: ProjectGroup, fresh: boolean): void => {
   })
 }
 
-export const openProjectNewMenu = (group: ProjectGroup, defaultMachine?: string | null): void => {
+export type MenuAnchor = "pointer" | { readonly x: number; readonly y: number }
+
+export const openProjectNewMenu = (
+  group: ProjectGroup,
+  defaultMachine?: string | null,
+  at: MenuAnchor = "pointer",
+): void => {
   const places: StartPlace[] = group.members.map((m) => ({
     machine: m.machine,
     projectId: m.project.id,
@@ -346,7 +352,7 @@ export const openProjectNewMenu = (group: ProjectGroup, defaultMachine?: string 
     kind: "popup",
     width: 260,
     height: 380,
-    at: "pointer",
+    at,
     props: {
       projectKey: group.key,
       label: group.label,

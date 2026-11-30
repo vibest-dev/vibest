@@ -241,6 +241,12 @@ export default class VibestNewMenu extends View {
 
         if (e.modifiers.control || e.modifiers.platform || e.modifiers.alt) return
 
+        if (e.key === "t" || e.key === "T" || e.key === "enter") {
+          this.startTerminal()
+
+          return
+        }
+
         const picked = /^[1-9]$/.test(e.key) ? usable[Number(e.key) - 1] : undefined
 
         if (picked) this.startAgent(picked.harness)
@@ -292,6 +298,7 @@ export default class VibestNewMenu extends View {
           svg("icons/shell.svg").size(14).flex_none().text_color(t.foreground),
           "Terminal",
           () => this.startTerminal(),
+          "T",
         ),
       )
       .child(div().px(9).pt(8).pb(4).text_size(SMALL()).text_color(t.dim).child("Start an agent"))

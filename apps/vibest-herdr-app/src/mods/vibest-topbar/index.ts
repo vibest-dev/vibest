@@ -14,6 +14,7 @@ import {
   focusProjectTab,
   followPendingLaunch,
   inVibest,
+  type MenuAnchor,
   openProjectNewMenu,
   processNewAction,
   selectTabIndex,
@@ -52,6 +53,8 @@ export default class Topbar extends View {
     const state = everywhere(this.feed.state)
     const groups = projectGroups(state)
 
+    if (name === "new" || name === "new-menu") return this.openNewMenu(true)
+
     if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 
     if (name === "close-tab") return closeActiveTab(groups, state.sessions, cx)
@@ -60,6 +63,61 @@ export default class Topbar extends View {
       const index = Number(name.slice("tab:".length))
 
       if (Number.isInteger(index)) selectTabIndex(index, groups, state.sessions, cx)
+    }
+  }
+
+  openNewMenu(fromKeyboard: boolean): void {
+    const tree = liveLayout()
+    const start = startRequest()
+    const live = everywhere(this.feed.state)
+    const groups = projectGroups(live)
+    const tabs = readProjectTabs()
+    const allPanes = panes()
+
+    const synced = syncProjectTabs({
+      groups,
+      sessions: live.sessions,
+      vibestMachines: live.machines,
+      panes: allPanes,
+      herdrMachines: machines(),
+      localLoaded: this.feed.loaded && this.feed.state.note === "",
+      startActive: start !== null,
+    })
+
+    const vibestMode = inVibest() || synced.focused !== null
+    const focusedTab = focused()?.tab
+
+    const focusedProject = synced.focused
+      ? synced.focused.kind === "session"
+        ? synced.focused.group.key
+        : synced.focused.projectKey
+      : null
+
+    const tabFallbackProject = isProjectTab(focusedTab)
+      ? (findProjectForTabId(tabs, focusedTab ?? "")?.projectKey ??
+        findProjectForTabId(tabs, local(focusedTab ?? ""))?.projectKey ??
+        findProjectForSessionId(tabs, local(focusedTab ?? "").slice(TAB_PREFIX.length)))
+      : null
+
+    const activeProjectKey = start?.key ?? focusedProject ?? tabFallbackProject
+    const activeGroup = activeProjectKey ? (groups.find((g) => g.key === activeProjectKey) ?? null) : null
+    const sidebarHidden = Boolean(findNode(tree ?? undefined, "sidebar")?.hidden)
+    const at: MenuAnchor = fromKeyboard ? { x: sidebarHidden ? 16 : 264, y: 44 } : "pointer"
+
+    if (activeGroup !== null) {
+      const defaultMachine = synced.focused
+        ? synced.focused.kind === "session"
+          ? synced.focused.session.machine
+          : synced.focused.entry.machine
+        : null
+
+      openProjectNewMenu(activeGroup, defaultMachine, at)
+
+      return
+    }
+
+    if (!vibestMode) {
+      openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512, at })
     }
   }
 

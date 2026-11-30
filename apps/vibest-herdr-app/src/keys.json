@@ -3,6 +3,8 @@
     "ctrl-tab": "vibest-projects.recent",
     "cmd-w": "vibest-projects.close-tab",
     "cmd-shift-w": "vibest-projects.close-pane",
+    "cmd-t": "vibest-topbar.new",
+    "cmd-n": "vibest-topbar.new-menu",
     "cmd-1": "vibest-topbar.tab:1",
     "cmd-2": "vibest-topbar.tab:2",
     "cmd-3": "vibest-topbar.tab:3",
