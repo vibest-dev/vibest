@@ -91,11 +91,11 @@ describe("awayNote", () => {
     expect([only?.label, only?.members.map((m) => m.machine), awayNote(only!)]).toEqual(["tool", ["ant6"], "On ant6"])
   })
 
-  it("says which other machines a local project is also on, and nothing for a local-only one", () => {
+  it("says nothing for a project this machine has, whether or not another machine has it too", () => {
     const [mixed] = projectGroups({ ...mockState(NOW), projects: [far("ant6"), far(LOCAL)], sessions: [] })
     const [here] = projectGroups({ ...mockState(NOW), projects: [far(LOCAL)], sessions: [] })
 
-    expect(awayNote(mixed!)).toBe("Also on ant6")
+    expect(awayNote(mixed!)).toBeNull()
     expect(awayNote(here!)).toBeNull()
   })
 })

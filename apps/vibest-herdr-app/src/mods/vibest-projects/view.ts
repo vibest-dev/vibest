@@ -2,7 +2,7 @@ import { h_flex, Input, type InputState, v_flex } from "gpui-base"
 import { type Context, div, type Element, image, svg } from "gpui-kit"
 
 import { icon, iconButton } from "../../shared/icon-button.ts"
-import { awayNote, mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
+import { awayNote, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, COLORS, type Hex, type MarkChoice } from "../../shared/project-mark.ts"
 import { newTop, openProject, openTop, type Selected, statusMark } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
@@ -17,6 +17,10 @@ export interface ProjectsUi {
   readonly editing: string | null
   readonly input: InputState
   favicon(g: ProjectGroup): string | null
+  folded(key: string): boolean
+  fold(key: string, cx: Context): void
+  allShown(key: string): boolean
+  showAll(key: string, cx: Context): void
   edit(key: string, cx: Context): void
   colour(key: string, color: Hex | null, cx: Context): void
   hover(id: string): (on: boolean, cx: Context) => void
@@ -25,7 +29,8 @@ export interface ProjectsUi {
 const ROW = 32
 const HEADER = 32
 const BOTTOM = 16
-const TOP_INDENT = 16
+const TOP_INDENT = 24
+const PREVIEW = 6
 const MARK = 16
 
 export class ProjectsView {
@@ -142,15 +147,45 @@ export class ProjectsView {
       .child(statusMark(this.t, s.status, s.lastActive, this.ui.now))
   }
 
+  rollup(g: ProjectGroup, hidden: number): Element {
+    const t = this.t
+
+    return h_flex()
+      .flex_none()
+      .gap(8)
+      .items_center()
+      .text_size(SMALL())
+      .text_color(t.dim)
+      .when(g.activity !== "idle", (el) =>
+        el.child(
+          div()
+            .size(8)
+            .flex_none()
+            .rounded_full()
+            .bg(t[g.activity] ?? t.foreground),
+        ),
+      )
+      .child(String(hidden))
+  }
+
   groupRows(g: ProjectGroup): Element[] {
     const t = this.t
+    const ui = this.ui
     const id = `group-${g.key}`
-    const listed = g.tops.length > 0
-    const chosen = this.ui.selected?.group.key === g.key
+    const chosen = ui.selected?.group.key === g.key ? ui.selected : null
+    const folded = ui.folded(g.key)
+    const all = ui.allShown(g.key)
+    const shown = g.tops.filter((s, i) => s === chosen?.top || (!folded && (all || i < PREVIEW)))
+    const hidden = g.tops.length - shown.length
+    const hovered = ui.hovered === id
     const away = awayNote(g)
+    const some = g.tops.length > 0
 
-    const head = this.row(id, ROW, 0, chosen && (!listed || this.ui.selected?.top === null), (cx) => openProject(g, cx))
-      .on_mouse_down("right", (_e, cx) => this.ui.edit(g.key, cx))
+    const head = this.row(id, ROW, 0, chosen?.top === null, (cx) => {
+      if (some) ui.fold(g.key, cx)
+      else openProject(g, cx)
+    })
+      .on_mouse_down("right", (_e, cx) => ui.edit(g.key, cx))
       .child(this.mark(g))
       .child(this.title(g.label, true))
       .when(away !== null, (el) =>
@@ -163,15 +198,29 @@ export class ProjectsView {
             .tooltip(away ?? ""),
         ),
       )
-      .child(
-        this.ui.hovered === id
-          ? iconButton(t, `new-${g.key}`, "plus", () => newTop(g, true))
-          : statusMark(t, g.activity, mainSession(g.tops)?.lastActive ?? null, this.ui.now),
+      .when(hovered, (el) => el.child(iconButton(t, `new-${g.key}`, "plus", () => newTop(g, true))))
+      .when(!hovered && folded && some, (el) => el.child(this.rollup(g, hidden)))
+      .when(some, (el) =>
+        el.child(
+          svg(icon(folded ? "chevron-right" : "chevron-down"))
+            .size(MARK)
+            .flex_none()
+            .text_color(t.dim),
+        ),
       )
 
-    const rows = this.ui.editing === g.key ? [head, this.markEditor(g)] : [head]
+    const editor = ui.editing === g.key ? [this.markEditor(g)] : []
 
-    return listed ? [...rows, ...g.tops.map((s) => this.topRow(g, s))] : rows
+    const more =
+      !folded && g.tops.length > PREVIEW
+        ? [
+            this.row(`more-${g.key}`, ROW, TOP_INDENT, false, (cx) => ui.showAll(g.key, cx)).child(
+              this.title(all ? "Show less" : `Show ${hidden} more`, false),
+            ),
+          ]
+        : []
+
+    return [head, ...editor, ...shown.map((s) => this.topRow(g, s)), ...more]
   }
 
   render(groups: readonly ProjectGroup[], note: string): Element {

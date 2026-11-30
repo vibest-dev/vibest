@@ -20,6 +20,13 @@ import { type ProjectsUi, ProjectsView } from "./view.ts"
 
 const CLOCK_MS = 30_000
 const MARKS = "vibest.project-marks"
+const FOLDED = "vibest.project-folded"
+
+const savedFolded = (): Set<string> => {
+  const keys: string[] = JSON.parse(localStorage.getItem(FOLDED) ?? "[]")
+
+  return new Set(keys)
+}
 
 const savedMarks = (): Record<string, MarkChoice> => {
   const marks: Record<string, MarkChoice> = JSON.parse(localStorage.getItem(MARKS) ?? "{}")
@@ -58,12 +65,16 @@ export default class Projects extends View implements ProjectsUi {
   favicons: Map<string, string | null>
   editing: string | null
   input: InputState
+  foldedKeys: Set<string>
+  allKeys: Set<string>
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.hovered = null
     this.marks = savedMarks()
     this.favicons = new Map()
     this.editing = null
+    this.foldedKeys = savedFolded()
+    this.allKeys = new Set()
     this.input = InputState.new({ placeholder: "Aa" })
     this.input.on("change", (_e, changed) => {
       if (this.editing !== null) this.choose(this.editing, { text: chosenText(this.input.value()) }, changed)
@@ -102,6 +113,27 @@ export default class Projects extends View implements ProjectsUi {
     const g = projectGroups(this.feed.state).find((group) => group.key === previousProject())
 
     if (g) openProject(g, cx)
+  }
+
+  folded(key: string): boolean {
+    return this.foldedKeys.has(key)
+  }
+
+  fold(key: string, cx: Context): void {
+    if (!this.foldedKeys.delete(key)) this.foldedKeys.add(key)
+
+    localStorage.setItem(FOLDED, JSON.stringify([...this.foldedKeys]))
+    cx.notify()
+  }
+
+  allShown(key: string): boolean {
+    return this.allKeys.has(key)
+  }
+
+  showAll(key: string, cx: Context): void {
+    if (!this.allKeys.delete(key)) this.allKeys.add(key)
+
+    cx.notify()
   }
 
   favicon(g: ProjectGroup): string | null {
