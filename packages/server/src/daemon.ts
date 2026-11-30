@@ -13,6 +13,7 @@ import { Clock, Deferred, Duration, Effect, FileSystem, Layer, Option, Schedule,
 
 import { daemon } from "./app.ts"
 import { DaemonHandlers } from "./handlers/daemon.ts"
+import { Observability } from "./observability.ts"
 import * as ShutdownDeadline from "./shutdown-deadline.ts"
 import type { ShutdownHost } from "./shutdown-deadline.ts"
 import * as Ui from "./ui.ts"
@@ -181,4 +182,4 @@ export const run = (host: Host, replacements: Replacements, options: { readonly 
     yield* Effect.log(`vibestd listening on ${layout.socket}`)
     yield* Deferred.await(shutdown)
     yield* Effect.sleep(STOP_REPLY_GRACE)
-  }).pipe(Effect.scoped)
+  }).pipe(Effect.scoped, Effect.provide(Observability.layer))
