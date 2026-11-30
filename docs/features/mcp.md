@@ -34,9 +34,12 @@ parent process. Closing the connection or daemon terminates the entire child pro
 
 Sessions sharing identical server identity (command/URL, args, resolved `cwd`, secret fingerprints, credential ID) share
 one pooled connection in `McpPool`; servers that negotiate legacy protocol or refuse the shared handshake fall back
-automatically to a private connection. When a pooled slot has zero active holders and zero active event streams, a
-cancellable one-shot `Effect.sleep` timer evicts the slot after `idleTimeoutMs` (default 180s for global servers, 60s
-for workspace-`cwd` servers) and kills its child process group.
+automatically to a private connection. Slots live in an Effect `RcMap`: each holder and each active event stream holds
+a reference, and when the last one is released the slot is evicted after `idleTimeoutMs` (default 180s for global
+servers, 60s for workspace-`cwd` servers; `0` evicts at once) and its child process group is killed. A slot whose
+holders all leave while it is still connecting finishes connecting and then idles out the same way. A slot that fails,
+falls back to legacy or is closed by its server is invalidated only while it is still the live slot for its key, so a
+late failure never evicts a newer slot.
 
 ## MCP4. Encrypted credential vault and OAuth 2.1
 
@@ -78,4 +81,4 @@ guard output size (default 32 KiB): oversized results are written to `$VIBEST_SC
 
 Servers advertising `io.modelcontextprotocol/events` expose `events/list` (`vibest mcp list <server> --events`) and
 `events/stream` routed by `_meta["io.modelcontextprotocol/subscriptionId"]`, with a 60-second heartbeat silence timeout,
-`active.truncated` cursor gap detection, and pool stream pinning (`activeStreams`) while subscribed.
+`active.truncated` cursor gap detection, and pool stream pinning (an extra `RcMap` reference on the pooled slot) while subscribed.

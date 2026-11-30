@@ -6,7 +6,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Bus } from "@vibest/core/bus"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
-import { Deferred, Effect, Exit, FiberSet, Layer, Scope, Stream } from "effect"
+import { Deferred, Effect, Exit, Fiber, FiberSet, Layer, Scope, Stream } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { McpClient } from "../src/client.ts"
@@ -307,6 +307,91 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       expect(outcome.aliveWhilePinned).toBe(true)
       expect(outcome.slotsAfterEviction).toBe(0)
       expect(outcome.aliveAfterEviction).toBe(false)
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("a slot abandoned while connecting does not evict the next slot opened for the same key", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-pool-retired-"))
+    const script = path.join(dir, "server.mjs")
+    fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
+
+    try {
+      const config: McpSchema.LocalServerConfig = {
+        type: "local",
+        command: [process.execPath, script],
+        cwd: dir,
+        protocol: "2026-07-28",
+        pool: true,
+        idleTimeoutMs: 0,
+      }
+
+      const outcome = await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const scope = yield* Effect.scope
+            const run = yield* FiberSet.makeRuntime<never, void, never>()
+            const pool = yield* McpPool.make()
+            const key = McpPool.key({ config, cwd: dir, mcpEvents: true })
+
+            const makeHolder = (ready: Deferred.Deferred<void, Error>) =>
+              pool.connection({
+                name: "pooled-retired",
+                config,
+                directory: dir,
+                mcpEvents: true,
+                authProvider: Effect.succeed(undefined),
+                select: Effect.succeed({ key, authProvider: Effect.succeed(undefined) }),
+                scope,
+                lock: (e) => e,
+                callbacks: (e) => {
+                  run(e)
+                },
+                fork: (e) => {
+                  run(e)
+                },
+                events: {
+                  connecting: Effect.void,
+                  connected: Deferred.succeed(ready, undefined).pipe(Effect.asVoid),
+                  failed: (failure) => Deferred.fail(ready, new Error(failure.error)).pipe(Effect.asVoid),
+                  settled: Effect.void,
+                  closed: () => Effect.void,
+                  changed: () => Effect.void,
+                },
+              })
+
+            const pidOf = (conn: McpPool.PooledConnection) =>
+              conn
+                .client!.callTool({ name: "pid" })
+                .pipe(Effect.map((res) => (res.content[0]?.type === "text" ? Number(res.content[0].text) : 0)))
+
+            const connA = makeHolder(yield* Deferred.make<void, Error>())
+            const startingA = yield* Effect.forkChild(connA.start)
+            yield* Effect.sleep("2 millis")
+            yield* Effect.forkChild(Fiber.interrupt(startingA))
+            yield* Effect.yieldNow
+
+            const readyB = yield* Deferred.make<void, Error>()
+            const connB = makeHolder(readyB)
+            yield* connB.start
+            yield* Deferred.await(readyB)
+            yield* Effect.sleep("100 millis")
+            const slotsAfterB = yield* pool.activeSlotCount
+
+            const readyC = yield* Deferred.make<void, Error>()
+            const connC = makeHolder(readyC)
+            yield* connC.start
+            yield* Deferred.await(readyC)
+
+            return { slotsAfterB, pidB: yield* pidOf(connB), pidC: yield* pidOf(connC) }
+          }),
+        ).pipe(Effect.provide(BunServices.layer)),
+      )
+
+      expect(outcome.slotsAfterB).toBe(1)
+      expect(outcome.pidB).toBeGreaterThan(0)
+      expect(outcome.pidC).toBe(outcome.pidB)
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }
