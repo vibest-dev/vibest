@@ -106,6 +106,24 @@ const tabTooltip = (tab: TopbarTab): string => {
   return tab.machine !== LOCAL ? `${base} (${tab.machine})` : base
 }
 
+const trailingSlot = (
+  t: Theme,
+  tab: TopbarTab,
+  index: number,
+  active: boolean,
+  hovered: boolean,
+  dot: Element | null,
+  ui: TopbarUi,
+): Element => {
+  if (hovered) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
+
+  if (dot !== null) return h_flex().size(CLOSE_SIZE).flex_none().items_center().justify_center().child(dot)
+
+  if (active) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
+
+  return div().size(CLOSE_SIZE).flex_none()
+}
+
 const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Element => {
   const active = tab.kind === "start" || tab.active
   const hovered = ui.hovered === tab.key
@@ -134,7 +152,7 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     .rounded(6)
     .border(1)
     .border_color(active ? t.border : CLEAR)
-    .when(active, (el) => el.bg(t.selected).text_color(t.foreground).font_medium())
+    .when(active, (el) => el.bg(t.selected).text_color(t.foreground))
     .when(!active, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
     .cursor_pointer()
     .tooltip(tabTooltip(tab))
@@ -151,8 +169,7 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
       ),
     )
     .child(div().flex_1().min_w(0).truncate().child(tab.title))
-    .when(dot !== null, (el) => el.child(dot!))
-    .when(active || hovered, (el) => el.child(closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))))
+    .child(trailingSlot(t, tab, index, active, hovered, dot, ui))
 }
 
 export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: TopbarUi): Element =>
