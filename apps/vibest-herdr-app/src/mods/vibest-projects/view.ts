@@ -2,7 +2,7 @@ import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { icon, iconButton } from "../../shared/icon-button.ts"
-import { mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
+import { awayNote, mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
 import { newTop, openProject, openTop, type Selected, statusMark } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -20,14 +20,6 @@ const HEADER = 32
 const BOTTOM = 16
 const TOP_INDENT = 16
 const MARK = 16
-
-export const awayNote = (g: ProjectGroup): string | null => {
-  const away = g.members.flatMap((m) => (m.machine === LOCAL ? [] : [m.machine]))
-
-  if (away.length === 0) return null
-
-  return `${away.length < g.members.length ? "Also on" : "On"} ${away.join(", ")}`
-}
 
 export class ProjectsView {
   constructor(

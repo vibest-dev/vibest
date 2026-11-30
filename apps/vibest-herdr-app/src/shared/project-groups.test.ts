@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { agentTree, extraLinks, groupAgents, groupKey, mainSession, projectGroups } from "./project-groups.ts"
+import { agentTree, awayNote, extraLinks, groupAgents, groupKey, mainSession, projectGroups } from "./project-groups.ts"
 import { mockState } from "./vibest-mock.ts"
 import { LOCAL, loudest, type VibestProject, type VibestSession } from "./vibest-model.ts"
 
@@ -73,6 +73,30 @@ describe("projectGroups", () => {
 
   it("lifts a blocked session over the project's own activity", () => {
     expect(byLabel("shop")?.activity).toBe("blocked")
+  })
+})
+
+describe("awayNote", () => {
+  const far = (machine: string): VibestProject => ({
+    ...base,
+    id: `p-${machine}`,
+    machine,
+    directory: "/srv/tool",
+    repositories: [{ path: "/srv/tool", identity: "h/tool" }],
+  })
+
+  it("lists a project that only a remote machine has, and says where it is", () => {
+    const [only] = projectGroups({ ...mockState(NOW), projects: [far("ant6")], sessions: [] })
+
+    expect([only?.label, only?.members.map((m) => m.machine), awayNote(only!)]).toEqual(["tool", ["ant6"], "On ant6"])
+  })
+
+  it("says which other machines a local project is also on, and nothing for a local-only one", () => {
+    const [mixed] = projectGroups({ ...mockState(NOW), projects: [far("ant6"), far(LOCAL)], sessions: [] })
+    const [here] = projectGroups({ ...mockState(NOW), projects: [far(LOCAL)], sessions: [] })
+
+    expect(awayNote(mixed!)).toBe("Also on ant6")
+    expect(awayNote(here!)).toBeNull()
   })
 })
 
