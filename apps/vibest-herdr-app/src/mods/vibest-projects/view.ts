@@ -3,6 +3,7 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { icon, iconButton } from "../../shared/icon-button.ts"
 import { awayNote, mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
+import { projectMark } from "../../shared/project-mark.ts"
 import { newTop, openProject, openTop, type Selected, statusMark } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -80,15 +81,21 @@ export class ProjectsView {
     const listed = g.tops.length > 0
     const chosen = this.ui.selected?.group.key === g.key
     const away = awayNote(g)
+    const mark = projectMark(g.label)
 
     const head = this.row(id, ROW, 0, chosen && (!listed || this.ui.selected?.top === null), (cx) => openProject(g, cx))
       .child(
         h_flex()
           .size(MARK)
           .flex_none()
+          .rounded(4)
+          .bg(mark.fill)
           .items_center()
           .justify_center()
-          .child(svg(icon("mods/vibest-projects/project.svg")).size(MARK).text_color(t.muted)),
+          .text_size(8)
+          .font_bold()
+          .text_color(mark.color)
+          .child(mark.text),
       )
       .child(this.title(g.label, true))
       .when(away !== null, (el) =>
