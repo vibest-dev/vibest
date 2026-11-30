@@ -102,3 +102,14 @@ has added that folder to `~/.gemini/config/plugins.json`, after showing the chan
 then `vibest harness list` shows agy unavailable, naming the command. The launch adds no folder to agy's workspace
 (`--settings {"allowNonWorkspaceAccess":true}` reaches the project folder and scratchpad), agy's other settings are not
 changed, the hooks act only inside vibest sessions (vibest's skills are listed in every agy session), and vibest sets no status line and no title.
+
+## H15. A harness older than its minimum version cannot start
+
+A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20). vibestd reads the
+installed version with the harness's `--version` (at most 3 seconds, read again only when the binary on PATH changes); a
+harness below its minimum shows unavailable in `vibest harness list` and `vibest doctor` as
+`<id> <installed> is too old (requires >= <min>). Run vibest harness update <id> (or <update command>)`, and a session on
+it does not start. A version that cannot be read does not block. `vibest harness list` shows `version` and `minVersion`.
+`vibest harness update [<harness>]` shows the installed and required versions and the harness's own update command, asks
+`[y/N]`, runs it only on `y` in the user's terminal, then shows the version vibestd now reads; off a terminal it is
+refused and runs nothing.

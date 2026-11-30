@@ -77,6 +77,7 @@ const harnessLayer = (installed: ReadonlyArray<string>) =>
     models: () => Effect.die("unused"),
     setup: () => Effect.die("unused"),
     install: () => Effect.die("unused"),
+    version: () => Effect.succeed(undefined),
   })
 
 const fakeMachine = (options: {

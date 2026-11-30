@@ -333,7 +333,7 @@ const event = Spec.make("event", {
 
 const harness = Spec.make("harness", {
   group: "Agents & Tools",
-  summary: "Harnesses: list, models, usage limits and setup",
+  summary: "Harnesses: list, models, usage limits, setup and update",
   description: "The harnesses vibest runs",
   commands: [
     Spec.make("list", {
@@ -362,6 +362,13 @@ const harness = Spec.make("harness", {
     Spec.make("setup", {
       description:
         "Set up a harness that needs a change outside vibest before vibest can start it (agy: register vibest's plugin in ~/.gemini/config/plugins.json). Shows the file and the exact change and asks before writing; a harness you decline stays unavailable. Leave the harness out to check every installed one. Only the user runs this",
+      params: {
+        harness: Argument.String("harness").pipe(Argument.withDescription("Only this harness"), Argument.optional),
+      },
+    }),
+    Spec.make("update", {
+      description:
+        "Update a harness older than the minimum version vibest needs: shows the installed and required versions and the harness's own update command (agy update, claude update), asks before running it, then checks the version again. A harness with no update command gets a hint instead. Leave the harness out to check every installed one. Only the user runs this",
       params: {
         harness: Argument.String("harness").pipe(Argument.withDescription("Only this harness"), Argument.optional),
       },
