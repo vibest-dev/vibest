@@ -42,6 +42,21 @@ its one-line entry in `memories/MEMORY.md`, updating or removing stale entries i
 `vibest project create` makes a Project through vibestd, from relative paths too: both folders exist afterwards. An
 agent may not create one, and a directory that is not empty is kept as it was.
 
+## P10. Tasks
+
+`vibest task create` numbers a Project's tasks T-1, T-2, … with a status (`todo` unless told), the sessions working on
+them and their artifacts; `vibest task update` changes them, from the user or from an agent, and `vibest task list`
+shows them by number. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
+`artifacts/` is refused.
+
+## P11. Attention queue
+
+An agent asks the user with `vibest attention open <summary>`; asking again while its item is open updates that item,
+so the queue holds one item per agent. Only the user can `vibest attention reply`: the reply reaches the agent as the
+user's message and resolves the item. An item also resolves when the user sends that agent a message, when its task
+becomes done or canceled, and when its agent is archived; `vibest attention list --all` shows resolved items with
+when they were resolved.
+
 ## S14. Several repositories
 
 Each repository is its own Project, and the same one wherever you stand in it: a subdirectory or a linked worktree of a

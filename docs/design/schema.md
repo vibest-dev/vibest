@@ -56,7 +56,7 @@ appending facts.
 - Times are epoch milliseconds.
 - Ids follow OpenCode's `Identifier` (packages/schema/src/identifier.ts): a three-letter prefix, `_`, 12 hex digits of
   `time * 0x1000 + counter` (inverted for descending ids) and 14 random base62 characters. Sessions are `ses_`
-  (descending, so the newest sorts first), events `evt_` and automations `aut_` (ascending). People and JSON see the
+  (descending, so the newest sorts first), events `evt_`, automations `aut_`, tasks `tsk_` and attention items `att_` (ascending). People and JSON see the
   full session id; every command that takes one takes it or a unique prefix that starts with `ses_`. The herdr agent
   of a session is `s-` and its id (herdr names are at most 32 characters). A new project's id is the SHA-1 hex of
   `"directory:" + path` (with `:<n>` appended when that id is already taken): vibest keeps its explicit directory
@@ -222,11 +222,53 @@ CREATE INDEX inbox_about     ON inbox (about_session_id) WHERE about_session_id 
 CREATE INDEX inbox_recipient_execution ON inbox (recipient_session_id, recipient_execution_id) WHERE recipient_execution_id IS NOT NULL;
 CREATE UNIQUE INDEX inbox_request ON inbox (sender_key, request_id) WHERE request_id IS NOT NULL;
 CREATE UNIQUE INDEX inbox_transfer ON inbox (transfer_id) WHERE transfer_id IS NOT NULL;
+
+CREATE TABLE task (                                   -- a project's numbered work item
+  id         TEXT    PRIMARY KEY,                     -- tsk_ + ascending Identifier
+  project_id TEXT    NOT NULL,
+  number     INTEGER NOT NULL,                        -- T-<number>, 1, 2, … within the project
+  title      TEXT    NOT NULL,
+  status     TEXT    NOT NULL CHECK (status IN (
+               'backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done', 'canceled'
+             )),
+  sessions   TEXT    NOT NULL DEFAULT '[]',           -- JSON array of the session ids working on it
+  artifacts  TEXT    NOT NULL DEFAULT '[]',           -- JSON array: artifacts/<path> or http(s) URLs
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (project_id, number)
+) STRICT;
+CREATE INDEX task_board ON task (project_id, status, number);
+
+CREATE TABLE attention (                              -- an item that needs the user
+  id          TEXT    PRIMARY KEY,                    -- att_ + ascending Identifier
+  project_id  TEXT    NOT NULL,
+  session_id  TEXT,                                   -- the session that asked (its answer goes there); null: the user's own
+  task_id     TEXT,
+  summary     TEXT    NOT NULL,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  resolved_at INTEGER                                 -- null while open
+) STRICT;
+CREATE INDEX attention_open ON attention (project_id, updated_at DESC, id DESC) WHERE resolved_at IS NULL;
+CREATE INDEX attention_session_open ON attention (session_id) WHERE resolved_at IS NULL AND session_id IS NOT NULL;
+CREATE INDEX attention_task_open ON attention (task_id) WHERE resolved_at IS NULL AND task_id IS NOT NULL;
 ```
 
 `machine`, `remote` and `outbox` are in [multi-machine.md](multi-machine.md). There are no foreign keys and no other
 triggers: the projectors keep the read model whole, and one live process and one open execution per session are
 unique indexes, so a fact that would break them fails its transaction.
+
+## Tasks and attention
+
+Both are project facts (aggregate: the project id), added by migration `20261129000001_task_attention`.
+`project.task.created` takes the next number in the project; `project.task.updated` carries only the fields that
+changed. Tasks sort by number; there is no manual order. An attention item is opened by
+`project.attention.opened`; a session has at most one open item, so opening again is `project.attention.updated` on
+it. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
+user sends its session a message, `vibest attention reply` included), `task_closed` (its task becomes done or
+canceled), `session_archived`, `withdrawn` (its agent resolves it) or `dismissed` (the user resolves it). A notice
+that finds no living creator above its session opens an item for that session instead of being dropped. The watch
+project row carries `openAttentionCount`.
 
 ## Inbox
 

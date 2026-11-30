@@ -26,6 +26,13 @@ vibest run [<harness>] [--agent <id>] --title '<Title>' -- '<self-contained task
 - Long material: write it with your file tool to `$VIBEST_SCRATCHPAD_DIR/<name>.md` (a new file name if that one exists) and attach it with `--file <absolute path>` (repeat the flag for each file): vibest copies each file into the child session's private folder and ends its task with a line naming the copies, which the agent reads itself. Keep the prompt short; the material goes in the file. Reserve `$VIBEST_PROJECT_DIR/artifacts/` strictly for human-facing deliverables (agreed `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports).
 - If the user approved a specific action, quote their exact words.
 
+## Tasks, notes, artifacts, attention
+
+- A piece of work is a project task: `vibest task create '<title>'` prints its number; link the session with `vibest task update <n> --add-session <id>` and name T-<n> in the prompt. Move its status as messages arrive (`--status in_progress|in_review|blocked|done|canceled`); `vibest task list` is the board.
+- `$VIBEST_PROJECT_DIR/notes.md` is where the project stands: update it with your file tool when work lands or plans change.
+- A deliverable in `artifacts/` gets linked to its task: `vibest task update <n> --add-artifact artifacts/<file>`.
+- What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --task <n>`. Agents open their own items; the user answers with `vibest attention reply`, and the answer reaches the agent that asked. `vibest attention list` shows what is open.
+
 ## After you start
 
 Tell the user in one or two lines what is running, then end your execution. Never guess a result. Answer other questions meanwhile. An agent's message arrives as `<vibest-agent-message>`; what the agent could not say itself arrives as a vibest notice.
