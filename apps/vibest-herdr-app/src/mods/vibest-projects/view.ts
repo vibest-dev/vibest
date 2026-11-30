@@ -1,27 +1,21 @@
 import { h_flex, Input, type InputState, v_flex } from "gpui-base"
 import { type Context, div, type Element, image, svg } from "gpui-kit"
 
-import { icon, iconButton } from "../../shared/icon-button.ts"
+import { iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { awayNote, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, COLORS, type Hex, type MarkChoice } from "../../shared/project-mark.ts"
-import { newTop, openProject, openTop, type Selected, statusMark } from "../../shared/session-ui.ts"
+import { newTop, openProject, type Selected } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { LOCAL, type VibestSession } from "../../shared/vibest-model.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
-  readonly now: number
   readonly selected: Selected | null
   readonly marks: Readonly<Record<string, MarkChoice>>
   readonly editing: string | null
   readonly input: InputState
   favicon(g: ProjectGroup): string | null
-  folded(key: string): boolean
-  fold(key: string, cx: Context): void
-  allShown(key: string): boolean
-  showAll(key: string, cx: Context): void
   edit(key: string, cx: Context): void
   colour(key: string, color: Hex | null, cx: Context): void
   hover(id: string): (on: boolean, cx: Context) => void
@@ -30,10 +24,7 @@ export interface ProjectsUi {
 const ROW = 32
 const HEADER = 32
 const BOTTOM = 16
-const TOP_INDENT = 0
-const GUIDE = 16
 const CLEAR = "#00000000"
-const PREVIEW = 6
 const MARK = 16
 
 export class ProjectsView {
@@ -42,14 +33,13 @@ export class ProjectsView {
     readonly ui: ProjectsUi,
   ) {}
 
-  row(id: string, height: number, indent: number, on: boolean, onClick: (cx: Context) => void): Element {
+  row(id: string, height: number, on: boolean, onClick: (cx: Context) => void): Element {
     const t = this.t
 
     return h_flex()
       .id(id)
       .h(height)
-      .pl(8 + indent)
-      .pr(8)
+      .px(8)
       .gap(8)
       .items_center()
       .rounded(8)
@@ -71,17 +61,6 @@ export class ProjectsView {
       .text_size(TEXT())
       .text_color(strong ? this.t.foreground : this.t.muted)
       .child(text)
-  }
-
-  badge(machine: string): Element {
-    return div()
-      .flex_none()
-      .px(4)
-      .rounded(4)
-      .bg(this.t.hover)
-      .text_size(SMALL())
-      .text_color(this.t.muted)
-      .child(machine)
   }
 
   mark(g: ProjectGroup): Element {
@@ -145,17 +124,17 @@ export class ProjectsView {
       .child(iconButton(t, `mark-reset-${g.key}`, "x", (cx) => this.ui.colour(g.key, null, cx)))
   }
 
-  topRow(g: ProjectGroup, s: VibestSession): Element {
-    const on = this.ui.selected?.top === s
-
-    return this.row(`top-${s.machine}-${s.id}`, ROW, TOP_INDENT, on, (cx) => openTop(g, s, cx))
-      .child(this.title(s.name, on).when(on, (el) => el.font_medium()))
-      .when(s.machine !== LOCAL, (el) => el.child(this.badge(s.machine)))
-      .child(statusMark(this.t, s.status, s.lastActive, this.ui.now))
-  }
-
-  rollup(g: ProjectGroup, hidden: number): Element {
+  rollup(g: ProjectGroup): Element {
     const t = this.t
+
+    const dot =
+      g.activity === "idle"
+        ? null
+        : div()
+            .size(8)
+            .flex_none()
+            .rounded_full()
+            .bg(t[g.activity] ?? t.foreground)
 
     return h_flex()
       .flex_none()
@@ -163,32 +142,21 @@ export class ProjectsView {
       .items_center()
       .text_size(SMALL())
       .text_color(t.dim)
-      .when(g.activity !== "idle", (el) =>
-        el.child(
-          div()
-            .size(8)
-            .flex_none()
-            .rounded_full()
-            .bg(t[g.activity] ?? t.foreground),
-        ),
+      .when(dot !== null, (el) =>
+        el.child(g.activity === "working" ? dot!.loop("opacity", { from: 0.5, to: 1, period: 2000 }) : dot!),
       )
-      .child(String(hidden))
+      .child(String(g.tops.length))
   }
 
   group(g: ProjectGroup): Element {
     const t = this.t
     const ui = this.ui
     const id = `group-${g.key}`
-    const chosen = ui.selected?.group.key === g.key ? ui.selected : null
-    const folded = ui.folded(g.key)
-    const all = ui.allShown(g.key)
-    const shown = g.tops.filter((s, i) => s === chosen?.top || (!folded && (all || i < PREVIEW)))
-    const hidden = g.tops.length - shown.length
+    const on = ui.selected?.group.key === g.key
     const hovered = ui.hovered === id
     const away = awayNote(g)
-    const some = g.tops.length > 0
 
-    const head = this.row(id, ROW, 0, chosen?.top === null, (cx) => openProject(g, cx))
+    const head = this.row(id, ROW, on, (cx) => openProject(g, cx))
       .on_mouse_down("right", (_e, cx) => ui.edit(g.key, cx))
       .child(this.mark(g))
       .child(this.title(g.label, true).font_medium())
@@ -203,49 +171,11 @@ export class ProjectsView {
         ),
       )
       .when(hovered, (el) => el.child(iconButton(t, `new-${g.key}`, "plus", () => newTop(g, true))))
-      .when(!hovered && folded && some, (el) => el.child(this.rollup(g, hidden)))
-      .when(some, (el) =>
-        el.child(
-          div()
-            .id(`fold-${g.key}`)
-            .size(20)
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(4)
-            .text_color(t.dim)
-            .hover((s) => s.bg(t.border).text_color(t.foreground))
-            .cursor_pointer()
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => {
-              cx.stop_propagation()
-              ui.fold(g.key, cx)
-            })
-            .child(svg(icon(folded ? "chevron-right" : "chevron-down")).size(MARK)),
-        ),
-      )
+      .when(!hovered && g.tops.length > 0, (el) => el.child(this.rollup(g)))
 
     const editor = ui.editing === g.key ? [this.markEditor(g)] : []
 
-    const more =
-      !folded && g.tops.length > PREVIEW
-        ? [
-            this.row(`more-${g.key}`, ROW, TOP_INDENT, false, (cx) => ui.showAll(g.key, cx)).child(
-              this.title(all ? "Show less" : `Show ${hidden} more`, false),
-            ),
-          ]
-        : []
-
-    const under = [...shown.map((s) => this.topRow(g, s)), ...more]
-
-    return v_flex()
-      .flex_none()
-      .child(head)
-      .children(editor)
-      .when(under.length > 0, (el) =>
-        el.child(v_flex().ml(GUIDE).pl(8).border_l(1).border_color(t.border).children(under)),
-      )
+    return v_flex().flex_none().child(head).children(editor)
   }
 
   render(groups: readonly ProjectGroup[], note: string): Element {

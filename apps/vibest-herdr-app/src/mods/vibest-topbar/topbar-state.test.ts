@@ -63,7 +63,7 @@ const layout = (panel: { hidden: boolean; active: string }, sidebarHidden = fals
 const none: PaneInfo[] = []
 
 describe("topbarState", () => {
-  it("shows only the active project open session tabs including remote sessions and subagents", () => {
+  it("marks top-level session tabs non-closable and opened subagent tabs closable", () => {
     const localMain = makeSession()
 
     const remoteMain = makeSession({
@@ -74,11 +74,40 @@ describe("topbarState", () => {
       terminal: "mac-mini/t21s",
     })
 
+    const sub = makeSession({
+      id: "ses_sub",
+      parentId: "ses_1",
+      name: "Worker",
+      status: "done",
+      terminal: "t2",
+    })
+
     let tabs = EMPTY_PROJECT_TABS
 
-    tabs = activateProjectTab(tabs, "proj-vibest", { machine: "local", sessionId: "ses_1", title: "Fallback" })
-    tabs = activateProjectTab(tabs, "proj-vibest", { machine: "mac-mini", sessionId: "ses_r1", title: "main" })
-    tabs = activateProjectTab(tabs, "proj-other", { machine: "local", sessionId: "ses_other", title: "Other" })
+    tabs = activateProjectTab(tabs, "proj-vibest", {
+      machine: "local",
+      sessionId: "ses_1",
+      title: "Fallback",
+      subagent: false,
+    })
+    tabs = activateProjectTab(tabs, "proj-vibest", {
+      machine: "mac-mini",
+      sessionId: "ses_r1",
+      title: "main",
+      subagent: false,
+    })
+    tabs = activateProjectTab(tabs, "proj-vibest", {
+      machine: "local",
+      sessionId: "ses_sub",
+      title: "Worker",
+      subagent: true,
+    })
+    tabs = activateProjectTab(tabs, "proj-other", {
+      machine: "local",
+      sessionId: "ses_other",
+      title: "Other",
+      subagent: false,
+    })
 
     const state = topbarState({
       layout: layout({ hidden: false, active: "agents" }),
@@ -88,7 +117,7 @@ describe("topbarState", () => {
       inVibest: true,
       spaces: [makeSpace()],
       panes: none,
-      sessions: [localMain, remoteMain],
+      sessions: [localMain, remoteMain, sub],
       start: null,
     })
 
@@ -107,7 +136,8 @@ describe("topbarState", () => {
         title: "Main thread",
         status: "working",
         active: false,
-        entry: { machine: "local", sessionId: "ses_1", title: "Fallback" },
+        closable: false,
+        entry: { machine: "local", sessionId: "ses_1", title: "Fallback", subagent: false },
       },
       {
         kind: "session",
@@ -117,8 +147,21 @@ describe("topbarState", () => {
         sessionId: "ses_r1",
         title: "main",
         status: "blocked",
+        active: false,
+        closable: false,
+        entry: { machine: "mac-mini", sessionId: "ses_r1", title: "main", subagent: false },
+      },
+      {
+        kind: "session",
+        key: sessionTabKey("local", "ses_sub"),
+        projectKey: "proj-vibest",
+        machine: "local",
+        sessionId: "ses_sub",
+        title: "Worker",
+        status: "done",
         active: true,
-        entry: { machine: "mac-mini", sessionId: "ses_r1", title: "main" },
+        closable: true,
+        entry: { machine: "local", sessionId: "ses_sub", title: "Worker", subagent: true },
       },
     ])
   })
@@ -128,6 +171,7 @@ describe("topbarState", () => {
       machine: "local",
       sessionId: "ses_1",
       title: "Main thread",
+      subagent: false,
     })
 
     const state = topbarState({
@@ -145,7 +189,7 @@ describe("topbarState", () => {
     expect(state.shownPanel).toBeNull()
     expect(state.sidebarHidden).toBe(true)
     expect(state.tabs).toHaveLength(2)
-    expect(state.tabs[0]).toMatchObject({ kind: "session", active: false })
+    expect(state.tabs[0]).toMatchObject({ kind: "session", active: false, closable: false })
     expect(state.tabs[1]).toEqual({
       kind: "start",
       key: "start",

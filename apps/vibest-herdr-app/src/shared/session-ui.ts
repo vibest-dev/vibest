@@ -450,7 +450,11 @@ export const closeActiveTab = (
   const live = focusedVibestSession(groups, sessions, panes())
 
   if (live !== null) {
-    const key = entryTabKey(sessionTabEntryFrom(live.session))
+    const entry = sessionTabEntryFrom(live.session)
+
+    if (!entry.subagent) return
+
+    const key = entryTabKey(entry)
     const list = projectTabList(readProjectTabs(), live.group.key)
 
     if (list.entries.some((item) => entryTabKey(item) === key)) {

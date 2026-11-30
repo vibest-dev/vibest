@@ -85,14 +85,15 @@ const trailingSlot = (
   index: number,
   active: boolean,
   hovered: boolean,
+  closable: boolean,
   dot: Element | null,
   ui: TopbarUi,
 ): Element => {
-  if (hovered) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
+  if (closable && hovered) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
 
   if (dot !== null) return h_flex().size(CLOSE_SIZE).flex_none().items_center().justify_center().child(dot)
 
-  if (active) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
+  if (closable && active) return closeButton(t, `ws-tab-x-${index}`, (cx) => ui.close(tab, cx))
 
   return div().size(CLOSE_SIZE).flex_none()
 }
@@ -106,6 +107,7 @@ const tabTooltip = (tab: TopbarTab): string => {
 const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Element => {
   const active = tab.kind === "start" || tab.active
   const hovered = ui.hovered === tab.key
+  const closable = tab.kind === "session" ? tab.closable : true
   const dot = tab.kind === "start" ? null : statusDot(t, tab.status)
   const remoteMachine = tab.kind === "session" && tab.machine !== LOCAL ? tab.machine : null
 
@@ -137,7 +139,7 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
       ),
     )
     .child(div().flex_1().min_w(0).truncate().child(tab.title))
-    .child(trailingSlot(t, tab, index, active, hovered, dot, ui))
+    .child(trailingSlot(t, tab, index, active, hovered, closable, dot, ui))
 }
 
 export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: TopbarUi): Element =>

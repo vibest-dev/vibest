@@ -17,17 +17,19 @@ import {
   type SessionTabEntry,
 } from "./project-tabs.ts"
 
-const entry = (id: string, title = id, machine = "local"): SessionTabEntry => ({
+const entry = (id: string, title = id, machine = "local", subagent = false): SessionTabEntry => ({
   machine,
   sessionId: id,
   title,
+  subagent,
 })
 
 describe("project-tabs", () => {
-  it("tracks open tabs independently per project and preserves tab order on re-focus", () => {
+  it("tracks open tabs independently per project, preserves tab order, and keeps subagents after tops", () => {
     let state = EMPTY_PROJECT_TABS
 
     state = activateProjectTab(state, "proj-a", entry("s1", "Main"))
+    state = activateProjectTab(state, "proj-a", entry("sub1", "Helper", "local", true))
     state = activateProjectTab(state, "proj-a", entry("s2", "Worker"))
     state = activateProjectTab(state, "proj-b", entry("b1", "API"))
     state = activateProjectTab(state, "proj-a", entry("s1", "Main renamed"))
@@ -35,69 +37,76 @@ describe("project-tabs", () => {
     const listA = projectTabList(state, "proj-a")
     const listB = projectTabList(state, "proj-b")
 
-    expect(listA.entries).toEqual([entry("s1", "Main renamed"), entry("s2", "Worker")])
+    expect(listA.entries).toEqual([
+      entry("s1", "Main renamed"),
+      entry("s2", "Worker"),
+      entry("sub1", "Helper", "local", true),
+    ])
     expect(listA.activeKey).toBe(sessionTabKey("local", "s1"))
-    expect(listA.mru).toEqual([sessionTabKey("local", "s1"), sessionTabKey("local", "s2")])
+    expect(listA.mru).toEqual([
+      sessionTabKey("local", "s1"),
+      sessionTabKey("local", "s2"),
+      sessionTabKey("local", "sub1"),
+    ])
 
     expect(listB.entries).toEqual([entry("b1", "API")])
     expect(listB.activeKey).toBe(sessionTabKey("local", "b1"))
   })
 
-  it("caps open tabs per project by evicting the least-recently-used non-active tab", () => {
+  it("evicts least-recently-used non-active subagents on overflow without ever evicting top-level tabs", () => {
     let state = EMPTY_PROJECT_TABS
 
     state = activateProjectTab(state, "proj-a", entry("s1"), 3)
-    state = activateProjectTab(state, "proj-a", entry("s2"), 3)
-    state = activateProjectTab(state, "proj-a", entry("s3"), 3)
-    state = activateProjectTab(state, "proj-a", entry("s1"), 3)
-    state = activateProjectTab(state, "proj-a", entry("s4"), 3)
+    state = activateProjectTab(state, "proj-a", entry("sub1", "Sub 1", "local", true), 3)
+    state = activateProjectTab(state, "proj-a", entry("sub2", "Sub 2", "local", true), 3)
+    state = activateProjectTab(state, "proj-a", entry("sub1", "Sub 1", "local", true), 3)
+    state = activateProjectTab(state, "proj-a", entry("sub3", "Sub 3", "local", true), 3)
 
     expect(projectTabList(state, "proj-a").entries.map(entryTabKey)).toEqual([
       sessionTabKey("local", "s1"),
-      sessionTabKey("local", "s3"),
-      sessionTabKey("local", "s4"),
+      sessionTabKey("local", "sub1"),
+      sessionTabKey("local", "sub3"),
     ])
-    expect(projectTabList(state, "proj-a").activeKey).toBe(sessionTabKey("local", "s4"))
+    expect(projectTabList(state, "proj-a").activeKey).toBe(sessionTabKey("local", "sub3"))
   })
 
-  it("focuses the right neighbor or left neighbor within the same project on close", () => {
+  it("closes subagent tabs and focuses the adjacent tab in the same project, while refusing to close top-level tabs", () => {
     let state = EMPTY_PROJECT_TABS
 
     state = activateProjectTab(state, "proj-a", entry("s1"))
     state = activateProjectTab(state, "proj-a", entry("s2"))
-    state = activateProjectTab(state, "proj-a", entry("s3"))
-    state = activateProjectTab(state, "proj-b", entry("b1"))
-    state = activateProjectTab(state, "proj-a", entry("s1"))
+    state = activateProjectTab(state, "proj-a", entry("sub1", "Sub 1", "local", true))
+    state = activateProjectTab(state, "proj-a", entry("sub2", "Sub 2", "local", true))
 
-    const closedFirst = closeProjectTab(state, "proj-a", sessionTabKey("local", "s1"))
+    const refusedTop = closeProjectTab(state, "proj-a", sessionTabKey("local", "s1"))
 
-    expect(closedFirst.focus).toEqual(entry("s2"))
-    expect(projectTabList(closedFirst.next, "proj-a").activeKey).toBe(sessionTabKey("local", "s2"))
-    expect(projectTabList(closedFirst.next, "proj-b").entries).toEqual([entry("b1")])
+    expect(refusedTop.focus).toBeNull()
+    expect(projectTabList(refusedTop.next, "proj-a").entries).toHaveLength(4)
 
-    const activeLast = activateProjectTab(closedFirst.next, "proj-a", entry("s3"))
-    const closedLast = closeProjectTab(activeLast, "proj-a", sessionTabKey("local", "s3"))
+    const closedLastSub = closeProjectTab(state, "proj-a", sessionTabKey("local", "sub2"))
 
-    expect(closedLast.focus).toEqual(entry("s2"))
+    expect(closedLastSub.focus).toEqual(entry("sub1", "Sub 1", "local", true))
+    expect(projectTabList(closedLastSub.next, "proj-a").activeKey).toBe(sessionTabKey("local", "sub1"))
 
-    const closedOnly = closeProjectTab(closedLast.next, "proj-a", sessionTabKey("local", "s2"))
+    const closedOnlySub = closeProjectTab(closedLastSub.next, "proj-a", sessionTabKey("local", "sub1"))
 
-    expect(closedOnly.focus).toBeNull()
-    expect(projectTabList(closedOnly.next, "proj-a").entries).toEqual([])
-    expect(projectTabList(closedOnly.next, "proj-b").entries).toEqual([entry("b1")])
+    expect(closedOnlySub.focus).toEqual(entry("s2"))
+    expect(projectTabList(closedOnlySub.next, "proj-a").activeKey).toBe(sessionTabKey("local", "s2"))
+    expect(projectTabList(closedOnlySub.next, "proj-a").entries).toEqual([entry("s1"), entry("s2")])
   })
 
-  it("keeps active tab unchanged when closing an inactive tab", () => {
+  it("keeps active tab unchanged when closing an inactive subagent tab", () => {
     let state = EMPTY_PROJECT_TABS
 
     state = activateProjectTab(state, "proj-a", entry("s1"))
-    state = activateProjectTab(state, "proj-a", entry("s2"))
+    state = activateProjectTab(state, "proj-a", entry("sub1", "Sub 1", "local", true))
+    state = activateProjectTab(state, "proj-a", entry("s1"))
 
-    const closed = closeProjectTab(state, "proj-a", sessionTabKey("local", "s1"))
+    const closed = closeProjectTab(state, "proj-a", sessionTabKey("local", "sub1"))
 
     expect(closed.focus).toBeNull()
-    expect(projectTabList(closed.next, "proj-a").activeKey).toBe(sessionTabKey("local", "s2"))
-    expect(projectTabList(closed.next, "proj-a").entries).toEqual([entry("s2")])
+    expect(projectTabList(closed.next, "proj-a").activeKey).toBe(sessionTabKey("local", "s1"))
+    expect(projectTabList(closed.next, "proj-a").entries).toEqual([entry("s1")])
   })
 
   it("resolves previous MRU tab, last active tab, 1-based tab index, and session project lookup", () => {
@@ -121,6 +130,35 @@ describe("project-tabs", () => {
     expect(findProjectForSessionId(state, "missing")).toBeNull()
   })
 
+  it("auto-includes all live top-level sessions in stable order while keeping subagents after tops", () => {
+    let state = EMPTY_PROJECT_TABS
+
+    state = activateProjectTab(state, "proj-a", entry("s2", "Second"))
+    state = activateProjectTab(state, "proj-a", entry("sub1", "Subagent", "local", true))
+
+    const synced = pruneProjectTabs(state, {
+      sessions: [
+        { projectKey: "proj-a", machine: "local", sessionId: "s1", title: "First", isTop: true },
+        { projectKey: "proj-a", machine: "local", sessionId: "s2", title: "Second live", isTop: true },
+        { projectKey: "proj-a", machine: "mac-mini", sessionId: "r1", title: "Remote", isTop: true },
+        { projectKey: "proj-a", machine: "local", sessionId: "sub1", title: "Subagent", isTop: false },
+        { projectKey: "proj-a", machine: "local", sessionId: "sub2", title: "Unopened sub", isTop: false },
+        { projectKey: "proj-b", machine: "local", sessionId: "b1", title: "Brand new project", isTop: true },
+      ],
+      loadedSessionMachines: new Set(["local", "mac-mini"]),
+    })
+
+    expect(projectTabList(synced, "proj-a").entries).toEqual([
+      entry("s2", "Second live"),
+      entry("s1", "First"),
+      entry("r1", "Remote", "mac-mini"),
+      entry("sub1", "Subagent", "local", true),
+    ])
+    expect(projectTabList(synced, "proj-a").activeKey).toBe(sessionTabKey("local", "sub1"))
+    expect(projectTabList(synced, "proj-b").entries).toEqual([entry("b1", "Brand new project")])
+    expect(projectTabList(synced, "proj-b").activeKey).toBe(sessionTabKey("local", "b1"))
+  })
+
   it("never wipes persisted sessions before their machine feed loads and prunes ended sessions once loaded", () => {
     let state = EMPTY_PROJECT_TABS
 
@@ -140,7 +178,7 @@ describe("project-tabs", () => {
     ])
 
     const afterLocalOnly = pruneProjectTabs(state, {
-      sessions: [{ projectKey: "proj-a", machine: "local", sessionId: "s1", title: "Fresh local" }],
+      sessions: [{ projectKey: "proj-a", machine: "local", sessionId: "s1", title: "Fresh local", isTop: true }],
       loadedSessionMachines: new Set(["local"]),
     })
 
@@ -155,6 +193,7 @@ describe("project-tabs", () => {
     let state = EMPTY_PROJECT_TABS
 
     state = activateProjectTab(state, "proj-a", entry("s1", "Main"))
+    state = activateProjectTab(state, "proj-a", entry("sub1", "Helper", "local", true))
     state = activateProjectTab(state, "proj-b", entry("r1", "Remote", "mac-mini"))
 
     expect(parseProjectTabs(serializeProjectTabs(state))).toEqual(state)

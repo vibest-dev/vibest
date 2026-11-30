@@ -100,6 +100,7 @@ export const sessionTabEntryFrom = (session: VibestSession): SessionTabEntry => 
   machine: session.machine,
   sessionId: session.id,
   title: session.name,
+  subagent: session.parentId !== null,
 })
 
 export const recordActivatedProjectTab = (projectKey: string, entry: SessionTabEntry): ProjectTabsState => {
@@ -214,20 +215,20 @@ const sameSync = (a: SyncState, b: SyncState): boolean =>
   a.pendingFullKey === b.pendingFullKey && a.pendingUntil === b.pendingUntil && a.observedFullKey === b.observedFullKey
 
 export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs => {
-  const bySession = groupLookup(input.groups)
   const liveSessions: LiveProjectSession[] = []
 
-  for (const session of input.sessions) {
-    const group = bySession.get(`${session.machine}:${session.id}`)
+  for (const group of input.groups) {
+    const topIds = new Set(group.tops.map((s) => `${s.machine}:${s.id}`))
 
-    if (!group) continue
-
-    liveSessions.push({
-      projectKey: group.key,
-      machine: session.machine,
-      sessionId: session.id,
-      title: session.name,
-    })
+    for (const session of group.sessions) {
+      liveSessions.push({
+        projectKey: group.key,
+        machine: session.machine,
+        sessionId: session.id,
+        title: session.name,
+        isTop: topIds.has(`${session.machine}:${session.id}`),
+      })
+    }
   }
 
   const loadedSessionMachines = new Set<string>()

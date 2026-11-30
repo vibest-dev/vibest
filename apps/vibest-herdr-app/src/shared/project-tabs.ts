@@ -4,6 +4,7 @@ export interface SessionTabEntry {
   readonly machine: string
   readonly sessionId: string
   readonly title: string
+  readonly subagent: boolean
 }
 
 export interface ProjectTabList {
@@ -21,6 +22,7 @@ export interface LiveProjectSession {
   readonly machine: string
   readonly sessionId: string
   readonly title: string
+  readonly isTop: boolean
 }
 
 export interface PruneProjectTabsInput {
@@ -37,6 +39,7 @@ interface StoredSessionTabEntry {
   readonly machine?: string
   readonly sessionId?: string
   readonly title?: string
+  readonly subagent?: boolean
 }
 
 interface StoredProjectTabList {
@@ -66,7 +69,7 @@ export const projectTabList = (state: ProjectTabsState, projectKey: string): Pro
   state.byProject[projectKey] ?? EMPTY_PROJECT_TAB_LIST
 
 const sameEntry = (a: SessionTabEntry, b: SessionTabEntry): boolean =>
-  a.machine === b.machine && a.sessionId === b.sessionId && a.title === b.title
+  a.machine === b.machine && a.sessionId === b.sessionId && a.title === b.title && a.subagent === b.subagent
 
 const sameList = (a: ProjectTabList, b: ProjectTabList): boolean => {
   if (a.activeKey !== b.activeKey || a.entries.length !== b.entries.length || a.mru.length !== b.mru.length) {
@@ -116,7 +119,7 @@ const evictionIndex = (entries: readonly SessionTabEntry[], mru: readonly string
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i]
 
-    if (!entry) continue
+    if (!entry || !entry.subagent) continue
 
     const key = entryTabKey(entry)
 
@@ -157,6 +160,11 @@ const capEntries = (
   return { entries: kept, mru: mru.filter((k) => valid.has(k)) }
 }
 
+const orderTopsFirst = (entries: readonly SessionTabEntry[]): SessionTabEntry[] => [
+  ...entries.filter((entry) => !entry.subagent),
+  ...entries.filter((entry) => entry.subagent),
+]
+
 const withProjectList = (state: ProjectTabsState, projectKey: string, list: ProjectTabList): ProjectTabsState => {
   if (list.entries.length === 0) {
     const { [projectKey]: _removed, ...rest } = state.byProject
@@ -179,10 +187,13 @@ export const activateProjectTab = (
   const key = entryTabKey(entry)
   const existing = list.entries.findIndex((item) => entryTabKey(item) === key)
 
-  const updated =
+  const updated = orderTopsFirst(
     existing === -1
       ? [...list.entries, entry]
-      : list.entries.map((item, i) => (i === existing ? { ...item, title: entry.title || item.title } : item))
+      : list.entries.map((item, i) =>
+          i === existing ? { ...item, title: entry.title || item.title, subagent: entry.subagent } : item,
+        ),
+  )
 
   const valid = new Set(updated.map(entryTabKey))
   const mru = bumpMru(list.mru, key, valid)
@@ -194,8 +205,9 @@ export const activateProjectTab = (
 export const closeProjectTab = (state: ProjectTabsState, projectKey: string, key: string): CloseProjectTabResult => {
   const list = projectTabList(state, projectKey)
   const index = list.entries.findIndex((item) => entryTabKey(item) === key)
+  const target = index === -1 ? undefined : list.entries[index]
 
-  if (index === -1) return { next: state, focus: null }
+  if (!target || !target.subagent) return { next: state, focus: null }
 
   const entries = list.entries.filter((_, i) => i !== index)
   const valid = new Set(entries.map(entryTabKey))
@@ -282,23 +294,70 @@ export const findProjectForSessionId = (state: ProjectTabsState, sessionId: stri
 
 export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabsInput): ProjectTabsState => {
   const liveByKey = new Map(live.sessions.map((s) => [sessionTabKey(s.machine, s.sessionId), s]))
+  const topsByProject = new Map<string, LiveProjectSession[]>()
+
+  for (const session of live.sessions) {
+    if (!session.isTop) continue
+
+    const list = topsByProject.get(session.projectKey) ?? []
+
+    list.push(session)
+    topsByProject.set(session.projectKey, list)
+  }
+
+  const allProjects = new Set([...Object.keys(state.byProject), ...topsByProject.keys()])
   const nextByProject: Record<string, ProjectTabList> = {}
 
-  for (const [projectKey, list] of Object.entries(state.byProject)) {
-    const entries: SessionTabEntry[] = []
+  for (const projectKey of allProjects) {
+    const list = state.byProject[projectKey] ?? EMPTY_PROJECT_TAB_LIST
+    const topEntries: SessionTabEntry[] = []
+    const subEntries: SessionTabEntry[] = []
+    const seen = new Set<string>()
 
     for (const entry of list.entries) {
       const key = entryTabKey(entry)
+
+      if (seen.has(key)) continue
+
       const match = liveByKey.get(key)
 
       if (match) {
-        if (match.projectKey === projectKey) {
-          entries.push({ machine: entry.machine, sessionId: entry.sessionId, title: match.title || entry.title })
+        if (match.projectKey !== projectKey) continue
+
+        seen.add(key)
+
+        const refreshed: SessionTabEntry = {
+          machine: entry.machine,
+          sessionId: entry.sessionId,
+          title: match.title || entry.title,
+          subagent: !match.isTop,
         }
+
+        if (refreshed.subagent) subEntries.push(refreshed)
+        else topEntries.push(refreshed)
       } else if (!live.loadedSessionMachines.has(entry.machine)) {
-        entries.push(entry)
+        seen.add(key)
+
+        if (entry.subagent) subEntries.push(entry)
+        else topEntries.push(entry)
       }
     }
+
+    for (const top of topsByProject.get(projectKey) ?? []) {
+      const key = sessionTabKey(top.machine, top.sessionId)
+
+      if (seen.has(key)) continue
+
+      seen.add(key)
+      topEntries.push({
+        machine: top.machine,
+        sessionId: top.sessionId,
+        title: top.title,
+        subagent: false,
+      })
+    }
+
+    const entries = [...topEntries, ...subEntries]
 
     if (entries.length === 0) continue
 
@@ -329,6 +388,7 @@ const normalizeList = (raw: StoredProjectTabList | undefined, max: number): Proj
       machine: String(item.machine),
       sessionId: String(item.sessionId),
       title: String(item.title ?? ""),
+      subagent: Boolean(item.subagent),
     }
 
     const key = entryTabKey(entry)
@@ -341,11 +401,12 @@ const normalizeList = (raw: StoredProjectTabList | undefined, max: number): Proj
 
   if (entries.length === 0) return null
 
+  const ordered = orderTopsFirst(entries)
   const rawMru = Array.isArray(raw.mru) ? raw.mru.map(String) : []
   const mru = [...new Set(rawMru.filter((k) => seen.has(k)))]
   const candidateActive = raw.activeKey ? String(raw.activeKey) : null
   const activeKey = candidateActive && seen.has(candidateActive) ? candidateActive : (mru[0] ?? null)
-  const capped = capEntries(entries, mru, activeKey ?? "", max)
+  const capped = capEntries(ordered, mru, activeKey ?? "", max)
   const keptKeys = new Set(capped.entries.map(entryTabKey))
 
   return {

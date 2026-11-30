@@ -22,17 +22,9 @@ import { everywhere, publishMachines, readMachine, VibestFeed } from "../../shar
 import type { MachineView } from "../../shared/watch-state.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
-const CLOCK_MS = 30_000
 const MACHINES_MS = 15_000
 const MARKS = "vibest.project-marks"
-const FOLDED = "vibest.project-folded"
 const KINDS = "vibest.machine-kinds"
-
-const savedFolded = (): Set<string> => {
-  const keys: string[] = JSON.parse(localStorage.getItem(FOLDED) ?? "[]")
-
-  return new Set(keys)
-}
 
 const savedMarks = (): Record<string, MarkChoice> => {
   const marks: Record<string, MarkChoice> = JSON.parse(localStorage.getItem(MARKS) ?? "{}")
@@ -59,29 +51,24 @@ const localDirectory = (g: ProjectGroup): string | null =>
 export default class Projects extends View implements ProjectsUi {
   hovered: string | null
   selected: Selected | null
-  now: number
   feed: VibestFeed
   cx: AsyncContext
   marks: Record<string, MarkChoice>
   favicons: Map<string, string | null>
   editing: string | null
   input: InputState
-  foldedKeys: Set<string>
   views: Record<string, MachineView>
   reading: Set<string>
   probed: Set<string>
-  allKeys: Set<string>
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.hovered = null
     this.marks = savedMarks()
     this.favicons = new Map()
     this.editing = null
-    this.foldedKeys = savedFolded()
     this.views = {}
     this.reading = new Set()
     this.probed = new Set()
-    this.allKeys = new Set()
     this.input = InputState.new({ placeholder: "Aa" })
     this.input.on("change", (_e, changed) => {
       if (this.editing !== null) this.choose(this.editing, { text: chosenText(this.input.value()) }, changed)
@@ -90,7 +77,6 @@ export default class Projects extends View implements ProjectsUi {
       this.editing = null
       done.notify()
     })
-    this.now = Date.now()
     this.feed = new VibestFeed()
     this.cx = cx
 
@@ -106,11 +92,6 @@ export default class Projects extends View implements ProjectsUi {
     publishKinds(JSON.parse(localStorage.getItem(KINDS) ?? "{}"))
     this.readMachines()
     cx.timer.every(MACHINES_MS, () => this.readMachines())
-
-    cx.timer.every(CLOCK_MS, (ticked) => {
-      this.now = Date.now()
-      ticked.notify()
-    })
   }
 
   command(name: string, cx: Context): void {
@@ -175,27 +156,6 @@ export default class Projects extends View implements ProjectsUi {
         publishMachines(this.views)
       })
     }
-  }
-
-  folded(key: string): boolean {
-    return this.foldedKeys.has(key)
-  }
-
-  fold(key: string, cx: Context): void {
-    if (!this.foldedKeys.delete(key)) this.foldedKeys.add(key)
-
-    localStorage.setItem(FOLDED, JSON.stringify([...this.foldedKeys]))
-    cx.notify()
-  }
-
-  allShown(key: string): boolean {
-    return this.allKeys.has(key)
-  }
-
-  showAll(key: string, cx: Context): void {
-    if (!this.allKeys.delete(key)) this.allKeys.add(key)
-
-    cx.notify()
   }
 
   favicon(g: ProjectGroup): string | null {

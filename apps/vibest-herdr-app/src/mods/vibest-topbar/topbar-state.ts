@@ -17,6 +17,7 @@ export interface TopbarSessionTab {
   readonly title: string
   readonly status: string
   readonly active: boolean
+  readonly closable: boolean
   readonly entry: SessionTabEntry
 }
 
@@ -90,6 +91,7 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
         title: live?.name || entry.title || entry.sessionId,
         status: live?.status ?? "idle",
         active: input.start === null && list.activeKey === key,
+        closable: live ? live.parentId !== null : entry.subagent,
         entry,
       })
     }
