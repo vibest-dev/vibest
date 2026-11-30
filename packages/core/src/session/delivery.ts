@@ -16,7 +16,7 @@ import {
   startOf,
 } from "../database/rows.ts"
 import { Harnesses } from "../harness/registry.ts"
-import { Inbox, content as inboxContent } from "../inbox.ts"
+import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { errorMessage } from "../plugin.ts"
 import * as Reactor from "../reactor.ts"
@@ -110,7 +110,7 @@ export const make = Effect.gen(function* () {
     const claimed: Array<number> = []
     let handedInto: number | undefined
     yield* into(
-      batch.map((r) => r.message).join("\n\n"),
+      yield* inbox.render(session, batch),
       Effect.flatMap(sessionStore.openExecution(session.id), (execution) =>
         inboxStore.claim(session.id, ids, execution).pipe(
           Effect.tap((got) =>
@@ -408,7 +408,8 @@ export const make = Effect.gen(function* () {
         const h = yield* runtimes.route(runtimeOf(session))
         const terminal = terminalOf(session)?.target
 
-        if (terminal !== undefined) yield* h.send(terminal, { text: inboxContent(rows) }).pipe(Effect.ignore)
+        if (terminal !== undefined)
+          yield* h.send(terminal, { text: yield* inbox.render(session, rows) }).pipe(Effect.ignore)
       }).pipe(Effect.catchTag("NoRuntime", () => Effect.void)),
     )
   })

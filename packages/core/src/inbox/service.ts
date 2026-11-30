@@ -1,19 +1,23 @@
 import { type Sender } from "@vibest/schema/event"
 import { sessionLabel } from "@vibest/schema/id"
+import { Layout } from "@vibest/schema/layout"
 import type { Taken, InboxRow } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Queue, Stream } from "effect"
+import { Clock, Context, Effect, FileSystem, Layer, Path, Queue, Stream } from "effect"
 
 import { Bus } from "../bus.ts"
 import { type NewInboxRow, type SessionRow, harnessIdOf, localSessionOf } from "../database/rows.ts"
+import { PlatformNode } from "../effect/platform.ts"
+import { PrivateFile } from "../effect/private-file.ts"
 import { Harnesses } from "../harness/registry.ts"
 import * as Reactor from "../reactor.ts"
 import { Drain } from "../runtime/drain.ts"
 import { agentState, alive, RuntimeError, type Runtime } from "../runtime/registry.ts"
 import { detailOf } from "../session/replies.ts"
 import { SessionStore } from "../session/store.ts"
+import { content, spillFile, spillNotice, spills } from "./spill.ts"
 import { InboxStore } from "./store.ts"
 
 export type Presence = "idle" | "busy" | "gone" | "unknown"
@@ -29,8 +33,6 @@ export const terminalPresence = Effect.fn("Inbox.terminalPresence")(function* (
   return seen === "idle" ? "idle" : "busy"
 })
 
-export const content = (batch: ReadonlyArray<InboxRow>) => batch.map((r) => r.message).join("\n\n")
-
 export type Undelivered = ReadonlyArray<{
   readonly id: number
   readonly message: string
@@ -42,6 +44,7 @@ export interface Interface {
   readonly enqueue: (row: NewInboxRow) => Effect.Effect<InboxRow | undefined>
   readonly pulls: (harnessId: string) => boolean
   readonly take: (sessionId: string, process: number | undefined) => Effect.Effect<Taken | undefined>
+  readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>) => Effect.Effect<string>
   readonly stream: (sessionId: string) => Stream.Stream<null>
   readonly claimRetype: (sessionId: string, execution: number) => Effect.Effect<boolean>
   readonly undelivered: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<void>
@@ -58,6 +61,9 @@ export const layer = Layer.effect(
     const drain = yield* Drain.Service
     const harnesses = yield* Harnesses.Service
     const reactor = yield* Reactor.make
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const layout = yield* Layout
 
     const pulls = (harnessId: string) => harnesses.find(harnessId)?.delivery === "pull"
 
@@ -108,6 +114,24 @@ export const layer = Layer.effect(
         }),
       )
 
+    const render = Effect.fn("Inbox.render")(function* (session: SessionRow, batch: ReadonlyArray<InboxRow>) {
+      if (!spills(batch)) return content(batch)
+
+      const file = path.join(
+        layout.scratchpadDir(session.projectId),
+        `inbox-${session.id}-${yield* Clock.currentTimeMillis}.md`,
+      )
+
+      return yield* PrivateFile.writePrivateAtomic(fs, path, file, spillFile(batch)).pipe(
+        Effect.as(spillNotice(batch, file)),
+        Effect.catch((error) =>
+          Effect.logWarning(`could not write ${file}; delivering the batch inline`, error).pipe(
+            Effect.as(content(batch)),
+          ),
+        ),
+      )
+    })
+
     const take = Effect.fn("Inbox.take")(function* (sessionId: string, process: number | undefined) {
       if ((yield* drain.phase) !== "open") return undefined
       const session = yield* sessionStore.getSession(sessionId)
@@ -121,7 +145,7 @@ export const layer = Layer.effect(
       return {
         execution: taken.execution,
         ids: taken.rows.map((r) => r.id),
-        content: content(taken.rows),
+        content: yield* render(session, taken.rows),
         detail: detailOf(taken.rows),
       } satisfies Taken
     })
@@ -177,12 +201,30 @@ export const layer = Layer.effect(
       Effect.sync(() => handedOver.delete(handedKey(sessionId, execution))),
     )
 
-    return Service.of({ enqueue: inboxStore.insertInbox, pulls, take, stream, claimRetype, undelivered, dropQueue })
+    return Service.of({
+      enqueue: inboxStore.insertInbox,
+      pulls,
+      take,
+      render,
+      stream,
+      claimRetype,
+      undelivered,
+      dropQueue,
+    })
   }),
 )
 
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Bus.node, SessionStore.node, InboxStore.node, Drain.node, Harnesses.node],
+  deps: [
+    Bus.node,
+    SessionStore.node,
+    InboxStore.node,
+    Drain.node,
+    Harnesses.node,
+    PlatformNode.fileSystem,
+    PlatformNode.path,
+    PlatformNode.layout,
+  ],
 })

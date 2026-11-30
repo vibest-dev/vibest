@@ -78,6 +78,13 @@ A send repeated with the same request id gets the same answer and makes one mess
 
 Two sends from the same session that are waiting together reach the entry session as one message.
 
+## S70. A backlog reaches a session once, in one file
+
+Messages from sessions, plugins and vibest that wait together are delivered in one execution, whoever sent them; a
+message the user sent is never in the same execution as them. Three or more of them (or two over 16 KiB) are written to
+one file in the Project scratchpad, and the session gets one short vibest message naming that file with one line per
+message; every message is in the file in full, and all of them are delivered in that one execution.
+
 ## S45. A session sends to the entry session
 
 `vibest send` from a session to the entry session of its project queues one message from that session; the entry session gets

@@ -10,7 +10,7 @@ import { HARNESSES, PULLING_PI } from "@vibest/testkit/harnesses"
 import { until } from "@vibest/testkit/observe"
 import { makeRepository, restartSessions } from "@vibest/testkit/session"
 import { spawnInput, test as plainTest } from "@vibest/testkit/sessions-helpers"
-import { Effect, Ref } from "effect"
+import { Effect, FileSystem, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -292,6 +292,44 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* sessions.check(id)
       assert.strictEqual(yield* sessionStore.openExecution(id), first)
       assert.strictEqual((yield* sessionStore.getSession(id))?.status, "working")
+    }),
+  )
+
+  test(
+    "a backlog of three non-user messages from different senders is one execution whose input points to one file",
+    Effect.gen(function* () {
+      const { inboxStore, inbox, entryId, sender } = yield* entryAsked
+      const fs = yield* FileSystem.FileSystem
+      const long = `plugin report\n${"x".repeat(200)}`
+      yield* inboxStore.insertSend(entryId, "a vibest notice", { type: "vibest" })
+      yield* inboxStore.insertSend(entryId, long, { type: "plugin", plugin: "watcher" })
+      const taken = (yield* inbox.take(entryId, undefined))!
+      const file = /written to (\S+) so/.exec(taken.content)?.[1]
+
+      assert.lengthOf(taken.ids, 3)
+      assert.match(taken.content, /^<vibest-message>\n<message>\n3 queued messages/)
+      assert.include(taken.content, `- #1 [${sender}] a question`)
+      assert.include(taken.content, "- #2 [vibest] a vibest notice")
+      assert.include(taken.content, "- #3 [plugin watcher] plugin report")
+      assert.notInclude(taken.content, "x".repeat(200))
+      assert.include(yield* fs.readFileString(file!), long)
+      assert.strictEqual((yield* fs.stat(file!)).mode & 0o777, 0o600)
+      assert.isUndefined(yield* inbox.take(entryId, undefined))
+    }),
+  )
+
+  test(
+    "two short non-user messages stay inline and a user message is never batched with them",
+    Effect.gen(function* () {
+      const { inboxStore, inbox, entryId } = yield* entryAsked
+      yield* inboxStore.insertSend(entryId, "a vibest notice", { type: "vibest" })
+      yield* inboxStore.insertSend(entryId, "from the user", { type: "user" })
+      const first = (yield* inbox.take(entryId, undefined))!
+
+      assert.lengthOf(first.ids, 2)
+      assert.include(first.content, "a question")
+      assert.include(first.content, "a vibest notice")
+      assert.notInclude(first.content, "from the user")
     }),
   )
 })

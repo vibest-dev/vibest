@@ -482,7 +482,11 @@ How an execution ends:
   process of the session is dropped (schema.md). An end that arrives while the open execution is not accepted yet is
   earlier activity and changes nothing.
 - Queued Messages: one wake is one delivery; the batch goes pending, delivering, delivered, or failed with the owner
-  told. A broken connection before the handover leaves it pending for the next check; after it, the text may have
+  told. A batch is every queued message up to the first one of the other kind: the user's own messages (sent bare) or
+  every other sender's (wrapped), never both. A batch of three or more wrapped messages, or of two over 16 KiB, is
+  written to one `inbox-<session>-<ms>.md` file in the project scratchpad and delivered as one `<vibest-message>`
+  naming the file with a one-line index (`Inbox.render`, used by typed and pulled delivery alike); a failed write
+  delivers it inline. A broken connection before the handover leaves it pending for the next check; after it, the text may have
   arrived, so it is not sent again and the owner decides.
 - Text the user types while no execution is open opens one (no inbox row). It is stamped when the hook arrives, before
   the session's lock is taken: the lock can be held for seconds (a delivery, an interrupt, an archive) and the typed
