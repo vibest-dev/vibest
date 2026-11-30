@@ -98,8 +98,8 @@ export const agySetup: Harness.Setup = {
   description:
     "Register vibest's agy plugin with agy. Its hooks report a vibest session's work to vibestd and act only inside vibest sessions; its skills are listed in every agy session",
   file: ({ home }) => `${home}/.gemini/config/plugins.json`,
-  edit: (current, { pluginDir }) => {
-    const path = `${pluginDir}/.agents/plugins`
+  edit: (current, { pluginDir: path }) => {
+    const legacy = `${path}/.agents/plugins`
     const config = current === undefined ? {} : record(parseJson(current))
 
     if (config === undefined) return { problem: "it is not a JSON object; fix it, then run vibest harness setup agy" }
@@ -108,9 +108,19 @@ export const agySetup: Harness.Setup = {
     if (!Array.isArray(entries))
       return { problem: "its entries is not a list; fix it, then run vibest harness setup agy" }
 
-    if (entries.some((entry) => record(entry)?.path === path)) return undefined
+    const paths = entries.map((entry) => record(entry)?.path)
 
-    return { after: `${JSON.stringify({ ...config, entries: [...entries, { path }] }, null, 2)}\n` }
+    if (!paths.includes(legacy)) {
+      if (paths.includes(path)) return undefined
+
+      return { after: `${JSON.stringify({ ...config, entries: [...entries, { path }] }, null, 2)}\n` }
+    }
+
+    const migrated = paths.includes(path)
+      ? entries.filter((_, i) => paths[i] !== legacy)
+      : entries.map((entry, i) => (paths[i] === legacy ? { path } : entry))
+
+    return { after: `${JSON.stringify({ ...config, entries: migrated }, null, 2)}\n` }
   },
 }
 

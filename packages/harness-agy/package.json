@@ -11,9 +11,9 @@
   },
   "files": [
     "src",
-    ".agents/plugins/vibest/plugin.json",
-    ".agents/plugins/vibest/hooks.json",
-    ".agents/plugins/vibest/hook.sh",
+    "vibest/plugin.json",
+    "vibest/hooks.json",
+    "vibest/hook.sh",
     "README.md",
     "LICENSE"
   ],
