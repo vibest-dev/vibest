@@ -22,7 +22,15 @@ import {
   layout,
 } from "herdr"
 
-import { machineIcon } from "../../shared/machine-icons.ts"
+import {
+  chooseKind,
+  chosenKinds,
+  detectedKind,
+  KIND_LABELS,
+  kindIcon,
+  machineIcon,
+  restoreChosenKinds,
+} from "../../shared/machine-icons.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import { showTabs, startRequest } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
@@ -118,6 +126,8 @@ export default class Spaces extends View {
     this.scroll = ScrollHandle.new() // the list's position: the active space is brought into view through it
     this.activeAt = -1 // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = []
+    this.pickingIcon = undefined // the machine whose icon picker is open (null: this computer)
+    restoreChosenKinds()
     try {
       this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}")
       if (!this.reconnecting || typeof this.reconnecting !== "object" || Array.isArray(this.reconnecting))
@@ -463,8 +473,12 @@ export default class Spaces extends View {
         .border_1()
         .border_color(t.chrome)
         .bg(connected ? t.ansi2 : t.dim)
-      const head = h_flex()
+      const bar = h_flex()
         .id(`machine-${m ?? "local"}`)
+        .on_mouse_down("right", (_e, cx) => {
+          this.pickingIcon = this.pickingIcon === m ? undefined : m
+          cx.notify()
+        })
         .h(32)
         .flex_none()
         .px(collapsed ? 0 : 8)
@@ -595,6 +609,53 @@ export default class Spaces extends View {
                 .flex_none(),
             ),
         )
+      const chosen = chosenKinds()[m ?? "local"]
+      const picker = () =>
+        h_flex()
+          .h(32)
+          .flex_none()
+          .px(8)
+          .gap(4)
+          .items_center()
+          .text_size(SMALL())
+          .text_color(t.dim)
+          .children(
+            Object.keys(KIND_LABELS).map((kind) =>
+              div()
+                .id(`machine-icon-${m ?? "local"}-${kind}`)
+                .flex_none()
+                .size(24)
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(8)
+                .when(kind === (chosen ?? detectedKind(m)), (el) => el.bg(t.raised).text_color(t.foreground))
+                .hover((s) => s.bg(t.hover).text_color(t.foreground))
+                .tooltip(KIND_LABELS[kind])
+                .on_click((_e, cx) => {
+                  chooseKind(m, kind)
+                  cx.notify()
+                })
+                .child(svg(kindIcon(kind)).size(16)),
+            ),
+          )
+          .when(Boolean(chosen), (el) =>
+            el.child(
+              div()
+                .id(`machine-icon-${m ?? "local"}-auto`)
+                .flex_none()
+                .px(4)
+                .rounded(4)
+                .hover((s) => s.text_color(t.foreground))
+                .tooltip(`Detected: ${KIND_LABELS[detectedKind(m)]}`)
+                .on_click((_e, cx) => {
+                  chooseKind(m, null)
+                  cx.notify()
+                })
+                .child("Auto"),
+            ),
+          )
+      const head = !collapsed && this.pickingIcon === m ? v_flex().flex_none().child(bar).child(picker()) : bar
       const empty = h_flex()
         .id(`machine-new-${m ?? "local"}`)
         .h(32)
