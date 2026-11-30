@@ -21,11 +21,10 @@ const BOTTOM = 16
 const TOP_INDENT = 16
 const MARK = 16
 
-export const awayMachine = (g: ProjectGroup): string | null => {
-  const [only] = g.tops
-  const machine = g.tops.length === 1 && only ? only.machine : g.members[0]?.machine
+const awayMachine = (g: ProjectGroup): string | null => {
+  const machine = g.members[0]?.machine
 
-  return g.tops.length > 1 || machine === undefined || machine === LOCAL ? null : machine
+  return g.tops.length > 0 || machine === undefined || machine === LOCAL ? null : machine
 }
 
 export class ProjectsView {
@@ -84,7 +83,7 @@ export class ProjectsView {
   groupRows(g: ProjectGroup): Element[] {
     const t = this.t
     const id = `group-${g.key}`
-    const listed = g.tops.length > 1
+    const listed = g.tops.length > 0
     const chosen = this.ui.selected?.group.key === g.key
     const away = awayMachine(g)
 
