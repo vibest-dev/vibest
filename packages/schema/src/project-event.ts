@@ -52,7 +52,23 @@ export const RepositoriesChanged = Event.durable({
 
 export type RepositoriesChanged = Event.Payload<typeof RepositoriesChanged>
 
-export const Public = Event.inventory(Created, Moved, RepositoriesChanged)
+export const Archived = Event.durable({
+  type: "project.archived",
+  ...options,
+  schema: Base,
+})
+
+export type Archived = Event.Payload<typeof Archived>
+
+export const Unarchived = Event.durable({
+  type: "project.unarchived",
+  ...options,
+  schema: Base,
+})
+
+export type Unarchived = Event.Payload<typeof Unarchived>
+
+export const Public = Event.inventory(Created, Moved, RepositoriesChanged, Archived, Unarchived)
 
 const Sessions = Schema.Array(SessionId)
 const Artifacts = Schema.Array(Text)
