@@ -157,14 +157,10 @@ export const startTop = async (request: StartRequest, harness: string): Promise<
 
   if (!place) return
 
-  const sessionId = await launch({
-    projectId: place.projectId,
-    harness,
-    runtime: "hc",
-    focus: false,
-    fresh: request.fresh,
-    machine: place.machine === LOCAL ? undefined : place.machine,
-  })
+  const sessionId = await launch(
+    { projectId: place.projectId, harness, runtime: "hc", focus: false, fresh: request.fresh },
+    place.machine,
+  )
 
   if (sessionId !== null && startRequest()?.key === request.key) setStart({ ...request, sessionId })
 }

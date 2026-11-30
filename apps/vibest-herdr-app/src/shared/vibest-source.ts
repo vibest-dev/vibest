@@ -1,11 +1,12 @@
 import net from "net"
 
 import type { AsyncContext } from "gpui-kit"
-import { appHome, home, readTextFile } from "herdr"
+import { appHome, exec, home, readTextFile, setShared, shared } from "herdr"
 
+import { REMOTE_READER } from "./remote-reader.ts"
 import { SseResponse } from "./sse.ts"
 import { LOCAL, type VibestState } from "./vibest-model.ts"
-import { applyFrame, emptyState } from "./watch-state.ts"
+import { applyFrame, emptyState, type MachineView, machineView, type WatchEvent, withMachines } from "./watch-state.ts"
 
 const RETRY_MS = 3000
 
@@ -44,7 +45,6 @@ interface LaunchParams {
   readonly runtime: string
   readonly focus: boolean
   readonly fresh: boolean
-  readonly machine: string | undefined
 }
 
 interface Launched {
@@ -55,7 +55,35 @@ interface SeenParams {
   readonly finished: number
 }
 
-const call = async <T>(method: string, path: string, body?: LaunchParams | SeenParams): Promise<T | null> => {
+const REMOTE_MS = 60_000
+
+interface RemoteReply<T> {
+  readonly status: number
+  readonly body: (T & { message?: string }) | null
+}
+
+const there = async <T>(machine: string, method: string, path: string, body: string): Promise<T | null> => {
+  const ran = await exec("python3", ["-c", REMOTE_READER, method, path, body], { on: machine, timeout: REMOTE_MS })
+
+  if (ran.code !== 0) throw new Error(ran.stderr.trim().split("\n").at(-1) || `cannot reach vibest on ${machine}`)
+
+  const reply: RemoteReply<T> = JSON.parse(ran.stdout)
+
+  if (reply.status < 200 || reply.status >= 300) {
+    throw new Error(reply.body?.message ?? `vibestd on ${machine} answered ${reply.status}`)
+  }
+
+  return reply.body
+}
+
+const call = async <T>(
+  method: string,
+  path: string,
+  body?: LaunchParams | SeenParams,
+  machine = LOCAL,
+): Promise<T | null> => {
+  if (machine !== LOCAL) return there<T>(machine, method, path, body ? JSON.stringify(body) : "")
+
   const d = await daemon()
 
   if (!d) throw new Error("vibestd is not running")
@@ -76,8 +104,8 @@ const call = async <T>(method: string, path: string, body?: LaunchParams | SeenP
   return reply
 }
 
-export const launch = async (params: LaunchParams): Promise<string | null> =>
-  (await call<Launched>("POST", "/api/session/launch", params))?.sessionId ?? null
+export const launch = async (params: LaunchParams, machine: string): Promise<string | null> =>
+  (await call<Launched>("POST", "/api/session/launch", params, machine))?.sessionId ?? null
 
 export const markSeen = async (id: string, finished: number): Promise<void> => {
   await call<object>("POST", `/api/session/${id}/seen`, { finished })
@@ -89,10 +117,41 @@ export interface HarnessChoice {
 }
 
 export const harnesses = async (machine: string): Promise<HarnessChoice[]> =>
-  (await call<HarnessChoice[]>(
-    "GET",
-    machine === LOCAL ? "/api/harness" : `/api/harness?machine=${encodeURIComponent(machine)}`,
-  )) ?? []
+  (await call<HarnessChoice[]>("GET", "/api/harness", undefined, machine)) ?? []
+
+const MACHINES = "vibest.machines"
+
+type MachineViews = Readonly<Record<string, MachineView>>
+
+const noViews: MachineViews = {}
+const read = { raw: "", views: noViews }
+
+const machineViews = (): MachineViews => {
+  const raw = String(shared(MACHINES) ?? "")
+
+  if (raw !== read.raw) {
+    read.raw = raw
+    read.views = raw === "" ? {} : JSON.parse(raw)
+  }
+
+  return read.views
+}
+
+export const everywhere = (local: VibestState): VibestState => withMachines(local, machineViews())
+
+export const readMachine = async (name: string): Promise<MachineView> => {
+  try {
+    const event = await there<WatchEvent>(name, "GET", "/api/watch", "")
+
+    return event ? machineView(event, name) : { projects: [], sessions: [], reason: "vibestd sent nothing" }
+  } catch (error) {
+    return { projects: [], sessions: [], reason: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+export const publishMachines = (views: MachineViews): void => {
+  setShared(MACHINES, JSON.stringify(views))
+}
 
 export class VibestFeed {
   state: VibestState = emptyState("Connecting…")

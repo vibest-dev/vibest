@@ -4,7 +4,7 @@ import { checking } from "herdr"
 import { projectGroups } from "../../shared/project-groups.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { VibestFeed } from "../../shared/vibest-source.ts"
+import { everywhere, VibestFeed } from "../../shared/vibest-source.ts"
 import { agentsView, shownGroup } from "./view.ts"
 
 const CLOCK_MS = 30_000
@@ -28,7 +28,7 @@ export default class Agents extends View {
   }
 
   render(): Element {
-    const state = this.feed.state
+    const state = everywhere(this.feed.state)
 
     const groups = projectGroups(state)
 

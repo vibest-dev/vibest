@@ -1,6 +1,6 @@
 import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { appHome, checking, exec, focused, nextCommand, run } from "herdr"
+import { appHome, checking, exec, focused, machines, nextCommand, run } from "herdr"
 
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
 import { chosenText, FAVICONS, type Hex, type MarkChoice } from "../../shared/project-mark.ts"
@@ -15,10 +15,12 @@ import {
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
-import { VibestFeed } from "../../shared/vibest-source.ts"
+import { everywhere, publishMachines, readMachine, VibestFeed } from "../../shared/vibest-source.ts"
+import type { MachineView } from "../../shared/watch-state.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
 const CLOCK_MS = 30_000
+const MACHINES_MS = 15_000
 const MARKS = "vibest.project-marks"
 const FOLDED = "vibest.project-folded"
 
@@ -66,6 +68,8 @@ export default class Projects extends View implements ProjectsUi {
   editing: string | null
   input: InputState
   foldedKeys: Set<string>
+  views: Record<string, MachineView>
+  reading: Set<string>
   allKeys: Set<string>
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -74,6 +78,8 @@ export default class Projects extends View implements ProjectsUi {
     this.favicons = new Map()
     this.editing = null
     this.foldedKeys = savedFolded()
+    this.views = {}
+    this.reading = new Set()
     this.allKeys = new Set()
     this.input = InputState.new({ placeholder: "Aa" })
     this.input.on("change", (_e, changed) => {
@@ -95,6 +101,9 @@ export default class Projects extends View implements ProjectsUi {
       for (;;) this.command(await nextCommand(), task)
     })
 
+    this.readMachines()
+    cx.timer.every(MACHINES_MS, () => this.readMachines())
+
     cx.timer.every(CLOCK_MS, (ticked) => {
       this.now = Date.now()
       ticked.notify()
@@ -110,9 +119,32 @@ export default class Projects extends View implements ProjectsUi {
   }
 
   openRecent(cx: Context): void {
-    const g = projectGroups(this.feed.state).find((group) => group.key === previousProject())
+    const g = projectGroups(everywhere(this.feed.state)).find((group) => group.key === previousProject())
 
     if (g) openProject(g, cx)
+  }
+
+  readMachines(): void {
+    const names = machines().flatMap((m) => (m.name === null ? [] : [m.name]))
+    const known = Object.keys(this.views)
+
+    if (known.some((name) => !names.includes(name))) {
+      this.views = Object.fromEntries(Object.entries(this.views).filter(([name]) => names.includes(name)))
+      publishMachines(this.views)
+    }
+
+    for (const name of names) {
+      if (this.reading.has(name)) continue
+
+      this.reading.add(name)
+      this.cx.spawn(async () => {
+        const view = await readMachine(name)
+
+        this.reading.delete(name)
+        this.views = { ...this.views, [name]: view }
+        publishMachines(this.views)
+      })
+    }
   }
 
   folded(key: string): boolean {
@@ -197,7 +229,7 @@ export default class Projects extends View implements ProjectsUi {
   }
 
   render(): Element {
-    const state = this.feed.state
+    const state = everywhere(this.feed.state)
     const groups = projectGroups(state)
 
     this.selected = selected(groups)
