@@ -52,6 +52,8 @@ export const make = Effect.gen(function* () {
     if (agent !== undefined && input.all === true)
       return yield* invalid("--all is only for the user; pass your attention id")
 
+    if (agent !== undefined && input.id === undefined) return yield* invalid("pass your attention id")
+
     if ((input.all === true) === (input.id !== undefined)) return yield* invalid("name one attention id, or pass --all")
     const ref = input.id
 

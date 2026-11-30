@@ -797,11 +797,12 @@ export const make = Effect.gen(function* () {
             if (!(yield* observable(sql, id)) || (yield* fromOldProcess(sql, id, process))) return
 
             if (typed === undefined || typed === "") return
-            yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
             const open = yield* openExecution(sql, id)
 
-            if (open === undefined) yield* allocateExecution(sql, publish, id, at, typed)
-            else yield* noteInput(id, open, typed)
+            if (open === undefined) {
+              yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
+              yield* allocateExecution(sql, publish, id, at, typed)
+            } else yield* noteInput(id, open, typed)
 
             yield* setStatus(id, "working")
           }),

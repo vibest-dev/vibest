@@ -131,6 +131,22 @@ describe("AttentionStore", () => {
     }).pipe(Effect.provide(memory())),
   )
 
+  it.effect("a delivered message the harness reports as typed leaves the open item alone", () =>
+    Effect.gen(function* () {
+      const attention = yield* AttentionStore.Service
+      const sessions = yield* SessionStore.Service
+      const project = yield* projectOf("/r")
+      yield* sessions.insertSession(session(LEAD), project)
+      yield* sessions.insertSession(session(ASKER), project, { parentSessionId: LEAD })
+      const asked = yield* attention.open(project, ASKER, { summary: "approve the plan?" }, agent(ASKER))
+
+      yield* sessions.startExecution(ASKER, 1)
+      yield* sessions.startObserved(ASKER, "a message from another agent", 2)
+
+      assert.isNull((yield* attention.get(project, asked.id)).resolvedAt)
+    }).pipe(Effect.provide(memory())),
+  )
+
   it.effect("an agent withdraws only its own item; another's item and --all are the user's", () =>
     Effect.gen(function* () {
       const attention = yield* AttentionStore.Service
@@ -147,6 +163,7 @@ describe("AttentionStore", () => {
         Effect.flip(attention.resolve(project, input, agent(ASKER))).pipe(Effect.map((e) => e.message))
 
       assert.strictEqual(yield* refused({ all: true }), "--all is only for the user; pass your attention id")
+      assert.strictEqual(yield* refused({}), "pass your attention id")
       assert.strictEqual(yield* refused({ id: theirs.id }), `${theirs.id} belongs to another session`)
       assert.isNull((yield* attention.get(project, theirs.id)).resolvedAt)
 
