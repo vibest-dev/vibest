@@ -221,4 +221,19 @@ describe("project-tabs", () => {
       },
     })
   })
+
+  it("prunes dead sessions missing from liveSessions and falls back activeKey to the remaining live tab", () => {
+    let state = EMPTY_PROJECT_TABS
+
+    state = activateProjectTab(state, "proj-agyx", session("ses_live", "main", "mac-mini"))
+    state = activateProjectTab(state, "proj-agyx", session("ses_dead", "Vibest/agyx", "local"))
+
+    const pruned = pruneProjectTabs(state, {
+      sessions: [{ projectKey: "proj-agyx", machine: "mac-mini", sessionId: "ses_live", title: "main", isTop: true }],
+      loadedSessionMachines: new Set(["local", "mac-mini"]),
+    })
+
+    expect(projectTabList(pruned, "proj-agyx").entries).toEqual([session("ses_live", "main", "mac-mini")])
+    expect(projectTabList(pruned, "proj-agyx").activeKey).toBe(sessionTabKey("mac-mini", "ses_live"))
+  })
 })

@@ -165,16 +165,16 @@ export interface ProjectRef {
 }
 
 export const showSession = (s: VibestSession, project?: ProjectRef | null): boolean => {
+  const terminal = s.terminal
+
+  if (terminal === null) return false
+
   showStart(null)
 
   if (project?.key) {
     remember(project.key)
     recordActivatedProjectTab(project.key, sessionTabEntryFrom(s))
   }
-
-  const terminal = s.terminal
-
-  if (terminal === null) return false
 
   setShared(OPENED, terminal)
 
@@ -312,7 +312,6 @@ export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): v
   remember(group.key)
 
   if (top.terminal) showMain(top.terminal, group, top, cx)
-  else recordActivatedProjectTab(group.key, sessionTabEntryFrom(top))
 }
 
 export const newTop = (group: ProjectGroup, fresh: boolean): void => {
@@ -567,11 +566,7 @@ export const focusProjectTab = (
     groups.find((g) => g.key === projectKey) ??
     groups.find((g) => g.sessions.some((s) => s.machine === entry.machine && s.id === entry.sessionId))
 
-  if (!live) {
-    recordActivatedProjectTab(projectKey, entry)
-
-    return false
-  }
+  if (!live || live.terminal === null) return false
 
   if (live.parentId === null && group && group.tops.includes(live)) {
     openTop(group, live, cx)

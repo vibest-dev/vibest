@@ -331,7 +331,9 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
     const topIds = new Set(group.tops.map((s) => `${s.machine}:${s.id}`))
 
     for (const session of group.sessions) {
-      if (session.terminal !== null) sessionTerminals.add(session.terminal)
+      if (session.terminal === null) continue
+
+      sessionTerminals.add(session.terminal)
 
       liveSessions.push({
         projectKey: group.key,
