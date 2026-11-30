@@ -4,6 +4,19 @@ import { ConfigProvider, Effect, Layer, Logger, Metric } from "effect"
 
 const settle = Effect.yieldNow.pipe(Effect.repeat({ times: 10 }))
 
+const observed =
+  (slow: string, logs: Array<unknown>) =>
+  <A, E>(effect: Effect.Effect<A, E>) =>
+    effect.pipe(
+      Effect.provide(
+        Observability.layer.pipe(
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ VIBEST_SLOW_SPAN: slow }))),
+        ),
+      ),
+      Effect.provide(Logger.layer([Logger.make((entry) => void logs.push(entry.message))])),
+      Effect.provideService(Metric.MetricRegistry, new Map()),
+    )
+
 describe("Observability", () => {
   it.effect("records each ended span and warns once it reaches the slow threshold", () =>
     Effect.gen(function* () {
@@ -27,19 +40,34 @@ describe("Observability", () => {
           Object.keys(metrics),
           "vibest_span_duration{time_unit=milliseconds,span=Test.work,outcome=failure}",
         )
-      }).pipe(
-        Effect.provide(
-          Observability.layer.pipe(
-            Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ VIBEST_SLOW_SPAN: "0 millis" }))),
-          ),
-        ),
-        Effect.provide(Logger.layer([Logger.make((entry) => void logs.push(entry.message))])),
-        Effect.provideService(Metric.MetricRegistry, new Map()),
-      )
+      }).pipe(observed("0 millis", logs))
 
       const warnings = logs.filter((message) => Array.isArray(message) && message[0] === "slow span")
       assert.strictEqual(warnings.length, 2)
       assert.notInclude(JSON.stringify(warnings), "secret payload")
+    }),
+  )
+
+  it.effect("drains every queued span into the summary logged when the layer closes", () =>
+    Effect.gen(function* () {
+      const logs: Array<unknown> = []
+      const spans = 500
+
+      yield* Effect.void.pipe(
+        Effect.withSpan("Test.burst"),
+        Effect.repeat({ times: spans - 1 }),
+        observed("1 hour", logs),
+      )
+
+      const summaries = logs.flatMap((message) =>
+        Array.isArray(message) && message[0] === "vibestd metrics" ? [message[1]] : [],
+      )
+
+      assert.strictEqual(summaries.length, 1)
+      assert.strictEqual(
+        summaries[0]["vibest_span_duration{time_unit=milliseconds,span=Test.burst,outcome=success}"].count,
+        spans,
+      )
     }),
   )
 

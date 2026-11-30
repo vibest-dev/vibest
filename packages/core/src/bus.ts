@@ -35,7 +35,7 @@ import { PlatformNode } from "./effect/platform.ts"
 
 export * as Bus from "./bus.ts"
 
-const deliveredEvents = Metric.frequency("vibest_bus_events", { description: "Committed Bus events by type" })
+const deliveredEvents = Metric.frequency("vibest_bus_events", { description: "Delivered Bus events" })
 
 const AgentStateSchema = Schema.Literals(["idle", "working", "blocked", "unknown"])
 
@@ -287,7 +287,9 @@ const make = Effect.gen(function* () {
     )
 
   const deliverTyped = (event: BusEvent) =>
-    Effect.forEach(typed.get(event.type) ?? [], (subscriber) => PubSub.publish(subscriber, event), { discard: true })
+    Effect.forEach(typed.get(event.type) ?? [], (subscriber) => PubSub.publish(subscriber, event), {
+      discard: true,
+    }).pipe(Effect.andThen(Metric.update(deliveredEvents, event.type)))
 
   const batches: Array<ReadonlyArray<BusEvent>> = []
   let delivering = false
@@ -296,7 +298,6 @@ const make = Effect.gen(function* () {
     for (let batch = batches.shift(); batch !== undefined; batch = batches.shift()) {
       yield* PubSub.publishAll(pubsub, batch)
       yield* Effect.forEach(batch, deliverTyped, { discard: true })
-      yield* Effect.forEach(batch, (event) => Metric.update(deliveredEvents, event.type), { discard: true })
     }
   }).pipe(Effect.ensuring(Effect.sync(() => void (delivering = false))))
 

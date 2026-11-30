@@ -9,19 +9,7 @@ import type { InvalidDurableEvent } from "@vibest/schema/event"
 import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
-import {
-  Clock,
-  Deferred,
-  Duration,
-  Effect,
-  FileSystem,
-  Layer,
-  Metric,
-  Option,
-  Schedule,
-  type Scope,
-  Schema,
-} from "effect"
+import { Clock, Deferred, Duration, Effect, FileSystem, Layer, Option, Schedule, type Scope, Schema } from "effect"
 
 import { daemon } from "./app.ts"
 import { DaemonHandlers } from "./handlers/daemon.ts"
@@ -193,6 +181,5 @@ export const run = (host: Host, replacements: Replacements, options: { readonly 
     yield* fs.remove(`${layout.home}/vibestd.lock`, { force: true }).pipe(Effect.ignore)
     yield* Effect.log(`vibestd listening on ${layout.socket}`)
     yield* Deferred.await(shutdown)
-    yield* Effect.log("vibestd metrics", Observability.summary(yield* Metric.snapshot))
     yield* Effect.sleep(STOP_REPLY_GRACE)
   }).pipe(Effect.scoped, Effect.provide(Observability.layer))

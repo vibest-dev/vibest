@@ -1,4 +1,4 @@
-import { Cause, Config, Duration, Effect, Exit, Layer, Metric, Predicate, Queue, Stream, Tracer } from "effect"
+import { Cause, Config, Duration, Effect, Exit, Fiber, Layer, Metric, Predicate, Queue, Stream, Tracer } from "effect"
 
 export * as Observability from "./observability.ts"
 
@@ -25,7 +25,7 @@ const outcomeOf = (exit: Exit.Exit<unknown, unknown>): Outcome =>
 class ObservedSpan extends Tracer.NativeSpan {
   constructor(
     options: SpanOptions,
-    private readonly ended: Queue.Queue<Ended>,
+    private readonly ended: Queue.Queue<Ended, Cause.Done>,
   ) {
     super(options)
   }
@@ -66,8 +66,16 @@ export const layer = Layer.effect(
   Tracer.Tracer,
   Effect.gen(function* () {
     const slow = yield* slowSpan
-    const ended = yield* Queue.unbounded<Ended>()
-    yield* Stream.fromQueue(ended).pipe(Stream.runForEach(record(slow)), Effect.forkScoped)
+    const ended = yield* Queue.unbounded<Ended, Cause.Done>()
+    const recorder = yield* Stream.fromQueue(ended).pipe(Stream.runForEach(record(slow)), Effect.forkScoped)
+
+    yield* Effect.addFinalizer(() =>
+      Queue.end(ended).pipe(
+        Effect.andThen(Fiber.join(recorder)),
+        Effect.andThen(Metric.snapshot),
+        Effect.flatMap((snapshots) => Effect.log("vibestd metrics", summary(snapshots))),
+      ),
+    )
 
     return Tracer.make({ span: (options) => new ObservedSpan(options, ended) })
   }),
@@ -85,7 +93,7 @@ const stateOf = (snapshot: Metric.Metric.Snapshot) => {
     case "Counter":
       return Number(snapshot.state.count) === 0 ? undefined : Number(snapshot.state.count)
     case "Gauge":
-      return Number(snapshot.state.value)
+      return Number(snapshot.state.value) === 0 ? undefined : Number(snapshot.state.value)
     case "Frequency":
       return snapshot.state.occurrences.size === 0 ? undefined : Object.fromEntries(snapshot.state.occurrences)
     case "Histogram":
