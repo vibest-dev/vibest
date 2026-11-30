@@ -192,7 +192,7 @@ export const make = Effect.gen(function* () {
     const previous = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => undefined))
     yield* fs.writeFileString(file, revision).pipe(Effect.ignore)
 
-    return previous !== undefined && previous !== revision
+    return previous !== revision
   })
 
   const promptChangedNotice = (promptFile: string) =>

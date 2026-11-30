@@ -3,6 +3,7 @@ import path from "node:path"
 import { assert, describe } from "@effect/vitest"
 import { exitedAt } from "@vibest/core/database/rows"
 import { Session } from "@vibest/core/session"
+import { SessionStore } from "@vibest/core/session/store"
 import { TaskStore } from "@vibest/core/task/store"
 import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
@@ -54,23 +55,63 @@ describe.concurrent("vibest run --task", () => {
   )
 })
 
+const changedNotices = (id: string) =>
+  Effect.map(noticesTo(id), (texts) => texts.filter((text) => text.includes("Your system prompt changed")))
+
+const exitAfterReply = (id: string) =>
+  Effect.gen(function* () {
+    const herdr = yield* FakeRuntime
+    const sessions = yield* Session.Service
+    const sessionStore = yield* SessionStore.Service
+    yield* writeEnd(
+      id,
+      "cursor",
+      { hook_event_name: "afterAgentResponse", conversation_id: "c-1", text: "status: completed" },
+      5000,
+    )
+    yield* herdr.endExecution(id)
+    yield* sessions.check(id)
+    yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
+    yield* sessions.check(id)
+    yield* until(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
+  })
+
+const resumeWith = (id: string, text: string) =>
+  Effect.gen(function* () {
+    const herdr = yield* FakeRuntime
+    const starts = (yield* herdr.callsTo("open")).length
+    yield* (yield* Session.Service).send(id, text)
+    yield* until(herdr.callsTo("open"), (calls) => calls.length > starts)
+  })
+
+const revisionFileOf = (id: string) =>
+  Effect.map(systemPromptFile(id), (promptFile) => path.join(path.dirname(promptFile), "system-prompt.revision"))
+
 describe.concurrent("a resumed session whose system prompt changed", () => {
+  test(
+    "a session started before revisions existed gets the notice on its first resume and no second one on the next resume",
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const { id } = yield* spawnWorking(yield* makeRepository, "cursor")
+      yield* exitAfterReply(id)
+      yield* fs.remove(yield* revisionFileOf(id))
+      yield* resumeWith(id, "next")
+      assert.lengthOf(yield* changedNotices(id), 1)
+      assert.isTrue(yield* fs.exists(yield* revisionFileOf(id)))
+
+      yield* exitAfterReply(id)
+      yield* resumeWith(id, "again")
+      assert.lengthOf(yield* changedNotices(id), 1)
+    }),
+  )
+
   test(
     "a harness that takes its system prompt in the prompt gets one notice naming the rewritten prompt file",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore } = yield* spawnWorking(yield* makeRepository, "cursor")
-      yield* writeEnd(id, "cursor", {
-        hook_event_name: "afterAgentResponse",
-        conversation_id: "c-1",
-        text: "status: completed",
-      })
-      yield* herdr.endExecution(id)
-      yield* sessions.check(id)
-      yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
-      yield* sessions.check(id)
-      yield* until(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
+      const { id, sessions } = yield* spawnWorking(yield* makeRepository, "cursor")
+      yield* exitAfterReply(id)
 
       const promptFile = yield* systemPromptFile(id)
       const revisionFile = path.join(path.dirname(promptFile), "system-prompt.revision")

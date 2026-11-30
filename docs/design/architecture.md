@@ -1276,8 +1276,9 @@ with `VIBEST_TASK_ID` set to the first one's id), the active tasks (todo, in_pro
 of the prompt without that board, preferences and memories, which change on their own. Claude and Pi read the
 rewritten file on every resume. A harness that takes its system prompt in its first message (agy, Cursor) does not:
 when it resumes a conversation and the revision differs from the one written at its previous start (after
-`vibest update` or an agent definition change), the session gets one vibest notice naming the rewritten file. A
-missing revision file (the temp directory was cleaned) counts as unchanged, so a normal resume adds nothing.
+`vibest update` or an agent definition change), or no revision was written (a session started before revisions
+existed, or a cleaned temp directory), the session gets one vibest notice naming the rewritten file; the resume then
+writes the revision, so the next resume adds nothing. A fresh start writes the revision without a notice.
 
 `vibest project create` (`core/project/create.ts`) checks everything before it writes anything, and on failure or
 interruption removes only what it created. Each copy is independent (`--no-hardlinks`, no alternates), on the
