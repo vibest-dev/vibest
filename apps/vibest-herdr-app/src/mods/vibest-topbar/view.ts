@@ -26,7 +26,7 @@ export interface TopbarUi {
 }
 
 const CLEAR = "#00000000"
-const TAB_HEIGHT = 30
+const TAB_HEIGHT = 32
 const TAB_WIDTH = 152
 const TOPBAR_BUTTON = 28
 const REMOTE_ICON = 12

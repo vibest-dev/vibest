@@ -23,29 +23,29 @@ const tree = (bar: number, lights: number[], header = 40) => ({
 })
 
 describe("metrics", () => {
-  it("keeps the bars at 38 and the pane head at 24 plus 4 above and below it, whatever the window height", () => {
-    expect(metrics(tree(30, [13, 11]))).toEqual({ bar: 38, pad: 8, head: 32, searchTop: 9, lights: [13, 15] })
+  it("keeps the bars at 40 and the pane head at 24 plus 4 above and below it, whatever the window height", () => {
+    expect(metrics(tree(30, [13, 11]))).toEqual({ bar: 40, pad: 8, head: 32, searchTop: 9, lights: [13, 16] })
   })
 })
 
 describe("fitLayout", () => {
-  const m = { bar: 38, pad: 8, head: 32, searchTop: 13, lights: [13, 15] as const }
+  const m = { bar: 40, pad: 8, head: 32, searchTop: 13, lights: [13, 16] as const }
 
   it("resizes the bars and the pane header, and moves the traffic lights", () => {
-    expect(fitLayout(tree(30, [13, 11]), m)).toEqual(tree(38, [13, 15], 28))
+    expect(fitLayout(tree(30, [13, 11]), m)).toEqual(tree(40, [13, 16], 28))
   })
 
   it("returns nothing when the layout already fits", () => {
-    expect(fitLayout(tree(38, [13, 15], 28), m)).toBeNull()
+    expect(fitLayout(tree(40, [13, 16], 28), m)).toBeNull()
     expect(fitLayout(null, m)).toBeNull()
   })
 })
 
 describe("left gutter", () => {
-  const m = { bar: 38, pad: 8, head: 32, searchTop: 13, lights: [13, 15] as const }
+  const m = { bar: 40, pad: 8, head: 32, searchTop: 13, lights: [13, 16] as const }
 
   const layout = (sidebarHidden: boolean, gutterHidden: boolean) => ({
-    ...tree(38, [13, 15], 28),
+    ...tree(40, [13, 16], 28),
     children: [
       { id: "sidebar", hidden: sidebarHidden },
       { id: "left-gutter", hidden: gutterHidden },
