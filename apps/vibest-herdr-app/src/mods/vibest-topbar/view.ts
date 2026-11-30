@@ -104,6 +104,27 @@ const tabTooltip = (tab: TopbarTab): string => {
   return tab.title
 }
 
+const addButton = (t: Theme, onAdd: (cx: Context) => void): Element =>
+  h_flex()
+    .id("topbar-new-tab")
+    .size(TAB_HEIGHT)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .rounded(8)
+    .border(1)
+    .border_color(CLEAR)
+    .bg(t.hover)
+    .text_color(t.muted)
+    .hover((s) => s.bg(`${t.border}80`).border_color(t.border).text_color(t.foreground))
+    .cursor_pointer()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click((_e, cx) => {
+      cx.stop_propagation()
+      onAdd(cx)
+    })
+    .child(svg(icon("plus")).size(16))
+
 const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Element => {
   const active = tab.kind === "start" || tab.active
   const hovered = ui.hovered === tab.key
@@ -124,7 +145,12 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     .border(1)
     .border_color(active ? t.border : CLEAR)
     .when(active, (el) => el.bg(t.selected).text_color(t.foreground))
-    .when(!active, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
+    .when(!active, (el) =>
+      el
+        .bg(t.hover)
+        .text_color(t.muted)
+        .hover((s) => s.bg(`${t.border}80`).border_color(t.border).text_color(t.foreground)),
+    )
     .cursor_pointer()
     .tooltip(tabTooltip(tab))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -177,9 +203,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
           .children(state.tabs.map((tab, i) => tabElement(t, tab, i, ui))),
       ),
     )
-    .when(state.canAdd, (el) =>
-      el.child(iconButton(t, "topbar-new-tab", "plus", (cx) => ui.add(cx), { size: TOPBAR_BUTTON })),
-    )
+    .when(state.canAdd, (el) => el.child(addButton(t, (cx) => ui.add(cx))))
     .child(div().flex_1().min_w(DRAG_MIN_W).h_full())
     .child(
       h_flex()
