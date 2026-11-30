@@ -28,7 +28,15 @@ export class UserCaller extends Context.Service<UserCaller, CallerOf<"Cli" | "Ui
 
 export class AgentCaller extends Context.Service<AgentCaller, CallerOf<"Session">>()("vibest/AgentCaller") {}
 
-export * as Guard from "./guard.ts"
+export class UserMiddleware extends HttpApiMiddleware.Service<
+  UserMiddleware,
+  { requires: Caller; provides: UserCaller }
+>()("vibest/UserMiddleware", { error: [Forbidden] }) {}
+
+export class AgentMiddleware extends HttpApiMiddleware.Service<
+  AgentMiddleware,
+  { requires: Caller; provides: AgentCaller }
+>()("vibest/AgentMiddleware", { error: [Forbidden] }) {}
 
 export class ProtocolMiddleware extends HttpApiMiddleware.Service<ProtocolMiddleware>()("vibest/ProtocolMiddleware", {
   error: [ProtocolRejected],

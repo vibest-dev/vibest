@@ -4,7 +4,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { Forbidden } from "../errors.ts"
-import { AdmissionMiddleware, CallerMiddleware, Guard, ProtocolMiddleware } from "../middleware.ts"
+import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
 const refParam = { ref: Schema.String }
@@ -28,7 +28,7 @@ export const AttentionGroup = HttpApiGroup.make("server.attention")
       success: Attention.Info,
       error: [...LOOKUP_ERRORS, Attention.InvalidAttention, NoSuchSession],
     })
-      .middleware(Guard.User)
+      .middleware(UserMiddleware)
       .middleware(AdmissionMiddleware)
       .annotateMerge(
         OpenApi.annotations({ identifier: "attention.reply", summary: "Answer an attention item's session" }),

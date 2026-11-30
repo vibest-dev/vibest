@@ -33,7 +33,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { Forbidden, InvalidCaller } from "../errors.ts"
-import { AdmissionMiddleware, CallerMiddleware, Guard, ProtocolMiddleware } from "../middleware.ts"
+import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import {
   AttachPayload,
   AttachSuccess,
@@ -163,7 +163,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
         RuntimeIncompatible,
       ],
     })
-      .middleware(Guard.User)
+      .middleware(UserMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "session.attach", summary: "Attach to entry session" })),
   )
   .add(
@@ -178,7 +178,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ),
       error: [InvalidCaller, Forbidden, NotInRepository],
     })
-      .middleware(Guard.User)
+      .middleware(UserMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "session.focus", summary: "Focus entry session" })),
   )
   .add(
@@ -201,7 +201,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
         UnknownAgent,
       ],
     })
-      .middleware(Guard.User)
+      .middleware(UserMiddleware)
       .middleware(AdmissionMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "session.claim", summary: "Claim entry session" })),
   )
@@ -273,7 +273,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       success: HttpApiSchema.NoContent,
       error: [Forbidden, NoSuchSession, RuntimeUnreachable],
     })
-      .middleware(Guard.User)
+      .middleware(UserMiddleware)
       .middleware(AdmissionMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "session.seen", summary: "Mark session seen" })),
   )

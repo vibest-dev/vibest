@@ -5,7 +5,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, Guard, ProtocolMiddleware } from "../middleware.ts"
+import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 
 export const AgentGroup = HttpApiGroup.make("server.agent")
   .add(
@@ -29,7 +29,7 @@ export const AgentGroup = HttpApiGroup.make("server.agent")
       ),
       error: [Forbidden],
     })
-      .middleware(Guard.User)
+      .middleware(UserMiddleware)
       .middleware(CallerMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "agent.outdated", summary: "List outdated agents" })),
   )
@@ -42,7 +42,7 @@ export const AgentGroup = HttpApiGroup.make("server.agent")
       success: HttpApiSchema.NoContent,
       error: [Forbidden],
     })
-      .middleware(Guard.User)
+      .middleware(UserMiddleware)
       .middleware(CallerMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "agent.restart", summary: "Restart outdated agents" })),
   )
