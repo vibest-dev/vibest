@@ -29,8 +29,17 @@ const daemonLog = (w: World) => fs.readFile(path.join(w.vibestHome, "vibestd.log
 
 type Runtime = "herdr" | "hc"
 
+const skipUnlessSetUp = async (w: World, cwd: string) => {
+  const listed = await w.json<Array<{ harness: string; error: string | null }>>(["harness", "list"], { cwd })
+  const problem = listed.find((h) => h.harness === "agy")?.error
+
+  if (problem?.includes("vibest harness setup agy"))
+    throw new Skip(`agy is not set up for this run's VIBEST_HOME, and E2E does not change ~/.gemini: ${problem}`)
+}
+
 export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: "pi" | "agy") => {
   const repo = await project(w, name)
+  await skipUnlessSetUp(w, repo)
   const session = `${w.herdrSession}-${name}`
   const herdrSocket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
   const core = runtime === "hc" ? await isolatedCore(w, w.config.pi, name) : undefined
@@ -392,7 +401,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H13",
     tier: "agent",
     title:
-      "agy (real) loads vibest's plugin for the session only: its /hooks and /skills name vibest's hooks and skills, the shipped plugin validates, and the launch passes no --settings",
+      "agy (real) loads vibest's registered plugin: its /hooks and /skills name vibest's hooks and skills, the shipped plugin validates, and the launch adds no folder to agy's workspace",
     run: async (w) => {
       const binary = await signedIn(w)
       const plugin = path.join(harnesses, "agy", ".agents", "plugins", "vibest")
@@ -405,7 +414,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         const entry = await a.entryIdle()
         const argv = await a.argv(entry)
-        expect(argv.includes("--add-dir") && !argv.includes("--settings"), `agy's argv: ${argv}`)
+        expect(!argv.includes("--add-dir") && argv.includes("allowNonWorkspaceAccess"), `agy's argv: ${argv}`)
         await a.typeText(entry, "/hooks")
         await a.pressKeys(entry, ["enter"])
         await until("agy's /hooks", async () => /PreInvocation\s.*1 hook/.test(await a.screen(entry)), 30_000)

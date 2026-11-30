@@ -45,6 +45,7 @@ const Handlers = Runtime.handlers(Commands, {
     list: () => import("./commands/handlers/harness/list.ts"),
     models: () => import("./commands/handlers/harness/models.ts"),
     usage: () => import("./commands/handlers/harness/usage.ts"),
+    setup: () => import("./commands/handlers/harness/setup.ts"),
   },
   agent: {
     list: () => import("./commands/handlers/agent/list.ts"),

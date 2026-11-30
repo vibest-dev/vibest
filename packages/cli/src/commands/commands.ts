@@ -333,7 +333,7 @@ const event = Spec.make("event", {
 
 const harness = Spec.make("harness", {
   group: "Agents & Tools",
-  summary: "Harnesses: list, models and usage limits",
+  summary: "Harnesses: list, models, usage limits and setup",
   description: "The harnesses vibest runs",
   commands: [
     Spec.make("list", {
@@ -358,6 +358,13 @@ const harness = Spec.make("harness", {
     }),
     Spec.make("usage", {
       description: "Each harness login and its usage limits, as last read",
+    }),
+    Spec.make("setup", {
+      description:
+        "Set up a harness that needs a change outside vibest before vibest can start it (agy: register vibest's plugin in ~/.gemini/config/plugins.json). Shows the file and the exact change and asks before writing; a harness you decline stays unavailable. Leave the harness out to check every installed one. Only the user runs this",
+      params: {
+        harness: Argument.String("harness").pipe(Argument.withDescription("Only this harness"), Argument.optional),
+      },
     }),
   ],
 })
@@ -464,7 +471,7 @@ const onboard = Spec.make("onboard", {
   group: "System",
   summary: "Choose the default runtime and harness",
   description:
-    "Set up where vibest runs agents and which coding agent it starts: pick a terminal runtime (offering to install herdr-core when none is found) and a harness, and save both as defaults in vibest.json. Works outside a git repository. Only the user runs this",
+    "Set up where vibest runs agents and which coding agent it starts: pick a terminal runtime (offering to install herdr-core when none is found) and a harness, and save both as defaults in vibest.json; an installed harness that needs a change outside vibest is offered as in vibest harness setup. Works outside a git repository. Only the user runs this",
 })
 
 const doctor = Spec.make("doctor", {

@@ -45,6 +45,19 @@ export interface SubscriptionRead {
 
 type HarnessEvent = Schema.JsonObject
 
+export interface SetupContext {
+  readonly home: string
+  readonly pluginDir: string
+}
+
+export type SetupEdit = { readonly after: string } | { readonly problem: string } | undefined
+
+export interface Setup {
+  readonly description: string
+  readonly file: (context: SetupContext) => string
+  readonly edit: (current: string | undefined, context: SetupContext) => SetupEdit
+}
+
 export interface HarnessDefinition {
   readonly id: string
   readonly binary: string
@@ -60,7 +73,8 @@ export interface HarnessDefinition {
   readonly checkProvider?: (provider: string | null) => string | undefined
   readonly launchArgs: (input: LaunchInput) => ReadonlyArray<string>
   readonly models: ModelLister
-  readonly checkEnvironment?: (home: string) => Effect.Effect<string | undefined>
+  readonly check?: (home: string) => Effect.Effect<string | undefined>
+  readonly setup?: Setup
   readonly subscription?: (home: string, binary: string) => Effect.Effect<ReadonlyArray<SubscriptionRead>>
   readonly guardAnswer?: (reason: string | undefined) => Schema.Json
   readonly guardCall?: (event: HarnessEvent) => HarnessEvent | undefined

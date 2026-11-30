@@ -200,6 +200,8 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
               message: `vibest's ${id} plugin is missing: /vibest/harnesses/${id}`,
             }),
           ),
+    setup: () => Effect.succeed(undefined),
+    install: () => Effect.void,
     models: (id, provider) =>
       options.unusable?.includes(id)
         ? Effect.fail(new HarnessUnavailable({ harness: id, message: "Not logged in" }))
