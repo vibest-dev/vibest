@@ -283,6 +283,9 @@ export const HarnessChoice = Schema.Struct({
   binary: Schema.String,
   problem: Schema.NullOr(Schema.String),
   models: Schema.Array(HarnessModel),
+  version: Schema.optional(Schema.String),
+  minVersion: Schema.optional(Schema.String),
+  update: Schema.optional(Schema.Array(Schema.String)),
 })
 
 export type HarnessChoice = typeof HarnessChoice.Type

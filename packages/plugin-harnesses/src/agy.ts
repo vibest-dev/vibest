@@ -126,6 +126,7 @@ export const agy: Harness.HarnessDefinition = {
   startup: agyStartup,
   ready: "runtime",
   setup: agySetup,
+  version: { min: "1.5.20", update: ["agy", "update"] },
   checkProvider: noProvider("agy"),
   launchArgs: (i) => [
     ...(i.resume && i.sessionId ? ["--conversation", i.sessionId] : []),

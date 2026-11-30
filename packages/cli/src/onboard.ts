@@ -1,5 +1,6 @@
 import type { RuntimeDoctor as RuntimeDoctorSchema } from "@vibest/protocol/schemas"
 import { Layout } from "@vibest/schema/layout"
+import { isOutdated } from "@vibest/schema/semver"
 import { type HarnessChoice, type HarnessSetup, LaunchFailed } from "@vibest/schema/session"
 import { Config, Console, Effect, FileSystem, Option, Path, Schedule, Schema } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -355,6 +356,65 @@ export const setupHarnesses = <E>(client: SetupClient<E>, only?: string) =>
     }
 
     return { plans, ready }
+  })
+
+const runInTerminal = (argv: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+
+    return yield* spawner
+      .exitCode(
+        ChildProcess.make(argv[0]!, argv.slice(1), {
+          stdin: "inherit",
+          stdout: "inherit",
+          stderr: "inherit",
+          extendEnv: true,
+        }),
+      )
+      .pipe(Effect.orElseSucceed(() => -1))
+  })
+
+const outdated = (row: HarnessChoice | undefined) => isOutdated(row?.version, row?.minVersion)
+
+const offerUpdate = <E, R>(row: HarnessChoice, list: Effect.Effect<ReadonlyArray<HarnessChoice>, E, R>) =>
+  Effect.gen(function* () {
+    const wanted = row.minVersion === undefined ? "" : ` -> >= ${row.minVersion}`
+    yield* Console.log(`${row.harness}: ${row.version ?? "version unknown"}${wanted}`)
+
+    if (row.update === undefined)
+      return yield* Console.log(`vibest knows no update command for ${row.harness}; update it yourself.`)
+    const command = row.update.join(" ")
+
+    if (!(yield* askYesNo(`Run ${command}? [y/N]: `))) return yield* Console.log(`${row.harness} is unchanged.`)
+    const code = yield* runInTerminal(row.update)
+
+    if (code !== 0) return yield* new LaunchFailed({ message: `${command} failed (exit ${code})` })
+    const after = (yield* list).find((next) => next.harness === row.harness)
+    const now = after?.version ?? "version unknown"
+
+    if (outdated(after))
+      return yield* new LaunchFailed({ message: `${row.harness} is now ${now}, still older than ${row.minVersion}` })
+    yield* Console.log(`${row.harness} is now ${now}.`)
+  })
+
+export const updateHarnesses = <E>(client: Pick<Client<E>, "server.harness">, only?: string) =>
+  Effect.gen(function* () {
+    if (!(yield* interactive))
+      return yield* new LaunchFailed({
+        message:
+          "vibest harness update runs a harness's own update command and asks first: run it on an interactive terminal",
+      })
+    const list = client["server.harness"]["harness.list"]({ query: {} })
+    const rows = yield* list
+    const named = only === undefined ? undefined : rows.find((row) => row.harness === only)
+
+    if (only !== undefined && named === undefined)
+      return yield* new LaunchFailed({ message: `no harness named ${only}; see vibest harness list` })
+    const targets = named === undefined ? rows.filter(outdated) : [named]
+
+    for (const row of targets) yield* offerUpdate(row, list)
+
+    return targets
   })
 
 export const attachCommand = (argv: ReadonlyArray<string>) =>

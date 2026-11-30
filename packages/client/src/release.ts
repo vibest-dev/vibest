@@ -1,4 +1,5 @@
 import { messageOf } from "@vibest/schema/error"
+import { compareVersions } from "@vibest/schema/semver"
 import { Config, Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientResponse } from "effect/http"
 
@@ -6,36 +7,6 @@ export class UpdateError extends Schema.TaggedError<UpdateError>()("UpdateError"
 
 export const isSemver = (v: string) =>
   /^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/.test(v)
-
-export const compareVersions = (a: string, b: string) => {
-  const parse = (v: string) => {
-    const [core = "", pre] = v.replace(/\+.*/, "").split(/-(.*)/)
-
-    return { core: core.split(".").map(Number), pre: pre ? pre.split(".") : [] }
-  }
-
-  const x = parse(a)
-  const y = parse(b)
-
-  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return (x.core[i] ?? 0) - (y.core[i] ?? 0)
-
-  if (!x.pre.length || !y.pre.length) return y.pre.length - x.pre.length
-
-  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
-    const [p, q] = [x.pre[i], y.pre[i]]
-
-    if (p === q) continue
-
-    if (p === undefined || q === undefined) return p === undefined ? -1 : 1
-    const [m, n] = [/^\d+$/.test(p), /^\d+$/.test(q)]
-
-    if (m && n) return Number(p) - Number(q)
-
-    return m !== n ? (m ? -1 : 1) : p < q ? -1 : 1
-  }
-
-  return 0
-}
 
 export type Channel = "stable" | "beta"
 

@@ -12,7 +12,14 @@ import * as Platform from "#platform"
 
 import { askChoice, TypedAhead } from "../src/ask.ts"
 import { Host } from "../src/host.ts"
-import { attachCommand, chooseHarness, chooseRuntime, savedSetting, setupHarnesses } from "../src/onboard.ts"
+import {
+  attachCommand,
+  chooseHarness,
+  chooseRuntime,
+  savedSetting,
+  setupHarnesses,
+  updateHarnesses,
+} from "../src/onboard.ts"
 
 const FAKE_INSTALL_SH = `#!/bin/sh
 set -eu
@@ -406,6 +413,85 @@ describe("harness setup", () => {
       const exit = yield* Effect.exit(setupHarnesses(fake.client).pipe(Effect.provide(w.layer)))
       assert.isTrue(Exit.isFailure(exit))
       assert.deepStrictEqual(fake.applied, [])
+    }),
+  )
+})
+
+describe("harness update", () => {
+  const updateClient = (home: string, o: { readonly after?: string; readonly exit?: number } = {}) => {
+    const ran = path.join(home, "updated")
+    const version = () => (fs.existsSync(ran) ? (o.after ?? "1.6.0") : "1.4.0")
+
+    const row = (harness: string, current: string) => ({
+      harness,
+      binary: harness,
+      problem: null,
+      models: [],
+      version: current,
+      minVersion: "1.5.0",
+      update: ["/bin/sh", "-c", `touch "$0"; exit ${o.exit ?? 0}`, ran],
+    })
+
+    return {
+      ran,
+      client: {
+        "server.harness": {
+          "harness.list": () => Effect.sync(() => [row("old", version()), row("current", "1.5.0")]),
+        },
+      },
+    }
+  }
+
+  it.live("offers only outdated harnesses, runs the update on y and checks the version again", () =>
+    Effect.gen(function* () {
+      for (const [answer, updated] of [
+        ["n", false],
+        ["", false],
+        ["y", true],
+      ] as const) {
+        const w = world({ terminal: true, stdin: yield* typed(answer) })
+        const fake = updateClient(w.home)
+        const targets = yield* updateHarnesses(fake.client).pipe(Effect.provide(w.layer))
+        assert.deepStrictEqual(
+          targets.map((t) => t.harness),
+          ["old"],
+        )
+        assert.strictEqual(fs.existsSync(fake.ran), updated, answer)
+      }
+    }),
+  )
+
+  it.live("fails when the update command fails or leaves the harness too old", () =>
+    Effect.gen(function* () {
+      for (const o of [{ exit: 3 }, { after: "1.4.5" }]) {
+        const w = world({ terminal: true, stdin: yield* typed("y") })
+        const exit = yield* Effect.exit(updateHarnesses(updateClient(w.home, o).client).pipe(Effect.provide(w.layer)))
+        assert.isTrue(Exit.isFailure(exit), JSON.stringify(o))
+      }
+    }),
+  )
+
+  it.live("not a terminal: refuses and runs nothing", () =>
+    Effect.gen(function* () {
+      const w = world({ terminal: false, stdin: yield* typed("y") })
+      const fake = updateClient(w.home)
+      const exit = yield* Effect.exit(updateHarnesses(fake.client, "old").pipe(Effect.provide(w.layer)))
+      assert.isTrue(Exit.isFailure(exit))
+      assert.isFalse(fs.existsSync(fake.ran))
+    }),
+  )
+
+  it.live("a named harness is offered even when current; an unknown one is refused", () =>
+    Effect.gen(function* () {
+      const w = world({ terminal: true, stdin: yield* typed("n") })
+      const fake = updateClient(w.home)
+      const targets = yield* updateHarnesses(fake.client, "current").pipe(Effect.provide(w.layer))
+      assert.deepStrictEqual(
+        targets.map((t) => t.harness),
+        ["current"],
+      )
+      const exit = yield* Effect.exit(updateHarnesses(fake.client, "nope").pipe(Effect.provide(w.layer)))
+      assert.isTrue(Exit.isFailure(exit))
     }),
   )
 })

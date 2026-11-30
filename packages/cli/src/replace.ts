@@ -10,7 +10,6 @@ import {
   stopByHand,
   withHeaders,
 } from "@vibest/client/client"
-import { compareVersions } from "@vibest/client/release"
 import {
   DaemonBusy,
   DaemonStopping,
@@ -22,6 +21,7 @@ import {
 } from "@vibest/protocol/errors"
 import type { Ping } from "@vibest/protocol/schemas"
 import { Layout, VibestCommand, shellQuote } from "@vibest/schema/layout"
+import { compareVersions } from "@vibest/schema/semver"
 import { NoSuchSession } from "@vibest/schema/session"
 import { Cause, Console, Duration, Effect, Exit, Option, Path, Predicate, Schedule, Schema } from "effect"
 import type { HttpClientError } from "effect/http"

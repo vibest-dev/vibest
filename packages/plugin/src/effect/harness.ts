@@ -58,6 +58,11 @@ export interface Setup {
   readonly edit: (current: string | undefined, context: SetupContext) => SetupEdit
 }
 
+export interface HarnessVersion {
+  readonly min: string
+  readonly update?: ReadonlyArray<string>
+}
+
 export interface HarnessDefinition {
   readonly id: string
   readonly binary: string
@@ -75,6 +80,7 @@ export interface HarnessDefinition {
   readonly models: ModelLister
   readonly check?: (home: string) => Effect.Effect<string | undefined>
   readonly setup?: Setup
+  readonly version?: HarnessVersion
   readonly subscription?: (home: string, binary: string) => Effect.Effect<ReadonlyArray<SubscriptionRead>>
   readonly guardAnswer?: (reason: string | undefined) => Schema.Json
   readonly guardCall?: (event: HarnessEvent) => HarnessEvent | undefined

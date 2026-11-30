@@ -15,6 +15,8 @@ export default Runtime.handler(Commands.commands.harness.commands.list, (o) =>
         available: c.problem === null,
         defaultModel: c.models.find((m) => m.default)?.model ?? null,
         error: c.problem,
+        version: c.version ?? null,
+        minVersion: c.minVersion ?? null,
       })),
     )
   }),

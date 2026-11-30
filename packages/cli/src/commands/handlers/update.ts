@@ -1,6 +1,7 @@
 import { described, importCheck, readPing, runCaptured } from "@vibest/client/client"
-import { channelOf, compareVersions, latestOf, UpdateError } from "@vibest/client/release"
+import { channelOf, latestOf, UpdateError } from "@vibest/client/release"
 import { Layout, shellQuote } from "@vibest/schema/layout"
+import { compareVersions } from "@vibest/schema/semver"
 import { Console, Duration, Effect, FileSystem, Match, Option } from "effect"
 
 import { userOnly } from "../../caller.ts"

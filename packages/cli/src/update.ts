@@ -1,8 +1,9 @@
 import { Claim, cliHeaders, connect, type VibestClient, readPing, withHeaders } from "@vibest/client/client"
-import { compareVersions, installMethod, UpdateError } from "@vibest/client/release"
+import { installMethod, UpdateError } from "@vibest/client/release"
 import type { Ping } from "@vibest/protocol/schemas"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, shellQuote, VibestCommand } from "@vibest/schema/layout"
+import { compareVersions } from "@vibest/schema/semver"
 import { PROTOCOL } from "@vibest/schema/version"
 import {
   Cause,

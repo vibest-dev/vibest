@@ -1,5 +1,6 @@
-import type { HarnessOption } from "@vibest/plugin/effect"
+import type { HarnessOption, Harness as PluginHarness } from "@vibest/plugin/effect"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
+import { firstVersion, isOutdated } from "@vibest/schema/semver"
 import type { HarnessChoice, HarnessSetup } from "@vibest/schema/session"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -10,6 +11,7 @@ import { PlatformNode } from "./effect/platform.ts"
 import { writeAtomic } from "./effect/private-file.ts"
 import { listModels, type Model } from "./harness/models.ts"
 import { Harnesses, unprovided } from "./harness/registry.ts"
+import type { HarnessDefinition } from "./plugin/domains.ts"
 
 export * as Harness from "./harness.ts"
 
@@ -35,7 +37,13 @@ const decodeModelCacheKey = Schema.decodeSync(
   ),
 )
 
-const EXECUTABLE_ON_PATH = 'IFS=:; for d in $PATH; do [ -f "$d/$1" ] && [ -x "$d/$1" ] && exit 0; done; exit 1'
+const LOCATE_ON_PATH =
+  'IFS=:; for d in $PATH; do [ -f "$d/$1" ] && [ -x "$d/$1" ] && { printf "%s\\n" "$d/$1"; exit 0; }; done; exit 1'
+
+const VERSION_TIMEOUT = Duration.seconds(3)
+
+const tooOld = (id: string, installed: string, { min, update }: PluginHarness.HarnessVersion) =>
+  `${id} ${installed} is too old (requires >= ${min}). Run vibest harness update ${id} (or ${update?.join(" ") ?? `update ${id} yourself`})`
 
 const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Record<string, string>>) =>
   JSON.stringify([
@@ -46,6 +54,7 @@ const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Recor
 
 export interface Interface {
   readonly available: (id: string) => Effect.Effect<boolean>
+  readonly version: (id: string) => Effect.Effect<string | undefined>
   readonly plugin: (id: string) => Effect.Effect<string, HarnessUnavailable>
   readonly setup: (id: string) => Effect.Effect<HarnessSetup | undefined, HarnessUnavailable>
   readonly install: (id: string, reviewed: string | null) => Effect.Effect<void, HarnessUnavailable>
@@ -176,6 +185,56 @@ export const make = Effect.gen(function* () {
     return { harness: id, description: definition.description, file, before: before ?? null, after: change.after }
   })
 
+  const located = (binary: string) =>
+    spawner
+      .string(
+        ChildProcess.make("/bin/sh", ["-c", LOCATE_ON_PATH, "sh", binary], {
+          stdin: "ignore",
+          env: { PATH: searchPath.join(":") },
+          extendEnv: false,
+        }),
+      )
+      .pipe(
+        Effect.map((out) => out.trim() || undefined),
+        Effect.orElseSucceed(() => undefined),
+      )
+
+  const current = new Map<string, string>()
+
+  const version = Effect.fn("Harness.version")(function* (id: string) {
+    const definition = harnesses.find(id)
+    const declared = definition?.version
+
+    if (definition === undefined || declared === undefined) return undefined
+    const binary = yield* located(definition.binary)
+
+    if (binary === undefined) return undefined
+    const known = current.get(id)
+
+    if (known !== undefined) return known
+
+    const output = yield* spawner
+      .string(
+        ChildProcess.make(binary, ["--version"], {
+          stdin: "ignore",
+          cwd: userHome,
+          env: { HOME: userHome },
+          extendEnv: true,
+        }),
+      )
+      .pipe(
+        Effect.timeoutOption(VERSION_TIMEOUT),
+        Effect.map(Option.getOrUndefined),
+        Effect.orElseSucceed(() => undefined),
+      )
+
+    const found = output === undefined ? undefined : firstVersion(output)
+
+    if (found !== undefined && !isOutdated(found, declared.min)) current.set(id, found)
+
+    return found
+  })
+
   const keptTarget = (file: string) =>
     Effect.gen(function* () {
       const real = yield* fs.realPath(file)
@@ -211,20 +270,10 @@ export const make = Effect.gen(function* () {
 
         return definition === undefined
           ? Effect.succeed(false)
-          : spawner
-              .exitCode(
-                ChildProcess.make("/bin/sh", ["-c", EXECUTABLE_ON_PATH, "sh", definition.binary], {
-                  stdin: "ignore",
-                  env: { PATH: searchPath.join(":") },
-                  extendEnv: false,
-                }),
-              )
-              .pipe(
-                Effect.map((code) => code === 0),
-                Effect.orElseSucceed(() => false),
-              )
+          : Effect.map(located(definition.binary), (binary) => binary !== undefined)
       }),
     ),
+    version,
     plugin,
     models: Effect.fn("Harness.models")(function* (id, provider, env) {
       const key = modelCacheKey(id, provider, env)
@@ -277,6 +326,14 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
   if (providerError) return yield* unavailable(providerError)
 
   if (!(yield* harness.available(id))) return yield* unavailable(`${adapter.binary} is not on PATH`)
+
+  if (adapter.version !== undefined) {
+    const installed = yield* harness.version(id)
+
+    if (installed !== undefined && isOutdated(installed, adapter.version.min))
+      return yield* unavailable(tooOld(id, installed, adapter.version))
+  }
+
   yield* harness.plugin(id)
   const pending = yield* harness.setup(id)
 
@@ -330,21 +387,41 @@ export const pendingSetups = Effect.fn("Harness.pendingSetups")(function* (only:
   return plans.filter((plan) => plan !== undefined)
 })
 
+const versionFields = Effect.fn("Harness.versionFields")(function* (definition: HarnessDefinition) {
+  const declared = definition.version
+
+  if (declared === undefined) return {}
+  const installed = yield* Effect.flatMap(Service, (harness) => harness.version(definition.id))
+
+  return {
+    ...(installed !== undefined && { version: installed }),
+    minVersion: declared.min,
+    ...(declared.update !== undefined && { update: declared.update }),
+  }
+})
+
 export const harnessCatalog = Effect.flatMap(Harnesses.Service, (harnesses) =>
   Effect.forEach(
     harnesses.all,
-    ({ id, binary }) =>
-      preflight(id, null, null).pipe(
-        Effect.map((models): HarnessChoice => ({
-          harness: id,
-          binary,
+    (definition) => {
+      const { id, binary } = definition
+
+      return preflight(id, null, null).pipe(
+        Effect.map((models) => ({
           problem: null,
           models: models.map((m) => ({ provider: m.provider, model: m.model, name: m.name, default: m.default })),
         })),
-        Effect.catchTag("HarnessUnavailable", (e) =>
-          Effect.succeed<HarnessChoice>({ harness: id, binary, problem: e.message, models: [] }),
+        Effect.catchTag("HarnessUnavailable", (e) => Effect.succeed({ problem: e.message, models: [] })),
+        Effect.flatMap((found) =>
+          Effect.map(versionFields(definition), (fields): HarnessChoice => ({
+            harness: id,
+            binary,
+            ...found,
+            ...fields,
+          })),
         ),
-      ),
+      )
+    },
     { concurrency: "unbounded" },
   ),
 )
