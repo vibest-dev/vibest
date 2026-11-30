@@ -1,6 +1,8 @@
 import { Schema } from "effect"
 
-import { Event } from "./event.ts"
+import { Event, PositiveInt, Sender } from "./event.ts"
+import { SessionId } from "./id.ts"
+import { Task } from "./task.ts"
 
 export * as ProjectEvent from "./project-event.ts"
 
@@ -50,3 +52,41 @@ export const RepositoriesChanged = Event.durable({
 export type RepositoriesChanged = Event.Payload<typeof RepositoriesChanged>
 
 export const Public = Event.inventory(Created, Moved, RepositoriesChanged)
+
+const Sessions = Schema.Array(SessionId)
+const Artifacts = Schema.Array(Text)
+
+export const TaskCreated = Event.durable({
+  type: "project.task.created",
+  ...options,
+  schema: {
+    ...Base,
+    taskId: Task.ID,
+    number: PositiveInt,
+    title: Text,
+    status: Task.Status,
+    sessions: Sessions,
+    artifacts: Artifacts,
+    actor: Sender,
+  },
+})
+
+export type TaskCreated = Event.Payload<typeof TaskCreated>
+
+export const TaskUpdated = Event.durable({
+  type: "project.task.updated",
+  ...options,
+  schema: {
+    ...Base,
+    taskId: Task.ID,
+    title: optional(Text),
+    status: optional(Task.Status),
+    sessions: optional(Sessions),
+    artifacts: optional(Artifacts),
+    actor: Sender,
+  },
+})
+
+export type TaskUpdated = Event.Payload<typeof TaskUpdated>
+
+export const Internal = Event.inventory(TaskCreated, TaskUpdated)

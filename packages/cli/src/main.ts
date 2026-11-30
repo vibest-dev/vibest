@@ -83,6 +83,12 @@ const Handlers = Runtime.handlers(Commands, {
     remove: () => import("./commands/handlers/automation/remove.ts"),
     "run-now": () => import("./commands/handlers/automation/run-now.ts"),
   },
+  task: {
+    create: () => import("./commands/handlers/task/create.ts"),
+    update: () => import("./commands/handlers/task/update.ts"),
+    list: () => import("./commands/handlers/task/list.ts"),
+    get: () => import("./commands/handlers/task/get.ts"),
+  },
   subscriptions: () => import("./commands/handlers/subscriptions.ts"),
   onboard: () => import("./commands/handlers/onboard.ts"),
   doctor: () => import("./commands/handlers/doctor.ts"),

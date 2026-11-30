@@ -5,9 +5,9 @@ import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_MIGRATION_ID,
   AUTOMATION_SCHEMA,
+  CORE_PROJECTION_SCHEMA,
   inspectSchema,
   LOG_SCHEMA,
-  PROJECTION_SCHEMA,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { MachineEvent } from "@vibest/schema/machine-event"
@@ -39,7 +39,7 @@ const seedOldLedger = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient
   const bus = yield* Bus.Service
 
-  for (const statement of [...LOG_SCHEMA, OLD_PROJECT_TABLE, ...PROJECTION_SCHEMA.slice(1), ...AUTOMATION_SCHEMA])
+  for (const statement of [...LOG_SCHEMA, OLD_PROJECT_TABLE, ...CORE_PROJECTION_SCHEMA.slice(1), ...AUTOMATION_SCHEMA])
     yield* sql.unsafe(statement)
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-opencode-ids')`
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${AUTOMATION_MIGRATION_ID}, 1)`

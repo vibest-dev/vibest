@@ -31,6 +31,7 @@ import { Restart } from "@vibest/core/session/restart"
 import { Spawn } from "@vibest/core/session/spawn"
 import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
+import { TaskStore } from "@vibest/core/task/store"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Git } from "@vibest/core/worktree/git"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -66,6 +67,7 @@ export const services = LayerNode.group([
   CodeMode.node,
   AutomationStore.node,
   Automation.node,
+  TaskStore.node,
   RepositoryUrl.node,
   Git.node,
   SessionLocks.node,

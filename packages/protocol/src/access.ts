@@ -87,6 +87,10 @@ export const ACCESS = {
   "automation.remove": "agent",
   "automation.tick": "agent",
   "automation.runNow": "agent",
+  "task.create": "agent",
+  "task.update": "agent",
+  "task.list": "agent",
+  "task.get": "agent",
 } as const satisfies Record<EndpointId, Access | readonly Access[]>
 
 export const UI_CALLS: ReadonlySet<string> = new Set([

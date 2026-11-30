@@ -1,6 +1,7 @@
 import { Automation } from "@vibest/schema/automation"
 import { Mcp } from "@vibest/schema/mcp"
 import { ProjectKind } from "@vibest/schema/project"
+import { Task } from "@vibest/schema/task"
 import { Argument, Flag } from "effect/cli"
 
 import { Spec } from "../framework/spec.ts"
@@ -757,6 +758,57 @@ const automation = Spec.make("automation", {
   ],
 })
 
+const taskRef = Argument.String("task").pipe(
+  Argument.withDescription(
+    "A task: its number (1 or T-1) in this project, its id (tsk_…), or a unique prefix of the id",
+  ),
+)
+
+const taskStatus = (description: string) =>
+  Flag.Literals("status", Task.Status.literals).pipe(Flag.withDescription(description), Flag.optional)
+
+const repeated = (name: string, description: string) =>
+  Flag.String(name).pipe(Flag.withDescription(description), Flag.atLeast(0))
+
+const ARTIFACT = "artifacts/<path> in the project folder, or an http(s) URL"
+
+const task = Spec.make("task", {
+  description:
+    "The project's tasks: numbered work items (T-1, T-2, …) with a status, the sessions working on them and their artifacts. Prints JSON",
+  commands: [
+    Spec.make("create", {
+      description: "Create a task in this project; its status is todo unless --status says otherwise",
+      params: {
+        title: Argument.String("title"),
+        status: taskStatus("backlog, todo, in_progress, in_review, blocked, done or canceled"),
+        session: repeated("session", "A session working on it (ses_… or a unique prefix). Repeat for each"),
+        artifact: repeated("artifact", `An artifact of it: ${ARTIFACT}. Repeat for each`),
+      },
+    }),
+    Spec.make("update", {
+      description: "Change a task's title, status, sessions or artifacts. A task changes only when told",
+      params: {
+        task: taskRef,
+        title: Flag.String("title").pipe(Flag.withDescription("Its new title"), Flag.optional),
+        status: taskStatus("Its new status"),
+        addSession: repeated("add-session", "Link a session to it. Repeat for each"),
+        removeSession: repeated("remove-session", "Unlink a session from it. Repeat for each"),
+        addArtifact: repeated("add-artifact", `Add an artifact: ${ARTIFACT}. Repeat for each`),
+        removeArtifact: repeated("remove-artifact", "Remove an artifact. Repeat for each"),
+      },
+    }),
+    Spec.make("list", {
+      alias: "ls",
+      description: "This project's tasks, by number",
+      params: { status: taskStatus("Only tasks with this status") },
+    }),
+    Spec.make("get", {
+      description: "One task",
+      params: { task: taskRef },
+    }),
+  ],
+})
+
 export const Commands = Spec.make("vibest", {
   description: "In a project directory, open its entry session in this terminal. --new starts a new conversation",
   params: entryFlags,
@@ -781,6 +833,7 @@ export const Commands = Spec.make("vibest", {
     plugins,
     mcp,
     automation,
+    task,
     subscriptions,
     onboard,
     doctor,

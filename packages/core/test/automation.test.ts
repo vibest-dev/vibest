@@ -13,10 +13,11 @@ import { Database } from "@vibest/core/database/database"
 import { checkLedger, open } from "@vibest/core/database/migration"
 import {
   AUTOMATION_MIGRATION_ID,
+  CORE_PROJECTION_SCHEMA,
   inspectSchema,
   LOG_SCHEMA,
   OPENCODE_IDS_MIGRATION_ID,
-  PROJECTION_SCHEMA,
+  TASK_ATTENTION_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Mcp } from "@vibest/core/mcp"
@@ -756,7 +757,7 @@ describe("Automation core", () => {
           const sql = yield* SqlClient.SqlClient
           const bus = yield* Bus.Service
 
-          for (const statement of [...LOG_SCHEMA, ...PROJECTION_SCHEMA]) {
+          for (const statement of [...LOG_SCHEMA, ...CORE_PROJECTION_SCHEMA]) {
             yield* sql.unsafe(statement)
           }
 
@@ -776,7 +777,7 @@ describe("Automation core", () => {
           const applied = yield* sql<{ id: string }>`SELECT id FROM migration`
           assert.deepStrictEqual(
             applied.map((row) => row.id),
-            [AUTOMATION_MIGRATION_ID, OPENCODE_IDS_MIGRATION_ID],
+            [AUTOMATION_MIGRATION_ID, OPENCODE_IDS_MIGRATION_ID, TASK_ATTENTION_MIGRATION_ID],
           )
 
           const automationId = AutomationSchema.ID.make(`aut_${Identifier.make().ascending(1_700_000_000_000)}`)

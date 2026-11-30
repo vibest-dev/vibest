@@ -17,6 +17,7 @@ import { RemoteGroup } from "./groups/remote.ts"
 import { RuntimeGroup } from "./groups/runtime.ts"
 import { SessionGroup } from "./groups/session.ts"
 import { SubscriptionGroup } from "./groups/subscription.ts"
+import { TaskGroup } from "./groups/task.ts"
 import { WatchGroup } from "./groups/watch.ts"
 import { WorktreeGroup } from "./groups/worktree.ts"
 import { SchemaErrorMiddleware } from "./middleware.ts"
@@ -35,6 +36,7 @@ export const VibestApi = HttpApi.make("server")
   .add(McpGroup)
   .add(CodeModeGroup)
   .add(AutomationGroup)
+  .add(TaskGroup)
   .add(SubscriptionGroup)
   .add(MachineGroup)
   .add(RemoteGroup)

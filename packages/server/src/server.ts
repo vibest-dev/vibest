@@ -26,6 +26,7 @@ import { Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
+import { TaskStore } from "@vibest/core/task/store"
 import { Git } from "@vibest/core/worktree/git"
 import { VibestApi } from "@vibest/protocol/api"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -52,6 +53,7 @@ import { RemoteHandler, routingLayer } from "./handlers/remote.ts"
 import { RuntimeHandler } from "./handlers/runtime.ts"
 import { SessionHandler } from "./handlers/session.ts"
 import { SubscriptionHandler } from "./handlers/subscription.ts"
+import { TaskHandler } from "./handlers/task.ts"
 import { WatchHandler } from "./handlers/watch.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import * as Listing from "./listing.ts"
@@ -84,6 +86,7 @@ export const handlersCore = Layer.mergeAll(
   McpHandler,
   CodeModeHandler,
   AutomationHandler,
+  TaskHandler,
   SubscriptionHandler,
   MachineHandler,
   RemoteHandler,
@@ -151,6 +154,7 @@ export const handlerDeps = [
   CodeMode.node,
   AutomationStore.node,
   Automation.node,
+  TaskStore.node,
   Processes.node,
   Project.node,
   Remote.node,

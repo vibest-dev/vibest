@@ -5,8 +5,14 @@ import { projectorsOf } from "./database/ledger.ts"
 import * as ProjectProjector from "./project/projector.ts"
 import * as RemoteProjector from "./remote/projector.ts"
 import * as SessionProjector from "./session/projector.ts"
+import * as TaskProjector from "./task/projector.ts"
 
-export const Projectors = projectorsOf([ProjectProjector.layer, SessionProjector.layer, RemoteProjector.layer])
+export const Projectors = projectorsOf([
+  ProjectProjector.layer,
+  SessionProjector.layer,
+  RemoteProjector.layer,
+  TaskProjector.layer,
+])
 
 type EventOf<T extends BusEvent["type"]> = Extract<BusEvent, { readonly type: T }>
 
