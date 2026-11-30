@@ -29,7 +29,9 @@ export interface ProjectsUi {
 const ROW = 32
 const HEADER = 32
 const BOTTOM = 16
-const TOP_INDENT = 24
+const TOP_INDENT = 0
+const GUIDE = 16
+const CLEAR = "#00000000"
 const PREVIEW = 6
 const MARK = 16
 
@@ -51,6 +53,8 @@ export class ProjectsView {
       .items_center()
       .rounded(8)
       .flex_none()
+      .border(1)
+      .border_color(on ? t.border : CLEAR)
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .cursor_pointer()
@@ -141,8 +145,10 @@ export class ProjectsView {
   }
 
   topRow(g: ProjectGroup, s: VibestSession): Element {
-    return this.row(`top-${s.machine}-${s.id}`, ROW, TOP_INDENT, this.ui.selected?.top === s, (cx) => openTop(g, s, cx))
-      .child(this.title(s.name, false))
+    const on = this.ui.selected?.top === s
+
+    return this.row(`top-${s.machine}-${s.id}`, ROW, TOP_INDENT, on, (cx) => openTop(g, s, cx))
+      .child(this.title(s.name, on).when(on, (el) => el.font_medium()))
       .when(s.machine !== LOCAL, (el) => el.child(this.badge(s.machine)))
       .child(statusMark(this.t, s.status, s.lastActive, this.ui.now))
   }
@@ -168,7 +174,7 @@ export class ProjectsView {
       .child(String(hidden))
   }
 
-  groupRows(g: ProjectGroup): Element[] {
+  group(g: ProjectGroup): Element {
     const t = this.t
     const ui = this.ui
     const id = `group-${g.key}`
@@ -187,7 +193,7 @@ export class ProjectsView {
     })
       .on_mouse_down("right", (_e, cx) => ui.edit(g.key, cx))
       .child(this.mark(g))
-      .child(this.title(g.label, true))
+      .child(this.title(g.label, true).font_medium())
       .when(away !== null, (el) =>
         el.child(
           svg(icon("server"))
@@ -220,7 +226,15 @@ export class ProjectsView {
           ]
         : []
 
-    return [head, ...editor, ...shown.map((s) => this.topRow(g, s)), ...more]
+    const under = [...shown.map((s) => this.topRow(g, s)), ...more]
+
+    return v_flex()
+      .flex_none()
+      .child(head)
+      .children(editor)
+      .when(under.length > 0, (el) =>
+        el.child(v_flex().ml(GUIDE).pl(8).border_l(1).border_color(t.border).children(under)),
+      )
   }
 
   render(groups: readonly ProjectGroup[], note: string): Element {
@@ -248,12 +262,13 @@ export class ProjectsView {
           .flex_1()
           .min_h(0)
           .px(4)
+          .gap(4)
           .pb(BOTTOM)
           .overflow_y_scrollbar()
           .when(groups.length === 0, (el) =>
             el.child(div().px(8).pt(8).text_size(TEXT()).text_color(t.muted).child("No vibest projects yet.")),
           )
-          .children(groups.flatMap((g) => this.groupRows(g))),
+          .children(groups.map((g) => this.group(g))),
       )
   }
 }
