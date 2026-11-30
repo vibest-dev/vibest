@@ -2,6 +2,7 @@ import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { appHome, checking, exec, focused, machines, nextCommand, run } from "herdr"
 
+import { machineKinds, probeMachine, publishKinds } from "../../shared/machine-icons.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
 import { chosenText, FAVICONS, type Hex, type MarkChoice } from "../../shared/project-mark.ts"
 import { isProjectTab } from "../../shared/project-space.ts"
@@ -23,6 +24,7 @@ const CLOCK_MS = 30_000
 const MACHINES_MS = 15_000
 const MARKS = "vibest.project-marks"
 const FOLDED = "vibest.project-folded"
+const KINDS = "vibest.machine-kinds"
 
 const savedFolded = (): Set<string> => {
   const keys: string[] = JSON.parse(localStorage.getItem(FOLDED) ?? "[]")
@@ -70,6 +72,7 @@ export default class Projects extends View implements ProjectsUi {
   foldedKeys: Set<string>
   views: Record<string, MachineView>
   reading: Set<string>
+  probed: Set<string>
   allKeys: Set<string>
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -80,6 +83,7 @@ export default class Projects extends View implements ProjectsUi {
     this.foldedKeys = savedFolded()
     this.views = {}
     this.reading = new Set()
+    this.probed = new Set()
     this.allKeys = new Set()
     this.input = InputState.new({ placeholder: "Aa" })
     this.input.on("change", (_e, changed) => {
@@ -101,6 +105,7 @@ export default class Projects extends View implements ProjectsUi {
       for (;;) this.command(await nextCommand(), task)
     })
 
+    publishKinds(JSON.parse(localStorage.getItem(KINDS) ?? "{}"))
     this.readMachines()
     cx.timer.every(MACHINES_MS, () => this.readMachines())
 
@@ -124,8 +129,28 @@ export default class Projects extends View implements ProjectsUi {
     if (g) openProject(g, cx)
   }
 
+  probeKinds(names: readonly string[]): void {
+    for (const name of [LOCAL, ...names]) {
+      if (this.probed.has(name)) continue
+
+      this.probed.add(name)
+      this.cx.spawn(async () => {
+        const kind = await probeMachine(name)
+
+        if (kind === null) return
+
+        const kinds = { ...machineKinds(), [name]: kind }
+
+        publishKinds(kinds)
+        localStorage.setItem(KINDS, JSON.stringify(kinds))
+      })
+    }
+  }
+
   readMachines(): void {
     const names = machines().flatMap((m) => (m.name === null ? [] : [m.name]))
+
+    this.probeKinds(names)
     const known = Object.keys(this.views)
 
     if (known.some((name) => !names.includes(name))) {

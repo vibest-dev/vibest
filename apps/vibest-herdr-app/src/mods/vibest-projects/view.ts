@@ -2,6 +2,7 @@ import { h_flex, Input, type InputState, v_flex } from "gpui-base"
 import { type Context, div, type Element, image, svg } from "gpui-kit"
 
 import { icon, iconButton } from "../../shared/icon-button.ts"
+import { machineIcon } from "../../shared/machine-icons.ts"
 import { awayNote, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, COLORS, type Hex, type MarkChoice } from "../../shared/project-mark.ts"
 import { newTop, openProject, openTop, type Selected, statusMark } from "../../shared/session-ui.ts"
@@ -196,7 +197,7 @@ export class ProjectsView {
       .child(this.title(g.label, true).font_medium())
       .when(away !== null, (el) =>
         el.child(
-          svg(icon("server"))
+          svg(machineIcon(g.members[0]?.machine ?? null))
             .id(`away-${g.key}`)
             .size(MARK)
             .flex_none()

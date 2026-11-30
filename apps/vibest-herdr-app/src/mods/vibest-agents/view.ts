@@ -1,8 +1,8 @@
 import { h_flex, v_flex } from "gpui-base"
 import { div, type Element, svg } from "gpui-kit"
 
-import { icon } from "../../shared/icon-button.ts"
 import { liveMetrics } from "../../shared/live-metrics.ts"
+import { machineIcon } from "../../shared/machine-icons.ts"
 import { type AgentRow, extraLinks, groupAgents, mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
 import { type Selected, showSession, statusMark } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
@@ -46,7 +46,7 @@ const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, all: r
           .text_size(SMALL())
           .text_color(t.dim)
           .when(s.machine !== LOCAL, (el) =>
-            el.child(svg(icon("server")).size(16).flex_none()).child(div().flex_none().child(s.machine)),
+            el.child(svg(machineIcon(s.machine)).size(16).flex_none()).child(div().flex_none().child(s.machine)),
           )
           .child(div().flex_1().min_w(0).truncate().child(s.branch)),
       ),

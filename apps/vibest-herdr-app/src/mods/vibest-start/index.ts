@@ -3,6 +3,7 @@ import { type AsyncContext, type Context, div, type Element, svg, View } from "g
 import { checking } from "herdr"
 
 import { icon } from "../../shared/icon-button.ts"
+import { machineIcon } from "../../shared/machine-icons.ts"
 import { chooseMachine, startPlace, startRequest, startTop } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -90,11 +91,7 @@ export default class Start extends View {
         this.picking = !open
         cx.notify()
       })
-      .child(
-        svg(icon(machine === LOCAL ? "monitor" : "server"))
-          .size(16)
-          .flex_none(),
-      )
+      .child(svg(machineIcon(machine)).size(16).flex_none())
       .child(div().flex_1().min_w(0).truncate().child(machineName(machine)))
       .when(open !== null, (el) =>
         el.child(

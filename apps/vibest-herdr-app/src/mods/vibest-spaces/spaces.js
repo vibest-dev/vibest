@@ -22,6 +22,7 @@ import {
   layout,
 } from "herdr"
 
+import { machineIcon } from "../../shared/machine-icons.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import { showTabs, startRequest } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
@@ -452,9 +453,7 @@ export default class Spaces extends View {
       const rebuilt = this.rebuilt(machine) || !!repair
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null
       const folded = this.folded.has(m)
-      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`)
-        .size(16)
-        .flex_none()
+      const icon = svg(machineIcon(m)).size(16).flex_none()
       const badge = div()
         .absolute()
         .right(-3)
