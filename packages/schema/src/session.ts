@@ -287,6 +287,16 @@ export const HarnessChoice = Schema.Struct({
 
 export type HarnessChoice = typeof HarnessChoice.Type
 
+export const HarnessSetup = Schema.Struct({
+  harness: Schema.String,
+  description: Schema.String,
+  file: Schema.String,
+  before: Schema.NullOr(Schema.String),
+  after: Schema.String,
+})
+
+export type HarnessSetup = typeof HarnessSetup.Type
+
 export const AgentListing = Schema.Struct({
   agents: Schema.Array(
     Schema.Struct({

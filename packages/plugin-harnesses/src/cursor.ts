@@ -47,7 +47,7 @@ const cursorEnvironment = (home: string) => keychainProblem(home).pipe(Effect.pr
 export const cursor: Harness.HarnessDefinition = {
   id: "cursor",
   binary: "cursor-agent",
-  checkEnvironment: cursorEnvironment,
+  check: cursorEnvironment,
   delivery: "typed",
   ownSessionId: false,
   systemPromptInPrompt: true,

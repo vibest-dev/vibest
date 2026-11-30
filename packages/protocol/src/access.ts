@@ -46,6 +46,8 @@ export const ACCESS = {
   "agent.outdated": "cli",
   "agent.restart": "cli",
   "harness.list": ["open", "remote"],
+  "harness.setup": "cli",
+  "harness.install": "cli",
   "runtime.doctor": "open",
   "plugin.list": "open",
   "mcp.list": "agent",
