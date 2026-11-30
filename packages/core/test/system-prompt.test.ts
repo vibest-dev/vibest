@@ -1,5 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
-import { configuredMcpServers, projectText, systemPrompt } from "@vibest/core/session/system-prompt"
+import {
+  boardOf,
+  configuredMcpServers,
+  projectText,
+  promptRevision,
+  systemPrompt,
+} from "@vibest/core/session/system-prompt"
 import * as Platform from "@vibest/testkit/bun"
 import { tempDirectory } from "@vibest/testkit/directory"
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect"
@@ -469,4 +475,52 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
       )
     }).pipe(Effect.provide(Platform.services)),
   )
+})
+
+describe("session facts show the project board", () => {
+  const task = (number: number, status: string, sessions: ReadonlyArray<string> = []) => ({
+    number,
+    title: `task ${number}`,
+    status,
+    sessions,
+  })
+
+  it("names the session's own task with the command to keep its status, lists active tasks one per line capped at 15, and counts open attention", () => {
+    const tasks = [
+      task(1, "done", ["a"]),
+      task(2, "backlog"),
+      task(3, "in_progress", ["a"]),
+      ...Array.from({ length: 16 }, (_, i) => task(10 + i, "todo")),
+    ]
+
+    const prompt = facts({ board: boardOf("a", tasks, 2) })
+
+    assert.include(
+      prompt,
+      "- Task: T-3 (task 3). Keep its status current with `vibest task update 3 --status in_progress|blocked|in_review`",
+    )
+    assert.include(prompt, "\n  - T-3 [in_progress] task 3\n  - T-10 [todo] task 10\n")
+    assert.include(prompt, "  - T-23 [todo] task 23\n  - and 2 more\n")
+    assert.notInclude(prompt, "T-1 ")
+    assert.notInclude(prompt, "T-2 ")
+    assert.include(prompt, "Open attention items waiting on the user: 2 (`vibest attention list`).")
+  })
+
+  it("an empty board adds no task, board or attention facts", () => {
+    const prompt = facts({ board: boardOf("a", [task(1, "done", ["a"])], 0) })
+    assert.notInclude(prompt, "Task:")
+    assert.notInclude(prompt, "Active project tasks")
+    assert.notInclude(prompt, "Open attention items")
+  })
+
+  it("the prompt revision ignores the board, preferences and memories but changes with the instructions", () => {
+    const base = { system: "BODY\n", id: "a", projectDir: "/p", preferences: "", memories: "", agents: [] }
+    const revision = promptRevision(base)
+
+    assert.strictEqual(
+      promptRevision({ ...base, preferences: "p", memories: "m", board: boardOf("a", [task(1, "todo", ["a"])], 3) }),
+      revision,
+    )
+    assert.notStrictEqual(promptRevision({ ...base, system: "NEW BODY\n" }), revision)
+  })
 })

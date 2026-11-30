@@ -28,6 +28,7 @@ export const SpawnPayload = Schema.Struct({
   from: Schema.optional(Schema.Array(SessionRef)),
   to: Schema.optional(Schema.Array(SessionRef)),
   with: Schema.optional(Schema.Array(SessionRef)),
+  task: Schema.optional(Schema.String),
 })
 
 export type SpawnPayload = typeof SpawnPayload.Type

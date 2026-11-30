@@ -385,6 +385,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const project = yield* projectOf(c, "session.spawn")
 
           if (input.machine !== undefined) {
+            if (input.task !== undefined)
+              return yield* new MachineFailed({
+                message: "--task links a task of this project; it does not go with --machine",
+              })
             const resolve = (ref: SessionRef) => resolveEndpoint("session.spawn", project.id, ref)
             const fromEndpoints = yield* Effect.forEach(input.from ?? [], resolve)
             const toEndpoints = yield* Effect.forEach(input.to ?? [], resolve)
@@ -434,6 +438,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               parentSessionId: c.sessionId,
               request: input.request,
               files: input.files,
+              task: input.task,
               ...(allEndpoints.length > 0 &&
                 !anyRemoteLink && {
                   from: fromEndpoints.map((ep) => ep.id),

@@ -179,6 +179,12 @@ const run = Spec.make("run", {
       ),
       Flag.atLeast(0),
     ),
+    task: Flag.String("task").pipe(
+      Flag.withDescription(
+        "A project task (1, T-1 or a tsk_ id prefix) the new session works on: it is linked to the task, sees it in its session facts, and gets VIBEST_TASK_ID",
+      ),
+      Flag.optional,
+    ),
     session: sessionFlag,
   },
 })

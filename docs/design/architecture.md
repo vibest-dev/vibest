@@ -1270,6 +1270,15 @@ that must be the user's own with mode 0700 and no symlink, checked with one `lst
 nothing can be swapped between two checks. Archive removes the session's directory once its processes have exited
 (they may still read the prompt or report an execution end); the system cleans the rest.
 
+The session facts carry a snapshot of the project board: the open tasks the session is linked to (`Task: T-<n>`,
+with `VIBEST_TASK_ID` set to the first one's id), the active tasks (todo, in_progress, blocked, in_review; at most
+15 lines) and the count of open attention items. Beside `system-prompt.md`, `system-prompt.revision` holds a hash
+of the prompt without that board, preferences and memories, which change on their own. Claude and Pi read the
+rewritten file on every resume. A harness that takes its system prompt in its first message (agy, Cursor) does not:
+when it resumes a conversation and the revision differs from the one written at its previous start (after
+`vibest update` or an agent definition change), the session gets one vibest notice naming the rewritten file. A
+missing revision file (the temp directory was cleaned) counts as unchanged, so a normal resume adds nothing.
+
 `vibest project create` (`core/project/create.ts`) checks everything before it writes anything, and on failure or
 interruption removes only what it created. Each copy is independent (`--no-hardlinks`, no alternates), on the
 source's branch, with the source's origin, `origin/*` refs and upstream; the local path it was cloned from is not

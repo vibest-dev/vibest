@@ -1,6 +1,7 @@
 import { CodeModeRuntime } from "@vibest/codemode/service"
 import { Agents } from "@vibest/core/agent/registry"
 import { App } from "@vibest/core/app"
+import { AttentionStore } from "@vibest/core/attention/store"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
@@ -28,6 +29,7 @@ import { Reconcile } from "@vibest/core/session/reconcile"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
 import { Summaries } from "@vibest/core/session/summaries"
+import { TaskStore } from "@vibest/core/task/store"
 import { Git } from "@vibest/core/worktree/git"
 import { Mcp } from "@vibest/mcp/index"
 import { agentPlugin } from "@vibest/plugin-builtins/agent"
@@ -463,6 +465,8 @@ export const restartSessions = Effect.gen(function* () {
     SessionStore.node.replace(Layer.succeed(SessionStore.Service, yield* SessionStore.Service)),
     InboxStore.node.replace(Layer.succeed(InboxStore.Service, yield* InboxStore.Service)),
     RemoteStore.node.replace(Layer.succeed(RemoteStore.Service, yield* RemoteStore.Service)),
+    TaskStore.node.replace(Layer.succeed(TaskStore.Service, yield* TaskStore.Service)),
+    AttentionStore.node.replace(Layer.succeed(AttentionStore.Service, yield* AttentionStore.Service)),
     Drain.node.replace(Layer.succeed(Drain.Service, yield* Drain.Service)),
     Git.node.replace(Layer.succeed(Git.Service, yield* Git.Service)),
     Harness.node.replace(Layer.succeed(Harness.Service, yield* Harness.Service)),
