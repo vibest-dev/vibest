@@ -9,12 +9,14 @@ import {
   Deferred,
   Duration,
   Effect,
+  Equal,
   Exit,
-  Fiber,
   FiberSet,
   FileSystem,
+  Hash,
   Layer,
   Path,
+  RcMap,
   Scope,
   Semaphore,
 } from "effect"
@@ -45,7 +47,6 @@ export interface PooledConnection extends McpConnection.Connection {
 export interface Interface {
   readonly connection: (input: Input) => PooledConnection
   readonly activeSlotCount: Effect.Effect<number>
-  readonly closeAll: Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/McpPool") {}
@@ -100,15 +101,27 @@ interface Holder {
 
 type Outcome = "connected" | "private" | McpConnection.Failure
 
+class SlotKey implements Equal.Equal {
+  constructor(
+    readonly key: string,
+    readonly input: Input,
+    readonly authProvider: Effect.Effect<AuthProvider | undefined>,
+  ) {}
+
+  [Equal.symbol](that: Equal.Equal): boolean {
+    return that instanceof SlotKey && that.key === this.key
+  }
+
+  [Hash.symbol](): number {
+    return Hash.string(this.key)
+  }
+}
+
 interface Slot {
   readonly connection: McpConnection.Connection
   readonly holders: Set<Holder>
   readonly lock: Semaphore.Semaphore
   readonly outcome: Deferred.Deferred<Outcome>
-  readonly idleTimeoutMs: number
-  start: Fiber.Fiber<void> | undefined
-  idleFiber: Fiber.Fiber<void> | undefined
-  activeStreams: number
   connected: boolean
 }
 
@@ -116,97 +129,51 @@ interface PooledConnectionState {
   claim: Scope.Closeable | undefined
   holder: Holder | undefined
   shared: McpConnection.Connection | undefined
-  sharedSlot: { readonly key: string; readonly slot: Slot } | undefined
+  sharedKey: SlotKey | undefined
   own: McpConnection.Connection | undefined
   selected: Selection | undefined
 }
 
+const idleTimeToLive = (slotKey: SlotKey) => Duration.millis(Math.max(0, defaultIdleTimeoutMs(slotKey.input.config)))
+
 export const make = Effect.fn("McpPool.make")(function* (options?: { readonly baseFetch?: FetchLike }) {
-  const scope = yield* Effect.scope
   const run = yield* FiberSet.makeRuntime<never, void, never>()
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const fetch = yield* FetchHttpClient.Fetch
   const endpointLocks = KeyedMutex.makeUnsafe<string>()
-  const slots = new Map<string, Slot>()
   const unpoolable = new Set<string>()
   const legacy = new Set<string>()
 
-  const detach = (key: string, slot: Slot) => {
-    if (slots.get(key) === slot) slots.delete(key)
-  }
-
-  const cancelIdleReaper = (slot: Slot): Effect.Effect<void> =>
-    Effect.suspend(() => {
-      const fiber = slot.idleFiber
-
-      if (!fiber) return Effect.void
-      slot.idleFiber = undefined
-
-      return Fiber.interrupt(fiber)
-    })
-
-  const closeSlot = (key: string, slot: Slot): Effect.Effect<void> =>
+  const connect = (slot: Slot, forget: Effect.Effect<void>) =>
     Effect.gen(function* () {
-      detach(key, slot)
-      yield* cancelIdleReaper(slot)
+      yield* slot.connection.start
 
-      if (slot.start) yield* Fiber.interrupt(slot.start)
-      yield* slot.connection.stop.pipe(slot.lock.withPermit)
+      if (!slot.connection.client) return
+      slot.connected = true
+      yield* Deferred.succeed(slot.outcome, "connected")
+    }).pipe(
+      slot.lock.withPermit,
+      Effect.onError((cause) =>
+        forget.pipe(
+          Effect.andThen(Deferred.succeed(slot.outcome, { status: "failed", error: String(Cause.squash(cause)) })),
+        ),
+      ),
+    )
+
+  const open = Effect.fnUntraced(function* (slotKey: SlotKey) {
+    const scope = yield* Effect.scope
+    const input = slotKey.input
+
+    const forget = Effect.sync(() => {
+      run(RcMap.invalidate(slots, slotKey))
     })
 
-  const scheduleIdleReaper = (key: string, slot: Slot): Effect.Effect<void> =>
-    Effect.suspend(() => {
-      if (slot.holders.size > 0 || slot.activeStreams > 0) return Effect.void
-
-      if (slot.idleTimeoutMs <= 0) return closeSlot(key, slot)
-
-      return Effect.gen(function* () {
-        yield* cancelIdleReaper(slot)
-
-        const fiber = run(
-          Effect.sleep(Duration.millis(slot.idleTimeoutMs)).pipe(
-            Effect.andThen(
-              Effect.suspend(() => {
-                if (slot.holders.size > 0 || slot.activeStreams > 0) return Effect.void
-
-                if (slots.get(key) !== slot) return Effect.void
-                slot.idleFiber = undefined
-
-                return closeSlot(key, slot)
-              }),
-            ),
-          ),
-        )
-
-        slot.idleFiber = fiber
-      })
-    })
-
-  const open = (
-    key: string,
-    input: Pick<
-      Input,
-      | "name"
-      | "config"
-      | "directory"
-      | "vibestHome"
-      | "npmCacheDir"
-      | "clientInfo"
-      | "mcpEvents"
-      | "eventStreamIdleTimeout"
-      | "baseFetch"
-    >,
-  ): Slot => {
     const slot: Slot = {
       holders: new Set(),
       lock: Semaphore.makeUnsafe(1),
       outcome: Deferred.makeUnsafe(),
-      idleTimeoutMs: defaultIdleTimeoutMs(input.config),
-      start: undefined,
-      idleFiber: undefined,
-      activeStreams: 0,
       connected: false,
       connection: McpConnection.make({
         name: input.name,
@@ -218,7 +185,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
         clientInfo: input.clientInfo,
         mcpEvents: input.mcpEvents,
         eventStreamIdleTimeout: input.eventStreamIdleTimeout,
-        authProvider: Effect.suspend(() => slot.holders.values().next().value?.authProvider ?? Effect.undefined),
+        authProvider: Effect.suspend(() => (slot.holders.values().next().value ?? slotKey).authProvider),
         baseFetch: input.baseFetch ?? options?.baseFetch,
         fetch,
         fs,
@@ -238,23 +205,22 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
           connected: Effect.void,
           failed: (failure, answered) =>
             Effect.gen(function* () {
-              detach(key, slot)
+              yield* forget
 
-              if (answered) unpoolable.add(key)
+              if (answered) unpoolable.add(slotKey.key)
               yield* Deferred.succeed(slot.outcome, answered ? "private" : failure)
             }),
           legacy: () =>
             Effect.gen(function* () {
-              detach(key, slot)
-              unpoolable.add(key)
-              legacy.add(key)
+              yield* forget
+              unpoolable.add(slotKey.key)
+              legacy.add(slotKey.key)
               yield* Deferred.succeed(slot.outcome, "private")
             }),
           settled: Effect.void,
           closed: (reason) =>
             Effect.gen(function* () {
-              detach(key, slot)
-              yield* cancelIdleReaper(slot)
+              yield* forget
               const holders = Array.from(slot.holders)
               slot.holders.clear()
               yield* slot.connection.stop
@@ -271,69 +237,30 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
       }),
     }
 
-    slots.set(key, slot)
+    yield* Effect.addFinalizer(() => slot.connection.stop.pipe(slot.lock.withPermit))
+    yield* Effect.forkScoped(connect(slot, forget))
 
     return slot
-  }
+  })
 
-  const connectSlot = (key: string, slot: Slot) =>
-    Effect.gen(function* () {
-      yield* slot.connection.start
+  const slots: RcMap.RcMap<SlotKey, Slot> = yield* RcMap.make({ lookup: open, idleTimeToLive })
 
-      if (!slot.connection.client) return
-      slot.connected = true
-      yield* Deferred.succeed(slot.outcome, "connected")
-    }).pipe(
-      slot.lock.withPermit,
-      Effect.onError((cause) =>
-        Effect.suspend(() => {
-          detach(key, slot)
+  const acquire = Effect.fn("McpPool.acquire")(function* (slotKey: SlotKey, holder: Holder) {
+    if (unpoolable.has(slotKey.key)) return { kind: "private" as const }
 
-          return Deferred.succeed(slot.outcome, { status: "failed", error: String(Cause.squash(cause)) })
-        }),
-      ),
-    )
-
-  const release = (key: string, slot: Slot, holder: Holder): Effect.Effect<void> =>
-    Effect.suspend(() => {
-      slot.holders.delete(holder)
-
-      if (slot.holders.size > 0) return Effect.void
-
-      if (!slot.connected) return closeSlot(key, slot)
-
-      return scheduleIdleReaper(key, slot)
-    })
-
-  const acquire = Effect.fn("McpPool.acquire")(function* (key: string, input: Input, holder: Holder) {
-    if (unpoolable.has(key)) return { kind: "private" as const }
-
-    const slot =
-      slots.get(key) ??
-      open(key, {
-        name: input.name,
-        config: input.config,
-        directory: input.directory,
-        vibestHome: input.vibestHome,
-        npmCacheDir: input.npmCacheDir,
-        clientInfo: input.clientInfo,
-        mcpEvents: input.mcpEvents,
-        eventStreamIdleTimeout: input.eventStreamIdleTimeout,
-        baseFetch: input.baseFetch,
-      })
-
-    yield* cancelIdleReaper(slot)
+    const slot = yield* RcMap.get(slots, slotKey)
     yield* Effect.acquireRelease(
       Effect.sync(() => {
         slot.holders.add(holder)
       }),
-      () => release(key, slot, holder),
+      () =>
+        Effect.sync(() => {
+          slot.holders.delete(holder)
+        }),
     )
-
-    slot.start ??= run(connectSlot(key, slot))
     const outcome = yield* Deferred.await(slot.outcome)
 
-    if (outcome === "connected") return { kind: "connected" as const, slot, key }
+    if (outcome === "connected") return { kind: "connected" as const, slot }
 
     if (outcome === "private") return { kind: "private" as const }
 
@@ -345,7 +272,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
       claim: undefined,
       holder: undefined,
       shared: undefined,
-      sharedSlot: undefined,
+      sharedKey: undefined,
       own: undefined,
       selected: undefined,
     }
@@ -377,7 +304,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
       state.claim = undefined
       state.holder = undefined
       state.shared = undefined
-      state.sharedSlot = undefined
+      state.sharedKey = undefined
 
       return claim ? Scope.close(claim, Exit.void) : Effect.void
     })
@@ -396,7 +323,9 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
         state.claim = claim
         state.holder = holder
 
-        const outcome = yield* acquire(selected.key, input, holder).pipe(
+        const slotKey = new SlotKey(selected.key, input, selected.authProvider)
+
+        const outcome = yield* acquire(slotKey, holder).pipe(
           Scope.provide(claim),
           Effect.onInterrupt(() => clear),
         )
@@ -415,7 +344,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
         }
 
         state.shared = outcome.slot.connection
-        state.sharedSlot = { key: outcome.key, slot: outcome.slot }
+        state.sharedKey = slotKey
         yield* input.events.connected
 
         return true
@@ -454,41 +383,15 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
         state.shared ? state.shared.recovering(client, request) : (state.own ?? configured).recovering(client, request),
       catalog: (client) => live().catalog(client),
       pinStream: () =>
-        Effect.acquireRelease(
-          Effect.suspend(() => {
-            const target = state.sharedSlot
-
-            if (!target) return Effect.succeed(undefined)
-            target.slot.activeStreams += 1
-
-            return cancelIdleReaper(target.slot).pipe(Effect.as(target))
-          }),
-          (target) =>
-            Effect.suspend(() => {
-              if (!target) return Effect.void
-              target.slot.activeStreams = Math.max(0, target.slot.activeStreams - 1)
-
-              if (target.slot.holders.size === 0 && target.slot.activeStreams === 0) {
-                return scheduleIdleReaper(target.key, target.slot)
-              }
-
-              return Effect.void
-            }),
-        ).pipe(Effect.asVoid),
+        Effect.suspend(() => (state.sharedKey ? RcMap.getOption(slots, state.sharedKey) : Effect.void)).pipe(
+          Effect.asVoid,
+        ),
     }
   }
 
-  const closeAll = Effect.gen(function* () {
-    const all = Array.from(slots.entries())
-    yield* Effect.forEach(all, ([key, slot]) => closeSlot(key, slot), { concurrency: "unbounded", discard: true })
-  })
-
-  yield* Scope.addFinalizer(scope, closeAll.pipe(Effect.ignore))
-
   return Service.of({
     connection,
-    activeSlotCount: Effect.sync(() => slots.size),
-    closeAll,
+    activeSlotCount: RcMap.keys(slots).pipe(Effect.map((keys) => Array.from(keys).length)),
   })
 })
 

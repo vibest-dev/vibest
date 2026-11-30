@@ -78,4 +78,4 @@ guard output size (default 32 KiB): oversized results are written to `$VIBEST_SC
 
 Servers advertising `io.modelcontextprotocol/events` expose `events/list` (`vibest mcp list <server> --events`) and
 `events/stream` routed by `_meta["io.modelcontextprotocol/subscriptionId"]`, with a 60-second heartbeat silence timeout,
-`active.truncated` cursor gap detection, and pool stream pinning (`activeStreams`) while subscribed.
+`active.truncated` cursor gap detection, and pool stream pinning (an extra `RcMap` reference on the pooled slot) while subscribed.
