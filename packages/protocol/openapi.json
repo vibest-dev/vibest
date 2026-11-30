@@ -21,7 +21,8 @@
     "mcp": true,
     "codemode": true,
     "automation": true,
-    "harnessSetup": true
+    "harnessSetup": true,
+    "spawnTask": true
   },
   "access": {
     "daemon.ping": [
@@ -3625,7 +3626,7 @@
               }
             },
             "404": {
-              "description": "UnknownMachine | UnknownAgent | NoSuchSession",
+              "description": "UnknownMachine | UnknownAgent | NoSuchSession | NoSuchTask",
               "content": {
                 "application/json": {
                   "schema": {
@@ -3638,6 +3639,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchTaskEncoded"
                       }
                     ]
                   }
@@ -3645,7 +3649,7 @@
               }
             },
             "409": {
-              "description": "MachineIncompatible | AmbiguousSession | RuntimeIncompatible | ProtocolRejected",
+              "description": "MachineIncompatible | AmbiguousSession | RuntimeIncompatible | AmbiguousTask | ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
@@ -3658,6 +3662,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/RuntimeIncompatibleEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/AmbiguousTaskEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
@@ -4003,6 +4010,16 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "task": {
+                      "anyOf": [
+                        {
+                          "type": "string"
                         },
                         {
                           "type": "null"

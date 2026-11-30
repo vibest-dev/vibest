@@ -27,6 +27,7 @@ import {
   SessionBusy,
   UnknownAgent,
 } from "@vibest/schema/session"
+import { Task } from "@vibest/schema/task"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -125,6 +126,8 @@ export const SessionGroup = HttpApiGroup.make("server.session")
         AmbiguousSession,
         RuntimeUnreachable,
         RuntimeIncompatible,
+        Task.NoSuchTask,
+        Task.AmbiguousTask,
       ],
     })
       .middleware(AdmissionMiddleware)

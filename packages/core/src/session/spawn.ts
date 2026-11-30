@@ -37,6 +37,7 @@ import * as Reactor from "../reactor.ts"
 import type { RemoteStart } from "../remote/sql.ts"
 import { Drain } from "../runtime/drain.ts"
 import { machinesListing as machines, Runtimes } from "../runtime/registry.ts"
+import { TaskStore } from "../task/store.ts"
 import { allocationParentBlocked, mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { directoryLock, SessionLocks } from "./locks.ts"
@@ -114,6 +115,7 @@ export interface SpawnInput {
   readonly from?: ReadonlyArray<string> | undefined
   readonly to?: ReadonlyArray<string> | undefined
   readonly with?: ReadonlyArray<string> | undefined
+  readonly task?: string | undefined
 }
 
 export interface Spawned extends Routing {
@@ -141,6 +143,7 @@ export const make = Effect.gen(function* () {
   const locks = yield* SessionLocks.Service
   const { worktreeOf, launch } = yield* Placement.Service
   const starts = yield* Starts.Service
+  const taskStore = yield* TaskStore.Service
   const logged = Reactor.logFailure
 
   const provided = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service>) =>
@@ -204,6 +207,20 @@ export const make = Effect.gen(function* () {
       return worktree
     })
 
+  const bindTask = (projectId: string, taskId: string, sessionId: string, parentSessionId: string | undefined) =>
+    taskStore
+      .update(
+        projectId,
+        taskId,
+        { addSessions: [sessionId] },
+        parentSessionId === undefined ? { type: "vibest" } : { type: "agent", session: parentSessionId },
+      )
+      .pipe(
+        Effect.catch((cause) =>
+          Effect.logWarning("cannot link the new session to its task", { "session.id": sessionId, cause }),
+        ),
+      )
+
   const spawn = Effect.fn("Session.spawn")(
     function* (input: SpawnInput) {
       if (input.parentSessionId === undefined && input.origin?.reportTo === undefined)
@@ -231,6 +248,7 @@ export const make = Effect.gen(function* () {
           ? namedShare
           : undefined
 
+      const boundTask = input.task === undefined ? undefined : yield* taskStore.get(input.projectId, input.task)
       const resolveLink = resolveLiveTarget(sessionStore, input.projectId)
 
       const fromLinks = yield* Effect.forEach(input.from ?? [], resolveLink)
@@ -473,6 +491,9 @@ export const make = Effect.gen(function* () {
                   links: { from: fromLinks, to: toLinks, with: withLinks },
                 })
 
+                if (boundTask !== undefined && (inserted === true || inserted === "waiting"))
+                  yield* bindTask(input.projectId, boundTask.id, id, input.parentSessionId)
+
                 if (inserted === "parent-ended")
                   return yield* new NoSuchSession({
                     id: input.parentSessionId!,
@@ -554,6 +575,7 @@ export const deps = [
   Runtimes.node,
   SessionLocks.node,
   Starts.node,
+  TaskStore.node,
   PlatformNode.secureRandom,
   PlatformNode.fileSystem,
   PlatformNode.layout,

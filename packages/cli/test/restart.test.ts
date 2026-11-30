@@ -308,6 +308,7 @@ describe("restart in place", () => {
         "VIBEST_PROJECT_ID",
         "VIBEST_PROJECT_DIR",
         "VIBEST_SCRATCHPAD_DIR",
+        "VIBEST_TASK_ID",
         "VIBEST_AGENT",
         "VIBEST_HARNESS",
         "VIBEST_RUNTIME",

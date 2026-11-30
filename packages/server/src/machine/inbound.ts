@@ -272,6 +272,7 @@ const make = Effect.gen(function* () {
           Effect.catchTag("NoRuntime", (e) => new NoRuntime({ message: `${self.name}: ${e.message}` })),
           Effect.catchTag("LinkRefused", Effect.die),
           Effect.catchTag("AmbiguousSession", Effect.die),
+          Effect.catchTags({ NoSuchTask: Effect.die, AmbiguousTask: Effect.die }),
         )
 
       return {

@@ -8,7 +8,7 @@ import {
   writeSystemPrompt,
 } from "@vibest/plugin/effect/launch"
 import { Mcp } from "@vibest/schema/mcp"
-import { Effect, FileSystem, Option, Path, Random, Schema } from "effect"
+import { Effect, FileSystem, Hash, Option, Path, Random, Schema } from "effect"
 
 export {
   privateTmp,
@@ -248,7 +248,65 @@ export interface SystemPromptInput {
   readonly linkedTo?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined
   readonly agents: ReadonlyArray<{ readonly id: string; readonly description: string }>
   readonly mcpServers?: ReadonlyArray<{ readonly name: string; readonly type: "local" | "remote" }> | undefined
+  readonly board?: Board | undefined
 }
+
+export interface BoardTask {
+  readonly number: number
+  readonly title: string
+  readonly status: string
+}
+
+export interface Board {
+  readonly own: ReadonlyArray<BoardTask>
+  readonly active: ReadonlyArray<BoardTask>
+  readonly openAttention: number
+}
+
+const ACTIVE_TASK_STATUSES: ReadonlySet<string> = new Set(["todo", "in_progress", "blocked", "in_review"])
+
+export const boardOf = <T extends BoardTask & { readonly sessions: ReadonlyArray<string> }>(
+  sessionId: string,
+  tasks: ReadonlyArray<T>,
+  openAttention: number,
+) => {
+  const active = tasks.filter((task) => ACTIVE_TASK_STATUSES.has(task.status))
+
+  return { own: active.filter((task) => task.sessions.includes(sessionId)), active, openAttention }
+}
+
+const BOARD_LIMIT = 15
+
+const taskRef = (task: BoardTask) => `T-${task.number} (${clip(task.title)})`
+
+const ownTaskFact = (own: Board["own"]) =>
+  own.length === 0
+    ? []
+    : [
+        `Task: ${own.map(taskRef).join(", ")}. Keep its status current with \`vibest task update ${own[0]!.number} --status in_progress|blocked|in_review\`; whoever started you sets it done or canceled.`,
+      ]
+
+const activeTasksFact = (active: Board["active"]) => {
+  if (active.length === 0) return []
+  const shown = active.slice(0, BOARD_LIMIT).map((task) => `  - T-${task.number} [${task.status}] ${clip(task.title)}`)
+  const left = active.length - shown.length
+
+  return [
+    [
+      "Active project tasks when your process started (`vibest task list` is the current board):",
+      ...shown,
+      ...(left > 0 ? [`  - and ${left} more`] : []),
+    ].join("\n"),
+  ]
+}
+
+const attentionFact = (open: number) =>
+  open === 0 ? [] : [`Open attention items waiting on the user: ${open} (\`vibest attention list\`).`]
+
+const boardFacts = (board: Board | undefined) =>
+  board === undefined
+    ? []
+    : [...ownTaskFact(board.own), ...activeTasksFact(board.active), ...attentionFact(board.openAttention)]
 
 const ROSTER_LIMIT = 20
 
@@ -296,6 +354,7 @@ const facts = (r: SystemPromptInput) =>
       : [
           `The project scratchpad is ${r.scratchpadDir} (VIBEST_SCRATCHPAD_DIR); put temporary handoffs, task briefs, review notes, repro scripts, and scratch files here (left in OS temp after archive, cleaned by OS reboot). Reserve ${r.projectDir}/artifacts/ strictly for human-facing deliverables.`,
         ]),
+    ...boardFacts(r.board),
     rosterFact(r.agents),
     ...mcpServersFact(r.mcpServers),
     "MCP servers, the CodeMode JS sandbox, and background automations run through `vibest mcp` (`list`, `search`, `read`, `call`, `exec`) and `vibest automation` (`create`, `list`, `get`, `pause`, `resume`, `run-now`, `remove`); read the `mcp` skill when using them.",
@@ -303,6 +362,9 @@ const facts = (r: SystemPromptInput) =>
   ]
     .map((fact) => `- ${fact}`)
     .join("\n")
+
+export const promptRevision = (r: SystemPromptInput) =>
+  String(Hash.string(systemPrompt({ ...r, board: undefined, preferences: "", memories: "" })))
 
 export function systemPrompt(r: SystemPromptInput) {
   return `${r.system}
