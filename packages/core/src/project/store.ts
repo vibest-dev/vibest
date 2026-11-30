@@ -93,32 +93,21 @@ export const make = Effect.gen(function* () {
         ).pipe(Effect.orDie),
     ),
 
-    listProjects: Effect.fn("ProjectStore.listProjects")((options: { readonly archived?: boolean } = {}) =>
+    listProjects: Effect.fn("ProjectStore.listProjects")((options: { readonly includeArchived?: boolean } = {}) =>
       sql<{ id: string; directory: string; archivedAt: number | null }>`SELECT id, directory, archived_at
-        FROM project WHERE directory IS NOT NULL ${options.archived === true ? sql`` : sql`AND archived_at IS NULL`}
+        FROM project WHERE directory IS NOT NULL ${options.includeArchived === true ? sql`` : sql`AND archived_at IS NULL`}
         ORDER BY rowid`.pipe(Effect.orDie),
     ),
 
-    archiveProject: Effect.fn("ProjectStore.archiveProject")((projectId: string) =>
+    setArchived: Effect.fn("ProjectStore.setArchived")((projectId: string, archived: boolean) =>
       tx(
         Effect.gen(function* () {
           const [row] = yield* sql<{
-            id: string
-          }>`SELECT id FROM project WHERE id = ${projectId} AND archived_at IS NULL`
+            archivedAt: number | null
+          }>`SELECT archived_at FROM project WHERE id = ${projectId}`
 
-          if (row !== undefined) yield* publish(ProjectEvent.Archived, { projectId })
-        }),
-      ).pipe(Effect.orDie),
-    ),
-
-    unarchiveProject: Effect.fn("ProjectStore.unarchiveProject")((projectId: string) =>
-      tx(
-        Effect.gen(function* () {
-          const [row] = yield* sql<{
-            id: string
-          }>`SELECT id FROM project WHERE id = ${projectId} AND archived_at IS NOT NULL`
-
-          if (row !== undefined) yield* publish(ProjectEvent.Unarchived, { projectId })
+          if (row === undefined || (row.archivedAt !== null) === archived) return
+          yield* publish(archived ? ProjectEvent.Archived : ProjectEvent.Unarchived, { projectId })
         }),
       ).pipe(Effect.orDie),
     ),

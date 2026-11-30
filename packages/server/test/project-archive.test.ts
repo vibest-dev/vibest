@@ -15,7 +15,7 @@ const openProject = (repo: string) =>
 
 const listed = (cli: Effect.Success<ReturnType<typeof openProject>>["cli"], archived: boolean) =>
   cli["server.project"]
-    ["project.list"]({ query: { archived } })
+    ["project.list"]({ query: { all: archived } })
     .pipe(Effect.map((rows) => rows.map((row) => [row.id, row.archivedAt === null])))
 
 describe("project archive", () => {
@@ -24,12 +24,12 @@ describe("project archive", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const layout = yield* Layout
-      const { cli, projectId } = yield* openProject(yield* makeRepository)
+      const { cli, projectId, directory } = yield* openProject(yield* makeRepository)
       const folder = layout.project(projectId)
       yield* fs.makeDirectory(folder, { recursive: true })
       yield* fs.writeFileString(`${folder}/notes.md`, "kept\n")
 
-      const archived = yield* cli["server.project"]["project.archive"]({ payload: {} })
+      const archived = yield* cli["server.project"]["project.archive"]({ payload: { project: directory } })
       assert.deepStrictEqual(archived, {
         id: projectId,
         archivedSessions: [],
@@ -44,6 +44,13 @@ describe("project archive", () => {
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
 
       yield* cli["server.project"]["project.archive"]({ payload: { project: projectId.slice(0, 12) } })
+
+      for (const project of ["", "prj_", "x"])
+        assert.strictEqual(
+          failureTag(yield* Effect.exit(cli["server.project"]["project.unarchive"]({ payload: { project } }))),
+          "NoSuchProject",
+        )
+
       const back = yield* cli["server.project"]["project.unarchive"]({ payload: { project: projectId } })
       assert.strictEqual(back.id, projectId)
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
@@ -54,7 +61,7 @@ describe("project archive", () => {
     "a project with live sessions is refused without force; force archives them and pauses automations",
     Effect.gen(function* () {
       const repo = yield* makeRepository
-      const { cli, projectId } = yield* openProject(repo)
+      const { cli, projectId, directory } = yield* openProject(repo)
       const entry = yield* asEntry(yield* client, repo)
 
       const automation = yield* entry["server.automation"]["automation.create"]({
@@ -65,11 +72,11 @@ describe("project archive", () => {
         },
       })
 
-      const refused = yield* Effect.exit(cli["server.project"]["project.archive"]({ payload: {} }))
+      const refused = yield* Effect.exit(cli["server.project"]["project.archive"]({ payload: { project: directory } }))
       assert.strictEqual(failureTag(refused), "ProjectArchiveRefused")
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
 
-      const forced = yield* cli["server.project"]["project.archive"]({ payload: { force: true } })
+      const forced = yield* cli["server.project"]["project.archive"]({ payload: { project: directory, force: true } })
       assert.strictEqual(forced.archivedSessions.length, 1)
       assert.deepStrictEqual(forced.pausedAutomations, [automation.id])
       assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.id)).status, "paused")

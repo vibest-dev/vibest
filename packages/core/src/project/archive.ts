@@ -26,12 +26,14 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const active = yield* automations.list({ projectId, status: "active" })
 
-      return yield* Effect.forEach(active, (automation) =>
+      const paused = yield* Effect.forEach(active, (automation) =>
         automations.pause(automation.id).pipe(
-          Effect.as(automation.id),
-          Effect.catchTag("AutomationNotFoundError", () => Effect.succeed(automation.id)),
+          Effect.as([automation.id]),
+          Effect.catchTag("AutomationNotFoundError", () => Effect.succeed([])),
         ),
       )
+
+      return paused.flat()
     })
 
   const archive = Effect.fn("ProjectArchive.archive")(function* (
@@ -56,14 +58,10 @@ export const make = Effect.gen(function* () {
     }
 
     const pausedAutomations = yield* pauseAutomations(projectId)
-    yield* projectStore.archiveProject(projectId)
+    yield* projectStore.setArchived(projectId, true)
 
     return { id: projectId, archivedSessions: live, keptWorktrees, pausedAutomations }
   })
-
-  const unarchive = Effect.fn("ProjectArchive.unarchive")((projectId: string) =>
-    projectStore.unarchiveProject(projectId),
-  )
 
   const gone = (directory: string) =>
     Effect.gen(function* () {
@@ -78,10 +76,13 @@ export const make = Effect.gen(function* () {
     for (const project of yield* projectStore.listProjects()) {
       if (!(yield* gone(project.directory))) continue
 
-      if ((yield* liveSessions(project.id)).length > 0) continue
-      yield* pauseAutomations(project.id)
-      yield* projectStore.archiveProject(project.id)
-      swept.push(project.id)
+      if (
+        yield* archive(project.id).pipe(
+          Effect.as(true),
+          Effect.catchTag("ProjectArchiveRefused", () => Effect.succeed(false)),
+        )
+      )
+        swept.push(project.id)
     }
 
     return swept
@@ -96,7 +97,7 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  return { archive, unarchive, sweep }
+  return { archive, sweep }
 })
 
 export type Interface = Effect.Success<typeof make>

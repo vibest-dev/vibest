@@ -57,7 +57,7 @@ export const project = Spec.make("project", {
           Argument.withDescription(
             "The project: its id (prj_…), a unique prefix of it, or its directory. Default: here",
           ),
-          Argument.optional,
+          Argument.withDefault("."),
         ),
         force: Flag.Boolean("force").pipe(
           Flag.withDescription("Archive the project's sessions too"),

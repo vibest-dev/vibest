@@ -63,11 +63,7 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
   )
   .add(
     HttpApiEndpoint.post("project.archive", "/api/project/archive", {
-      payload: Schema.Struct({
-        project: Schema.optional(Schema.String),
-        directory: Schema.optional(Schema.String),
-        force: Schema.optional(Schema.Boolean),
-      }),
+      payload: Schema.Struct({ project: Schema.String, force: Schema.optional(Schema.Boolean) }),
       success: Schema.Struct({
         id: ProjectId,
         archivedSessions: Schema.Array(SessionId),
@@ -90,7 +86,7 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
   )
   .add(
     HttpApiEndpoint.get("project.list", "/api/project/list", {
-      query: Schema.Struct({ archived: Schema.optional(BooleanFromQuery) }),
+      query: Schema.Struct({ all: Schema.optional(BooleanFromQuery) }),
       success: Schema.Array(
         Schema.Struct({ id: ProjectId, directory: Schema.String, archivedAt: Schema.NullOr(Schema.Number) }),
       ),

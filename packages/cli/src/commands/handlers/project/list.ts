@@ -7,6 +7,6 @@ import { Commands } from "../../commands.ts"
 export default Runtime.handler(Commands.commands.project.commands.list, (o) =>
   Effect.gen(function* () {
     yield* userOnly("project list")
-    yield* json(yield* vibest((client) => client["server.project"]["project.list"]({ query: { archived: o.all } })))
+    yield* json(yield* vibest((client) => client["server.project"]["project.list"]({ query: { all: o.all } })))
   }),
 )

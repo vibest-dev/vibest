@@ -98,7 +98,7 @@ const make = Effect.gen(function* () {
         ProjectRemoved: ({ id }) => {
           mirror.projects.delete(id)
 
-          return fanout.publish(Listing.WatchEvents.ProjectRemoved({ id }))
+          return fanout.publish(Listing.WatchEvents.ProjectRemoved({ id, machine: name }))
         },
         Session: ({ session }) =>
           Effect.gen(function* () {

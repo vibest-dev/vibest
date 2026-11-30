@@ -1,5 +1,5 @@
 {
-  "protocol": 19,
+  "protocol": 20,
   "capabilities": {
     "http": true,
     "handoff": true,
@@ -171,7 +171,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "19"
+      "version": "20"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -1351,24 +1351,7 @@
                   "type": "object",
                   "properties": {
                     "project": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "directory": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
+                      "type": "string"
                     },
                     "force": {
                       "anyOf": [
@@ -1381,6 +1364,9 @@
                       ]
                     }
                   },
+                  "required": [
+                    "project"
+                  ],
                   "additionalProperties": false
                 }
               }
@@ -1507,7 +1493,7 @@
           "operationId": "project.list",
           "parameters": [
             {
-              "name": "archived",
+              "name": "all",
               "in": "query",
               "schema": {
                 "type": "string",
@@ -16334,6 +16320,17 @@
                                 "id": {
                                   "type": "string",
                                   "pattern": "^prj_"
+                                },
+                                "machine": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [

@@ -1,5 +1,5 @@
 import { ProjectPrefix } from "@vibest/schema/id"
-import { Console, Effect, Option, Path } from "effect"
+import { Console, Effect, Path } from "effect"
 
 import { json, userOnly, vibest } from "../../../caller.ts"
 import { Runtime } from "../../../framework/runtime.ts"
@@ -8,17 +8,10 @@ import { Commands } from "../../commands.ts"
 export default Runtime.handler(Commands.commands.project.commands.archive, (o) =>
   Effect.gen(function* () {
     yield* userOnly("project archive")
-    const raw = Option.getOrUndefined(o.project)
-
-    const target =
-      raw === undefined
-        ? {}
-        : ProjectPrefix.test(raw)
-          ? { project: raw }
-          : { directory: (yield* Path.Path).resolve(raw) }
+    const project = ProjectPrefix.test(o.project) ? o.project : (yield* Path.Path).resolve(o.project)
 
     const archived = yield* vibest((client) =>
-      client["server.project"]["project.archive"]({ payload: { ...target, force: o.force } }),
+      client["server.project"]["project.archive"]({ payload: { project, force: o.force } }),
     )
 
     for (const worktree of archived.keptWorktrees)

@@ -10,6 +10,7 @@ import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, CliCaller, UserCaller } from "@vibest/protocol/middleware"
 import { remoteHeaders } from "@vibest/protocol/protocol"
+import { ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { NoSuchProject } from "@vibest/schema/project"
 import { Effect, FileSystem, Path, Predicate } from "effect"
@@ -35,15 +36,19 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
 
     const byId = (ref: string) =>
       Effect.gen(function* () {
-        const found = (yield* projectStore.listProjects({ archived: true })).filter(
-          (row) => row.id === ref || row.id.startsWith(ref),
+        if (!ProjectPrefix.test(ref)) return yield* new NoSuchProject({ project: ref })
+
+        const found = (yield* projectStore.listProjects({ includeArchived: true })).filter((row) =>
+          row.id.startsWith(ref),
         )
 
-        const exact = found.find((row) => row.id === ref)
+        if (found.length === 0) return yield* new NoSuchProject({ project: ref })
 
-        if (exact !== undefined) return exact
-
-        if (found.length !== 1) return yield* new NoSuchProject({ project: ref })
+        if (found.length > 1)
+          return yield* new Forbidden({
+            method: "project",
+            message: `${ref} matches several projects: ${found.map((row) => row.id).join(", ")}; give more of the id`,
+          })
 
         return found[0]!
       })
@@ -125,16 +130,9 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.archive", ({ payload }) =>
         Effect.gen(function* () {
-          const c = yield* UserCaller
-          const directory = payload.directory ?? (Predicate.isTagged(c, "Cli") ? c.repositoryRoot : undefined)
-
-          if (payload.project === undefined && directory === undefined)
-            return yield* new Forbidden({
-              method: "project.archive",
-              message: "project.archive needs project or directory",
-            })
-
-          const target = payload.project !== undefined ? yield* byId(payload.project) : yield* byDirectory(directory!)
+          const target = ProjectPrefix.test(payload.project)
+            ? yield* byId(payload.project)
+            : yield* byDirectory(payload.project)
 
           return yield* archives.archive(target.id, { force: payload.force })
         }),
@@ -142,12 +140,12 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       .handle("project.unarchive", ({ payload }) =>
         Effect.gen(function* () {
           const target = yield* byId(payload.project)
-          yield* archives.unarchive(target.id)
+          yield* projectStore.setArchived(target.id, false)
 
           return { id: target.id, directory: target.directory }
         }),
       )
-      .handle("project.list", ({ query }) => projectStore.listProjects({ archived: query.archived === true }))
+      .handle("project.list", ({ query }) => projectStore.listProjects({ includeArchived: query.all === true }))
       .handle("project.create", ({ payload: { directory, from } }) =>
         Effect.gen(function* () {
           const c = yield* UserCaller
