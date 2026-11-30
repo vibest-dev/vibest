@@ -1,10 +1,8 @@
 import type { PaneInfo, SpaceInfo, TabInfo } from "herdr"
 import { describe, expect, it } from "vitest"
 
-import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { chosenMark } from "../../shared/project-mark.ts"
+import { activateProjectTab, EMPTY_PROJECT_TABS, sessionTabKey } from "../../shared/project-tabs.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
-import { activateEntry, EMPTY_WORKING_SET, sessionEntryKey, tabEntryKey } from "../../shared/working-set.ts"
 import { topbarState } from "./topbar-state.ts"
 
 const makeTab = (overrides: Partial<TabInfo> = {}): TabInfo => ({
@@ -42,7 +40,7 @@ const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => (
   projectId: "prj_1",
   machine: "local",
   parentId: null,
-  name: "Working-set tabs",
+  name: "Main thread",
   agent: "coordinator",
   harness: "pi",
   status: "working",
@@ -52,26 +50,6 @@ const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => (
   finished: null,
   to: [],
   ...overrides,
-})
-
-const makeGroup = (sessions: readonly VibestSession[]): ProjectGroup => ({
-  key: "github.com/vibest-dev/vibest",
-  label: "vibest",
-  members: [
-    {
-      machine: "local",
-      project: {
-        id: "prj_1",
-        machine: "local",
-        directory: "/work/vibest",
-        activity: "working",
-        repositories: [{ path: "/work/vibest", identity: "github.com/vibest-dev/vibest" }],
-      },
-    },
-  ],
-  tops: sessions.filter((s) => s.parentId === null),
-  sessions,
-  activity: "working",
 })
 
 const layout = (panel: { hidden: boolean; active: string }, sidebarHidden = false) => ({
@@ -85,167 +63,139 @@ const layout = (panel: { hidden: boolean; active: string }, sidebarHidden = fals
 const none: PaneInfo[] = []
 
 describe("topbarState", () => {
-  it("resolves live session tabs, subagent tabs, and regular space tabs with marks and favicons", () => {
-    const main = makeSession()
-    const sub = makeSession({ id: "ses_sub", parentId: "ses_1", name: "Subagent", status: "blocked", terminal: "t2" })
-    const group = makeGroup([main, sub])
-    let ws = EMPTY_WORKING_SET
+  it("shows only the active project open session tabs including remote sessions and subagents", () => {
+    const localMain = makeSession()
 
-    ws = activateEntry(ws, {
-      kind: "session",
-      machine: "local",
-      sessionId: "ses_1",
-      title: "Fallback",
-      projectKey: "",
-      projectLabel: "",
+    const remoteMain = makeSession({
+      id: "ses_r1",
+      machine: "mac-mini",
+      name: "main",
+      status: "blocked",
+      terminal: "mac-mini/t21s",
     })
-    ws = activateEntry(ws, {
-      kind: "session",
-      machine: "local",
-      sessionId: "ses_sub",
-      title: "Fallback sub",
-      projectKey: group.key,
-      projectLabel: group.label,
-    })
-    ws = activateEntry(ws, {
-      kind: "tab",
-      tabId: "tb1",
-      spaceId: "sp1",
-      title: "Old tab",
-    })
+
+    let tabs = EMPTY_PROJECT_TABS
+
+    tabs = activateProjectTab(tabs, "proj-vibest", { machine: "local", sessionId: "ses_1", title: "Fallback" })
+    tabs = activateProjectTab(tabs, "proj-vibest", { machine: "mac-mini", sessionId: "ses_r1", title: "main" })
+    tabs = activateProjectTab(tabs, "proj-other", { machine: "local", sessionId: "ses_other", title: "Other" })
 
     const state = topbarState({
       layout: layout({ hidden: false, active: "agents" }),
-      workingSet: ws,
+      projectTabs: tabs,
+      activeProjectKey: "proj-vibest",
+      hasActiveGroup: true,
+      inVibest: true,
       spaces: [makeSpace()],
       panes: none,
-      groups: [group],
-      sessions: [main, sub],
-      marks: {},
-      favicons: { [group.key]: "cache/vibest-icons/vibest.svg" },
+      sessions: [localMain, remoteMain],
       start: null,
     })
 
+    expect(state.mode).toBe("project")
+    expect(state.activeProjectKey).toBe("proj-vibest")
+    expect(state.canAdd).toBe(true)
     expect(state.shownPanel).toBe("agents")
     expect(state.sidebarHidden).toBe(false)
-    expect(state.tabs).toHaveLength(3)
-    expect(state.tabs[0]).toMatchObject({
-      kind: "session",
-      key: sessionEntryKey("local", "ses_1"),
-      title: "Working-set tabs",
-      projectKey: group.key,
-      projectLabel: "vibest",
-      status: "working",
-      active: false,
-      favicon: "cache/vibest-icons/vibest.svg",
-    })
-    expect(state.tabs[1]).toMatchObject({
-      kind: "session",
-      key: sessionEntryKey("local", "ses_sub"),
-      title: "Subagent",
-      projectKey: group.key,
-      status: "blocked",
-      active: false,
-      favicon: "cache/vibest-icons/vibest.svg",
-    })
-    expect(state.tabs[2]).toMatchObject({
-      kind: "tab",
-      key: tabEntryKey("tb1"),
-      title: "fix login",
-      status: "working",
-      active: true,
-    })
+    expect(state.tabs).toEqual([
+      {
+        kind: "session",
+        key: sessionTabKey("local", "ses_1"),
+        projectKey: "proj-vibest",
+        machine: "local",
+        sessionId: "ses_1",
+        title: "Main thread",
+        status: "working",
+        active: false,
+        entry: { machine: "local", sessionId: "ses_1", title: "Fallback" },
+      },
+      {
+        kind: "session",
+        key: sessionTabKey("mac-mini", "ses_r1"),
+        projectKey: "proj-vibest",
+        machine: "mac-mini",
+        sessionId: "ses_r1",
+        title: "main",
+        status: "blocked",
+        active: true,
+        entry: { machine: "mac-mini", sessionId: "ses_r1", title: "main" },
+      },
+    ])
   })
 
-  it("prefers user-chosen project mark over favicon and shows temporary active start tab", () => {
-    const main = makeSession()
-    const group = makeGroup([main])
-    const choice = { text: "VB", color: "#5b8def" as const }
-
-    const ws = activateEntry(EMPTY_WORKING_SET, {
-      kind: "session",
+  it("shows a temporary active New session tab when startRequest is active", () => {
+    const tabs = activateProjectTab(EMPTY_PROJECT_TABS, "proj-vibest", {
       machine: "local",
       sessionId: "ses_1",
-      title: "Working-set tabs",
-      projectKey: group.key,
-      projectLabel: group.label,
+      title: "Main thread",
     })
 
     const state = topbarState({
       layout: layout({ hidden: true, active: "files" }, true),
-      workingSet: ws,
+      projectTabs: tabs,
+      activeProjectKey: "proj-vibest",
+      hasActiveGroup: true,
+      inVibest: true,
       spaces: [],
       panes: none,
-      groups: [group],
-      sessions: [main],
-      marks: { [group.key]: choice },
-      favicons: { [group.key]: "cache/vibest-icons/vibest.svg" },
-      start: { key: group.key, label: group.label },
+      sessions: [makeSession()],
+      start: { key: "proj-vibest" },
     })
 
     expect(state.shownPanel).toBeNull()
     expect(state.sidebarHidden).toBe(true)
     expect(state.tabs).toHaveLength(2)
-    expect(state.tabs[0]).toMatchObject({
-      kind: "session",
-      active: false,
-      favicon: null,
-      mark: chosenMark("vibest", choice),
-    })
+    expect(state.tabs[0]).toMatchObject({ kind: "session", active: false })
     expect(state.tabs[1]).toEqual({
       kind: "start",
       key: "start",
+      projectKey: "proj-vibest",
       title: "New session",
-      projectKey: group.key,
-      projectLabel: "vibest",
-      mark: chosenMark("vibest", choice),
-      favicon: null,
     })
   })
 
-  it("renders persisted fallback metadata smoothly while feeds warm up", () => {
-    const ws = activateEntry(EMPTY_WORKING_SET, {
-      kind: "session",
-      machine: "box",
-      sessionId: "ses_remote",
-      title: "Remote build",
-      projectKey: "repo:api",
-      projectLabel: "api",
+  it("shows the active regular Space tabs when outside Vibest", () => {
+    const space = makeSpace({
+      id: "sp2",
+      tabs: [
+        makeTab({ id: "tb1", index: 1, name: "server", named: true, active: false, status: "done" }),
+        makeTab({ id: "tb2", index: 2, name: "2", named: false, active: true, status: null }),
+      ],
     })
 
     const state = topbarState({
-      layout: layout({ hidden: false, active: "files" }),
-      workingSet: ws,
-      spaces: [],
+      layout: layout({ hidden: true, active: "agents" }),
+      projectTabs: EMPTY_PROJECT_TABS,
+      activeProjectKey: null,
+      hasActiveGroup: false,
+      inVibest: false,
+      spaces: [space],
       panes: none,
-      groups: [],
       sessions: [],
-      marks: {},
-      favicons: {},
       start: null,
     })
 
+    expect(state.mode).toBe("space")
+    expect(state.activeSpaceId).toBe("sp2")
+    expect(state.canAdd).toBe(true)
     expect(state.tabs).toEqual([
       {
-        kind: "session",
-        key: sessionEntryKey("box", "ses_remote"),
-        machine: "box",
-        sessionId: "ses_remote",
-        title: "Remote build",
-        projectKey: "repo:api",
-        projectLabel: "api",
-        status: "idle",
+        kind: "space-tab",
+        key: "space-tab:tb1",
+        tabId: "tb1",
+        spaceId: "sp2",
+        title: "server",
+        status: "done",
+        active: false,
+      },
+      {
+        kind: "space-tab",
+        key: "space-tab:tb2",
+        tabId: "tb2",
+        spaceId: "sp2",
+        title: "Terminal 2",
+        status: null,
         active: true,
-        mark: chosenMark("api", undefined),
-        favicon: null,
-        entry: {
-          kind: "session",
-          machine: "box",
-          sessionId: "ses_remote",
-          title: "Remote build",
-          projectKey: "repo:api",
-          projectLabel: "api",
-        },
       },
     ])
   })

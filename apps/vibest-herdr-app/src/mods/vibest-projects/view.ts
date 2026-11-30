@@ -188,10 +188,7 @@ export class ProjectsView {
     const away = awayNote(g)
     const some = g.tops.length > 0
 
-    const head = this.row(id, ROW, 0, chosen?.top === null, (cx) => {
-      if (some) ui.fold(g.key, cx)
-      else openProject(g, cx)
-    })
+    const head = this.row(id, ROW, 0, chosen?.top === null, (cx) => openProject(g, cx))
       .on_mouse_down("right", (_e, cx) => ui.edit(g.key, cx))
       .child(this.mark(g))
       .child(this.title(g.label, true).font_medium())
@@ -209,10 +206,23 @@ export class ProjectsView {
       .when(!hovered && folded && some, (el) => el.child(this.rollup(g, hidden)))
       .when(some, (el) =>
         el.child(
-          svg(icon(folded ? "chevron-right" : "chevron-down"))
-            .size(MARK)
+          div()
+            .id(`fold-${g.key}`)
+            .size(20)
             .flex_none()
-            .text_color(t.dim),
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(4)
+            .text_color(t.dim)
+            .hover((s) => s.bg(t.border).text_color(t.foreground))
+            .cursor_pointer()
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => {
+              cx.stop_propagation()
+              ui.fold(g.key, cx)
+            })
+            .child(svg(icon(folded ? "chevron-right" : "chevron-down")).size(MARK)),
         ),
       )
 

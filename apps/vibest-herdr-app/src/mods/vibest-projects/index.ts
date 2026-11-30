@@ -5,26 +5,26 @@ import { appHome, checking, exec, focused, machines, nextCommand, run } from "he
 import { machineKinds, probeMachine, publishKinds } from "../../shared/machine-icons.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
 import { chosenText, FAVICONS, type Hex, type MarkChoice } from "../../shared/project-mark.ts"
-import { publishFavicons, publishMarks, savedMarks } from "../../shared/project-marks-store.ts"
 import { isProjectTab } from "../../shared/project-space.ts"
+import { hydrateProjectTabs } from "../../shared/project-tabs-store.ts"
 import {
   closeActiveTab,
   followProjects,
   seeFinished,
   type Selected,
   selected,
-  selectWorkingTabIndex,
-  switchRecentWorkingEntry,
+  selectTabIndex,
+  switchRecentTab,
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import { everywhere, publishMachines, readMachine, VibestFeed } from "../../shared/vibest-source.ts"
 import type { MachineView } from "../../shared/watch-state.ts"
-import { hydrateWorkingSet } from "../../shared/working-set-store.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
 const CLOCK_MS = 30_000
 const MACHINES_MS = 15_000
+const MARKS = "vibest.project-marks"
 const FOLDED = "vibest.project-folded"
 const KINDS = "vibest.machine-kinds"
 
@@ -32,6 +32,12 @@ const savedFolded = (): Set<string> => {
   const keys: string[] = JSON.parse(localStorage.getItem(FOLDED) ?? "[]")
 
   return new Set(keys)
+}
+
+const savedMarks = (): Record<string, MarkChoice> => {
+  const marks: Record<string, MarkChoice> = JSON.parse(localStorage.getItem(MARKS) ?? "{}")
+
+  return marks
 }
 
 const ICONS = "cache/vibest-icons"
@@ -90,8 +96,7 @@ export default class Projects extends View implements ProjectsUi {
 
     if (checking()) return
 
-    publishMarks(this.marks)
-    hydrateWorkingSet()
+    hydrateProjectTabs()
     this.feed.start(cx)
 
     cx.spawn(async (task) => {
@@ -112,7 +117,7 @@ export default class Projects extends View implements ProjectsUi {
     const state = everywhere(this.feed.state)
     const groups = projectGroups(state)
 
-    if (name === "recent") return switchRecentWorkingEntry(groups, state.sessions, cx)
+    if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 
     if (name === "close-tab") return closeActiveTab(groups, state.sessions, cx)
 
@@ -125,7 +130,7 @@ export default class Projects extends View implements ProjectsUi {
     if (name.startsWith("tab:")) {
       const index = Number(name.slice("tab:".length))
 
-      if (Number.isInteger(index)) selectWorkingTabIndex(index, groups, state.sessions, cx)
+      if (Number.isInteger(index)) selectTabIndex(index, groups, state.sessions, cx)
     }
   }
 
@@ -199,21 +204,7 @@ export default class Projects extends View implements ProjectsUi {
     return directory === null ? null : (this.favicons.get(directory) ?? null)
   }
 
-  syncFavicons(groups: readonly ProjectGroup[]): void {
-    const entries: [string, string][] = []
-
-    for (const g of groups) {
-      const found = this.favicon(g)
-
-      if (found !== null) entries.push([g.key, found])
-    }
-
-    publishFavicons(Object.fromEntries(entries))
-  }
-
   findFavicons(groups: readonly ProjectGroup[]): void {
-    this.syncFavicons(groups)
-
     for (const g of groups) {
       const directory = localDirectory(g)
 
@@ -226,7 +217,6 @@ export default class Projects extends View implements ProjectsUi {
         if (found === null) return
 
         this.favicons.set(directory, found)
-        this.syncFavicons(projectGroups(everywhere(this.feed.state)))
         task.notify()
       })
     }
@@ -239,7 +229,7 @@ export default class Projects extends View implements ProjectsUi {
     const kept: MarkChoice = { text: text || undefined, color }
 
     this.marks = choice && (text || color) ? { ...others, [key]: kept } : others
-    publishMarks(this.marks)
+    localStorage.setItem(MARKS, JSON.stringify(this.marks))
     cx.notify()
   }
 

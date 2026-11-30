@@ -1,24 +1,26 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, machines, nextCommand, panes, run, spaces, window } from "herdr"
+import { checking, focused, nextCommand, panes, run, spaces, window } from "herdr"
 
 import { findNode } from "../../shared/layout-tree.ts"
 import { applyLayout, lightsShown, liveLayout, liveMetrics } from "../../shared/live-metrics.ts"
 import { CONTENT, LEFT_GUTTER, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
-import { projectFavicons, projectMarks } from "../../shared/project-marks-store.ts"
+import { isProjectTab, local, TAB_PREFIX } from "../../shared/project-space.ts"
+import { hydrateProjectTabs, readProjectTabs, syncProjectTabs } from "../../shared/project-tabs-store.ts"
+import { findProjectForSessionId } from "../../shared/project-tabs.ts"
 import {
   closeActiveTab,
-  closeWorkingTab,
-  focusWorkingEntry,
+  closeCurrentProjectTab,
+  focusProjectSessionTab,
   inVibest,
-  selectWorkingTabIndex,
+  newTop,
+  selectTabIndex,
   showTabs,
   startRequest,
-  switchRecentWorkingEntry,
+  switchRecentTab,
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { everywhere, VibestFeed } from "../../shared/vibest-source.ts"
-import { hydrateWorkingSet, readWorkingSet, syncWorkingSet } from "../../shared/working-set-store.ts"
 import { RIGHT_PANEL, topbarState, type TopbarTab } from "./topbar-state.ts"
 import { type TopbarUi, topbarView } from "./view.ts"
 
@@ -34,7 +36,7 @@ export default class Topbar extends View {
 
     if (checking()) return
 
-    hydrateWorkingSet()
+    hydrateProjectTabs()
     this.feed.start(cx)
 
     cx.spawn(async (task) => {
@@ -46,14 +48,14 @@ export default class Topbar extends View {
     const state = everywhere(this.feed.state)
     const groups = projectGroups(state)
 
-    if (name === "recent") return switchRecentWorkingEntry(groups, state.sessions, cx)
+    if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 
     if (name === "close-tab") return closeActiveTab(groups, state.sessions, cx)
 
     if (name.startsWith("tab:")) {
       const index = Number(name.slice("tab:".length))
 
-      if (Number.isInteger(index)) selectWorkingTabIndex(index, groups, state.sessions, cx)
+      if (Number.isInteger(index)) selectTabIndex(index, groups, state.sessions, cx)
     }
   }
 
@@ -76,42 +78,51 @@ export default class Topbar extends View {
   render(): Element {
     const tree = liveLayout()
     const m = liveMetrics()
-    const vibest = inVibest()
     const start = startRequest()
     const allSpaces = spaces()
     const allPanes = panes()
     const live = everywhere(this.feed.state)
     const groups = projectGroups(live)
 
-    const workingSet = checking()
-      ? readWorkingSet()
-      : (() => {
-          applyLayout()
-          this.followPanel(vibest)
+    const synced = checking()
+      ? { tabs: readProjectTabs(), focused: null }
+      : syncProjectTabs({
+          groups,
+          sessions: live.sessions,
+          vibestMachines: live.machines,
+          panes: allPanes,
+          localLoaded: this.feed.loaded && this.feed.state.note === "",
+          startActive: start !== null,
+        })
 
-          return syncWorkingSet({
-            groups,
-            sessions: live.sessions,
-            vibestMachines: live.machines,
-            spaces: allSpaces,
-            panes: allPanes,
-            herdrMachines: machines(),
-            localLoaded: this.feed.loaded && this.feed.state.note === "",
-            localSettled: this.feed.settled,
-            startActive: start !== null,
-          })
-        })()
+    const vibestMode = inVibest() || synced.focused !== null
+
+    if (!checking()) {
+      applyLayout()
+      this.followPanel(vibestMode)
+    }
+
+    const focusedTab = focused()?.tab
+
+    const activeProjectKey =
+      start?.key ??
+      synced.focused?.group.key ??
+      (isProjectTab(focusedTab)
+        ? findProjectForSessionId(synced.tabs, local(focusedTab ?? "").slice(TAB_PREFIX.length))
+        : null)
+
+    const activeGroup = activeProjectKey ? (groups.find((g) => g.key === activeProjectKey) ?? null) : null
 
     const state = topbarState({
       layout: tree,
-      workingSet,
+      projectTabs: synced.tabs,
+      activeProjectKey,
+      hasActiveGroup: activeGroup !== null,
+      inVibest: vibestMode,
       spaces: allSpaces,
       panes: allPanes,
-      groups,
       sessions: live.sessions,
-      marks: projectMarks(),
-      favicons: projectFavicons(),
-      start: start ? { key: start.key, label: start.label } : null,
+      start: start ? { key: start.key } : null,
     })
 
     const gutter = findNode(tree, LEFT_GUTTER)
@@ -121,7 +132,16 @@ export default class Topbar extends View {
       hovered: this.hovered,
       hover: (key) => this.hover(key),
       select: (tab: TopbarTab, cx: Context) => {
-        if (tab.kind !== "start") focusWorkingEntry(tab.entry, groups, live.sessions, cx)
+        if (tab.kind === "session") {
+          focusProjectSessionTab(tab.projectKey, tab.entry, groups, live.sessions, cx)
+
+          return
+        }
+
+        if (tab.kind === "space-tab") {
+          showTabs()
+          run("tab.select", { id: tab.tabId })
+        }
       },
       close: (tab: TopbarTab, cx: Context) => {
         if (tab.kind === "start") {
@@ -130,7 +150,24 @@ export default class Topbar extends View {
           return
         }
 
-        closeWorkingTab(tab.key, groups, live.sessions, cx)
+        if (tab.kind === "session") {
+          closeCurrentProjectTab(tab.projectKey, tab.key, groups, live.sessions, cx)
+
+          return
+        }
+
+        run("tab.close", { id: tab.tabId })
+      },
+      add: () => {
+        if (state.mode === "project" && activeGroup !== null) {
+          newTop(activeGroup, true)
+
+          return
+        }
+
+        if (state.mode === "space" && state.activeSpaceId !== null) {
+          run("tab.new", { space: state.activeSpaceId })
+        }
       },
     }
 
@@ -141,7 +178,7 @@ export default class Topbar extends View {
         inset: lightsShown() && state.sidebarHidden ? LIGHTS_INSET - gutterWidth : 0,
         buttons: Boolean(window()?.buttons),
         pad: m.pad,
-        panels: vibest,
+        panels: vibestMode,
       },
       ui,
     )

@@ -1,200 +1,155 @@
-import type { PaneInfo, SpaceInfo, TabInfo } from "herdr"
+import type { PaneInfo, SpaceInfo } from "herdr"
 
 import { findNode, type LayoutNode } from "../../shared/layout-tree.ts"
-import type { ProjectGroup } from "../../shared/project-groups.ts"
-import { chosenMark, type MarkChoice, type ProjectMark } from "../../shared/project-mark.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
-import { regularTabTitle } from "../../shared/thread-title.ts"
+import { entryTabKey, projectTabList, type ProjectTabsState, type SessionTabEntry } from "../../shared/project-tabs.ts"
+import { threadTitle } from "../../shared/thread-title.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
-import { entryKey, type SessionWorkingEntry, type TabWorkingEntry, type WorkingSet } from "../../shared/working-set.ts"
 
 export const RIGHT_PANEL = "right-panel"
 
 export interface TopbarSessionTab {
   readonly kind: "session"
   readonly key: string
+  readonly projectKey: string
   readonly machine: string
   readonly sessionId: string
   readonly title: string
-  readonly projectKey: string
-  readonly projectLabel: string
   readonly status: string
   readonly active: boolean
-  readonly mark: ProjectMark
-  readonly favicon: string | null
-  readonly entry: SessionWorkingEntry
+  readonly entry: SessionTabEntry
 }
 
-export interface TopbarRegularTab {
-  readonly kind: "tab"
+export interface TopbarSpaceTab {
+  readonly kind: "space-tab"
   readonly key: string
   readonly tabId: string
   readonly spaceId: string
   readonly title: string
   readonly status: string | null
   readonly active: boolean
-  readonly entry: TabWorkingEntry
 }
 
 export interface TopbarStartTab {
   readonly kind: "start"
   readonly key: string
-  readonly title: string
   readonly projectKey: string
-  readonly projectLabel: string
-  readonly mark: ProjectMark
-  readonly favicon: string | null
+  readonly title: string
 }
 
-export type TopbarTab = TopbarSessionTab | TopbarRegularTab | TopbarStartTab
+export type TopbarTab = TopbarSessionTab | TopbarSpaceTab | TopbarStartTab
 
 export interface TopbarState {
+  readonly mode: "project" | "space"
+  readonly activeProjectKey: string | null
+  readonly activeSpaceId: string | null
   readonly tabs: readonly TopbarTab[]
+  readonly canAdd: boolean
   readonly shownPanel: string | null
   readonly sidebarHidden: boolean
 }
 
 export interface StartTabTarget {
   readonly key: string
-  readonly label: string
 }
 
 export interface TopbarStateInput {
   readonly layout: LayoutNode | null | undefined
-  readonly workingSet: WorkingSet
+  readonly projectTabs: ProjectTabsState
+  readonly activeProjectKey: string | null
+  readonly hasActiveGroup: boolean
+  readonly inVibest: boolean
   readonly spaces: readonly SpaceInfo[]
   readonly panes: readonly PaneInfo[]
-  readonly groups: readonly ProjectGroup[]
   readonly sessions: readonly VibestSession[]
-  readonly marks: Readonly<Record<string, MarkChoice>>
-  readonly favicons: Readonly<Record<string, string>>
   readonly start: StartTabTarget | null
-}
-
-const sessionLookup = (
-  groups: readonly ProjectGroup[],
-  sessions: readonly VibestSession[],
-): Map<string, { readonly session: VibestSession; readonly group: ProjectGroup | null }> => {
-  const groupBySession = new Map<string, ProjectGroup>()
-
-  for (const group of groups) {
-    for (const session of group.sessions) groupBySession.set(`${session.machine}:${session.id}`, group)
-  }
-
-  const map = new Map<string, { readonly session: VibestSession; readonly group: ProjectGroup | null }>()
-
-  for (const session of sessions) {
-    const id = `${session.machine}:${session.id}`
-
-    map.set(id, { session, group: groupBySession.get(id) ?? null })
-  }
-
-  return map
-}
-
-const tabLookup = (spaces: readonly SpaceInfo[]): Map<string, { readonly space: SpaceInfo; readonly tab: TabInfo }> => {
-  const map = new Map<string, { readonly space: SpaceInfo; readonly tab: TabInfo }>()
-
-  for (const space of spaces) {
-    if (isProjectSpace(space.id)) continue
-
-    for (const tab of space.tabs) map.set(tab.id, { space, tab })
-  }
-
-  return map
-}
-
-interface ResolvedMark {
-  readonly mark: ProjectMark
-  readonly favicon: string | null
-}
-
-const resolveMark = (
-  projectKey: string,
-  projectLabel: string,
-  fallbackLabel: string,
-  marks: Readonly<Record<string, MarkChoice>>,
-  favicons: Readonly<Record<string, string>>,
-): ResolvedMark => {
-  const choice = projectKey ? marks[projectKey] : undefined
-  const favicon = choice ? null : ((projectKey ? favicons[projectKey] : undefined) ?? null)
-
-  return { mark: chosenMark(projectLabel || fallbackLabel, choice), favicon }
 }
 
 export const topbarState = (input: TopbarStateInput): TopbarState => {
   const root = input.layout ?? undefined
   const panel = findNode(root, RIGHT_PANEL)
-  const liveSessions = sessionLookup(input.groups, input.sessions)
-  const liveTabs = tabLookup(input.spaces)
-  const tabs: TopbarTab[] = []
+  const shownPanel = panel && !panel.hidden ? (panel.active ?? null) : null
+  const sidebarHidden = Boolean(findNode(root, "sidebar")?.hidden)
 
-  for (const entry of input.workingSet.entries) {
-    const key = entryKey(entry)
-    const active = input.start === null && input.workingSet.activeKey === key
+  if (input.activeProjectKey !== null) {
+    const projectKey = input.activeProjectKey
+    const list = projectTabList(input.projectTabs, projectKey)
+    const liveByKey = new Map(input.sessions.map((s) => [`${s.machine}:${s.id}`, s]))
+    const tabs: TopbarTab[] = []
 
-    if (entry.kind === "session") {
-      const live = liveSessions.get(`${entry.machine}:${entry.sessionId}`)
-      const title = live?.session.name || entry.title || entry.sessionId
-      const projectKey = live?.group?.key ?? entry.projectKey
-      const projectLabel = live?.group?.label ?? entry.projectLabel
-      const { mark, favicon } = resolveMark(projectKey, projectLabel, title, input.marks, input.favicons)
+    for (const entry of list.entries) {
+      const key = entryTabKey(entry)
+      const live = liveByKey.get(key)
 
       tabs.push({
         kind: "session",
         key,
+        projectKey,
         machine: entry.machine,
         sessionId: entry.sessionId,
-        title,
-        projectKey,
-        projectLabel,
-        status: live?.session.status ?? "idle",
-        active,
-        mark,
-        favicon,
-        entry,
-      })
-    } else {
-      const live = liveTabs.get(entry.tabId)
-      const tabPanes = live ? input.panes.filter((p) => p.tab === live.tab.id) : []
-      const title = live ? regularTabTitle(live.space, live.tab, tabPanes) : entry.title || entry.tabId
-
-      tabs.push({
-        kind: "tab",
-        key,
-        tabId: entry.tabId,
-        spaceId: live?.space.id ?? entry.spaceId,
-        title,
-        status: live?.tab.status ?? null,
-        active,
+        title: live?.name || entry.title || entry.sessionId,
+        status: live?.status ?? "idle",
+        active: input.start === null && list.activeKey === key,
         entry,
       })
     }
+
+    if (input.start !== null) {
+      tabs.push({
+        kind: "start",
+        key: "start",
+        projectKey: input.start.key,
+        title: "New session",
+      })
+    }
+
+    return {
+      mode: "project",
+      activeProjectKey: projectKey,
+      activeSpaceId: null,
+      tabs,
+      canAdd: input.hasActiveGroup,
+      shownPanel,
+      sidebarHidden,
+    }
   }
 
-  if (input.start !== null) {
-    const { mark, favicon } = resolveMark(
-      input.start.key,
-      input.start.label,
-      "New session",
-      input.marks,
-      input.favicons,
-    )
-
-    tabs.push({
-      kind: "start",
-      key: "start",
-      title: "New session",
-      projectKey: input.start.key,
-      projectLabel: input.start.label,
-      mark,
-      favicon,
-    })
+  if (input.inVibest) {
+    return {
+      mode: "project",
+      activeProjectKey: null,
+      activeSpaceId: null,
+      tabs: [],
+      canAdd: false,
+      shownPanel,
+      sidebarHidden,
+    }
   }
+
+  const activeSpace = input.spaces.find((s) => s.active && !isProjectSpace(s.id))
+
+  const tabs: TopbarSpaceTab[] = activeSpace
+    ? activeSpace.tabs.map((tab) => ({
+        kind: "space-tab",
+        key: `space-tab:${tab.id}`,
+        tabId: tab.id,
+        spaceId: activeSpace.id,
+        title: threadTitle(
+          tab,
+          input.panes.filter((p) => p.tab === tab.id),
+        ),
+        status: tab.status,
+        active: tab.active,
+      }))
+    : []
 
   return {
+    mode: "space",
+    activeProjectKey: null,
+    activeSpaceId: activeSpace?.id ?? null,
     tabs,
-    shownPanel: panel && !panel.hidden ? (panel.active ?? null) : null,
-    sidebarHidden: Boolean(findNode(root, "sidebar")?.hidden),
+    canAdd: activeSpace !== undefined,
+    shownPanel,
+    sidebarHidden,
   }
 }

@@ -3,20 +3,27 @@ import { type Context, div, type Element } from "gpui-kit"
 import { focused, hc, type PaneInfo, panes, run, setShared, shared, spaces } from "herdr"
 
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
-import { isProjectTab, local, PROJECT_SPACE, TAB_PREFIX } from "./project-space.ts"
+import { isProjectSpace, isProjectTab, local, PROJECT_SPACE, TAB_PREFIX } from "./project-space.ts"
+import {
+  focusedVibestSession,
+  readProjectTabs,
+  recordActivatedProjectTab,
+  removeProjectTab,
+  sessionTabEntryFrom,
+} from "./project-tabs-store.ts"
+import {
+  entryTabKey,
+  findProjectForSessionId,
+  lastActiveProjectTab,
+  previousProjectTab,
+  projectTabAtIndex,
+  projectTabList,
+  type SessionTabEntry,
+} from "./project-tabs.ts"
 import { SMALL } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { LOCAL, type VibestSession } from "./vibest-model.ts"
 import { launch, markSeen } from "./vibest-source.ts"
-import {
-  focusedWorkingEntry,
-  type ProjectMeta,
-  readWorkingSet,
-  recordActivatedEntry,
-  removeWorkingEntry,
-  sessionEntryFrom,
-} from "./working-set-store.ts"
-import { entryAtIndex, entryKey, previousEntry, type WorkingEntry } from "./working-set.ts"
 
 export const relativeTime = (at: number | null, now: number): string => {
   if (at === null) return ""
@@ -124,9 +131,17 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
   return null
 }
 
-export const showSession = (s: VibestSession, project?: ProjectMeta | null): boolean => {
+export interface ProjectRef {
+  readonly key: string
+}
+
+export const showSession = (s: VibestSession, project?: ProjectRef | null): boolean => {
   showStart(null)
-  recordActivatedEntry(sessionEntryFrom(s, project))
+
+  if (project?.key) {
+    remember(project.key)
+    recordActivatedProjectTab(project.key, sessionTabEntryFrom(s))
+  }
 
   const terminal = s.terminal
 
@@ -256,7 +271,7 @@ const focusWhenShown = (terminal: string, label: string, cx: Context, tries = FO
 const showMain = (terminal: string, group: ProjectGroup, s: VibestSession, cx: Context): void => {
   showStart(null)
   setShared(OPENED, terminal)
-  recordActivatedEntry(sessionEntryFrom(s, group))
+  recordActivatedProjectTab(group.key, sessionTabEntryFrom(s))
   adopt(terminal, s)
   focusWhenShown(terminal, group.label, cx)
 }
@@ -268,7 +283,7 @@ export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): v
   remember(group.key)
 
   if (top.terminal) showMain(top.terminal, group, top, cx)
-  else recordActivatedEntry(sessionEntryFrom(top, group))
+  else recordActivatedProjectTab(group.key, sessionTabEntryFrom(top))
 }
 
 export const newTop = (group: ProjectGroup, fresh: boolean): void => {
@@ -288,73 +303,105 @@ export const newTop = (group: ProjectGroup, fresh: boolean): void => {
 }
 
 export const openProject = (group: ProjectGroup, cx: Context): void => {
+  const saved = lastActiveProjectTab(readProjectTabs(), group.key)
+
+  const restored = saved
+    ? group.sessions.find((s) => s.machine === saved.machine && s.id === saved.sessionId && s.terminal !== null)
+    : undefined
+
+  if (restored) {
+    if (restored.parentId === null && group.tops.includes(restored)) {
+      openTop(group, restored, cx)
+
+      return
+    }
+
+    showSession(restored, group)
+
+    return
+  }
+
   const top = mainSession(group.tops)
 
   if (top) openTop(group, top, cx)
   else newTop(group, false)
 }
 
-export const focusWorkingEntry = (
-  entry: WorkingEntry,
+export const focusProjectSessionTab = (
+  projectKey: string,
+  entry: SessionTabEntry,
   groups: readonly ProjectGroup[],
   sessions: readonly VibestSession[],
   cx: Context,
 ): boolean => {
-  if (entry.kind === "session") {
-    const live = sessions.find((s) => s.machine === entry.machine && s.id === entry.sessionId)
+  const live = sessions.find((s) => s.machine === entry.machine && s.id === entry.sessionId)
 
-    const group =
-      groups.find((g) => g.sessions.some((s) => s.machine === entry.machine && s.id === entry.sessionId)) ??
-      groups.find((g) => g.key === entry.projectKey)
+  const group =
+    groups.find((g) => g.key === projectKey) ??
+    groups.find((g) => g.sessions.some((s) => s.machine === entry.machine && s.id === entry.sessionId))
 
-    if (!live) {
-      recordActivatedEntry(entry)
+  if (!live) {
+    recordActivatedProjectTab(projectKey, entry)
 
-      return false
-    }
-
-    if (live.parentId === null && group && group.tops.includes(live)) {
-      openTop(group, live, cx)
-
-      return true
-    }
-
-    return showSession(live, group ?? { key: entry.projectKey, label: entry.projectLabel })
+    return false
   }
 
-  showTabs()
-  recordActivatedEntry(entry)
+  if (live.parentId === null && group && group.tops.includes(live)) {
+    openTop(group, live, cx)
 
-  const liveSpace = spaces().find((s) => s.tabs.some((t) => t.id === entry.tabId))
+    return true
+  }
 
-  if (liveSpace) run("tab.select", { id: entry.tabId })
-  else if (entry.spaceId) run("space.select", { id: entry.spaceId })
-
-  return true
+  return showSession(live, group ?? { key: projectKey })
 }
 
-export const closeWorkingTab = (
+export const closeCurrentProjectTab = (
+  projectKey: string,
   key: string,
   groups: readonly ProjectGroup[],
   sessions: readonly VibestSession[],
   cx: Context,
 ): void => {
-  const { focus } = removeWorkingEntry(key)
+  const { focus } = removeProjectTab(projectKey, key)
 
-  if (focus !== null) focusWorkingEntry(focus, groups, sessions, cx)
+  if (focus !== null) focusProjectSessionTab(projectKey, focus, groups, sessions, cx)
 }
 
-export const switchRecentWorkingEntry = (
+const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly VibestSession[]): string | null => {
+  const start = startRequest()
+
+  if (start) return start.key
+
+  const live = focusedVibestSession(groups, sessions, panes())
+
+  if (live) return live.group.key
+
+  const tab = focused()?.tab
+
+  if (isProjectTab(tab)) {
+    const sessionId = local(tab ?? "").slice(TAB_PREFIX.length)
+
+    return findProjectForSessionId(readProjectTabs(), sessionId)
+  }
+
+  return null
+}
+
+export const switchRecentTab = (
   groups: readonly ProjectGroup[],
   sessions: readonly VibestSession[],
   cx: Context,
 ): void => {
-  const prev = previousEntry(readWorkingSet())
+  const projectKey = activeProjectKey(groups, sessions)
 
-  if (prev !== null) {
-    focusWorkingEntry(prev, groups, sessions, cx)
+  if (projectKey !== null) {
+    const prev = previousProjectTab(readProjectTabs(), projectKey)
 
-    return
+    if (prev !== null) {
+      focusProjectSessionTab(projectKey, prev, groups, sessions, cx)
+
+      return
+    }
   }
 
   const g = groups.find((group) => group.key === previousProject())
@@ -362,15 +409,31 @@ export const switchRecentWorkingEntry = (
   if (g) openProject(g, cx)
 }
 
-export const selectWorkingTabIndex = (
+export const selectTabIndex = (
   index: number,
   groups: readonly ProjectGroup[],
   sessions: readonly VibestSession[],
   cx: Context,
 ): void => {
-  const entry = entryAtIndex(readWorkingSet(), index)
+  const projectKey = activeProjectKey(groups, sessions)
 
-  if (entry !== null) focusWorkingEntry(entry, groups, sessions, cx)
+  if (projectKey !== null) {
+    const entry = projectTabAtIndex(readProjectTabs(), projectKey, index)
+
+    if (entry !== null) focusProjectSessionTab(projectKey, entry, groups, sessions, cx)
+
+    return
+  }
+
+  if (inVibest()) return
+
+  const space = spaces().find((s) => s.active && !isProjectSpace(s.id))
+  const tab = space?.tabs[index - 1]
+
+  if (tab) {
+    showTabs()
+    run("tab.select", { id: tab.id })
+  }
 }
 
 export const closeActiveTab = (
@@ -384,22 +447,26 @@ export const closeActiveTab = (
     return
   }
 
-  const ws = readWorkingSet()
-  const liveFocus = focusedWorkingEntry(groups, sessions, spaces(), panes())
+  const live = focusedVibestSession(groups, sessions, panes())
 
-  if (liveFocus?.kind === "session") {
-    const key = entryKey(liveFocus)
+  if (live !== null) {
+    const key = entryTabKey(sessionTabEntryFrom(live.session))
+    const list = projectTabList(readProjectTabs(), live.group.key)
 
-    if (ws.entries.some((e) => entryKey(e) === key)) closeWorkingTab(key, groups, sessions, cx)
+    if (list.entries.some((item) => entryTabKey(item) === key)) {
+      closeCurrentProjectTab(live.group.key, key, groups, sessions, cx)
+    }
 
     return
   }
 
   if (inVibest()) {
-    if (ws.activeKey !== null) {
-      const active = ws.entries.find((e) => entryKey(e) === ws.activeKey)
+    const projectKey = activeProjectKey(groups, sessions)
 
-      if (active?.kind === "session") closeWorkingTab(ws.activeKey, groups, sessions, cx)
+    if (projectKey !== null) {
+      const list = projectTabList(readProjectTabs(), projectKey)
+
+      if (list.activeKey !== null) closeCurrentProjectTab(projectKey, list.activeKey, groups, sessions, cx)
     }
 
     return

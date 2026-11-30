@@ -156,14 +156,10 @@ export const publishMachines = (views: MachineViews): void => {
 export class VibestFeed {
   state: VibestState = emptyState("Connecting…")
   loaded = false
-  settled = false
 
   start(cx: AsyncContext): void {
     cx.spawn(async (task) => {
-      await this.watch(task).catch((error: Error) => {
-        this.settled = true
-        this.set(task, emptyState(`vibestd: ${error.message}`))
-      })
+      await this.watch(task).catch((error: Error) => this.set(task, emptyState(`vibestd: ${error.message}`)))
       task.timer.after(RETRY_MS, (again) => this.start(again))
     })
   }
@@ -176,11 +172,7 @@ export class VibestFeed {
   async watch(cx: AsyncContext): Promise<void> {
     const d = await daemon()
 
-    if (!d) {
-      this.settled = true
-
-      return this.set(cx, emptyState("vibestd is not running"))
-    }
+    if (!d) return this.set(cx, emptyState("vibestd is not running"))
 
     const socket = await net.connect("127.0.0.1", d.port)
     const sse = new SseResponse()
@@ -195,18 +187,13 @@ export class VibestFeed {
         if (bytes === null) {
           if (sse.status !== 200) throw new Error(sse.refusal())
 
-          this.settled = true
-
           return this.set(cx, { ...this.state, note: "vibestd ended the watch, reconnecting…" })
         }
 
         const frames = sse.push(bytes)
 
         if (frames.length > 0) {
-          if (frames.some((frame) => frame.result?.some((event) => "projects" in event))) {
-            this.loaded = true
-            this.settled = true
-          }
+          if (frames.some((frame) => frame.result?.some((event) => "projects" in event))) this.loaded = true
 
           this.set(cx, frames.reduce(applyFrame, this.state))
         }

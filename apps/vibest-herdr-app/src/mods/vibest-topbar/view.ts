@@ -1,11 +1,10 @@
 import { h_flex } from "gpui-base"
-import { type Context, div, type Element, image, svg } from "gpui-kit"
+import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
 import { icon, iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { HEADER_X } from "../../shared/metrics.ts"
-import type { ProjectMark } from "../../shared/project-mark.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
@@ -23,13 +22,12 @@ export interface TopbarUi {
   hover(key: string): (on: boolean, cx: Context) => void
   select(tab: TopbarTab, cx: Context): void
   close(tab: TopbarTab, cx: Context): void
+  add(cx: Context): void
 }
 
 const CLEAR = "#00000000"
 const TAB_HEIGHT = 24
-const TAB_MIN_W = 64
-const TAB_MAX_W = 168
-const MARK = 14
+const TAB_WIDTH = 152
 const REMOTE_ICON = 12
 const DOT = 6
 const CLOSE_SIZE = 16
@@ -50,22 +48,6 @@ const panelButton = (t: Theme, shown: string | null, child: string, name: string
     },
     { on },
   )
-}
-
-const projectBadge = (mark: ProjectMark, favicon: string | null): Element => {
-  if (favicon !== null) return image(favicon).size(MARK).flex_none().rounded(4)
-
-  return h_flex()
-    .size(MARK)
-    .flex_none()
-    .rounded(4)
-    .bg(mark.fill)
-    .items_center()
-    .justify_center()
-    .text_size(8)
-    .font_bold()
-    .text_color(mark.color)
-    .child(mark.text)
 }
 
 const statusDot = (t: Theme, status: string | null): Element | null => {
@@ -96,16 +78,6 @@ const closeButton = (t: Theme, id: string, onClose: (cx: Context) => void): Elem
     })
     .child(svg(icon("x")).size(CLOSE_ICON))
 
-const tabTooltip = (tab: TopbarTab): string => {
-  if (tab.kind === "start") return tab.projectLabel ? `${tab.projectLabel} / ${tab.title}` : tab.title
-
-  if (tab.kind === "tab") return tab.title
-
-  const base = tab.projectLabel ? `${tab.projectLabel} / ${tab.title}` : tab.title
-
-  return tab.machine !== LOCAL ? `${base} (${tab.machine})` : base
-}
-
 const trailingSlot = (
   t: Theme,
   tab: TopbarTab,
@@ -124,28 +96,24 @@ const trailingSlot = (
   return div().size(CLOSE_SIZE).flex_none()
 }
 
+const tabTooltip = (tab: TopbarTab): string => {
+  if (tab.kind === "session" && tab.machine !== LOCAL) return `${tab.title} (${tab.machine})`
+
+  return tab.title
+}
+
 const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Element => {
   const active = tab.kind === "start" || tab.active
   const hovered = ui.hovered === tab.key
   const dot = tab.kind === "start" ? null : statusDot(t, tab.status)
-
-  const lead =
-    tab.kind === "tab"
-      ? svg(icon("terminal"))
-          .size(MARK)
-          .flex_none()
-          .text_color(active ? t.muted : t.dim)
-      : projectBadge(tab.mark, tab.favicon)
-
   const remoteMachine = tab.kind === "session" && tab.machine !== LOCAL ? tab.machine : null
 
   return h_flex()
     .id(`ws-tab-${index}`)
-    .flex_initial()
-    .min_w(TAB_MIN_W)
-    .max_w(TAB_MAX_W)
+    .w(TAB_WIDTH)
+    .flex_none()
     .h(TAB_HEIGHT)
-    .pl(6)
+    .pl(8)
     .pr(4)
     .gap(6)
     .items_center()
@@ -159,7 +127,6 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => ui.select(tab, cx))
     .on_hover(ui.hover(tab.key))
-    .child(lead)
     .when(remoteMachine !== null, (el) =>
       el.child(
         svg(machineIcon(remoteMachine))
@@ -193,7 +160,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
     .when(state.tabs.length > 0, (el) =>
       el.child(
         h_flex()
-          .id("working-set-tabs")
+          .id("project-tabs")
           .flex_initial()
           .min_w(0)
           .h(TAB_HEIGHT)
@@ -203,6 +170,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
           .children(state.tabs.map((tab, i) => tabElement(t, tab, i, ui))),
       ),
     )
+    .when(state.canAdd, (el) => el.child(iconButton(t, "topbar-new-tab", "plus", (cx) => ui.add(cx))))
     .child(div().flex_1().min_w(DRAG_MIN_W).h_full())
     .child(
       h_flex()
