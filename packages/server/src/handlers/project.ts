@@ -125,12 +125,16 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.archive", ({ payload }) =>
         Effect.gen(function* () {
-          const c = yield* CliCaller
+          const c = yield* UserCaller
+          const directory = payload.directory ?? (Predicate.isTagged(c, "Cli") ? c.repositoryRoot : undefined)
 
-          const target =
-            payload.project !== undefined
-              ? yield* byId(payload.project)
-              : yield* byDirectory(payload.directory ?? c.repositoryRoot)
+          if (payload.project === undefined && directory === undefined)
+            return yield* new Forbidden({
+              method: "project.archive",
+              message: "project.archive needs project or directory",
+            })
+
+          const target = payload.project !== undefined ? yield* byId(payload.project) : yield* byDirectory(directory!)
 
           return yield* archives.archive(target.id, { force: payload.force })
         }),

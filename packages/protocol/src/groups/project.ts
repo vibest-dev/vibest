@@ -76,7 +76,7 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
       }),
       error: [Forbidden, NoSuchProject, ProjectArchiveRefused],
     })
-      .middleware(CliOnlyMiddleware)
+      .middleware(UserOnlyMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "project.archive", summary: "Archive project" })),
   )
   .add(
@@ -85,7 +85,7 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
       success: Schema.Struct({ id: ProjectId, directory: Schema.String }),
       error: [Forbidden, NoSuchProject],
     })
-      .middleware(CliOnlyMiddleware)
+      .middleware(UserOnlyMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "project.unarchive", summary: "Unarchive project" })),
   )
   .add(
@@ -96,7 +96,7 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
       ),
       error: [Forbidden],
     })
-      .middleware(CliOnlyMiddleware)
+      .middleware(UserOnlyMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "project.list", summary: "List projects" })),
   )
   .add(
