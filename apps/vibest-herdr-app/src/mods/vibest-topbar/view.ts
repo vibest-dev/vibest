@@ -12,6 +12,7 @@ export interface TopbarWindow {
   readonly inset: number
   readonly buttons: boolean
   readonly pad: number
+  readonly panels: boolean
 }
 
 const panelButton = (t: Theme, shown: string | null, child: string, name: string): Element => {
@@ -86,9 +87,12 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow): Ele
         .flex_none()
         .gap(4)
         .items_center()
-        .child(panelButton(t, state.shownPanel, "files", "files"))
-        .child(panelButton(t, state.shownPanel, "changes", "git-compare"))
-        .child(panelButton(t, state.shownPanel, "agents", "monitor"))
+        .when(win.panels, (el) =>
+          el
+            .child(panelButton(t, state.shownPanel, "files", "files"))
+            .child(panelButton(t, state.shownPanel, "changes", "git-compare"))
+            .child(panelButton(t, state.shownPanel, "agents", "monitor")),
+        )
         .when(win.buttons, (el) =>
           el
             .child(iconButton(t, "minimize", "minus", () => run("window.minimize")))

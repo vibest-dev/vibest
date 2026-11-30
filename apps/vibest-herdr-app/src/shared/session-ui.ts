@@ -134,6 +134,8 @@ export const startRequest = (): StartRequest | null => {
   return request
 }
 
+export const inVibest = (): boolean => startRequest() !== null || isProjectTab(focused()?.tab)
+
 export const startPlace = (request: StartRequest): StartPlace | undefined =>
   request.places.find((p) => p.machine === request.machine) ?? request.places[0]
 
