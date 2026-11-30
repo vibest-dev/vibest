@@ -4,6 +4,7 @@ import { SessionEvent } from "@vibest/schema/session-event"
 import { Clock, Effect, Schema } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
 
+import { openOrphanAttention, resolveSessionAttention } from "../attention/sql.ts"
 import type { Bus } from "../bus.ts"
 import {
   type InboxSql as InboxColumns,
@@ -198,6 +199,8 @@ export const queueSend = (
       request,
     })
 
+    if (sender.type === "user") yield* resolveSessionAttention(sql, publish, recipient, "replied", sender)
+
     return (yield* inboxIn(sql, recipient, [id]))[0]!
   })
 
@@ -222,7 +225,11 @@ export const insertInboxRow = (
   Effect.gen(function* () {
     const heir = yield* nearestAlive(sql, row.sessionId)
 
-    if (heir === undefined) return undefined
+    if (heir === undefined) {
+      yield* openOrphanAttention(sql, publish, row.sessionId, row.message)
+
+      return undefined
+    }
 
     if ("remote" in heir) {
       yield* queueForRemote(sql, publish, heir.remote, heir.session, {

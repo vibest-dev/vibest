@@ -2,6 +2,7 @@ import { PROTOCOL } from "@vibest/schema/version"
 import { HttpApi, OpenApi } from "effect/http-api"
 
 import { AgentGroup } from "./groups/agent.ts"
+import { AttentionGroup } from "./groups/attention.ts"
 import { AutomationGroup } from "./groups/automation.ts"
 import { CodeModeGroup } from "./groups/codemode.ts"
 import { DaemonGroup } from "./groups/daemon.ts"
@@ -37,6 +38,7 @@ export const VibestApi = HttpApi.make("server")
   .add(CodeModeGroup)
   .add(AutomationGroup)
   .add(TaskGroup)
+  .add(AttentionGroup)
   .add(SubscriptionGroup)
   .add(MachineGroup)
   .add(RemoteGroup)

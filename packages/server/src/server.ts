@@ -1,5 +1,6 @@
 import { Agents } from "@vibest/core/agent/registry"
 import { App } from "@vibest/core/app"
+import { AttentionStore } from "@vibest/core/attention/store"
 import { Automation, AutomationStore } from "@vibest/core/automation"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
@@ -37,6 +38,7 @@ import type { ServeError } from "effect/http/HttpServerError"
 
 import { AdmissionLive, CallerMiddlewareLive, ProtocolMiddlewareLive } from "./gates.ts"
 import { AgentHandler } from "./handlers/agent.ts"
+import { AttentionHandler } from "./handlers/attention.ts"
 import { AutomationHandler } from "./handlers/automation.ts"
 import * as CallerChecks from "./handlers/caller.ts"
 import { CodeModeHandler } from "./handlers/codemode.ts"
@@ -87,6 +89,7 @@ export const handlersCore = Layer.mergeAll(
   CodeModeHandler,
   AutomationHandler,
   TaskHandler,
+  AttentionHandler,
   SubscriptionHandler,
   MachineHandler,
   RemoteHandler,
@@ -155,6 +158,7 @@ export const handlerDeps = [
   AutomationStore.node,
   Automation.node,
   TaskStore.node,
+  AttentionStore.node,
   Processes.node,
   Project.node,
   Remote.node,

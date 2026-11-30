@@ -809,6 +809,52 @@ const task = Spec.make("task", {
   ],
 })
 
+const attentionRef = Argument.String("id").pipe(
+  Argument.withDescription("An attention item id (att_…), or a unique prefix of one"),
+)
+
+const attention = Spec.make("attention", {
+  description:
+    "The user's attention queue: decisions, reviews and blockers that need a person. An agent has one open item at a time; opening another updates it. Prints JSON",
+  commands: [
+    Spec.make("open", {
+      description:
+        "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
+      params: {
+        summary: Argument.String("summary").pipe(Argument.withDescription("What the user needs to decide or do")),
+        task: Flag.String("task").pipe(
+          Flag.withDescription("The task it is about: its number (1 or T-1) or id (tsk_…)"),
+          Flag.optional,
+        ),
+      },
+    }),
+    Spec.make("reply", {
+      description:
+        "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
+      params: { id: attentionRef, message: text("message") },
+    }),
+    Spec.make("resolve", {
+      description:
+        "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or every open item with --all",
+      params: {
+        id: attentionRef.pipe(Argument.optional),
+        all: Flag.Boolean("all").pipe(Flag.withDescription("Every open item of this project"), Flag.withDefault(false)),
+      },
+    }),
+    Spec.make("list", {
+      alias: "ls",
+      description: "This project's open items, the most recently changed first",
+      params: {
+        all: Flag.Boolean("all").pipe(Flag.withDescription("Resolved items too"), Flag.withDefault(false)),
+      },
+    }),
+    Spec.make("get", {
+      description: "One attention item",
+      params: { id: attentionRef },
+    }),
+  ],
+})
+
 export const Commands = Spec.make("vibest", {
   description: "In a project directory, open its entry session in this terminal. --new starts a new conversation",
   params: entryFlags,
@@ -834,6 +880,7 @@ export const Commands = Spec.make("vibest", {
     mcp,
     automation,
     task,
+    attention,
     subscriptions,
     onboard,
     doctor,

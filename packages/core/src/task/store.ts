@@ -5,6 +5,7 @@ import { Task } from "@vibest/schema/task"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
 
+import { resolveTaskAttention } from "../attention/sql.ts"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { Projectors } from "../reactor.ts"
@@ -133,6 +134,9 @@ export const make = Effect.gen(function* () {
 
           if (Object.keys(changes).length === 0) return current
           yield* publish(ProjectEvent.TaskUpdated, { projectId, taskId: current.id, ...changes, actor })
+
+          if (changes.status !== undefined && Task.CLOSED.has(changes.status))
+            yield* resolveTaskAttention(sql, publish, current.id, actor)
 
           return yield* tasks.byId(current.id)
         }),

@@ -89,6 +89,13 @@ const Handlers = Runtime.handlers(Commands, {
     list: () => import("./commands/handlers/task/list.ts"),
     get: () => import("./commands/handlers/task/get.ts"),
   },
+  attention: {
+    open: () => import("./commands/handlers/attention/open.ts"),
+    reply: () => import("./commands/handlers/attention/reply.ts"),
+    resolve: () => import("./commands/handlers/attention/resolve.ts"),
+    list: () => import("./commands/handlers/attention/list.ts"),
+    get: () => import("./commands/handlers/attention/get.ts"),
+  },
   subscriptions: () => import("./commands/handlers/subscriptions.ts"),
   onboard: () => import("./commands/handlers/onboard.ts"),
   doctor: () => import("./commands/handlers/doctor.ts"),

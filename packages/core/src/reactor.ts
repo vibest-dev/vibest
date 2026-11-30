@@ -1,5 +1,6 @@
 import { Cause, type Duration, Effect, FiberMap, FiberSet, Stream } from "effect"
 
+import * as AttentionProjector from "./attention/projector.ts"
 import { Bus, type BusEvent } from "./bus.ts"
 import { projectorsOf } from "./database/ledger.ts"
 import * as ProjectProjector from "./project/projector.ts"
@@ -12,6 +13,7 @@ export const Projectors = projectorsOf([
   SessionProjector.layer,
   RemoteProjector.layer,
   TaskProjector.layer,
+  AttentionProjector.layer,
 ])
 
 type EventOf<T extends BusEvent["type"]> = Extract<BusEvent, { readonly type: T }>

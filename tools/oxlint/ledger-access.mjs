@@ -74,6 +74,7 @@ const writers = [
   "/packages/core/src/session/projector.ts",
   "/packages/core/src/remote/projector.ts",
   "/packages/core/src/task/projector.ts",
+  "/packages/core/src/attention/projector.ts",
   "/packages/core/src/automation/sql.ts",
   "/packages/core/src/database/schema.sql.ts",
   "/packages/core/src/import/",

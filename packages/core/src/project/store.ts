@@ -110,7 +110,9 @@ export const make = Effect.gen(function* () {
     ),
 
     watchProjects: Effect.fn("ProjectStore.watchProjects")((id?: string) =>
-      sql<{ id: string; directory: string | null }>`SELECT id, directory
+      sql<{ id: string; directory: string | null; openAttentionCount: number }>`SELECT id, directory,
+          (SELECT count(*) FROM attention a WHERE a.project_id = project.id AND a.resolved_at IS NULL)
+            AS open_attention_count
           FROM project WHERE directory IS NOT NULL ${id === undefined ? sql`` : sql`AND id = ${id}`}
           ORDER BY rowid`.pipe(Effect.orDie),
     ),

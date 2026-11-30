@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 
+import { Attention } from "./attention.ts"
 import { Event, PositiveInt, Sender } from "./event.ts"
 import { SessionId } from "./id.ts"
 import { Task } from "./task.ts"
@@ -89,4 +90,46 @@ export const TaskUpdated = Event.durable({
 
 export type TaskUpdated = Event.Payload<typeof TaskUpdated>
 
-export const Internal = Event.inventory(TaskCreated, TaskUpdated)
+export const AttentionOpened = Event.durable({
+  type: "project.attention.opened",
+  ...options,
+  schema: {
+    ...Base,
+    attentionId: Attention.ID,
+    sessionId: optional(SessionId),
+    taskId: optional(Task.ID),
+    summary: Text,
+    actor: Sender,
+  },
+})
+
+export type AttentionOpened = Event.Payload<typeof AttentionOpened>
+
+export const AttentionUpdated = Event.durable({
+  type: "project.attention.updated",
+  ...options,
+  schema: {
+    ...Base,
+    attentionId: Attention.ID,
+    taskId: optional(Task.ID),
+    summary: Text,
+    actor: Sender,
+  },
+})
+
+export type AttentionUpdated = Event.Payload<typeof AttentionUpdated>
+
+export const AttentionResolved = Event.durable({
+  type: "project.attention.resolved",
+  ...options,
+  schema: {
+    ...Base,
+    attentionId: Attention.ID,
+    reason: Attention.ResolveReason,
+    actor: Sender,
+  },
+})
+
+export type AttentionResolved = Event.Payload<typeof AttentionResolved>
+
+export const Internal = Event.inventory(TaskCreated, TaskUpdated, AttentionOpened, AttentionUpdated, AttentionResolved)

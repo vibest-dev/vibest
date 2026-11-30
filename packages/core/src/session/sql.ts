@@ -15,6 +15,7 @@ import { canonicalTarget, TerminalTarget } from "@vibest/schema/terminal"
 import { Clock, Effect, Schema } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
 
+import { resolveSessionAttention } from "../attention/sql.ts"
 import { type Bus, SessionChanged } from "../bus.ts"
 import {
   archived,
@@ -605,6 +606,7 @@ export const sessionSql = (
 
       if (row === undefined || row.endedAt !== null) return false
       yield* publish(SessionEvent.Archived, { sessionId: id })
+      yield* resolveSessionAttention(sql, publish, id, "session_archived", { type: "vibest" })
       yield* afterCommitLive(sessionLive.ended(id))
 
       return true

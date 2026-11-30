@@ -143,6 +143,7 @@ export const ProjectRow = Schema.Struct({
   directory: Schema.NullOr(Schema.String),
   activity: ProjectActivity,
   repositories: Schema.Array(ProjectRepository),
+  openAttentionCount: Schema.Number,
   machine: Schema.optional(MachineName),
 })
 
