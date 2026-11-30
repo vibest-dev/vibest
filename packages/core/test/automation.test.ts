@@ -18,6 +18,7 @@ import {
   LOG_SCHEMA,
   OPENCODE_IDS_MIGRATION_ID,
   TASK_ATTENTION_MIGRATION_ID,
+  PROJECT_ID_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Mcp } from "@vibest/core/mcp"
@@ -54,7 +55,7 @@ import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 const SESSION_ID = "11111111-1111-4111-8111-111111111111"
-const PROJECT_ID = "22222222-2222-4222-8222-222222222222"
+const PROJECT_ID = "prj_000000000001ProjectAAAAAAA"
 
 interface FakeSentMessage {
   readonly id: string
@@ -777,7 +778,7 @@ describe("Automation core", () => {
           const applied = yield* sql<{ id: string }>`SELECT id FROM migration`
           assert.deepStrictEqual(
             applied.map((row) => row.id),
-            [AUTOMATION_MIGRATION_ID, OPENCODE_IDS_MIGRATION_ID, TASK_ATTENTION_MIGRATION_ID],
+            [AUTOMATION_MIGRATION_ID, OPENCODE_IDS_MIGRATION_ID, TASK_ATTENTION_MIGRATION_ID, PROJECT_ID_MIGRATION_ID],
           )
 
           const automationId = AutomationSchema.ID.make(`aut_${Identifier.make().ascending(1_700_000_000_000)}`)

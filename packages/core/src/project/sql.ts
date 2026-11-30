@@ -7,9 +7,6 @@ export const repositoriesOf = (repositories: ReadonlyArray<RepositoryRow>) =>
   repositories.map((r) => ({ path: r.path, ...(r.remote && { remote: r.remote }) }))
 
 export const projectSql = (sql: SqlClient.SqlClient) => {
-  const projectIdTaken = (id: string) =>
-    sql`SELECT 1 FROM project WHERE id = ${id}`.pipe(Effect.map((rows) => rows.length > 0))
-
   const changedRepositories = (id: string, repositories: ReadonlyArray<RepositoryRow>) =>
     Effect.gen(function* () {
       const changed: Array<RepositoryRow> = []
@@ -24,5 +21,5 @@ export const projectSql = (sql: SqlClient.SqlClient) => {
       return repositoriesOf(changed)
     })
 
-  return { projectIdTaken, changedRepositories }
+  return { changedRepositories }
 }

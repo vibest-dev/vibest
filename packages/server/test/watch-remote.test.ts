@@ -321,9 +321,9 @@ describe("Watch with remote machines", () => {
       Effect.gen(function* () {
         const net = new Net()
         const a = yield* makeStack(net)
-        const p1 = randomId()
+        const p1 = "prj_000000000001RemoteProject1"
         const s1 = newSessionId()
-        const p2 = randomId()
+        const p2 = "prj_000000000002RemoteProject2"
         const s2 = newSessionId()
         let watchAttempts = 0
 

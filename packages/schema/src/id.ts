@@ -4,7 +4,7 @@ export const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a
 
 export const RequestId = Schema.String.check(Schema.isUUID(4))
 
-export const ProjectId = Schema.NonEmptyString
+export const ProjectId = Schema.String.check(Schema.isStartingWith("prj_"))
 
 export type ProjectId = typeof ProjectId.Type
 
@@ -18,7 +18,7 @@ export type MachineName = typeof MachineName.Type
 
 export const SessionPrefix = /^ses_[0-9A-Za-z]{1,26}$/
 
-export const ProjectIdPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/
+export const ProjectPrefix = /^prj_[0-9A-Za-z]{8,26}$/
 
 export const sessionLabel = (session: { readonly id: string; readonly name: string }) =>
   session.name === "" ? session.id : `${session.id} (${session.name})`

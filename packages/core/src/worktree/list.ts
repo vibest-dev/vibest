@@ -1,4 +1,4 @@
-import { ProjectIdPattern } from "@vibest/schema/id"
+import { ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { NoSuchProject } from "@vibest/schema/project"
 import { type WorktreeList, type WorktreeRepository, type WorktreeSession } from "@vibest/schema/worktree"
@@ -109,7 +109,7 @@ export const list = Effect.fn("Worktree.list")(function* (project: string | unde
   const chosen = yield* Effect.gen(function* () {
     if (project === undefined) return recorded
 
-    if (ProjectIdPattern.test(project)) {
+    if (ProjectPrefix.test(project)) {
       const found = recorded.filter((row) => row.id === project)
 
       if (found.length === 0) return yield* new NoSuchProject({ project })

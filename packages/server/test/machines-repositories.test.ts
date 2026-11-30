@@ -81,7 +81,7 @@ describe("Remote.Spawn for a project of several repositories", () => {
           several.message,
           `several projects for ${y}, ${x}: ${first.id} (${first.dir}), ${second.id} (${second.dir}); pass --project`,
         )
-        assert.strictEqual((yield* spawn(wanted, second.id.slice(0, 8))).directory, second.dir)
+        assert.strictEqual((yield* spawn(wanted, second.id.slice(0, 20))).directory, second.dir)
 
         const notHolding = yield* Effect.flip(spawn([wanted[0]!], second.id))
         assert.include(notHolding.message, `project ${second.id} (${second.dir}) does not hold exactly ${y}`)
