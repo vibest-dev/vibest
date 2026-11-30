@@ -19,6 +19,7 @@ import {
   OPENCODE_IDS_MIGRATION_ID,
   TASK_ATTENTION_MIGRATION_ID,
   PROJECT_ID_MIGRATION_ID,
+  PROJECT_ARCHIVE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Mcp } from "@vibest/core/mcp"
@@ -778,7 +779,13 @@ describe("Automation core", () => {
           const applied = yield* sql<{ id: string }>`SELECT id FROM migration`
           assert.deepStrictEqual(
             applied.map((row) => row.id),
-            [AUTOMATION_MIGRATION_ID, OPENCODE_IDS_MIGRATION_ID, TASK_ATTENTION_MIGRATION_ID, PROJECT_ID_MIGRATION_ID],
+            [
+              AUTOMATION_MIGRATION_ID,
+              OPENCODE_IDS_MIGRATION_ID,
+              TASK_ATTENTION_MIGRATION_ID,
+              PROJECT_ID_MIGRATION_ID,
+              PROJECT_ARCHIVE_MIGRATION_ID,
+            ],
           )
 
           const automationId = AutomationSchema.ID.make(`aut_${Identifier.make().ascending(1_700_000_000_000)}`)

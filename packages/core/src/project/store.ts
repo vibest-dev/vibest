@@ -19,8 +19,9 @@ export const make = Effect.gen(function* () {
 
   return {
     projectAt: Effect.fn("ProjectStore.projectAt")((root: string) =>
-      sql<{ id: string; directory: string }>`SELECT id, directory FROM project WHERE directory = ${root}
-        UNION ALL SELECT p.id, p.directory FROM project_repository r JOIN project p ON p.id = r.project_id
+      sql<{ id: string; directory: string; archivedAt: number | null }>`SELECT id, directory, archived_at
+        FROM project WHERE directory = ${root}
+        UNION ALL SELECT p.id, p.directory, p.archived_at FROM project_repository r JOIN project p ON p.id = r.project_id
           WHERE r.path = ${root} LIMIT 1`.pipe(
         Effect.map((rows) => rows[0]),
         Effect.orDie,
@@ -92,11 +93,41 @@ export const make = Effect.gen(function* () {
         ).pipe(Effect.orDie),
     ),
 
+    listProjects: Effect.fn("ProjectStore.listProjects")((options: { readonly archived?: boolean } = {}) =>
+      sql<{ id: string; directory: string; archivedAt: number | null }>`SELECT id, directory, archived_at
+        FROM project WHERE directory IS NOT NULL ${options.archived === true ? sql`` : sql`AND archived_at IS NULL`}
+        ORDER BY rowid`.pipe(Effect.orDie),
+    ),
+
+    archiveProject: Effect.fn("ProjectStore.archiveProject")((projectId: string) =>
+      tx(
+        Effect.gen(function* () {
+          const [row] = yield* sql<{
+            id: string
+          }>`SELECT id FROM project WHERE id = ${projectId} AND archived_at IS NULL`
+
+          if (row !== undefined) yield* publish(ProjectEvent.Archived, { projectId })
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
+    unarchiveProject: Effect.fn("ProjectStore.unarchiveProject")((projectId: string) =>
+      tx(
+        Effect.gen(function* () {
+          const [row] = yield* sql<{
+            id: string
+          }>`SELECT id FROM project WHERE id = ${projectId} AND archived_at IS NOT NULL`
+
+          if (row !== undefined) yield* publish(ProjectEvent.Unarchived, { projectId })
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
     watchProjects: Effect.fn("ProjectStore.watchProjects")((id?: string) =>
       sql<{ id: string; directory: string | null; openAttentionCount: number }>`SELECT id, directory,
           (SELECT count(*) FROM attention a WHERE a.project_id = project.id AND a.resolved_at IS NULL)
             AS open_attention_count
-          FROM project WHERE directory IS NOT NULL ${id === undefined ? sql`` : sql`AND id = ${id}`}
+          FROM project WHERE directory IS NOT NULL AND archived_at IS NULL ${id === undefined ? sql`` : sql`AND id = ${id}`}
           ORDER BY rowid`.pipe(Effect.orDie),
     ),
 

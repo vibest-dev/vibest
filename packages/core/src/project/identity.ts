@@ -58,6 +58,7 @@ export const resolveProject = Effect.fn("Project.resolveProject")(function* (
   const found = yield* projectStore.projectAt(located.root)
 
   if (found !== undefined) {
+    if (found.archivedAt !== null) yield* projectStore.unarchiveProject(found.id)
     yield* projectStore.refreshRepositories(found.id, located.repositories)
 
     return { id: found.id, directory: found.directory ?? located.root }

@@ -56,6 +56,14 @@ export class ProjectCreateFailed extends Schema.TaggedError<ProjectCreateFailed>
   { httpApiStatus: 500 },
 ) {}
 
+export class ProjectArchiveRefused extends Schema.TaggedError<ProjectArchiveRefused>()(
+  "ProjectArchiveRefused",
+  {
+    message: Schema.String,
+  },
+  { httpApiStatus: 409 },
+) {}
+
 export class NoSuchProject extends Schema.TaggedError<NoSuchProject>()(
   "NoSuchProject",
   {

@@ -25,6 +25,16 @@ still working. vibest never detects a move itself: `vibest` at an unknown place 
 refused, changing nothing, when no Project is recorded at the old directory, when a Project is already recorded here,
 or when the old directory still exists. An agent may not run it.
 
+## P12. Archiving a Project
+
+`vibest project archive` hides a Project: `vibest project list` no longer shows it (`--all` does, with `archivedAt`),
+its active automations are paused, and its repository and Project folder stay byte-identical. It is refused while the
+Project has a session that is not archived; `--force` archives those sessions first and names any worktree kept
+because it has changes. `vibest` in the Project's directory, or `vibest project unarchive <id>`, brings back the same
+Project with its memories, tasks and history. When vibestd starts, a Project whose directory is gone (its parent still
+there) and that has no session left unarchived is archived the same way. An agent may not archive, unarchive or list
+Projects.
+
 ## P8. Agents use the Project folder and receive the curated memory index
 
 A Pi entry session, a Pi subagent and a Claude subagent each write and read the Project's artifacts with their own file

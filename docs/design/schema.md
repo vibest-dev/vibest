@@ -81,6 +81,14 @@ running `vibest project move` again repairs again (nothing left to do) before it
 vibest's worktrees root are repaired (their `.git` file pointed at the new place, as `git worktree repair` would);
 git's own repair would rewrite every worktree of the repository, the user's included.
 
+A project is archived softly (`project.archived`, `archived_at` set), never deleted: by `vibest project archive`, or by
+vibestd once at start for a project whose directory is gone while its parent directory still exists (an unmounted volume
+is left alone) and that has no session left unarchived. Archiving pauses the project's active automations and, with
+`--force`, archives its sessions first (a worktree with changes is kept); without `--force` a session not yet archived
+refuses it. The repository and `projects/<project id>/` are never touched. An archived project leaves the project list
+and Watch (`ProjectRemoved`); resolving its directory again (`vibest` there, `project.open`) or `vibest project
+unarchive` records `project.unarchived`; its paused automations stay paused.
+
 Agents read and write the project folder with their own file tools; vibestd only names its paths and searches its
 text. Search reads every file per query; an index is the next step once a project folder grows past a few hundred
 files. The system prompt loads the curated index `memories/MEMORY.md` (trimmed and capped at 100 lines and 8,000 bytes
@@ -117,7 +125,8 @@ CREATE TRIGGER event_no_update BEFORE UPDATE ON event
 
 CREATE TABLE project (
   id               TEXT PRIMARY KEY,                  -- prj_ id
-  directory        TEXT UNIQUE                        -- realpath of the project root; null: imported with none known
+  directory        TEXT UNIQUE,                       -- realpath of the project root; null: imported with none known
+  archived_at      INTEGER                            -- set by project.archived, cleared by project.unarchived
 ) STRICT;
 
 CREATE TABLE project_repository (
@@ -317,6 +326,8 @@ rules as a fact.
 | project.created                     | projectId, directory?, repositories                                                                                                                                            |
 | project.moved                       | projectId, from, to, repositories                                                                                                                                              |
 | project.repositories_changed        | projectId, repositories                                                                                                                                                        |
+| project.archived                    | projectId                                                                                                                                                                      |
+| project.unarchived                  | projectId                                                                                                                                                                      |
 | session.created                     | sessionId, project, agent, name, directory, parent?, origin? {remote, project, session?}, messageId? (the original delegation messageId)                                       |
 | session.linked                      | sessionId, to, remote? (target session id and optional remote vibestd id for directed messaging edge from this session)                                                        |
 | session.unlinked                    | sessionId, to, remote? (target session id and optional remote vibestd id removed from directed messaging edges of this session)                                                |

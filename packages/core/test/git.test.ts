@@ -554,7 +554,11 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
             repaired: [ours],
             manual: [`git -C ${moved} worktree repair ${theirs}`],
           })
-          assert.deepStrictEqual(yield* db.project.projectAt(moved), { id: first.id, directory: moved })
+          assert.deepStrictEqual(yield* db.project.projectAt(moved), {
+            id: first.id,
+            directory: moved,
+            archivedAt: null,
+          })
           assert.strictEqual(yield* db.session.sessionDirectory("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), moved)
           assert.strictEqual(yield* db.session.sessionDirectory("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), `${moved}/sub`)
           assert.strictEqual(
@@ -651,7 +655,11 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
           assert.strictEqual(yield* db.project.projectDirectory(first.id), repo)
           const done = yield* move(moved, repo)
           assert.deepStrictEqual([done.from, done.repaired, done.manual], [repo, [], []])
-          assert.deepStrictEqual(yield* db.project.projectAt(moved), { id: first.id, directory: moved })
+          assert.deepStrictEqual(yield* db.project.projectAt(moved), {
+            id: first.id,
+            directory: moved,
+            archivedAt: null,
+          })
         }).pipe(
           Effect.provide(database(path.join(dir, "vibest.db"))),
           Effect.provide(Layer.effect(Layout, Layout.make(path.join(dir, "home")))),

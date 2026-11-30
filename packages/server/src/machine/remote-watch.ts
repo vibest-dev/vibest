@@ -95,6 +95,11 @@ const make = Effect.gen(function* () {
 
           return fanout.publish(Listing.WatchEvents.Project({ project: tagged }))
         },
+        ProjectRemoved: ({ id }) => {
+          mirror.projects.delete(id)
+
+          return fanout.publish(Listing.WatchEvents.ProjectRemoved({ id }))
+        },
         Session: ({ session }) =>
           Effect.gen(function* () {
             const [mapped] = yield* machines.viewSessions(name, [session])

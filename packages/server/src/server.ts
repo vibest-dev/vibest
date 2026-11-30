@@ -16,6 +16,7 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { Mcp } from "@vibest/core/mcp"
 import { Plugins } from "@vibest/core/plugin"
 import { Project } from "@vibest/core/project"
+import { ProjectArchive } from "@vibest/core/project/archive"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
@@ -158,6 +159,7 @@ export const handlerDeps = [
   CodeMode.node,
   AutomationStore.node,
   Automation.node,
+  ProjectArchive.node,
   TaskStore.node,
   AttentionStore.node,
   Processes.node,

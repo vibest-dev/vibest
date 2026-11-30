@@ -1,6 +1,7 @@
 import { withHeaders } from "@vibest/client/client"
 import { Identity } from "@vibest/core/identity"
 import { Project } from "@vibest/core/project"
+import { ProjectArchive } from "@vibest/core/project/archive"
 import { createProject } from "@vibest/core/project/create"
 import { moveProjectHere, resolveProject } from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -10,6 +11,7 @@ import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, CliCaller, UserCaller } from "@vibest/protocol/middleware"
 import { remoteHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
+import { NoSuchProject } from "@vibest/schema/project"
 import { Effect, FileSystem, Path, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -19,7 +21,7 @@ import * as CallerChecks from "./caller.ts"
 
 export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", (handlers) =>
   Effect.gen(function* () {
-    const { scope, userOnly, atProject } = yield* CallerChecks.Service
+    const { scope, userOnly, atProject, findAt } = yield* CallerChecks.Service
     const projectStore = yield* ProjectStore.Service
     const self = yield* Identity.Service
     const machines = yield* Machines.Service
@@ -29,6 +31,33 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
     const path = yield* Path.Path
     const git = yield* Git.Service
     const layout = yield* Layout
+    const archives = yield* ProjectArchive.Service
+
+    const byId = (ref: string) =>
+      Effect.gen(function* () {
+        const found = (yield* projectStore.listProjects({ archived: true })).filter(
+          (row) => row.id === ref || row.id.startsWith(ref),
+        )
+
+        const exact = found.find((row) => row.id === ref)
+
+        if (exact !== undefined) return exact
+
+        if (found.length !== 1) return yield* new NoSuchProject({ project: ref })
+
+        return found[0]!
+      })
+
+    const byDirectory = (directory: string) =>
+      Effect.gen(function* () {
+        const recorded =
+          (yield* projectStore.projectAt(path.resolve(directory))) ??
+          (yield* findAt(directory).pipe(Effect.catchTag("NotInRepository", () => Effect.succeed(undefined))))
+
+        if (recorded === undefined) return yield* new NoSuchProject({ project: directory })
+
+        return recorded
+      })
 
     const withProjectPlatform = <A, E>(
       effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service | Layout>,
@@ -94,6 +123,27 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           }
         }),
       )
+      .handle("project.archive", ({ payload }) =>
+        Effect.gen(function* () {
+          const c = yield* CliCaller
+
+          const target =
+            payload.project !== undefined
+              ? yield* byId(payload.project)
+              : yield* byDirectory(payload.directory ?? c.repositoryRoot)
+
+          return yield* archives.archive(target.id, { force: payload.force })
+        }),
+      )
+      .handle("project.unarchive", ({ payload }) =>
+        Effect.gen(function* () {
+          const target = yield* byId(payload.project)
+          yield* archives.unarchive(target.id)
+
+          return { id: target.id, directory: target.directory }
+        }),
+      )
+      .handle("project.list", ({ query }) => projectStore.listProjects({ archived: query.archived === true }))
       .handle("project.create", ({ payload: { directory, from } }) =>
         Effect.gen(function* () {
           const c = yield* UserCaller
