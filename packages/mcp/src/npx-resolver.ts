@@ -1,5 +1,5 @@
 import { PrivateFile } from "@vibest/core/effect/private-file"
-import { Clock, Duration, Effect, FileSystem, Match, Option, Path, Predicate, Schema, Stream } from "effect"
+import { Clock, Config, Duration, Effect, FileSystem, Match, Option, Path, Predicate, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 export * as NpxResolver from "./npx-resolver.ts"
@@ -399,7 +399,9 @@ const detectNpmCacheDir = (
   Effect.gen(function* () {
     if (override) return override
 
-    if (process.env.NPM_CONFIG_CACHE) return process.env.NPM_CONFIG_CACHE
+    const fromEnv = yield* Config.String("NPM_CONFIG_CACHE").pipe(Config.withDefault(""), Effect.orDie)
+
+    if (fromEnv) return fromEnv
 
     if (!spawner) return undefined
 
