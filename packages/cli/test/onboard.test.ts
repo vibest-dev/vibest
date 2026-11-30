@@ -418,9 +418,9 @@ describe("harness setup", () => {
 })
 
 describe("harness update", () => {
-  const updateClient = (home: string) => {
+  const updateClient = (home: string, o: { readonly after?: string; readonly exit?: number } = {}) => {
     const ran = path.join(home, "updated")
-    const version = () => (fs.existsSync(ran) ? "1.6.0" : "1.4.0")
+    const version = () => (fs.existsSync(ran) ? (o.after ?? "1.6.0") : "1.4.0")
 
     const row = (harness: string, current: string) => ({
       harness,
@@ -429,7 +429,7 @@ describe("harness update", () => {
       models: [],
       version: current,
       minVersion: "1.5.0",
-      update: ["/bin/sh", "-c", 'touch "$0"', ran],
+      update: ["/bin/sh", "-c", `touch "$0"; exit ${o.exit ?? 0}`, ran],
     })
 
     return {
@@ -457,6 +457,16 @@ describe("harness update", () => {
           ["old"],
         )
         assert.strictEqual(fs.existsSync(fake.ran), updated, answer)
+      }
+    }),
+  )
+
+  it.live("fails when the update command fails or leaves the harness too old", () =>
+    Effect.gen(function* () {
+      for (const o of [{ exit: 3 }, { after: "1.4.5" }]) {
+        const w = world({ terminal: true, stdin: yield* typed("y") })
+        const exit = yield* Effect.exit(updateHarnesses(updateClient(w.home, o).client).pipe(Effect.provide(w.layer)))
+        assert.isTrue(Exit.isFailure(exit), JSON.stringify(o))
       }
     }),
   )

@@ -60,10 +60,7 @@ export interface Setup {
 
 export interface HarnessVersion {
   readonly min: string
-  readonly args?: ReadonlyArray<string>
-  readonly parse?: (output: string) => string | undefined
   readonly update?: ReadonlyArray<string>
-  readonly hint?: string
 }
 
 export interface HarnessDefinition {

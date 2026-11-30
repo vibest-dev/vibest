@@ -382,18 +382,19 @@ const offerUpdate = <E, R>(row: HarnessChoice, list: Effect.Effect<ReadonlyArray
     yield* Console.log(`${row.harness}: ${row.version ?? "version unknown"}${wanted}`)
 
     if (row.update === undefined)
-      return yield* Console.log(
-        row.updateHint ?? `vibest knows no update command for ${row.harness}; update it yourself.`,
-      )
+      return yield* Console.log(`vibest knows no update command for ${row.harness}; update it yourself.`)
     const command = row.update.join(" ")
 
     if (!(yield* askYesNo(`Run ${command}? [y/N]: `))) return yield* Console.log(`${row.harness} is unchanged.`)
     const code = yield* runInTerminal(row.update)
 
-    if (code !== 0) return yield* Console.log(`${command} failed (exit ${code}).`)
+    if (code !== 0) return yield* new LaunchFailed({ message: `${command} failed (exit ${code})` })
     const after = (yield* list).find((next) => next.harness === row.harness)
-    const still = outdated(after) ? `, still older than ${row.minVersion}` : ""
-    yield* Console.log(`${row.harness} is now ${after?.version ?? "version unknown"}${still}.`)
+    const now = after?.version ?? "version unknown"
+
+    if (outdated(after))
+      return yield* new LaunchFailed({ message: `${row.harness} is now ${now}, still older than ${row.minVersion}` })
+    yield* Console.log(`${row.harness} is now ${now}.`)
   })
 
 export const updateHarnesses = <E>(client: Pick<Client<E>, "server.harness">, only?: string) =>

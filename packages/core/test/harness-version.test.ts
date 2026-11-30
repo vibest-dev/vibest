@@ -66,8 +66,16 @@ const world = () => {
   const binary = path.join(bin, "versioned")
   const probes = path.join(root, "probes")
 
-  const install = (version: string) => {
-    fs.writeFileSync(binary, `#!/bin/sh\necho x >> "${probes}"\necho "versioned ${version} (build)"\n`)
+  const real = path.join(root, "real")
+
+  const install = (version: string, at = binary) => {
+    fs.writeFileSync(at, `#!/bin/sh\necho x >> "${probes}"\necho "versioned ${version} (build)"\n`)
+    fs.chmodSync(at, 0o755)
+  }
+
+  const shim = (version: string) => {
+    install(version, real)
+    fs.writeFileSync(binary, `#!/bin/sh\nexec "${real}" "$@"\n`)
     fs.chmodSync(binary, 0o755)
   }
 
@@ -82,12 +90,18 @@ const world = () => {
     ),
   )
 
-  return { layer, install, probeCount: () => fs.readFileSync(probes, "utf8").split("\n").filter(Boolean).length }
+  return {
+    layer,
+    install,
+    shim,
+    real,
+    probeCount: () => fs.readFileSync(probes, "utf8").split("\n").filter(Boolean).length,
+  }
 }
 
 describe("harness minimum version", () => {
   it.effect(
-    "refuses a harness older than its minimum and names the update; probes once until the binary changes",
+    "refuses a harness older than its minimum and names the update; reads again until the minimum is met, then keeps it",
     () => {
       const w = world()
       w.install("1.4.9")
@@ -100,17 +114,45 @@ describe("harness minimum version", () => {
           "versioned 1.4.9 is too old (requires >= 1.5.0). Run vibest harness update versioned (or versioned update)",
         )
         assert.strictEqual(yield* harness.version("versioned"), "1.4.9")
-        assert.strictEqual(w.probeCount(), 1)
+        assert.strictEqual(w.probeCount(), 2)
 
         w.install("1.5.0-rc.10")
-        assert.strictEqual(yield* harness.version("versioned"), "1.5.0-rc.10")
         assert.include((yield* Effect.flip(startable("versioned", null))).message, "is too old")
 
         w.install("1.5.0")
         yield* startable("versioned", null)
         assert.strictEqual(yield* harness.version("versioned"), "1.5.0")
-        assert.strictEqual(w.probeCount(), 3)
+        assert.strictEqual(w.probeCount(), 4)
       }).pipe(Effect.provide(w.layer))
     },
   )
+
+  it.effect("sees an update behind a shim that never changes", () => {
+    const w = world()
+    w.shim("1.4.9")
+
+    return Effect.gen(function* () {
+      const harness = yield* Harness.Service
+      assert.include((yield* Effect.flip(startable("versioned", null))).message, "1.4.9 is too old")
+
+      w.install("1.5.0", w.real)
+      assert.strictEqual(yield* harness.version("versioned"), "1.5.0")
+      yield* startable("versioned", null)
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect("reads the version from stdout only", () => {
+    const w = world()
+    w.install("1.5.0")
+    const script = fs.readFileSync(path.join(w.real, "..", "bin", "versioned"), "utf8")
+    fs.writeFileSync(
+      path.join(w.real, "..", "bin", "versioned"),
+      script.replace("#!/bin/sh\n", "#!/bin/sh\necho '(node:1) Warning v22.11.0' >&2\n"),
+    )
+
+    return Effect.gen(function* () {
+      const harness = yield* Harness.Service
+      assert.strictEqual(yield* harness.version("versioned"), "1.5.0")
+    }).pipe(Effect.provide(w.layer))
+  })
 })

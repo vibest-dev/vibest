@@ -106,10 +106,10 @@ changed, the hooks act only inside vibest sessions (vibest's skills are listed i
 ## H15. A harness older than its minimum version cannot start
 
 A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20). vibestd reads the
-installed version with the harness's `--version` (at most 3 seconds, read again only when the binary on PATH changes); a
+installed version from the harness's `--version` output (at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
 harness below its minimum shows unavailable in `vibest harness list` and `vibest doctor` as
 `<id> <installed> is too old (requires >= <min>). Run vibest harness update <id> (or <update command>)`, and a session on
 it does not start. A version that cannot be read does not block. `vibest harness list` shows `version` and `minVersion`.
 `vibest harness update [<harness>]` shows the installed and required versions and the harness's own update command, asks
-`[y/N]`, runs it only on `y` in the user's terminal, then shows the version vibestd now reads; off a terminal it is
-refused and runs nothing.
+`[y/N]`, runs it only on `y` in the user's terminal, then shows the version vibestd now reads, failing when the command
+fails or the version is still too old; off a terminal it is refused and runs nothing.

@@ -368,7 +368,7 @@ const harness = Spec.make("harness", {
     }),
     Spec.make("update", {
       description:
-        "Update a harness older than the minimum version vibest needs: shows the installed and required versions and the harness's own update command (agy update, claude update), asks before running it, then checks the version again. A harness with no update command gets a hint instead. Leave the harness out to check every installed one. Only the user runs this",
+        "Update a harness older than the minimum version vibest needs: shows the installed and required versions and the harness's own update command (agy update, claude update), asks before running it, then checks the version again, failing when the command fails or the version is still too old. A harness with no update command is left to you. Leave the harness out to check every installed one. Only the user runs this",
       params: {
         harness: Argument.String("harness").pipe(Argument.withDescription("Only this harness"), Argument.optional),
       },

@@ -8290,16 +8290,6 @@
                               "type": "null"
                             }
                           ]
-                        },
-                        "updateHint": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
                         }
                       },
                       "required": [

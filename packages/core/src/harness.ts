@@ -1,4 +1,4 @@
-import type { HarnessOption } from "@vibest/plugin/effect"
+import type { HarnessOption, Harness as PluginHarness } from "@vibest/plugin/effect"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { firstVersion, isOutdated } from "@vibest/schema/semver"
 import type { HarnessChoice, HarnessSetup } from "@vibest/schema/session"
@@ -11,7 +11,6 @@ import { PlatformNode } from "./effect/platform.ts"
 import { writeAtomic } from "./effect/private-file.ts"
 import { listModels, type Model } from "./harness/models.ts"
 import { Harnesses, unprovided } from "./harness/registry.ts"
-import { tooOld } from "./harness/version.ts"
 import type { HarnessDefinition } from "./plugin/domains.ts"
 
 export * as Harness from "./harness.ts"
@@ -42,6 +41,9 @@ const LOCATE_ON_PATH =
   'IFS=:; for d in $PATH; do [ -f "$d/$1" ] && [ -x "$d/$1" ] && { printf "%s\\n" "$d/$1"; exit 0; }; done; exit 1'
 
 const VERSION_TIMEOUT = Duration.seconds(3)
+
+const tooOld = (id: string, installed: string, { min, update }: PluginHarness.HarnessVersion) =>
+  `${id} ${installed} is too old (requires >= ${min}). Run vibest harness update ${id} (or ${update?.join(" ") ?? `update ${id} yourself`})`
 
 const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Record<string, string>>) =>
   JSON.stringify([
@@ -197,13 +199,7 @@ export const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => undefined),
       )
 
-  const probed = new Map<string, { readonly stamp: string; readonly version: string }>()
-
-  const stampOf = (binary: string) =>
-    fs.stat(binary).pipe(
-      Effect.map((info) => `${binary}:${Option.getOrUndefined(info.mtime)?.getTime()}:${info.size}`),
-      Effect.orElseSucceed(() => binary),
-    )
+  const current = new Map<string, string>()
 
   const version = Effect.fn("Harness.version")(function* (id: string) {
     const definition = harnesses.find(id)
@@ -213,20 +209,18 @@ export const make = Effect.gen(function* () {
     const binary = yield* located(definition.binary)
 
     if (binary === undefined) return undefined
-    const stamp = yield* stampOf(binary)
-    const known = probed.get(id)
+    const known = current.get(id)
 
-    if (known?.stamp === stamp) return known.version
+    if (known !== undefined) return known
 
     const output = yield* spawner
       .string(
-        ChildProcess.make(binary, declared.args ?? ["--version"], {
+        ChildProcess.make(binary, ["--version"], {
           stdin: "ignore",
           cwd: userHome,
           env: { HOME: userHome },
           extendEnv: true,
         }),
-        { includeStderr: true },
       )
       .pipe(
         Effect.timeoutOption(VERSION_TIMEOUT),
@@ -234,9 +228,9 @@ export const make = Effect.gen(function* () {
         Effect.orElseSucceed(() => undefined),
       )
 
-    const found = output === undefined ? undefined : (declared.parse ?? firstVersion)(output)
+    const found = output === undefined ? undefined : firstVersion(output)
 
-    if (found !== undefined) probed.set(id, { stamp, version: found })
+    if (found !== undefined && !isOutdated(found, declared.min)) current.set(id, found)
 
     return found
   })
@@ -403,7 +397,6 @@ const versionFields = Effect.fn("Harness.versionFields")(function* (definition: 
     ...(installed !== undefined && { version: installed }),
     minVersion: declared.min,
     ...(declared.update !== undefined && { update: declared.update }),
-    ...(declared.hint !== undefined && { updateHint: declared.hint }),
   }
 })
 
