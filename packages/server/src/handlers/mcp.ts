@@ -1,6 +1,7 @@
 import { Mcp } from "@vibest/core/mcp"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { VibestApi } from "@vibest/protocol/api"
+import { CliCaller } from "@vibest/protocol/middleware"
 import { Effect, Option } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -21,12 +22,8 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
           return Option.isSome(scope) ? items.filter((item) => scope.value.allowed.has(item.name)) : items
         }),
       )
-      .handle("mcp.add", ({ params, payload }) =>
-        checks.cliOnly("mcp.add").pipe(Effect.andThen(mcp.add(params.server, payload))),
-      )
-      .handle("mcp.remove", ({ params }) =>
-        checks.cliOnly("mcp.remove").pipe(Effect.andThen(mcp.remove(params.server))),
-      )
+      .handle("mcp.add", ({ params, payload }) => CliCaller.use(() => mcp.add(params.server, payload)))
+      .handle("mcp.remove", ({ params }) => CliCaller.use(() => mcp.remove(params.server)))
       .handle("mcp.connect", ({ params, payload }) =>
         checks
           .requireMcpServer("mcp.connect", params.server)
@@ -113,19 +110,13 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
           ),
         ),
       )
-      .handle("mcp.authStart", ({ params }) =>
-        checks.cliOnly("mcp.authStart").pipe(Effect.andThen(mcp.authStart(params.server))),
-      )
+      .handle("mcp.authStart", ({ params }) => CliCaller.use(() => mcp.authStart(params.server)))
       .handle("mcp.authComplete", ({ params, payload }) =>
-        checks
-          .cliOnly("mcp.authComplete")
-          .pipe(Effect.andThen(mcp.authComplete(params.server, payload.redirectUrlOrCode, payload.state))),
+        CliCaller.use(() => mcp.authComplete(params.server, payload.redirectUrlOrCode, payload.state)),
       )
       .handle("mcp.authSetToken", ({ params, payload }) =>
-        checks.cliOnly("mcp.authSetToken").pipe(Effect.andThen(mcp.authSetToken(params.server, payload))),
+        CliCaller.use(() => mcp.authSetToken(params.server, payload)),
       )
-      .handle("mcp.authLogout", ({ params }) =>
-        checks.cliOnly("mcp.authLogout").pipe(Effect.andThen(mcp.authLogout(params.server))),
-      )
+      .handle("mcp.authLogout", ({ params }) => CliCaller.use(() => mcp.authLogout(params.server)))
   }),
 )

@@ -32,7 +32,13 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { Forbidden, InvalidCaller } from "../errors.ts"
-import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import {
+  AdmissionMiddleware,
+  CallerMiddleware,
+  CliOnlyMiddleware,
+  ProtocolMiddleware,
+  UserOnlyMiddleware,
+} from "../middleware.ts"
 import {
   AttachPayload,
   AttachSuccess,
@@ -159,7 +165,9 @@ export const SessionGroup = HttpApiGroup.make("server.session")
         RuntimeUnreachable,
         RuntimeIncompatible,
       ],
-    }).annotateMerge(OpenApi.annotations({ identifier: "session.attach", summary: "Attach to entry session" })),
+    })
+      .middleware(CliOnlyMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "session.attach", summary: "Attach to entry session" })),
   )
   .add(
     HttpApiEndpoint.post("session.focus", "/api/session/focus", {
@@ -171,7 +179,9 @@ export const SessionGroup = HttpApiGroup.make("server.session")
         }),
       ),
       error: [InvalidCaller, Forbidden, NotInRepository],
-    }).annotateMerge(OpenApi.annotations({ identifier: "session.focus", summary: "Focus entry session" })),
+    })
+      .middleware(CliOnlyMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "session.focus", summary: "Focus entry session" })),
   )
   .add(
     HttpApiEndpoint.post("session.claim", "/api/session/claim", {
@@ -193,6 +203,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
         UnknownAgent,
       ],
     })
+      .middleware(CliOnlyMiddleware)
       .middleware(AdmissionMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "session.claim", summary: "Claim entry session" })),
   )
@@ -264,6 +275,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       success: HttpApiSchema.NoContent,
       error: [Forbidden, NoSuchSession, RuntimeUnreachable],
     })
+      .middleware(UserOnlyMiddleware)
       .middleware(AdmissionMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "session.seen", summary: "Mark session seen" })),
   )

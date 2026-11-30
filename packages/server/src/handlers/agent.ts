@@ -3,6 +3,7 @@ import { Mcp } from "@vibest/core/mcp"
 import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
+import { CliCaller } from "@vibest/protocol/middleware"
 import { CALLER_HEADER, CWD_HEADER, REPOSITORY_HEADER } from "@vibest/protocol/protocol"
 import { Effect } from "effect"
 import { HttpServerRequest } from "effect/http"
@@ -10,11 +11,9 @@ import { HttpApiBuilder } from "effect/http-api"
 
 import { reader } from "../gates.ts"
 import { Remote } from "../machine/remote.ts"
-import * as CallerChecks from "./caller.ts"
 
 export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (handlers) =>
   Effect.gen(function* () {
-    const { cliOnly } = yield* CallerChecks.Service
     const agents = yield* Agents.Service
     const mcp = yield* Mcp.Service
     const sessions = yield* Session.Service
@@ -74,9 +73,7 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
           }
         }),
       )
-      .handle("agent.outdated", () => cliOnly("agent.outdated").pipe(Effect.andThen(sessions.outdated)))
-      .handle("agent.restart", ({ payload: { ids, after } }) =>
-        cliOnly("agent.restart").pipe(Effect.andThen(sessions.restartLater(ids, after))),
-      )
+      .handle("agent.outdated", () => CliCaller.use(() => sessions.outdated))
+      .handle("agent.restart", ({ payload: { ids, after } }) => CliCaller.use(() => sessions.restartLater(ids, after)))
   }),
 )

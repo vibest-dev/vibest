@@ -102,13 +102,6 @@ export const make = Effect.gen(function* () {
       return { id: "local", ...at }
     })
 
-  const cliOnly = (method: MethodOf<"cli">) =>
-    Effect.flatMap(Caller, (c) =>
-      Predicate.isTagged(c, "Cli")
-        ? Effect.succeed(c)
-        : Effect.fail(new Forbidden({ method, message: `only the user runs ${method}` })),
-    )
-
   const userOnly = (method: MethodOf<"cli">) =>
     Effect.flatMap(Caller, (c) =>
       Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Ui")
@@ -151,7 +144,6 @@ export const make = Effect.gen(function* () {
     projectOf,
     scope,
     machineFromCaller,
-    cliOnly,
     userOnly,
     self,
     mcpScope,

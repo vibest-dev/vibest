@@ -7,7 +7,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Git } from "@vibest/core/worktree/git"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
-import { Caller } from "@vibest/protocol/middleware"
+import { Caller, CliCaller, UserCaller } from "@vibest/protocol/middleware"
 import { remoteHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import { Effect, FileSystem, Path, Predicate } from "effect"
@@ -19,7 +19,7 @@ import * as CallerChecks from "./caller.ts"
 
 export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", (handlers) =>
   Effect.gen(function* () {
-    const { scope, cliOnly, userOnly, atProject } = yield* CallerChecks.Service
+    const { scope, userOnly, atProject } = yield* CallerChecks.Service
     const projectStore = yield* ProjectStore.Service
     const self = yield* Identity.Service
     const machines = yield* Machines.Service
@@ -79,7 +79,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.move", ({ payload: { from } }) =>
         Effect.gen(function* () {
-          const c = yield* cliOnly("project.move")
+          const c = yield* CliCaller
 
           const moved = yield* withProjectPlatform(
             moveProjectHere(projectStore, yield* atProject(c.repositoryRoot), from),
@@ -96,7 +96,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
       )
       .handle("project.create", ({ payload: { directory, from } }) =>
         Effect.gen(function* () {
-          const c = yield* userOnly("project.create")
+          const c = yield* UserCaller
 
           const created = yield* withProjectPlatform(
             createProject(directory, from, Predicate.isTagged(c, "Cli") ? c.repositoryRoot : directory),

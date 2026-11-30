@@ -13,7 +13,13 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { Forbidden } from "../errors.ts"
-import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import {
+  AdmissionMiddleware,
+  CallerMiddleware,
+  CliOnlyMiddleware,
+  ProtocolMiddleware,
+  UserOnlyMiddleware,
+} from "../middleware.ts"
 import { ProjectCreateSuccess } from "../payloads.ts"
 
 export const ProjectGroup = HttpApiGroup.make("server.project")
@@ -33,6 +39,7 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
       success: ProjectCreateSuccess,
       error: [Forbidden, ProjectCreateFailed],
     })
+      .middleware(UserOnlyMiddleware)
       .middleware(AdmissionMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "project.create", summary: "Create multi-repo project" })),
   )
@@ -47,7 +54,9 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
         manual: Schema.Array(Schema.String),
       }),
       error: [Forbidden, NotInRepository, MoveRefused],
-    }).annotateMerge(OpenApi.annotations({ identifier: "project.move", summary: "Move project" })),
+    })
+      .middleware(CliOnlyMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "project.move", summary: "Move project" })),
   )
   .add(
     HttpApiEndpoint.get("project.info", "/api/project/info", {

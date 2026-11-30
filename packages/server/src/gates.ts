@@ -4,12 +4,18 @@ import { Drain } from "@vibest/core/runtime/drain"
 import { NoSuchSession } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FORWARDED_CALLS, REMOTE_CALLS } from "@vibest/protocol/access"
-import { DaemonStopping, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
+import { DaemonStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import {
   AdmissionMiddleware,
   Caller,
   CallerMiddleware,
+  CliCaller,
+  CliOnlyMiddleware,
   ProtocolMiddleware,
+  SessionCaller,
+  SessionOnlyMiddleware,
+  UserCaller,
+  UserOnlyMiddleware,
   type CallerIdentity,
 } from "@vibest/protocol/middleware"
 import {
@@ -298,4 +304,49 @@ export const CallerMiddlewareLive = Layer.effect(
       }),
     )
   }),
+)
+
+const userRefused = (method: string) => `only the user runs ${method}`
+
+export const CallerGuardsLive = Layer.mergeAll(
+  Layer.succeed(
+    CliOnlyMiddleware,
+    CliOnlyMiddleware.of((effect, { endpoint }) =>
+      Effect.gen(function* () {
+        const c = yield* Caller
+
+        if (Predicate.isTagged(c, "Cli")) return yield* Effect.provideService(effect, CliCaller, c)
+
+        return yield* new Forbidden({ method: endpoint.identifier, message: userRefused(endpoint.identifier) })
+      }),
+    ),
+  ),
+  Layer.succeed(
+    UserOnlyMiddleware,
+    UserOnlyMiddleware.of((effect, { endpoint }) =>
+      Effect.gen(function* () {
+        const c = yield* Caller
+
+        if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Ui"))
+          return yield* Effect.provideService(effect, UserCaller, c)
+
+        return yield* new Forbidden({ method: endpoint.identifier, message: userRefused(endpoint.identifier) })
+      }),
+    ),
+  ),
+  Layer.succeed(
+    SessionOnlyMiddleware,
+    SessionOnlyMiddleware.of((effect, { endpoint }) =>
+      Effect.gen(function* () {
+        const c = yield* Caller
+
+        if (Predicate.isTagged(c, "Session")) return yield* Effect.provideService(effect, SessionCaller, c)
+
+        return yield* new Forbidden({
+          method: endpoint.identifier,
+          message: `${endpoint.identifier} is a session's own`,
+        })
+      }),
+    ),
+  ),
 )
