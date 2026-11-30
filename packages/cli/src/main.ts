@@ -3,6 +3,7 @@ import * as Logging from "@vibest/client/logging"
 import { commands } from "@vibest/plugin-builtins"
 import { EmbeddedHarnesses, Layout, VibestCommand } from "@vibest/schema/layout"
 import { Effect } from "effect"
+import { Command } from "effect/cli"
 
 import * as Platform from "#platform"
 
@@ -14,6 +15,7 @@ import { Commands } from "./commands/commands.ts"
 import { materializeEmbedded } from "./embedded-assets.ts"
 import { Runtime } from "./framework/runtime.ts"
 import { Host } from "./host.ts"
+import { ROOT_HELP_FOOTER } from "./root-help.ts"
 import { updater } from "./update-check.ts"
 import { VERSION } from "./version.ts"
 
@@ -104,6 +106,11 @@ const Handlers = Runtime.handlers(Commands, {
   doctor: () => import("./commands/handlers/doctor.ts"),
   update: () => import("./commands/handlers/update.ts"),
   connect: () => import("./commands/handlers/connect.ts"),
+  skill: {
+    list: () => import("./commands/handlers/skill/list.ts"),
+    get: () => import("./commands/handlers/skill/get.ts"),
+    path: () => import("./commands/handlers/skill/path.ts"),
+  },
   machine: {
     add: () => import("./commands/handlers/machine/add.ts"),
     list: () => import("./commands/handlers/machine/ls.ts"),
@@ -117,7 +124,8 @@ const replacements = [...Platform.replacements, Platform.app({ version: VERSION 
 
 Runtime.run(Commands, Handlers, {
   version: VERSION,
-  extra: { after: "update", commands: commands(userOnly, clients) },
+  extra: { after: "update", commands: commands(userOnly, clients).map((command) => Command.unlisted(command)) },
+  rootFooter: ROOT_HELP_FOOTER,
 }).pipe(
   Cli.printFailure,
   Effect.provideService(EmbeddedHarnesses, embeddedHarnesses),
