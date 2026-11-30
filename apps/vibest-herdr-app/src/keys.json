@@ -2,6 +2,15 @@
   "layout:vibest": {
     "ctrl-tab": "vibest-projects.recent",
     "cmd-w": "vibest-projects.close-tab",
-    "cmd-shift-w": "vibest-projects.close-pane"
+    "cmd-shift-w": "vibest-projects.close-pane",
+    "cmd-1": "vibest-topbar.tab:1",
+    "cmd-2": "vibest-topbar.tab:2",
+    "cmd-3": "vibest-topbar.tab:3",
+    "cmd-4": "vibest-topbar.tab:4",
+    "cmd-5": "vibest-topbar.tab:5",
+    "cmd-6": "vibest-topbar.tab:6",
+    "cmd-7": "vibest-topbar.tab:7",
+    "cmd-8": "vibest-topbar.tab:8",
+    "cmd-9": "vibest-topbar.tab:9"
   }
 }

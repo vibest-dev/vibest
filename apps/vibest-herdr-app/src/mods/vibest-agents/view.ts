@@ -15,7 +15,13 @@ export const shownGroup = (groups: readonly ProjectGroup[], chosen: Selected | n
   return chosen ?? (first ? { group: first, top: mainSession(first.tops) } : null)
 }
 
-const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, all: readonly VibestSession[]): Element => {
+const agentRow = (
+  t: Theme,
+  { session: s, depth }: AgentRow,
+  now: number,
+  all: readonly VibestSession[],
+  group: ProjectGroup | undefined,
+): Element => {
   const links = extraLinks(s, all)
 
   return v_flex()
@@ -28,7 +34,7 @@ const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, all: r
     .flex_none()
     .hover((el) => el.bg(t.hover))
     .cursor_pointer()
-    .on_click(() => showSession(s))
+    .on_click(() => showSession(s, group))
     .child(
       h_flex()
         .gap(4)
@@ -115,7 +121,7 @@ export const agentsView = (t: Theme, shown: Selected | null, state: VibestState,
               .child(group ? "No agents under this conversation." : "No vibest projects yet."),
           ),
         )
-        .children(rows.map((row) => agentRow(t, row, now, state.sessions)))
+        .children(rows.map((row) => agentRow(t, row, now, state.sessions, group)))
         .children(
           offline.map((m) =>
             div()

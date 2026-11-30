@@ -1,7 +1,7 @@
-import type { PaneInfo, TabInfo } from "herdr"
+import type { PaneInfo, SpaceInfo, TabInfo } from "herdr"
 import { describe, expect, it } from "vitest"
 
-import { threadTitle } from "./thread-title.ts"
+import { regularTabTitle, threadTitle } from "./thread-title.ts"
 
 const program = { icon: null as string | null, tint: false, tile: null as string | null, color: null as string | null }
 const shell = { ...program, key: "shell", name: "zsh", agent: false, shell: true }
@@ -55,5 +55,29 @@ describe("threadTitle", () => {
     expect(threadTitle(tab({ index: 2 }), [pane({ title: "dinq@mac: ~" })])).toBe("Terminal 2")
     expect(threadTitle(tab({ index: 3 }), [])).toBe("Terminal 3")
     expect(threadTitle(tab({ index: 4 }), [pane({ terminal: "t7", title: "t7" })])).toBe("Terminal 4")
+  })
+})
+
+describe("regularTabTitle", () => {
+  const space = (over: Partial<SpaceInfo> = {}): SpaceInfo => ({
+    id: "sp1",
+    index: 1,
+    name: "api",
+    named: false,
+    folder: "",
+    machine: null,
+    branch: null,
+    active: true,
+    status: null,
+    tabs: [tab()],
+    ...over,
+  })
+
+  it("uses space name for a single unnamed tab and disambiguates multi-tab shells", () => {
+    expect(regularTabTitle(space(), tab(), [])).toBe("api")
+    expect(regularTabTitle(space({ tabs: [tab(), tab({ id: "tb2", index: 2 })] }), tab({ index: 2 }), [])).toBe(
+      "api · 2",
+    )
+    expect(regularTabTitle(space(), tab({ named: true, name: "logs" }), [])).toBe("logs")
   })
 })

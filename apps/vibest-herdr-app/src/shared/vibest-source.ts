@@ -155,6 +155,7 @@ export const publishMachines = (views: MachineViews): void => {
 
 export class VibestFeed {
   state: VibestState = emptyState("Connecting…")
+  loaded = false
 
   start(cx: AsyncContext): void {
     cx.spawn(async (task) => {
@@ -191,7 +192,11 @@ export class VibestFeed {
 
         const frames = sse.push(bytes)
 
-        if (frames.length > 0) this.set(cx, frames.reduce(applyFrame, this.state))
+        if (frames.length > 0) {
+          if (frames.some((frame) => frame.result?.some((event) => "projects" in event))) this.loaded = true
+
+          this.set(cx, frames.reduce(applyFrame, this.state))
+        }
 
         if (frames.some((frame) => frame.error)) return
       }

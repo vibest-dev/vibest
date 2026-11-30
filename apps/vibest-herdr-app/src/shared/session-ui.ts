@@ -1,6 +1,6 @@
 import { h_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
-import { focused, hc, type PaneInfo, panes, run, setShared, shared } from "herdr"
+import { focused, hc, type PaneInfo, panes, run, setShared, shared, spaces } from "herdr"
 
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
 import { isProjectTab, local, PROJECT_SPACE, TAB_PREFIX } from "./project-space.ts"
@@ -8,6 +8,15 @@ import { SMALL } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { LOCAL, type VibestSession } from "./vibest-model.ts"
 import { launch, markSeen } from "./vibest-source.ts"
+import {
+  focusedWorkingEntry,
+  type ProjectMeta,
+  readWorkingSet,
+  recordActivatedEntry,
+  removeWorkingEntry,
+  sessionEntryFrom,
+} from "./working-set-store.ts"
+import { entryAtIndex, entryKey, previousEntry, type WorkingEntry } from "./working-set.ts"
 
 export const relativeTime = (at: number | null, now: number): string => {
   if (at === null) return ""
@@ -66,6 +75,23 @@ export interface Selected {
   readonly top: VibestSession | null
 }
 
+const rootTop = (group: ProjectGroup, session: VibestSession): VibestSession | null => {
+  const byId = new Map(group.sessions.map((s) => [`${s.machine}:${s.id}`, s]))
+  let current: VibestSession | undefined = session
+  const seen = new Set<string>()
+
+  while (current && current.parentId !== null) {
+    const key = `${current.machine}:${current.id}`
+
+    if (seen.has(key)) break
+
+    seen.add(key)
+    current = byId.get(`${current.machine}:${current.parentId}`)
+  }
+
+  return current && group.tops.includes(current) ? current : null
+}
+
 export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
   const start = startRequest()
 
@@ -75,8 +101,13 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
     return group ? { group, top: null } : null
   }
 
-  const tab = focused()?.tab
-  const drawn = new Set(panes().flatMap((p) => (p.tab === tab && p.terminal ? [p.terminal] : [])))
+  const f = focused()
+  const tab = f?.tab
+
+  const drawn = new Set([
+    ...panes().flatMap((p) => (p.tab === tab && p.terminal ? [p.terminal] : [])),
+    ...[f?.terminal, f?.shown, f?.agent].filter((t): t is string => Boolean(t)),
+  ])
 
   for (const group of groups) {
     const top = group.tops.find((s) => s.terminal !== null && drawn.has(s.terminal))
@@ -84,13 +115,24 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
     if (top) return { group, top }
   }
 
+  for (const group of groups) {
+    const child = group.sessions.find((s) => s.terminal !== null && drawn.has(s.terminal))
+
+    if (child) return { group, top: rootTop(group, child) }
+  }
+
   return null
 }
 
-export const showSession = (s: VibestSession): boolean => {
+export const showSession = (s: VibestSession, project?: ProjectMeta | null): boolean => {
+  showStart(null)
+  recordActivatedEntry(sessionEntryFrom(s, project))
+
   const terminal = s.terminal
 
   if (terminal === null) return false
+
+  setShared(OPENED, terminal)
 
   if (panes().some((p) => p.terminal === terminal)) run("pane.focus", { terminal })
   else run("terminal.peek", { terminal })
@@ -138,9 +180,17 @@ const OPENED = "vibest.opened-from-project"
 
 const openedFromProject = (): boolean => {
   const terminal = shared(OPENED)
-  const tab = focused()?.tab
 
-  return Boolean(terminal) && panes().some((p) => p.tab === tab && p.terminal === String(terminal))
+  if (!terminal) return false
+
+  const target = String(terminal)
+  const f = focused()
+
+  if (!f) return false
+
+  if (f.terminal === target || f.shown === target || f.agent === target) return true
+
+  return panes().some((p) => p.tab === f.tab && p.terminal === target)
 }
 
 export const inVibest = (): boolean => startRequest() !== null || isProjectTab(focused()?.tab) || openedFromProject()
@@ -203,11 +253,12 @@ const focusWhenShown = (terminal: string, label: string, cx: Context, tries = FO
   if (tries > 0) cx.timer.after(FOCUS_MS, (next) => focusWhenShown(terminal, label, next, tries - 1))
 }
 
-const showMain = (terminal: string, label: string, s: VibestSession, cx: Context): void => {
+const showMain = (terminal: string, group: ProjectGroup, s: VibestSession, cx: Context): void => {
   showStart(null)
   setShared(OPENED, terminal)
+  recordActivatedEntry(sessionEntryFrom(s, group))
   adopt(terminal, s)
-  focusWhenShown(terminal, label, cx)
+  focusWhenShown(terminal, group.label, cx)
 }
 
 const remember = (key: string): void =>
@@ -216,7 +267,8 @@ const remember = (key: string): void =>
 export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): void => {
   remember(group.key)
 
-  if (top.terminal) showMain(top.terminal, group.label, top, cx)
+  if (top.terminal) showMain(top.terminal, group, top, cx)
+  else recordActivatedEntry(sessionEntryFrom(top, group))
 }
 
 export const newTop = (group: ProjectGroup, fresh: boolean): void => {
@@ -242,6 +294,120 @@ export const openProject = (group: ProjectGroup, cx: Context): void => {
   else newTop(group, false)
 }
 
+export const focusWorkingEntry = (
+  entry: WorkingEntry,
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+  cx: Context,
+): boolean => {
+  if (entry.kind === "session") {
+    const live = sessions.find((s) => s.machine === entry.machine && s.id === entry.sessionId)
+
+    const group =
+      groups.find((g) => g.sessions.some((s) => s.machine === entry.machine && s.id === entry.sessionId)) ??
+      groups.find((g) => g.key === entry.projectKey)
+
+    if (!live) {
+      recordActivatedEntry(entry)
+
+      return false
+    }
+
+    if (live.parentId === null && group && group.tops.includes(live)) {
+      openTop(group, live, cx)
+
+      return true
+    }
+
+    return showSession(live, group ?? { key: entry.projectKey, label: entry.projectLabel })
+  }
+
+  showTabs()
+  recordActivatedEntry(entry)
+
+  const liveSpace = spaces().find((s) => s.tabs.some((t) => t.id === entry.tabId))
+
+  if (liveSpace) run("tab.select", { id: entry.tabId })
+  else if (entry.spaceId) run("space.select", { id: entry.spaceId })
+
+  return true
+}
+
+export const closeWorkingTab = (
+  key: string,
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+  cx: Context,
+): void => {
+  const { focus } = removeWorkingEntry(key)
+
+  if (focus !== null) focusWorkingEntry(focus, groups, sessions, cx)
+}
+
+export const switchRecentWorkingEntry = (
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+  cx: Context,
+): void => {
+  const prev = previousEntry(readWorkingSet())
+
+  if (prev !== null) {
+    focusWorkingEntry(prev, groups, sessions, cx)
+
+    return
+  }
+
+  const g = groups.find((group) => group.key === previousProject())
+
+  if (g) openProject(g, cx)
+}
+
+export const selectWorkingTabIndex = (
+  index: number,
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+  cx: Context,
+): void => {
+  const entry = entryAtIndex(readWorkingSet(), index)
+
+  if (entry !== null) focusWorkingEntry(entry, groups, sessions, cx)
+}
+
+export const closeActiveTab = (
+  groups: readonly ProjectGroup[],
+  sessions: readonly VibestSession[],
+  cx: Context,
+): void => {
+  if (startRequest() !== null) {
+    showTabs()
+
+    return
+  }
+
+  const ws = readWorkingSet()
+  const liveFocus = focusedWorkingEntry(groups, sessions, spaces(), panes())
+
+  if (liveFocus?.kind === "session") {
+    const key = entryKey(liveFocus)
+
+    if (ws.entries.some((e) => entryKey(e) === key)) closeWorkingTab(key, groups, sessions, cx)
+
+    return
+  }
+
+  if (inVibest()) {
+    if (ws.activeKey !== null) {
+      const active = ws.entries.find((e) => entryKey(e) === ws.activeKey)
+
+      if (active?.kind === "session") closeWorkingTab(ws.activeKey, groups, sessions, cx)
+    }
+
+    return
+  }
+
+  if (!isProjectTab(focused()?.tab)) run("tab.close")
+}
+
 const awaited = (group: ProjectGroup, start: StartRequest | null): VibestSession | null => {
   if (start?.key !== group.key) return null
 
@@ -257,7 +423,7 @@ export const followProjects = (groups: readonly ProjectGroup[], cx: Context): vo
   for (const group of groups) {
     const wanted = awaited(group, start)
 
-    if (wanted?.terminal) showMain(wanted.terminal, group.label, wanted, cx)
+    if (wanted?.terminal) showMain(wanted.terminal, group, wanted, cx)
 
     for (const s of group.tops) {
       if (s !== wanted && s.terminal && tabs.has(sessionTab(s))) adopt(s.terminal, s)
