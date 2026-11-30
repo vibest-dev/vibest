@@ -174,6 +174,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   )
   .add(
     HttpApiEndpoint.post("session.focus", "/api/session/focus", {
+      payload: Schema.Struct({ directory: Schema.optional(Schema.String) }),
       success: Schema.NullOr(
         Schema.Struct({
           sessionId: SessionId,
@@ -183,7 +184,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ),
       error: [InvalidCaller, Forbidden, NotInRepository],
     })
-      .middleware(CliOnlyMiddleware)
+      .middleware(UserOnlyMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "session.focus", summary: "Focus entry session" })),
   )
   .add(

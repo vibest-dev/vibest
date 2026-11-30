@@ -1,7 +1,7 @@
 import { Mcp } from "@vibest/core/mcp"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { VibestApi } from "@vibest/protocol/api"
-import { CliCaller } from "@vibest/protocol/middleware"
+import { UserCaller } from "@vibest/protocol/middleware"
 import { Effect, Option } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -22,8 +22,8 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
           return Option.isSome(scope) ? items.filter((item) => scope.value.allowed.has(item.name)) : items
         }),
       )
-      .handle("mcp.add", ({ params, payload }) => CliCaller.use(() => mcp.add(params.server, payload)))
-      .handle("mcp.remove", ({ params }) => CliCaller.use(() => mcp.remove(params.server)))
+      .handle("mcp.add", ({ params, payload }) => UserCaller.use(() => mcp.add(params.server, payload)))
+      .handle("mcp.remove", ({ params }) => UserCaller.use(() => mcp.remove(params.server)))
       .handle("mcp.connect", ({ params, payload }) =>
         checks
           .requireMcpServer("mcp.connect", params.server)
@@ -110,13 +110,13 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
           ),
         ),
       )
-      .handle("mcp.authStart", ({ params }) => CliCaller.use(() => mcp.authStart(params.server)))
+      .handle("mcp.authStart", ({ params }) => UserCaller.use(() => mcp.authStart(params.server)))
       .handle("mcp.authComplete", ({ params, payload }) =>
-        CliCaller.use(() => mcp.authComplete(params.server, payload.redirectUrlOrCode, payload.state)),
+        UserCaller.use(() => mcp.authComplete(params.server, payload.redirectUrlOrCode, payload.state)),
       )
       .handle("mcp.authSetToken", ({ params, payload }) =>
-        CliCaller.use(() => mcp.authSetToken(params.server, payload)),
+        UserCaller.use(() => mcp.authSetToken(params.server, payload)),
       )
-      .handle("mcp.authLogout", ({ params }) => CliCaller.use(() => mcp.authLogout(params.server)))
+      .handle("mcp.authLogout", ({ params }) => UserCaller.use(() => mcp.authLogout(params.server)))
   }),
 )

@@ -1,7 +1,7 @@
 import { AttentionStore } from "@vibest/core/attention/store"
 import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
-import { Caller, CliCaller } from "@vibest/protocol/middleware"
+import { Caller } from "@vibest/protocol/middleware"
 import { Attention } from "@vibest/schema/attention"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -11,7 +11,7 @@ import { actorOf } from "./task.ts"
 
 export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attention", (handlers) =>
   Effect.gen(function* () {
-    const { scope, resolveAt } = yield* CallerChecks.Service
+    const { scope, resolveAt, userDirectory } = yield* CallerChecks.Service
     const attention = yield* AttentionStore.Service
     const sessions = yield* Session.Service
 
@@ -27,7 +27,7 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       )
       .handle("attention.reply", ({ params, payload }) =>
         Effect.gen(function* () {
-          const project = yield* resolveAt((yield* CliCaller).repositoryRoot)
+          const project = yield* resolveAt(yield* userDirectory("attention.reply", payload.directory))
           const item = yield* attention.get(project.id, params.ref)
 
           if (item.resolvedAt !== null)

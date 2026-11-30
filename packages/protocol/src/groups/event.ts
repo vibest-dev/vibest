@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, CliOnlyMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { CallerMiddleware, ProtocolMiddleware, UserOnlyMiddleware } from "../middleware.ts"
 import { BooleanFromQuery, NonNegativeIntFromQuery, StoredEvent } from "../schemas.ts"
 
 export const EventGroup = HttpApiGroup.make("server.event")
@@ -17,7 +17,7 @@ export const EventGroup = HttpApiGroup.make("server.event")
       success: HttpApiSchema.StreamSse({ data: StoredEvent, keepAlive: "15 seconds" }),
       error: [Forbidden, NoSuchSession],
     })
-      .middleware(CliOnlyMiddleware)
+      .middleware(UserOnlyMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "event.subscribe", summary: "Subscribe to event log" })),
   )
   .middleware(CallerMiddleware)

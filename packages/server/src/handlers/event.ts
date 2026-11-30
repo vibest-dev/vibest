@@ -2,7 +2,7 @@ import { Bus } from "@vibest/core/bus"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
-import { CliCaller } from "@vibest/protocol/middleware"
+import { UserCaller } from "@vibest/protocol/middleware"
 import { NoSuchSession } from "@vibest/schema/session"
 import { Effect, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
@@ -14,7 +14,7 @@ export const EventHandler = HttpApiBuilder.group(VibestApi, "server.event", (han
 
     return handlers.handle("event.subscribe", ({ query: { session, after, follow } }) =>
       Effect.gen(function* () {
-        yield* CliCaller
+        yield* UserCaller
 
         if (after !== undefined && session === undefined)
           return yield* new Forbidden({

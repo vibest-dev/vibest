@@ -28,7 +28,7 @@ export class CliCaller extends Context.Service<CliCaller, CallerOf<"Cli">>()("vi
 
 export class UserCaller extends Context.Service<UserCaller, CallerOf<"Cli" | "Ui">>()("vibest/UserCaller") {}
 
-export class SessionCaller extends Context.Service<SessionCaller, CallerOf<"Session">>()("vibest/SessionCaller") {}
+export class AgentCaller extends Context.Service<AgentCaller, CallerOf<"Session">>()("vibest/AgentCaller") {}
 
 export class CliOnlyMiddleware extends HttpApiMiddleware.Service<
   CliOnlyMiddleware,
@@ -40,10 +40,10 @@ export class UserOnlyMiddleware extends HttpApiMiddleware.Service<
   { requires: Caller; provides: UserCaller }
 >()("vibest/UserOnlyMiddleware", { error: [Forbidden] }) {}
 
-export class SessionOnlyMiddleware extends HttpApiMiddleware.Service<
-  SessionOnlyMiddleware,
-  { requires: Caller; provides: SessionCaller }
->()("vibest/SessionOnlyMiddleware", { error: [Forbidden] }) {}
+export class AgentOnlyMiddleware extends HttpApiMiddleware.Service<
+  AgentOnlyMiddleware,
+  { requires: Caller; provides: AgentCaller }
+>()("vibest/AgentOnlyMiddleware", { error: [Forbidden] }) {}
 
 export class ProtocolMiddleware extends HttpApiMiddleware.Service<ProtocolMiddleware>()("vibest/ProtocolMiddleware", {
   error: [ProtocolRejected],

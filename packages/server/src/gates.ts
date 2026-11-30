@@ -7,13 +7,13 @@ import { FORWARDED_CALLS, REMOTE_CALLS } from "@vibest/protocol/access"
 import { DaemonStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import {
   AdmissionMiddleware,
+  AgentCaller,
+  AgentOnlyMiddleware,
   Caller,
   CallerMiddleware,
   CliCaller,
   CliOnlyMiddleware,
   ProtocolMiddleware,
-  SessionCaller,
-  SessionOnlyMiddleware,
   UserCaller,
   UserOnlyMiddleware,
   type CallerIdentity,
@@ -335,16 +335,16 @@ export const CallerGuardsLive = Layer.mergeAll(
     ),
   ),
   Layer.succeed(
-    SessionOnlyMiddleware,
-    SessionOnlyMiddleware.of((effect, { endpoint }) =>
+    AgentOnlyMiddleware,
+    AgentOnlyMiddleware.of((effect, { endpoint }) =>
       Effect.gen(function* () {
         const c = yield* Caller
 
-        if (Predicate.isTagged(c, "Session")) return yield* Effect.provideService(effect, SessionCaller, c)
+        if (Predicate.isTagged(c, "Session")) return yield* Effect.provideService(effect, AgentCaller, c)
 
         return yield* new Forbidden({
           method: endpoint.identifier,
-          message: `${endpoint.identifier} is a session's own`,
+          message: `${endpoint.identifier} is an agent's own`,
         })
       }),
     ),

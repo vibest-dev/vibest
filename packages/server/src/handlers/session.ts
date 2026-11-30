@@ -51,7 +51,9 @@ const endpointRef = (ep: ResolvedEndpoint): SessionRef =>
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
-    const { projectOf, scope, machineFromCaller, userOnly, resolveAt, findAt } = yield* CallerChecks.Service
+    const { projectOf, scope, machineFromCaller, userOnly, userDirectory, resolveAt, findAt } =
+      yield* CallerChecks.Service
+
     const { reach, routed, spawnOn } = yield* Routing
     const listing = yield* Listing.Service
     const sessions = yield* Session.Service
@@ -577,9 +579,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           return { projectId: project.id, directory: project.directory, hasRoot, place, running }
         }),
       )
-      .handle("session.focus", () =>
-        CliCaller.pipe(
-          Effect.flatMap((c) => resolveAt(c.repositoryRoot)),
+      .handle("session.focus", ({ payload }) =>
+        userDirectory("session.focus", payload.directory).pipe(
+          Effect.flatMap(resolveAt),
           Effect.flatMap((project) => sessionLaunch.focus(project.id)),
         ),
       )

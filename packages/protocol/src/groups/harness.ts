@@ -5,7 +5,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, CliOnlyMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { CallerMiddleware, ProtocolMiddleware, UserOnlyMiddleware } from "../middleware.ts"
 
 export const HarnessGroup = HttpApiGroup.make("server.harness")
   .add(
@@ -24,14 +24,14 @@ export const HarnessGroup = HttpApiGroup.make("server.harness")
       success: Schema.Array(HarnessSetup),
       error: [Forbidden, HarnessUnavailable],
     })
+      .middleware(UserOnlyMiddleware)
+      .middleware(CallerMiddleware)
       .annotateMerge(
         OpenApi.annotations({
           identifier: "harness.setup",
           summary: "List the setup changes harnesses still need",
         }),
-      )
-      .middleware(CliOnlyMiddleware)
-      .middleware(CallerMiddleware),
+      ),
   )
   .add(
     HttpApiEndpoint.post("harness.install", "/api/harness/setup", {
@@ -39,9 +39,9 @@ export const HarnessGroup = HttpApiGroup.make("server.harness")
       success: Schema.Void,
       error: [Forbidden, HarnessUnavailable],
     })
-      .annotateMerge(OpenApi.annotations({ identifier: "harness.install", summary: "Apply a reviewed harness setup" }))
-      .middleware(CliOnlyMiddleware)
-      .middleware(CallerMiddleware),
+      .middleware(UserOnlyMiddleware)
+      .middleware(CallerMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "harness.install", summary: "Apply a reviewed harness setup" })),
   )
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "harness" }))
