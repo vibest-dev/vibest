@@ -1,28 +1,32 @@
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
-import { icon } from "../../shared/icon-button.ts"
-import type { MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
-import { openProject, statusMark } from "../../shared/session-ui.ts"
+import { icon, iconButton } from "../../shared/icon-button.ts"
+import { mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
+import { newTop, openProject, openTop, type Selected, statusMark } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
+import { LOCAL, type VibestSession } from "../../shared/vibest-model.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
   readonly now: number
-  readonly selected: string | null
+  readonly selected: Selected | null
   hover(id: string): (on: boolean, cx: Context) => void
 }
 
 const ROW = 32
 const HEADER = 32
 const BOTTOM = 16
-const MACHINE_INDENT = 16
+const TOP_INDENT = 16
 const MARK = 16
-const MACHINE_ICON = 16
 
-const showMachines = (g: ProjectGroup): boolean => g.members.length > 1 || g.members[0]?.machine !== LOCAL
+export const awayMachine = (g: ProjectGroup): string | null => {
+  const [only] = g.tops
+  const machine = g.tops.length === 1 && only ? only.machine : g.members[0]?.machine
+
+  return g.tops.length > 1 || machine === undefined || machine === LOCAL ? null : machine
+}
 
 export class ProjectsView {
   constructor(
@@ -59,30 +63,32 @@ export class ProjectsView {
       .child(text)
   }
 
-  machineRow(g: ProjectGroup, m: MachineMember): Element {
-    const main = m.main
+  badge(machine: string): Element {
+    return div()
+      .flex_none()
+      .px(4)
+      .rounded(4)
+      .bg(this.t.hover)
+      .text_size(SMALL())
+      .text_color(this.t.muted)
+      .child(machine)
+  }
 
-    return this.row(`machine-${m.machine}-${m.project.id}`, ROW, MACHINE_INDENT, false, (cx) =>
-      openProject(g.key, g.label, m, cx),
-    )
-      .child(
-        svg(icon(m.machine === LOCAL ? "monitor" : "server"))
-          .size(MACHINE_ICON)
-          .flex_none()
-          .text_color(this.t.muted),
-      )
-      .child(this.title(m.machine === LOCAL ? "This machine" : m.machine, false))
-      .child(statusMark(this.t, m.activity, main?.lastActive ?? null, this.ui.now))
+  topRow(g: ProjectGroup, s: VibestSession): Element {
+    return this.row(`top-${s.machine}-${s.id}`, ROW, TOP_INDENT, this.ui.selected?.top === s, (cx) => openTop(g, s, cx))
+      .child(this.title(s.name, false))
+      .when(s.machine !== LOCAL, (el) => el.child(this.badge(s.machine)))
+      .child(statusMark(this.t, s.status, s.lastActive, this.ui.now))
   }
 
   groupRows(g: ProjectGroup): Element[] {
     const t = this.t
-    const first = g.members[0]
-    const main = first?.main ?? null
+    const id = `group-${g.key}`
+    const listed = g.tops.length > 1
+    const chosen = this.ui.selected?.group.key === g.key
+    const away = awayMachine(g)
 
-    const head = this.row(`group-${g.key}`, ROW, 0, this.ui.selected === g.key, (cx) => {
-      if (first) openProject(g.key, g.label, first, cx)
-    })
+    const head = this.row(id, ROW, 0, chosen && (!listed || this.ui.selected?.top === null), (cx) => openProject(g, cx))
       .child(
         h_flex()
           .size(MARK)
@@ -92,9 +98,14 @@ export class ProjectsView {
           .child(svg(icon("mods/vibest-projects/project.svg")).size(MARK).text_color(t.muted)),
       )
       .child(this.title(g.label, true))
-      .child(statusMark(t, g.activity, main?.lastActive ?? null, this.ui.now))
+      .when(away !== null, (el) => el.child(this.badge(away ?? "")))
+      .child(
+        this.ui.hovered === id
+          ? iconButton(t, `new-${g.key}`, "plus", () => newTop(g, true))
+          : statusMark(t, g.activity, mainSession(g.tops)?.lastActive ?? null, this.ui.now),
+      )
 
-    return showMachines(g) ? [head, ...g.members.map((m) => this.machineRow(g, m))] : [head]
+    return listed ? [head, ...g.tops.map((s) => this.topRow(g, s))] : [head]
   }
 
   render(groups: readonly ProjectGroup[], note: string): Element {

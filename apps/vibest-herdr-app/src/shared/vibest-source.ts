@@ -4,7 +4,7 @@ import type { AsyncContext } from "gpui-kit"
 import { appHome, home, readTextFile } from "herdr"
 
 import { SseResponse } from "./sse.ts"
-import type { VibestState } from "./vibest-model.ts"
+import { LOCAL, type VibestState } from "./vibest-model.ts"
 import { applyFrame, emptyState } from "./watch-state.ts"
 
 const RETRY_MS = 3000
@@ -40,10 +40,15 @@ const auth = (d: Daemon) => ({
 
 interface LaunchParams {
   readonly projectId: string
-  readonly sessionId: string | undefined
   readonly harness: string
   readonly runtime: string
   readonly focus: boolean
+  readonly fresh: boolean
+  readonly machine: string | undefined
+}
+
+interface Launched {
+  readonly sessionId: string
 }
 
 interface SeenParams {
@@ -71,9 +76,8 @@ const call = async <T>(method: string, path: string, body?: LaunchParams | SeenP
   return reply
 }
 
-export const launch = async (params: LaunchParams): Promise<void> => {
-  await call<object>("POST", "/api/session/launch", params)
-}
+export const launch = async (params: LaunchParams): Promise<string | null> =>
+  (await call<Launched>("POST", "/api/session/launch", params))?.sessionId ?? null
 
 export const markSeen = async (id: string, finished: number): Promise<void> => {
   await call<object>("POST", `/api/session/${id}/seen`, { finished })
@@ -84,8 +88,11 @@ export interface HarnessChoice {
   readonly problem: string | null
 }
 
-export const harnesses = async (): Promise<HarnessChoice[]> =>
-  (await call<HarnessChoice[]>("GET", "/api/harness")) ?? []
+export const harnesses = async (machine: string): Promise<HarnessChoice[]> =>
+  (await call<HarnessChoice[]>(
+    "GET",
+    machine === LOCAL ? "/api/harness" : `/api/harness?machine=${encodeURIComponent(machine)}`,
+  )) ?? []
 
 export class VibestFeed {
   state: VibestState = emptyState("Connecting…")

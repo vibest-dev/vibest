@@ -2,7 +2,7 @@ import { type AsyncContext, type Element, View } from "gpui-kit"
 import { checking } from "herdr"
 
 import { projectGroups } from "../../shared/project-groups.ts"
-import { selectedProject } from "../../shared/session-ui.ts"
+import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { VibestFeed } from "../../shared/vibest-source.ts"
 import { agentsView, shownGroup } from "./view.ts"
@@ -32,6 +32,6 @@ export default class Agents extends View {
 
     const groups = projectGroups(state)
 
-    return agentsView(themeColors(), shownGroup(groups, selectedProject(groups)), state, this.now)
+    return agentsView(themeColors(), shownGroup(groups, selected(groups)), state, this.now)
   }
 }

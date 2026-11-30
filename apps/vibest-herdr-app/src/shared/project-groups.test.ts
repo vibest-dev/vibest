@@ -58,11 +58,17 @@ describe("projectGroups", () => {
     expect(byLabel("notes")?.key).toBe("local:/Users/me/notes")
   })
 
-  it("splits each member into its main conversation and its other sessions, newest first", () => {
-    const local = groups.find((g) => g.key === "github.com/acme/vibest")?.members[0]
+  it("lists every machine's sessions newest first, and only shown root conversations as tops", () => {
+    const vibest = groups.find((g) => g.key === "github.com/acme/vibest")
 
-    expect(local?.main?.id).toBe("p-vibest-entry")
-    expect(local?.sessions.map((s) => s.name)).toEqual(["Fix slow session list", "Review web hub PR"])
+    expect(vibest?.sessions.map((s) => s.name)).toEqual([
+      "entry",
+      "Loopback WebSocket for Watch",
+      "Fix slow session list",
+      "Review web hub PR",
+      "entry",
+    ])
+    expect(vibest?.tops).toEqual([])
   })
 
   it("lifts a blocked session over the project's own activity", () => {
@@ -90,6 +96,7 @@ describe("mainSession", () => {
   it("is the newest root conversation, preferring one with a terminal", () => {
     expect(mainSession([root("old", 1, "t1"), root("new", 2, null)])?.id).toBe("old")
     expect(mainSession([root("old", 1, "t1"), root("new", 2, "t2")])?.id).toBe("new")
+    expect(mainSession([{ ...root("far", 3, "t3"), machine: "mac-mini" }, root("here", 1, "t1")])?.id).toBe("here")
     expect(mainSession([{ ...root("child", 3, "t3"), parentId: "old" }])).toBeNull()
   })
 })
@@ -119,7 +126,7 @@ describe("groupAgents", () => {
     terminal: "t1",
   })
 
-  it("nests sessions across machines and lists other machines' root conversations", () => {
+  it("nests sessions across machines and lists the root conversations that are not shown", () => {
     const state = {
       ...mockState(NOW),
       projects: [
@@ -136,7 +143,8 @@ describe("groupAgents", () => {
 
     const [group] = projectGroups(state)
 
-    expect(groupAgents(group!).map((r) => [r.session.id, r.depth])).toEqual([
+    expect(group?.tops.map((t) => t.id)).toEqual(["main", "remote-root"])
+    expect(groupAgents(group!, group!.tops[0]!).map((r) => [r.session.id, r.depth])).toEqual([
       ["helper", 0],
       ["remote-child", 1],
       ["remote-root", 0],

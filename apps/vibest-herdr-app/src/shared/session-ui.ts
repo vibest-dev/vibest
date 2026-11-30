@@ -2,7 +2,7 @@ import { h_flex } from "gpui-base"
 import { type Context, div, type Element } from "gpui-kit"
 import { focused, hc, type PaneInfo, panes, run, setShared, shared } from "herdr"
 
-import type { MachineMember, ProjectGroup } from "./project-groups.ts"
+import { mainSession, type ProjectGroup } from "./project-groups.ts"
 import { isProjectTab, local, PROJECT_SPACE, TAB_PREFIX } from "./project-space.ts"
 import { SMALL } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
@@ -59,24 +59,32 @@ const RECENT_KEEP = 8
 const FOCUS_TRIES = 30
 const FOCUS_MS = 100
 
-const projectTab = (m: MachineMember): string => `${TAB_PREFIX}${m.project.id}`
+const sessionTab = (s: VibestSession): string => `${TAB_PREFIX}${s.id}`
 
-const focusedProjectId = (): string | null => {
-  const tab = local(focused()?.tab ?? "")
-
-  return tab.startsWith(TAB_PREFIX) ? tab.slice(TAB_PREFIX.length) : null
+export interface Selected {
+  readonly group: ProjectGroup
+  readonly top: VibestSession | null
 }
 
-export const selectedProject = (groups: readonly ProjectGroup[]): string | null => {
+export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
   const start = startRequest()
-  const id = start?.projectId ?? focusedProjectId()
-  const terminal = start ? null : (focused()?.terminal ?? null)
 
-  return (
-    groups.find((g) => g.members.some((m) => m.project.id === id))?.key ??
-    groups.find((g) => g.members.some((m) => terminal !== null && m.main?.terminal === terminal))?.key ??
-    null
-  )
+  if (start) {
+    const group = groups.find((g) => g.key === start.key)
+
+    return group ? { group, top: null } : null
+  }
+
+  const tab = focused()?.tab
+  const drawn = new Set(panes().flatMap((p) => (p.tab === tab && p.terminal ? [p.terminal] : [])))
+
+  for (const group of groups) {
+    const top = group.tops.find((s) => s.terminal !== null && drawn.has(s.terminal))
+
+    if (top) return { group, top }
+  }
+
+  return null
 }
 
 export const showSession = (s: VibestSession): boolean => {
@@ -98,45 +106,75 @@ const recentProjects = (): string[] => {
 
 export const previousProject = (): string | null => recentProjects()[1] ?? null
 
-const START = "vibest.start"
+const START = "vibest.starting"
 const MAIN = "main"
 
-export interface StartRequest {
-  readonly projectId: string
+export interface StartPlace {
   readonly machine: string
-  readonly label: string
+  readonly projectId: string
   readonly directory: string
+}
+
+export interface StartRequest {
+  readonly key: string
+  readonly label: string
+  readonly fresh: boolean
+  readonly places: readonly StartPlace[]
+  readonly machine: string
+  readonly sessionId: string | null
 }
 
 export const startRequest = (): StartRequest | null => {
   const value = shared(START)
 
-  return value instanceof Object && "projectId" in value && "machine" in value && "label" in value
-    ? {
-        projectId: String(value.projectId),
-        machine: String(value.machine),
-        label: String(value.label),
-        directory: "directory" in value ? String(value.directory) : "",
-      }
-    : null
+  if (!value) return null
+
+  const request: StartRequest = JSON.parse(String(value))
+
+  return request
 }
 
+export const startPlace = (request: StartRequest): StartPlace | undefined =>
+  request.places.find((p) => p.machine === request.machine) ?? request.places[0]
+
+const setStart = (request: StartRequest | null): void => setShared(START, request ? JSON.stringify(request) : null)
+
 const showStart = (request: StartRequest | null): void => {
-  setShared(START, request)
+  setStart(request)
   run("layout.select", { stack: MAIN, child: request ? "start" : "terminals" })
 }
 
 export const showTabs = (): void => showStart(null)
 
-export const startMain = (request: StartRequest, harness: string): Promise<void> =>
-  launch({ projectId: request.projectId, sessionId: undefined, harness, runtime: "hc", focus: false })
+export const chooseMachine = (machine: string): void => {
+  const request = startRequest()
+
+  if (request) setStart({ ...request, machine })
+}
+
+export const startTop = async (request: StartRequest, harness: string): Promise<void> => {
+  const place = startPlace(request)
+
+  if (!place) return
+
+  const sessionId = await launch({
+    projectId: place.projectId,
+    harness,
+    runtime: "hc",
+    focus: false,
+    fresh: request.fresh,
+    machine: place.machine === LOCAL ? undefined : place.machine,
+  })
+
+  if (sessionId !== null && startRequest()?.key === request.key) setStart({ ...request, sessionId })
+}
 
 const paneOf = (terminal: string): PaneInfo | undefined => panes().find((p) => p.terminal === terminal)
 
-const adopt = (terminal: string, m: MachineMember): void => {
+const adopt = (terminal: string, s: VibestSession): void => {
   if (paneOf(terminal)) return
 
-  hc(["label", terminal, `herdr.space=${PROJECT_SPACE}`, `herdr.tab=${projectTab(m)}`]).catch(
+  hc(["label", terminal, `herdr.space=${PROJECT_SPACE}`, `herdr.tab=${sessionTab(s)}`]).catch(
     (): undefined => undefined,
   )
 }
@@ -155,32 +193,64 @@ const focusWhenShown = (terminal: string, label: string, cx: Context, tries = FO
   if (tries > 0) cx.timer.after(FOCUS_MS, (next) => focusWhenShown(terminal, label, next, tries - 1))
 }
 
-const showMain = (terminal: string, label: string, m: MachineMember, cx: Context): void => {
+const showMain = (terminal: string, label: string, s: VibestSession, cx: Context): void => {
   showStart(null)
-  adopt(terminal, m)
+  adopt(terminal, s)
   focusWhenShown(terminal, label, cx)
 }
 
-export const openProject = (key: string, label: string, m: MachineMember, cx: Context): void => {
-  const terminal = m.main?.terminal ?? null
-
+const remember = (key: string): void =>
   setShared(RECENT, [key, ...recentProjects().filter((k) => k !== key)].slice(0, RECENT_KEEP))
 
-  if (terminal) showMain(terminal, label, m, cx)
-  else showStart({ projectId: m.project.id, machine: m.machine, label, directory: m.project.directory })
+export const openTop = (group: ProjectGroup, top: VibestSession, cx: Context): void => {
+  remember(group.key)
+
+  if (top.terminal) showMain(top.terminal, group.label, top, cx)
+}
+
+export const newTop = (group: ProjectGroup, fresh: boolean): void => {
+  remember(group.key)
+  showStart({
+    key: group.key,
+    label: group.label,
+    fresh,
+    places: group.members.map((m) => ({
+      machine: m.machine,
+      projectId: m.project.id,
+      directory: m.project.directory,
+    })),
+    machine: group.members[0]?.machine ?? LOCAL,
+    sessionId: null,
+  })
+}
+
+export const openProject = (group: ProjectGroup, cx: Context): void => {
+  const top = mainSession(group.tops)
+
+  if (top) openTop(group, top, cx)
+  else newTop(group, false)
+}
+
+const awaited = (group: ProjectGroup, start: StartRequest | null): VibestSession | null => {
+  if (start?.key !== group.key) return null
+
+  if (start.sessionId !== null) return group.tops.find((s) => s.id === start.sessionId) ?? null
+
+  return start.fresh ? null : mainSession(group.tops)
 }
 
 export const followProjects = (groups: readonly ProjectGroup[], cx: Context): void => {
   const tabs = new Set(panes().map((p) => local(p.tab)))
   const start = startRequest()
 
-  for (const m of groups.flatMap((g) => g.members)) {
-    const terminal = m.main?.terminal
+  for (const group of groups) {
+    const wanted = awaited(group, start)
 
-    if (!terminal) continue
+    if (wanted?.terminal) showMain(wanted.terminal, group.label, wanted, cx)
 
-    if (start?.projectId === m.project.id && start.machine === m.machine) showMain(terminal, start.label, m, cx)
-    else if (tabs.has(projectTab(m))) adopt(terminal, m)
+    for (const s of group.tops) {
+      if (s !== wanted && s.terminal && tabs.has(sessionTab(s))) adopt(s.terminal, s)
+    }
   }
 }
 

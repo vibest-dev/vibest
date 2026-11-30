@@ -3,7 +3,14 @@ import { checking, focused, nextCommand, run } from "herdr"
 
 import { projectGroups } from "../../shared/project-groups.ts"
 import { isProjectTab } from "../../shared/project-space.ts"
-import { followProjects, openProject, previousProject, seeFinished, selectedProject } from "../../shared/session-ui.ts"
+import {
+  followProjects,
+  openProject,
+  previousProject,
+  seeFinished,
+  type Selected,
+  selected,
+} from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { VibestFeed } from "../../shared/vibest-source.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
@@ -17,7 +24,7 @@ const CLOSE = new Map([
 
 export default class Projects extends View implements ProjectsUi {
   hovered: string | null
-  selected: string | null
+  selected: Selected | null
   now: number
   feed: VibestFeed
   cx: AsyncContext
@@ -52,9 +59,8 @@ export default class Projects extends View implements ProjectsUi {
 
   openRecent(cx: Context): void {
     const g = projectGroups(this.feed.state).find((group) => group.key === previousProject())
-    const first = g?.members[0]
 
-    if (g && first) openProject(g.key, g.label, first, cx)
+    if (g) openProject(g, cx)
   }
 
   hover(id: string) {
@@ -70,7 +76,7 @@ export default class Projects extends View implements ProjectsUi {
     const state = this.feed.state
     const groups = projectGroups(state)
 
-    this.selected = selectedProject(groups)
+    this.selected = selected(groups)
 
     if (!checking()) {
       followProjects(groups, this.cx)

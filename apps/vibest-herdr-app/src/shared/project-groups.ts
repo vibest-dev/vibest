@@ -10,15 +10,14 @@ import {
 export interface MachineMember {
   readonly machine: string
   readonly project: VibestProject
-  readonly main: VibestSession | null
-  readonly sessions: readonly VibestSession[]
-  readonly activity: Activity
 }
 
 export interface ProjectGroup {
   readonly key: string
   readonly label: string
   readonly members: readonly MachineMember[]
+  readonly tops: readonly VibestSession[]
+  readonly sessions: readonly VibestSession[]
   readonly activity: Activity
 }
 
@@ -62,15 +61,25 @@ const distinct = (groups: ProjectGroup[]): ProjectGroup[] => {
   )
 }
 
-const byMachine = (a: MachineMember, b: MachineMember): number =>
-  a.machine === b.machine ? 0 : a.machine === LOCAL ? -1 : b.machine === LOCAL ? 1 : a.machine.localeCompare(b.machine)
+const machineOrder = (a: string, b: string): number =>
+  a === b ? 0 : a === LOCAL ? -1 : b === LOCAL ? 1 : a.localeCompare(b)
 
 const recent = (a: VibestSession, b: VibestSession): number => (b.lastActive ?? 0) - (a.lastActive ?? 0)
 
 const shown = (s: VibestSession): number => (s.terminal === null ? 0 : 1)
 
 export const mainSession = (sessions: readonly VibestSession[]): VibestSession | null =>
-  sessions.filter((s) => s.parentId === null).sort((a, b) => shown(b) - shown(a) || recent(a, b))[0] ?? null
+  sessions
+    .filter((s) => s.parentId === null)
+    .sort((a, b) => shown(b) - shown(a) || machineOrder(a.machine, b.machine) || recent(a, b))[0] ?? null
+
+const steady = (a: VibestSession, b: VibestSession): number =>
+  machineOrder(a.machine, b.machine) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
+
+interface Gathered {
+  readonly members: MachineMember[]
+  readonly sessions: VibestSession[]
+}
 
 export const projectGroups = (state: VibestState): ProjectGroup[] => {
   const sessionsOf = new Map<string, VibestSession[]>()
@@ -83,37 +92,28 @@ export const projectGroups = (state: VibestState): ProjectGroup[] => {
     else sessionsOf.set(key, [s])
   }
 
-  const groups = new Map<string, MachineMember[]>()
+  const groups = new Map<string, Gathered>()
 
   for (const project of state.projects) {
-    const all = sessionsOf.get(`${project.machine}:${project.id}`) ?? []
-    const main = mainSession(all)
-    const sessions = all.filter((s) => s !== main).sort(recent)
-
-    const member: MachineMember = {
-      machine: project.machine,
-      project,
-      main,
-      sessions,
-      activity: loudest([project.activity, ...all.map((s) => s.status)]),
-    }
-
     const key = groupKey(project)
-    const list = groups.get(key)
+    const group = groups.get(key) ?? { members: [], sessions: [] }
 
-    if (list) list.push(member)
-    else groups.set(key, [member])
+    group.members.push({ machine: project.machine, project })
+    group.sessions.push(...(sessionsOf.get(`${project.machine}:${project.id}`) ?? []))
+    groups.set(key, group)
   }
 
   return distinct(
-    [...groups].map(([key, members]) => {
-      const sorted = members.sort(byMachine)
+    [...groups].map(([key, { members, sessions }]) => {
+      const sorted = members.sort((a, b) => machineOrder(a.machine, b.machine))
 
       return {
         key,
         label: labelOf(key, sorted[0]!.project),
         members: sorted,
-        activity: loudest(sorted.map((m) => m.activity)),
+        tops: sessions.filter((s) => s.parentId === null && s.terminal !== null).sort(steady),
+        sessions: sessions.sort(recent),
+        activity: loudest([...sorted.map((m) => m.project.activity), ...sessions.map((s) => s.status)]),
       }
     }),
   )
@@ -137,11 +137,8 @@ export const agentTree = (sessions: readonly VibestSession[]): AgentRow[] => {
   return walk(null, 0)
 }
 
-export const groupAgents = (group: ProjectGroup): AgentRow[] => {
-  const [primary] = group.members
-
-  return agentTree(group.members.flatMap((m) => (m === primary || !m.main ? m.sessions : [m.main, ...m.sessions])))
-}
+export const groupAgents = (group: ProjectGroup, shownTop: VibestSession | null): AgentRow[] =>
+  agentTree(group.sessions.filter((s) => s !== shownTop))
 
 export const extraLinks = (session: VibestSession, sessions: readonly VibestSession[]): string[] => {
   const tree = new Set(sessions.flatMap((s) => (s.parentId === session.id ? [s.id] : [])))

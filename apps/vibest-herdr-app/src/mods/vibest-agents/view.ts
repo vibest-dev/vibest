@@ -3,18 +3,17 @@ import { div, type Element, svg } from "gpui-kit"
 
 import { icon } from "../../shared/icon-button.ts"
 import { liveMetrics } from "../../shared/live-metrics.ts"
-import { type AgentRow, extraLinks, groupAgents, type ProjectGroup } from "../../shared/project-groups.ts"
-import { showSession, statusMark } from "../../shared/session-ui.ts"
+import { type AgentRow, extraLinks, groupAgents, mainSession, type ProjectGroup } from "../../shared/project-groups.ts"
+import { type Selected, showSession, statusMark } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL, type VibestSession, type VibestState } from "../../shared/vibest-model.ts"
 
-export const projectAgents = (group: ProjectGroup | undefined): AgentRow[] => (group ? groupAgents(group) : [])
+export const shownGroup = (groups: readonly ProjectGroup[], chosen: Selected | null): Selected | null => {
+  const [first] = groups
 
-export const shownGroup = (groups: readonly ProjectGroup[], selected: string | null): ProjectGroup | undefined =>
-  groups.find((g) => g.key === selected) ?? groups[0]
-
-const machineLabel = (machine: string): string => (machine === LOCAL ? "This machine" : machine)
+  return chosen ?? (first ? { group: first, top: mainSession(first.tops) } : null)
+}
 
 const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, all: readonly VibestSession[]): Element => {
   const links = extraLinks(s, all)
@@ -39,19 +38,18 @@ const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, all: r
         )
         .child(statusMark(t, s.status, s.lastActive, now)),
     )
-    .child(
-      h_flex()
-        .gap(4)
-        .items_center()
-        .text_size(SMALL())
-        .text_color(t.dim)
-        .child(
-          svg(icon(s.machine === LOCAL ? "monitor" : "server"))
-            .size(16)
-            .flex_none(),
-        )
-        .child(div().flex_none().child(machineLabel(s.machine)))
-        .child(div().flex_1().min_w(0).truncate().child(s.branch)),
+    .when(s.machine !== LOCAL || s.branch !== "", (row) =>
+      row.child(
+        h_flex()
+          .gap(4)
+          .items_center()
+          .text_size(SMALL())
+          .text_color(t.dim)
+          .when(s.machine !== LOCAL, (el) =>
+            el.child(svg(icon("server")).size(16).flex_none()).child(div().flex_none().child(s.machine)),
+          )
+          .child(div().flex_1().min_w(0).truncate().child(s.branch)),
+      ),
     )
     .when(links.length > 0, (el) =>
       el.child(
@@ -64,8 +62,9 @@ const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, all: r
     )
 }
 
-export const agentsView = (t: Theme, group: ProjectGroup | undefined, state: VibestState, now: number): Element => {
-  const rows = projectAgents(group)
+export const agentsView = (t: Theme, shown: Selected | null, state: VibestState, now: number): Element => {
+  const group = shown?.group
+  const rows = shown ? groupAgents(shown.group, shown.top) : []
   const offline = state.machines.filter((m) => m.state !== "connected")
 
   return v_flex()
