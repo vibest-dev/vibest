@@ -306,7 +306,7 @@ export const CallerMiddlewareLive = Layer.effect(
   }),
 )
 
-const userRefused = (method: string) => `only the user runs ${method}`
+export const userRefused = (method: string) => `only the user runs ${method}`
 
 export const CallerGuardsLive = Layer.mergeAll(
   Layer.succeed(

@@ -5,7 +5,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { CallerMiddleware, CliOnlyMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 export const HarnessGroup = HttpApiGroup.make("server.harness")
   .add(
@@ -30,6 +30,7 @@ export const HarnessGroup = HttpApiGroup.make("server.harness")
           summary: "List the setup changes harnesses still need",
         }),
       )
+      .middleware(CliOnlyMiddleware)
       .middleware(CallerMiddleware),
   )
   .add(
@@ -39,6 +40,7 @@ export const HarnessGroup = HttpApiGroup.make("server.harness")
       error: [Forbidden, HarnessUnavailable],
     })
       .annotateMerge(OpenApi.annotations({ identifier: "harness.install", summary: "Apply a reviewed harness setup" }))
+      .middleware(CliOnlyMiddleware)
       .middleware(CallerMiddleware),
   )
   .middleware(ProtocolMiddleware)

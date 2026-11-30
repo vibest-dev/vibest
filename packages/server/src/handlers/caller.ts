@@ -12,6 +12,8 @@ import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
 import { NotInRepository } from "@vibest/schema/session"
 import { Context, Effect, FileSystem, Layer, Option, Path, Predicate } from "effect"
 
+import { userRefused } from "../gates.ts"
+
 type Access = typeof ACCESS
 
 type Allowed<K extends keyof Access> = Access[K] extends readonly unknown[] ? Access[K][number] : Access[K]
@@ -106,7 +108,7 @@ export const make = Effect.gen(function* () {
     Effect.flatMap(Caller, (c) =>
       Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Ui")
         ? Effect.succeed(c)
-        : Effect.fail(new Forbidden({ method, message: `only the user runs ${method}` })),
+        : Effect.fail(new Forbidden({ method, message: userRefused(method) })),
     )
 
   const self = (method: MethodOf<"self">, id: string) =>
