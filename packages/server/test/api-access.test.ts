@@ -178,8 +178,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["attention.resolve", c["server.attention"]["attention.resolve"]({ payload: { all: true } })],
         ["attention.list", c["server.attention"]["attention.list"]({ query: {} })],
         ["attention.get", c["server.attention"]["attention.get"]({ params: { ref: "att_1" } })],
-        ["harness.setupPlan", c["server.harness"]["harness.setupPlan"]({ query: {} })],
-        ["harness.setup", c["server.harness"]["harness.setup"]({ payload: { harness: "agy", reviewed: null } })],
+        ["harness.setup", c["server.harness"]["harness.setup"]({ query: {} })],
+        ["harness.install", c["server.harness"]["harness.install"]({ payload: { harness: "agy", reviewed: null } })],
       ]
 
       const bare = yield* client

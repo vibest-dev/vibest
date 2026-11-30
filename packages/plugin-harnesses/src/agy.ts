@@ -94,8 +94,8 @@ const LINE_KILLS = 40
 
 const SESSION_SETTINGS = JSON.stringify({ allowNonWorkspaceAccess: true })
 
-export const agySetup: Harness.HarnessSetup = {
-  summary:
+export const agySetup: Harness.Setup = {
+  description:
     "Register vibest's agy plugin with agy; its hooks report a vibest session's work to vibestd and do nothing outside vibest",
   file: ({ home }) => `${home}/.gemini/config/plugins.json`,
   edit: (current, { pluginDir }) => {

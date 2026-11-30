@@ -23,7 +23,7 @@ const marked: HarnessPlugin.HarnessDefinition = {
   launchArgs: () => [],
   models: { args: () => [], answer: () => [] },
   setup: {
-    summary: "Mark the plugin",
+    description: "Mark the plugin",
     file: ({ home }) => path.join(home, "harness", "config.txt"),
     edit: (current, { pluginDir }) =>
       current === "broken"
@@ -67,20 +67,20 @@ describe("harness setup", () => {
           fs.readlinkSync(path.join(w.root, "vibest", "harnesses")),
           path.join(w.root, "cache", "1.0", "harnesses"),
         )
-        const plan = yield* harness.setupPlan("marked")
+        const plan = yield* harness.setup("marked")
         assert.deepStrictEqual(plan, {
           harness: "marked",
-          summary: "Mark the plugin",
-          targetPath: w.file,
+          description: "Mark the plugin",
+          file: w.file,
           before: null,
           after: `${w.stable}\n`,
         })
         const refused = yield* Effect.flip(startable("marked", null))
         assert.include(refused.message, "vibest harness setup marked")
 
-        yield* harness.applySetup("marked", null)
+        yield* harness.install("marked", null)
         assert.strictEqual(fs.readFileSync(w.file, "utf8"), `${w.stable}\n`)
-        assert.isUndefined(yield* harness.setupPlan("marked"))
+        assert.isUndefined(yield* harness.setup("marked"))
         yield* startable("marked", null)
       }).pipe(Effect.provide(w.layer))
     },
@@ -95,12 +95,12 @@ describe("harness setup", () => {
 
       return Effect.gen(function* () {
         const harness = yield* Harness.Service
-        const stale = yield* Effect.flip(harness.applySetup("marked", null))
+        const stale = yield* Effect.flip(harness.install("marked", null))
         assert.include(stale.message, "changed since you reviewed it")
         assert.strictEqual(fs.readFileSync(w.file, "utf8"), "mine\n")
 
         fs.writeFileSync(w.file, "broken")
-        const broken = yield* Effect.flip(harness.setupPlan("marked"))
+        const broken = yield* Effect.flip(harness.setup("marked"))
         assert.strictEqual(broken.message, `${w.file}: broken`)
         assert.strictEqual(fs.readFileSync(w.file, "utf8"), "broken")
       }).pipe(Effect.provide(w.layer))

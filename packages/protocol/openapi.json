@@ -104,8 +104,8 @@
       "open",
       "remote"
     ],
-    "harness.setupPlan": "cli",
     "harness.setup": "cli",
+    "harness.install": "cli",
     "runtime.doctor": "open",
     "plugin.list": "open",
     "mcp.list": "agent",
@@ -8337,7 +8337,7 @@
           "tags": [
             "harness"
           ],
-          "operationId": "harness.setupPlan",
+          "operationId": "harness.setup",
           "parameters": [
             {
               "name": "harness",
@@ -8362,10 +8362,10 @@
                         "harness": {
                           "type": "string"
                         },
-                        "summary": {
+                        "description": {
                           "type": "string"
                         },
-                        "targetPath": {
+                        "file": {
                           "type": "string"
                         },
                         "before": {
@@ -8384,8 +8384,8 @@
                       },
                       "required": [
                         "harness",
-                        "summary",
-                        "targetPath",
+                        "description",
+                        "file",
                         "before",
                         "after"
                       ],
@@ -8459,7 +8459,7 @@
           "tags": [
             "harness"
           ],
-          "operationId": "harness.setup",
+          "operationId": "harness.install",
           "parameters": [],
           "security": [],
           "responses": {

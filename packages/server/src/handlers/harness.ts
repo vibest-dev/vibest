@@ -21,15 +21,13 @@ export const HarnessHandler = HttpApiBuilder.group(VibestApi, "server.harness", 
 
     const pendingSetup = (id: string) =>
       Effect.flatMap(harness.available(id), (installed) =>
-        installed
-          ? Effect.map(harness.setupPlan(id), (plan) => (plan === undefined ? [] : [plan]))
-          : Effect.succeed([]),
+        installed ? Effect.map(harness.setup(id), (plan) => (plan === undefined ? [] : [plan])) : Effect.succeed([]),
       )
 
     return handlers
-      .handle("harness.setupPlan", ({ query: { harness: only } }) =>
+      .handle("harness.setup", ({ query: { harness: only } }) =>
         Effect.andThen(
-          checks.cliOnly("harness.setupPlan"),
+          checks.cliOnly("harness.setup"),
           only === undefined
             ? Effect.map(
                 Effect.forEach(harnesses.all, ({ id }) =>
@@ -37,11 +35,11 @@ export const HarnessHandler = HttpApiBuilder.group(VibestApi, "server.harness", 
                 ),
                 (plans) => plans.flat(),
               )
-            : harness.setupPlan(only).pipe(Effect.map((plan) => (plan === undefined ? [] : [plan]))),
+            : harness.setup(only).pipe(Effect.map((plan) => (plan === undefined ? [] : [plan]))),
         ),
       )
-      .handle("harness.setup", ({ payload: { harness: id, reviewed } }) =>
-        Effect.andThen(checks.cliOnly("harness.setup"), harness.applySetup(id, reviewed)),
+      .handle("harness.install", ({ payload: { harness: id, reviewed } }) =>
+        Effect.andThen(checks.cliOnly("harness.install"), harness.install(id, reviewed)),
       )
       .handle("harness.list", ({ query: { provider, machine } }) =>
         Effect.gen(function* () {

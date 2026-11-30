@@ -1,6 +1,6 @@
 import { MachineName } from "@vibest/schema/id"
 import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
-import { HarnessChoice, HarnessSetupPlan, HarnessUnavailable } from "@vibest/schema/session"
+import { HarnessChoice, HarnessSetup, HarnessUnavailable } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
@@ -19,26 +19,26 @@ export const HarnessGroup = HttpApiGroup.make("server.harness")
     }).annotateMerge(OpenApi.annotations({ identifier: "harness.list", summary: "List harnesses" })),
   )
   .add(
-    HttpApiEndpoint.get("harness.setupPlan", "/api/harness/setup", {
+    HttpApiEndpoint.get("harness.setup", "/api/harness/setup", {
       query: Schema.Struct({ harness: Schema.optional(Schema.String) }),
-      success: Schema.Array(HarnessSetupPlan),
+      success: Schema.Array(HarnessSetup),
       error: [Forbidden, HarnessUnavailable],
     })
       .annotateMerge(
         OpenApi.annotations({
-          identifier: "harness.setupPlan",
+          identifier: "harness.setup",
           summary: "List the setup changes harnesses still need",
         }),
       )
       .middleware(CallerMiddleware),
   )
   .add(
-    HttpApiEndpoint.post("harness.setup", "/api/harness/setup", {
+    HttpApiEndpoint.post("harness.install", "/api/harness/setup", {
       payload: Schema.Struct({ harness: Schema.String, reviewed: Schema.NullOr(Schema.String) }),
       success: Schema.Void,
       error: [Forbidden, HarnessUnavailable],
     })
-      .annotateMerge(OpenApi.annotations({ identifier: "harness.setup", summary: "Apply a reviewed harness setup" }))
+      .annotateMerge(OpenApi.annotations({ identifier: "harness.install", summary: "Apply a reviewed harness setup" }))
       .middleware(CallerMiddleware),
   )
   .middleware(ProtocolMiddleware)

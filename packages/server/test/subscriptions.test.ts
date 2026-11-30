@@ -75,8 +75,8 @@ const harnessLayer = (installed: ReadonlyArray<string>) =>
     available: (id) => Effect.succeed(installed.includes(id)),
     plugin: (id) => Effect.fail(new HarnessUnavailable({ harness: id, message: "unused" })),
     models: () => Effect.die("unused"),
-    setupPlan: () => Effect.die("unused"),
-    applySetup: () => Effect.die("unused"),
+    setup: () => Effect.die("unused"),
+    install: () => Effect.die("unused"),
   })
 
 const fakeMachine = (options: {

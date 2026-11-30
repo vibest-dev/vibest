@@ -1,6 +1,6 @@
 import type { HarnessOption } from "@vibest/plugin/effect"
 import { EmbeddedHarnesses, Layout, VibestCommand } from "@vibest/schema/layout"
-import type { HarnessChoice, HarnessSetupPlan } from "@vibest/schema/session"
+import type { HarnessChoice, HarnessSetup } from "@vibest/schema/session"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cache, Clock, Config, Context, Duration, Effect, Exit, FileSystem, Layer, Option, Path, Schema } from "effect"
@@ -47,8 +47,8 @@ const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Recor
 export interface Interface {
   readonly available: (id: string) => Effect.Effect<boolean>
   readonly plugin: (id: string) => Effect.Effect<string, HarnessUnavailable>
-  readonly setupPlan: (id: string) => Effect.Effect<HarnessSetupPlan | undefined, HarnessUnavailable>
-  readonly applySetup: (id: string, reviewed: string | null) => Effect.Effect<void, HarnessUnavailable>
+  readonly setup: (id: string) => Effect.Effect<HarnessSetup | undefined, HarnessUnavailable>
+  readonly install: (id: string, reviewed: string | null) => Effect.Effect<void, HarnessUnavailable>
   readonly models: (
     id: string,
     provider: string | null,
@@ -151,12 +151,12 @@ export const make = Effect.gen(function* () {
       stablePlugins === undefined || path.dirname(dir) !== plugins ? dir : path.join(stablePlugins, path.basename(dir)),
     )
 
-  const setupPlan = Effect.fn("Harness.setupPlan")(function* (id: string) {
-    const setup = harnesses.find(id)?.setup
+  const setup = Effect.fn("Harness.setup")(function* (id: string) {
+    const definition = harnesses.find(id)?.setup
 
-    if (setup === undefined) return undefined
+    if (definition === undefined) return undefined
     const context = { home: userHome, pluginDir: yield* stablePlugin(id) }
-    const file = setup.file(context)
+    const file = definition.file(context)
     const unavailable = (message: string) => new HarnessUnavailable({ harness: id, message: `${file}: ${message}` })
     const present = yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false))
 
@@ -164,31 +164,31 @@ export const make = Effect.gen(function* () {
       ? yield* fs.readFileString(file).pipe(Effect.mapError((e) => unavailable(`cannot be read: ${e.message}`)))
       : undefined
 
-    const change = setup.edit(before, context)
+    const change = definition.edit(before, context)
 
     if (change === undefined) return undefined
 
     if ("problem" in change) return yield* unavailable(change.problem)
 
-    return { harness: id, summary: setup.summary, targetPath: file, before: before ?? null, after: change.after }
+    return { harness: id, description: definition.description, file, before: before ?? null, after: change.after }
   })
 
   return Service.of({
-    setupPlan,
-    applySetup: Effect.fn("Harness.applySetup")(function* (id, reviewed) {
-      const plan = yield* setupPlan(id)
+    setup,
+    install: Effect.fn("Harness.install")(function* (id, reviewed) {
+      const plan = yield* setup(id)
 
       if (plan === undefined) return
 
       if (plan.before !== reviewed)
         return yield* new HarnessUnavailable({
           harness: id,
-          message: `${plan.targetPath} changed since you reviewed it; run vibest harness setup ${id} again`,
+          message: `${plan.file} changed since you reviewed it; run vibest harness setup ${id} again`,
         })
 
-      yield* writeAtomic(fs, path, plan.targetPath, plan.after).pipe(
+      yield* writeAtomic(fs, path, plan.file, plan.after).pipe(
         Effect.mapError(
-          (e) => new HarnessUnavailable({ harness: id, message: `${plan.targetPath} was not written: ${e.message}` }),
+          (e) => new HarnessUnavailable({ harness: id, message: `${plan.file} was not written: ${e.message}` }),
         ),
       )
     }),
@@ -265,14 +265,14 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
 
   if (!(yield* harness.available(id))) return yield* unavailable(`${adapter.binary} is not on PATH`)
   yield* harness.plugin(id)
-  const pending = yield* harness.setupPlan(id)
+  const pending = yield* harness.setup(id)
 
   if (pending !== undefined)
     return yield* unavailable(
-      `not set up: ${pending.summary}. Run vibest harness setup ${id} to review and apply the change to ${pending.targetPath}`,
+      `not set up: ${pending.description}. Run vibest harness setup ${id} to review and apply the change to ${pending.file}`,
     )
   const home = yield* Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
-  const problem = yield* adapter.checkEnvironment?.(home) ?? Effect.succeed(undefined)
+  const problem = yield* adapter.check?.(home) ?? Effect.succeed(undefined)
 
   if (problem) return yield* unavailable(problem)
 })

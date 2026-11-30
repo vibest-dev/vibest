@@ -363,8 +363,8 @@ describe("onboarding in a plain terminal", () => {
 describe("harness setup", () => {
   const plan = {
     harness: "agy",
-    summary: "Register the plugin",
-    targetPath: "/h/.gemini/config/plugins.json",
+    description: "Register the plugin",
+    file: "/h/.gemini/config/plugins.json",
     before: '{"entries":[]}',
     after: '{"entries":[{"path":"/p"}]}',
   }
@@ -376,8 +376,8 @@ describe("harness setup", () => {
       applied,
       client: {
         "server.harness": {
-          "harness.setupPlan": () => Effect.succeed([plan]),
-          "harness.setup": ({ payload }: { readonly payload: (typeof applied)[number] }) =>
+          "harness.setup": () => Effect.succeed([plan]),
+          "harness.install": ({ payload }: { readonly payload: (typeof applied)[number] }) =>
             Effect.sync(() => void applied.push(payload)),
         },
       },

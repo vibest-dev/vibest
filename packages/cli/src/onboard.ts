@@ -1,6 +1,6 @@
 import type { RuntimeDoctor as RuntimeDoctorSchema } from "@vibest/protocol/schemas"
 import { Layout } from "@vibest/schema/layout"
-import { type HarnessChoice, type HarnessSetupPlan, LaunchFailed } from "@vibest/schema/session"
+import { type HarnessChoice, type HarnessSetup, LaunchFailed } from "@vibest/schema/session"
 import { Config, Console, Effect, FileSystem, Option, Path, Schedule, Schema } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
@@ -42,10 +42,10 @@ interface Client<E> {
 
 interface SetupClient<E> {
   readonly "server.harness": {
-    readonly "harness.setupPlan": (args: {
-      readonly query: { readonly harness?: string | undefined }
-    }) => Effect.Effect<ReadonlyArray<HarnessSetupPlan>, E>
     readonly "harness.setup": (args: {
+      readonly query: { readonly harness?: string | undefined }
+    }) => Effect.Effect<ReadonlyArray<HarnessSetup>, E>
+    readonly "harness.install": (args: {
       readonly payload: { readonly harness: string; readonly reviewed: string | null }
     }) => Effect.Effect<void, E>
   }
@@ -317,20 +317,20 @@ export const chooseHarness = <E>(client: Client<E>, o: { readonly saveWithoutAsk
     return picked
   })
 
-const showPlan = (plan: HarnessSetupPlan) =>
+const showPlan = (plan: HarnessSetup) =>
   Console.log(
     [
-      `${plan.harness}: ${plan.summary}.`,
-      `This ${plan.before === null ? "creates" : "changes"} ${plan.targetPath}:`,
-      `--- ${plan.targetPath}`,
-      `+++ ${plan.targetPath}`,
+      `${plan.harness}: ${plan.description}.`,
+      `This ${plan.before === null ? "creates" : "changes"} ${plan.file}:`,
+      `--- ${plan.file}`,
+      `+++ ${plan.file}`,
       ...lineDiff(plan.before ?? "", plan.after),
     ].join("\n"),
   )
 
 export const setupHarnesses = <E>(client: SetupClient<E>, only?: string) =>
   Effect.gen(function* () {
-    const plans = yield* client["server.harness"]["harness.setupPlan"]({ query: { harness: only } })
+    const plans = yield* client["server.harness"]["harness.setup"]({ query: { harness: only } })
 
     if (plans.length > 0 && !(yield* interactive))
       return yield* new LaunchFailed({
@@ -342,13 +342,15 @@ export const setupHarnesses = <E>(client: SetupClient<E>, only?: string) =>
     for (const plan of plans) {
       yield* showPlan(plan)
 
-      if (yield* askYesNo(`Apply this change to ${plan.targetPath}? [y/N]: `)) {
-        yield* client["server.harness"]["harness.setup"]({ payload: { harness: plan.harness, reviewed: plan.before } })
+      if (yield* askYesNo(`Apply this change to ${plan.file}? [y/N]: `)) {
+        yield* client["server.harness"]["harness.install"]({
+          payload: { harness: plan.harness, reviewed: plan.before },
+        })
         ready.push(plan.harness)
         yield* Console.log(`${plan.harness} is set up.`)
       } else
         yield* Console.log(
-          `${plan.targetPath} is unchanged; ${plan.harness} stays unavailable until you run vibest harness setup ${plan.harness}.`,
+          `${plan.file} is unchanged; ${plan.harness} stays unavailable until you run vibest harness setup ${plan.harness}.`,
         )
     }
 
