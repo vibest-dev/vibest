@@ -504,6 +504,18 @@ const update = Spec.make("update", {
   },
 })
 
+const completion = Spec.make("completion", {
+  group: "System",
+  summary: "Print a shell completion script",
+  description:
+    "Print the completion script for bash, zsh or fish to stdout, the same one --completions <shell> prints. Hidden commands are left out. Install it once: vibest completion zsh > ~/.zfunc/_vibest (with ~/.zfunc in fpath before compinit), vibest completion bash > ~/.local/share/bash-completion/completions/vibest, or vibest completion fish > ~/.config/fish/completions/vibest.fish",
+  params: {
+    shell: Argument.Literals("shell", ["bash", "zsh", "fish"]).pipe(
+      Argument.withDescription("The shell to complete in"),
+    ),
+  },
+})
+
 const connect = Spec.make("connect", {
   hidden: true,
   description:
@@ -975,6 +987,7 @@ export const Commands = Spec.make("vibest", {
     skill,
     onboard,
     doctor,
+    completion,
     update,
     daemon,
     connect,
