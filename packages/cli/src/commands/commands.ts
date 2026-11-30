@@ -333,6 +333,13 @@ const harness = Spec.make("harness", {
     Spec.make("usage", {
       description: "Each harness login and its usage limits, as last read",
     }),
+    Spec.make("setup", {
+      description:
+        "Set up a harness that needs a change outside vibest before vibest can start it (agy: register vibest's plugin in ~/.gemini/config/plugins.json). Shows the file and the exact change and asks before writing; a harness you decline stays unavailable. Leave the harness out to check every installed one. Only the user runs this",
+      params: {
+        harness: Argument.String("harness").pipe(Argument.withDescription("Only this harness"), Argument.optional),
+      },
+    }),
   ],
 })
 

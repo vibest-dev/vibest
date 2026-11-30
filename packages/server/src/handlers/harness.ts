@@ -10,34 +10,60 @@ import { HttpApiBuilder } from "effect/http-api"
 
 import { reader } from "../gates.ts"
 import { Remote } from "../machine/remote.ts"
+import * as CallerChecks from "./caller.ts"
 
 export const HarnessHandler = HttpApiBuilder.group(VibestApi, "server.harness", (handlers) =>
   Effect.gen(function* () {
     const harnesses = yield* Harnesses.Service
     const harness = yield* Harness.Service
     const remote = yield* Remote.Service
+    const checks = yield* CallerChecks.Service
 
-    return handlers.handle("harness.list", ({ query: { provider, machine } }) =>
-      Effect.gen(function* () {
-        if (machine !== undefined) {
-          const request = yield* HttpServerRequest.HttpServerRequest
+    const pendingSetup = (id: string) =>
+      Effect.flatMap(harness.available(id), (installed) =>
+        installed
+          ? Effect.map(harness.setupPlan(id), (plan) => (plan === undefined ? [] : [plan]))
+          : Effect.succeed([]),
+      )
 
-          if (reader(request.headers)(CALLER_HEADER) === "remote")
-            return yield* new Forbidden({
-              method: "harness.list",
-              message: "a remote asks for this machine's harnesses only",
-            })
+    return handlers
+      .handle("harness.setupPlan", ({ query: { harness: only } }) =>
+        Effect.andThen(
+          checks.cliOnly("harness.setupPlan"),
+          only === undefined
+            ? Effect.map(
+                Effect.forEach(harnesses.all, ({ id }) =>
+                  pendingSetup(id).pipe(Effect.catchTag("HarnessUnavailable", () => Effect.succeed([]))),
+                ),
+                (plans) => plans.flat(),
+              )
+            : harness.setupPlan(only).pipe(Effect.map((plan) => (plan === undefined ? [] : [plan]))),
+        ),
+      )
+      .handle("harness.setup", ({ payload: { harness: id, reviewed } }) =>
+        Effect.andThen(checks.cliOnly("harness.setup"), harness.applySetup(id, reviewed)),
+      )
+      .handle("harness.list", ({ query: { provider, machine } }) =>
+        Effect.gen(function* () {
+          if (machine !== undefined) {
+            const request = yield* HttpServerRequest.HttpServerRequest
 
-          return yield* remote.harnesses(machine, provider)
-        }
+            if (reader(request.headers)(CALLER_HEADER) === "remote")
+              return yield* new Forbidden({
+                method: "harness.list",
+                message: "a remote asks for this machine's harnesses only",
+              })
 
-        const choices = yield* harnessCatalog.pipe(
-          Effect.provideService(Harnesses.Service, harnesses),
-          Effect.provideService(Harness.Service, harness),
-        )
+            return yield* remote.harnesses(machine, provider)
+          }
 
-        return provider === undefined ? choices : forProvider(choices, harnesses, provider)
-      }),
-    )
+          const choices = yield* harnessCatalog.pipe(
+            Effect.provideService(Harnesses.Service, harnesses),
+            Effect.provideService(Harness.Service, harness),
+          )
+
+          return provider === undefined ? choices : forProvider(choices, harnesses, provider)
+        }),
+      )
   }),
 )

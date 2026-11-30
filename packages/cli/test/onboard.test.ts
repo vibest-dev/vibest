@@ -12,7 +12,7 @@ import * as Platform from "#platform"
 
 import { askChoice, TypedAhead } from "../src/ask.ts"
 import { Host } from "../src/host.ts"
-import { attachCommand, chooseHarness, chooseRuntime, savedSetting } from "../src/onboard.ts"
+import { attachCommand, chooseHarness, chooseRuntime, savedSetting, setupHarnesses } from "../src/onboard.ts"
 
 const FAKE_INSTALL_SH = `#!/bin/sh
 set -eu
@@ -357,5 +357,55 @@ describe("onboarding in a plain terminal", () => {
         }
       }),
     30_000,
+  )
+})
+
+describe("harness setup", () => {
+  const plan = {
+    harness: "agy",
+    summary: "Register the plugin",
+    targetPath: "/h/.gemini/config/plugins.json",
+    before: '{"entries":[]}',
+    after: '{"entries":[{"path":"/p"}]}',
+  }
+
+  const setupClient = () => {
+    const applied: Array<{ readonly harness: string; readonly reviewed: string | null }> = []
+
+    return {
+      applied,
+      client: {
+        "server.harness": {
+          "harness.setupPlan": () => Effect.succeed([plan]),
+          "harness.setup": ({ payload }: { readonly payload: (typeof applied)[number] }) =>
+            Effect.sync(() => void applied.push(payload)),
+        },
+      },
+    }
+  }
+
+  it.live("applies only on y, with the file content the user reviewed", () =>
+    Effect.gen(function* () {
+      for (const [answer, applied] of [
+        ["n", []],
+        ["", []],
+        ["y", [{ harness: "agy", reviewed: plan.before }]],
+      ] as const) {
+        const fake = setupClient()
+        const w = world({ terminal: true, stdin: yield* typed(answer) })
+        yield* setupHarnesses(fake.client).pipe(Effect.provide(w.layer))
+        assert.deepStrictEqual<ReadonlyArray<unknown>>(fake.applied, applied, answer)
+      }
+    }),
+  )
+
+  it.live("not a terminal: refuses and changes nothing", () =>
+    Effect.gen(function* () {
+      const fake = setupClient()
+      const w = world({ terminal: false, stdin: yield* typed("y") })
+      const exit = yield* Effect.exit(setupHarnesses(fake.client).pipe(Effect.provide(w.layer)))
+      assert.isTrue(Exit.isFailure(exit))
+      assert.deepStrictEqual(fake.applied, [])
+    }),
   )
 })
