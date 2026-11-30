@@ -18,7 +18,7 @@ export type MachineName = typeof MachineName.Type
 
 export const SessionPrefix = /^ses_[0-9A-Za-z]{1,26}$/
 
-export const ProjectPrefix = /^prj_[0-9A-Za-z]{1,26}$/
+export const ProjectPrefix = /^prj_[0-9A-Za-z]{8,26}$/
 
 export const sessionLabel = (session: { readonly id: string; readonly name: string }) =>
   session.name === "" ? session.id : `${session.id} (${session.name})`

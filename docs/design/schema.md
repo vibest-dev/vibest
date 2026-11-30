@@ -422,10 +422,12 @@ manifest round-trips.
 3. On reopen when all migrations are already applied, opening is O(1) — no drop-and-replay occurs. When pending
    migrations exist, one write transaction runs each unapplied migration in `migrations` in order with the
    `event_no_update` trigger lifted, records its id in `migration`, and restores the trigger. Any failure rolls all of it
-   back, trigger included. A migration that renames project ids returns the moves; after the transaction commits,
-   `Database.layer` renames each `projects/<old id>` folder to `projects/<new id>` when the old one exists and the new
-   one does not (a failed rename is logged, the committed database stays). `vibest daemon import-check` runs the
-   migrations on its `:memory:` copy and never touches the folders.
+   back, trigger included.
+   After opening, `Database.layer` reconciles the project folders: a `projects/<old id>` folder (UUID or 40-hex, not a
+   symlink) whose last 14 characters without dashes are the suffix of exactly one `prj_` project is renamed to `projects/<prj_ id>` when that does
+   not exist yet, and a relative symlink `<old id> -> <prj_ id>` is left in its place so an agent still running with the
+   old `VIBEST_PROJECT_DIR` uses the same folder. It runs on every open, so a crash between the commit and the rename is
+   repaired next time; a failure is logged. `vibest daemon import-check` never touches the folders.
 4. An incremental migration is a module `packages/core/src/database/migration/<timestamp>_<name>.ts` with an `id` and an
    `up(tx)`, added to `migrations`. It modifies SQLite tables incrementally (`ALTER TABLE`, `CREATE TABLE`, `CREATE INDEX`,
    backfills) and imports only `effect`, never the event schema (an oxlint rule on the folder). There are no down

@@ -2,7 +2,7 @@ import { Identifier } from "@vibest/schema/identifier"
 import { Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 
-import type { Migration, ProjectMove } from "../migration.ts"
+import type { Migration } from "../migration.ts"
 import { PROJECT_ID_MIGRATION_ID } from "../schema.sql.ts"
 import { counted, rewriteTables, suffixFor } from "./rewrite.ts"
 
@@ -58,11 +58,9 @@ export const projectIdMigration: Migration = {
     Effect.gen(function* () {
       const ids = yield* projectIds(tx)
 
-      if (ids.size === 0) return []
+      if (ids.size === 0) return
       const rewrite = (value: string) => value.replace(OLD_PROJECT_ID, (old) => ids.get(old) ?? old)
       yield* rewriteLedger(tx, ids, rewrite)
       yield* rewriteTables(tx, rewrite)
-
-      return [...ids].map(([from, to]): ProjectMove => ({ from, to }))
     }),
 }

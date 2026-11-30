@@ -3,7 +3,7 @@ import type { SqlClient } from "effect/sql"
 
 import { MIGRATION_TABLE } from "../schema.sql.ts"
 
-const SUFFIX_LENGTH = 14
+export const SUFFIX_LENGTH = 14
 
 const LEDGER_TABLES = ["event", "event_sequence", "kv", MIGRATION_TABLE]
 

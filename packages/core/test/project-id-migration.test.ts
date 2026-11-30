@@ -104,59 +104,80 @@ const seedFolder = (layout: Layout["Service"], projectId: string) =>
     }
   })
 
+const openDatabase = (layout: Layout["Service"]) =>
+  Effect.scoped(Layer.build(Database.layer)).pipe(Effect.provideService(Layout, layout))
+
 describe("20261130000000_project_id", () => {
-  it.effect("rewrites UUID and SHA-1 project ids to prj_ ids and moves their folders only on a real open", () =>
-    Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient
-      const fs = yield* FileSystem.FileSystem
-      const path = yield* Path.Path
-      const layout = yield* Layout.make(yield* tempDirectory("vibest-project-id-"))
-      yield* seedOldLedger
-      yield* seedFolder(layout, UUID_PROJECT)
-      yield* seedFolder(layout, SHA_PROJECT)
+  it.effect(
+    "rewrites UUID and SHA-1 project ids to prj_ ids; a later open moves their folders and leaves a symlink at each old name",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const layout = yield* Layout.make(yield* tempDirectory("vibest-project-id-"))
+        yield* seedOldLedger
+        yield* seedFolder(layout, UUID_PROJECT)
+        yield* seedFolder(layout, SHA_PROJECT)
 
-      yield* checkLedger(sql).pipe(Effect.provide(replaying()), Effect.provideService(Layout, layout))
-      assert.deepStrictEqual((yield* fs.readDirectory(layout.projects)).sort(), [SHA_PROJECT, UUID_PROJECT].sort())
+        yield* checkLedger(sql).pipe(Effect.provide(replaying()), Effect.provideService(Layout, layout))
+        assert.deepStrictEqual((yield* fs.readDirectory(layout.projects)).sort(), [SHA_PROJECT, UUID_PROJECT].sort())
 
-      yield* Effect.scoped(Layer.build(Database.layer)).pipe(Effect.provideService(Layout, layout))
-      assert.strictEqual(yield* inspectSchema(), "ready")
+        yield* open()
+        assert.deepStrictEqual((yield* fs.readDirectory(layout.projects)).sort(), [SHA_PROJECT, UUID_PROJECT].sort())
 
-      const projects = yield* sql<{ id: string; directory: string }>`SELECT id, directory FROM project ORDER BY id`
-      assert.deepStrictEqual(
-        projects.map((row) => row.directory),
-        ["/p", "/q"],
-      )
-      const [first, second] = projects.map((row) => row.id)
+        yield* openDatabase(layout)
+        assert.strictEqual(yield* inspectSchema(), "ready")
 
-      for (const id of [first!, second!]) assert.match(id, PROJECT_ID)
-      assert.deepStrictEqual((yield* fs.readDirectory(layout.projects)).sort(), [first!, second!].sort())
+        const projects = yield* sql<{ id: string; directory: string }>`SELECT id, directory FROM project ORDER BY id`
+        assert.deepStrictEqual(
+          projects.map((row) => row.directory),
+          ["/p", "/q"],
+        )
+        const [first, second] = projects.map((row) => row.id)
 
-      for (const id of [first!, second!])
-        for (const name of FOLDER_FILES)
-          assert.strictEqual(yield* fs.readFileString(path.join(layout.project(id), name)), name)
+        for (const id of [first!, second!]) assert.match(id, PROJECT_ID)
+        const moved = [first!, second!, SHA_PROJECT, UUID_PROJECT].sort()
+        assert.deepStrictEqual((yield* fs.readDirectory(layout.projects)).sort(), moved)
+        assert.strictEqual(yield* fs.readLink(layout.project(UUID_PROJECT)), first)
+        assert.strictEqual(yield* fs.readLink(layout.project(SHA_PROJECT)), second)
+        yield* fs.writeFileString(path.join(layout.project(UUID_PROJECT), "notes.md"), "through the old path")
+        assert.strictEqual(
+          yield* fs.readFileString(path.join(layout.project(first!), "notes.md")),
+          "through the old path",
+        )
+        yield* fs.writeFileString(path.join(layout.project(first!), "notes.md"), "notes.md")
 
-      const data = (yield* sql<{ data: string }>`SELECT data FROM event`).map((row) => row.data).join("\n")
-      assert.notInclude(data, UUID_PROJECT)
-      assert.include(data, `${SHA_PROJECT}0`)
-      assert.notInclude(data.replace(`${SHA_PROJECT}0`, ""), SHA_PROJECT)
+        yield* openDatabase(layout)
+        assert.deepStrictEqual((yield* fs.readDirectory(layout.projects)).sort(), moved)
+        assert.strictEqual(yield* fs.readLink(layout.project(UUID_PROJECT)), first)
 
-      assert.deepStrictEqual(
-        (yield* sql<{ id: string }>`SELECT aggregate_id AS id FROM event_sequence WHERE id LIKE 'prj_%'`)
-          .map((row) => row.id)
-          .sort(),
-        [first!, second!].sort(),
-      )
-      assert.deepStrictEqual(yield* sql`SELECT id, project_id AS project FROM session ORDER BY id DESC`, [
-        { id: WORKER, project: second },
-        { id: LEAD, project: first },
-      ])
-      assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM task`, [{ project: first }])
-      assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM attention`, [{ project: second }])
-      assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM automation`, [{ project: first }])
-      assert.deepStrictEqual(yield* sql`SELECT content FROM inbox`, [
-        { content: `read ~/.vibest/projects/${first}/notes.md, not ${SHA_PROJECT}0` },
-      ])
-      assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
-    }).pipe(Effect.provide(Layer.merge(replaying(), BunServices.layer))),
+        for (const id of [first!, second!])
+          for (const name of FOLDER_FILES)
+            assert.strictEqual(yield* fs.readFileString(path.join(layout.project(id), name)), name)
+
+        const data = (yield* sql<{ data: string }>`SELECT data FROM event`).map((row) => row.data).join("\n")
+        assert.notInclude(data, UUID_PROJECT)
+        assert.include(data, `${SHA_PROJECT}0`)
+        assert.notInclude(data.replace(`${SHA_PROJECT}0`, ""), SHA_PROJECT)
+
+        assert.deepStrictEqual(
+          (yield* sql<{ id: string }>`SELECT aggregate_id AS id FROM event_sequence WHERE id LIKE 'prj_%'`)
+            .map((row) => row.id)
+            .sort(),
+          [first!, second!].sort(),
+        )
+        assert.deepStrictEqual(yield* sql`SELECT id, project_id AS project FROM session ORDER BY id DESC`, [
+          { id: WORKER, project: second },
+          { id: LEAD, project: first },
+        ])
+        assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM task`, [{ project: first }])
+        assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM attention`, [{ project: second }])
+        assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM automation`, [{ project: first }])
+        assert.deepStrictEqual(yield* sql`SELECT content FROM inbox`, [
+          { content: `read ~/.vibest/projects/${first}/notes.md, not ${SHA_PROJECT}0` },
+        ])
+        assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
+      }).pipe(Effect.provide(Layer.merge(replaying(), BunServices.layer))),
   )
 })

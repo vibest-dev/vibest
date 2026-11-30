@@ -5,7 +5,7 @@ import type { Taken, InboxRow } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Effect, FileSystem, Layer, Path, Queue, Stream } from "effect"
+import { Context, Effect, FileSystem, Layer, Path, Queue, Stream } from "effect"
 
 import { Bus } from "../bus.ts"
 import { type NewInboxRow, type SessionRow, harnessIdOf, localSessionOf } from "../database/rows.ts"
@@ -117,10 +117,7 @@ export const layer = Layer.effect(
     const render = Effect.fn("Inbox.render")(function* (session: SessionRow, batch: ReadonlyArray<InboxRow>) {
       if (!spills(batch)) return content(batch)
 
-      const file = path.join(
-        layout.scratchpadDir(session.projectId),
-        `inbox-${session.id}-${yield* Clock.currentTimeMillis}.md`,
-      )
+      const file = path.join(layout.scratchpadDir(session.projectId), `inbox-${session.id}-${batch[0]!.id}.md`)
 
       return yield* PrivateFile.writePrivateAtomic(fs, path, file, spillFile(batch)).pipe(
         Effect.as(spillNotice(batch, file)),

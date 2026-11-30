@@ -17,11 +17,9 @@ import {
   PROJECTION_SCHEMA,
 } from "./schema.sql.ts"
 
-export type ProjectMove = { readonly from: string; readonly to: string }
-
 export type Migration = {
   readonly id: string
-  readonly up: (tx: SqlClient.SqlClient) => Effect.Effect<ReadonlyArray<ProjectMove> | void, SqlError.SqlError>
+  readonly up: (tx: SqlClient.SqlClient) => Effect.Effect<void, SqlError.SqlError>
 }
 
 export const migrations: ReadonlyArray<Migration> = [
@@ -64,21 +62,18 @@ export const runMigrations = (
   pending: ReadonlyArray<Migration>,
   record: (id: string) => Effect.Effect<void, SqlError.SqlError>,
 ) =>
-  Effect.gen(function* () {
-    const moves: Array<ProjectMove> = []
+  pending.length === 0
+    ? Effect.void
+    : Effect.gen(function* () {
+        yield* sql`DROP TRIGGER event_no_update`
 
-    if (pending.length === 0) return moves
-    yield* sql`DROP TRIGGER event_no_update`
+        for (const migration of pending) {
+          yield* migration.up(sql)
+          yield* record(migration.id)
+        }
 
-    for (const migration of pending) {
-      moves.push(...((yield* migration.up(sql)) ?? []))
-      yield* record(migration.id)
-    }
-
-    yield* sql.unsafe(APPEND_ONLY_TRIGGER)
-
-    return moves
-  })
+        yield* sql.unsafe(APPEND_ONLY_TRIGGER)
+      })
 
 export const open = (input: ReadonlyArray<Migration> = migrations) =>
   Effect.gen(function* () {
@@ -88,14 +83,14 @@ export const open = (input: ReadonlyArray<Migration> = migrations) =>
     if ((yield* inspectSchema(known)) === "empty") {
       yield* bootstrap(sql, input)
 
-      return []
+      return
     }
 
-    return yield* sql.withTransaction(
+    yield* sql.withTransaction(
       Effect.gen(function* () {
         const pending = yield* pendingIn(sql, input)
 
-        return yield* runMigrations(sql, pending, (id) => markApplied(sql, id))
+        if (pending.length > 0) yield* runMigrations(sql, pending, (id) => markApplied(sql, id))
       }),
     )
   })
