@@ -166,8 +166,18 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
     const scope = yield* Effect.scope
     const input = slotKey.input
 
+    const retirement = { retired: false }
+
+    const retire = Effect.sync(() => {
+      retirement.retired = true
+    })
+
     const forget = Effect.sync(() => {
-      run(RcMap.invalidate(slots, slotKey))
+      run(
+        Effect.suspend(() =>
+          retirement.retired ? Effect.void : retire.pipe(Effect.andThen(RcMap.invalidate(slots, slotKey))),
+        ),
+      )
     })
 
     const slot: Slot = {
@@ -239,6 +249,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
 
     yield* Effect.addFinalizer(() => slot.connection.stop.pipe(slot.lock.withPermit))
     yield* Effect.forkScoped(connect(slot, forget))
+    yield* Effect.addFinalizer(() => retire)
 
     return slot
   })
