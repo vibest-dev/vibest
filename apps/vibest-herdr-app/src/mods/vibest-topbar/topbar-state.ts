@@ -2,7 +2,13 @@ import type { PaneInfo, SpaceInfo } from "herdr"
 
 import { findNode, type LayoutNode } from "../../shared/layout-tree.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
-import { entryTabKey, projectTabList, type ProjectTabsState, type SessionTabEntry } from "../../shared/project-tabs.ts"
+import {
+  entryTabKey,
+  projectTabList,
+  type ProjectTabsState,
+  type SessionTabEntry,
+  type TerminalTabEntry,
+} from "../../shared/project-tabs.ts"
 import { threadTitle } from "../../shared/thread-title.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
 
@@ -19,6 +25,19 @@ export interface TopbarSessionTab {
   readonly active: boolean
   readonly closable: boolean
   readonly entry: SessionTabEntry
+}
+
+export interface TopbarTerminalTab {
+  readonly kind: "terminal"
+  readonly key: string
+  readonly projectKey: string
+  readonly machine: string
+  readonly terminal: string
+  readonly tabId: string
+  readonly title: string
+  readonly status: string | null
+  readonly active: boolean
+  readonly entry: TerminalTabEntry
 }
 
 export interface TopbarSpaceTab {
@@ -38,7 +57,7 @@ export interface TopbarStartTab {
   readonly title: string
 }
 
-export type TopbarTab = TopbarSessionTab | TopbarSpaceTab | TopbarStartTab
+export type TopbarTab = TopbarSessionTab | TopbarTerminalTab | TopbarSpaceTab | TopbarStartTab
 
 export interface TopbarState {
   readonly mode: "project" | "space"
@@ -66,6 +85,20 @@ export interface TopbarStateInput {
   readonly start: StartTabTarget | null
 }
 
+const looksLikePath = (s: string): boolean => /^[~/]|^[A-Za-z]:\\/.test(s) || s.includes("@")
+
+const paneTitle = (pane: PaneInfo | undefined, fallback: string): string => {
+  if (!pane) return fallback || "Terminal"
+
+  if (pane.name) return pane.name
+
+  const raw = (pane.title ?? "").trim()
+
+  if (raw && raw !== pane.terminal && !looksLikePath(raw) && raw.toLowerCase() !== pane.program?.key) return raw
+
+  return pane.program?.name || fallback || "Terminal"
+}
+
 export const topbarState = (input: TopbarStateInput): TopbarState => {
   const root = input.layout ?? undefined
   const panel = findNode(root, RIGHT_PANEL)
@@ -75,25 +108,45 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
   if (input.activeProjectKey !== null) {
     const projectKey = input.activeProjectKey
     const list = projectTabList(input.projectTabs, projectKey)
-    const liveByKey = new Map(input.sessions.map((s) => [`${s.machine}:${s.id}`, s]))
+    const liveByKey = new Map(input.sessions.map((s) => [`session:${s.machine}:${s.id}`, s]))
+    const paneByTerminal = new Map(input.panes.flatMap((p) => (p.terminal ? [[p.terminal, p] as const] : [])))
     const tabs: TopbarTab[] = []
 
     for (const entry of list.entries) {
       const key = entryTabKey(entry)
-      const live = liveByKey.get(key)
+      const active = input.start === null && list.activeKey === key
 
-      tabs.push({
-        kind: "session",
-        key,
-        projectKey,
-        machine: entry.machine,
-        sessionId: entry.sessionId,
-        title: live?.name || entry.title || entry.sessionId,
-        status: live?.status ?? "idle",
-        active: input.start === null && list.activeKey === key,
-        closable: live ? live.parentId !== null : entry.subagent,
-        entry,
-      })
+      if (entry.kind === "session") {
+        const live = liveByKey.get(key)
+
+        tabs.push({
+          kind: "session",
+          key,
+          projectKey,
+          machine: entry.machine,
+          sessionId: entry.sessionId,
+          title: live?.name || entry.title || entry.sessionId,
+          status: live?.status ?? "idle",
+          active,
+          closable: live ? live.parentId !== null : !entry.topLevel,
+          entry,
+        })
+      } else {
+        const pane = paneByTerminal.get(entry.terminal)
+
+        tabs.push({
+          kind: "terminal",
+          key,
+          projectKey,
+          machine: entry.machine,
+          terminal: entry.terminal,
+          tabId: pane?.tab ?? entry.tabId,
+          title: paneTitle(pane, entry.title),
+          status: pane?.status ?? null,
+          active,
+          entry,
+        })
+      }
     }
 
     if (input.start !== null) {

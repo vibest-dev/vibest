@@ -1,11 +1,12 @@
 import { h_flex } from "gpui-base"
-import { type Context, div, type Element } from "gpui-kit"
-import { focused, hc, type PaneInfo, panes, run, setShared, shared, spaces } from "herdr"
+import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
+import { focused, hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, spaces } from "herdr"
 
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
 import { isProjectSpace, isProjectTab, local, PROJECT_SPACE, TAB_PREFIX } from "./project-space.ts"
 import {
-  focusedVibestSession,
+  focusedProjectTarget,
+  protectTerminalTab,
   readProjectTabs,
   recordActivatedProjectTab,
   removeProjectTab,
@@ -14,11 +15,14 @@ import {
 import {
   entryTabKey,
   findProjectForSessionId,
+  findProjectForTabId,
+  findProjectForTerminal,
   lastActiveProjectTab,
   previousProjectTab,
   projectTabAtIndex,
+  type ProjectTabEntry,
   projectTabList,
-  type SessionTabEntry,
+  type TerminalTabEntry,
 } from "./project-tabs.ts"
 import { SMALL } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
@@ -74,6 +78,9 @@ const RECENT = "vibest.recent"
 const RECENT_KEEP = 8
 const FOCUS_TRIES = 30
 const FOCUS_MS = 100
+const PENDING_LAUNCH_KEY = "vibest.pending-launch"
+const PENDING_LAUNCH_MS = 30_000
+const NEW_ACTION_KEY = "vibest.new-action"
 
 const sessionTab = (s: VibestSession): string => `${TAB_PREFIX}${s.id}`
 
@@ -126,6 +133,28 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
     const child = group.sessions.find((s) => s.terminal !== null && drawn.has(s.terminal))
 
     if (child) return { group, top: rootTop(group, child) }
+  }
+
+  const tabs = readProjectTabs()
+
+  for (const terminal of drawn) {
+    const match = findProjectForTerminal(tabs, terminal)
+
+    if (!match) continue
+
+    const group = groups.find((g) => g.key === match.projectKey)
+
+    if (group) return { group, top: mainSession(group.tops) }
+  }
+
+  if (tab) {
+    const byTab = findProjectForTabId(tabs, tab) ?? findProjectForTabId(tabs, local(tab))
+
+    if (byTab) {
+      const group = groups.find((g) => g.key === byTab.projectKey)
+
+      if (group) return { group, top: mainSession(group.tops) }
+    }
   }
 
   return null
@@ -254,11 +283,11 @@ const adopt = (terminal: string, s: VibestSession): void => {
   )
 }
 
-const focusWhenShown = (terminal: string, label: string, cx: Context, tries = FOCUS_TRIES): void => {
+const focusWhenShown = (terminal: string, label: string | null, cx: Context, tries = FOCUS_TRIES): void => {
   const pane = paneOf(terminal)
 
   if (pane) {
-    if (isProjectTab(pane.tab)) run("tab.rename", { id: pane.tab, name: label })
+    if (label !== null && isProjectTab(pane.tab)) run("tab.rename", { id: pane.tab, name: label })
 
     run("pane.focus", { terminal })
 
@@ -302,38 +331,230 @@ export const newTop = (group: ProjectGroup, fresh: boolean): void => {
   })
 }
 
-export const openProject = (group: ProjectGroup, cx: Context): void => {
-  const saved = lastActiveProjectTab(readProjectTabs(), group.key)
+export const openProjectNewMenu = (group: ProjectGroup, defaultMachine?: string | null): void => {
+  const places: StartPlace[] = group.members.map((m) => ({
+    machine: m.machine,
+    projectId: m.project.id,
+    directory: m.project.directory,
+  }))
 
-  const restored = saved
-    ? group.sessions.find((s) => s.machine === saved.machine && s.id === saved.sessionId && s.terminal !== null)
-    : undefined
+  const machine =
+    defaultMachine && places.some((p) => p.machine === defaultMachine) ? defaultMachine : (places[0]?.machine ?? LOCAL)
 
-  if (restored) {
-    if (restored.parentId === null && group.tops.includes(restored)) {
-      openTop(group, restored, cx)
+  openOverlay({
+    mod: "vibest-new-menu",
+    kind: "popup",
+    width: 260,
+    height: 380,
+    at: "pointer",
+    props: {
+      projectKey: group.key,
+      label: group.label,
+      places,
+      machine,
+    },
+  })
+}
 
-      return
+type NewAction =
+  | {
+      readonly kind: "terminal"
+      readonly projectKey: string
+      readonly label: string
+      readonly place: StartPlace
+    }
+  | {
+      readonly kind: "agent"
+      readonly projectKey: string
+      readonly place: StartPlace
+      readonly harness: string
     }
 
-    showSession(restored, group)
+export const requestNewTerminal = (projectKey: string, label: string, place: StartPlace): void => {
+  const action: NewAction = { kind: "terminal", projectKey, label, place }
+
+  setShared(NEW_ACTION_KEY, JSON.stringify(action))
+}
+
+export const requestNewAgent = (projectKey: string, place: StartPlace, harness: string): void => {
+  const action: NewAction = { kind: "agent", projectKey, place, harness }
+
+  setShared(NEW_ACTION_KEY, JSON.stringify(action))
+}
+
+interface PendingLaunch {
+  readonly projectKey: string
+  readonly sessionId: string
+  readonly until: number
+}
+
+const pendingLaunch = (): PendingLaunch | null => {
+  const raw = shared(PENDING_LAUNCH_KEY)
+
+  if (!raw) return null
+
+  try {
+    const parsed: PendingLaunch = JSON.parse(String(raw))
+
+    return parsed?.projectKey && parsed?.sessionId ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+interface HcRunReply {
+  readonly address?: string
+  readonly terminal?: string
+  readonly result?: { readonly address?: string }
+  readonly error?: { readonly message?: string }
+}
+
+const spawnProjectTerminal = async (projectKey: string, place: StartPlace, cx: AsyncContext): Promise<void> => {
+  const unique = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+  const tabId = `${TAB_PREFIX}term-${unique}`
+
+  const args = [
+    "run",
+    "--bg",
+    "--json",
+    "--no-parent",
+    ...(place.directory ? ["--cwd", place.directory] : []),
+    ...(place.machine !== LOCAL ? ["--on", place.machine] : []),
+    "--label",
+    `herdr.space=${PROJECT_SPACE}`,
+    "--label",
+    `herdr.tab=${tabId}`,
+  ]
+
+  const ran = await hc(args)
+
+  if (ran.code !== 0) {
+    let message = ran.stderr.trim() || ran.stdout.trim() || "Failed to start terminal"
+
+    try {
+      const parsed: HcRunReply | null = JSON.parse(ran.stdout || ran.stderr)
+
+      if (parsed?.error?.message) message = parsed.error.message
+    } catch {
+      message = ran.stderr.trim() || ran.stdout.trim() || "Failed to start terminal"
+    }
+
+    throw new Error(message)
+  }
+
+  const parsed: HcRunReply | null = JSON.parse(ran.stdout)
+  const rawAddress = parsed?.address ?? parsed?.result?.address ?? parsed?.terminal ?? ""
+
+  if (!rawAddress) throw new Error("hc run returned no terminal address")
+
+  const terminal = place.machine === LOCAL || rawAddress.includes("/") ? rawAddress : `${place.machine}/${rawAddress}`
+
+  const entry: TerminalTabEntry = {
+    kind: "terminal",
+    machine: place.machine,
+    terminal,
+    tabId,
+    title: "Terminal",
+  }
+
+  remember(projectKey)
+  showStart(null)
+  setShared(OPENED, terminal)
+  protectTerminalTab(terminal)
+  recordActivatedProjectTab(projectKey, entry)
+  focusWhenShown(terminal, null, cx)
+}
+
+const launchProjectAgent = async (projectKey: string, place: StartPlace, harness: string): Promise<void> => {
+  remember(projectKey)
+
+  const sessionId = await launch(
+    { projectId: place.projectId, harness, runtime: "hc", focus: false, fresh: true },
+    place.machine,
+  )
+
+  if (sessionId !== null) {
+    const next: PendingLaunch = { projectKey, sessionId, until: Date.now() + PENDING_LAUNCH_MS }
+
+    setShared(PENDING_LAUNCH_KEY, JSON.stringify(next))
+  }
+}
+
+export const processNewAction = (cx: AsyncContext): void => {
+  const raw = shared(NEW_ACTION_KEY)
+
+  if (!raw) return
+
+  setShared(NEW_ACTION_KEY, null)
+
+  let action: NewAction | null = null
+
+  try {
+    action = JSON.parse(String(raw))
+  } catch {
+    return
+  }
+
+  if (!action) return
+
+  if (action.kind === "terminal") {
+    const { projectKey, place } = action
+
+    cx.spawn(async (task) => {
+      await spawnProjectTerminal(projectKey, place, task).catch((error: Error) => {
+        notify({ title: "Could not open terminal", body: error.message, level: "error" })
+      })
+    })
 
     return
   }
 
-  const top = mainSession(group.tops)
+  const { projectKey, place, harness } = action
 
-  if (top) openTop(group, top, cx)
-  else newTop(group, false)
+  cx.spawn(async () => {
+    await launchProjectAgent(projectKey, place, harness).catch((error: Error) => {
+      notify({ title: `Could not start ${harness}`, body: error.message, level: "error" })
+    })
+  })
 }
 
-export const focusProjectSessionTab = (
+export const followPendingLaunch = (groups: readonly ProjectGroup[], cx: Context): void => {
+  const pending = pendingLaunch()
+
+  if (!pending) return
+
+  if (Date.now() > pending.until) {
+    setShared(PENDING_LAUNCH_KEY, null)
+
+    return
+  }
+
+  const group = groups.find((g) => g.key === pending.projectKey)
+  const wanted = group?.tops.find((s) => s.id === pending.sessionId)
+
+  if (group && wanted?.terminal) {
+    setShared(PENDING_LAUNCH_KEY, null)
+    showMain(wanted.terminal, group, wanted, cx)
+  }
+}
+
+export const focusProjectTab = (
   projectKey: string,
-  entry: SessionTabEntry,
+  entry: ProjectTabEntry,
   groups: readonly ProjectGroup[],
   sessions: readonly VibestSession[],
   cx: Context,
 ): boolean => {
+  if (entry.kind === "terminal") {
+    remember(projectKey)
+    showStart(null)
+    setShared(OPENED, entry.terminal)
+    recordActivatedProjectTab(projectKey, entry)
+    focusWhenShown(entry.terminal, null, cx)
+
+    return true
+  }
+
   const live = sessions.find((s) => s.machine === entry.machine && s.id === entry.sessionId)
 
   const group =
@@ -355,6 +576,38 @@ export const focusProjectSessionTab = (
   return showSession(live, group ?? { key: projectKey })
 }
 
+export const openProject = (group: ProjectGroup, cx: Context): void => {
+  const saved = lastActiveProjectTab(readProjectTabs(), group.key)
+
+  if (saved?.kind === "terminal" && panes().some((p) => p.terminal === saved.terminal)) {
+    focusProjectTab(group.key, saved, [group], group.sessions, cx)
+
+    return
+  }
+
+  const restored =
+    saved?.kind === "session"
+      ? group.sessions.find((s) => s.machine === saved.machine && s.id === saved.sessionId && s.terminal !== null)
+      : undefined
+
+  if (restored) {
+    if (restored.parentId === null && group.tops.includes(restored)) {
+      openTop(group, restored, cx)
+
+      return
+    }
+
+    showSession(restored, group)
+
+    return
+  }
+
+  const top = mainSession(group.tops)
+
+  if (top) openTop(group, top, cx)
+  else newTop(group, false)
+}
+
 export const closeCurrentProjectTab = (
   projectKey: string,
   key: string,
@@ -362,9 +615,18 @@ export const closeCurrentProjectTab = (
   sessions: readonly VibestSession[],
   cx: Context,
 ): void => {
+  const list = projectTabList(readProjectTabs(), projectKey)
+  const target = list.entries.find((item) => entryTabKey(item) === key)
   const { focus } = removeProjectTab(projectKey, key)
 
-  if (focus !== null) focusProjectSessionTab(projectKey, focus, groups, sessions, cx)
+  if (target?.kind === "terminal") {
+    const pane = paneOf(target.terminal)
+
+    if (pane) run("tab.close", { id: pane.tab, confirmed: true })
+    else run("terminal.kill", { terminal: target.terminal })
+  }
+
+  if (focus !== null) focusProjectTab(projectKey, focus, groups, sessions, cx)
 }
 
 const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly VibestSession[]): string | null => {
@@ -372,16 +634,20 @@ const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly Vi
 
   if (start) return start.key
 
-  const live = focusedVibestSession(groups, sessions, panes())
+  const tabs = readProjectTabs()
+  const target = focusedProjectTarget(tabs, groups, sessions, panes())
 
-  if (live) return live.group.key
+  if (target !== null) return target.kind === "session" ? target.group.key : target.projectKey
 
   const tab = focused()?.tab
 
   if (isProjectTab(tab)) {
-    const sessionId = local(tab ?? "").slice(TAB_PREFIX.length)
+    const localTab = local(tab ?? "")
+    const byTab = findProjectForTabId(tabs, tab ?? "") ?? findProjectForTabId(tabs, localTab)
 
-    return findProjectForSessionId(readProjectTabs(), sessionId)
+    if (byTab) return byTab.projectKey
+
+    return findProjectForSessionId(tabs, localTab.slice(TAB_PREFIX.length))
   }
 
   return null
@@ -398,7 +664,7 @@ export const switchRecentTab = (
     const prev = previousProjectTab(readProjectTabs(), projectKey)
 
     if (prev !== null) {
-      focusProjectSessionTab(projectKey, prev, groups, sessions, cx)
+      focusProjectTab(projectKey, prev, groups, sessions, cx)
 
       return
     }
@@ -420,7 +686,7 @@ export const selectTabIndex = (
   if (projectKey !== null) {
     const entry = projectTabAtIndex(readProjectTabs(), projectKey, index)
 
-    if (entry !== null) focusProjectSessionTab(projectKey, entry, groups, sessions, cx)
+    if (entry !== null) focusProjectTab(projectKey, entry, groups, sessions, cx)
 
     return
   }
@@ -447,18 +713,25 @@ export const closeActiveTab = (
     return
   }
 
-  const live = focusedVibestSession(groups, sessions, panes())
+  const tabs = readProjectTabs()
+  const target = focusedProjectTarget(tabs, groups, sessions, panes())
 
-  if (live !== null) {
-    const entry = sessionTabEntryFrom(live.session)
+  if (target !== null) {
+    if (target.kind === "terminal") {
+      closeCurrentProjectTab(target.projectKey, entryTabKey(target.entry), groups, sessions, cx)
 
-    if (!entry.subagent) return
+      return
+    }
+
+    const entry = sessionTabEntryFrom(target.session)
+
+    if (entry.topLevel) return
 
     const key = entryTabKey(entry)
-    const list = projectTabList(readProjectTabs(), live.group.key)
+    const list = projectTabList(tabs, target.group.key)
 
     if (list.entries.some((item) => entryTabKey(item) === key)) {
-      closeCurrentProjectTab(live.group.key, key, groups, sessions, cx)
+      closeCurrentProjectTab(target.group.key, key, groups, sessions, cx)
     }
 
     return
@@ -468,7 +741,7 @@ export const closeActiveTab = (
     const projectKey = activeProjectKey(groups, sessions)
 
     if (projectKey !== null) {
-      const list = projectTabList(readProjectTabs(), projectKey)
+      const list = projectTabList(tabs, projectKey)
 
       if (list.activeKey !== null) closeCurrentProjectTab(projectKey, list.activeKey, groups, sessions, cx)
     }
@@ -488,6 +761,8 @@ const awaited = (group: ProjectGroup, start: StartRequest | null): VibestSession
 }
 
 export const followProjects = (groups: readonly ProjectGroup[], cx: Context): void => {
+  followPendingLaunch(groups, cx)
+
   const tabs = new Set(panes().map((p) => local(p.tab)))
   const start = startRequest()
 

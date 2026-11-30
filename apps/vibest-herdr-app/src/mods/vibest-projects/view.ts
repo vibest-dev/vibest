@@ -5,7 +5,7 @@ import { iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { awayNote, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, COLORS, type Hex, type MarkChoice } from "../../shared/project-mark.ts"
-import { newTop, openProject, type Selected } from "../../shared/session-ui.ts"
+import { openProject, openProjectNewMenu, type Selected } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 
@@ -170,7 +170,7 @@ export class ProjectsView {
             .tooltip(away ?? ""),
         ),
       )
-      .when(hovered, (el) => el.child(iconButton(t, `new-${g.key}`, "plus", () => newTop(g, true))))
+      .when(hovered, (el) => el.child(iconButton(t, `new-${g.key}`, "plus", () => openProjectNewMenu(g))))
       .when(!hovered && g.tops.length > 0, (el) => el.child(this.rollup(g)))
 
     const editor = ui.editing === g.key ? [this.markEditor(g)] : []

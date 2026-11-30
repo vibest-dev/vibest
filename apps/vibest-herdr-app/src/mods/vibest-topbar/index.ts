@@ -1,5 +1,5 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, focused, nextCommand, panes, run, spaces, window } from "herdr"
+import { checking, focused, machines, nextCommand, openOverlay, panes, run, spaces, window } from "herdr"
 
 import { findNode } from "../../shared/layout-tree.ts"
 import { applyLayout, lightsShown, liveLayout, liveMetrics } from "../../shared/live-metrics.ts"
@@ -7,13 +7,15 @@ import { CONTENT, LEFT_GUTTER, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
 import { isProjectTab, local, TAB_PREFIX } from "../../shared/project-space.ts"
 import { hydrateProjectTabs, readProjectTabs, syncProjectTabs } from "../../shared/project-tabs-store.ts"
-import { findProjectForSessionId } from "../../shared/project-tabs.ts"
+import { findProjectForSessionId, findProjectForTabId } from "../../shared/project-tabs.ts"
 import {
   closeActiveTab,
   closeCurrentProjectTab,
-  focusProjectSessionTab,
+  focusProjectTab,
+  followPendingLaunch,
   inVibest,
-  newTop,
+  openProjectNewMenu,
+  processNewAction,
   selectTabIndex,
   showTabs,
   startRequest,
@@ -28,11 +30,13 @@ export default class Topbar extends View {
   panelFollowed: boolean | null = null
   hovered: string | null = null
   feed: VibestFeed
+  cx: AsyncContext
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.panelFollowed = null
     this.hovered = null
     this.feed = new VibestFeed()
+    this.cx = cx
 
     if (checking()) return
 
@@ -91,6 +95,7 @@ export default class Topbar extends View {
           sessions: live.sessions,
           vibestMachines: live.machines,
           panes: allPanes,
+          herdrMachines: machines(),
           localLoaded: this.feed.loaded && this.feed.state.note === "",
           startActive: start !== null,
         })
@@ -100,17 +105,25 @@ export default class Topbar extends View {
     if (!checking()) {
       applyLayout()
       this.followPanel(vibestMode)
+      processNewAction(this.cx)
+      followPendingLaunch(groups, this.cx)
     }
 
     const focusedTab = focused()?.tab
 
-    const activeProjectKey =
-      start?.key ??
-      synced.focused?.group.key ??
-      (isProjectTab(focusedTab)
-        ? findProjectForSessionId(synced.tabs, local(focusedTab ?? "").slice(TAB_PREFIX.length))
-        : null)
+    const focusedProject = synced.focused
+      ? synced.focused.kind === "session"
+        ? synced.focused.group.key
+        : synced.focused.projectKey
+      : null
 
+    const tabFallbackProject = isProjectTab(focusedTab)
+      ? (findProjectForTabId(synced.tabs, focusedTab ?? "")?.projectKey ??
+        findProjectForTabId(synced.tabs, local(focusedTab ?? ""))?.projectKey ??
+        findProjectForSessionId(synced.tabs, local(focusedTab ?? "").slice(TAB_PREFIX.length)))
+      : null
+
+    const activeProjectKey = start?.key ?? focusedProject ?? tabFallbackProject
     const activeGroup = activeProjectKey ? (groups.find((g) => g.key === activeProjectKey) ?? null) : null
 
     const state = topbarState({
@@ -127,13 +140,17 @@ export default class Topbar extends View {
 
     const gutter = findNode(tree, LEFT_GUTTER)
     const gutterWidth = gutter && !gutter.hidden ? CONTENT : 0
+    const activeTab = state.tabs.find((tab) => tab.kind !== "start" && tab.active)
+
+    const defaultMachine =
+      activeTab && (activeTab.kind === "session" || activeTab.kind === "terminal") ? activeTab.machine : null
 
     const ui: TopbarUi = {
       hovered: this.hovered,
       hover: (key) => this.hover(key),
       select: (tab: TopbarTab, cx: Context) => {
-        if (tab.kind === "session") {
-          focusProjectSessionTab(tab.projectKey, tab.entry, groups, live.sessions, cx)
+        if (tab.kind === "session" || tab.kind === "terminal") {
+          focusProjectTab(tab.projectKey, tab.entry, groups, live.sessions, cx)
 
           return
         }
@@ -150,7 +167,7 @@ export default class Topbar extends View {
           return
         }
 
-        if (tab.kind === "session") {
+        if (tab.kind === "session" || tab.kind === "terminal") {
           closeCurrentProjectTab(tab.projectKey, tab.key, groups, live.sessions, cx)
 
           return
@@ -160,13 +177,13 @@ export default class Topbar extends View {
       },
       add: () => {
         if (state.mode === "project" && activeGroup !== null) {
-          newTop(activeGroup, true)
+          openProjectNewMenu(activeGroup, defaultMachine)
 
           return
         }
 
-        if (state.mode === "space" && state.activeSpaceId !== null) {
-          run("tab.new", { space: state.activeSpaceId })
+        if (state.mode === "space") {
+          openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512, at: "pointer" })
         }
       },
     }

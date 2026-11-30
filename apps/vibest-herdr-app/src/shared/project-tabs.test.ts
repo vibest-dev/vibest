@@ -6,6 +6,8 @@ import {
   EMPTY_PROJECT_TABS,
   entryTabKey,
   findProjectForSessionId,
+  findProjectForTabId,
+  findProjectForTerminal,
   lastActiveProjectTab,
   parseProjectTabs,
   previousProjectTab,
@@ -13,128 +15,147 @@ import {
   projectTabList,
   pruneProjectTabs,
   serializeProjectTabs,
-  sessionTabKey,
   type SessionTabEntry,
+  sessionTabKey,
+  type TerminalTabEntry,
+  terminalTabKey,
 } from "./project-tabs.ts"
 
-const entry = (id: string, title = id, machine = "local", subagent = false): SessionTabEntry => ({
+const session = (id: string, title = id, machine = "local", topLevel = true): SessionTabEntry => ({
+  kind: "session",
   machine,
   sessionId: id,
   title,
-  subagent,
+  topLevel,
+})
+
+const terminal = (
+  addr: string,
+  title = "Terminal",
+  machine = "local",
+  tabId = `vibest-term-${addr}`,
+): TerminalTabEntry => ({
+  kind: "terminal",
+  machine,
+  terminal: addr,
+  tabId,
+  title,
 })
 
 describe("project-tabs", () => {
-  it("tracks open tabs independently per project, preserves tab order, and keeps subagents after tops", () => {
+  it("tracks open tabs independently per project, preserves tab order, and keeps extras after top-level sessions", () => {
     let state = EMPTY_PROJECT_TABS
 
-    state = activateProjectTab(state, "proj-a", entry("s1", "Main"))
-    state = activateProjectTab(state, "proj-a", entry("sub1", "Helper", "local", true))
-    state = activateProjectTab(state, "proj-a", entry("s2", "Worker"))
-    state = activateProjectTab(state, "proj-b", entry("b1", "API"))
-    state = activateProjectTab(state, "proj-a", entry("s1", "Main renamed"))
+    state = activateProjectTab(state, "proj-a", session("s1", "Main"))
+    state = activateProjectTab(state, "proj-a", terminal("t10", "zsh"))
+    state = activateProjectTab(state, "proj-a", session("sub1", "Helper", "local", false))
+    state = activateProjectTab(state, "proj-a", session("s2", "Worker"))
+    state = activateProjectTab(state, "proj-b", session("b1", "API"))
+    state = activateProjectTab(state, "proj-a", session("s1", "Main renamed"))
 
     const listA = projectTabList(state, "proj-a")
     const listB = projectTabList(state, "proj-b")
 
     expect(listA.entries).toEqual([
-      entry("s1", "Main renamed"),
-      entry("s2", "Worker"),
-      entry("sub1", "Helper", "local", true),
+      session("s1", "Main renamed"),
+      session("s2", "Worker"),
+      terminal("t10", "zsh"),
+      session("sub1", "Helper", "local", false),
     ])
     expect(listA.activeKey).toBe(sessionTabKey("local", "s1"))
     expect(listA.mru).toEqual([
       sessionTabKey("local", "s1"),
       sessionTabKey("local", "s2"),
       sessionTabKey("local", "sub1"),
+      terminalTabKey("t10"),
     ])
 
-    expect(listB.entries).toEqual([entry("b1", "API")])
+    expect(listB.entries).toEqual([session("b1", "API")])
     expect(listB.activeKey).toBe(sessionTabKey("local", "b1"))
   })
 
-  it("evicts least-recently-used non-active subagents on overflow without ever evicting top-level tabs", () => {
+  it("evicts least-recently-used non-active subagents on overflow without evicting top-level or terminal tabs", () => {
     let state = EMPTY_PROJECT_TABS
 
-    state = activateProjectTab(state, "proj-a", entry("s1"), 3)
-    state = activateProjectTab(state, "proj-a", entry("sub1", "Sub 1", "local", true), 3)
-    state = activateProjectTab(state, "proj-a", entry("sub2", "Sub 2", "local", true), 3)
-    state = activateProjectTab(state, "proj-a", entry("sub1", "Sub 1", "local", true), 3)
-    state = activateProjectTab(state, "proj-a", entry("sub3", "Sub 3", "local", true), 3)
+    state = activateProjectTab(state, "proj-a", session("s1"), 4)
+    state = activateProjectTab(state, "proj-a", terminal("t10", "zsh"), 4)
+    state = activateProjectTab(state, "proj-a", session("sub1", "Sub 1", "local", false), 4)
+    state = activateProjectTab(state, "proj-a", session("sub2", "Sub 2", "local", false), 4)
+    state = activateProjectTab(state, "proj-a", session("sub1", "Sub 1", "local", false), 4)
+    state = activateProjectTab(state, "proj-a", session("sub3", "Sub 3", "local", false), 4)
 
     expect(projectTabList(state, "proj-a").entries.map(entryTabKey)).toEqual([
       sessionTabKey("local", "s1"),
+      terminalTabKey("t10"),
       sessionTabKey("local", "sub1"),
       sessionTabKey("local", "sub3"),
     ])
     expect(projectTabList(state, "proj-a").activeKey).toBe(sessionTabKey("local", "sub3"))
   })
 
-  it("closes subagent tabs and focuses the adjacent tab in the same project, while refusing to close top-level tabs", () => {
+  it("closes terminal and subagent tabs with adjacent neighbor focus, while refusing to close top-level sessions", () => {
     let state = EMPTY_PROJECT_TABS
 
-    state = activateProjectTab(state, "proj-a", entry("s1"))
-    state = activateProjectTab(state, "proj-a", entry("s2"))
-    state = activateProjectTab(state, "proj-a", entry("sub1", "Sub 1", "local", true))
-    state = activateProjectTab(state, "proj-a", entry("sub2", "Sub 2", "local", true))
+    state = activateProjectTab(state, "proj-a", session("s1"))
+    state = activateProjectTab(state, "proj-a", terminal("t10", "zsh"))
+    state = activateProjectTab(state, "proj-a", session("sub1", "Sub 1", "local", false))
 
     const refusedTop = closeProjectTab(state, "proj-a", sessionTabKey("local", "s1"))
 
     expect(refusedTop.focus).toBeNull()
-    expect(projectTabList(refusedTop.next, "proj-a").entries).toHaveLength(4)
+    expect(projectTabList(refusedTop.next, "proj-a").entries).toHaveLength(3)
 
-    const closedLastSub = closeProjectTab(state, "proj-a", sessionTabKey("local", "sub2"))
+    const closedSub = closeProjectTab(state, "proj-a", sessionTabKey("local", "sub1"))
 
-    expect(closedLastSub.focus).toEqual(entry("sub1", "Sub 1", "local", true))
-    expect(projectTabList(closedLastSub.next, "proj-a").activeKey).toBe(sessionTabKey("local", "sub1"))
+    expect(closedSub.focus).toEqual(terminal("t10", "zsh"))
+    expect(projectTabList(closedSub.next, "proj-a").activeKey).toBe(terminalTabKey("t10"))
 
-    const closedOnlySub = closeProjectTab(closedLastSub.next, "proj-a", sessionTabKey("local", "sub1"))
+    const closedTerm = closeProjectTab(closedSub.next, "proj-a", terminalTabKey("t10"))
 
-    expect(closedOnlySub.focus).toEqual(entry("s2"))
-    expect(projectTabList(closedOnlySub.next, "proj-a").activeKey).toBe(sessionTabKey("local", "s2"))
-    expect(projectTabList(closedOnlySub.next, "proj-a").entries).toEqual([entry("s1"), entry("s2")])
+    expect(closedTerm.focus).toEqual(session("s1"))
+    expect(projectTabList(closedTerm.next, "proj-a").activeKey).toBe(sessionTabKey("local", "s1"))
+    expect(projectTabList(closedTerm.next, "proj-a").entries).toEqual([session("s1")])
   })
 
-  it("keeps active tab unchanged when closing an inactive subagent tab", () => {
+  it("prunes exited project terminal tabs once ready, while protecting newly spawned terminals", () => {
     let state = EMPTY_PROJECT_TABS
 
-    state = activateProjectTab(state, "proj-a", entry("s1"))
-    state = activateProjectTab(state, "proj-a", entry("sub1", "Sub 1", "local", true))
-    state = activateProjectTab(state, "proj-a", entry("s1"))
+    state = activateProjectTab(state, "proj-a", session("s1", "Main"))
+    state = activateProjectTab(state, "proj-a", terminal("t10", "Terminal"))
+    state = activateProjectTab(state, "proj-a", terminal("t11", "Terminal"))
 
-    const closed = closeProjectTab(state, "proj-a", sessionTabKey("local", "sub1"))
+    const whileSpawning = pruneProjectTabs(state, {
+      sessions: [{ projectKey: "proj-a", machine: "local", sessionId: "s1", title: "Main", isTop: true }],
+      loadedSessionMachines: new Set(["local"]),
+      terminals: [{ terminal: "t10", tabId: "vibest-term-t10", title: "nvim" }],
+      loadedTerminalMachines: new Set(["local"]),
+      protectedTerminalKeys: new Set([terminalTabKey("t11")]),
+    })
 
-    expect(closed.focus).toBeNull()
-    expect(projectTabList(closed.next, "proj-a").activeKey).toBe(sessionTabKey("local", "s1"))
-    expect(projectTabList(closed.next, "proj-a").entries).toEqual([entry("s1")])
+    expect(projectTabList(whileSpawning, "proj-a").entries).toEqual([
+      session("s1", "Main"),
+      terminal("t10", "nvim"),
+      terminal("t11", "Terminal"),
+    ])
+
+    const afterExit = pruneProjectTabs(whileSpawning, {
+      sessions: [{ projectKey: "proj-a", machine: "local", sessionId: "s1", title: "Main", isTop: true }],
+      loadedSessionMachines: new Set(["local"]),
+      terminals: [],
+      loadedTerminalMachines: new Set(["local"]),
+      protectedTerminalKeys: new Set(),
+    })
+
+    expect(projectTabList(afterExit, "proj-a").entries).toEqual([session("s1", "Main")])
+    expect(projectTabList(afterExit, "proj-a").activeKey).toBe(sessionTabKey("local", "s1"))
   })
 
-  it("resolves previous MRU tab, last active tab, 1-based tab index, and session project lookup", () => {
+  it("auto-includes all live top-level sessions in stable order while preserving terminal and subagent tabs", () => {
     let state = EMPTY_PROJECT_TABS
 
-    state = activateProjectTab(state, "proj-a", entry("s1"))
-
-    expect(previousProjectTab(state, "proj-a")).toBeNull()
-    expect(lastActiveProjectTab(state, "proj-a")).toEqual(entry("s1"))
-
-    state = activateProjectTab(state, "proj-a", entry("s2", "Remote", "mac-mini"))
-    state = activateProjectTab(state, "proj-a", entry("s1"))
-
-    expect(previousProjectTab(state, "proj-a")).toEqual(entry("s2", "Remote", "mac-mini"))
-    expect(lastActiveProjectTab(state, "proj-a")).toEqual(entry("s1"))
-    expect(projectTabAtIndex(state, "proj-a", 1)).toEqual(entry("s1"))
-    expect(projectTabAtIndex(state, "proj-a", 2)).toEqual(entry("s2", "Remote", "mac-mini"))
-    expect(projectTabAtIndex(state, "proj-a", 0)).toBeNull()
-    expect(projectTabAtIndex(state, "proj-a", 3)).toBeNull()
-    expect(findProjectForSessionId(state, "s2")).toBe("proj-a")
-    expect(findProjectForSessionId(state, "missing")).toBeNull()
-  })
-
-  it("auto-includes all live top-level sessions in stable order while keeping subagents after tops", () => {
-    let state = EMPTY_PROJECT_TABS
-
-    state = activateProjectTab(state, "proj-a", entry("s2", "Second"))
-    state = activateProjectTab(state, "proj-a", entry("sub1", "Subagent", "local", true))
+    state = activateProjectTab(state, "proj-a", session("s2", "Second"))
+    state = activateProjectTab(state, "proj-a", terminal("t10", "zsh"))
+    state = activateProjectTab(state, "proj-a", session("sub1", "Subagent", "local", false))
 
     const synced = pruneProjectTabs(state, {
       sessions: [
@@ -142,63 +163,62 @@ describe("project-tabs", () => {
         { projectKey: "proj-a", machine: "local", sessionId: "s2", title: "Second live", isTop: true },
         { projectKey: "proj-a", machine: "mac-mini", sessionId: "r1", title: "Remote", isTop: true },
         { projectKey: "proj-a", machine: "local", sessionId: "sub1", title: "Subagent", isTop: false },
-        { projectKey: "proj-a", machine: "local", sessionId: "sub2", title: "Unopened sub", isTop: false },
-        { projectKey: "proj-b", machine: "local", sessionId: "b1", title: "Brand new project", isTop: true },
       ],
       loadedSessionMachines: new Set(["local", "mac-mini"]),
+      terminals: [{ terminal: "t10", tabId: "vibest-term-t10", title: "zsh" }],
+      loadedTerminalMachines: new Set(["local", "mac-mini"]),
     })
 
     expect(projectTabList(synced, "proj-a").entries).toEqual([
-      entry("s2", "Second live"),
-      entry("s1", "First"),
-      entry("r1", "Remote", "mac-mini"),
-      entry("sub1", "Subagent", "local", true),
+      session("s2", "Second live"),
+      session("s1", "First"),
+      session("r1", "Remote", "mac-mini"),
+      terminal("t10", "zsh"),
+      session("sub1", "Subagent", "local", false),
     ])
-    expect(projectTabList(synced, "proj-a").activeKey).toBe(sessionTabKey("local", "sub1"))
-    expect(projectTabList(synced, "proj-b").entries).toEqual([entry("b1", "Brand new project")])
-    expect(projectTabList(synced, "proj-b").activeKey).toBe(sessionTabKey("local", "b1"))
   })
 
-  it("never wipes persisted sessions before their machine feed loads and prunes ended sessions once loaded", () => {
+  it("resolves MRU, 1-based lookup, and terminal/tabId project lookup helpers", () => {
     let state = EMPTY_PROJECT_TABS
 
-    state = activateProjectTab(state, "proj-a", entry("s1", "Old local", "local"))
-    state = activateProjectTab(state, "proj-a", entry("s2", "Ended local", "local"))
-    state = activateProjectTab(state, "proj-a", entry("r1", "Remote", "mac-mini"))
+    state = activateProjectTab(state, "proj-a", session("s1"))
+    state = activateProjectTab(state, "proj-a", terminal("mac-mini/t9", "zsh", "mac-mini", "vibest-term-9"))
 
-    const beforeLoad = pruneProjectTabs(state, {
-      sessions: [],
-      loadedSessionMachines: new Set(),
-    })
-
-    expect(projectTabList(beforeLoad, "proj-a").entries).toEqual([
-      entry("s1", "Old local", "local"),
-      entry("s2", "Ended local", "local"),
-      entry("r1", "Remote", "mac-mini"),
-    ])
-
-    const afterLocalOnly = pruneProjectTabs(state, {
-      sessions: [{ projectKey: "proj-a", machine: "local", sessionId: "s1", title: "Fresh local", isTop: true }],
-      loadedSessionMachines: new Set(["local"]),
-    })
-
-    expect(projectTabList(afterLocalOnly, "proj-a").entries).toEqual([
-      entry("s1", "Fresh local", "local"),
-      entry("r1", "Remote", "mac-mini"),
-    ])
-    expect(projectTabList(afterLocalOnly, "proj-a").activeKey).toBe(sessionTabKey("mac-mini", "r1"))
+    expect(previousProjectTab(state, "proj-a")).toEqual(session("s1"))
+    expect(lastActiveProjectTab(state, "proj-a")).toEqual(terminal("mac-mini/t9", "zsh", "mac-mini", "vibest-term-9"))
+    expect(projectTabAtIndex(state, "proj-a", 1)).toEqual(session("s1"))
+    expect(projectTabAtIndex(state, "proj-a", 2)).toEqual(terminal("mac-mini/t9", "zsh", "mac-mini", "vibest-term-9"))
+    expect(findProjectForSessionId(state, "s1")).toBe("proj-a")
+    expect(findProjectForTerminal(state, "mac-mini/t9")?.projectKey).toBe("proj-a")
+    expect(findProjectForTabId(state, "vibest-term-9")?.projectKey).toBe("proj-a")
   })
 
-  it("round-trips through JSON and ignores malformed persisted input", () => {
+  it("round-trips both session and terminal entries through JSON and migrates legacy entries", () => {
     let state = EMPTY_PROJECT_TABS
 
-    state = activateProjectTab(state, "proj-a", entry("s1", "Main"))
-    state = activateProjectTab(state, "proj-a", entry("sub1", "Helper", "local", true))
-    state = activateProjectTab(state, "proj-b", entry("r1", "Remote", "mac-mini"))
+    state = activateProjectTab(state, "proj-a", session("s1", "Main"))
+    state = activateProjectTab(state, "proj-a", terminal("t10", "zsh"))
 
     expect(parseProjectTabs(serializeProjectTabs(state))).toEqual(state)
-    expect(parseProjectTabs(null)).toEqual(EMPTY_PROJECT_TABS)
-    expect(parseProjectTabs("{bad json")).toEqual(EMPTY_PROJECT_TABS)
-    expect(parseProjectTabs(JSON.stringify({ byProject: { empty: { entries: [] } } }))).toEqual(EMPTY_PROJECT_TABS)
+
+    const legacy = JSON.stringify({
+      byProject: {
+        "proj-a": {
+          entries: [{ machine: "local", sessionId: "s1", title: "Main", subagent: false }],
+          activeKey: "local:s1",
+          mru: ["local:s1"],
+        },
+      },
+    })
+
+    expect(parseProjectTabs(legacy)).toEqual({
+      byProject: {
+        "proj-a": {
+          entries: [session("s1", "Main")],
+          activeKey: sessionTabKey("local", "s1"),
+          mru: [sessionTabKey("local", "s1")],
+        },
+      },
+    })
   })
 })

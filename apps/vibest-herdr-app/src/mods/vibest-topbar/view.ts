@@ -28,6 +28,7 @@ const CLEAR = "#00000000"
 const TAB_HEIGHT = 32
 const TAB_WIDTH = 152
 const TOPBAR_BUTTON = 28
+const TERMINAL_ICON = 14
 const REMOTE_ICON = 12
 const DOT = 6
 const CLOSE_SIZE = 16
@@ -98,7 +99,9 @@ const trailingSlot = (
 }
 
 const tabTooltip = (tab: TopbarTab): string => {
-  if (tab.kind === "session" && tab.machine !== LOCAL) return `${tab.title} (${tab.machine})`
+  if ((tab.kind === "session" || tab.kind === "terminal") && tab.machine !== LOCAL) {
+    return `${tab.title} (${tab.machine})`
+  }
 
   return tab.title
 }
@@ -129,7 +132,9 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
   const hovered = ui.hovered === tab.key
   const closable = tab.kind === "session" ? tab.closable : true
   const dot = tab.kind === "start" ? null : statusDot(t, tab.status)
-  const remoteMachine = tab.kind === "session" && tab.machine !== LOCAL ? tab.machine : null
+
+  const remoteMachine =
+    (tab.kind === "session" || tab.kind === "terminal") && tab.machine !== LOCAL ? tab.machine : null
 
   return h_flex()
     .id(`ws-tab-${index}`)
@@ -155,6 +160,14 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => ui.select(tab, cx))
     .on_hover(ui.hover(tab.key))
+    .when(tab.kind === "terminal", (el) =>
+      el.child(
+        svg("icons/shell.svg")
+          .size(TERMINAL_ICON)
+          .flex_none()
+          .text_color(active ? t.muted : t.dim),
+      ),
+    )
     .when(remoteMachine !== null, (el) =>
       el.child(
         svg(machineIcon(remoteMachine))
