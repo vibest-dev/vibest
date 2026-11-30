@@ -15,7 +15,7 @@ import { HttpApi, HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 import * as NetAddress from "effect/net/NetAddress"
 
-import { AdmissionLive } from "./gates.ts"
+import { AdmissionLive, CallerGuardsLive } from "./gates.ts"
 import * as Listing from "./listing.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
 import { defectResponseLayer } from "./middleware/defect-response.ts"
@@ -226,6 +226,7 @@ const uiLayer = Layer.unwrap(
 
     const apiRoutes = HttpApiBuilder.layer(VibestApi).pipe(
       Layer.provide(handlersCore),
+      Layer.provide(CallerGuardsLive),
       Layer.provide(UiCallerMiddlewareLive),
       Layer.provide(UiProtocolMiddlewareLive),
       Layer.provide(AdmissionLive),

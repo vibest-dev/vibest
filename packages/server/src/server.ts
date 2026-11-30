@@ -36,7 +36,7 @@ import { Etag, HttpPlatform, HttpRouter, HttpServer } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 
-import { AdmissionLive, CallerMiddlewareLive, ProtocolMiddlewareLive } from "./gates.ts"
+import { AdmissionLive, CallerGuardsLive, CallerMiddlewareLive, ProtocolMiddlewareLive } from "./gates.ts"
 import { AgentHandler } from "./handlers/agent.ts"
 import { AttentionHandler } from "./handlers/attention.ts"
 import { AutomationHandler } from "./handlers/automation.ts"
@@ -103,6 +103,7 @@ export const handlers = handlersCore.pipe(
 
 const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json" }).pipe(
   Layer.provide(handlersCore),
+  Layer.provide(CallerGuardsLive),
   Layer.provide(CallerMiddlewareLive),
   Layer.provide(AdmissionLive),
   Layer.provide(ProtocolMiddlewareLive),

@@ -15,6 +15,7 @@ import type { WatchEvent } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
+import { CallerGuardsLive } from "@vibest/server/gates"
 import * as Listing from "@vibest/server/listing"
 import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, served } from "@vibest/testkit/machines-fakes"
@@ -111,6 +112,7 @@ const fakeRemoteSocket = (options: {
 
     const apiLayer = HttpApiBuilder.layer(FakeRemoteApi).pipe(
       Layer.provide(Layer.mergeAll(daemonHandlers, remoteHandlers, watchHandlers)),
+      Layer.provide(CallerGuardsLive),
       Layer.provide(noopMiddleware),
     )
 
