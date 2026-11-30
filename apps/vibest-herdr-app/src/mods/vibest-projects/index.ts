@@ -1,10 +1,9 @@
-import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { appHome, checking, exec, focused, machines, nextCommand, run } from "herdr"
 
 import { machineKinds, probeMachine, publishKinds } from "../../shared/machine-icons.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
-import { chosenText, FAVICONS, type Hex, type MarkChoice } from "../../shared/project-mark.ts"
+import { FAVICONS, type MarkChoice } from "../../shared/project-mark.ts"
 import { isProjectTab } from "../../shared/project-space.ts"
 import { hydrateProjectTabs } from "../../shared/project-tabs-store.ts"
 import {
@@ -55,8 +54,6 @@ export default class Projects extends View implements ProjectsUi {
   cx: AsyncContext
   marks: Record<string, MarkChoice>
   favicons: Map<string, string | null>
-  editing: string | null
-  input: InputState
   views: Record<string, MachineView>
   reading: Set<string>
   probed: Set<string>
@@ -65,18 +62,9 @@ export default class Projects extends View implements ProjectsUi {
     this.hovered = null
     this.marks = savedMarks()
     this.favicons = new Map()
-    this.editing = null
     this.views = {}
     this.reading = new Set()
     this.probed = new Set()
-    this.input = InputState.new({ placeholder: "Aa" })
-    this.input.on("change", (_e, changed) => {
-      if (this.editing !== null) this.choose(this.editing, { text: chosenText(this.input.value()) }, changed)
-    })
-    this.input.on("submit", (_e, done) => {
-      this.editing = null
-      done.notify()
-    })
     this.feed = new VibestFeed()
     this.cx = cx
 
@@ -180,33 +168,6 @@ export default class Projects extends View implements ProjectsUi {
         task.notify()
       })
     }
-  }
-
-  choose(key: string, choice: MarkChoice | null, cx: Context): void {
-    const { [key]: before, ...others } = this.marks
-
-    const { text, color } = { ...before, ...choice }
-    const kept: MarkChoice = { text: text || undefined, color }
-
-    this.marks = choice && (text || color) ? { ...others, [key]: kept } : others
-    localStorage.setItem(MARKS, JSON.stringify(this.marks))
-    cx.notify()
-  }
-
-  colour(key: string, color: Hex | null, cx: Context): void {
-    if (color !== null) return this.choose(key, { color }, cx)
-
-    this.editing = null
-    this.choose(key, null, cx)
-  }
-
-  edit(key: string, cx: Context): void {
-    this.editing = this.editing === key ? null : key
-    this.input.set_value(this.marks[key]?.text ?? "")
-
-    if (this.editing !== null) this.input.focus()
-
-    cx.notify()
   }
 
   hover(id: string) {

@@ -1,10 +1,10 @@
-import { h_flex, Input, type InputState, v_flex } from "gpui-base"
+import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, image, svg } from "gpui-kit"
 
 import { iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { awayNote, type ProjectGroup } from "../../shared/project-groups.ts"
-import { chosenMark, COLORS, type Hex, type MarkChoice } from "../../shared/project-mark.ts"
+import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { openProject, openProjectNewMenu, type Selected } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
@@ -13,11 +13,7 @@ export interface ProjectsUi {
   readonly hovered: string | null
   readonly selected: Selected | null
   readonly marks: Readonly<Record<string, MarkChoice>>
-  readonly editing: string | null
-  readonly input: InputState
   favicon(g: ProjectGroup): string | null
-  edit(key: string, cx: Context): void
-  colour(key: string, color: Hex | null, cx: Context): void
   hover(id: string): (on: boolean, cx: Context) => void
 }
 
@@ -84,46 +80,6 @@ export class ProjectsView {
       .child(mark.text)
   }
 
-  markEditor(g: ProjectGroup): Element {
-    const t = this.t
-    const chosen = chosenMark(g.label, this.ui.marks[g.key]).color
-
-    return h_flex()
-      .id(`mark-editor-${g.key}`)
-      .h(ROW)
-      .px(8)
-      .gap(8)
-      .items_center()
-      .flex_none()
-      .child(
-        div()
-          .w(64)
-          .h(24)
-          .px(8)
-          .flex()
-          .items_center()
-          .rounded(4)
-          .border(1)
-          .border_color(t.border)
-          .child(Input.new(this.ui.input).h_full().text_size(SMALL()).text_color(t.foreground)),
-      )
-      .children(
-        COLORS.map((color) =>
-          div()
-            .id(`mark-${g.key}-${color}`)
-            .size(MARK)
-            .flex_none()
-            .rounded(4)
-            .bg(color)
-            .when(color === chosen, (el) => el.border(2).border_color(t.foreground))
-            .cursor_pointer()
-            .on_click((_, cx) => this.ui.colour(g.key, color, cx)),
-        ),
-      )
-      .child(div().flex_1())
-      .child(iconButton(t, `mark-reset-${g.key}`, "x", (cx) => this.ui.colour(g.key, null, cx)))
-  }
-
   activityIndicator(activity: ProjectGroup["activity"]): Element | null {
     const t = this.t
 
@@ -161,8 +117,7 @@ export class ProjectsView {
     const hovered = ui.hovered === id
     const away = awayNote(g)
 
-    const head = this.row(id, ROW, on, (cx) => openProject(g, cx))
-      .on_mouse_down("right", (_e, cx) => ui.edit(g.key, cx))
+    return this.row(id, ROW, on, (cx) => openProject(g, cx))
       .child(this.mark(g))
       .child(this.title(g.label, true).font_medium())
       .when(away !== null, (el) =>
@@ -177,10 +132,6 @@ export class ProjectsView {
       )
       .when(hovered, (el) => el.child(iconButton(t, `new-${g.key}`, "plus", () => openProjectNewMenu(g))))
       .when(!hovered && g.tops.length > 0, (el) => el.child(this.rollup(g)))
-
-    const editor = ui.editing === g.key ? [this.markEditor(g)] : []
-
-    return v_flex().flex_none().child(head).children(editor)
   }
 
   render(groups: readonly ProjectGroup[], note: string): Element {
