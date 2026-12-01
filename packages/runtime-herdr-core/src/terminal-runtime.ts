@@ -1,4 +1,4 @@
-import { NodeChildProcessSpawner, NodeFileSystem, NodePath } from "@effect/platform-node-shared"
+import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
 import { api, type HcFailure, type HcClient, HcTransportError, type Notice } from "@vibest/herdr-core-sdk"
 import type * as VibestPlugin from "@vibest/plugin/effect"
 import { Runtime as RuntimeApi } from "@vibest/plugin/effect"
@@ -12,7 +12,6 @@ import {
   Duration,
   Effect,
   type FileSystem,
-  Layer,
   Option,
   type Path,
   Predicate,
@@ -59,61 +58,9 @@ export const LABEL = {
   session: "vibest.session",
   seen: "herdr.seen",
   typed: "vibest.typed",
-  pid: "vibest.pid",
 } as const
 
 export const TYPED_LAUNCH_MS = 120_000
-
-export const parsePid = (value: string | undefined): number | undefined => {
-  if (value === undefined || !/^\d+$/.test(value)) return undefined
-  const pid = Number(value)
-
-  return Number.isSafeInteger(pid) && pid > 0 ? pid : undefined
-}
-
-export const parseParentMap = (stdout: string): ReadonlyMap<number, number> => {
-  const parents = new Map<number, number>()
-
-  for (const line of stdout.split("\n")) {
-    const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(line)
-
-    if (match === null) continue
-    const pid = Number(match[1])
-    const ppid = Number(match[2])
-
-    if (Number.isSafeInteger(pid) && pid > 0 && Number.isSafeInteger(ppid) && ppid >= 0) parents.set(pid, ppid)
-  }
-
-  return parents
-}
-
-export const isDescendant = (pid: number, ancestor: number, parents: ReadonlyMap<number, number>): boolean => {
-  if (pid === ancestor) return true
-  const seen = new Set<number>([pid])
-  let current = parents.get(pid)
-
-  while (current !== undefined && current > 0 && !seen.has(current)) {
-    if (current === ancestor) return true
-    seen.add(current)
-    current = parents.get(current)
-  }
-
-  return false
-}
-
-const spawnerLayer = Layer.provide(NodeChildProcessSpawner.layer, Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))
-
-const readProcessParents: Effect.Effect<ReadonlyMap<number, number> | undefined> = Host.capture(
-  "ps",
-  ["-x", "-o", "pid=,ppid="],
-  { timeout: Duration.seconds(2) },
-).pipe(
-  Effect.provide(spawnerLayer),
-  Effect.map((captured) =>
-    captured !== undefined && captured.exitCode === 0 ? parseParentMap(captured.stdout) : undefined,
-  ),
-  Effect.orElseSucceed(() => undefined),
-)
 
 export const shellTypedRecently = (
   labels: Readonly<Record<string, string>> | undefined,
@@ -140,7 +87,6 @@ export const seenOf = (t: api.Terminal): VibestPlugin.Runtime.Seen => {
 
 export const PRESENT_SESSION = "session"
 export const PRESENT_PROJECT_ID = "projectId"
-export const PRESENT_PID = "pid"
 
 const INTERACTIVE_SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"])
 
@@ -229,26 +175,10 @@ const decodeCreated = Schema.decodeUnknownSync(api.Terminal)
 const decodeStatus = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.optional(Schema.NullOr(api.Status)) }))
 const decodeForeground = Schema.decodeUnknownSync(Schema.NullishOr(api.Foreground))
 
-type PendingLaunch = {
-  readonly sessionId: string | undefined
-  readonly command: string | undefined
-}
-
-const commandBase = (value: string | undefined): string | undefined =>
-  value === undefined || value === "" ? undefined : value.replace(/^-/, "").replace(/^.*\//, "")
-
-const matchesPendingLaunch = (fg: api.Foreground, pending: PendingLaunch): boolean => {
-  if (pending.sessionId !== undefined && fg.argv.some((arg) => arg.includes(pending.sessionId!))) return true
-  const base = commandBase(pending.command)
-
-  return base !== undefined && (commandBase(fg.name) === base || commandBase(fg.argv[0]) === base)
-}
-
 type Core = {
   readonly hc: HcClient
   readonly busy: Set<string>
   readonly waiting: Map<string, Set<Deferred.Deferred<void>>>
-  readonly awaitingPid: Map<string, PendingLaunch>
 }
 
 export const make = (deps: {
@@ -256,7 +186,6 @@ export const make = (deps: {
   readonly socket: string
   readonly scope: Scope.Scope
   readonly typedLaunch?: Duration.Input
-  readonly processParents?: Effect.Effect<ReadonlyMap<number, number> | undefined>
   readonly name?: string
   readonly caller?: VibestPlugin.Runtime.RuntimeCaller<HcTerminal>
   readonly link?: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["link"]
@@ -265,7 +194,6 @@ export const make = (deps: {
   Effect.gen(function* () {
     const { connect, scope } = deps
     const typedLaunchMs = Duration.toMillis(deps.typedLaunch ?? Duration.millis(TYPED_LAUNCH_MS))
-    const processParents = deps.processParents ?? readProcessParents
     const events = yield* PubSub.unbounded<RuntimeEvent>()
     const cores = new Map<string, Core>()
     const home = yield* connect(deps.socket)
@@ -280,7 +208,6 @@ export const make = (deps: {
 
     const exited = (socket: string, core: Core, address: string) => {
       core.busy.delete(address)
-      core.awaitingPid.delete(address)
 
       return wake(core, address).pipe(
         Effect.andThen(PubSub.publish(events, { type: "exited", terminal: hcTerminal(socket, address, deps.socket) })),
@@ -336,20 +263,11 @@ export const make = (deps: {
         })
 
       if (type === "foreground") {
-        const fg = decodeForeground(data)
-
-        if (fg !== null && fg !== undefined && !atShell(fg)) {
+        if (!atShell(decodeForeground(data))) {
           core.busy.add(terminal)
-          const pending = core.awaitingPid.get(terminal)
-          const matched = pending !== undefined && matchesPendingLaunch(fg, pending)
-
-          if (matched) core.awaitingPid.delete(terminal)
 
           return core.hc
-            .call("terminal.label", {
-              terminal,
-              labels: { [LABEL.typed]: "", ...(matched && { [LABEL.pid]: String(fg.pid) }) },
-            })
+            .call("terminal.label", { terminal, labels: { [LABEL.typed]: "" } })
             .pipe(Effect.asVoid, Effect.ignore)
         }
 
@@ -400,7 +318,6 @@ export const make = (deps: {
           hc: socket === deps.socket ? home : yield* connect(socket),
           busy: new Set(),
           waiting: new Map(),
-          awaitingPid: new Map(),
         }
 
         cores.set(socket, core)
@@ -550,67 +467,31 @@ export const make = (deps: {
         Effect.map((r) => r.text),
       )
 
-    const terminalRunning = (t: api.Terminal): Effect.Effect<boolean> => {
-      if (t.state !== "live") return Effect.succeed(false)
-      const expectedPid = parsePid(t.labels[LABEL.pid])
-      const fg = t.foreground
-
-      if (fg !== null && fg !== undefined && !atShell(fg)) {
-        if (expectedPid === undefined) return Effect.succeed(true)
-
-        if (fg.pid === expectedPid) return Effect.succeed(true)
-
-        if (t.address.includes(":")) return Effect.succeed(false)
-
-        return processParents.pipe(
-          Effect.map((parents) => parents !== undefined && isDescendant(fg.pid, expectedPid, parents)),
-        )
-      }
-
-      if (
-        (fg === null || fg === undefined) &&
-        expectedPid === undefined &&
-        t.argv.length > 0 &&
-        !atShell({ name: t.argv[0]!, argv: t.argv })
-      )
-        return Effect.succeed(true)
-
-      if (!shellTypedRecently(t.labels, true, Date.now(), typedLaunchMs)) return Effect.succeed(false)
-
-      if (expectedPid === undefined) return Effect.succeed(true)
-
-      if (t.address.includes(":")) return Effect.succeed(false)
-
-      return processParents.pipe(Effect.map((parents) => parents !== undefined && parents.has(expectedPid)))
-    }
-
     const state: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["state"]> = (terminal) =>
       get(terminal).pipe(
         Effect.flatMap((t) =>
-          t.state !== "live"
-            ? Effect.fail(
+          t.state === "live"
+            ? Effect.succeed(agentStateOf(t.status))
+            : Effect.fail(
                 new RuntimeApi.RuntimeError({
                   code: "not_found",
                   message: `terminal ${formatHcTerminal(terminal)} has finished`,
                 }),
-              )
-            : terminalRunning(t).pipe(
-                Effect.map((running) => (running ? agentStateOf(t.status) : ("unknown" as const))),
               ),
         ),
       )
 
     const process: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["process"] = (terminal) =>
       get(terminal).pipe(
-        Effect.flatMap((t) => {
+        Effect.map((t) => {
           if (t.state !== "live")
-            return Effect.succeed(
-              t.exit_code === null || t.exit_code === undefined
-                ? { running: false }
-                : { running: false, exitCode: t.exit_code },
-            )
+            return t.exit_code === null || t.exit_code === undefined
+              ? { running: false }
+              : { running: false, exitCode: t.exit_code }
 
-          return terminalRunning(t).pipe(Effect.map((running) => ({ running })))
+          if (!atShell(t.foreground)) return { running: true }
+
+          return { running: shellTypedRecently(t.labels, true, Date.now(), typedLaunchMs) }
         }),
       )
 
@@ -672,24 +553,10 @@ export const make = (deps: {
       Effect.gen(function* () {
         const { hc, core, address } = yield* reach(terminal)
         yield* backToShell(core, address, terminal)
-        const line = yield* typed(launch)
+        yield* typeLine(hc, address, yield* typed(launch))
         yield* failWith(
-          hc.call("terminal.label", {
-            terminal: address,
-            labels: { [LABEL.typed]: String(Date.now()), [LABEL.pid]: "" },
-          }),
+          hc.call("terminal.label", { terminal: address, labels: { [LABEL.typed]: String(Date.now()) } }),
         ).pipe(Effect.asVoid)
-        core.awaitingPid.set(address, {
-          sessionId: launch.env["VIBEST_SESSION_ID"],
-          command: launch.argv[0],
-        })
-        yield* typeLine(hc, address, line).pipe(
-          Effect.tapError(() =>
-            Effect.sync(() => {
-              core.awaitingPid.delete(address)
-            }),
-          ),
-        )
       })
 
     const seen: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["seen"]> = (terminal) =>
@@ -708,13 +575,10 @@ export const make = (deps: {
       const project = info[PRESENT_PROJECT_ID]
 
       if (session === undefined || session === "" || project === undefined || project === "") return Effect.void
-      const pid = parsePid(info[PRESENT_PID])
 
       return reach(terminal).pipe(
-        Effect.flatMap(({ hc, core, address }) => {
-          core.awaitingPid.delete(address)
-
-          return failWith(
+        Effect.flatMap(({ hc, address }) =>
+          failWith(
             hc.call("terminal.label", {
               terminal: address,
               labels: {
@@ -724,11 +588,10 @@ export const make = (deps: {
                 "herdr.space": "",
                 "herdr.tab": "",
                 [LABEL.typed]: String(Date.now()),
-                [LABEL.pid]: pid === undefined ? "" : String(pid),
               },
             }),
-          )
-        }),
+          ),
+        ),
         Effect.asVoid,
       )
     }

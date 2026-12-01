@@ -5,6 +5,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf } from "@vibest/testkit/directory"
+import { FakeProcesses } from "@vibest/testkit/fake-processes"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { HARNESSES, PULLING_PI } from "@vibest/testkit/harnesses"
 import { until } from "@vibest/testkit/observe"
@@ -279,9 +280,11 @@ describe.concurrent("an idle session takes its next batch", () => {
     "a working launch-argv execution on a pulling harness is not closed as not_started when a follow-up message arrives",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
+      const processes = yield* FakeProcesses
       const sessionStore = yield* SessionStore.Service
       const sessions = yield* Session.Service
       const repo = yield* makeRepository
+      yield* processes.set(60_000, "alive")
       yield* Ref.set(herdr.onStarted, (session) => sessionStore.patchLive(session, { ready: 1, pid: 60_000 }))
       const { id } = yield* sessions.spawn(yield* spawnInput(repo, "pulling-pi"))
       yield* until(sessionStore.getSession(id), (row) => !!row && (row.process?.placedAt ?? null) !== null)

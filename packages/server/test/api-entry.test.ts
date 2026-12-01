@@ -383,9 +383,8 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "session.attach with detach: true resolves to launch even inside a runtime terminal, and session.claim passes pid to present",
+    "session.attach with detach: true resolves to launch even inside a runtime terminal",
     Effect.gen(function* () {
-      const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
       const c = asCli(yield* client, repo)
 
@@ -398,22 +397,6 @@ describe("vibest.sock", () => {
       })
 
       assert.deepStrictEqual(detached.place, { in: "launch", runtime: "herdr" })
-
-      const claimed = yield* c["server.session"]["session.claim"]({
-        payload: {
-          agent: "coordinator",
-          runtime: "herdr",
-          harness: "pi",
-          fresh: false,
-          terminal: { id: "test/claim-pid" },
-          pid: 4242,
-        },
-      })
-
-      const presents = yield* herdr.callsTo("present")
-      const matched = presents.find((call) => call.info.session === claimed.sessionId)
-      assert.isDefined(matched)
-      assert.strictEqual(matched?.info.pid, "4242")
     }),
   )
 })

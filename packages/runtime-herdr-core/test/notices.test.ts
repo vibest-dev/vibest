@@ -20,27 +20,14 @@ import {
 } from "effect"
 import * as Socket from "effect/socket/Socket"
 
-import {
-  hcTerminal,
-  LABEL,
-  PRESENT_PID,
-  PRESENT_PROJECT_ID,
-  PRESENT_SESSION,
-  TYPED_LAUNCH_MS,
-  make,
-} from "../src/terminal-runtime.ts"
+import { hcTerminal, LABEL, TYPED_LAUNCH_MS, make } from "../src/terminal-runtime.ts"
 
 const shell = { argv: ["/bin/zsh"], cwd: "/tmp", name: "zsh", pid: 100 }
 const sleeping = { argv: ["sleep", "5"], cwd: "/tmp", name: "sleep", pid: 101 }
-const unrelated = { argv: ["claude"], cwd: "/tmp", name: "claude", pid: 5000 }
-const claimed = { argv: ["node", "/usr/bin/pi"], cwd: "/tmp", name: "node", pid: 6000 }
-const claimedChild = { argv: ["git", "status"], cwd: "/tmp", name: "git", pid: 6001 }
 
 type Foreground = typeof shell
 
-type Status = { readonly state: string; readonly detail?: string | null } | null
-
-const recordedTerminal = (foreground: Foreground, labels: Readonly<Record<string, string>>, status: Status = null) =>
+const recordedTerminal = (foreground: Foreground, labels: Readonly<Record<string, string>>) =>
   JSON.stringify({
     address: "t1",
     argv: ["/bin/zsh"],
@@ -65,7 +52,7 @@ const recordedTerminal = (foreground: Foreground, labels: Readonly<Record<string
     screen: "exact",
     signal: null,
     state: "live",
-    status,
+    status: null,
     status_ms: null,
     template: null,
     title: "",
@@ -93,9 +80,7 @@ const fakeCore = Effect.gen(function* () {
   const dir = yield* fs.makeTempDirectoryScoped({ prefix: "vibest-hc-rt-" })
   const socketPath = path.join(dir, "hc.sock")
   const foreground = yield* Ref.make<Foreground>(shell)
-  const status = yield* Ref.make<Status>(null)
   const labels = yield* Ref.make<Record<string, string>>({ "vibest.runtime": "hc" })
-  const parents = yield* Ref.make<ReadonlyMap<number, number>>(new Map())
   const calls = yield* Ref.make<ReadonlyArray<string>>([])
   const subscribers = yield* Queue.unbounded<Subscriber>()
 
@@ -114,7 +99,7 @@ const fakeCore = Effect.gen(function* () {
       const reply = (result: string) => writer.write(`{"id":${request.id},"jsonrpc":"2.0","result":${result}}\n`)
 
       const terminalJson = Effect.gen(function* () {
-        return recordedTerminal(yield* Ref.get(foreground), yield* Ref.get(labels), yield* Ref.get(status))
+        return recordedTerminal(yield* Ref.get(foreground), yield* Ref.get(labels))
       })
 
       if (request.method === "events.subscribe") {
@@ -141,14 +126,7 @@ const fakeCore = Effect.gen(function* () {
   yield* Effect.forkScoped(server.run(serve))
   const connector = yield* SocketConnector
   const connect = (at: string) => Hc.make(at).pipe(Effect.provideService(SocketConnector, connector))
-
-  const runtime = yield* make({
-    connect,
-    socket: socketPath,
-    scope: yield* Effect.scope,
-    processParents: Ref.get(parents),
-  })
-
+  const runtime = yield* make({ connect, socket: socketPath, scope: yield* Effect.scope })
   const terminal = hcTerminal(socketPath, "t1", socketPath)
   const seen = yield* Queue.unbounded<VibestPlugin.Runtime.RuntimeEvent>()
   yield* runtime.events.pipe(
@@ -169,9 +147,7 @@ const fakeCore = Effect.gen(function* () {
     follow,
     runtime,
     foreground,
-    status,
     labels,
-    parents,
     calls,
     connect,
     socketPath,
@@ -253,87 +229,6 @@ describe("runtime-herdr-core against a fake core", () => {
       yield* Fiber.join(running)
       assert.strictEqual(yield* sentCount(core.calls), 1)
       assert.deepStrictEqual(yield* core.next, { type: "exited", terminal: core.terminal })
-    }),
-  )
-
-  live(
-    "process and state do not adopt an unrelated foreground process when a claimed pid is recorded",
-    Effect.gen(function* () {
-      const core = yield* fakeCore
-      yield* core.follow
-      yield* Ref.set(core.foreground, unrelated)
-      yield* Ref.set(core.status, { state: "working" })
-      yield* Ref.set(
-        core.parents,
-        new Map([
-          [5000, 100],
-          [6001, 6000],
-        ]),
-      )
-
-      yield* core.runtime.present!(core.terminal, {
-        [PRESENT_SESSION]: "ses_1",
-        [PRESENT_PROJECT_ID]: "prj_1",
-        [PRESENT_PID]: "6000",
-      })
-
-      assert.isFalse((yield* core.runtime.process(core.terminal)).running)
-      assert.strictEqual(yield* core.runtime.state!(core.terminal), "unknown")
-
-      yield* Ref.set(core.foreground, claimed)
-      assert.isTrue((yield* core.runtime.process(core.terminal)).running)
-      assert.strictEqual(yield* core.runtime.state!(core.terminal), "working")
-
-      yield* Ref.set(core.foreground, claimedChild)
-      assert.isTrue((yield* core.runtime.process(core.terminal)).running)
-      assert.strictEqual(yield* core.runtime.state!(core.terminal), "working")
-
-      yield* Ref.set(core.foreground, shell)
-      assert.isFalse((yield* core.runtime.process(core.terminal)).running)
-
-      yield* Ref.set(
-        core.parents,
-        new Map([
-          [5000, 100],
-          [6000, 100],
-        ]),
-      )
-      assert.isTrue((yield* core.runtime.process(core.terminal)).running)
-    }),
-  )
-
-  live(
-    "run captures the launched process pid and refuses unrelated foreground processes after exit",
-    Effect.gen(function* () {
-      const core = yield* fakeCore
-      const sub = yield* core.follow
-
-      yield* core.runtime.run!(core.terminal, {
-        argv: ["pi"],
-        env: { VIBEST_SESSION_ID: "ses_abc" },
-      })
-
-      const preexec = { argv: ["git", "status"], cwd: "/tmp", name: "git", pid: 4001 }
-      yield* Ref.set(core.foreground, preexec)
-      yield* sub.push(foregroundEvent(1, preexec))
-      yield* Effect.sleep("50 millis")
-      assert.strictEqual((yield* Ref.get(core.labels))[LABEL.pid], "")
-
-      const launched = {
-        argv: ["sh", "/tmp/vibest-501/ses_abc/launch.sh"],
-        cwd: "/tmp",
-        name: "sh",
-        pid: 7000,
-      }
-
-      yield* Ref.set(core.foreground, launched)
-      yield* sub.push(foregroundEvent(2, launched))
-      yield* Effect.sleep("50 millis")
-      assert.strictEqual((yield* Ref.get(core.labels))[LABEL.pid], "7000")
-      assert.isTrue((yield* core.runtime.process(core.terminal)).running)
-
-      yield* Ref.set(core.foreground, unrelated)
-      assert.isFalse((yield* core.runtime.process(core.terminal)).running)
     }),
   )
 })

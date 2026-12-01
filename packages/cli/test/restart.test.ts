@@ -456,16 +456,17 @@ const busyClaudeSubagent = (confirmsTask: boolean) =>
     const sessionStore = yield* SessionStore.Service
     const sessions = yield* Session.Service
     const herdr = yield* FakeRuntime
+    const processes = yield* FakeProcesses
 
     const pids = yield* Ref.make(700)
 
     if (!confirmsTask)
       yield* Ref.set(herdr.onStarted, (session) =>
-        Effect.flatMap(
-          Ref.updateAndGet(pids, (pid) => pid + 1),
-          (pid) =>
-            Clock.currentTimeMillis.pipe(Effect.flatMap((at) => sessionStore.patchLive(session, { ready: at, pid }))),
-        ),
+        Effect.gen(function* () {
+          const pid = yield* Ref.updateAndGet(pids, (current) => current + 1)
+          yield* processes.trackRunning(pid)
+          yield* sessionStore.patchLive(session, { ready: yield* Clock.currentTimeMillis, pid })
+        }),
       )
     const repo = yield* makeRepository
     const key = yield* projectOf(repo)

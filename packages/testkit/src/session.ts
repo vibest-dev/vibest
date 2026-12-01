@@ -66,6 +66,7 @@ import { ChildProcessSpawner } from "effect/process"
 import { services as platformServices } from "./bun.ts"
 import { tempDirectory } from "./directory.ts"
 import { FakeGit } from "./fake-git.ts"
+import { FakeProcesses } from "./fake-processes.ts"
 import { FakeRuntime, type FakeRuntimeOptions } from "./fake-runtime.ts"
 import { harnessLayer, harnessesLayer, noHostEnv } from "./harnesses.ts"
 import { compile, fakeGit, fakeProcesses, fakeRuntime, platform } from "./layers.ts"
@@ -183,13 +184,22 @@ const readyOnStart = LayerNode.make({
   layer: Layer.effectDiscard(
     Effect.gen(function* () {
       const fake = yield* FakeRuntime
+      const processes = yield* FakeProcesses
       const sessionStore = yield* SessionStore.Service
       const harnesses = yield* Harnesses.Service
       let pid = 50_000
+      const pidsBySession = new Map<string, number>()
       yield* Ref.set(fake.onStarted, (session, launch) =>
         Effect.gen(function* () {
           const at = yield* Clock.currentTimeMillis
-          yield* sessionStore.patchLive(session, { ready: at, pid: ++pid })
+          const previous = pidsBySession.get(session)
+
+          if (previous !== undefined) yield* processes.untrackRunning(previous)
+          pid += 10
+          const startedPid = pid
+          pidsBySession.set(session, startedPid)
+          yield* processes.trackRunning(startedPid)
+          yield* sessionStore.patchLive(session, { ready: at, pid: startedPid })
           const raw = launch?.working ? launch.env.VIBEST_EXECUTION : undefined
           const execution = raw !== undefined && /^[1-9]\d*$/.test(raw) ? Number(raw) : undefined
           const harness = launch?.env.VIBEST_HARNESS
@@ -199,9 +209,20 @@ const readyOnStart = LayerNode.make({
               yield* sessionStore.setStatus(session, "working")
         }),
       )
+      yield* Ref.set(fake.onKilled, (sessions) =>
+        Effect.forEach(
+          sessions,
+          (session) => {
+            const tracked = pidsBySession.get(session)
+
+            return tracked === undefined ? Effect.void : processes.untrackRunning(tracked)
+          },
+          { discard: true },
+        ),
+      )
     }),
   ),
-  deps: [runtimeNode, SessionStore.node, Harnesses.node],
+  deps: [runtimeNode, fakeProcesses, SessionStore.node, Harnesses.node],
 })
 
 const startupReconciled = LayerNode.make({
