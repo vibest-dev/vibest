@@ -1,3 +1,4 @@
+import { ScrollHandle } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, machines, nextCommand, panes, run, spaces, window } from "herdr"
 
@@ -28,18 +29,24 @@ import {
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { everywhere, VibestFeed } from "../../shared/vibest-source.ts"
-import { topbarState, type TopbarTab } from "./topbar-state.ts"
+import { activeTopbarTab, topbarState, type TopbarTab } from "./topbar-state.ts"
 import { type TopbarUi, topbarView } from "./view.ts"
 
 export default class Topbar extends View {
   panelFollowed: boolean | null = null
   hovered: string | null = null
+  scroll: ScrollHandle
+  selectedKey: string | null = null
+  selectedIndex = -1
   feed: VibestFeed
   cx: AsyncContext
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.panelFollowed = null
     this.hovered = null
+    this.scroll = ScrollHandle.new()
+    this.selectedKey = null
+    this.selectedIndex = -1
     this.feed = new VibestFeed()
     this.cx = cx
 
@@ -203,6 +210,15 @@ export default class Topbar extends View {
       start: start ? { key: start.key } : null,
     })
 
+    const active = activeTopbarTab(state.tabs)
+
+    if (active.key !== this.selectedKey || active.index !== this.selectedIndex) {
+      this.selectedKey = active.key
+      this.selectedIndex = active.index
+
+      if (active.index >= 0) this.scroll.scroll_to_item(active.index)
+    }
+
     const gutter = findNode(tree, LEFT_GUTTER)
     const gutterWidth = gutter && !gutter.hidden ? CONTENT : 0
     const activeTab = state.tabs.find((tab) => tab.kind !== "start" && tab.active)
@@ -212,6 +228,13 @@ export default class Topbar extends View {
 
     const ui: TopbarUi = {
       hovered: this.hovered,
+      scroll: this.scroll,
+      reveal: (cx: Context) => {
+        if (this.selectedIndex >= 0) {
+          this.scroll.scroll_to_item(this.selectedIndex)
+          cx.notify()
+        }
+      },
       hover: (key) => this.hover(key),
       select: (tab: TopbarTab, cx: Context) => {
         if (tab.kind === "session" || tab.kind === "terminal") {

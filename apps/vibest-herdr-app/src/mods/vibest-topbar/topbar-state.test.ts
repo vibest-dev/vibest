@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import { activateProjectTab, EMPTY_PROJECT_TABS, sessionTabKey, terminalTabKey } from "../../shared/project-tabs.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
-import { topbarState } from "./topbar-state.ts"
+import { activeTopbarTab, topbarState } from "./topbar-state.ts"
 
 const makeTab = (overrides: Partial<TabInfo> = {}): TabInfo => ({
   id: "tb1",
@@ -246,5 +246,50 @@ describe("topbarState", () => {
         active: true,
       },
     ])
+  })
+
+  it("finds the active tab index across session, terminal, space-tab, start, and empty states", () => {
+    const startState = topbarState({
+      layout: layout({ hidden: true, active: "files" }, true),
+      projectTabs: activateProjectTab(EMPTY_PROJECT_TABS, "proj-vibest", {
+        kind: "session",
+        machine: "local",
+        sessionId: "ses_1",
+        title: "Main thread",
+        topLevel: true,
+      }),
+      activeProjectKey: "proj-vibest",
+      hasActiveGroup: true,
+      inVibest: true,
+      spaces: [],
+      panes: none,
+      sessions: [makeSession()],
+      start: { key: "proj-vibest" },
+    })
+
+    expect(activeTopbarTab(startState.tabs)).toEqual({ index: 1, key: "start" })
+
+    const spaceState = topbarState({
+      layout: layout({ hidden: true, active: "agents" }),
+      projectTabs: EMPTY_PROJECT_TABS,
+      activeProjectKey: null,
+      hasActiveGroup: false,
+      inVibest: false,
+      spaces: [
+        makeSpace({
+          id: "sp2",
+          tabs: [
+            makeTab({ id: "tb1", index: 1, name: "server", active: false }),
+            makeTab({ id: "tb2", index: 2, name: "web", active: true }),
+          ],
+        }),
+      ],
+      panes: none,
+      sessions: [],
+      start: null,
+    })
+
+    expect(activeTopbarTab(spaceState.tabs)).toEqual({ index: 1, key: "space-tab:tb2" })
+    expect(activeTopbarTab([])).toEqual({ index: -1, key: null })
   })
 })

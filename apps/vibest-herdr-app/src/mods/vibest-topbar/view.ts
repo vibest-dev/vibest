@@ -1,4 +1,4 @@
-import { h_flex } from "gpui-base"
+import { h_flex, type ScrollHandle } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
@@ -19,6 +19,8 @@ export interface TopbarWindow {
 
 export interface TopbarUi {
   readonly hovered: string | null
+  readonly scroll: ScrollHandle
+  reveal(cx: Context): void
   hover(key: string): (on: boolean, cx: Context) => void
   select(tab: TopbarTab, cx: Context): void
   close(tab: TopbarTab, cx: Context): void
@@ -204,6 +206,8 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
           .gap(4)
           .items_center()
           .overflow_x_scroll()
+          .track_scroll(ui.scroll)
+          .on_size_change((_size, cx) => ui.reveal(cx))
           .children(state.tabs.map((tab, i) => tabElement(t, tab, i, ui))),
       ),
     )

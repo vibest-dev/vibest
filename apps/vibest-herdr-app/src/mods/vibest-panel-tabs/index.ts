@@ -1,4 +1,4 @@
-import { h_flex } from "gpui-base"
+import { h_flex, ScrollHandle } from "gpui-base"
 import { type Context, div, type Element, svg, View } from "gpui-kit"
 import { openOverlay, run } from "herdr"
 
@@ -17,7 +17,15 @@ import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-metrics.ts"
 import { EDGE } from "../../shared/metrics.ts"
-import { ALL_TABS, closeTab, moveTab, PANEL_ICONS, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
+import {
+  activePanelTab,
+  ALL_TABS,
+  closeTab,
+  moveTab,
+  PANEL_ICONS,
+  PANEL_LABELS,
+  type PanelTab,
+} from "../../shared/panel-tab-list.ts"
 import {
   closePanelFile,
   FILE_CHILD,
@@ -51,8 +59,15 @@ export default class PanelTabs extends View {
   swapped: PanelTab | null = null
   hovered: PanelTab | null = null
   hoveredFile: string | null = null
+  scroll: ScrollHandle
+  selectedKey: string | null = null
+  selectedIndex = -1
 
   init(): void {
+    this.scroll = ScrollHandle.new()
+    this.selectedKey = null
+    this.selectedIndex = -1
+
     const saved = localStorage.getItem(OPEN_TABS) ?? ""
 
     if (saved !== "" && openTabsRaw() === "") setOpenPanelTabs(JSON.parse(saved))
@@ -268,14 +283,24 @@ export default class PanelTabs extends View {
     const saved = openPanelTabs()
     const open = saved.includes(shown) || file !== null ? saved : [...saved, shown]
     const closed = ALL_TABS.filter((tab) => !open.includes(tab))
+    const active = activePanelTab(open, files, file === null ? shown : null, file)
+
+    if (active.key !== this.selectedKey || active.index !== this.selectedIndex) {
+      this.selectedKey = active.key
+      this.selectedIndex = active.index
+
+      if (active.index >= 0) this.scroll.scroll_to_item(active.index)
+    }
 
     this.remember()
 
     return h_flex()
       .size_full()
       .min_w(0)
+      .pl(GAP)
       .pr(4)
       .pt(EDGE)
+      .gap(GAP)
       .items_center()
       .overflow_hidden()
       .bg(t.chrome)
@@ -284,35 +309,42 @@ export default class PanelTabs extends View {
       .on_hover((hovered, cx) => {
         if (!hovered) this.drop(cx)
       })
-      .child(div().w(GAP).flex_none())
       .child(
         h_flex()
           .flex_initial()
           .min_w(0)
+          .h(TAB_HEIGHT)
           .gap(4)
           .items_center()
           .id("panel-tab-strip")
           .overflow_x_scroll()
+          .track_scroll(this.scroll)
+          .on_size_change((_size, cx) => {
+            if (this.selectedIndex >= 0) {
+              this.scroll.scroll_to_item(this.selectedIndex)
+              cx.notify()
+            }
+          })
           .children(open.map((tab) => this.tab(t, tab, file === null ? shown : null, badges, open.length > 1)))
-          .children(files.map((f, i) => this.fileTab(t, f, sameFile(f, file), i)))
-          .when(closed.length > 0, (el) =>
-            el.child(
-              iconButton(
-                t,
-                "panel-tab-add",
-                "plus",
-                () =>
-                  openOverlay({
-                    mod: "vibest-panel-menu",
-                    kind: "popup",
-                    width: 160,
-                    height: 136,
-                    props: { tabs: closed },
-                  }),
-                { size: TAB_HEIGHT },
-              ),
-            ),
+          .children(files.map((f, i) => this.fileTab(t, f, sameFile(f, file), i))),
+      )
+      .when(closed.length > 0, (el) =>
+        el.child(
+          iconButton(
+            t,
+            "panel-tab-add",
+            "plus",
+            () =>
+              openOverlay({
+                mod: "vibest-panel-menu",
+                kind: "popup",
+                width: 160,
+                height: 136,
+                props: { tabs: closed },
+              }),
+            { size: TAB_HEIGHT },
           ),
+        ),
       )
       .child(div().flex_1().min_w(0))
       .child(

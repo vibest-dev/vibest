@@ -57,6 +57,17 @@ export interface TopbarStartTab {
 
 export type TopbarTab = TopbarSessionTab | TopbarTerminalTab | TopbarSpaceTab | TopbarStartTab
 
+export interface ActiveTopbarTab {
+  readonly index: number
+  readonly key: string | null
+}
+
+export const activeTopbarTab = (tabs: readonly TopbarTab[]): ActiveTopbarTab => {
+  const index = tabs.findIndex((tab) => tab.kind === "start" || tab.active)
+
+  return index >= 0 ? { index, key: tabs[index]?.key ?? null } : { index: -1, key: null }
+}
+
 export interface TopbarState {
   readonly mode: "project" | "space"
   readonly activeProjectKey: string | null

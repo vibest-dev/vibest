@@ -1,3 +1,5 @@
+import type { PanelFile } from "./file-view.ts"
+
 export type InspectorTab = "agents" | "tasks" | "notes"
 
 export type PanelTab = InspectorTab | "files" | "changes"
@@ -54,4 +56,30 @@ export const closeTab = (open: readonly PanelTab[], tab: PanelTab): Closed => {
   const rest = open.filter((other) => other !== tab)
 
   return { open: rest, next: rest[Math.min(at, rest.length - 1)] ?? null }
+}
+
+export interface ActivePanelTab {
+  readonly index: number
+  readonly key: string | null
+}
+
+export const activePanelTab = (
+  open: readonly PanelTab[],
+  files: readonly PanelFile[],
+  shown: PanelTab | null,
+  file: PanelFile | null,
+): ActivePanelTab => {
+  if (file !== null) {
+    const fileIndex = files.findIndex((candidate) => candidate.path === file.path && candidate.on === file.on)
+
+    return fileIndex >= 0
+      ? { index: open.length + fileIndex, key: `file:${file.on ?? ""}:${file.path}` }
+      : { index: -1, key: null }
+  }
+
+  if (shown === null) return { index: -1, key: null }
+
+  const tabIndex = open.indexOf(shown)
+
+  return tabIndex >= 0 ? { index: tabIndex, key: `tab:${shown}` } : { index: -1, key: null }
 }
