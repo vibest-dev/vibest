@@ -4,7 +4,7 @@ import { type Context, div, type Element, image, svg } from "gpui-kit"
 import { markdownView } from "../../shared/file-editor.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { icon, ICON, SMALL_ICON } from "../../shared/icon-button.ts"
-import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
+import { COMPACT_ROW, PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import type { PanelBadges } from "../../shared/panel-tabs.ts"
 import {
   type AgentRow,
@@ -18,7 +18,16 @@ import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL, type VibestState } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestProjectInfo, VibestTask, VibestTaskStatus } from "../../shared/vibest-source.ts"
-import { artifactRelPath, type InspectorTab, partitionTasks, sessionChipInfo } from "./panel-data.ts"
+import {
+  artifactRelPath,
+  groupTasks,
+  type InspectorTab,
+  isClosedTask,
+  openTaskCount,
+  sessionChipInfo,
+  type TaskGroup,
+  taskLabel,
+} from "./panel-data.ts"
 
 const CLEAR = "#00000000"
 
@@ -38,12 +47,12 @@ export interface ProjectBundle {
 
 export interface InspectorUi {
   readonly tab: InspectorTab
-  readonly completedOpen: boolean
+  readonly flipped: ReadonlySet<string>
   readonly replyingId: string | null
   readonly replySending: boolean
   readonly replyError: string
   readonly replyInput: InputState
-  toggleCompleted(cx: Context): void
+  toggleGroup(status: string, cx: Context): void
   toggleReply(id: string, cx: Context): void
   submitReply(id: string, cx: Context): void
   dismissAttention(id: string, cx: Context): void
@@ -149,15 +158,6 @@ const taskStatusColor = (t: Theme, status: VibestTaskStatus) => {
     default:
       return t.dim
   }
-}
-
-const taskStatusIcon = (t: Theme, status: VibestTaskStatus): Element => {
-  return h_flex()
-    .size(12)
-    .flex_none()
-    .items_center()
-    .justify_center()
-    .child(div().size(8).flex_none().rounded_full().bg(taskStatusColor(t, status)))
 }
 
 const chipButton = (
@@ -345,7 +345,6 @@ const taskRow = (t: Theme, task: VibestTask, group: ProjectGroup | undefined, ui
       h_flex()
         .gap(6)
         .items_center()
-        .child(taskStatusIcon(t, task.status))
         .child(div().flex_none().text_size(SMALL()).text_color(t.dim).child(`T-${task.number}`))
         .child(
           div()
@@ -359,7 +358,6 @@ const taskRow = (t: Theme, task: VibestTask, group: ProjectGroup | undefined, ui
     .when(hasLinks, (el) =>
       el.child(
         h_flex()
-          .pl(18)
           .gap(4)
           .flex_wrap()
           .items_center()
@@ -427,6 +425,35 @@ const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: n
     )
 }
 
+const taskSection = (t: Theme, g: TaskGroup, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
+  const open = isClosedTask(g.status) === ui.flipped.has(g.status)
+
+  return v_flex()
+    .flex_none()
+    .child(
+      h_flex()
+        .id(`tasks-${g.status}`)
+        .h(COMPACT_ROW)
+        .px(ROW_X)
+        .gap(4)
+        .items_center()
+        .rounded(8)
+        .cursor_pointer()
+        .text_size(SMALL())
+        .text_color(t.dim)
+        .hover((s) => s.bg(t.hover))
+        .on_click((_e, cx) => ui.toggleGroup(g.status, cx))
+        .child(
+          svg(icon(open ? "chevron-down" : "chevron-right"))
+            .size(SMALL_ICON)
+            .flex_none(),
+        )
+        .child(div().font_medium().text_color(taskStatusColor(t, g.status)).child(taskLabel(g.status)))
+        .child(String(g.tasks.length)),
+    )
+    .when(open, (el) => el.children(g.tasks.map((task) => taskRow(t, task, group, ui))))
+}
+
 const tasksBody = (
   t: Theme,
   group: ProjectGroup | undefined,
@@ -445,7 +472,7 @@ const tasksBody = (
 
   const tasks = bundle?.tasks ?? []
   const attention = bundle?.attention ?? []
-  const { active, completed } = partitionTasks(tasks)
+  const groups = groupTasks(tasks)
   const tasksById = new Map(tasks.map((task) => [task.id, task]))
   const loading = bundle ? bundle.loading && bundle.loadedAt === 0 : true
   const note = bundle?.tasksNote ?? ""
@@ -483,48 +510,10 @@ const tasksBody = (
     )
     .when(note !== "", (el) => el.child(div().px(ROW_X).text_size(SMALL()).text_color(t.dim).child(note)))
     .when(loading, (el) => el.child(div().px(ROW_X).text_size(TEXT()).text_color(t.dim).child("Loading tasks…")))
-    .when(!loading && note === "" && active.length === 0 && completed.length === 0 && attention.length === 0, (el) =>
+    .when(!loading && note === "" && groups.length === 0 && attention.length === 0, (el) =>
       el.child(div().px(ROW_X).text_size(TEXT()).text_color(t.muted).child("No tasks in this project yet.")),
     )
-    .when(active.length > 0, (el) =>
-      el.child(
-        v_flex()
-          .gap(2)
-          .flex_none()
-          .when(attention.length > 0, (section) =>
-            section.child(div().px(ROW_X).pb(2).text_size(SMALL()).text_color(t.dim).child("Tasks")),
-          )
-          .children(active.map((task) => taskRow(t, task, group, ui))),
-      ),
-    )
-    .when(completed.length > 0, (el) =>
-      el.child(
-        v_flex()
-          .gap(2)
-          .flex_none()
-          .child(
-            h_flex()
-              .id("tasks-completed-toggle")
-              .h(26)
-              .px(6)
-              .gap(6)
-              .items_center()
-              .rounded(6)
-              .cursor_pointer()
-              .text_size(SMALL())
-              .text_color(t.dim)
-              .hover((s) => s.bg(t.hover).text_color(t.foreground))
-              .on_click((_e, cx) => ui.toggleCompleted(cx))
-              .child(
-                svg(icon(ui.completedOpen ? "chevron-down" : "chevron-right"))
-                  .size(SMALL_ICON)
-                  .flex_none(),
-              )
-              .child(`Completed (${completed.length})`),
-          )
-          .when(ui.completedOpen, (section) => section.children(completed.map((task) => taskRow(t, task, group, ui)))),
-      ),
-    )
+    .children(groups.map((g) => taskSection(t, g, group, ui)))
 }
 
 const notesBody = (
@@ -606,6 +595,6 @@ export const inspectorView = (
 
 export const inspectorBadges = (shown: Selected | null, bundle: ProjectBundle | null): PanelBadges => ({
   agents: shown ? groupAgents(shown.group, shown.top).length : 0,
-  tasks: bundle ? partitionTasks(bundle.tasks).active.length : 0,
+  tasks: bundle ? openTaskCount(bundle.tasks) : 0,
   attention: bundle?.attention.length ?? 0,
 })

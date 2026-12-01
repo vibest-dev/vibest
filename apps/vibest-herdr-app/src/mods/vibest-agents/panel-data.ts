@@ -26,37 +26,44 @@ export const activeProjectMember = (
   return group.members[0] ?? null
 }
 
-const ACTIVE_RANK: Readonly<Record<VibestTaskStatus, number>> = {
-  blocked: 0,
-  in_progress: 1,
-  in_review: 2,
-  todo: 3,
-  backlog: 4,
-  done: 5,
-  canceled: 6,
+const TASK_ORDER: readonly VibestTaskStatus[] = [
+  "backlog",
+  "todo",
+  "in_progress",
+  "in_review",
+  "blocked",
+  "done",
+  "canceled",
+]
+
+const TASK_LABELS: Readonly<Record<VibestTaskStatus, string>> = {
+  backlog: "Backlog",
+  todo: "Todo",
+  in_progress: "In progress",
+  in_review: "In review",
+  blocked: "Blocked",
+  done: "Done",
+  canceled: "Canceled",
 }
 
-const isCompletedStatus = (status: VibestTaskStatus): boolean => status === "done" || status === "canceled"
+export const taskLabel = (status: VibestTaskStatus): string => TASK_LABELS[status]
 
-export interface PartitionedTasks {
-  readonly active: readonly VibestTask[]
-  readonly completed: readonly VibestTask[]
+export const isClosedTask = (status: VibestTaskStatus): boolean => status === "done" || status === "canceled"
+
+export interface TaskGroup {
+  readonly status: VibestTaskStatus
+  readonly tasks: readonly VibestTask[]
 }
 
-export const partitionTasks = (tasks: readonly VibestTask[]): PartitionedTasks => {
-  const active: VibestTask[] = []
-  const completed: VibestTask[] = []
+export const groupTasks = (tasks: readonly VibestTask[]): TaskGroup[] =>
+  TASK_ORDER.flatMap((status) => {
+    const inStatus = tasks.filter((task) => task.status === status).sort((a, b) => a.number - b.number)
 
-  for (const task of tasks) {
-    if (isCompletedStatus(task.status)) completed.push(task)
-    else active.push(task)
-  }
+    return inStatus.length > 0 ? [{ status, tasks: inStatus }] : []
+  })
 
-  active.sort((a, b) => ACTIVE_RANK[a.status] - ACTIVE_RANK[b.status] || a.number - b.number)
-  completed.sort((a, b) => b.updatedAt - a.updatedAt || b.number - a.number)
-
-  return { active, completed }
-}
+export const openTaskCount = (tasks: readonly VibestTask[]): number =>
+  tasks.filter((task) => !isClosedTask(task.status)).length
 
 export const isHttpUrl = (ref: string): boolean => /^https?:\/\//i.test(ref.trim())
 

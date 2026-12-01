@@ -43,7 +43,7 @@ export default class Agents extends View {
   feed: VibestFeed
   cx: AsyncContext
   tab: InspectorTab
-  completedOpen: boolean
+  flipped: Set<string>
   replyingId: string | null
   replySending: boolean
   replyError: string
@@ -57,7 +57,7 @@ export default class Agents extends View {
     this.feed = new VibestFeed()
     this.cx = cx
     this.tab = inspectorTab()
-    this.completedOpen = false
+    this.flipped = new Set()
     this.replyingId = null
     this.replySending = false
     this.replyError = ""
@@ -241,13 +241,14 @@ export default class Agents extends View {
 
     const ui: InspectorUi = {
       tab: this.tab,
-      completedOpen: this.completedOpen,
+      flipped: this.flipped,
       replyingId: this.replyingId,
       replySending: this.replySending,
       replyError: this.replyError,
       replyInput: this.replyInput,
-      toggleCompleted: (cx) => {
-        this.completedOpen = !this.completedOpen
+      toggleGroup: (status, cx) => {
+        if (!this.flipped.delete(status)) this.flipped.add(status)
+
         cx.notify()
       },
       toggleReply: (id, cx) => {

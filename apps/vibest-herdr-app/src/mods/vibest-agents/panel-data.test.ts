@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestTask, VibestTaskStatus } from "../../shared/vibest-source.ts"
-import { activeProjectMember, artifactRelPath, partitionTasks, sessionChipInfo } from "./panel-data.ts"
+import { activeProjectMember, artifactRelPath, groupTasks, openTaskCount, sessionChipInfo } from "./panel-data.ts"
 
 const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => ({
   id: "ses_1",
@@ -67,29 +67,28 @@ describe("panel-data", () => {
     expect(activeProjectMember(null, null)).toBeNull()
   })
 
-  it("partitions tasks into priority-sorted active and recency-sorted completed lists", () => {
+  it("groups tasks by vibest status order, each by number, and counts open ones", () => {
     const tasks = [
-      makeTask(1, "done", { updatedAt: 200 }),
+      makeTask(1, "done"),
       makeTask(2, "backlog"),
       makeTask(3, "in_review"),
-      makeTask(4, "in_progress"),
+      makeTask(8, "in_progress"),
       makeTask(5, "blocked"),
       makeTask(6, "todo"),
-      makeTask(7, "canceled", { updatedAt: 500 }),
-      makeTask(8, "in_progress"),
+      makeTask(7, "canceled"),
+      makeTask(4, "in_progress"),
     ]
 
-    const { active, completed } = partitionTasks(tasks)
-
-    expect(active.map((t) => `${t.number}:${t.status}`)).toEqual([
-      "5:blocked",
-      "4:in_progress",
-      "8:in_progress",
-      "3:in_review",
-      "6:todo",
-      "2:backlog",
+    expect(groupTasks(tasks).map((g) => `${g.status}:${g.tasks.map((t) => t.number).join(",")}`)).toEqual([
+      "backlog:2",
+      "todo:6",
+      "in_progress:4,8",
+      "in_review:3",
+      "blocked:5",
+      "done:1",
+      "canceled:7",
     ])
-    expect(completed.map((t) => `${t.number}:${t.status}`)).toEqual(["7:canceled", "1:done"])
+    expect(openTaskCount(tasks)).toBe(6)
   })
 
   it("extracts relative artifact paths", () => {
