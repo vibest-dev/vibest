@@ -7,7 +7,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub use http::{
-    Method, RequestError, Response, delete, get, is_valid_route, parse_response, post, put, request,
+    Method, RequestError, Response, delete, get, is_valid_route, parse_response, patch, post, put,
+    request,
 };
 pub use timestamp::{format_utc_iso8601, utc_now_iso};
 
@@ -27,16 +28,8 @@ pub fn socket_path_in(vibest_home: &Path) -> PathBuf {
     vibest_home.join("vibest.sock")
 }
 
-pub fn socket_path() -> PathBuf {
-    socket_path_in(&vibest_home())
-}
-
 pub fn log_path_in(vibest_home: &Path) -> PathBuf {
     vibest_home.join("vibestd.log")
-}
-
-pub fn log_path() -> PathBuf {
-    log_path_in(&vibest_home())
 }
 
 pub fn append_daemon_log(vibest_home: &Path, line: &str) {
@@ -45,9 +38,13 @@ pub fn append_daemon_log(vibest_home: &Path, line: &str) {
         .append(true)
         .open(log_path_in(vibest_home))
     {
-        let _ = file.write_all(line.as_bytes());
-        if !line.ends_with('\n') {
-            let _ = file.write_all(b"\n");
+        if line.ends_with('\n') {
+            let _ = file.write_all(line.as_bytes());
+        } else {
+            let mut buf = Vec::with_capacity(line.len() + 1);
+            buf.extend_from_slice(line.as_bytes());
+            buf.push(b'\n');
+            let _ = file.write_all(&buf);
         }
     }
 }
@@ -70,8 +67,24 @@ pub fn header_value<'a>(headers: &'a [(String, String)], name: &str) -> Option<&
         .map(|(_, value)| value.as_str())
 }
 
-fn non_empty_env(name: &str) -> Option<String> {
-    env::var(name).ok().filter(|v| !v.is_empty())
+fn encode_uri_component(input: &str) -> String {
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut out = String::with_capacity(input.len());
+    for byte in input.bytes() {
+        if byte.is_ascii_alphanumeric()
+            || matches!(
+                byte,
+                b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')'
+            )
+        {
+            out.push(byte as char);
+        } else {
+            out.push('%');
+            out.push(HEX[(byte >> 4) as usize] as char);
+            out.push(HEX[(byte & 0x0f) as usize] as char);
+        }
+    }
+    out
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -84,52 +97,23 @@ pub struct VibestHeaders {
 }
 
 impl VibestHeaders {
-    pub fn from_env() -> Self {
-        let session_id = non_empty_env("VIBEST_SESSION_ID");
-        let caller = if session_id.is_some() {
-            "session"
-        } else {
-            "cli"
-        };
-        let project_id = non_empty_env("VIBEST_PROJECT_ID");
-        let process = non_empty_env("VIBEST_PROCESS");
-        let cwd = env::current_dir()
-            .ok()
-            .and_then(|path| path.into_os_string().into_string().ok());
-
-        Self {
-            caller: Some(caller.to_string()),
-            session_id,
-            project_id,
-            process,
-            cwd,
-        }
-    }
-
     pub fn to_headers(&self) -> Vec<(String, String)> {
         let mut headers = Vec::with_capacity(6);
         headers.push(("vibest-protocol".to_string(), PROTOCOL.to_string()));
-        if let Some(caller) = &self.caller {
-            headers.push(("vibest-caller".to_string(), caller.clone()));
-        }
-        if let Some(session_id) = &self.session_id {
-            headers.push(("vibest-session-id".to_string(), session_id.clone()));
-        }
-        if let Some(project_id) = &self.project_id {
-            headers.push(("vibest-project-id".to_string(), project_id.clone()));
-        }
-        if let Some(process) = &self.process {
-            headers.push(("vibest-process".to_string(), process.clone()));
-        }
-        if let Some(cwd) = &self.cwd {
-            headers.push(("vibest-cwd".to_string(), cwd.clone()));
+        let encoded_cwd = self.cwd.as_deref().map(encode_uri_component);
+        for (name, value) in [
+            ("vibest-caller", self.caller.as_deref()),
+            ("vibest-session-id", self.session_id.as_deref()),
+            ("vibest-project-id", self.project_id.as_deref()),
+            ("vibest-process", self.process.as_deref()),
+            ("vibest-cwd", encoded_cwd.as_deref()),
+        ] {
+            if let Some(value) = value {
+                headers.push((name.to_string(), value.to_string()));
+            }
         }
         headers
     }
-}
-
-pub fn standard_headers(spec: &VibestHeaders) -> Vec<(String, String)> {
-    spec.to_headers()
 }
 
 #[cfg(test)]
@@ -160,11 +144,15 @@ mod tests {
     #[test]
     fn protocol_matches_typescript_schema() {
         let ts_version = include_str!("../../../packages/schema/src/version.ts");
-        let expected = format!("PROTOCOL = {PROTOCOL}");
-        assert!(
-            ts_version.contains(&expected),
-            "expected {expected:?} in packages/schema/src/version.ts, got: {ts_version:?}"
-        );
+        let parsed = ts_version
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("export const PROTOCOL ="))
+            .expect("expected `export const PROTOCOL = <n>` in packages/schema/src/version.ts")
+            .trim()
+            .trim_end_matches(';')
+            .parse::<u32>()
+            .expect("parse PROTOCOL integer");
+        assert_eq!(parsed, PROTOCOL);
     }
 
     #[test]
@@ -181,27 +169,30 @@ mod tests {
     }
 
     #[test]
-    fn standard_headers_emits_only_present_fields() {
+    fn vibest_headers_emits_present_fields_and_encodes_cwd() {
         let full = VibestHeaders {
             caller: Some("session".to_string()),
             session_id: Some("ses_1".to_string()),
             project_id: Some("prj_2".to_string()),
             process: Some("42".to_string()),
-            cwd: Some("/tmp/repo".to_string()),
+            cwd: Some("/tmp/my repo/100%/中文/a-_.!~*'()".to_string()),
         };
-        let headers = standard_headers(&full);
+        let headers = full.to_headers();
         assert_eq!(header_value(&headers, "vibest-protocol"), Some("20"));
         assert_eq!(header_value(&headers, "vibest-caller"), Some("session"));
         assert_eq!(header_value(&headers, "vibest-session-id"), Some("ses_1"));
         assert_eq!(header_value(&headers, "vibest-project-id"), Some("prj_2"));
         assert_eq!(header_value(&headers, "vibest-process"), Some("42"));
-        assert_eq!(header_value(&headers, "vibest-cwd"), Some("/tmp/repo"));
+        assert_eq!(
+            header_value(&headers, "vibest-cwd"),
+            Some("%2Ftmp%2Fmy%20repo%2F100%25%2F%E4%B8%AD%E6%96%87%2Fa-_.!~*'()")
+        );
 
         let minimal = VibestHeaders {
             caller: Some("cli".to_string()),
             ..Default::default()
         };
-        let minimal_headers = standard_headers(&minimal);
+        let minimal_headers = minimal.to_headers();
         assert_eq!(
             header_value(&minimal_headers, "vibest-protocol"),
             Some("20")

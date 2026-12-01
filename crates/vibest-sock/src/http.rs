@@ -10,6 +10,7 @@ pub enum Method {
     Get,
     Post,
     Put,
+    Patch,
     Delete,
 }
 
@@ -19,14 +20,9 @@ impl Method {
             Self::Get => "GET",
             Self::Post => "POST",
             Self::Put => "PUT",
+            Self::Patch => "PATCH",
             Self::Delete => "DELETE",
         }
-    }
-}
-
-impl fmt::Display for Method {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
     }
 }
 
@@ -43,10 +39,7 @@ impl Response {
     }
 
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers
-            .iter()
-            .find(|(key, _)| key.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
+        crate::header_value(&self.headers, name)
     }
 }
 
@@ -78,40 +71,28 @@ impl fmt::Display for RequestError {
 impl Error for RequestError {}
 
 fn classify_io(error: &io::Error) -> RequestError {
+    let message = error.to_string();
     match error.kind() {
         ErrorKind::NotFound => RequestError::Unreachable {
             code: "ENOENT",
-            message: error.to_string(),
+            message,
         },
         ErrorKind::ConnectionRefused => RequestError::Unreachable {
             code: "ECONNREFUSED",
-            message: error.to_string(),
+            message,
         },
         ErrorKind::TimedOut | ErrorKind::WouldBlock => RequestError::Timeout,
-        ErrorKind::ConnectionReset | ErrorKind::UnexpectedEof => RequestError::Io {
-            code: "ECONNRESET",
-            message: error.to_string(),
-        },
-        ErrorKind::ConnectionAborted => RequestError::Io {
-            code: "ECONNABORTED",
-            message: error.to_string(),
-        },
-        ErrorKind::BrokenPipe => RequestError::Io {
-            code: "EPIPE",
-            message: error.to_string(),
-        },
-        ErrorKind::PermissionDenied => RequestError::Io {
-            code: "EACCES",
-            message: error.to_string(),
-        },
-        ErrorKind::InvalidInput => RequestError::Io {
-            code: "EINVAL",
-            message: error.to_string(),
-        },
-        _ => RequestError::Io {
-            code: "EIO",
-            message: error.to_string(),
-        },
+        kind => {
+            let code = match kind {
+                ErrorKind::ConnectionReset | ErrorKind::UnexpectedEof => "ECONNRESET",
+                ErrorKind::ConnectionAborted => "ECONNABORTED",
+                ErrorKind::BrokenPipe => "EPIPE",
+                ErrorKind::PermissionDenied => "EACCES",
+                ErrorKind::InvalidInput => "EINVAL",
+                _ => "EIO",
+            };
+            RequestError::Io { code, message }
+        }
     }
 }
 
@@ -122,12 +103,72 @@ fn remaining_until(deadline: Instant) -> Result<Duration, RequestError> {
         .ok_or(RequestError::Timeout)
 }
 
+pub fn is_valid_route(route: &str) -> bool {
+    route.starts_with('/') && !route.bytes().any(|b| b <= 0x20 || b == 0x7f)
+}
+
+fn is_tchar(b: u8) -> bool {
+    b.is_ascii_alphanumeric()
+        || matches!(
+            b,
+            b'!' | b'#'
+                | b'$'
+                | b'%'
+                | b'&'
+                | b'\''
+                | b'*'
+                | b'+'
+                | b'-'
+                | b'.'
+                | b'^'
+                | b'_'
+                | b'`'
+                | b'|'
+                | b'~'
+        )
+}
+
+fn is_valid_header_name(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(is_tchar)
+}
+
+fn is_valid_header_value(value: &str) -> bool {
+    !value.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0)
+}
+
+fn is_managed_framing_header(name: &str) -> bool {
+    name.eq_ignore_ascii_case("connection")
+        || name.eq_ignore_ascii_case("content-length")
+        || name.eq_ignore_ascii_case("transfer-encoding")
+}
+
 fn encode_request(
     method: Method,
     route: &str,
     headers: &[(String, String)],
     body: &[u8],
-) -> Vec<u8> {
+) -> Result<Vec<u8>, RequestError> {
+    if !is_valid_route(route) {
+        return Err(RequestError::Io {
+            code: "EINVAL",
+            message: format!("invalid route: {route}"),
+        });
+    }
+    for (name, value) in headers {
+        if !is_valid_header_name(name) {
+            return Err(RequestError::Io {
+                code: "EINVAL",
+                message: format!("invalid header name: {name}"),
+            });
+        }
+        if !is_valid_header_value(value) {
+            return Err(RequestError::Io {
+                code: "EINVAL",
+                message: format!("invalid header value for {name}"),
+            });
+        }
+    }
+
     let mut req = Vec::with_capacity(256 + body.len());
     let _ = write!(req, "{} {route} HTTP/1.1\r\n", method.as_str());
     if !headers
@@ -137,19 +178,16 @@ fn encode_request(
         req.extend_from_slice(b"host: localhost\r\n");
     }
     for (name, value) in headers {
-        if !name.eq_ignore_ascii_case("connection") && !name.eq_ignore_ascii_case("content-length")
-        {
-            let clean_name = name.replace(['\r', '\n'], "");
-            let clean_value = value.replace(['\r', '\n'], "");
-            let _ = write!(req, "{clean_name}: {clean_value}\r\n");
+        if !is_managed_framing_header(name) {
+            let _ = write!(req, "{name}: {value}\r\n");
         }
     }
-    if !body.is_empty() || matches!(method, Method::Post | Method::Put) {
+    if !body.is_empty() || matches!(method, Method::Post | Method::Put | Method::Patch) {
         let _ = write!(req, "content-length: {}\r\n", body.len());
     }
     req.extend_from_slice(b"connection: close\r\n\r\n");
     req.extend_from_slice(body);
-    req
+    Ok(req)
 }
 
 fn write_all_with_deadline(
@@ -219,15 +257,23 @@ fn decode_chunked(mut rest: &[u8]) -> Result<Vec<u8>, RequestError> {
             .map_err(|_| RequestError::InvalidResponse(format!("invalid chunk size: {hex}")))?;
         rest = &rest[crlf + 2..];
         if size == 0 {
-            return Ok(body);
+            if rest.starts_with(b"\r\n") || rest.windows(4).any(|w| w == b"\r\n\r\n") {
+                return Ok(body);
+            }
+            return Err(RequestError::InvalidResponse(
+                "truncated chunked terminator".to_string(),
+            ));
         }
-        if rest.len() < size + 2 || &rest[size..size + 2] != b"\r\n" {
+        let needed = size
+            .checked_add(2)
+            .ok_or_else(|| RequestError::InvalidResponse("chunk size overflow".to_string()))?;
+        if rest.len() < needed || &rest[size..needed] != b"\r\n" {
             return Err(RequestError::InvalidResponse(
                 "truncated or malformed chunk payload".to_string(),
             ));
         }
         body.extend_from_slice(&rest[..size]);
-        rest = &rest[size + 2..];
+        rest = &rest[needed..];
     }
 }
 
@@ -318,10 +364,6 @@ pub fn parse_response(mut buf: &[u8]) -> Result<Response, RequestError> {
     }
 }
 
-pub fn is_valid_route(route: &str) -> bool {
-    route.starts_with('/') && !route.bytes().any(|b| b == b'\r' || b == b'\n' || b == b' ')
-}
-
 pub fn request(
     socket_path: &Path,
     method: Method,
@@ -330,15 +372,9 @@ pub fn request(
     body: &[u8],
     timeout: Duration,
 ) -> Result<Response, RequestError> {
-    if !is_valid_route(route) {
-        return Err(RequestError::Io {
-            code: "EINVAL",
-            message: format!("invalid route: {route}"),
-        });
-    }
+    let request = encode_request(method, route, headers, body)?;
     let deadline = Instant::now() + timeout;
     let mut stream = UnixStream::connect(socket_path).map_err(|err| classify_io(&err))?;
-    let request = encode_request(method, route, headers, body);
     write_all_with_deadline(&mut stream, &request, deadline)?;
     let raw = read_all_with_deadline(&mut stream, deadline)?;
     if raw.is_empty() {
@@ -377,6 +413,16 @@ pub fn put(
     timeout: Duration,
 ) -> Result<Response, RequestError> {
     request(socket_path, Method::Put, route, headers, body, timeout)
+}
+
+pub fn patch(
+    socket_path: &Path,
+    route: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+    timeout: Duration,
+) -> Result<Response, RequestError> {
+    request(socket_path, Method::Patch, route, headers, body, timeout)
 }
 
 pub fn delete(
@@ -458,7 +504,7 @@ mod tests {
     }
 
     #[test]
-    fn parses_chunked_response_with_extensions() {
+    fn parses_chunked_response_with_extensions_and_trailers() {
         let raw = concat!(
             "HTTP/1.1 200 OK\r\n",
             "Transfer-Encoding: gzip, chunked\r\n",
@@ -474,6 +520,49 @@ mod tests {
         let response = parse_response(raw.as_bytes()).expect("parse chunked");
         assert_eq!(response.status, 200);
         assert_eq!(response.body, b"hello world");
+
+        let with_trailer = concat!(
+            "HTTP/1.1 200 OK\r\n",
+            "Transfer-Encoding: chunked\r\n",
+            "\r\n",
+            "2\r\n",
+            "ok\r\n",
+            "0\r\n",
+            "X-Checksum: 123\r\n",
+            "\r\n",
+        );
+        let trailer_resp = parse_response(with_trailer.as_bytes()).expect("parse chunked trailer");
+        assert_eq!(trailer_resp.body, b"ok");
+    }
+
+    #[test]
+    fn rejects_chunk_size_overflow() {
+        for overflow in [usize::MAX, usize::MAX - 1] {
+            let raw = format!(
+                "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{overflow:x}\r\nabc\r\n"
+            );
+            let err = parse_response(raw.as_bytes()).expect_err("expected overflow error");
+            assert_eq!(
+                err,
+                RequestError::InvalidResponse("chunk size overflow".to_string())
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_truncated_chunk_terminator() {
+        for raw in [
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n".as_slice(),
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r".as_slice(),
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nX-Trailer: 1\r\n"
+                .as_slice(),
+        ] {
+            let err = parse_response(raw).expect_err("expected truncated terminator error");
+            assert_eq!(
+                err,
+                RequestError::InvalidResponse("truncated chunked terminator".to_string())
+            );
+        }
     }
 
     #[test]
@@ -494,5 +583,77 @@ mod tests {
             parse_response(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nabc"),
             Err(RequestError::InvalidResponse(_))
         ));
+    }
+
+    #[test]
+    fn rejects_invalid_routes() {
+        for bad in [
+            "",
+            "api/ping",
+            "/api/with space",
+            "/api/with\ttab",
+            "/api/with\0nul",
+            "/api/with\r\nHeader: x",
+            "/api/with\x7fdel",
+        ] {
+            assert!(!is_valid_route(bad), "expected invalid route: {bad:?}");
+            let err =
+                encode_request(Method::Get, bad, &[], &[]).expect_err("expected invalid route");
+            assert!(matches!(err, RequestError::Io { code: "EINVAL", .. }));
+        }
+    }
+
+    #[test]
+    fn rejects_bad_header_names_and_crlf_bypass() {
+        let bad_cases = [
+            ("", "value"),
+            ("bad name", "value"),
+            ("bad:name", "value"),
+            ("bad\tname", "value"),
+            ("content-length\r\n", "99"),
+            ("ho\rst", "evil"),
+            ("transfer-encoding\n", "chunked"),
+            ("x-test", "ok\r\nTransfer-Encoding: chunked"),
+            ("x-test", "ok\nInjected: 1"),
+            ("x-test", "ok\0nul"),
+        ];
+
+        for (name, value) in bad_cases {
+            let headers = vec![(name.to_string(), value.to_string())];
+            let err = encode_request(Method::Post, "/api/test", &headers, b"{}")
+                .expect_err("expected bad header rejection");
+            assert!(
+                matches!(err, RequestError::Io { code: "EINVAL", .. }),
+                "case=({name:?}, {value:?}) err={err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn filters_managed_framing_headers_and_respects_custom_host() {
+        let headers = vec![
+            ("Host".to_string(), "vibest.local".to_string()),
+            ("Connection".to_string(), "keep-alive".to_string()),
+            ("Content-Length".to_string(), "999".to_string()),
+            ("Transfer-Encoding".to_string(), "chunked".to_string()),
+            ("X-Custom".to_string(), "ok".to_string()),
+        ];
+
+        let encoded = encode_request(Method::Patch, "/api/task/29", &headers, b"abc")
+            .expect("encode request");
+        let text = String::from_utf8(encoded).expect("utf8 request");
+
+        assert_eq!(
+            text,
+            concat!(
+                "PATCH /api/task/29 HTTP/1.1\r\n",
+                "Host: vibest.local\r\n",
+                "X-Custom: ok\r\n",
+                "content-length: 3\r\n",
+                "connection: close\r\n",
+                "\r\n",
+                "abc",
+            )
+        );
     }
 }

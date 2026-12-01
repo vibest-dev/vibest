@@ -5,8 +5,8 @@ use std::thread;
 use std::time::Duration;
 
 use vibest_sock::{
-    RequestError, VibestHeaders, append_daemon_log, header_value, http, is_valid_route, set_header,
-    socket_path_in, standard_headers, utc_now_iso, vibest_home,
+    RequestError, VibestHeaders, append_daemon_log, header_value, is_valid_route, post, set_header,
+    socket_path_in, utc_now_iso, vibest_home,
 };
 
 const USAGE: &str = "usage: vibest harness hook <route> [header: value]...\n";
@@ -59,13 +59,16 @@ impl HookEnv {
 
 fn build_headers(env: &HookEnv, header_lines: &[String]) -> Vec<(String, String)> {
     let mut headers = vec![("content-type".to_string(), "text/plain".to_string())];
-    headers.extend(standard_headers(&VibestHeaders {
-        caller: Some("session".to_string()),
-        session_id: Some(env.session_id.clone()),
-        project_id: Some(env.project_id.clone()),
-        process: env.process.clone(),
-        cwd: None,
-    }));
+    headers.extend(
+        VibestHeaders {
+            caller: Some("session".to_string()),
+            session_id: Some(env.session_id.clone()),
+            project_id: Some(env.project_id.clone()),
+            process: env.process.clone(),
+            cwd: None,
+        }
+        .to_headers(),
+    );
 
     for line in header_lines {
         if let Some((name, value)) = line.split_once(':') {
@@ -86,7 +89,7 @@ fn post_once(
     body: &[u8],
     timeout: Duration,
 ) -> Attempt {
-    match http::post(socket_path, route, headers, body, timeout) {
+    match post(socket_path, route, headers, body, timeout) {
         Ok(response) if response.is_success() => Attempt::Ok {
             body: response.body,
         },

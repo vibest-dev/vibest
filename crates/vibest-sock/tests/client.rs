@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use vibest_sock::{Method, RequestError, VibestHeaders, delete, get, post, put, standard_headers};
+use vibest_sock::{Method, RequestError, VibestHeaders, delete, get, patch, post, put};
 
 struct TempDir(PathBuf);
 
@@ -113,11 +113,12 @@ fn get_and_post_over_unix_listener() {
         (get_req, post_req)
     });
 
-    let headers = standard_headers(&VibestHeaders {
+    let headers = VibestHeaders {
         caller: Some("cli".to_string()),
         cwd: Some("/tmp/work".to_string()),
         ..Default::default()
-    });
+    }
+    .to_headers();
 
     let get_resp = get(&sock, "/api/daemon/ping", &headers, Duration::from_secs(2))
         .expect("GET should succeed");
@@ -151,7 +152,7 @@ fn get_and_post_over_unix_listener() {
     );
     assert_eq!(
         get_req.headers.get("vibest-cwd").map(String::as_str),
-        Some("/tmp/work")
+        Some("%2Ftmp%2Fwork")
     );
 
     assert_eq!(post_req.request_line, "POST /api/task HTTP/1.1");
@@ -159,8 +160,8 @@ fn get_and_post_over_unix_listener() {
 }
 
 #[test]
-fn put_and_delete_over_unix_listener() {
-    let dir = TempDir::new("put-del");
+fn put_patch_and_delete_over_unix_listener() {
+    let dir = TempDir::new("put-patch-del");
     let sock = dir.socket_path();
     let listener = UnixListener::bind(&sock).expect("bind socket");
 
@@ -174,6 +175,15 @@ fn put_and_delete_over_unix_listener() {
             req
         };
 
+        let patch_req = {
+            let (mut patch_stream, _) = listener.accept().expect("accept patch");
+            let req = read_http_request(&mut patch_stream);
+            patch_stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\n\r\npatched")
+                .expect("write patch response");
+            req
+        };
+
         let del_req = {
             let (mut del_stream, _) = listener.accept().expect("accept delete");
             let req = read_http_request(&mut del_stream);
@@ -183,7 +193,7 @@ fn put_and_delete_over_unix_listener() {
             req
         };
 
-        (put_req, del_req)
+        (put_req, patch_req, del_req)
     });
 
     let put_resp = put(
@@ -197,14 +207,27 @@ fn put_and_delete_over_unix_listener() {
     assert_eq!(put_resp.status, 200);
     assert_eq!(put_resp.body, b"updated");
 
+    let patch_resp = patch(
+        &sock,
+        "/api/task/29",
+        &[],
+        br#"{"status":"done"}"#,
+        Duration::from_secs(2),
+    )
+    .expect("PATCH should succeed");
+    assert_eq!(patch_resp.status, 200);
+    assert_eq!(patch_resp.body, b"patched");
+
     let del_resp =
         delete(&sock, "/api/task/29", &[], Duration::from_secs(2)).expect("DELETE should succeed");
     assert_eq!(del_resp.status, 204);
     assert!(del_resp.body.is_empty());
 
-    let (put_req, del_req) = server.join().expect("join server");
+    let (put_req, patch_req, del_req) = server.join().expect("join server");
     assert_eq!(put_req.request_line, "PUT /api/task/29 HTTP/1.1");
     assert_eq!(put_req.body, r#"{"status":"in_review"}"#);
+    assert_eq!(patch_req.request_line, "PATCH /api/task/29 HTTP/1.1");
+    assert_eq!(patch_req.body, r#"{"status":"done"}"#);
     assert_eq!(del_req.request_line, "DELETE /api/task/29 HTTP/1.1");
 }
 
