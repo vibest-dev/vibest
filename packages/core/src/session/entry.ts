@@ -561,7 +561,12 @@ const make = Effect.gen(function* () {
 
         if (rt.present !== undefined)
           yield* rt
-            .present(terminal, { session: claimed.sessionId, projectId, title })
+            .present(terminal, {
+              session: claimed.sessionId,
+              projectId,
+              title,
+              ...(input.pid !== undefined && { pid: String(input.pid) }),
+            })
             .pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
 
         const [file, ...args] = yield* Launch.launchLine(command).pipe(

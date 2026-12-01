@@ -393,7 +393,7 @@ const checks: ReadonlyArray<Check> = [
         }
 
         await until("the entry session ready", () => processes().some((p) => p.readyAt !== null), 60_000)
-        const other = await w.vibest(["--headless", "--agent", "general"], { env, timeoutMs: 60_000 })
+        const other = await w.vibest(["--detach", "--agent", "general"], { env, timeoutMs: 60_000 })
         expect(
           other.code !== 0 && /add --new/.test(other.stderr + other.stdout),
           `--agent general without --new: ${other.code} ${other.stderr}${other.stdout}`,
@@ -402,7 +402,7 @@ const checks: ReadonlyArray<Check> = [
         const socket = path.join(w.home, ".config", "herdr", "sessions", w.herdrSession, "herdr.sock")
         await herdr(socket, "pane.close", { pane_id: lead!.terminal!.target.pane! })
         await until("the entry session's exit recorded", () => processes().some((p) => p.endedAt !== null), 30_000)
-        const again = await w.vibest(["--headless"], { env, timeoutMs: 60_000 })
+        const again = await w.vibest(["--detach"], { env, timeoutMs: 60_000 })
         expect(again.code === 0, `bare vibest: ${again.code} ${again.stderr}${again.stdout}`)
         await until("a second start", () => processes().length === 2, 30_000)
         const reopened = (await sessions(w)).filter((e) => e.agent === "lead" || e.agent === "coordinator")

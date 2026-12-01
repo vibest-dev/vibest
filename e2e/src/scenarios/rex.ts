@@ -277,7 +277,7 @@ const lifecycle = async (
 ) => {
   await w.daemon({ env: rex.env })
   const repo = await project(w, "rexlife")
-  await w.ok(["--runtime", "rex", "--headless", "--harness", "pi", ...input.entry], {
+  await w.ok(["--runtime", "rex", "--detach", "--harness", "pi", ...input.entry], {
     cwd: repo,
     env: rex.env,
     timeoutMs: 120_000,

@@ -135,7 +135,7 @@ const checks: ReadonlyArray<Check> = [
         await w.daemon({ env })
         const sub = path.join(w.repository, "src")
         await fs.mkdir(sub)
-        const out = await w.ok(["--harness", "pi", "--headless"], { cwd: sub, env, timeoutMs: 60_000 })
+        const out = await w.ok(["--harness", "pi", "--detach"], { cwd: sub, env, timeoutMs: 60_000 })
         expect(/^session \S+ is starting in /m.test(out), `vibest printed: ${out}`)
         const socket = socketOf(w, w.herdrSession)
         const { pane } = await piReady(w, "the launched entry session")
@@ -353,7 +353,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S69",
     title:
-      "plain terminal: bare vibest --headless outside any runtime terminal starts the entry session on herdr-core from defaultRuntime in a commented vibest.json, on defaultHarness Pi chosen by vibest.harness-default",
+      "plain terminal: bare vibest --detach outside any runtime terminal starts the entry session on herdr-core from defaultRuntime in a commented vibest.json, on defaultHarness Pi chosen by vibest.harness-default",
     run: async (w) => {
       needs("pi", "hc", "git")
       const model = heldModel()
@@ -373,7 +373,7 @@ const checks: ReadonlyArray<Check> = [
         )
         const repo = await project(w, "s69")
         const env = { PI_CODING_AGENT_DIR: piAgentDir }
-        const plain = await w.run(repo, [binary, "--headless"], { env, timeoutMs: 60_000 })
+        const plain = await w.run(repo, [binary, "--detach"], { env, timeoutMs: 60_000 })
         expect(
           plain.code === 0 && /session \S+ is starting in herdr-core/.test(plain.stdout),
           `vibest exited ${plain.code}: ${plain.stdout}${plain.stderr}`,

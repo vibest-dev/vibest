@@ -5059,6 +5059,16 @@
                         }
                       ]
                     },
+                    "detach": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "agent": {
                       "anyOf": [
                         {

@@ -60,8 +60,9 @@ export const entryFlags = {
     Flag.optional,
   ),
   session: sessionFlag,
-  headless: Flag.Boolean("headless").pipe(
-    Flag.withDescription("Do not attach to the session when it opens outside a runtime's terminal"),
+  detach: Flag.Boolean("detach").pipe(
+    Flag.withAlias("d"),
+    Flag.withDescription("Open the entry session in a new background pane without attaching to it"),
     Flag.withDefault(false),
   ),
   runtime: Flag.String("runtime").pipe(

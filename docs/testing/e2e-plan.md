@@ -66,19 +66,19 @@ run (tools/verify/README.md).
 login smoke (I5). Prompts are deterministic:
 "create `out-<nonce>.txt` containing `<nonce>`, then reply `DONE-<nonce>`".
 
-| #   | Scenario                                                                           | Pass when                                                                                             |
-| --- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 1   | `run` in a new worktree                                                            | pane exists, row `working` → `idle`, file in the worktree, `result` holds `DONE-<nonce>` as its reply |
-| 2   | `send` a follow-up                                                                 | delivered once (confirm-after-send), execution `completed`                                            |
-| 3   | `report` from the worker                                                           | the entry session inbox gets it; same-sender messages merge                                           |
-| 4   | `interrupt` mid-execution                                                          | execution `interrupted`, pane alive, next `send` works                                                |
-| 5   | `--share`, `--in-parent`, `--name`, `--model`, `--provider`, `--headless`, `--env` | each flag visible in the row and the pane                                                             |
-| 6   | `archive` clean                                                                    | pane closed with PID proof, worktree removed, branch kept                                             |
-| 7   | `archive` dirty / unpushed / `--keep-worktree`                                     | worktree kept, `reasons` names why                                                                    |
-| 9   | Self-heal                                                                          | kill the daemon mid-execution, restart: execution ends `lost` or resumes; no blind replay             |
-| 10  | Startup failure                                                                    | bad model: a failed result with the error, no screen text; `vibest peek <id>` shows the pane          |
-| 11  | Limits                                                                             | `concurrency` max 2: the second subagent waits to start until the first is archived                   |
-| 12  | Entry session                                                                      | `vibest` in the parent workspace, resume after its pane closes, system prompt file written            |
+| #   | Scenario                                                                         | Pass when                                                                                             |
+| --- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 1   | `run` in a new worktree                                                          | pane exists, row `working` → `idle`, file in the worktree, `result` holds `DONE-<nonce>` as its reply |
+| 2   | `send` a follow-up                                                               | delivered once (confirm-after-send), execution `completed`                                            |
+| 3   | `report` from the worker                                                         | the entry session inbox gets it; same-sender messages merge                                           |
+| 4   | `interrupt` mid-execution                                                        | execution `interrupted`, pane alive, next `send` works                                                |
+| 5   | `--share`, `--in-parent`, `--name`, `--model`, `--provider`, `--detach`, `--env` | each flag visible in the row and the pane                                                             |
+| 6   | `archive` clean                                                                  | pane closed with PID proof, worktree removed, branch kept                                             |
+| 7   | `archive` dirty / unpushed / `--keep-worktree`                                   | worktree kept, `reasons` names why                                                                    |
+| 9   | Self-heal                                                                        | kill the daemon mid-execution, restart: execution ends `lost` or resumes; no blind replay             |
+| 10  | Startup failure                                                                  | bad model: a failed result with the error, no screen text; `vibest peek <id>` shows the pane          |
+| 11  | Limits                                                                           | `concurrency` max 2: the second subagent waits to start until the first is archived                   |
+| 12  | Entry session                                                                    | `vibest` in the parent workspace, resume after its pane closes, system prompt file written            |
 
 The pattern-level stories that combine these rows are in [e2e-user-stories.md](e2e-user-stories.md).
 
