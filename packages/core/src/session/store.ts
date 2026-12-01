@@ -95,7 +95,6 @@ export const make = Effect.gen(function* () {
     unusedId,
     fromCurrentHarness,
     canResumeConversation,
-    conversationLaunched,
   } = session
 
   const roomFor = (max: number | undefined) =>
@@ -588,7 +587,7 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
-    restartProcess: Effect.fn("SessionStore.restartProcess")((id: string) =>
+    restartProcess: Effect.fn("SessionStore.restartProcess")((id: string, conversation?: string | null) =>
       tx(
         Effect.gen(function* () {
           const current = yield* currentProcess(id)
@@ -597,10 +596,9 @@ export const make = Effect.gen(function* () {
           yield* endProcess(id, "restart")
           const { resume: _, pid: __, ...start } = current.start
 
-          return yield* startProcess(id, {
-            ...start,
-            ...(current.harnessSessionId && { resume: current.harnessSessionId }),
-          })
+          const resume = conversation ?? current.harnessSessionId
+
+          return yield* startProcess(id, { ...start, ...(resume && { resume }) })
         }),
       ).pipe(Effect.orDie),
     ),
@@ -651,8 +649,6 @@ export const make = Effect.gen(function* () {
     ),
 
     canResumeConversation,
-
-    conversationLaunched,
 
     openExecution: Effect.fn("SessionStore.openExecution")((id: string) => openExecution(sql, id).pipe(Effect.orDie)),
     workingExecutions: Effect.fn("SessionStore.workingExecutions")(() => workingExecutions.pipe(Effect.orDie)),

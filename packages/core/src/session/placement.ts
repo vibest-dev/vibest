@@ -198,15 +198,6 @@ export const make = Effect.gen(function* () {
   const promptChangedNotice = (promptFile: string) =>
     `Your system prompt changed since this conversation began (for example after vibest update). Read ${promptFile} before you continue: it holds your current instructions and session facts.`
 
-  const unlaunchedConversation = (sessionId: string, known: string | null, ownSessionId: boolean) =>
-    Effect.gen(function* () {
-      if (!ownSessionId || known === null || !(yield* sessionStore.conversationLaunched(sessionId, known))) return known
-      const fresh = randomId()
-      yield* sessionStore.noteConversation(sessionId, fresh)
-
-      return fresh
-    })
-
   const launchOf = Effect.fn("Placement.launchOf")(function* (session: SessionRow, resume: boolean, first?: string) {
     const input = yield* promptInputOf(session)
     const system = systemPrompt(input)
@@ -214,7 +205,8 @@ export const make = Effect.gen(function* () {
     const pluginDir = yield* harness.plugin(adapter.id)
     const known = session.process?.harnessSessionId ?? null
     const resumeThis = resume && known !== null && (yield* sessionStore.canResumeConversation(session.id, known))
-    const id = resumeThis ? known : yield* unlaunchedConversation(session.id, known, adapter.ownSessionId)
+    const relaunched = adapter.ownSessionId && (session.process?.placedAt ?? null) !== null
+    const id = resumeThis || !relaunched ? known : randomId()
     const env = { ...vibestEnv(session, input.board.own[0]?.id), ...(yield* cliEnv(vibest, adapter.id)) }
 
     const worktree = yield* worktreeOf(session).pipe(
@@ -233,7 +225,7 @@ export const make = Effect.gen(function* () {
     if ((yield* promptChanged(systemPromptFile, promptRevision(input))) && resumeThis && adapter.systemPromptInPrompt)
       yield* inboxStore.insertNoticeTo(session.id, promptChangedNotice(systemPromptFile))
 
-    return {
+    const launch = {
       harness: adapter.id,
       argv: PluginHarness.harnessArgv(
         adapter,
@@ -256,6 +248,8 @@ export const make = Effect.gen(function* () {
       system,
       env,
     } satisfies Launch
+
+    return { launch, conversation: id }
   }, provided)
 
   const firstText = Effect.fn("Placement.firstText")(function* (session: SessionRow, task: string) {
@@ -284,7 +278,7 @@ export const make = Effect.gen(function* () {
     resume: boolean,
     first?: FirstInput,
   ) {
-    const base = yield* launchOf(session, resume, first?.text)
+    const { launch: base, conversation } = yield* launchOf(session, resume, first?.text)
     const execution = yield* Ref.make<number | undefined>(undefined)
     let openedId: number | undefined
     const launch = (process: number | undefined) => withExecution(withProcess(base, process), openedId)
@@ -317,7 +311,7 @@ export const make = Effect.gen(function* () {
 
     const starting = <A, E, R>(start: Effect.Effect<A, E, R>) => start.pipe(Effect.onError((cause) => abandoned(cause)))
 
-    return { launch, beforeStart, starting, deliver }
+    return { launch, conversation, beforeStart, starting, deliver }
   }, provided)
 
   const projectName = (root: string) =>

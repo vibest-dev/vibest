@@ -242,6 +242,18 @@ export const alive = Effect.fn("Runtimes.alive")((h: Runtime, terminal: Terminal
 
 export const peekHint = (id: string) => `to see its terminal, run: vibest peek ${id}`
 
+const LINE_CHARS = 200
+
+const TAIL_CHARS = 2000
+
+export const shownTail = (text: string, lines: number) =>
+  text
+    .split("\n")
+    .slice(-lines)
+    .map((line) => line.slice(0, LINE_CHARS))
+    .join("\n")
+    .slice(0, TAIL_CHARS)
+
 export const paneTail = Effect.fn("Runtimes.paneTail")((h: Runtime, terminal: Terminal | undefined, lines = 30) =>
   terminal
     ? h.read(terminal, lines).pipe(

@@ -13,7 +13,7 @@ import {
 } from "../database/rows.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
-import { paneTail, type Runtime } from "../runtime/registry.ts"
+import { paneTail, type Runtime, shownTail } from "../runtime/registry.ts"
 import { Archive } from "./archive.ts"
 import { Placement } from "./placement.ts"
 import { SessionStore } from "./store.ts"
@@ -21,18 +21,6 @@ import { SessionStore } from "./store.ts"
 export * as Exits from "./exits.ts"
 
 const TAIL_LINES = 10
-
-const LINE_CHARS = 200
-
-const TAIL_CHARS = 2000
-
-const shownTail = (text: string) =>
-  text
-    .split("\n")
-    .slice(-TAIL_LINES)
-    .map((line) => line.slice(0, LINE_CHARS))
-    .join("\n")
-    .slice(0, TAIL_CHARS)
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
@@ -43,7 +31,7 @@ export const make = Effect.gen(function* () {
 
   const lastScreen = (h: Runtime, session: SessionRow, execution: number | undefined) =>
     Effect.gen(function* () {
-      const tail = shownTail(yield* paneTail(h, terminalOf(session)?.target, TAIL_LINES))
+      const tail = shownTail(yield* paneTail(h, terminalOf(session)?.target, TAIL_LINES), TAIL_LINES)
       const output = tail === "" ? "" : `\n\nIts terminal shows:\n\n${tail}`
       const beforeWork = execution !== undefined && !(yield* sessionStore.executionTaken(session.id))
 
