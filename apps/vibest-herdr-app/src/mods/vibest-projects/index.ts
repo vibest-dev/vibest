@@ -18,7 +18,14 @@ import {
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
-import { everywhere, publishMachines, readMachine, VibestFeed } from "../../shared/vibest-source.ts"
+import {
+  everywhere,
+  keepKnown,
+  machineViews,
+  publishMachines,
+  readMachine,
+  VibestFeed,
+} from "../../shared/vibest-source.ts"
 import type { MachineView } from "../../shared/watch-state.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
@@ -63,7 +70,7 @@ export default class Projects extends View implements ProjectsUi {
     this.hovered = null
     this.marks = savedMarks()
     this.favicons = new Map()
-    this.views = {}
+    this.views = machineViews()
     this.reading = new Set()
     this.probed = new Set()
     this.feed = new VibestFeed()
@@ -128,7 +135,7 @@ export default class Projects extends View implements ProjectsUi {
     this.probeKinds(names)
     const known = Object.keys(this.views)
 
-    if (known.some((name) => !names.includes(name))) {
+    if (names.length > 0 && known.some((name) => !names.includes(name))) {
       this.views = Object.fromEntries(Object.entries(this.views).filter(([name]) => names.includes(name)))
       publishMachines(this.views)
     }
@@ -141,7 +148,7 @@ export default class Projects extends View implements ProjectsUi {
         const view = await readMachine(name)
 
         this.reading.delete(name)
-        this.views = { ...this.views, [name]: view }
+        this.views = { ...this.views, [name]: keepKnown(this.views[name], view) }
         publishMachines(this.views)
       })
     }

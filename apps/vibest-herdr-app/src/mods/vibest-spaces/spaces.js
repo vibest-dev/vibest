@@ -470,15 +470,7 @@ export default class Spaces extends View {
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null
       const folded = this.folded.has(m)
       const icon = svg(machineIcon(m)).size(16).flex_none()
-      const badge = div()
-        .absolute()
-        .right(-3)
-        .bottom(-2)
-        .size(6)
-        .rounded(3)
-        .border_1()
-        .border_color(t.chrome)
-        .bg(connected ? t.ansi2 : t.dim)
+      const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(t.dim)
       const bar = h_flex()
         .id(`machine-${m ?? "local"}`)
         .on_mouse_down("right", (_e, cx) => {
@@ -538,7 +530,7 @@ export default class Spaces extends View {
               .relative()
               .flex_none()
               .child(icon)
-              .when(Boolean(m), (el) => el.child(badge)),
+              .when(Boolean(m) && !connected, (el) => el.child(badge)),
           ),
         )
         .when(!collapsed, (el) =>
@@ -601,13 +593,6 @@ export default class Spaces extends View {
                   })
                   .child(svg("mods/workspace-chrome/plus.svg").size(16)),
               ),
-            )
-            .child(
-              div()
-                .size(8)
-                .rounded(4)
-                .flex_none()
-                .bg(connected ? t.ansi2 : t.dim),
             )
             .child(
               svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`)

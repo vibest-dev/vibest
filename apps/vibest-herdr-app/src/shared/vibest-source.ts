@@ -259,8 +259,8 @@ type MachineViews = Readonly<Record<string, MachineView>>
 const noViews: MachineViews = {}
 const read = { raw: "", views: noViews }
 
-const machineViews = (): MachineViews => {
-  const raw = String(shared(MACHINES) ?? "")
+export const machineViews = (): MachineViews => {
+  const raw = String(shared(MACHINES) ?? localStorage.getItem(MACHINES) ?? "")
 
   if (raw !== read.raw) {
     read.raw = raw
@@ -283,29 +283,61 @@ export const readMachine = async (name: string): Promise<MachineView> => {
 }
 
 export const publishMachines = (views: MachineViews): void => {
-  setShared(MACHINES, JSON.stringify(views))
+  const raw = JSON.stringify(views)
+
+  setShared(MACHINES, raw)
+  localStorage.setItem(MACHINES, raw)
+}
+
+export const keepKnown = (known: MachineView | undefined, read: MachineView): MachineView =>
+  read.reason !== "" && known ? { ...known, reason: read.reason } : read
+
+const LAST = "vibest.last-state"
+
+const lastState = (): VibestState => {
+  const raw = String(shared(LAST) ?? localStorage.getItem(LAST) ?? "")
+
+  if (raw === "") return emptyState("Connecting…")
+
+  const known: VibestState = JSON.parse(raw)
+
+  return { ...known, note: "Connecting…" }
+}
+
+const rememberState = (state: VibestState): void => {
+  const raw = JSON.stringify(state)
+
+  if (raw === String(shared(LAST) ?? "")) return
+
+  setShared(LAST, raw)
+  localStorage.setItem(LAST, raw)
 }
 
 export class VibestFeed {
-  state: VibestState = emptyState("Connecting…")
+  state: VibestState = lastState()
   loaded = false
 
   start(cx: AsyncContext): void {
     cx.spawn(async (task) => {
-      await this.watch(task).catch((error: Error) => this.set(task, emptyState(`vibestd: ${error.message}`)))
+      await this.watch(task).catch((error: Error) =>
+        this.set(task, { ...this.state, note: `vibestd: ${error.message}` }),
+      )
       task.timer.after(RETRY_MS, (again) => this.start(again))
     })
   }
 
   set(cx: AsyncContext, state: VibestState): void {
     this.state = state
+
+    if (this.loaded && state.note === "") rememberState(state)
+
     cx.notify()
   }
 
   async watch(cx: AsyncContext): Promise<void> {
     const d = await daemon()
 
-    if (!d) return this.set(cx, emptyState("vibestd is not running"))
+    if (!d) return this.set(cx, { ...this.state, note: "vibestd is not running" })
 
     const socket = await net.connect("127.0.0.1", d.port)
     const sse = new SseResponse()
