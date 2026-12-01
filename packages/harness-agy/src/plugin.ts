@@ -3,9 +3,9 @@ import pkg from "../package.json" with { type: "json" }
 export const PLUGIN = "vibest"
 
 export const HOOK = `#!/bin/sh
-# @vibest/harness-agy ${pkg.version}: posts hooks to vibest.sock through "$VIBEST_CLI" hook.
+# @vibest/harness-agy ${pkg.version}: posts hooks to vibest.sock through "$VIBEST_CLI" harness hook.
 post() {
-  printf '%s' "$2" | "\${VIBEST_CLI:-vibest}" hook "$1" "vibest-harness: agy" "vibest-plugin-version: ${pkg.version}" 2>&1
+  printf '%s' "$2" | "\${VIBEST_CLI:-vibest}" harness hook "$1" "vibest-harness: agy" "vibest-plugin-version: ${pkg.version}" 2>&1
 }
 # Hooks carry no subagent marker: the first conversation this process reports is its own; agy's subagents are not.
 own_conversation() {
@@ -25,7 +25,7 @@ case "\${1:-}" in
     if [ "$rc" -eq 0 ] && [ -n "$out" ]; then
       printf '%s\\n' "$out"
     else
-      reason=$(printf '%s' "\${out:-vibest hook exited $rc}" | tr -d '"\\\\' | tr '\\n' ' ')
+      reason=$(printf '%s' "\${out:-vibest harness hook exited $rc}" | tr -d '"\\\\' | tr '\\n' ' ')
       printf '{"decision":"deny","reason":"%s; the tool call is refused."}\\n' "$reason"
     fi
     ;;

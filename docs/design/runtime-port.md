@@ -223,7 +223,7 @@ last reported. The added folder shows in agy's workspace list and the agent can 
 files. `PreToolUse` posts to `POST /api/hook/agy/guard`; the definition's `guardCall` turns agy's tool call
 into the guard's shape (`run_command` as `Bash`, `read_file` as `Read`, `write_file` as `Write`, `edit_file` as `Edit`,
 and the older names agy documents), and `deny` stops the call (agy shows the reason only in the expanded tool row). A
-failed post answers `deny` from `hook.sh` with the reason `vibest hook` gave, but the guard is fail-open where agy is: a hook agy cannot start, or one
+failed post answers `deny` from `hook.sh` with the reason `vibest harness hook` gave, but the guard is fail-open where agy is: a hook agy cannot start, or one
 that passes its 30 s timeout, is skipped and the tool runs; and sessions run with `--dangerously-skip-permissions`, so
 nothing else asks first. agy's `clearKeys` are `ctrl+e` and then `ctrl+u` 40 times: `ctrl+u` empties the line before the
 cursor and, at a line's start, joins it to the line above, so this empties a box of up to 20 lines whose cursor is on its

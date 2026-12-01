@@ -141,7 +141,7 @@ describe("@vibest/harness-cursor", () => {
     const mismatch = await run("preToolUse", agent, '{"tool_name":"Shell"}')
     assert.strictEqual(mismatch.code, 2)
     assert.strictEqual(mismatch.stdout, "")
-    assert.strictEqual(mismatch.stderr, "vibest hook failed (HTTP 409); the tool call is refused.")
+    assert.strictEqual(mismatch.stderr, "vibest harness hook failed (HTTP 409); the tool call is refused.")
     assert.strictEqual(recorded.length, 1)
 
     const missingHome = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-cursor-missing-"))

@@ -22,7 +22,7 @@ const post = (socketPath: string, route: string, headers: Record<string, string>
     const request = http.request({ socketPath, path: route, method: "POST", headers, signal }, (response) => {
       const chunks: Array<Buffer> = []
       response.on("data", (chunk: Buffer) => chunks.push(chunk))
-      response.on("error", (error) => resolve(failed(false, "vibest hook failed (response)", error.message)))
+      response.on("error", (error) => resolve(failed(false, "vibest harness hook failed (response)", error.message)))
       response.on("end", () => {
         const text = Buffer.concat(chunks).toString("utf8")
         const status = response.statusCode ?? 0
@@ -30,7 +30,7 @@ const post = (socketPath: string, route: string, headers: Record<string, string>
         resolve(
           status >= 200 && status < 300
             ? { ok: true, body: text }
-            : failed(status === 503, `vibest hook failed (HTTP ${status})`, `http=${status}: ${text}`),
+            : failed(status === 503, `vibest harness hook failed (HTTP ${status})`, `http=${status}: ${text}`),
         )
       })
     })
@@ -41,7 +41,7 @@ const post = (socketPath: string, route: string, headers: Record<string, string>
       resolve(
         NO_CONNECTION.has(code)
           ? failed(true, "vibestd unreachable", `${code}: ${error.message}`)
-          : failed(false, `vibest hook failed (${code})`, `${code}: ${error.message}`),
+          : failed(false, `vibest harness hook failed (${code})`, `${code}: ${error.message}`),
       )
     })
 
@@ -80,7 +80,7 @@ export const hook = async (args: ReadonlyArray<string>) => {
   const [route, ...headerLines] = args
 
   if (route === undefined || !route.startsWith("/")) {
-    process.stderr.write("usage: vibest hook <route> [header: value]...\n")
+    process.stderr.write("usage: vibest harness hook <route> [header: value]...\n")
 
     return 2
   }

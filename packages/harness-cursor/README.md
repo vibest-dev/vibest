@@ -45,4 +45,4 @@ Nothing to install. The plugin ships inside `@vibest/cli` (`harnesses/cursor`, w
 `src/plugin.ts`), and vibest starts each Cursor session with `cursor-agent --plugin-dir <that directory>`: loaded for that
 session only, beside your own hooks and plugins. Your `~/.cursor` is not changed.
 
-The hooks post to `$VIBEST_HOME/vibest.sock` through `"$VIBEST_CLI" hook`, the vibest that started the session; no `curl` is needed.
+The hooks post to `$VIBEST_HOME/vibest.sock` through `"$VIBEST_CLI" harness hook`, the vibest that started the session; no `curl` is needed.

@@ -170,7 +170,7 @@ describe("@vibest/harness-agy", () => {
     responder = () => ({ status: 409, body: '{"error":"protocol mismatch"}' })
     assert.deepStrictEqual(JSON.parse((await run("PreToolUse", {})).stdout), {
       decision: "deny",
-      reason: "vibest hook failed (HTTP 409); the tool call is refused.",
+      reason: "vibest harness hook failed (HTTP 409); the tool call is refused.",
     })
 
     const missing = path.join(dir, "missing-vibest")
