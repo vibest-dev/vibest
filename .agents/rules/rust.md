@@ -1,0 +1,8 @@
+# Rust Workspace and Boundary
+
+1. **Hybrid Monorepo Layout**: `packages/*` stays pure TypeScript managed by pnpm (`pnpm-workspace.yaml` never includes `crates/*`). `crates/*` is the Cargo workspace rooted at `Cargo.toml` (`resolver = "3"`, `edition = "2024"`, `rust-version = "1.90"`, release profile with `codegen-units = 1`, `lto = "thin"`, `strip = "symbols"`), with `rust-toolchain.toml` pinning `channel = "stable"` (`rustfmt`, `clippy`). `target/` is ignored by git, oxlint, and oxfmt.
+2. **TypeScript vs. Rust Boundary**: Core, `vibestd` server, protocol/schema definitions, and plugins stay in Effect TypeScript. Rust is reserved for latency- or memory-sensitive native helpers such as harness hook transports (`crates/vibest-hook`), connect proxies, and thin CLI hot paths.
+3. **Crate Discipline**: Keep hot-path binaries dependency-free (pure `std`) or minimal-dependency so startup stays in the low milliseconds and release binaries stay small. Keep protocol constants (such as `PROTOCOL` in `packages/schema/src/version.ts`) in lockstep across TS and Rust. Express intent through clear names and small functions rather than code comments (see [no-comments.md](no-comments.md)).
+4. **Verification**: Every Rust change must pass `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace`, and `cargo build --workspace --release` (also available via `pnpm run rust:fmt`, `pnpm run rust:lint`, `pnpm run rust:test`, `pnpm run rust:build`). CI enforces the first three in the parallel `rust` job in `.github/workflows/ci.yml`.
+
+Status: in force.

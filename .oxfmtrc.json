@@ -9,6 +9,7 @@
   "experimentalSortImports": {},
   "ignorePatterns": [
     "**/dist/**",
+    "**/target/**",
     "tools/oxlint/anti-slop/**",
     "**/node_modules/**",
     "packages/herdr-sdk/src/generated/**",
