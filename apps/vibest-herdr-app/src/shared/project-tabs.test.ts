@@ -5,6 +5,7 @@ import {
   closeProjectTab,
   EMPTY_PROJECT_TABS,
   entryTabKey,
+  fileTabKey,
   findProjectForSessionId,
   findProjectForTabId,
   findProjectForTerminal,
@@ -235,5 +236,16 @@ describe("project-tabs", () => {
 
     expect(projectTabList(pruned, "proj-agyx").entries).toEqual([session("ses_live", "main", "mac-mini")])
     expect(projectTabList(pruned, "proj-agyx").activeKey).toBe(sessionTabKey("mac-mini", "ses_live"))
+  })
+
+  it("keeps file tabs across a prune and a save, and closes them like terminals", () => {
+    const file = { kind: "file", machine: "local", path: "/repo/README.md", title: "README.md" } as const
+    const opened = activateProjectTab(EMPTY_PROJECT_TABS, "proj", file)
+    const pruned = pruneProjectTabs(opened, { sessions: [], loadedSessionMachines: new Set(["local"]) })
+    const restored = parseProjectTabs(serializeProjectTabs(pruned))
+
+    expect(projectTabList(restored, "proj").entries).toEqual([file])
+    expect(projectTabList(restored, "proj").activeKey).toBe(fileTabKey("local", "/repo/README.md"))
+    expect(closeProjectTab(restored, "proj", fileTabKey("local", "/repo/README.md")).next).toEqual(EMPTY_PROJECT_TABS)
   })
 })

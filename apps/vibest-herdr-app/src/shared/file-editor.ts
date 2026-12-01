@@ -1,7 +1,7 @@
 import { EditorState } from "gpui-base"
 import { settings, theme } from "herdr"
 
-import { fontSize } from "../../shared/text-size.ts"
+import { fontSize } from "./text-size.ts"
 
 export interface Loaded {
   state: EditorState | null

@@ -1,5 +1,6 @@
 import { focused, type PaneInfo, setShared, shared } from "herdr"
 
+import { shownFile } from "./file-view.ts"
 import type { ProjectGroup } from "./project-groups.ts"
 import { local } from "./project-space.ts"
 import {
@@ -393,7 +394,7 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
 
   const ownedFocus = liveFocus?.kind === "session" && liveFocus.session.parentId !== null
 
-  if (!input.startActive && liveFocus !== null && !ownedFocus) {
+  if (!input.startActive && liveFocus !== null && !ownedFocus && shownFile() === null) {
     const projectKey = liveFocus.kind === "session" ? liveFocus.group.key : liveFocus.projectKey
 
     const entry: ProjectTabEntry =
