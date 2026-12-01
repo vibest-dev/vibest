@@ -8,7 +8,6 @@ import { machineIcon } from "../../shared/machine-icons.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
-import { workingText } from "../../shared/working-text.ts"
 import type { TopbarState, TopbarTab } from "./topbar-state.ts"
 
 export interface TopbarWindow {
@@ -32,7 +31,7 @@ const TAB_WIDTH = 152
 const TOPBAR_BUTTON = 24
 const TERMINAL_ICON = 12
 const REMOTE_ICON = 12
-const DOT = 6
+const DOT = 8
 const CLOSE_SIZE = 16
 const CLOSE_ICON = 12
 const DRAG_MIN_W = 24
@@ -45,7 +44,12 @@ const panelButton = (t: Theme, on: boolean): Element =>
 
 const statusDot = (t: Theme, status: string | null): Element | null => {
   if (status === "working") {
-    return workingText(t.working)
+    return div()
+      .size(DOT)
+      .flex_none()
+      .rounded_full()
+      .border_2()
+      .border_color(t.working ?? t.foreground)
   }
 
   if (status !== "blocked" && status !== "done") return null
