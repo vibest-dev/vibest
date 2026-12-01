@@ -61,6 +61,7 @@ import { WatchHandler } from "./handlers/watch.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import * as Listing from "./listing.ts"
 import { Inbound } from "./machine/inbound.ts"
+import { Kind } from "./machine/kind.ts"
 import { Load } from "./machine/load.ts"
 import { Machines } from "./machine/machines.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
@@ -150,6 +151,7 @@ export const handlerDeps = [
   Integration.node,
   SessionLaunch.node,
   Listing.node,
+  Kind.hostKindNode,
   Load.node,
   Machines.node,
   RemoteWatch.node,

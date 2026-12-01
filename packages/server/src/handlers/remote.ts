@@ -16,6 +16,7 @@ import { Context, Effect, Layer, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import { Inbound } from "../machine/inbound.ts"
+import { Kind } from "../machine/kind.ts"
 import { Machines } from "../machine/machines.ts"
 import { type At, Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
@@ -238,6 +239,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
     const remoteStore = yield* RemoteStore.Service
     const self = yield* Identity.Service
     const { version } = yield* App.Service
+    const { kind } = yield* Kind.HostKind
     const inbound = yield* Inbound.Service
     const runtimes = yield* Runtimes.Service
 
@@ -252,7 +254,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
 
           if (id !== self.id) yield* remoteStore.noteRemote({ id, name })
 
-          return { id: self.id, name: self.name, version, runtimes: yield* runtimesHere(runtimes) }
+          return { id: self.id, name: self.name, version, kind, runtimes: yield* runtimesHere(runtimes) }
         }),
       )
       .handle("remote.spawn", ({ payload: input }) =>

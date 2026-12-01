@@ -18,6 +18,7 @@ import { Context, Deferred, Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import { ChildProcessSpawner } from "effect/process"
 
+import { Kind } from "../machine/kind.ts"
 import { stopOnce as stopDaemon } from "../stop.ts"
 import { UpdateCheck } from "../update-check.ts"
 
@@ -39,6 +40,7 @@ export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (h
     const identity = yield* Identity
     const updateStatus = yield* UpdateCheck.Service
     const { version } = yield* App.Service
+    const { kind: machineKind } = yield* Kind.HostKind
     const shutdown = yield* Shutdown
     const drain = yield* Drain.Service
     const bus = yield* Bus.Service
@@ -62,6 +64,7 @@ export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (h
           Effect.map(([rows, update]) => ({
             protocol: PROTOCOL,
             version,
+            machineKind,
             runtimes: rows,
             update,
             ...identity,

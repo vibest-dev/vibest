@@ -39,8 +39,10 @@ import * as VibestPlugin from "@vibest/plugin/effect"
 import { NOT_CHECKED, type DaemonIdentity } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
+import type { MachineKind } from "@vibest/schema/machine"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
 import { DaemonHandlers } from "@vibest/server/handlers/daemon"
+import { Kind } from "@vibest/server/machine/kind"
 import { Load } from "@vibest/server/machine/load"
 import { Machines } from "@vibest/server/machine/machines"
 import { services } from "@vibest/server/services"
@@ -336,6 +338,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       PlatformNode.sqlClient,
       Runtimes.hostEnvNode,
       Identity.node,
+      Kind.hostKindNode,
       DaemonHandlers.identityNode,
       DaemonHandlers.shutdownNode,
       fakeProcesses,
@@ -365,6 +368,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       Plugins.node.replace(plugins),
       RepositoryUrl.node.replace(defaultSsh),
       Machines.machineTransportNode.replace(defaultTransport),
+      Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: "server" })),
       Load.hostSampleNode.replace(
         Layer.succeed(Load.HostSample, {
           read: Effect.succeed({
@@ -408,6 +412,7 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly sessions?: (sessions: Session.Interface, sessionStore: SessionStore.Interface) => Session.Interface
   readonly identity?: DaemonIdentity
   readonly version?: string
+  readonly machineKind?: MachineKind
 }
 
 export const unusedRuntime = (
@@ -466,6 +471,9 @@ export const sessionFrom = (options: TestOptions = {}) =>
       ...(options.identity === undefined
         ? []
         : [DaemonHandlers.identityNode.replace(Layer.succeed(DaemonHandlers.Identity, options.identity))]),
+      ...(options.machineKind === undefined
+        ? []
+        : [Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: options.machineKind }))]),
     ],
     pluginsHost(options.plugins ?? [], {
       ...(options.pluginTimeout !== undefined && { timeout: options.pluginTimeout }),

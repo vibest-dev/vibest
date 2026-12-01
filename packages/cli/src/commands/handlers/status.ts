@@ -40,6 +40,7 @@ export default Runtime.handler(Commands.commands.status, () =>
           version: p.version,
           sameVersion: p.version === VERSION,
           protocol: p.protocol ?? null,
+          machineKind: p.machineKind ?? null,
           update: p.update ?? null,
           socket: layout.socket,
           recordedPid: Option.getOrNull(Option.map(info, (i) => i.pid)),

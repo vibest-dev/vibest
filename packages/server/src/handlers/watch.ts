@@ -5,6 +5,7 @@ import { Effect, Predicate, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
+import { Kind } from "../machine/kind.ts"
 import { RemoteWatch } from "../machine/remote-watch.ts"
 import { ListScope } from "../machine/remote.ts"
 import { WatchFeed } from "../watch-feed.ts"
@@ -16,6 +17,7 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
     const { listed, watched, snapshotProjects } = yield* Listing.Service
     const watchFeed = yield* WatchFeed.Service
     const remoteWatch = yield* RemoteWatch.Service
+    const { kind: machineKind } = yield* Kind.HostKind
 
     return handlers.handle("watch.subscribe", () =>
       Effect.gen(function* () {
@@ -34,6 +36,7 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
                 projects: localProjects,
                 sessions: sessionRows,
                 machines: [],
+                machineKind,
               })
 
               return Stream.concat(Stream.make(snapshot), localChanges)
@@ -46,6 +49,7 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
               projects: [...localProjects, ...remote.projects],
               sessions: [...sessionRows, ...remote.sessions],
               machines: remote.machines,
+              machineKind,
             })
 
             return Stream.concat(Stream.make(snapshot), Stream.merge(localChanges, remoteChanges))
