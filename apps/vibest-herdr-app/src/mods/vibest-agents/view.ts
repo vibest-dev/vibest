@@ -27,6 +27,7 @@ import {
   sessionChipInfo,
   type TaskGroup,
   taskLabel,
+  taskTone,
 } from "./panel-data.ts"
 
 const CLEAR = "#00000000"
@@ -433,7 +434,12 @@ const taskSection = (t: Theme, g: TaskGroup, group: ProjectGroup | undefined, ui
             .size(SMALL_ICON)
             .flex_none(),
         )
-        .child(div().font_medium().text_color(t.muted).child(taskLabel(g.status)))
+        .child(
+          div()
+            .font_medium()
+            .text_color(t[taskTone(g.status)] ?? t.muted)
+            .child(taskLabel(g.status)),
+        )
         .child(String(g.tasks.length)),
     )
     .when(open, (el) => el.children(g.tasks.map((task) => taskRow(t, task, group, ui))))
