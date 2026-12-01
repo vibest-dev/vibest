@@ -1,19 +1,37 @@
-mod http;
-mod timestamp;
-
 use std::env;
-use std::fs::OpenOptions;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-use http::Attempt;
+use vibest_sock::{
+    RequestError, VibestHeaders, append_daemon_log, header_value, is_valid_route, post, set_header,
+    socket_path_in, utc_now_iso, vibest_home,
+};
 
-const PROTOCOL: u32 = 20;
 const USAGE: &str = "usage: vibest harness hook <route> [header: value]...\n";
 const RETRY_DELAYS_MS: [u64; 3] = [100, 300, 900];
 const ATTEMPT_TIMEOUT: Duration = Duration::from_millis(5_000);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Attempt {
+    Ok {
+        body: Vec<u8>,
+    },
+    Failed {
+        retry: bool,
+        reason: String,
+        detail: String,
+    },
+}
+
+fn failed(retry: bool, reason: impl Into<String>, detail: impl Into<String>) -> Attempt {
+    Attempt::Failed {
+        retry,
+        reason: reason.into(),
+        detail: detail.into(),
+    }
+}
 
 #[derive(Debug, Clone)]
 struct HookEnv {
@@ -25,13 +43,7 @@ struct HookEnv {
 
 impl HookEnv {
     fn from_process_env() -> Self {
-        let vibest_home = match env::var_os("VIBEST_HOME") {
-            Some(value) if !value.is_empty() => PathBuf::from(value),
-            _ => {
-                let user_home = env::var_os("HOME").unwrap_or_default();
-                PathBuf::from(user_home).join(".vibest")
-            }
-        };
+        let vibest_home = vibest_home();
         let session_id = env::var("VIBEST_SESSION_ID").unwrap_or_default();
         let project_id = env::var("VIBEST_PROJECT_ID").unwrap_or_default();
         let process = env::var("VIBEST_PROCESS").ok().filter(|v| !v.is_empty());
@@ -45,33 +57,18 @@ impl HookEnv {
     }
 }
 
-fn set_header(headers: &mut Vec<(String, String)>, name: String, value: String) {
-    if let Some((_, existing)) = headers.iter_mut().find(|(key, _)| *key == name) {
-        *existing = value;
-    } else {
-        headers.push((name, value));
-    }
-}
-
-fn header_value<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    headers
-        .iter()
-        .find(|(key, _)| key == name)
-        .map(|(_, value)| value.as_str())
-}
-
 fn build_headers(env: &HookEnv, header_lines: &[String]) -> Vec<(String, String)> {
-    let mut headers = vec![
-        ("content-type".to_string(), "text/plain".to_string()),
-        ("vibest-protocol".to_string(), PROTOCOL.to_string()),
-        ("vibest-caller".to_string(), "session".to_string()),
-        ("vibest-session-id".to_string(), env.session_id.clone()),
-        ("vibest-project-id".to_string(), env.project_id.clone()),
-    ];
-
-    if let Some(process) = &env.process {
-        headers.push(("vibest-process".to_string(), process.clone()));
-    }
+    let mut headers = vec![("content-type".to_string(), "text/plain".to_string())];
+    headers.extend(
+        VibestHeaders {
+            caller: Some("session".to_string()),
+            session_id: Some(env.session_id.clone()),
+            project_id: Some(env.project_id.clone()),
+            process: env.process.clone(),
+            cwd: None,
+        }
+        .to_headers(),
+    );
 
     for line in header_lines {
         if let Some((name, value)) = line.split_once(':') {
@@ -85,6 +82,44 @@ fn build_headers(env: &HookEnv, header_lines: &[String]) -> Vec<(String, String)
     headers
 }
 
+fn post_once(
+    socket_path: &Path,
+    route: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+    timeout: Duration,
+) -> Attempt {
+    match post(socket_path, route, headers, body, timeout) {
+        Ok(response) if response.is_success() => Attempt::Ok {
+            body: response.body,
+        },
+        Ok(response) => {
+            let text = String::from_utf8_lossy(&response.body);
+            failed(
+                response.status == 503,
+                format!("vibest harness hook failed (HTTP {})", response.status),
+                format!("http={}: {text}", response.status),
+            )
+        }
+        Err(RequestError::Unreachable { code, message }) => {
+            failed(true, "vibestd unreachable", format!("{code}: {message}"))
+        }
+        Err(RequestError::Timeout) => failed(
+            false,
+            "vibest harness hook failed (timeout)",
+            "timeout: request timed out",
+        ),
+        Err(RequestError::Io { code, message }) => failed(
+            false,
+            format!("vibest harness hook failed ({code})"),
+            format!("{code}: {message}"),
+        ),
+        Err(RequestError::InvalidResponse(detail)) => {
+            failed(false, "vibest harness hook failed (response)", detail)
+        }
+    }
+}
+
 fn post_with_retry(
     socket_path: &Path,
     route: &str,
@@ -94,7 +129,7 @@ fn post_with_retry(
     attempt_timeout: Duration,
 ) -> Attempt {
     for &delay_ms in retry_delays_ms {
-        let attempt = http::post(socket_path, route, headers, body, attempt_timeout);
+        let attempt = post_once(socket_path, route, headers, body, attempt_timeout);
         match attempt {
             Attempt::Ok { .. } => return attempt,
             Attempt::Failed { retry: false, .. } => return attempt,
@@ -104,31 +139,17 @@ fn post_with_retry(
         }
     }
 
-    http::post(socket_path, route, headers, body, attempt_timeout)
+    post_once(socket_path, route, headers, body, attempt_timeout)
 }
 
 fn append_failure_log(home: &Path, headers: &[(String, String)], route: &str, detail: &str) {
     let harness = header_value(headers, "vibest-harness").unwrap_or("hook");
     let session_id = header_value(headers, "vibest-session-id").unwrap_or("");
     let line = format!(
-        "{} vibest: {harness} {route} of session {session_id} did not reach vibestd ({detail})\n",
-        timestamp::utc_iso8601_now(),
+        "{} vibest: {harness} {route} of session {session_id} did not reach vibestd ({detail})",
+        utc_now_iso(),
     );
-
-    if let Ok(mut file) = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(home.join("vibestd.log"))
-    {
-        let _ = file.write_all(line.as_bytes());
-    }
-}
-
-fn is_valid_route(route: &str) -> bool {
-    route.starts_with('/')
-        && !route
-            .chars()
-            .any(|ch| ch == '\r' || ch == '\n' || ch == ' ')
+    append_daemon_log(home, &line);
 }
 
 fn parse_args(args: &[String]) -> Option<(&str, &[String])> {
@@ -148,7 +169,7 @@ fn run_route(
     stderr: &mut dyn Write,
 ) -> u8 {
     let headers = build_headers(env, header_lines);
-    let socket_path = env.vibest_home.join("vibest.sock");
+    let socket_path = socket_path_in(&env.vibest_home);
     let result = post_with_retry(
         &socket_path,
         route,
@@ -214,16 +235,6 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
-    }
-
-    #[test]
-    fn protocol_matches_typescript_schema() {
-        let ts_version = include_str!("../../../packages/schema/src/version.ts");
-        let expected = format!("PROTOCOL = {PROTOCOL}");
-        assert!(
-            ts_version.contains(&expected),
-            "expected {expected:?} in packages/schema/src/version.ts, got: {ts_version:?}"
-        );
     }
 
     #[test]
