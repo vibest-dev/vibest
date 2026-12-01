@@ -244,6 +244,32 @@ describe("import policy", () => {
     expect(scopedFindings(herdr, "packages/cli/src/a.ts")).toEqual(outside)
     expect(scopedFindings(core, "packages/cli/src/commands/handlers/a.ts")).toEqual(outside)
   })
+
+  it("database migrations allow only effect, @vibest/schema/*, ../migration.ts, ../schema.sql.ts, and local helpers", () => {
+    const migration = "packages/core/src/database/migration/fixture.ts"
+
+    for (const allowed of [
+      "effect",
+      "effect/sql",
+      "@vibest/schema/id",
+      "../migration.ts",
+      "../schema.sql.ts",
+      "./rewrite.ts",
+    ])
+      expect(scopedFindings(importing(allowed), migration)).toEqual([])
+
+    for (const blocked of [
+      "../database.ts",
+      "../bus.ts",
+      "../../session/store.ts",
+      "./../database.ts",
+      "../effect",
+      "bun:sqlite",
+      "@effect/platform-bun",
+      "@vibest/util/id",
+    ])
+      expect(scopedFindings(importing(blocked), migration)).toEqual(refused)
+  })
 })
 
 describe("ledger access rules", () => {

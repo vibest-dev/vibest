@@ -112,8 +112,17 @@
           {
             "patterns": [
               {
-                "regex": "^(?!effect(/|$))",
-                "message": "A ledger migration reads fact JSON as plain data and imports only effect: the catalog and the rest of vibest keep changing under it."
+                "group": [
+                  "**",
+                  "!effect",
+                  "**/*/effect",
+                  "!effect/**",
+                  "!@vibest/schema/**",
+                  "!../migration.ts",
+                  "!../schema.sql.ts",
+                  "!./*.ts"
+                ],
+                "message": "A ledger migration reads fact JSON as plain data and imports only effect, @vibest/schema/*, ../migration.ts, ../schema.sql.ts, or local migration helpers."
               }
             ]
           }
