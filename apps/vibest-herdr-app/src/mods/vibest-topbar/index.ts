@@ -210,7 +210,7 @@ export default class Topbar extends View {
       hovered: this.hovered,
       hover: (key) => this.hover(key),
       select: (tab: TopbarTab, cx: Context) => {
-        if (tab.kind === "session" || tab.kind === "terminal" || tab.kind === "file") {
+        if (tab.kind === "session" || tab.kind === "terminal") {
           focusProjectTab(tab.projectKey, tab.entry, groups, live.sessions, cx)
 
           return
@@ -228,7 +228,7 @@ export default class Topbar extends View {
           return
         }
 
-        if (tab.kind === "session" || tab.kind === "terminal" || tab.kind === "file") {
+        if (tab.kind === "session" || tab.kind === "terminal") {
           closeCurrentProjectTab(tab.projectKey, tab.key, groups, live.sessions, cx)
 
           return

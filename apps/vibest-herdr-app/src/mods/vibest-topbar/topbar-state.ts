@@ -4,7 +4,6 @@ import { findNode, type LayoutNode, RIGHT_PANEL, RIGHT_STACK } from "../../share
 import { isProjectSpace } from "../../shared/project-space.ts"
 import {
   entryTabKey,
-  type FileTabEntry,
   projectTabList,
   type ProjectTabsState,
   type SessionTabEntry,
@@ -39,16 +38,6 @@ export interface TopbarTerminalTab {
   readonly entry: TerminalTabEntry
 }
 
-export interface TopbarFileTab {
-  readonly kind: "file"
-  readonly key: string
-  readonly projectKey: string
-  readonly machine: string
-  readonly title: string
-  readonly active: boolean
-  readonly entry: FileTabEntry
-}
-
 export interface TopbarSpaceTab {
   readonly kind: "space-tab"
   readonly key: string
@@ -66,7 +55,7 @@ export interface TopbarStartTab {
   readonly title: string
 }
 
-export type TopbarTab = TopbarSessionTab | TopbarTerminalTab | TopbarFileTab | TopbarSpaceTab | TopbarStartTab
+export type TopbarTab = TopbarSessionTab | TopbarTerminalTab | TopbarSpaceTab | TopbarStartTab
 
 export interface TopbarState {
   readonly mode: "project" | "space"
@@ -124,12 +113,6 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
     for (const entry of list.entries) {
       const key = entryTabKey(entry)
       const active = input.start === null && list.activeKey === key
-
-      if (entry.kind === "file") {
-        tabs.push({ kind: "file", key, projectKey, machine: entry.machine, title: entry.title, active, entry })
-
-        continue
-      }
 
       if (entry.kind === "session") {
         const live = liveByKey.get(key)

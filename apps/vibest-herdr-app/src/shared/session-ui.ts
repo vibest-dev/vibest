@@ -2,7 +2,6 @@ import { h_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { focused, hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, spaces } from "herdr"
 
-import { fileName, setShownFile, shownFile } from "./file-view.ts"
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
 import { isProjectSpace, isProjectTab, local, PROJECT_SPACE, TAB_PREFIX } from "./project-space.ts"
 import {
@@ -15,7 +14,6 @@ import {
 } from "./project-tabs-store.ts"
 import {
   entryTabKey,
-  fileTabKey,
   findProjectForSessionId,
   findProjectForTabId,
   findProjectForTerminal,
@@ -245,20 +243,7 @@ const setStart = (request: StartRequest | null): void => setShared(START, reques
 
 const showStart = (request: StartRequest | null): void => {
   setStart(request)
-  setShownFile(null)
   run("layout.select", { stack: MAIN, child: request ? "start" : "terminals" })
-}
-
-export const currentProject = (): string | null => recentProjects()[0] ?? null
-
-export const showFile = (projectKey: string, path: string, on: string | null): void => {
-  const machine = on ?? LOCAL
-
-  setStart(null)
-  setShownFile({ projectKey, machine, path, on })
-  remember(projectKey)
-  recordActivatedProjectTab(projectKey, { kind: "file", machine, path, title: fileName(path) })
-  run("layout.select", { stack: MAIN, child: "file" })
 }
 
 export const showTabs = (): void => {
@@ -562,12 +547,6 @@ export const focusProjectTab = (
   sessions: readonly VibestSession[],
   cx: Context,
 ): boolean => {
-  if (entry.kind === "file") {
-    showFile(projectKey, entry.path, entry.machine === LOCAL ? null : entry.machine)
-
-    return true
-  }
-
   if (entry.kind === "terminal") {
     remember(projectKey)
     showStart(null)
@@ -597,12 +576,6 @@ export const focusProjectTab = (
 
 export const openProject = (group: ProjectGroup, cx: Context): void => {
   const saved = lastActiveProjectTab(readProjectTabs(), group.key)
-
-  if (saved?.kind === "file") {
-    focusProjectTab(group.key, saved, [group], group.sessions, cx)
-
-    return
-  }
 
   if (saved?.kind === "terminal" && panes().some((p) => p.terminal === saved.terminal)) {
     focusProjectTab(group.key, saved, [group], group.sessions, cx)
@@ -652,7 +625,6 @@ export const closeCurrentProjectTab = (
   }
 
   if (focus !== null) focusProjectTab(projectKey, focus, groups, sessions, cx)
-  else if (target?.kind === "file" && shownFile()?.path === target.path) showStart(null)
 }
 
 const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly VibestSession[]): string | null => {
@@ -735,14 +707,6 @@ export const closeActiveTab = (
 ): void => {
   if (startRequest() !== null) {
     showTabs()
-
-    return
-  }
-
-  const file = shownFile()
-
-  if (file !== null) {
-    closeCurrentProjectTab(file.projectKey, fileTabKey(file.machine, file.path), groups, sessions, cx)
 
     return
   }

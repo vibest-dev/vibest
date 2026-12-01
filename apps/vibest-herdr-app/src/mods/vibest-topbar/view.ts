@@ -94,8 +94,6 @@ const trailingSlot = (
 }
 
 const tabTooltip = (tab: TopbarTab): string => {
-  if (tab.kind === "file") return tab.entry.path
-
   if ((tab.kind === "session" || tab.kind === "terminal") && tab.machine !== LOCAL) {
     return `${tab.title} (${tab.machine})`
   }
@@ -125,7 +123,7 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
   const active = tab.kind === "start" || tab.active
   const hovered = ui.hovered === tab.key
   const closable = tab.kind === "session" ? tab.closable : true
-  const dot = tab.kind === "start" || tab.kind === "file" ? null : statusDot(t, tab.status)
+  const dot = tab.kind === "start" ? null : statusDot(t, tab.status)
 
   const remoteMachine =
     (tab.kind === "session" || tab.kind === "terminal") && tab.machine !== LOCAL ? tab.machine : null
@@ -154,14 +152,6 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => ui.select(tab, cx))
     .on_hover(ui.hover(tab.key))
-    .when(tab.kind === "file", (el) =>
-      el.child(
-        svg(icon("file-text"))
-          .size(TERMINAL_ICON)
-          .flex_none()
-          .text_color(active ? t.muted : t.dim),
-      ),
-    )
     .when(tab.kind === "terminal", (el) =>
       el.child(
         svg("icons/shell.svg")

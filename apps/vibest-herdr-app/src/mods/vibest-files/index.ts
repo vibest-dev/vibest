@@ -1,8 +1,10 @@
-import { h_flex, v_flex } from "gpui-base"
+import { Editor, h_flex, h_resizable, resizable_panel, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
-import { checking } from "herdr"
+import { checking, readTextFile } from "herdr"
 
-import { currentProject, showFile } from "../../shared/session-ui.ts"
+import { editorState, type Loaded } from "../../shared/file-editor.ts"
+import { type PanelFile, shownFile } from "../../shared/file-view.ts"
+import { showPanelFile } from "../../shared/panel-tabs.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { Folder } from "./folder.ts"
@@ -10,6 +12,8 @@ import { PER_FOLDER, TOTAL } from "./tree.ts"
 
 export default class Files extends View {
   folder: Folder
+  key = ""
+  loaded: Loaded = { state: null, message: "" }
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.folder = new Folder()
@@ -21,9 +25,42 @@ export default class Files extends View {
   }
 
   open(path: string, on: string | null): void {
-    const project = currentProject()
+    showPanelFile({ path, on })
+  }
 
-    if (project !== null) showFile(project, path, on)
+  close(): void {
+    this.loaded.state?.release()
+  }
+
+  follow(file: PanelFile | null, cx: Context): void {
+    const key = file ? `${file.on ?? ""}:${file.path}` : ""
+
+    if (key === this.key || checking()) return
+
+    this.key = key
+    this.loaded.state?.release()
+
+    const loaded: Loaded = { state: null, message: "Loading file…" }
+
+    this.loaded = loaded
+
+    if (file === null) return
+
+    cx.spawn(async (spawned) => {
+      try {
+        const text = await readTextFile(file.path, { on: file.on })
+
+        if (this.loaded !== loaded) return
+
+        if (text === null) loaded.message = "This file is no longer available"
+        else if (text.includes("\0")) loaded.message = "Binary file · no text preview"
+        else loaded.state = editorState(file.path, text)
+      } catch {
+        loaded.message = "Cannot preview this file (binary, too large, or unreadable)"
+      } finally {
+        spawned.notify()
+      }
+    })
   }
 
   rows(prefix: string, depth: number, out: Element[], t: Theme): Element[] {
@@ -86,6 +123,10 @@ export default class Files extends View {
 
     if (!checking() && folder.moved()) folder.refresh(cx)
     const t = themeColors()
+    const file = shownFile()
+
+    this.follow(file, cx)
+
     const empty = folder.error || (folder.loading ? "Loading files…" : folder.where.cwd ? "No files" : "No folder")
 
     const tree = v_flex()
@@ -117,7 +158,21 @@ export default class Files extends View {
       .border_color(t.border)
       .text_color(t.foreground)
       .text_size(TEXT())
-      .py(4)
-      .child(tree)
+      .when(file === null, (el) => el.py(4).child(tree))
+      .when(file !== null, (el) =>
+        el.child(
+          h_resizable("vibest-files-body")
+            .flex_1()
+            .min_h(0)
+            .child(
+              resizable_panel().child(
+                this.loaded.state
+                  ? Editor.new(this.loaded.state).size_full()
+                  : div().size_full().p(8).text_color(t.dim).child(this.loaded.message),
+              ),
+            )
+            .child(resizable_panel().size(160).size_range(120, 480).child(div().size_full().py(4).child(tree))),
+        ),
+      )
   }
 }

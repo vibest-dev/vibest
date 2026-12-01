@@ -16,14 +16,7 @@ export interface TerminalTabEntry {
   readonly title: string
 }
 
-export interface FileTabEntry {
-  readonly kind: "file"
-  readonly machine: string
-  readonly path: string
-  readonly title: string
-}
-
-export type ProjectTabEntry = SessionTabEntry | TerminalTabEntry | FileTabEntry
+export type ProjectTabEntry = SessionTabEntry | TerminalTabEntry
 
 export interface ProjectTabList {
   readonly entries: readonly ProjectTabEntry[]
@@ -71,7 +64,6 @@ interface StoredTabEntry {
   readonly subagent?: boolean
   readonly terminal?: string
   readonly tabId?: string
-  readonly path?: string
 }
 
 interface StoredProjectTabList {
@@ -97,15 +89,10 @@ export const sessionTabKey = (machine: string, sessionId: string): string => `se
 
 export const terminalTabKey = (terminal: string): string => `terminal:${terminal}`
 
-export const fileTabKey = (machine: string, path: string): string => `file:${machine}:${path}`
+export const entryTabKey = (entry: ProjectTabEntry): string =>
+  entry.kind === "session" ? sessionTabKey(entry.machine, entry.sessionId) : terminalTabKey(entry.terminal)
 
-export const entryTabKey = (entry: ProjectTabEntry): string => {
-  if (entry.kind === "session") return sessionTabKey(entry.machine, entry.sessionId)
-
-  return entry.kind === "file" ? fileTabKey(entry.machine, entry.path) : terminalTabKey(entry.terminal)
-}
-
-export const isClosableEntry = (entry: ProjectTabEntry): boolean => entry.kind !== "session" || !entry.topLevel
+export const isClosableEntry = (entry: ProjectTabEntry): boolean => entry.kind === "terminal" || !entry.topLevel
 
 export const projectTabList = (state: ProjectTabsState, projectKey: string): ProjectTabList =>
   state.byProject[projectKey] ?? EMPTY_PROJECT_TAB_LIST
@@ -118,8 +105,6 @@ const sameEntry = (a: ProjectTabEntry, b: ProjectTabEntry): boolean => {
   if (a.kind === "terminal" && b.kind === "terminal") {
     return a.machine === b.machine && a.terminal === b.terminal && a.tabId === b.tabId && a.title === b.title
   }
-
-  if (a.kind === "file" && b.kind === "file") return a.machine === b.machine && a.path === b.path
 
   return false
 }
@@ -172,7 +157,7 @@ const evictionIndex = (entries: readonly ProjectTabEntry[], mru: readonly string
   for (let i = 0; i < entries.length; i += 1) {
     const entry = entries[i]
 
-    if (!entry || entry.kind === "terminal" || (entry.kind === "session" && entry.topLevel)) continue
+    if (!entry || entry.kind !== "session" || entry.topLevel) continue
 
     const key = entryTabKey(entry)
 
@@ -424,13 +409,6 @@ export const pruneProjectTabs = (state: ProjectTabsState, live: PruneProjectTabs
 
       if (seen.has(key)) continue
 
-      if (entry.kind === "file") {
-        seen.add(key)
-        extraEntries.push(entry)
-
-        continue
-      }
-
       if (entry.kind === "session") {
         const match = liveByKey.get(key)
 
@@ -533,23 +511,6 @@ const normalizeList = (raw: StoredProjectTabList | undefined, max: number): Proj
         terminal: String(item.terminal),
         tabId: String(item.tabId ?? ""),
         title: String(item.title ?? "Terminal"),
-      }
-
-      const key = entryTabKey(entry)
-
-      if (seen.has(key)) continue
-
-      seen.add(key)
-      entries.push(entry)
-      continue
-    }
-
-    if (item.kind === "file" && item.machine && item.path) {
-      const entry: FileTabEntry = {
-        kind: "file",
-        machine: String(item.machine),
-        path: String(item.path),
-        title: String(item.title ?? item.path),
       }
 
       const key = entryTabKey(entry)

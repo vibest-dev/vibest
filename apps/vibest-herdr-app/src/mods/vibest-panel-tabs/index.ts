@@ -2,20 +2,33 @@ import { h_flex } from "gpui-base"
 import { type Context, div, type Element, svg, View } from "gpui-kit"
 import { openOverlay, run } from "herdr"
 
-import { icon, iconButton } from "../../shared/icon-button.ts"
+import {
+  fileName,
+  OPEN_FILES,
+  openFiles,
+  openFilesRaw,
+  type PanelFile,
+  sameFile,
+  setOpenFiles,
+  shownFile,
+} from "../../shared/file-view.ts"
+import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-metrics.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { ALL_TABS, closeTab, moveTab, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
 import {
+  closePanelFile,
+  FILE_CHILD,
   OPEN_TABS,
   openPanelTabs,
   openTabsRaw,
   type PanelBadges,
   panelBadges,
   setOpenPanelTabs,
-  showPanelTab,
   shownPanelTab,
+  showPanelFile,
+  showPanelTab,
 } from "../../shared/panel-tabs.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -38,17 +51,87 @@ export default class PanelTabs extends View {
   dragged: PanelTab | null = null
   swapped: PanelTab | null = null
   hovered: PanelTab | null = null
+  hoveredFile: string | null = null
 
   init(): void {
     const saved = localStorage.getItem(OPEN_TABS) ?? ""
 
     if (saved !== "" && openTabsRaw() === "") setOpenPanelTabs(JSON.parse(saved))
+
+    const files = localStorage.getItem(OPEN_FILES) ?? ""
+
+    if (files !== "" && openFilesRaw() === "") setOpenFiles(JSON.parse(files))
   }
 
   remember(): void {
     const raw = openTabsRaw()
 
     if (raw !== "" && raw !== localStorage.getItem(OPEN_TABS)) localStorage.setItem(OPEN_TABS, raw)
+
+    const files = openFilesRaw()
+
+    if (files !== "" && files !== localStorage.getItem(OPEN_FILES)) localStorage.setItem(OPEN_FILES, files)
+  }
+
+  fileTab(t: Theme, file: PanelFile, on: boolean, index: number): Element {
+    const id = `panel-file-${index}`
+
+    return h_flex()
+      .id(id)
+      .h(TAB_HEIGHT)
+      .w(TAB_WIDTH)
+      .flex_none()
+      .pl(8)
+      .pr(4)
+      .gap(4)
+      .items_center()
+      .rounded(8)
+      .border(1)
+      .border_color(on ? t.border : CLEAR)
+      .text_size(TEXT())
+      .when(on, (el) => el.bg(t.selected).text_color(t.foreground))
+      .when(!on, (el) =>
+        el
+          .bg(t.hover)
+          .text_color(t.muted)
+          .hover((s) => s.bg(t.selected).border_color(t.border).text_color(t.foreground)),
+      )
+      .cursor_pointer()
+      .tooltip(file.path)
+      .on_hover((hovered, cx) => {
+        this.hoveredFile = hovered ? id : this.hoveredFile === id ? null : this.hoveredFile
+        cx.notify()
+      })
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => showPanelFile(file))
+      .child(
+        svg(icon("file-text"))
+          .size(SMALL_ICON)
+          .flex_none()
+          .text_color(on ? t.muted : t.dim),
+      )
+      .child(div().flex_1().min_w(0).truncate().child(fileName(file.path)))
+      .child(
+        on || this.hoveredFile === id
+          ? div()
+              .id(`${id}-x`)
+              .size(CLOSE)
+              .flex_none()
+              .flex()
+              .items_center()
+              .justify_center()
+              .rounded(4)
+              .text_color(t.dim)
+              .hover((s) => s.bg(t.border).text_color(t.foreground))
+              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+              .on_click((_e, cx) => {
+                cx.stop_propagation()
+                closePanelFile(file, on)
+                cx.notify()
+              })
+              .child(svg(icon("x")).size(SMALL_ICON))
+          : div().size(CLOSE).flex_none(),
+      )
   }
 
   dragOver(tab: PanelTab, cx: Context): void {
@@ -75,7 +158,7 @@ export default class PanelTabs extends View {
     cx.notify()
   }
 
-  closeOpen(tab: PanelTab, shown: PanelTab, cx: Context): void {
+  closeOpen(tab: PanelTab, shown: PanelTab | null, cx: Context): void {
     const { open, next } = closeTab(openPanelTabs(), tab)
 
     setOpenPanelTabs(open)
@@ -85,7 +168,7 @@ export default class PanelTabs extends View {
     cx.notify()
   }
 
-  closeSlot(t: Theme, tab: PanelTab, shown: PanelTab, closable: boolean): Element {
+  closeSlot(t: Theme, tab: PanelTab, shown: PanelTab | null, closable: boolean): Element {
     if (!closable) return div().size(CLOSE).flex_none()
 
     if (this.hovered !== tab || this.dragged !== null) return div().size(CLOSE).flex_none()
@@ -109,7 +192,7 @@ export default class PanelTabs extends View {
       .child(svg(icon("x")).size(12))
   }
 
-  tab(t: Theme, tab: PanelTab, shown: PanelTab, badges: PanelBadges, closable: boolean): Element {
+  tab(t: Theme, tab: PanelTab, shown: PanelTab | null, badges: PanelBadges, closable: boolean): Element {
     const on = tab === shown
     const n = count(tab, badges)
     const urgent = tab === "tasks" && badges.attention > 0
@@ -164,10 +247,13 @@ export default class PanelTabs extends View {
 
   render(): Element {
     const t = themeColors()
-    const shown = shownPanelTab(findNode(liveLayout(), RIGHT_STACK)?.active)
+    const child = findNode(liveLayout(), RIGHT_STACK)?.active
+    const file = child === FILE_CHILD ? shownFile() : null
+    const files = openFiles()
+    const shown = shownPanelTab(child)
     const badges = panelBadges()
     const saved = openPanelTabs()
-    const open = saved.includes(shown) ? saved : [...saved, shown]
+    const open = saved.includes(shown) || file !== null ? saved : [...saved, shown]
     const closed = ALL_TABS.filter((tab) => !open.includes(tab))
 
     this.remember()
@@ -194,7 +280,8 @@ export default class PanelTabs extends View {
           .items_center()
           .id("panel-tab-strip")
           .overflow_x_scroll()
-          .children(open.map((tab) => this.tab(t, tab, shown, badges, open.length > 1)))
+          .children(open.map((tab) => this.tab(t, tab, file === null ? shown : null, badges, open.length > 1)))
+          .children(files.map((f, i) => this.fileTab(t, f, sameFile(f, file), i)))
           .when(closed.length > 0, (el) =>
             el.child(
               iconButton(t, "panel-tab-add", "plus", () =>

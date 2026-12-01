@@ -154,19 +154,6 @@
                       "content": {
                         "mod": "vibest-start"
                       }
-                    },
-                    {
-                      "id": "file",
-                      "type": "block",
-                      "radius": 8,
-                      "background": "background",
-                      "border": {
-                        "width": 1,
-                        "color": "border"
-                      },
-                      "content": {
-                        "mod": "vibest-file-view"
-                      }
                     }
                   ]
                 }

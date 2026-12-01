@@ -1,5 +1,6 @@
 import { run, setShared, shared } from "herdr"
 
+import { openFiles, type PanelFile, sameFile, setOpenFiles, setShownFile } from "./file-view.ts"
 import { RIGHT_STACK } from "./layout-tree.ts"
 import { type InspectorTab, type PanelTab, parseOpenTabs } from "./panel-tab-list.ts"
 
@@ -38,10 +39,40 @@ export const showPanelTab = (tab: PanelTab): void => {
 
   if (!open.includes(tab)) setOpenPanelTabs([...open, tab])
 
+  if (tab === "files") setShownFile(null)
+
   if (tab === "files" || tab === "changes") return run("layout.select", { stack: RIGHT_STACK, child: tab })
 
   setShared(TAB, tab)
   run("layout.select", { stack: RIGHT_STACK, child: "agents" })
+}
+
+export const FILE_CHILD = "files"
+
+export const showPanelFile = (file: PanelFile): void => {
+  const open = openFiles()
+
+  if (!open.some((f) => sameFile(f, file))) setOpenFiles([...open, file])
+
+  setShownFile(file)
+  run("layout.select", { stack: RIGHT_STACK, child: FILE_CHILD })
+}
+
+export const closePanelFile = (file: PanelFile, showing: boolean): void => {
+  const open = openFiles()
+  const at = open.findIndex((f) => sameFile(f, file))
+  const rest = open.filter((f) => !sameFile(f, file))
+
+  setOpenFiles(rest)
+
+  if (!showing) return
+
+  const next = rest[Math.min(Math.max(at, 0), rest.length - 1)]
+
+  if (next) return showPanelFile(next)
+
+  setShownFile(null)
+  showPanelTab("files")
 }
 
 const noBadges: PanelBadges = { agents: 0, tasks: 0, attention: 0, notes: 0 }
