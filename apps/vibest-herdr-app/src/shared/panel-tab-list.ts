@@ -4,6 +4,14 @@ export type PanelTab = InspectorTab | "files" | "changes"
 
 export const ALL_TABS: readonly PanelTab[] = ["agents", "tasks", "notes", "files", "changes"]
 
+export const PANEL_LABELS = {
+  agents: "Agents",
+  tasks: "Tasks",
+  notes: "Notes",
+  files: "Files",
+  changes: "Changes",
+} as const satisfies Record<PanelTab, string>
+
 const DEFAULT_OPEN: readonly PanelTab[] = ["agents", "changes"]
 
 export const parseOpenTabs = (raw: string): readonly PanelTab[] => {

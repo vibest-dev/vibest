@@ -1,6 +1,6 @@
 import type { PaneInfo, SpaceInfo } from "herdr"
 
-import { findNode, type LayoutNode, RIGHT_STACK } from "../../shared/layout-tree.ts"
+import { findNode, type LayoutNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import {
   entryTabKey,
@@ -11,8 +11,6 @@ import {
 } from "../../shared/project-tabs.ts"
 import { threadTitle } from "../../shared/thread-title.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
-
-export const RIGHT_PANEL = "right-panel"
 
 export interface TopbarSessionTab {
   readonly kind: "session"

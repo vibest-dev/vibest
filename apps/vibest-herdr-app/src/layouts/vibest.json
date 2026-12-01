@@ -85,7 +85,6 @@
     {
       "id": "workspace",
       "type": "row",
-      "resizable": false,
       "background": "chrome",
       "children": [
         {
@@ -160,16 +159,17 @@
                 }
               ]
             }
-          ]
+          ],
+          "resizable": false
         },
         {
           "id": "right-panel",
           "type": "column",
           "hidden": false,
           "size": {
-            "px": 360
+            "px": 364
           },
-          "min": 360,
+          "min": 364,
           "max": 900,
           "background": "chrome",
           "children": [
@@ -189,6 +189,14 @@
               "type": "row",
               "padding": [4, 0],
               "children": [
+                {
+                  "id": "right-gap",
+                  "type": "column",
+                  "size": {
+                    "px": 4
+                  },
+                  "children": []
+                },
                 {
                   "id": "right-stack",
                   "type": "stack",
@@ -217,12 +225,14 @@
                     }
                   ]
                 }
-              ]
+              ],
+              "resizable": false
             }
-          ]
+          ],
+          "resizable": false
         }
       ],
-      "gap": 4
+      "gap": 0
     },
     {
       "id": "right-gutter",

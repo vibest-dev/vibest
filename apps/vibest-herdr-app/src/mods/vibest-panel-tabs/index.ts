@@ -1,10 +1,12 @@
 import { h_flex } from "gpui-base"
 import { type Context, div, type Element, svg, View } from "gpui-kit"
+import { openOverlay, run } from "herdr"
 
 import { icon, iconButton } from "../../shared/icon-button.ts"
-import { findNode, RIGHT_STACK } from "../../shared/layout-tree.ts"
+import { findNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-metrics.ts"
-import { ALL_TABS, closeTab, moveTab, type PanelTab } from "../../shared/panel-tab-list.ts"
+import { EDGE } from "../../shared/metrics.ts"
+import { ALL_TABS, closeTab, moveTab, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
 import {
   askRefresh,
   OPEN_TABS,
@@ -21,14 +23,8 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 
 const CLEAR = "#00000000"
 const CLOSE = 16
-
-const LABELS = {
-  agents: "Agents",
-  tasks: "Tasks",
-  notes: "Notes",
-  files: "Files",
-  changes: "Changes",
-} as const satisfies Record<PanelTab, string>
+const TAB_HEIGHT = 24
+const GAP = 4
 
 const count = (tab: PanelTab, badges: PanelBadges): number => {
   if (tab === "agents") return badges.agents
@@ -39,7 +35,6 @@ const count = (tab: PanelTab, badges: PanelBadges): number => {
 }
 
 export default class PanelTabs extends View {
-  adding = false
   dragged: PanelTab | null = null
   swapped: PanelTab | null = null
   hovered: PanelTab | null = null
@@ -91,7 +86,9 @@ export default class PanelTabs extends View {
   }
 
   closeSlot(t: Theme, tab: PanelTab, shown: PanelTab, closable: boolean): Element {
-    if (!closable || this.hovered !== tab || this.dragged !== null) return div().size(CLOSE).flex_none()
+    if (!closable) return div().w(4).flex_none()
+
+    if (this.hovered !== tab || this.dragged !== null) return div().size(CLOSE).flex_none()
 
     return div()
       .id(`panel-tab-x-${tab}`)
@@ -102,7 +99,7 @@ export default class PanelTabs extends View {
       .justify_center()
       .rounded(4)
       .text_color(t.dim)
-      .hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .hover((s) => s.bg(t.border).text_color(t.foreground))
       .cursor_pointer()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => {
@@ -119,16 +116,23 @@ export default class PanelTabs extends View {
 
     return h_flex()
       .id(`panel-tab-${tab}`)
-      .h_full()
+      .h(TAB_HEIGHT)
       .flex_none()
+      .pl(8)
+      .pr(4)
       .gap(4)
       .items_center()
-      .border_b(2)
-      .border_color(on ? t.foreground : CLEAR)
+      .rounded(8)
+      .border(1)
+      .border_color(on ? t.border : CLEAR)
       .text_size(TEXT())
-      .text_color(on ? t.foreground : t.muted)
-      .when(on, (el) => el.font_medium())
-      .when(!on, (el) => el.hover((s) => s.text_color(t.foreground)))
+      .when(on, (el) => el.bg(t.selected).text_color(t.foreground))
+      .when(!on, (el) =>
+        el
+          .bg(t.hover)
+          .text_color(t.muted)
+          .hover((s) => s.bg(t.selected).border_color(t.border).text_color(t.foreground)),
+      )
       .when(this.dragged === tab, (el) => el.opacity(0.6))
       .cursor_pointer()
       .on_hover((hovered, cx) => {
@@ -145,7 +149,7 @@ export default class PanelTabs extends View {
       .on_mouse_move((_e, cx) => this.dragOver(tab, cx))
       .on_mouse_up("left", (_e, cx) => this.drop(cx))
       .on_click(() => showPanelTab(tab))
-      .child(LABELS[tab])
+      .child(PANEL_LABELS[tab])
       .when(n > 0, (el) =>
         el.child(
           div()
@@ -155,23 +159,6 @@ export default class PanelTabs extends View {
         ),
       )
       .child(this.closeSlot(t, tab, shown, closable))
-  }
-
-  offer(t: Theme, tab: PanelTab): Element {
-    return div()
-      .id(`panel-tab-add-${tab}`)
-      .flex_none()
-      .text_size(TEXT())
-      .text_color(t.dim)
-      .hover((s) => s.text_color(t.foreground))
-      .cursor_pointer()
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => {
-        this.adding = false
-        showPanelTab(tab)
-        cx.notify()
-      })
-      .child(LABELS[tab])
   }
 
   render(): Element {
@@ -187,8 +174,8 @@ export default class PanelTabs extends View {
     return h_flex()
       .size_full()
       .min_w(0)
-      .px(8)
-      .gap(8)
+      .pr(4)
+      .pt(EDGE)
       .items_center()
       .overflow_hidden()
       .bg(t.chrome)
@@ -197,19 +184,41 @@ export default class PanelTabs extends View {
       .on_hover((hovered, cx) => {
         if (!hovered) this.drop(cx)
       })
-      .children(open.map((tab) => this.tab(t, tab, shown, badges, open.length > 1)))
-      .when(closed.length > 0, (el) =>
-        el.child(
-          iconButton(t, "panel-tab-add", "plus", (cx) => {
-            this.adding = !this.adding
-            cx.notify()
-          }),
-        ),
+      .child(h_flex().w(GAP).h_full().flex_none().justify_center().items_center().child(div().w(1).h(16).bg(t.border)))
+      .child(
+        h_flex()
+          .flex_initial()
+          .min_w(0)
+          .gap(4)
+          .items_center()
+          .overflow_hidden()
+          .children(open.map((tab) => this.tab(t, tab, shown, badges, open.length > 1)))
+          .when(closed.length > 0, (el) =>
+            el.child(
+              iconButton(t, "panel-tab-add", "plus", () =>
+                openOverlay({
+                  mod: "vibest-panel-menu",
+                  kind: "popup",
+                  width: 160,
+                  height: 136,
+                  props: { tabs: closed },
+                }),
+              ),
+            ),
+          ),
       )
-      .when(this.adding, (el) => el.children(closed.map((tab) => this.offer(t, tab))))
       .child(div().flex_1().min_w(0))
-      .when(shown === "agents" || shown === "tasks" || shown === "notes", (el) =>
-        el.child(iconButton(t, "panel-refresh", "mods/vibest-agents/refresh-cw.svg", () => askRefresh())),
+      .child(
+        h_flex()
+          .flex_none()
+          .gap(4)
+          .items_center()
+          .when(shown === "agents" || shown === "tasks" || shown === "notes", (el) =>
+            el.child(iconButton(t, "panel-refresh", "mods/vibest-agents/refresh-cw.svg", () => askRefresh())),
+          )
+          .child(
+            iconButton(t, "panel-right", "panel-right", () => run("layout.hide", { id: RIGHT_PANEL }), { on: true }),
+          ),
       )
   }
 }

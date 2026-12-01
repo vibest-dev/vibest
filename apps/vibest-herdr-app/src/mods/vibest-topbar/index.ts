@@ -2,6 +2,7 @@ import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, focused, machines, nextCommand, openOverlay, panes, run, spaces, window } from "herdr"
 
 import { findNode } from "../../shared/layout-tree.ts"
+import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { applyLayout, lightsShown, liveLayout, liveMetrics } from "../../shared/live-metrics.ts"
 import { CONTENT, LEFT_GUTTER, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
@@ -25,7 +26,7 @@ import {
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { everywhere, VibestFeed } from "../../shared/vibest-source.ts"
-import { RIGHT_PANEL, topbarState, type TopbarTab } from "./topbar-state.ts"
+import { topbarState, type TopbarTab } from "./topbar-state.ts"
 import { type TopbarUi, topbarView } from "./view.ts"
 
 export default class Topbar extends View {

@@ -3,12 +3,13 @@ import { type Context, div, type Element, svg } from "gpui-kit"
 import { run } from "herdr"
 
 import { icon, iconButton } from "../../shared/icon-button.ts"
+import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { spinner } from "../../shared/spinner.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
-import { RIGHT_PANEL, type TopbarState, type TopbarTab } from "./topbar-state.ts"
+import type { TopbarState, TopbarTab } from "./topbar-state.ts"
 
 export interface TopbarWindow {
   readonly inset: number
@@ -176,6 +177,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
     .size_full()
     .min_w(0)
     .pl(win.inset)
+    .when(state.shownPanel === null, (el) => el.pr(4))
     .pt(win.pad)
     .gap(4)
     .items_center()
@@ -212,7 +214,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
         .flex_none()
         .gap(4)
         .items_center()
-        .when(win.panels, (el) => el.child(panelButton(t, state.shownPanel !== null)))
+        .when(win.panels && state.shownPanel === null, (el) => el.child(panelButton(t, false)))
         .when(win.buttons, (el) =>
           el
             .child(iconButton(t, "minimize", "minus", () => run("window.minimize"), { size: TOPBAR_BUTTON }))
