@@ -1,0 +1,34 @@
+# @vibest/harness-grok: the vibest Grok Build plugin
+
+vibest's integration for [Grok Build](https://x.ai) (`grok`):
+
+- **the tool guard**: before each tool call of a vibest agent, `PreToolUse` runs `hooks/vibest.sh guard`, which posts
+  to `POST /api/hook/grok/guard` on `$VIBEST_HOME/vibest.sock`; vibestd maps grok's tool call to the guard's shape (the
+  `grok` definition's `guardCall`) and answers `{"decision":"allow"}` or `{"decision":"deny","reason":…}`. The hook
+  runs fail-closed, and answers deny itself when vibestd cannot be reached.
+- **readiness**: `SessionStart` records the session's own grok session id and posts `POST /api/hook/ready`.
+- **a typed prompt**: `UserPromptSubmit` posts to `POST /api/hook/grok/prompt`.
+- **the execution end**: `Stop` (a real turn end), `StopFailure` and `StopCancelled` post to
+  `POST /api/hook/grok/execution-end`; vibestd writes the session's result (completed, failed or interrupted).
+- **subagents are left out**: grok's subagents report with their own session id, which is not the one `SessionStart`
+  recorded, so their prompts and turn ends are not posted; a failed or cancelled report that names `subagentType` is
+  ignored by vibestd.
+- **typed messages**: grok takes no messages through its hooks, so vibestd types them, after `Esc Esc` clears the
+  draft.
+
+Every hook prints nothing and exits 0 except the guard: grok reads a `Stop` or `UserPromptSubmit` hook that prints
+a decision or exits 2 as a block. A report that does not reach vibestd appends the error to `$VIBEST_HOME/vibestd.log`.
+Outside a vibest agent (no `VIBEST_SESSION_ID` in the environment) the hooks do nothing.
+
+## Use
+
+Nothing to install. The plugin ships inside `@vibest/cli` (`harnesses/grok`, written by its build from
+`src/plugin.ts`), and vibest starts each grok session with `grok --no-leader --plugin-dir <that directory>`: loaded
+for that process only and trusted by grok, beside your own hooks and plugins. `--no-leader` keeps the session out of
+grok's background service, which would ignore `--plugin-dir`. Your `~/.grok` is not changed.
+
+## Limits (grok 2.0.6)
+
+- On grok's background service route, `--plugin-dir` loads only hooks, so vibest's skills may not be listed there.
+- A turn grok ends without a report (a `!` shell command, a builtin slash command, a rewind) is settled by vibestd's
+  confirmation timeout.

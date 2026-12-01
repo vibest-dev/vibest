@@ -26,6 +26,7 @@
     "@vibest/harness-claude#build": { "cache": false },
     "@vibest/harness-cursor#build": { "cache": false },
     "@vibest/harness-agy#build": { "cache": false },
+    "@vibest/harness-grok#build": { "cache": false },
     "@vibest/harness-pi#build": { "cache": false },
     "typecheck": {
       "dependsOn": ["^typecheck"]

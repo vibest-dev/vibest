@@ -51,6 +51,7 @@ const allowed = {
   "harness-pi": ["@vibest/schema", "@vibest/protocol", "@vibest/client"],
   "harness-cursor": ["@vibest/schema"],
   "harness-agy": ["@vibest/schema"],
+  "harness-grok": ["@vibest/schema"],
   "herdr-sdk": [],
   "herdr-core-sdk": [],
   "tools/verify": ["@vibest/cli"],

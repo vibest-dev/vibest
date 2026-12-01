@@ -380,6 +380,12 @@ importers:
         specifier: workspace:*
         version: link:../schema
 
+  packages/harness-grok:
+    devDependencies:
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../schema
+
   packages/harness-pi:
     dependencies:
       '@effect/platform-node-shared':
