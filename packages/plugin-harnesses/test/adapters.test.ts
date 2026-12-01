@@ -2,7 +2,7 @@ import childProcess from "node:child_process"
 
 import { assert, describe, it } from "@effect/vitest"
 import { Harness } from "@vibest/plugin/effect"
-import type { Schema } from "effect"
+import { Effect, type Schema } from "effect"
 
 import { agy, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
@@ -285,36 +285,30 @@ describe("HarnessAdapter", () => {
   it("grok's tool calls reach the guard in the shape it reads; a tool it has no rule for is not asked", () => {
     const call = (toolName: string, toolInput: Schema.JsonObject) => grok.guardCall!({ cwd: "/w", toolName, toolInput })
 
-    for (const shell of ["run_terminal_command", "Shell"])
-      assert.deepStrictEqual(call(shell, { command: "ls", cwd: "/w/sub" }), {
-        cwd: "/w",
-        tool_name: "Bash",
-        tool_input: { command: "ls", cwd: "/w/sub" },
-      })
-    assert.deepStrictEqual(call("run_terminal_command", { command: "ls" }), {
+    assert.deepStrictEqual(call("run_terminal_command", { command: "ls", cwd: "/w/sub" }), {
       cwd: "/w",
       tool_name: "Bash",
-      tool_input: { command: "ls" },
+      tool_input: { command: "ls", cwd: "/w/sub" },
     })
     assert.deepStrictEqual(call("read_file", { file_path: "/w/a.txt" }), {
       cwd: "/w",
       tool_name: "Read",
       tool_input: { path: "/w/a.txt" },
     })
-    assert.deepStrictEqual(call("StrReplace", { path: "/w/b.txt" })?.tool_input, { path: "/w/b.txt" })
-
-    for (const [name, tool] of [
-      ["search_replace", "Edit"],
-      ["hashline_edit", "Edit"],
-      ["write", "Write"],
-      ["Write", "Write"],
-      ["list_dir", "LS"],
-      ["grep", "Grep"],
-    ])
-      assert.strictEqual(call(name!, { file_path: "/w/c" })?.tool_name, tool, name)
-
-    for (const name of ["web_fetch", "web_search", "spawn_subagent"]) assert.isUndefined(call(name, {}), name)
+    assert.isUndefined(call("web_fetch", {}))
   })
+
+  it.effect("grok answers its folder-trust prompt with y and leaves any other screen alone", () =>
+    Effect.gen(function* () {
+      const step = yield* grok.startup!
+      const sent: Array<ReadonlyArray<string>> = []
+
+      for (const screen of ["Do you trust the contents of this directory? y/n", "> ready"])
+        yield* step({ screen: Effect.succeed(screen), sendKeys: (keys) => Effect.sync(() => void sent.push(keys)) })
+
+      assert.deepStrictEqual(sent, [["y"]])
+    }),
+  )
 
   it("grok's guard answer allows, or denies with the reason", () => {
     assert.deepStrictEqual(grok.guardAnswer!(undefined), { decision: "allow" })

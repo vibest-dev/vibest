@@ -1,5 +1,5 @@
 import { Host } from "@vibest/plugin/host"
-import { Effect, Schema } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 
 export type Spawner = ChildProcessSpawner.ChildProcessSpawner["Service"]
@@ -7,6 +7,8 @@ export type Spawner = ChildProcessSpawner.ChildProcessSpawner["Service"]
 const isJsonObject = Schema.is(Schema.JsonObject)
 
 export const record = (u: Schema.Json | undefined): Schema.JsonObject | undefined => (isJsonObject(u) ? u : undefined)
+
+export const text = (value: Schema.Json | undefined) => (Predicate.isString(value) && value !== "" ? value : undefined)
 
 export const CLI_TIMEOUT = "10 seconds"
 
