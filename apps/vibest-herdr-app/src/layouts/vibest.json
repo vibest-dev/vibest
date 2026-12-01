@@ -167,7 +167,7 @@
           "type": "column",
           "hidden": false,
           "size": {
-            "px": 364
+            "px": 520
           },
           "min": 364,
           "max": 900,
