@@ -8,6 +8,7 @@ import { projectGroups } from "../../shared/project-groups.ts"
 import { isProjectTab, local, TAB_PREFIX } from "../../shared/project-space.ts"
 import { hydrateProjectTabs, readProjectTabs, syncProjectTabs } from "../../shared/project-tabs-store.ts"
 import { findProjectForSessionId, findProjectForTabId } from "../../shared/project-tabs.ts"
+import { publishSessionTerminals } from "../../shared/session-terminals.ts"
 import {
   closeActiveTab,
   closeCurrentProjectTab,
@@ -161,6 +162,7 @@ export default class Topbar extends View {
     const vibestMode = inVibest() || synced.focused !== null
 
     if (!checking()) {
+      publishSessionTerminals(live.sessions)
       applyLayout()
       this.followPanel(vibestMode)
       processNewAction(this.cx)

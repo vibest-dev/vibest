@@ -31,12 +31,18 @@ import {
   machineIcon,
   restoreChosenKinds,
 } from "../../shared/machine-icons.ts"
-import { isProjectSpace } from "../../shared/project-space.ts"
+import { isVibestOnlySpace } from "../../shared/project-space.ts"
+import { readSessionTerminals } from "../../shared/session-terminals.ts"
 import { showTabs, startRequest } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 
 // Project main conversations live in their own space; the Projects list shows them, not this one.
-const spaces = () => allSpaces().filter((s) => !isProjectSpace(s.id))
+const spaces = () => {
+  const livePanes = panes()
+  const sessionTerminals = readSessionTerminals()
+
+  return allSpaces().filter((s) => !isVibestOnlySpace(s, livePanes, sessionTerminals))
+}
 
 function find(node, id) {
   if (node?.id === id) return node

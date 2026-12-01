@@ -6,6 +6,7 @@ import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts
 import { FAVICONS, type MarkChoice } from "../../shared/project-mark.ts"
 import { isProjectTab } from "../../shared/project-space.ts"
 import { hydrateProjectTabs } from "../../shared/project-tabs-store.ts"
+import { publishSessionTerminals } from "../../shared/session-terminals.ts"
 import {
   closeActiveTab,
   followProjects,
@@ -186,6 +187,7 @@ export default class Projects extends View implements ProjectsUi {
     this.selected = selected(groups)
 
     if (!checking()) {
+      publishSessionTerminals(state.sessions)
       followProjects(groups, this.cx)
       this.findFavicons(groups)
       seeFinished(state.sessions)
