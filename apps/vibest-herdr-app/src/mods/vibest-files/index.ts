@@ -4,6 +4,7 @@ import { checking, readTextFile } from "herdr"
 
 import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
 import { type PanelFile, shownFile } from "../../shared/file-view.ts"
+import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { FILE_CHILD, panelShows, replaceFilesTab, showPanelFile } from "../../shared/panel-tabs.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -82,8 +83,8 @@ export default class Files extends View {
           .id(`file-${path}`)
           .h(32)
           .flex_none()
-          .pl(8 + depth * 16)
-          .pr(8)
+          .pl(ROW_X + depth * 16)
+          .pr(ROW_X)
           .gap(4)
           .items_center()
           .rounded(8)
@@ -141,7 +142,7 @@ export default class Files extends View {
 
     if (this.loaded.state) return Editor.new(this.loaded.state).size_full()
 
-    return div().size_full().p(8).text_color(t.dim).child(this.loaded.message)
+    return div().size_full().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_color(t.dim).child(this.loaded.message)
   }
 
   render(cx: Context): Element {
@@ -161,12 +162,13 @@ export default class Files extends View {
       .overflow_y_scrollbar()
       .children(this.rows("", 0, [], t))
       .when(Boolean(folder.error) || !folder.entries.get("")?.length, (el) =>
-        el.child(div().p(8).text_size(TEXT()).text_color(t.dim).child(empty)),
+        el.child(div().px(ROW_X).py(ROW_Y).text_size(TEXT()).text_color(t.dim).child(empty)),
       )
       .when(folder.limited, (el) =>
         el.child(
           div()
-            .p(8)
+            .px(ROW_X)
+            .py(ROW_Y)
             .text_size(TEXT())
             .text_color(t.dim)
             .child(`File list limited to ${PER_FOLDER} entries per folder and ${TOTAL.toLocaleString("en-US")} total`),
@@ -189,7 +191,7 @@ export default class Files extends View {
           .flex_1()
           .min_h(0)
           .child(resizable_panel().child(this.viewer(file, t)))
-          .child(resizable_panel().size(160).size_range(120, 480).child(div().size_full().py(4).child(tree))),
+          .child(resizable_panel().size(160).size_range(120, 480).child(div().size_full().p(PANE_INSET).child(tree))),
       )
   }
 }

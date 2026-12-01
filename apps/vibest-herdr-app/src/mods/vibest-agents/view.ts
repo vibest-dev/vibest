@@ -4,6 +4,7 @@ import { type Context, div, type Element, image, svg } from "gpui-kit"
 import { markdownView } from "../../shared/file-editor.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { icon, ICON, SMALL_ICON } from "../../shared/icon-button.ts"
+import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import type { PanelBadges } from "../../shared/panel-tabs.ts"
 import {
   type AgentRow,
@@ -87,7 +88,7 @@ const guide = (t: Theme): Element =>
 
 const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, group: ProjectGroup | undefined): Element =>
   h_flex()
-    .mx(4)
+    .mx(PANE_INSET)
     .flex_none()
     .items_stretch()
     .children(Array.from({ length: depth }, () => guide(t)))
@@ -96,8 +97,8 @@ const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, group:
         .id(`agent-${s.machine}-${s.id}`)
         .flex_1()
         .min_w(0)
-        .px(8)
-        .py(4)
+        .px(ROW_X)
+        .py(ROW_Y)
         .rounded(8)
         .hover((el) => el.bg(t.hover))
         .cursor_pointer()
@@ -242,7 +243,8 @@ const attentionCard = (
 
   return v_flex()
     .id(`attention-${item.id}`)
-    .p(8)
+    .px(ROW_X)
+    .py(ROW_Y)
     .gap(6)
     .rounded(8)
     .flex_none()
@@ -338,8 +340,8 @@ const taskRow = (t: Theme, task: VibestTask, group: ProjectGroup | undefined, ui
 
   return v_flex()
     .id(`task-${task.id}`)
-    .px(8)
-    .py(6)
+    .px(ROW_X)
+    .py(ROW_Y)
     .gap(5)
     .rounded(8)
     .flex_none()
@@ -404,12 +406,13 @@ const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: n
     .id("agents-list")
     .flex_1()
     .min_h(0)
-    .py(4)
+    .py(PANE_INSET)
     .overflow_y_scrollbar()
     .when(rows.length === 0, (el) =>
       el.child(
         div()
-          .p(8)
+          .px(PANE_TEXT_X)
+          .py(PANE_TEXT_Y)
           .text_size(TEXT())
           .text_color(t.muted)
           .child(group ? "No agents under this conversation." : "No vibest projects yet."),
@@ -420,8 +423,8 @@ const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: n
       offline.map((m) =>
         div()
           .id(`offline-${m.name}`)
-          .px(8)
-          .pt(8)
+          .px(PANE_TEXT_X)
+          .pt(PANE_TEXT_Y)
           .text_size(SMALL())
           .text_color(t.dim)
           .child(`${m.name}: ${m.reason || m.state}`),
@@ -437,7 +440,12 @@ const tasksBody = (
   ui: InspectorUi,
 ): Element => {
   if (!group || !member) {
-    return div().p(12).text_size(TEXT()).text_color(t.muted).child("No vibest project selected.")
+    return div()
+      .px(PANE_TEXT_X)
+      .py(PANE_TEXT_Y)
+      .text_size(TEXT())
+      .text_color(t.muted)
+      .child("No vibest project selected.")
   }
 
   const tasks = bundle?.tasks ?? []
@@ -451,7 +459,7 @@ const tasksBody = (
     .id("tasks-list")
     .flex_1()
     .min_h(0)
-    .p(8)
+    .p(PANE_INSET)
     .gap(8)
     .overflow_y_scrollbar()
     .when(attention.length > 0, (el) =>
@@ -461,7 +469,7 @@ const tasksBody = (
           .flex_none()
           .child(
             h_flex()
-              .px(4)
+              .px(ROW_X)
               .gap(6)
               .items_center()
               .child(div().text_size(SMALL()).font_medium().text_color(t.blocked).child("Needs attention"))
@@ -478,10 +486,10 @@ const tasksBody = (
           .children(attention.map((item) => attentionCard(t, item, tasksById, group, ui))),
       ),
     )
-    .when(note !== "", (el) => el.child(div().px(4).text_size(SMALL()).text_color(t.dim).child(note)))
-    .when(loading, (el) => el.child(div().px(4).text_size(TEXT()).text_color(t.dim).child("Loading tasks…")))
+    .when(note !== "", (el) => el.child(div().px(ROW_X).text_size(SMALL()).text_color(t.dim).child(note)))
+    .when(loading, (el) => el.child(div().px(ROW_X).text_size(TEXT()).text_color(t.dim).child("Loading tasks…")))
     .when(!loading && note === "" && active.length === 0 && completed.length === 0 && attention.length === 0, (el) =>
-      el.child(div().px(4).text_size(TEXT()).text_color(t.muted).child("No tasks in this project yet.")),
+      el.child(div().px(ROW_X).text_size(TEXT()).text_color(t.muted).child("No tasks in this project yet.")),
     )
     .when(active.length > 0, (el) =>
       el.child(
@@ -489,7 +497,7 @@ const tasksBody = (
           .gap(2)
           .flex_none()
           .when(attention.length > 0, (section) =>
-            section.child(div().px(4).pb(2).text_size(SMALL()).text_color(t.dim).child("Tasks")),
+            section.child(div().px(ROW_X).pb(2).text_size(SMALL()).text_color(t.dim).child("Tasks")),
           )
           .children(active.map((task) => taskRow(t, task, group, ui))),
       ),
@@ -531,7 +539,12 @@ const notesBody = (
   bundle: ProjectBundle | null,
 ): Element => {
   if (!group || !member) {
-    return div().p(16).text_size(TEXT()).text_color(t.muted).child("No vibest project selected.")
+    return div()
+      .px(PANE_TEXT_X)
+      .py(PANE_TEXT_Y)
+      .text_size(TEXT())
+      .text_color(t.muted)
+      .child("No vibest project selected.")
   }
 
   const notes = bundle?.notes ?? null
@@ -545,7 +558,8 @@ const notesBody = (
   const message = loading ? "Loading…" : error !== "" ? error : "No notes yet."
 
   return div()
-    .p(16)
+    .px(PANE_TEXT_X)
+    .py(PANE_TEXT_Y)
     .text_size(TEXT())
     .text_color(loading ? t.dim : t.muted)
     .child(message)

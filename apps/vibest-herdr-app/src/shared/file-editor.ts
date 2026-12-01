@@ -2,6 +2,7 @@ import { EditorState, TextView } from "gpui-base"
 import { type Color, div, type Element } from "gpui-kit"
 import { settings, theme } from "herdr"
 
+import { PANE_TEXT_X, PANE_TEXT_Y } from "./metrics.ts"
 import { fontSize } from "./text-size.ts"
 
 export interface Loaded {
@@ -16,7 +17,8 @@ export const markdownView = (id: string, text: string, color: Color): Element =>
   div()
     .size_full()
     .min_h(0)
-    .p(16)
+    .px(PANE_TEXT_X)
+    .py(PANE_TEXT_Y)
     .font_family(codeFont())
     .text_size(fontSize())
     .text_color(color)
