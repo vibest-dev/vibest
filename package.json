@@ -12,6 +12,10 @@
     "format:check": "oxfmt --check",
     "typecheck": "turbo run typecheck && pnpm run lint",
     "test": "turbo run test --concurrency=50% && bun ./node_modules/vitest/vitest.mjs run tools/oxlint tools/eval && bun test e2e/test",
+    "rust:fmt": "cargo fmt --all -- --check",
+    "rust:lint": "cargo clippy --workspace --all-targets --all-features -- -D warnings",
+    "rust:test": "cargo test --workspace",
+    "rust:build": "cargo build --workspace --release",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
