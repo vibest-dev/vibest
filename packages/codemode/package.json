@@ -15,7 +15,7 @@
     "@vibest/schema": "workspace:*",
     "@vibest/util": "workspace:*",
     "effect": "catalog:",
-    "psychoscript": "0.3.0"
+    "psychoscript": "0.4.0"
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
