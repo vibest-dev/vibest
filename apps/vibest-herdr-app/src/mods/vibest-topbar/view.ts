@@ -4,6 +4,7 @@ import { run } from "herdr"
 
 import { icon, iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
+import { spinner } from "../../shared/spinner.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
@@ -43,7 +44,7 @@ const panelButton = (t: Theme, on: boolean): Element =>
 
 const statusDot = (t: Theme, status: string | null): Element | null => {
   if (status === "working") {
-    return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(1400)
+    return spinner(t.working, 12)
   }
 
   if (status !== "blocked" && status !== "done") return null

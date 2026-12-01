@@ -13,6 +13,7 @@ import {
   type ProjectGroup,
 } from "../../shared/project-groups.ts"
 import { type Selected, showSession, statusMark } from "../../shared/session-ui.ts"
+import { spinner } from "../../shared/spinner.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL, type VibestSession, type VibestState } from "../../shared/vibest-model.ts"
@@ -137,7 +138,7 @@ const taskStatusColor = (t: Theme, status: VibestTaskStatus) => {
 
 const taskStatusIcon = (t: Theme, status: VibestTaskStatus): Element => {
   if (status === "in_progress") {
-    return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(1400)
+    return spinner(t.working, 12)
   }
 
   return h_flex()

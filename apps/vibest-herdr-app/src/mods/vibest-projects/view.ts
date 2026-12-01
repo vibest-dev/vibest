@@ -6,6 +6,7 @@ import { machineIcon } from "../../shared/machine-icons.ts"
 import { awayNote, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { openProject, openProjectNewMenu, type Selected } from "../../shared/session-ui.ts"
+import { spinner } from "../../shared/spinner.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 
@@ -84,7 +85,7 @@ export class ProjectsView {
     const t = this.t
 
     if (activity === "working") {
-      return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(1400)
+      return spinner(t.working, 12)
     }
 
     if (activity === "idle") return null

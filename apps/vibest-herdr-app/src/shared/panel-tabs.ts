@@ -1,10 +1,9 @@
 import { run, setShared, shared } from "herdr"
 
 import { RIGHT_STACK } from "./layout-tree.ts"
+import { type InspectorTab, type PanelTab, parseOpenTabs } from "./panel-tab-list.ts"
 
-export type InspectorTab = "agents" | "tasks" | "notes"
-
-export type PanelTab = InspectorTab | "files" | "changes"
+export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"
 
 export interface PanelBadges {
   readonly agents: number
@@ -14,6 +13,7 @@ export interface PanelBadges {
 }
 
 const TAB = "vibest.inspector-tab"
+export const OPEN_TABS = "vibest.panel-tabs"
 const BADGES = "vibest.inspector-badges"
 const REFRESH = "vibest.inspector-refresh"
 
@@ -26,7 +26,19 @@ export const inspectorTab = (): InspectorTab => {
 export const shownPanelTab = (stackChild: string | undefined): PanelTab =>
   stackChild === "files" || stackChild === "changes" ? stackChild : inspectorTab()
 
+export const openTabsRaw = (): string => String(shared(OPEN_TABS) ?? "")
+
+export const openPanelTabs = (): readonly PanelTab[] => parseOpenTabs(openTabsRaw())
+
+export const setOpenPanelTabs = (open: readonly PanelTab[]): void => {
+  setShared(OPEN_TABS, JSON.stringify(open))
+}
+
 export const showPanelTab = (tab: PanelTab): void => {
+  const open = openPanelTabs()
+
+  if (!open.includes(tab)) setOpenPanelTabs([...open, tab])
+
   if (tab === "files" || tab === "changes") return run("layout.select", { stack: RIGHT_STACK, child: tab })
 
   setShared(TAB, tab)
