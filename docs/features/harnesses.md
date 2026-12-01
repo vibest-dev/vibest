@@ -122,9 +122,11 @@ grok's background service. vibest never reads grok's own config or credential fi
 
 ## H17. A grok session runs on its reports
 
-`vibest run grok -- <task>` starts `grok --no-leader -s <id> --plugin-dir <vibest's grok plugin>` with the task after the
-system prompt. grok asks whether to trust each new worktree; vibest answers `y`, and grok records that trust in
-`~/.grok/trusted_folders.toml` (as agy records its trust in its settings); nothing else in `~/.grok` changes. The execution completes at grok's `Stop` with its last reply, fails
+`vibest run grok -- <task>` starts `grok --no-leader -s <id> --trust --plugin-dir <vibest's grok plugin>` with the task after the
+system prompt. The launch passes `--trust`, so grok asks nothing about a new worktree and records its trust in
+`~/.grok/trusted_folders.toml` (as agy records its trust in its settings); nothing else in `~/.grok` changes. grok refuses
+`--add-dir`, so no other folder is added to the session. grok loads only the hooks of vibest's plugin, not skills: a grok
+agent reads vibest's skills with `vibest skill get <name>`. The execution completes at grok's `Stop` with its last reply, fails
 at `StopFailure` naming the error, and is interrupted at a `StopCancelled` the user caused (`vibest interrupt` sends
 `Ctrl+C`). A `vibest send` while it is idle is typed as the next execution after `Ctrl+A Ctrl+K` clears the draft (`Esc Esc` would open grok's rewind picker). When its
 pane closes, the next send resumes the same session with `grok -r <id>`. A tool call vibest's guard refuses does not

@@ -1,5 +1,5 @@
 import type { Harness } from "@vibest/plugin/effect"
-import { Effect, Predicate, type Schema } from "effect"
+import { Predicate, type Schema } from "effect"
 
 import { noProvider, opt } from "./models.ts"
 import { text } from "./subscriptions/index.ts"
@@ -61,14 +61,6 @@ const grokToolCall = claudeToolCall({
 
 export const grokGuardCall = (event: Schema.JsonObject) => grokToolCall(event.cwd, event.toolName, event.toolInput)
 
-const TRUST_PROMPT = "Do you trust the contents of this directory"
-
-const grokStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.succeed((pane) =>
-  Effect.gen(function* () {
-    if ((yield* pane.screen).includes(TRUST_PROMPT)) yield* pane.sendKeys(["y"])
-  }),
-)
-
 export const grok: Harness.HarnessDefinition = {
   id: "grok",
   binary: "grok",
@@ -77,7 +69,6 @@ export const grok: Harness.HarnessDefinition = {
   systemPromptInPrompt: true,
   interruptKey: "ctrl+c",
   clearKeys: ["ctrl+a", "ctrl+k"],
-  startup: grokStartup,
   promptArgs: ["--"],
   ready: "runtime",
   checkProvider: noProvider("grok"),
@@ -85,9 +76,7 @@ export const grok: Harness.HarnessDefinition = {
     "--no-leader",
     ...(i.sessionId === null ? [] : i.resume ? ["-r", i.sessionId] : ["-s", i.sessionId]),
     "--always-approve",
-    "--add-dir",
-    i.projectDir,
-    ...(i.scratchpadDir ? ["--add-dir", i.scratchpadDir] : []),
+    "--trust",
     "--plugin-dir",
     i.pluginDir,
     ...opt("--model", i.model),
