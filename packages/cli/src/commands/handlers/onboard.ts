@@ -29,7 +29,7 @@ export default Runtime.handler(Commands.commands.onboard, () =>
         yield* Console.log(
           [
             `Runtime: ${runtimeLabel(runtime)}`,
-            `Coding agent: ${harness ?? "none is ready; install Claude Code, Pi, Cursor or agy, then run vibest onboard again"}`,
+            `Coding agent: ${harness ?? "none is ready; install Claude Code, Pi, Cursor, agy or Grok Build, then run vibest onboard again"}`,
             harness === undefined ? "" : "Ready. Run vibest in any git repository to start.",
           ]
             .filter((line) => line !== "")

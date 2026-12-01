@@ -7,7 +7,7 @@ const packagesDir = path.join(app, "..")
 
 fs.rmSync(outdir, { recursive: true, force: true })
 
-for (const harness of ["pi", "claude", "cursor", "agy"]) {
+for (const harness of ["pi", "claude", "cursor", "agy", "grok"]) {
   const harnessDir = path.join(packagesDir, `harness-${harness}`)
 
   const { exitCode } = Bun.spawnSync(

@@ -7,6 +7,7 @@ import type { Schema } from "effect"
 import { agy, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { cursor, cursorModels } from "../src/cursor.ts"
+import { grok, grokModels } from "../src/grok.ts"
 import { pi, piModels } from "../src/pi.ts"
 
 const ADAPTERS = { pi, claude, cursor }
@@ -200,6 +201,124 @@ describe("HarnessAdapter", () => {
       { model: "gemini-3.8-flash-high", name: "Gemini 3.8 Flash (High)", default: false },
     ])
     assert.isUndefined(agyModels(["Fetching available models...", "Error: Please sign in to view available models."]))
+  })
+
+  it("grok starts with its own session id, resumes with -r, never both, and loads vibest's plugin outside its background service", () => {
+    const at = { ...input, scratchpadDir: "/tmp/scratch" }
+    const fresh = grok.launchArgs(at)
+    assert.deepStrictEqual(fresh.slice(0, 3), ["--no-leader", "-s", "uuid-1"])
+    assert.notInclude(fresh, "-r")
+    assert.deepStrictEqual(fresh.slice(fresh.indexOf("--plugin-dir"), fresh.indexOf("--plugin-dir") + 2), [
+      "--plugin-dir",
+      input.pluginDir,
+    ])
+    assert.include(fresh, "--always-approve")
+    assert.deepStrictEqual(
+      fresh.flatMap((arg, i) => (arg === "--add-dir" ? [fresh[i + 1]] : [])),
+      [input.projectDir, "/tmp/scratch"],
+    )
+    assert.notInclude(fresh, "--model")
+
+    const resumed = grok.launchArgs({ ...at, resume: true, model: "grok-4.7-build-fast" })
+    assert.deepStrictEqual(resumed.slice(0, 3), ["--no-leader", "-r", "uuid-1"])
+    assert.notInclude(resumed, "-s")
+    assert.deepStrictEqual(resumed.slice(-2), ["--model", "grok-4.7-build-fast"])
+    assert.notInclude(grok.launchArgs({ ...input, sessionId: null }), "-s")
+
+    for (const resume of [false, true])
+      assert.deepStrictEqual(Harness.harnessArgv(grok, { ...input, model: "m", resume }, message).slice(-2), [
+        "--",
+        message,
+      ])
+  })
+
+  it("grok's execution ends at its own Stop, StopFailure or StopCancelled; a subagent's or a session-end Stop is none", () => {
+    const end = grok.executionEnd!
+    const stop = { hook_event_name: "Stop", sessionId: "s1", reason: "end_turn", lastAssistantMessage: "done" }
+    assert.deepStrictEqual(end(stop), { reply: "done", conversation: "s1" })
+    assert.deepStrictEqual(end({ hook_event_name: "Stop", reason: "end_turn" }), { reply: "" })
+
+    for (const reason of ["channel_closed", "shutdown"]) assert.isUndefined(end({ ...stop, reason }), reason)
+
+    const failure = { hook_event_name: "StopFailure", sessionId: "s1", error: "rate_limit", lastAssistantMessage: "x" }
+    assert.deepStrictEqual(end(failure), { reply: "", failure: "rate_limit", conversation: "s1" })
+    assert.deepStrictEqual(end({ ...failure, errorDetails: "slow down" }), {
+      reply: "",
+      failure: "rate_limit: slow down",
+      conversation: "s1",
+    })
+
+    const cancelled = {
+      hook_event_name: "StopCancelled",
+      sessionId: "s1",
+      reason: "user_interrupt",
+      cancelledBy: "user",
+    }
+
+    assert.deepStrictEqual(end({ ...cancelled, lastAssistantMessage: "half" }), {
+      reply: "half",
+      interrupted: true,
+      conversation: "s1",
+    })
+    assert.deepStrictEqual(end({ ...cancelled, reason: "max_turns", cancelledBy: "runtime", reasonDetails: "50" }), {
+      reply: "",
+      failure: "max_turns: 50",
+      conversation: "s1",
+    })
+
+    for (const event of [stop, failure, cancelled])
+      assert.isUndefined(end({ ...event, subagentType: "explore" }), event.hook_event_name)
+    assert.isUndefined(end({ hook_event_name: "SubagentStop", sessionId: "s2", lastAssistantMessage: "sub" }))
+    assert.isUndefined(end({ hook_event_name: "UserPromptSubmit", sessionId: "s1", prompt: "hi" }))
+  })
+
+  it("grok reads a typed prompt from UserPromptSubmit and its conversation from sessionId", () => {
+    assert.deepStrictEqual(grok.userPrompt!({ hook_event_name: "UserPromptSubmit", prompt: "look here" }), {
+      text: "look here",
+    })
+    assert.isUndefined(grok.userPrompt!({ hook_event_name: "UserPromptSubmit", prompt: "  " }))
+    assert.isUndefined(grok.userPrompt!({ hook_event_name: "Stop", prompt: "look here" }))
+    assert.strictEqual(grok.conversationOf!({ sessionId: "s1" }), "s1")
+    assert.isUndefined(grok.conversationOf!({ sessionId: "" }))
+  })
+
+  it("grok's tool calls reach the guard in the shape it reads; a tool it has no rule for is not asked", () => {
+    const call = (toolName: string, toolInput: Schema.JsonObject) => grok.guardCall!({ cwd: "/w", toolName, toolInput })
+
+    for (const shell of ["run_terminal_command", "Shell"])
+      assert.deepStrictEqual(call(shell, { command: "ls", cwd: "/w/sub" }), {
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_input: { command: "ls", cwd: "/w/sub" },
+      })
+    assert.deepStrictEqual(call("run_terminal_command", { command: "ls" }), {
+      cwd: "/w",
+      tool_name: "Bash",
+      tool_input: { command: "ls" },
+    })
+    assert.deepStrictEqual(call("read_file", { file_path: "/w/a.txt" }), {
+      cwd: "/w",
+      tool_name: "Read",
+      tool_input: { path: "/w/a.txt" },
+    })
+    assert.deepStrictEqual(call("StrReplace", { path: "/w/b.txt" })?.tool_input, { path: "/w/b.txt" })
+
+    for (const [name, tool] of [
+      ["search_replace", "Edit"],
+      ["hashline_edit", "Edit"],
+      ["write", "Write"],
+      ["Write", "Write"],
+      ["list_dir", "LS"],
+      ["grep", "Grep"],
+    ])
+      assert.strictEqual(call(name!, { file_path: "/w/c" })?.tool_name, tool, name)
+
+    for (const name of ["web_fetch", "web_search", "spawn_subagent"]) assert.isUndefined(call(name, {}), name)
+  })
+
+  it("grok's guard answer allows, or denies with the reason", () => {
+    assert.deepStrictEqual(grok.guardAnswer!(undefined), { decision: "allow" })
+    assert.deepStrictEqual(grok.guardAnswer!("no"), { decision: "deny", reason: "no" })
   })
 
   it("cursor resumes a dash-leading session id as one --resume= argument", () => {
@@ -405,5 +524,21 @@ describe("harness output", () => {
       { model: "glm-5.2-max", name: "GLM 5.2 Max", default: false },
     ])
     assert.isUndefined(cursorModels(["Not logged in"]))
+
+    const grokList = [
+      "You are not authenticated.",
+      "",
+      "Default model: grok-4.7-build-fast",
+      "",
+      "Available models:",
+      "  * grok-4.7-build-fast (default)",
+      "    grok-4.7-build",
+    ]
+
+    assert.deepStrictEqual(grokModels(grokList), [
+      { model: "grok-4.7-build-fast", default: true },
+      { model: "grok-4.7-build", default: false },
+    ])
+    assert.isUndefined(grokModels(["Error: Not signed in"]))
   })
 })

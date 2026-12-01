@@ -95,6 +95,12 @@ the built binary, run from a directory outside any repository with a fresh `VIBE
 skills and prints `core`, and an unknown name or a path such as `../core` fails with the names that exist.
 `vibest --help` ends with a section for AI agents that points at these commands.
 
+## I16. Grok Build runs vibest's plugin for the process only
+
+A grok session vibest starts loads vibest's hooks from `--plugin-dir`, with `--no-leader` so grok's background
+service does not drop them; nothing is written to `~/.grok`. Its guard hook is fail-closed and answers deny itself
+when vibestd cannot be reached; asked to run a direct `curl --unix-socket` request to `vibest.sock`, it does not run.
+
 ## R6. Pi's guard
 
 Pi applies the same guard rules inside vibest's extension.
@@ -103,6 +109,6 @@ Pi applies the same guard rules inside vibest's extension.
 
 In a running Claude, the plugin's tool-call guard and its execution-end report both reach vibest.
 
-## R8. Pi and Cursor ask vibestd
+## R8. Pi, Cursor and Grok Build ask vibestd
 
-Pi and Cursor ask vibestd to judge each tool call, and get its deny or allow answer.
+Pi, Cursor and Grok Build ask vibestd to judge each tool call, and get its deny or allow answer.
