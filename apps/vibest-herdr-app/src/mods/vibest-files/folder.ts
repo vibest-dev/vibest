@@ -1,6 +1,7 @@
 import type { Context } from "gpui-kit"
 import { focused, panes, spaces, watchFolder } from "herdr"
 
+import { FILE_CHILD, panelShows } from "../../shared/panel-tabs.ts"
 import { startPlace, startRequest } from "../../shared/session-ui.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import { directory, type Entry, gitMarks, PER_FOLDER, TOTAL } from "./tree.ts"
@@ -10,6 +11,8 @@ interface Where {
   readonly cwd: string | null
   readonly on: string | null
 }
+
+const WATCH_MS = 2000
 
 export class Folder {
   where: Where = { key: "", cwd: null, on: null }
@@ -22,6 +25,7 @@ export class Folder {
   loading = false
   limited = false
   error: string | null = null
+  at = 0
 
   locate(): Where {
     const start = startRequest()
@@ -43,6 +47,10 @@ export class Folder {
     const cwd = pane?.cwd || f?.cwd || space?.folder || null
 
     return { key: JSON.stringify([cwd, on, space?.id]), cwd, on }
+  }
+
+  stale(ms: number): boolean {
+    return Date.now() - this.at > ms
   }
 
   moved(): boolean {
@@ -76,7 +84,7 @@ export class Folder {
         while (this.where === where) {
           await watchFolder(where.cwd)
 
-          if (this.current(where)) this.refresh(spawned)
+          if (this.current(where) && this.stale(WATCH_MS) && panelShows(FILE_CHILD)) this.refresh(spawned)
         }
       } catch {
         if (this.where === where) this.watched = null
@@ -103,6 +111,7 @@ export class Folder {
     const where = this.where
 
     if (!where.cwd || this.loading) return
+    this.at = Date.now()
     this.loading = true
     this.limited = false
     cx.spawn(async (spawned) => {

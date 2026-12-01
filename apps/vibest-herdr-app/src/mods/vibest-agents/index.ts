@@ -2,34 +2,28 @@ import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, panes } from "herdr"
 
-import { inspectorTab, publishBadges, showPanelTab } from "../../shared/panel-tabs.ts"
+import { inspectorTab, panelShows, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
 import { type MachineMember, projectGroups } from "../../shared/project-groups.ts"
 import { focusedProjectTarget, readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
+import { LOCAL } from "../../shared/vibest-model.ts"
 import {
   everywhere,
-  isNotFoundError,
-  listProjectArtifacts,
-  projectAttention,
-  projectInfo,
-  projectTasks,
-  readProjectFile,
+  projectSnapshot,
   replyAttention,
   resolveAttention,
+  type ProjectSnapshot,
   VibestFeed,
-  type VibestProjectInfo,
 } from "../../shared/vibest-source.ts"
-import { activeProjectMember, type InspectorTab, NOTES_DOC_ID } from "./panel-data.ts"
+import { activeProjectMember, type InspectorTab } from "./panel-data.ts"
 import { type InspectorUi, inspectorBadges, inspectorView, type ProjectBundle, shownGroup } from "./view.ts"
 
 const CLOCK_MS = 30_000
 const REFRESH_MS = 12_000
+const IDLE_MS = 120_000
 
 const memberKeyOf = (member: MachineMember): string => `${member.machine}:${member.project.id}`
-
-const docAbsolutePath = (info: VibestProjectInfo, docId: string): string =>
-  docId === NOTES_DOC_ID ? info.notes : `${info.artifacts}/${docId}`
 
 const emptyBundle = (member: MachineMember): ProjectBundle => ({
   memberKey: memberKeyOf(member),
@@ -40,9 +34,7 @@ const emptyBundle = (member: MachineMember): ProjectBundle => ({
   tasksNote: "",
   attention: [],
   info: null,
-  artifacts: [],
-  docs: {},
-  docsLoading: new Set(),
+  notes: null,
   docsError: "",
   loadedAt: 0,
 })
@@ -59,7 +51,6 @@ export default class Agents extends View {
   replyInput: InputState
   bundles: Map<string, ProjectBundle>
   inFlight: Set<string>
-  selectedDocs: Map<string, string>
   activeMember: MachineMember | null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -73,7 +64,6 @@ export default class Agents extends View {
     this.replyError = ""
     this.bundles = new Map()
     this.inFlight = new Set()
-    this.selectedDocs = new Map()
     this.activeMember = null
     this.replyInput = InputState.new({ placeholder: "Type reply and press Enter…" })
     this.replyInput.on("submit", (_e, submitted) => {
@@ -90,48 +80,18 @@ export default class Agents extends View {
     })
 
     cx.timer.every(REFRESH_MS, () => {
-      if (this.activeMember !== null) this.refreshMember(this.activeMember, false)
+      const member = this.activeMember
+
+      if (member === null) return
+
+      const watching = this.tab !== "agents" && panelShows("agents")
+      const loadedAt = this.bundles.get(memberKeyOf(member))?.loadedAt ?? 0
+
+      if (watching || Date.now() - loadedAt > IDLE_MS) this.refreshMember(member)
     })
   }
 
-  selectedDocFor(memberKey: string): string {
-    return this.selectedDocs.get(memberKey) ?? NOTES_DOC_ID
-  }
-
-  loadDoc(member: MachineMember, docId: string): void {
-    const key = memberKeyOf(member)
-    const current = this.bundles.get(key)
-
-    if (!current?.info) return
-
-    if (current.docsLoading.has(docId)) return
-
-    const nextLoading = new Set(current.docsLoading)
-
-    nextLoading.add(docId)
-    this.bundles.set(key, { ...current, docsLoading: nextLoading })
-
-    const absPath = docAbsolutePath(current.info, docId)
-
-    this.cx.spawn(async (task) => {
-      const content = await readProjectFile(absPath, member.machine).catch((): null => null)
-      const latest = this.bundles.get(key)
-
-      if (!latest) return
-
-      const afterLoading = new Set(latest.docsLoading)
-
-      afterLoading.delete(docId)
-      this.bundles.set(key, {
-        ...latest,
-        docs: { ...latest.docs, [docId]: content },
-        docsLoading: afterLoading,
-      })
-      task.notify()
-    })
-  }
-
-  refreshMember(member: MachineMember, forceDoc: boolean): void {
+  refreshMember(member: MachineMember): void {
     const key = memberKeyOf(member)
 
     if (this.inFlight.has(key)) return
@@ -143,54 +103,19 @@ export default class Agents extends View {
     this.bundles.set(key, { ...existing, loading: true })
 
     this.cx.spawn(async (task) => {
-      let tasks = existing.tasks
-      let tasksNote = ""
-      let attention = existing.attention
-      let info = existing.info
-      let artifacts = existing.artifacts
-      let docsError = ""
+      const snap = await projectSnapshot(member.project.directory, member.machine).catch(
+        (err: Error): ProjectSnapshot => ({
+          tasks: [],
+          attention: [],
+          info: existing.info,
+          notes: existing.notes,
+          error: err.message,
+        }),
+      )
 
-      try {
-        tasks = await projectTasks(member.project.directory, member.machine)
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err))
-
-        tasks = []
-        tasksNote = isNotFoundError(error) ? `Tasks require a newer vibestd on ${member.machine}.` : error.message
-      }
-
-      try {
-        attention = await projectAttention(member.project.directory, member.machine)
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err))
-
-        attention = []
-
-        if (tasksNote === "" && !isNotFoundError(error)) tasksNote = error.message
-      }
-
-      try {
-        info = await projectInfo(member.project.directory, member.machine)
-      } catch (err) {
-        const error = err instanceof Error ? err : new Error(String(err))
-
-        docsError = error.message
-      }
-
-      if (info) {
-        artifacts = await listProjectArtifacts(info.artifacts, member.machine).catch((): string[] => [])
-      }
-
-      const docId = this.selectedDocFor(key)
-      let docs = this.bundles.get(key)?.docs ?? existing.docs
-
-      if (info && (forceDoc || this.tab === "notes" || !(docId in docs))) {
-        const content = await readProjectFile(docAbsolutePath(info, docId), member.machine).catch((): null => null)
-
-        docs = { ...docs, [docId]: content }
-      }
-
-      const latestLoading = this.bundles.get(key)?.docsLoading ?? new Set<string>()
+      const { tasks, attention, info, notes } = snap
+      const tasksNote = snap.error
+      const docsError = snap.error
 
       this.bundles.set(key, {
         memberKey: key,
@@ -201,9 +126,7 @@ export default class Agents extends View {
         tasksNote,
         attention,
         info,
-        artifacts,
-        docs,
-        docsLoading: latestLoading,
+        notes,
         docsError,
         loadedAt: Date.now(),
       })
@@ -236,7 +159,7 @@ export default class Agents extends View {
         this.replyingId = null
         this.replyInput.set_value("")
         this.replyError = ""
-        this.refreshMember(member, false)
+        this.refreshMember(member)
       } catch (err) {
         this.replyError = err instanceof Error ? err.message : String(err)
       } finally {
@@ -264,7 +187,7 @@ export default class Agents extends View {
           this.replyError = ""
         }
 
-        this.refreshMember(member, false)
+        this.refreshMember(member)
       } catch (err) {
         this.replyError = err instanceof Error ? err.message : String(err)
       } finally {
@@ -280,7 +203,7 @@ export default class Agents extends View {
 
     this.tab = tab
 
-    if (member !== null && !checking() && opened) this.refreshMember(member, tab === "notes")
+    if (member !== null && !checking() && opened) this.refreshMember(member)
   }
 
   render(): Element {
@@ -310,7 +233,7 @@ export default class Agents extends View {
       }
 
       if (!existing || nextKey !== previousKey) {
-        this.refreshMember(member, this.tab === "notes")
+        this.refreshMember(member)
       }
     }
 
@@ -319,7 +242,6 @@ export default class Agents extends View {
     const bundle = nextKey ? (this.bundles.get(nextKey) ?? null) : null
 
     if (!checking()) publishBadges(inspectorBadges(chosen, bundle))
-    const selectedDoc = nextKey ? this.selectedDocFor(nextKey) : NOTES_DOC_ID
 
     const ui: InspectorUi = {
       tab: this.tab,
@@ -328,7 +250,6 @@ export default class Agents extends View {
       replySending: this.replySending,
       replyError: this.replyError,
       replyInput: this.replyInput,
-      selectedDoc,
       toggleCompleted: (cx) => {
         this.completedOpen = !this.completedOpen
         cx.notify()
@@ -344,20 +265,13 @@ export default class Agents extends View {
       },
       submitReply: (id, cx) => this.submitReply(id, cx),
       dismissAttention: (id, cx) => this.dismissAttention(id, cx),
-      selectDoc: (docId, cx) => {
-        if (member === null || nextKey === null) return
+      openArtifact: (relPath) => {
+        if (member === null || bundle?.info == null) return
 
-        this.selectedDocs.set(nextKey, docId)
-        this.loadDoc(member, docId)
-        cx.notify()
-      },
-      openArtifact: (relPath, cx) => {
-        if (member === null || nextKey === null) return
-
-        showPanelTab("notes")
-        this.selectedDocs.set(nextKey, relPath)
-        this.loadDoc(member, relPath)
-        cx.notify()
+        showPanelFile({
+          path: `${bundle.info.artifacts}/${relPath}`,
+          on: member.machine === LOCAL ? null : member.machine,
+        })
       },
     }
 

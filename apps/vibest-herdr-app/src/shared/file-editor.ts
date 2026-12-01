@@ -1,12 +1,28 @@
-import { EditorState } from "gpui-base"
+import { EditorState, TextView } from "gpui-base"
+import { type Color, div, type Element } from "gpui-kit"
 import { settings, theme } from "herdr"
 
 import { fontSize } from "./text-size.ts"
 
 export interface Loaded {
   state: EditorState | null
+  markdown: string | null
   message: string
 }
+
+export const codeFont = (): string => String(settings().font_family ?? "")
+
+export const markdownView = (id: string, text: string, color: Color): Element =>
+  div()
+    .size_full()
+    .min_h(0)
+    .p(16)
+    .font_family(codeFont())
+    .text_size(fontSize())
+    .text_color(color)
+    .child(TextView.markdown(id, text).selectable(true).scrollable(true))
+
+export const isMarkdown = (path: string): boolean => /\.(md|markdown|mdx)$/i.test(path)
 
 const LANG = new Map<string, string>([
   ["ts", "js"],
@@ -30,9 +46,10 @@ export const editorState = (path: string, text: string): EditorState => {
   return EditorState.new({
     language: LANG.get(ext) ?? ext,
     readonly: true,
-    value: text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}\n… (file truncated)` : text,
-    font_family: String(settings().font ?? ""),
+    font_family: codeFont(),
     font_size: fontSize(),
+    value: text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}\n… (file truncated)` : text,
+    soft_wrap: true,
     syntax: {
       keyword: t.ansi5,
       string: t.ansi2,

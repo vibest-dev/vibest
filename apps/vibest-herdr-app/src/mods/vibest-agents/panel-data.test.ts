@@ -3,14 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestTask, VibestTaskStatus } from "../../shared/vibest-source.ts"
-import {
-  activeProjectMember,
-  artifactRelPath,
-  isMarkdownFile,
-  notesDocumentList,
-  partitionTasks,
-  sessionChipInfo,
-} from "./panel-data.ts"
+import { activeProjectMember, artifactRelPath, partitionTasks, sessionChipInfo } from "./panel-data.ts"
 
 const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => ({
   id: "ses_1",
@@ -99,32 +92,12 @@ describe("panel-data", () => {
     expect(completed.map((t) => `${t.number}:${t.status}`)).toEqual(["7:canceled", "1:done"])
   })
 
-  it("detects markdown filenames and extracts relative artifact paths", () => {
-    expect(isMarkdownFile("notes.md")).toBe(true)
-    expect(isMarkdownFile("docs/SPEC.MARKDOWN")).toBe(true)
-    expect(isMarkdownFile("report.mdx")).toBe(true)
-    expect(isMarkdownFile("data.json")).toBe(false)
-
+  it("extracts relative artifact paths", () => {
     expect(artifactRelPath("artifacts/plan.md")).toBe("plan.md")
     expect(artifactRelPath("./artifacts/reports/summary.md")).toBe("reports/summary.md")
     expect(artifactRelPath("https://github.com/vibest-dev/vibest/pull/1")).toBeNull()
     expect(artifactRelPath("artifacts/")).toBeNull()
     expect(artifactRelPath("README.md")).toBeNull()
-  })
-
-  it("builds a deduplicated document list starting with notes.md plus listed and task-referenced artifacts", () => {
-    const tasks = [
-      makeTask(1, "in_progress", {
-        artifacts: ["artifacts/plan.md", "artifacts/extra.md", "https://example.com/pr"],
-      }),
-    ]
-
-    expect(notesDocumentList(["plan.md", "spec.txt"], tasks)).toEqual([
-      { id: "notes.md", label: "notes.md", relPath: null },
-      { id: "plan.md", label: "plan.md", relPath: "plan.md" },
-      { id: "spec.txt", label: "spec.txt", relPath: "spec.txt" },
-      { id: "extra.md", label: "extra.md", relPath: "extra.md" },
-    ])
   })
 
   it("resolves session chips from group sessions with short id fallback", () => {

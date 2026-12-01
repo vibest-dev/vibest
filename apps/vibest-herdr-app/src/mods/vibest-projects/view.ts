@@ -14,8 +14,10 @@ export interface ProjectsUi {
   readonly hovered: string | null
   readonly selected: Selected | null
   readonly marks: Readonly<Record<string, MarkChoice>>
+  readonly hints: boolean
   favicon(g: ProjectGroup): string | null
   hover(id: string): (on: boolean, cx: Context) => void
+  watchCtrl(held: boolean, cx: Context): void
 }
 
 const ROW = 32
@@ -97,7 +99,7 @@ export class ProjectsView {
       .bg(t[activity] ?? t.foreground)
   }
 
-  group(g: ProjectGroup): Element {
+  group(g: ProjectGroup, index: number): Element {
     const t = this.t
     const ui = this.ui
     const id = `group-${g.key}`
@@ -106,9 +108,21 @@ export class ProjectsView {
     const away = awayNote(g)
     const indicator = g.tops.length > 0 ? this.activityIndicator(g.activity) : null
 
-    return this.row(id, ROW, on, (cx) => openProject(g, cx))
+    const row = this.row(id, ROW, on, (cx) => openProject(g, cx))
       .child(this.mark(g))
       .child(this.title(g.label, true).font_medium())
+
+    if (ui.hints && index < 9) {
+      return row.child(
+        div()
+          .flex_none()
+          .text_size(SMALL())
+          .text_color(t.dim)
+          .child(`⌃${index + 1}`),
+      )
+    }
+
+    return row
       .when(hovered, (el) =>
         el.child(iconButton(t, `new-${g.key}`, "plus", () => openProjectNewMenu(g), { size: MARK })),
       )
@@ -134,6 +148,7 @@ export class ProjectsView {
       .size_full()
       .min_h(0)
       .bg(t.chrome)
+      .on_window_mouse_move((e, cx) => this.ui.watchCtrl(e.modifiers.control, cx))
       .child(
         h_flex()
           .h(HEADER)
@@ -158,7 +173,7 @@ export class ProjectsView {
           .when(groups.length === 0, (el) =>
             el.child(div().px(8).pt(8).text_size(TEXT()).text_color(t.muted).child("No vibest projects yet.")),
           )
-          .children(groups.map((g) => this.group(g))),
+          .children(groups.map((g, i) => this.group(g, i))),
       )
   }
 }

@@ -1,6 +1,7 @@
-import { h_flex, Input, type InputState, TextView, v_flex } from "gpui-base"
+import { h_flex, Input, type InputState, v_flex } from "gpui-base"
 import { type Context, div, type Element, image, svg } from "gpui-kit"
 
+import { markdownView } from "../../shared/file-editor.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { icon, ICON, SMALL_ICON } from "../../shared/icon-button.ts"
 import type { PanelBadges } from "../../shared/panel-tabs.ts"
@@ -17,15 +18,7 @@ import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL, type VibestState } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestProjectInfo, VibestTask, VibestTaskStatus } from "../../shared/vibest-source.ts"
-import {
-  artifactRelPath,
-  type InspectorTab,
-  isMarkdownFile,
-  NOTES_DOC_ID,
-  notesDocumentList,
-  partitionTasks,
-  sessionChipInfo,
-} from "./panel-data.ts"
+import { artifactRelPath, type InspectorTab, partitionTasks, sessionChipInfo } from "./panel-data.ts"
 
 const CLEAR = "#00000000"
 
@@ -38,9 +31,7 @@ export interface ProjectBundle {
   readonly tasksNote: string
   readonly attention: readonly VibestAttention[]
   readonly info: VibestProjectInfo | null
-  readonly artifacts: readonly string[]
-  readonly docs: Readonly<Record<string, string | null>>
-  readonly docsLoading: ReadonlySet<string>
+  readonly notes: string | null
   readonly docsError: string
   readonly loadedAt: number
 }
@@ -52,13 +43,11 @@ export interface InspectorUi {
   readonly replySending: boolean
   readonly replyError: string
   readonly replyInput: InputState
-  readonly selectedDoc: string
   toggleCompleted(cx: Context): void
   toggleReply(id: string, cx: Context): void
   submitReply(id: string, cx: Context): void
   dismissAttention(id: string, cx: Context): void
-  selectDoc(docId: string, cx: Context): void
-  openArtifact(relPath: string, cx: Context): void
+  openArtifact(relPath: string): void
 }
 
 export const shownGroup = (groups: readonly ProjectGroup[], chosen: Selected | null): Selected | null => {
@@ -397,8 +386,8 @@ const taskRow = (t: Theme, task: VibestTask, group: ProjectGroup | undefined, ui
             task.artifacts.map((ref, idx) => {
               const rel = artifactRelPath(ref)
 
-              return chipButton(t, `task-art-${task.id}-${idx}`, rel ?? ref, "file-text", rel !== null, (cx) => {
-                if (rel !== null) ui.openArtifact(rel, cx)
+              return chipButton(t, `task-art-${task.id}-${idx}`, rel ?? ref, "file-text", rel !== null, () => {
+                if (rel !== null) ui.openArtifact(rel)
               })
             }),
           ),
@@ -540,107 +529,26 @@ const notesBody = (
   group: ProjectGroup | undefined,
   member: MachineMember | null,
   bundle: ProjectBundle | null,
-  ui: InspectorUi,
 ): Element => {
   if (!group || !member) {
-    return div().p(12).text_size(TEXT()).text_color(t.muted).child("No vibest project selected.")
+    return div().p(16).text_size(TEXT()).text_color(t.muted).child("No vibest project selected.")
   }
 
-  const docs = notesDocumentList(bundle?.artifacts ?? [], bundle?.tasks ?? [])
-  const activeDoc = docs.find((d) => d.id === ui.selectedDoc) ?? docs[0]!
-  const hasContent = bundle ? activeDoc.id in bundle.docs : false
-  const content = hasContent ? (bundle?.docs[activeDoc.id] ?? null) : null
-  const isLoading = !bundle || (!hasContent && (bundle.loading || bundle.docsLoading.has(activeDoc.id)))
-  const isMarkdown = activeDoc.id === NOTES_DOC_ID || isMarkdownFile(activeDoc.id)
-  const docKey = `${bundle?.memberKey ?? member.project.id}-${activeDoc.id}`
+  const notes = bundle?.notes ?? null
+  const loading = !bundle || (bundle.loading && bundle.loadedAt === 0)
+  const error = bundle?.docsError ?? ""
 
-  return v_flex()
-    .id("notes-panel")
-    .flex_1()
-    .min_h(0)
-    .child(
-      h_flex()
-        .id("notes-doc-bar")
-        .px(8)
-        .py(6)
-        .gap(4)
-        .flex_none()
-        .items_center()
-        .border_b(1)
-        .border_color(t.border)
-        .overflow_x_scroll()
-        .children(
-          docs.map((doc, i) => {
-            const on = doc.id === activeDoc.id
+  if (notes !== null && notes.trim() !== "") {
+    return markdownView(`notes-${bundle?.memberKey ?? member.project.id}`, notes, t.foreground)
+  }
 
-            return h_flex()
-              .id(`notes-doc-${i}`)
-              .h(24)
-              .px(8)
-              .gap(4)
-              .items_center()
-              .rounded(6)
-              .flex_none()
-              .border(1)
-              .border_color(on ? t.border : CLEAR)
-              .when(on, (el) => el.bg(t.selected).text_color(t.foreground))
-              .when(!on, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
-              .cursor_pointer()
-              .on_click((_e, cx) => ui.selectDoc(doc.id, cx))
-              .child(
-                svg(icon("file-text"))
-                  .size(12)
-                  .flex_none()
-                  .text_color(on ? t.muted : t.dim),
-              )
-              .child(div().text_size(SMALL()).child(doc.label))
-          }),
-        ),
-    )
-    .child(
-      v_flex()
-        .id("notes-content")
-        .flex_1()
-        .min_h(0)
-        .when(bundle?.docsError !== undefined && bundle.docsError !== "", (el) =>
-          el.child(div().p(12).text_size(SMALL()).text_color(t.dim).child(bundle!.docsError)),
-        )
-        .when(isLoading, (el) => el.child(div().p(12).text_size(TEXT()).text_color(t.dim).child("Loading…")))
-        .when(!isLoading && (content === null || content.trim() === ""), (el) =>
-          el.child(
-            div()
-              .p(12)
-              .text_size(TEXT())
-              .text_color(t.muted)
-              .child(
-                activeDoc.id === NOTES_DOC_ID
-                  ? "No notes.md in this project yet."
-                  : `No content in ${activeDoc.label}.`,
-              ),
-          ),
-        )
-        .when(!isLoading && content !== null && content.trim() !== "" && isMarkdown, (el) =>
-          el.child(
-            div()
-              .size_full()
-              .min_h(0)
-              .p(12)
-              .text_color(t.foreground)
-              .child(TextView.markdown(`md-${docKey}`, content!).selectable(true).scrollable(true)),
-          ),
-        )
-        .when(!isLoading && content !== null && content.trim() !== "" && !isMarkdown, (el) =>
-          el.child(
-            v_flex()
-              .id(`txt-${docKey}`)
-              .size_full()
-              .min_h(0)
-              .overflow_y_scrollbar()
-              .p(12)
-              .child(div().text_size(SMALL()).text_color(t.foreground).child(content!)),
-          ),
-        ),
-    )
+  const message = loading ? "Loading…" : error !== "" ? error : "No notes yet."
+
+  return div()
+    .p(16)
+    .text_size(TEXT())
+    .text_color(loading ? t.dim : t.muted)
+    .child(message)
 }
 
 const inspectorBody = (
@@ -658,7 +566,7 @@ const inspectorBody = (
     case "tasks":
       return tasksBody(t, shown?.group, member, bundle, ui)
     case "notes":
-      return notesBody(t, shown?.group, member, bundle, ui)
+      return notesBody(t, shown?.group, member, bundle)
   }
 }
 
@@ -691,5 +599,4 @@ export const inspectorBadges = (shown: Selected | null, bundle: ProjectBundle | 
   agents: shown ? groupAgents(shown.group, shown.top).length : 0,
   tasks: bundle ? partitionTasks(bundle.tasks).active.length : 0,
   attention: bundle?.attention.length ?? 0,
-  notes: bundle?.artifacts.length ?? 0,
 })

@@ -116,9 +116,6 @@ export class DaemonStatusError extends Error {
   }
 }
 
-export const isNotFoundError = (error: Error | null | undefined): boolean =>
-  error instanceof DaemonStatusError && error.status === 404
-
 const REMOTE_MS = 60_000
 
 interface RemoteReply<T> {
@@ -192,11 +189,21 @@ export interface HarnessChoice {
 export const harnesses = async (machine: string): Promise<HarnessChoice[]> =>
   (await call<HarnessChoice[]>("GET", "/api/harness", undefined, machine)) ?? []
 
-export const projectTasks = async (directory: string, machine: string): Promise<VibestTask[]> =>
-  (await call<VibestTask[]>("GET", "/api/task", undefined, machine, directory)) ?? []
+const VIBEST = 'PATH="$HOME/.bun/bin:$HOME/.local/bin:$PATH" exec vibest "$@"'
 
-export const projectAttention = async (directory: string, machine: string): Promise<VibestAttention[]> =>
-  (await call<VibestAttention[]>("GET", "/api/attention", undefined, machine, directory)) ?? []
+const cli = async <T>(args: string[], directory: string, machine: string): Promise<T | null> => {
+  const ran = await exec("sh", ["-c", VIBEST, "vibest", ...args], {
+    cwd: directory,
+    on: machine === LOCAL ? null : machine,
+    timeout: REMOTE_MS,
+  })
+
+  if (ran.code !== 0) throw new Error(ran.stderr.trim().split("\n").at(-1) || `vibest ${args.join(" ")} failed`)
+
+  const text = ran.stdout.trim()
+
+  return text === "" ? null : JSON.parse(text)
+}
 
 export const replyAttention = async (
   directory: string,
@@ -207,49 +214,52 @@ export const replyAttention = async (
   call<VibestAttention>("POST", `/api/attention/${encodeURIComponent(ref)}/reply`, { message }, machine, directory)
 
 export const resolveAttention = async (directory: string, id: string, machine: string): Promise<void> => {
-  await call<object>("POST", "/api/attention/resolve", { id }, machine, directory)
+  await cli<object>(["attention", "resolve", id], directory, machine)
 }
 
-export const projectInfo = async (directory: string, machine: string): Promise<VibestProjectInfo | null> => {
-  const raw = await call<RawProjectInfo>("GET", "/api/project/info", undefined, machine, directory)
+const SNAPSHOT = String.raw`export PATH="$HOME/.bun/bin:$HOME/.local/bin:$PATH"
+part() { if out=$("$@" 2>&1); then printf '%s' "$out"; else printf 'ERR %s' "$(printf '%s' "$out" | tail -n 1)"; fi; printf '\036'; }
+part vibest task list
+part vibest attention list
+info=$(vibest project info 2>/dev/null)
+printf '%s\036' "$info"
+notes=$(printf '%s' "$info" | sed -n 's/.*"notes":"\([^"]*\)".*/\1/p')
+if [ -n "$notes" ] && [ -f "$notes" ]; then cat "$notes"; else printf '\035'; fi`
 
-  if (!raw) return null
-
-  return {
-    directory: raw.directory,
-    preferences: raw.preferences,
-    notes: raw.notes ?? `${raw.directory}/notes.md`,
-    memories: raw.memories,
-    artifacts: raw.artifacts,
-  }
+export interface ProjectSnapshot {
+  readonly tasks: VibestTask[]
+  readonly attention: VibestAttention[]
+  readonly info: VibestProjectInfo | null
+  readonly notes: string | null
+  readonly error: string
 }
 
-const READ_REMOTE_FILE = '[ -f "$1" ] || exit 44; cat "$1"'
+const projectInfoOf = (raw: RawProjectInfo): VibestProjectInfo => ({
+  directory: raw.directory,
+  preferences: raw.preferences,
+  notes: raw.notes ?? `${raw.directory}/notes.md`,
+  memories: raw.memories,
+  artifacts: raw.artifacts,
+})
 
-export const readProjectFile = async (filePath: string, machine: string): Promise<string | null> => {
-  if (machine === LOCAL) return readTextFile(filePath)
-
-  const ran = await exec("sh", ["-c", READ_REMOTE_FILE, "readfile", filePath], { on: machine })
-
-  if (ran.code !== 0) return null
-
-  return ran.stdout
-}
-
-const LIST_ARTIFACTS =
-  'dir=$1; [ -d "$dir" ] || exit 0; cd "$dir" && find . -maxdepth 3 -type f | sed "s|^\\./||" | sort'
-
-export const listProjectArtifacts = async (artifactsDir: string, machine: string): Promise<string[]> => {
-  const ran = await exec("sh", ["-c", LIST_ARTIFACTS, "artifacts", artifactsDir], {
+export const projectSnapshot = async (directory: string, machine: string): Promise<ProjectSnapshot> => {
+  const ran = await exec("sh", ["-c", SNAPSHOT], {
+    cwd: directory,
     on: machine === LOCAL ? null : machine,
+    timeout: REMOTE_MS,
   })
 
-  if (ran.code !== 0) return []
+  const [tasks = "", attention = "", info = "", notes = "\u001d"] = ran.stdout.split("\u001e")
+  const failed = [tasks, attention].find((part) => part.startsWith("ERR ")) ?? ""
+  const listed = (part: string): string => (part.startsWith("ERR ") || part.trim() === "" ? "[]" : part)
 
-  return ran.stdout
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "")
+  return {
+    tasks: JSON.parse(listed(tasks)),
+    attention: JSON.parse(listed(attention)),
+    info: info.trim() === "" ? null : projectInfoOf(JSON.parse(info)),
+    notes: notes === "\u001d" ? null : notes,
+    error: failed.slice(4) || (ran.code === 0 ? "" : ran.stderr.trim().split("\n").at(-1) || "vibest failed"),
+  }
 }
 
 const MACHINES = "vibest.machines"

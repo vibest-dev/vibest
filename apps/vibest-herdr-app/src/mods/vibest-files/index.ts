@@ -2,30 +2,34 @@ import { Editor, h_flex, h_resizable, resizable_panel, v_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element, svg, View } from "gpui-kit"
 import { checking, readTextFile } from "herdr"
 
-import { editorState, type Loaded } from "../../shared/file-editor.ts"
+import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
 import { type PanelFile, shownFile } from "../../shared/file-view.ts"
-import { showPanelFile } from "../../shared/panel-tabs.ts"
+import { FILE_CHILD, panelShows, replaceFilesTab, showPanelFile } from "../../shared/panel-tabs.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { Folder } from "./folder.ts"
 import { PER_FOLDER, TOTAL } from "./tree.ts"
 
+const REFRESH_MS = 10_000
+
 export default class Files extends View {
   folder: Folder
   key = ""
-  loaded: Loaded = { state: null, message: "" }
+  loaded: Loaded = { state: null, markdown: null, message: "" }
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.folder = new Folder()
 
     if (checking()) return
 
-    this.folder.refresh(cx)
-    cx.timer.every(10000, (ticked) => this.folder.refresh(ticked))
+    cx.timer.every(REFRESH_MS, (ticked) => {
+      if (panelShows(FILE_CHILD)) this.folder.refresh(ticked)
+    })
   }
 
   open(path: string, on: string | null): void {
-    showPanelFile({ path, on })
+    if (shownFile() === null) replaceFilesTab({ path, on })
+    else showPanelFile({ path, on })
   }
 
   close(): void {
@@ -40,7 +44,7 @@ export default class Files extends View {
     this.key = key
     this.loaded.state?.release()
 
-    const loaded: Loaded = { state: null, message: "Loading file…" }
+    const loaded: Loaded = { state: null, markdown: null, message: "Loading file…" }
 
     this.loaded = loaded
 
@@ -54,6 +58,7 @@ export default class Files extends View {
 
         if (text === null) loaded.message = "This file is no longer available"
         else if (text.includes("\0")) loaded.message = "Binary file · no text preview"
+        else if (isMarkdown(file.path)) loaded.markdown = text
         else loaded.state = editorState(file.path, text)
       } catch {
         loaded.message = "Cannot preview this file (binary, too large, or unreadable)"
@@ -118,10 +123,31 @@ export default class Files extends View {
     return out
   }
 
+  viewer(file: PanelFile | null, t: Theme): Element {
+    if (file === null) {
+      return v_flex()
+        .size_full()
+        .gap(8)
+        .items_center()
+        .justify_center()
+        .text_color(t.dim)
+        .child(svg("mods/files/file.svg").size(16))
+        .child(div().text_size(TEXT()).child("Pick a file on the right"))
+    }
+
+    if (this.loaded.markdown !== null) {
+      return markdownView(`file-${this.key}`, this.loaded.markdown, t.foreground)
+    }
+
+    if (this.loaded.state) return Editor.new(this.loaded.state).size_full()
+
+    return div().size_full().p(8).text_color(t.dim).child(this.loaded.message)
+  }
+
   render(cx: Context): Element {
     const folder = this.folder
 
-    if (!checking() && folder.moved()) folder.refresh(cx)
+    if (!checking() && (folder.moved() || folder.stale(REFRESH_MS)) && panelShows(FILE_CHILD)) folder.refresh(cx)
     const t = themeColors()
     const file = shownFile()
 
@@ -158,21 +184,12 @@ export default class Files extends View {
       .border_color(t.border)
       .text_color(t.foreground)
       .text_size(TEXT())
-      .when(file === null, (el) => el.py(4).child(tree))
-      .when(file !== null, (el) =>
-        el.child(
-          h_resizable("vibest-files-body")
-            .flex_1()
-            .min_h(0)
-            .child(
-              resizable_panel().child(
-                this.loaded.state
-                  ? Editor.new(this.loaded.state).size_full()
-                  : div().size_full().p(8).text_color(t.dim).child(this.loaded.message),
-              ),
-            )
-            .child(resizable_panel().size(160).size_range(120, 480).child(div().size_full().py(4).child(tree))),
-        ),
+      .child(
+        h_resizable("vibest-files-body")
+          .flex_1()
+          .min_h(0)
+          .child(resizable_panel().child(this.viewer(file, t)))
+          .child(resizable_panel().size(160).size_range(120, 480).child(div().size_full().py(4).child(tree))),
       )
   }
 }

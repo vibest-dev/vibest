@@ -42,9 +42,7 @@ const GAP = 4
 const count = (tab: PanelTab, badges: PanelBadges): number => {
   if (tab === "agents") return badges.agents
 
-  if (tab === "tasks") return badges.attention || badges.tasks
-
-  return tab === "notes" ? badges.notes : 0
+  return tab === "tasks" ? badges.attention || badges.tasks : 0
 }
 
 export default class PanelTabs extends View {

@@ -1,7 +1,8 @@
 import { run, setShared, shared } from "herdr"
 
 import { openFiles, type PanelFile, sameFile, setOpenFiles, setShownFile } from "./file-view.ts"
-import { RIGHT_STACK } from "./layout-tree.ts"
+import { findNode, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
+import { liveLayout } from "./live-metrics.ts"
 import { type InspectorTab, type PanelTab, parseOpenTabs } from "./panel-tab-list.ts"
 
 export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"
@@ -10,7 +11,6 @@ export interface PanelBadges {
   readonly agents: number
   readonly tasks: number
   readonly attention: number
-  readonly notes: number
 }
 
 const TAB = "vibest.inspector-tab"
@@ -49,6 +49,12 @@ export const showPanelTab = (tab: PanelTab): void => {
 
 export const FILE_CHILD = "files"
 
+export const panelShows = (child: string): boolean => {
+  const root = liveLayout()
+
+  return findNode(root, RIGHT_PANEL)?.hidden !== true && findNode(root, RIGHT_STACK)?.active === child
+}
+
 export const showPanelFile = (file: PanelFile): void => {
   const open = openFiles()
 
@@ -56,6 +62,14 @@ export const showPanelFile = (file: PanelFile): void => {
 
   setShownFile(file)
   run("layout.select", { stack: RIGHT_STACK, child: FILE_CHILD })
+}
+
+export const replaceFilesTab = (file: PanelFile): void => {
+  const rest = openPanelTabs().filter((tab) => tab !== "files")
+
+  if (rest.length > 0) setOpenPanelTabs(rest)
+
+  showPanelFile(file)
 }
 
 export const closePanelFile = (file: PanelFile, showing: boolean): void => {
@@ -75,7 +89,7 @@ export const closePanelFile = (file: PanelFile, showing: boolean): void => {
   showPanelTab("files")
 }
 
-const noBadges: PanelBadges = { agents: 0, tasks: 0, attention: 0, notes: 0 }
+const noBadges: PanelBadges = { agents: 0, tasks: 0, attention: 0 }
 
 export const panelBadges = (): PanelBadges => {
   const raw = String(shared(BADGES) ?? "")

@@ -4,8 +4,6 @@ import type { VibestTask, VibestTaskStatus } from "../../shared/vibest-source.ts
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
 
-export const NOTES_DOC_ID = "notes.md"
-
 export const activeProjectMember = (
   group: ProjectGroup | null | undefined,
   selectedSession: VibestSession | null,
@@ -60,10 +58,6 @@ export const partitionTasks = (tasks: readonly VibestTask[]): PartitionedTasks =
   return { active, completed }
 }
 
-const MARKDOWN_EXT = /\.(md|markdown|mdx)$/i
-
-export const isMarkdownFile = (path: string): boolean => MARKDOWN_EXT.test(path.trim())
-
 export const isHttpUrl = (ref: string): boolean => /^https?:\/\//i.test(ref.trim())
 
 export const artifactRelPath = (ref: string): string | null => {
@@ -78,39 +72,6 @@ export const artifactRelPath = (ref: string): string | null => {
   const rel = normalized.slice("artifacts/".length)
 
   return rel === "" ? null : rel
-}
-
-export interface NotesDoc {
-  readonly id: string
-  readonly label: string
-  readonly relPath: string | null
-}
-
-export const notesDocumentList = (artifacts: readonly string[], tasks: readonly VibestTask[]): NotesDoc[] => {
-  const docs: NotesDoc[] = [{ id: NOTES_DOC_ID, label: NOTES_DOC_ID, relPath: null }]
-  const seen = new Set<string>([NOTES_DOC_ID])
-
-  for (const rel of artifacts) {
-    const clean = rel.trim()
-
-    if (!clean || seen.has(clean)) continue
-
-    seen.add(clean)
-    docs.push({ id: clean, label: clean, relPath: clean })
-  }
-
-  for (const task of tasks) {
-    for (const ref of task.artifacts) {
-      const rel = artifactRelPath(ref)
-
-      if (!rel || seen.has(rel)) continue
-
-      seen.add(rel)
-      docs.push({ id: rel, label: rel, relPath: rel })
-    }
-  }
-
-  return docs
 }
 
 export interface SessionChipInfo {

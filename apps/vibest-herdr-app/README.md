@@ -1,6 +1,6 @@
 # vibest-herdr-app
 
-Vibest's own interface for [herdr-app](https://herdr.dev) **0.1.17**: a layout, two themes and one mod per layout block that herdr-app's shipped mods do not cover. The layout
+Vibest's own interface for [herdr-app](https://herdr.dev) **0.1.18**: a layout, two themes and one mod per layout block that herdr-app's shipped mods do not cover. The layout
 started from T3 Code's look with a Cursor-style Projects sidebar: herdr spaces are selectable projects in a 256 px sidebar (multi-tab projects expand on demand via a chevron); a 52 px top
 bar carries the `project / thread` breadcrumb and branch; the middle is the shown tab's terminals; a right panel holds
 Diff (shipped `changes`), Files (shipped `files`) and **Agents**, the vibest sessions of every project.
@@ -18,7 +18,7 @@ Source lives in `src/`, laid out like the herdr-app home it installs into (`~/.c
 | `src/themes/vibest-light.json`, `src/themes/vibest-dark.json` | optional light and dark themes (see Look)                      |
 | `src/mods/<name>/`                                            | one mod: `mod.json`, `index.ts`, its other sources and tests   |
 | `src/shared/`                                                 | code two or more mods use, with its tests                      |
-| `types/herdr-app-0.1.17/`                                     | herdr-app's own `herdr.d.ts` and `gpui-kit.d.ts`, unchanged    |
+| `types/herdr-app-0.1.18/`                                     | herdr-app's own `herdr.d.ts` and `gpui-kit.d.ts`, unchanged    |
 | `build.ts`                                                    | the build: `src/` to `dist/`                                   |
 | `dist/`                                                       | built: `layouts/`, `themes/`, `mods/<name>/{mod.json,main.js}` |
 
@@ -81,8 +81,8 @@ Each of our layout blocks is its own mod, named after its block, in one folder:
 | `src/mods/vibest-agents/`         | `index.ts`, `view.ts`: every working or blocked session, blocked first                                   |
 | `src/shared/`                     | `theme-colors.ts`, `icon-button.ts`, `traffic-lights.ts`, `thread-title.ts`                              |
 
-Types come from herdr-app 0.1.17's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
-`types/herdr-app-0.1.17/`; `tsconfig.json` maps `herdr` to the first and uses the compiler options of the
+Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
+`types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first and uses the compiler options of the
 `jsconfig.json` herdr-app writes beside a mod.
 
 The Agents panel reads once when it starts and again on **Refresh**; there is no timer. Each read runs, with

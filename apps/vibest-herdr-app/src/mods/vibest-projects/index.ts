@@ -31,6 +31,7 @@ import type { MachineView } from "../../shared/watch-state.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
 const MACHINES_MS = 15_000
+const HINT_MS = 2000
 const MARKS = "vibest.project-marks"
 const KINDS = "vibest.machine-kinds"
 
@@ -58,6 +59,8 @@ const localDirectory = (g: ProjectGroup): string | null =>
 
 export default class Projects extends View implements ProjectsUi {
   hovered: string | null
+  hints: boolean
+  ctrlAt: number | null
   selected: Selected | null
   feed: VibestFeed
   cx: AsyncContext
@@ -69,6 +72,8 @@ export default class Projects extends View implements ProjectsUi {
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.hovered = null
+    this.hints = false
+    this.ctrlAt = null
     this.marks = savedMarks()
     this.favicons = new Map()
     this.views = machineViews()
@@ -194,6 +199,31 @@ export default class Projects extends View implements ProjectsUi {
 
       cx.notify()
     }
+  }
+
+  watchCtrl(held: boolean, cx: Context): void {
+    if (!held) {
+      this.ctrlAt = null
+
+      if (this.hints) {
+        this.hints = false
+        cx.notify()
+      }
+
+      return
+    }
+
+    if (this.ctrlAt !== null) return
+
+    const at = Date.now()
+
+    this.ctrlAt = at
+    this.cx.timer.after(HINT_MS, (later) => {
+      if (this.ctrlAt !== at) return
+
+      this.hints = true
+      later.notify()
+    })
   }
 
   render(): Element {
