@@ -580,7 +580,7 @@ const inspectorBody = (
 }
 
 const panelNote = (t: Theme, note: string): Element =>
-  div().h(24).mx(4).px(8).flex_none().truncate().text_size(SMALL()).text_color(t.dim).child(note)
+  div().h(24).px(PANE_TEXT_X).flex_none().truncate().text_size(SMALL()).text_color(t.dim).child(note)
 
 export const inspectorView = (
   t: Theme,
@@ -601,7 +601,7 @@ export const inspectorView = (
     .rounded(8)
     .overflow_hidden()
     .child(inspectorBody(t, shown, member, bundle, state, now, ui))
-    .when(state.note !== "", (el) => el.child(panelNote(t, state.note)))
+    .when(ui.tab === "agents" && state.note !== "", (el) => el.child(panelNote(t, state.note)))
 }
 
 export const inspectorBadges = (shown: Selected | null, bundle: ProjectBundle | null): PanelBadges => ({
