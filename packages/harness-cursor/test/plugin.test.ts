@@ -26,6 +26,9 @@ describe("@vibest/harness-cursor", () => {
   }
 
   const sockPath = path.join(dir, "vibest.sock")
+  const cli = path.join(dir, "vibest-cli")
+  const main = path.join(import.meta.dirname, "../../cli/src/main.ts")
+  fs.writeFileSync(cli, `#!/bin/sh\nexec "${process.execPath}" "${main}" "$@"\n`, { mode: 0o755 })
   const recorded: Array<Recorded> = []
 
   let responder: (req: Recorded) => { readonly status: number; readonly body?: string } = () => ({
@@ -69,7 +72,7 @@ describe("@vibest/harness-cursor", () => {
 
       const child = childProcess.spawn("sh", ["-c", hooks[event]![index]!.command], {
         cwd: dir,
-        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", VIBEST_HOME: dir, ...env },
+        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", VIBEST_HOME: dir, VIBEST_CLI: cli, ...env },
         stdio: ["pipe", "pipe", "pipe"],
       })
 
@@ -138,7 +141,7 @@ describe("@vibest/harness-cursor", () => {
     const mismatch = await run("preToolUse", agent, '{"tool_name":"Shell"}')
     assert.strictEqual(mismatch.code, 2)
     assert.strictEqual(mismatch.stdout, "")
-    assert.include(mismatch.stderr, "vibest guard failed")
+    assert.strictEqual(mismatch.stderr, "vibest hook failed (HTTP 409); the tool call is refused.")
     assert.strictEqual(recorded.length, 1)
 
     const missingHome = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-cursor-missing-"))
@@ -147,6 +150,7 @@ describe("@vibest/harness-cursor", () => {
       const unreachable = await run("preToolUse", { ...agent, VIBEST_HOME: missingHome }, '{"tool_name":"Shell"}')
       assert.strictEqual(unreachable.code, 2)
       assert.strictEqual(unreachable.stdout, "")
+      assert.strictEqual(unreachable.stderr, "vibestd unreachable; the tool call is refused.")
       assert.include(fs.readFileSync(path.join(missingHome, "vibestd.log"), "utf8"), "did not reach vibestd")
     } finally {
       fs.rmSync(missingHome, { recursive: true, force: true })
