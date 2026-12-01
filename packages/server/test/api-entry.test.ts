@@ -381,4 +381,22 @@ describe("vibest.sock", () => {
       }
     }),
   )
+
+  test(
+    "session.attach with detach: true resolves to launch even inside a runtime terminal",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const c = asCli(yield* client, repo)
+
+      const detached = yield* c["server.session"]["session.attach"]({
+        payload: {
+          callerEnv: {},
+          runtime: "herdr",
+          detach: true,
+        },
+      })
+
+      assert.deepStrictEqual(detached.place, { in: "launch", runtime: "herdr" })
+    }),
+  )
 })

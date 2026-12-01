@@ -284,3 +284,124 @@ describe("vibest run links and vibest session link/unlink", () => {
     TIMEOUT,
   )
 })
+
+describe("bare vibest --detach and non-TTY session.claim", () => {
+  type AttachCall = {
+    readonly detach?: boolean
+    readonly runtime?: string
+    readonly callerEnv?: Record<string, string>
+  }
+
+  type LaunchCall = { readonly focus?: boolean; readonly runtime?: string }
+
+  const entryDaemon = () =>
+    Effect.gen(function* () {
+      const home = yield* tempDirectory("vibest-entry-cli-")
+      const attaches: Array<AttachCall> = []
+      const launches: Array<LaunchCall> = []
+      const claims: Array<unknown> = []
+
+      const server = http.createServer(async (req, res) => {
+        const url = new URL(req.url ?? "/", "http://vibest")
+
+        if (req.method === "GET" && url.pathname === "/api/daemon/ping")
+          return replyJson(res, {
+            protocol: PROTOCOL,
+            version: VERSION,
+            runtimes: [],
+            capabilities: { agents: true },
+          })
+
+        if (req.method === "POST" && url.pathname === "/api/session/attach") {
+          const body = JSON.parse((await readBody(req)) || "{}") as AttachCall
+          attaches.push(body)
+
+          return replyJson(res, {
+            projectId: "prj_11111111111111111111111111",
+            directory: home,
+            hasRoot: false,
+            place:
+              body.detach === true
+                ? { in: "launch", runtime: body.runtime ?? "hc" }
+                : { in: "terminal", runtime: body.runtime ?? "hc", terminal: { address: "t1" } },
+            running: null,
+          })
+        }
+
+        if (req.method === "POST" && url.pathname === "/api/session/launch") {
+          const body = JSON.parse((await readBody(req)) || "{}") as LaunchCall
+          launches.push(body)
+
+          return replyJson(res, {
+            sessionId: "ses_11111111111111111111111111",
+            projectId: "prj_11111111111111111111111111",
+            runtime: body.runtime ?? "hc",
+            terminal: { address: "t2" },
+            place: "herdr-core t2",
+            attach: ["env", "HC_SOCKET=/tmp/hc.sock", "hc", "attach", "t2"],
+          })
+        }
+
+        if (req.method === "POST" && url.pathname === "/api/session/claim") {
+          claims.push(JSON.parse((await readBody(req)) || "{}"))
+
+          return replyJson(res, {
+            sessionId: "ses_11111111111111111111111111",
+            harnessSessionId: null,
+            projectId: "prj_11111111111111111111111111",
+            command: { file: "pi", args: [], env: {} },
+          })
+        }
+      })
+
+      yield* Effect.acquireRelease(
+        Effect.callback<void>((resume) => void server.listen(`${home}/vibest.sock`, () => resume(Effect.void))),
+        () => Effect.sync(() => server.close()),
+      )
+
+      const run = (args: ReadonlyArray<string>, extra: Record<string, string> = {}) =>
+        vibest(home, { HOME: home, VIBEST_HOME: home, ...extra }, args)
+
+      return { attaches, launches, claims, run }
+    })
+
+  it.effect(
+    "--detach and -d inside an hc terminal launch a background pane (focus: false) instead of claiming the terminal",
+    () =>
+      Effect.gen(function* () {
+        const d = yield* entryDaemon()
+        const hcEnv = { HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/tmp/hc.sock" }
+
+        for (const flag of ["--detach", "-d"]) {
+          const r = yield* d.run([flag], hcEnv)
+          assert.strictEqual(r.code, 0, `${flag}: ${r.stderr}`)
+          assert.include(r.stdout, "session ses_11111111111111111111111111 is starting in herdr-core t2")
+        }
+
+        assert.lengthOf(d.attaches, 2)
+        assert.isTrue(d.attaches[0]!.detach)
+        assert.isTrue(d.attaches[1]!.detach)
+        assert.lengthOf(d.launches, 2)
+        assert.strictEqual(d.launches[0]!.focus, false)
+        assert.strictEqual(d.launches[1]!.focus, false)
+        assert.lengthOf(d.claims, 0)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    TIMEOUT,
+  )
+
+  it.effect(
+    "non-TTY bare vibest without --detach on a terminal placement refuses before calling session.claim",
+    () =>
+      Effect.gen(function* () {
+        const d = yield* entryDaemon()
+        const r = yield* d.run([], { HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/tmp/hc.sock" })
+        assert.notStrictEqual(r.code, 0, r.stdout)
+        assert.include(r.stderr, "LaunchFailed")
+        assert.include(r.stderr, "interactive TTY")
+        assert.include(r.stderr, "--detach")
+        assert.lengthOf(d.claims, 0)
+        assert.lengthOf(d.launches, 0)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    TIMEOUT,
+  )
+})

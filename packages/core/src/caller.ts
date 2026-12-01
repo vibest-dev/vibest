@@ -21,10 +21,12 @@ export const attachPlace = (o: {
   readonly runtime: string | undefined
   readonly hits: ReadonlyArray<CallerHit>
   readonly loaded?: ReadonlyArray<string>
+  readonly detach?: boolean | undefined
 }): AttachPlace => {
   const named = (id: string) => o.hits.find((hit) => hit.id === id)
 
   if (o.runtime !== undefined) {
+    if (o.detach === true) return { in: "launch", runtime: o.runtime }
     const hit = named(o.runtime)
 
     if (hit === undefined) return { in: "launch", runtime: o.runtime }
@@ -41,6 +43,8 @@ export const attachPlace = (o: {
       in: "refused",
       message: `${NO_RUNTIME_DETECTED}; pass --runtime${o.loaded === undefined || o.loaded.length === 0 ? "" : ` (${o.loaded.join(", ")})`}`,
     }
+
+  if (o.detach === true) return { in: "launch", runtime: chosen.id }
 
   return chosen.terminal === undefined
     ? {
@@ -66,10 +70,14 @@ export const specHits = (
   specs: ReadonlyArray<Pick<Caller, "id" | "name" | "env" | "terminal">>,
   env: Readonly<Record<string, string | undefined>>,
   runtime?: string,
+  detach?: boolean,
 ) =>
   Effect.gen(function* () {
     const matches = specs.filter((spec) => present(spec.env, env))
-    const chosen = runtime === undefined ? matches[0] : matches.find((hit) => hit.id === runtime)
+
+    const chosen =
+      detach === true ? undefined : runtime === undefined ? matches[0] : matches.find((hit) => hit.id === runtime)
+
     const terminal = chosen === undefined ? undefined : yield* chosen.terminal(env)
 
     return matches.map((hit): CallerHit => ({

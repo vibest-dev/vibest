@@ -72,6 +72,21 @@ describe("where the entry session runs", () => {
       runtime: "hc",
     })
   })
+  it("detach always chooses launch even inside a detected runtime terminal", () => {
+    assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: [hc], detach: true }), {
+      in: "launch",
+      runtime: "hc",
+    })
+    assert.deepStrictEqual(attachPlace({ runtime: "hc", hits: [hc], detach: true }), {
+      in: "launch",
+      runtime: "hc",
+    })
+    assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: [{ ...hc, terminal: undefined }], detach: true }), {
+      in: "launch",
+      runtime: "hc",
+    })
+    assert.strictEqual(attachPlace({ runtime: undefined, hits: [], detach: true }).in, "refused")
+  })
 })
 
 describe("the runtime registry", () => {
@@ -215,6 +230,23 @@ describe("caller runtimes", () => {
         in: "terminal",
         runtime: "herdr",
         terminal: { id: "herdr-term" },
+      })
+      calls.length = 0
+
+      const detached = yield* specHits(
+        [
+          watch("hc", ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET"], "hc-term", true),
+          watch("herdr", ["HERDR_PANE_ID", "HERDR_SOCKET_PATH"], "herdr-term", true),
+        ],
+        env,
+        undefined,
+        true,
+      )
+
+      assert.deepStrictEqual(calls, [])
+      assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: detached, detach: true }), {
+        in: "launch",
+        runtime: "hc",
       })
     }),
   )

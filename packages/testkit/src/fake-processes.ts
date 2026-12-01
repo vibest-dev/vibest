@@ -5,6 +5,8 @@ export class FakeProcesses extends Context.Service<
   FakeProcesses,
   {
     readonly set: (pid: number, liveness: Liveness) => Effect.Effect<void>
+    readonly trackRunning: (pid: number) => Effect.Effect<void>
+    readonly untrackRunning: (pid: number) => Effect.Effect<void>
     readonly setCwdUsers: (users: ReadonlyArray<number> | undefined) => Effect.Effect<void>
     readonly setTree: (root: number, pids: ReadonlyArray<number>) => Effect.Effect<void>
     readonly probed: Effect.Effect<ReadonlyArray<number>>
@@ -28,6 +30,7 @@ export class FakeProcesses extends Context.Service<
     FakeProcesses,
     Effect.gen(function* () {
       const states = yield* Ref.make(HashMap.empty<number, Liveness>())
+      const running = yield* Ref.make(HashMap.empty<number, true>())
       const users = yield* Ref.make<ReadonlyArray<number> | undefined>([])
       const trees = yield* Ref.make(HashMap.empty<number, ReadonlyArray<number>>())
       const cwdDelay = yield* Ref.make<Duration.Input>(0)
@@ -59,6 +62,8 @@ export class FakeProcesses extends Context.Service<
 
       return FakeProcesses.of({
         set: (pid, liveness) => Ref.update(states, HashMap.set(pid, liveness)),
+        trackRunning: (pid) => Ref.update(running, HashMap.set(pid, true)),
+        untrackRunning: (pid) => Ref.update(running, HashMap.remove(pid)),
         setCwdUsers: (u) => Ref.set(users, u),
         setTree: (root, pids) => Ref.update(trees, HashMap.set(root, pids)),
         cwdListings: Ref.get(listings),
@@ -72,8 +77,10 @@ export class FakeProcesses extends Context.Service<
         processes: Processes.Service.of({
           liveness: (pid) =>
             Ref.update(probed, (p) => [...p, pid]).pipe(
-              Effect.andThen(Ref.get(states)),
-              Effect.map((m) => Option.getOrElse(HashMap.get(m, pid), (): Liveness => "exited")),
+              Effect.andThen(Effect.all([Ref.get(states), Ref.get(running)])),
+              Effect.map(([m, live]) =>
+                Option.getOrElse(HashMap.get(m, pid), (): Liveness => (HashMap.has(live, pid) ? "alive" : "exited")),
+              ),
             ),
           terminate: (pid) =>
             Effect.gen(function* () {

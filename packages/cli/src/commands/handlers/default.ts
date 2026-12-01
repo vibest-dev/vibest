@@ -72,6 +72,7 @@ export default Runtime.handler(Commands, (o) =>
             payload: {
               callerEnv: callerEnvOf(),
               fresh: o.fresh,
+              ...(o.detach && { detach: true }),
               ...(agentNamed && { agent, agentNamed: true }),
               ...(runtime !== undefined && { runtime }),
             },
@@ -95,6 +96,18 @@ export default Runtime.handler(Commands, (o) =>
               : Effect.fail(refused),
           ),
         )
+
+        if (placed.place.in === "terminal") {
+          if (Option.isSome(o.session))
+            return yield* new LaunchFailed({
+              message: `--session ${o.session.value} names a runtime's session; inside this ${placed.place.runtime} terminal its own session is used. Run vibest outside it, or drop --session`,
+            })
+
+          if (!(yield* interactive))
+            return yield* new LaunchFailed({
+              message: `taking over this ${placed.place.runtime} terminal requires an interactive TTY; pass --detach to start the entry session in a new background pane`,
+            })
+        }
 
         const chosenHarness = yield* Effect.gen(function* () {
           if (harness !== undefined || agentNamed || !placed.onboarded) return harness
@@ -122,7 +135,7 @@ export default Runtime.handler(Commands, (o) =>
               ...(model !== undefined && { model }),
               agent,
               agentNamed,
-              focus: !o.headless,
+              focus: !o.detach,
               runtime: placed.place.runtime,
               callerEnv: callerEnvOf(),
               ...(Option.isSome(o.session) && { runtimeSession: o.session.value }),
@@ -131,11 +144,6 @@ export default Runtime.handler(Commands, (o) =>
 
           return { launched: opened } as const
         }
-
-        if (Option.isSome(o.session))
-          return yield* new LaunchFailed({
-            message: `--session ${o.session.value} names a runtime's session; inside this ${placed.place.runtime} terminal its own session is used. Run vibest outside it, or drop --session`,
-          })
 
         if (here !== placed.directory) yield* Effect.sync(() => process.chdir(placed.directory))
         const terminal = placed.place.terminal
@@ -173,7 +181,7 @@ export default Runtime.handler(Commands, (o) =>
     if (opened.routing !== undefined) yield* Console.error(`session: ${opened.routing}`)
     yield* Console.log(`session ${opened.sessionId} is starting in ${opened.place}`)
 
-    if (o.headless || !opened.attach) return
+    if (o.detach || !opened.attach) return
     const [file, ...args] = yield* attachCommand(opened.attach)
 
     return yield* Effect.sync(() => exec(file!, args, {}))

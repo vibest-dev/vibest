@@ -4,6 +4,7 @@ import { Session, START_TIMEOUT } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf } from "@vibest/testkit/directory"
 import { testEffect } from "@vibest/testkit/effect"
+import { FakeProcesses } from "@vibest/testkit/fake-processes"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { until } from "@vibest/testkit/observe"
 import { makeRepository, restartSessions, sessionFrom } from "@vibest/testkit/session"
@@ -58,6 +59,39 @@ describe("reconcile: a terminal whose agent has not started", () => {
       assert.isNull(exitedAt((yield* sessionStore.getSession(id))!))
       yield* TestClock.adjust(START_TIMEOUT)
       yield* until(sessionStore.getSession(id), (session) => (session ? exitedAt(session) : undefined) != null)
+    }),
+  )
+
+  test(
+    "reconcile ends a claimed session whose recorded pid has exited even while its terminal still reports working",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const sessions = yield* Session.Service
+      const herdr = yield* FakeRuntime
+      const processes = yield* FakeProcesses
+      const repo = yield* makeRepository
+      const projectId = yield* projectOf(repo)
+      const pane = "w8:claimed"
+      yield* herdr.seedAgent(pane)
+      yield* herdr.updateAgent(pane, (agent) => ({ ...agent, status: "working" }))
+      yield* startupSettled(sessions)
+
+      const claimed = yield* sessionStore.startRoot(
+        projectId,
+        "pi",
+        false,
+        { runtime: TEST_HERDR, target: { id: pane } },
+        { agent: "coordinator", pid: 77_001, projectDirectory: repo },
+      )
+
+      yield* processes.set(77_001, "alive")
+      yield* sessions.check(claimed.sessionId)
+      assert.isNull(exitedAt((yield* sessionStore.getSession(claimed.sessionId))!))
+      assert.strictEqual((yield* sessionStore.getSession(claimed.sessionId))?.status, "working")
+
+      yield* processes.set(77_001, "exited")
+      yield* sessions.check(claimed.sessionId)
+      assert.isNotNull(exitedAt((yield* sessionStore.getSession(claimed.sessionId))!))
     }),
   )
 })

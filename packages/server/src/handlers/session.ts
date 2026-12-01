@@ -537,13 +537,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
         ),
       )
-      .handle("session.attach", ({ payload: { callerEnv, runtime, sessionId, fresh, agent, agentNamed } }) =>
+      .handle("session.attach", ({ payload: { callerEnv, runtime, sessionId, fresh, detach, agent, agentNamed } }) =>
         Effect.gen(function* () {
           const project = yield* resolveAt(yield* userDirectory("session.attach", undefined))
           const specs = yield* runtimes.callers
           const env = filterCallerEnv(specs, callerEnv)
-          const hits = yield* specHits(specs, env, runtime).pipe(Effect.orDie)
-          const place = attachPlace({ runtime, hits, loaded: specs.map((spec) => spec.id) })
+          const hits = yield* specHits(specs, env, runtime, detach).pipe(Effect.orDie)
+          const place = attachPlace({ runtime, hits, loaded: specs.map((spec) => spec.id), detach })
 
           if (place.in === "refused") return yield* new LaunchFailed({ message: place.message })
 

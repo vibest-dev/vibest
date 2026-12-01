@@ -86,6 +86,7 @@ export const AttachPayload = Schema.Struct({
   runtime: Schema.optional(Schema.String),
   sessionId: Schema.optional(Schema.String),
   fresh: Schema.optional(Schema.Boolean),
+  detach: Schema.optional(Schema.Boolean),
   agent: Schema.optional(Schema.String),
   agentNamed: Schema.optional(Schema.Boolean),
 })

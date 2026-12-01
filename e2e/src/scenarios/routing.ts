@@ -265,7 +265,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         await w.daemon({ env: { PI_CODING_AGENT_DIR: dir } })
         await withoutDefaultHarness(w)
-        const first = await w.vibest(["--headless"], { timeoutMs: 60_000 })
+        const first = await w.vibest(["--detach"], { timeoutMs: 60_000 })
         expect(
           first.code !== 0 && /no harness to inherit: pass --harness/.test(first.stderr + first.stdout),
           `first start without --harness: ${first.code} ${first.stderr}${first.stdout}`,
@@ -292,7 +292,7 @@ const checks: ReadonlyArray<Check> = [
         const socket = path.join(w.home, ".config", "herdr", "sessions", w.herdrSession, "herdr.sock")
         await herdr(socket, "pane.close", { pane_id: entryRow.terminal!.target.pane! })
         await until("the entry session's exit recorded", () => processes().some((p) => p.endedAt !== null), 30_000)
-        const again = await w.vibest(["--headless"], { env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 60_000 })
+        const again = await w.vibest(["--detach"], { env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 60_000 })
         expect(again.code === 0, `restart without --harness: ${again.code} ${again.stderr}${again.stdout}`)
         await until("a second start", () => processes().length === 2, 30_000)
         const started = processes()[1]!
@@ -358,7 +358,7 @@ const checks: ReadonlyArray<Check> = [
           30_000,
         )
         const repo = await project(w, "dflt-none")
-        const refused = await w.vibest(["--headless"], { cwd: repo, timeoutMs: 60_000 })
+        const refused = await w.vibest(["--detach"], { cwd: repo, timeoutMs: 60_000 })
         expect(
           refused.code !== 0 && /no harness to inherit/.test(refused.stderr + refused.stdout),
           `claude unavailable: ${refused.code} ${refused.stderr}${refused.stdout}`,
