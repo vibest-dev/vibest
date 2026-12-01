@@ -14,6 +14,7 @@
     },
     "@vibest/cli#build": {
       "dependsOn": ["^build"],
+      "passThroughEnv": ["VIBEST_RUST_BINS_DIR", "CARGO_TARGET_DIR"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/Cargo.toml",

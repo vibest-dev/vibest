@@ -12,27 +12,41 @@ import { detectPlatformTarget, PLATFORM_TARGETS, type PlatformTarget } from "../
 const cliDir = path.dirname(import.meta.dir)
 const repoDir = path.resolve(cliDir, "../..")
 
-const rustBinaryPath = (target?: PlatformTarget) =>
-  target === undefined || target.id === detectPlatformTarget()
-    ? path.join(repoDir, "target", "release", "vibest")
-    : path.join(repoDir, "target", target.rustTarget, "release", "vibest")
+const cargoTargetRoot = () => {
+  const configured = process.env.CARGO_TARGET_DIR
+
+  return configured ? path.resolve(repoDir, configured) : path.join(repoDir, "target")
+}
+
+const rustBinaryPath = (native: boolean, target?: PlatformTarget) =>
+  native
+    ? path.join(cargoTargetRoot(), "release", "vibest")
+    : path.join(cargoTargetRoot(), target!.rustTarget, "release", "vibest")
 
 export const buildRustEntrypoint = (outfile: string, target?: PlatformTarget): number => {
   const resolvedOut = path.resolve(cliDir, outfile)
   fs.mkdirSync(path.dirname(resolvedOut), { recursive: true })
 
-  const targetId = target?.id ?? detectPlatformTarget()
+  const hostTarget = detectPlatformTarget()
+  const targetId = target?.id ?? hostTarget
+  const native = target === undefined || target.id === hostTarget
   const prebuiltDir = process.env.VIBEST_RUST_BINS_DIR
-  const prebuiltBin = prebuiltDir ? path.join(prebuiltDir, targetId, "vibest") : undefined
 
-  if (prebuiltBin && fs.existsSync(prebuiltBin)) {
+  if (prebuiltDir) {
+    const prebuiltBin = path.join(prebuiltDir, targetId, "vibest")
+
+    if (!fs.existsSync(prebuiltBin)) {
+      console.error(`build: VIBEST_RUST_BINS_DIR is set but missing prebuilt binary: ${prebuiltBin}`)
+
+      return 1
+    }
+
     fs.copyFileSync(prebuiltBin, resolvedOut)
     fs.chmodSync(resolvedOut, 0o755)
 
     return 0
   }
 
-  const native = target === undefined || target.id === detectPlatformTarget()
   const useZigbuild = !native && target.os === "linux" && Bun.which("cargo-zigbuild") !== null
   const zigTarget = useZigbuild && target.libc === "glibc" ? `${target.rustTarget}.2.17` : target?.rustTarget
 
@@ -50,7 +64,7 @@ export const buildRustEntrypoint = (outfile: string, target?: PlatformTarget): n
 
   if (built.exitCode !== 0) return built.exitCode
 
-  fs.copyFileSync(rustBinaryPath(target), resolvedOut)
+  fs.copyFileSync(rustBinaryPath(native, target), resolvedOut)
   fs.chmodSync(resolvedOut, 0o755)
 
   return 0
@@ -403,7 +417,7 @@ if (import.meta.main) {
     process.exit(buildRustEntrypoint("dist/vibest"))
   }
 
-  const [outfile = "dist/vibest", targetArg] = positionals
+  const [outfile, targetArg] = positionals
   const matched = targetArg ? PLATFORM_TARGETS.find((t) => t.bunTarget === targetArg) : undefined
 
   if (targetArg && !matched) {
@@ -411,7 +425,7 @@ if (import.meta.main) {
     process.exit(1)
   }
 
-  const exitCode = await buildBinaries([{ outfile, target: matched?.bunTarget }], {
+  const exitCode = await buildBinaries([{ outfile: outfile!, target: matched?.bunTarget }], {
     noBytecode: values["no-bytecode"],
     harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "harnesses"),
     prebuiltHarnesses: prebuiltHarnesses !== undefined,

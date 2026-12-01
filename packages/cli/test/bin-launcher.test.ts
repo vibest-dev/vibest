@@ -89,3 +89,49 @@ it("bin/vibest self-heals via symlink so the platform binary resolves sibling li
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
+
+it("bin/vibest resolves strict pnpm directory-symlink layouts using physical paths", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-launcher-pnpm-"))
+
+  try {
+    const storeNodeModules = path.join(root, "node_modules", ".pnpm", "@vibest+cli@0.0.9", "node_modules")
+    const storeCliDir = path.join(storeNodeModules, "@vibest", "cli")
+    const storeCliBin = path.join(storeCliDir, "bin", "vibest")
+    const storePlatDir = path.join(storeNodeModules, "@vibest", `cli-${target}`)
+    const storePlatBin = path.join(storePlatDir, "bin", "vibest")
+    const storePlatLibexec = path.join(storePlatDir, "libexec", "vibest-cli")
+
+    fs.mkdirSync(path.dirname(storeCliBin), { recursive: true })
+    fs.mkdirSync(path.dirname(storePlatBin), { recursive: true })
+    fs.mkdirSync(path.dirname(storePlatLibexec), { recursive: true })
+    fs.copyFileSync(launcherSource, storeCliBin)
+    fs.chmodSync(storeCliBin, 0o755)
+    fs.writeFileSync(path.join(storeCliDir, "package.json"), '{"name":"@vibest/cli","version":"0.0.9"}')
+    fs.writeFileSync(path.join(storePlatDir, "package.json"), `{"name":"@vibest/cli-${target}","version":"0.0.9"}`)
+    fs.writeFileSync(storePlatLibexec, "#!/bin/sh\necho PNPM_LIBEXEC_OK:$*\n", { mode: 0o755 })
+    fs.writeFileSync(
+      storePlatBin,
+      '#!/bin/sh\np="$0"\nwhile [ -L "$p" ]; do d=$(cd "$(dirname "$p")" && pwd -P); l=$(readlink "$p"); case "$l" in /*) p="$l" ;; *) p="$d/$l" ;; esac; done\nd=$(cd "$(dirname "$p")/.." && pwd -P)\nexec "$d/libexec/vibest-cli" "$@"\n',
+      { mode: 0o755 },
+    )
+
+    const topScopeDir = path.join(root, "node_modules", "@vibest")
+    const topBinDir = path.join(root, "node_modules", ".bin")
+    fs.mkdirSync(topScopeDir, { recursive: true })
+    fs.mkdirSync(topBinDir, { recursive: true })
+    fs.symlinkSync("../.pnpm/@vibest+cli@0.0.9/node_modules/@vibest/cli", path.join(topScopeDir, "cli"))
+    const invoked = path.join(topBinDir, "vibest")
+    fs.symlinkSync("../@vibest/cli/bin/vibest", invoked)
+
+    const first = childProcess.spawnSync(invoked, ["status"], { encoding: "utf8" })
+    assert.strictEqual(first.status, 0, first.stderr)
+    assert.strictEqual(first.stdout.trim(), "PNPM_LIBEXEC_OK:status")
+    assert.isTrue(fs.lstatSync(storeCliBin).isSymbolicLink())
+
+    const second = childProcess.spawnSync(invoked, ["ls"], { encoding: "utf8" })
+    assert.strictEqual(second.status, 0, second.stderr)
+    assert.strictEqual(second.stdout.trim(), "PNPM_LIBEXEC_OK:ls")
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})

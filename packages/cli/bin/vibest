@@ -4,14 +4,14 @@ set -eu
 resolve_real() {
   p="$1"
   while [ -L "$p" ]; do
-    d=$(CDPATH= cd -- "$(dirname -- "$p")" && pwd)
+    d=$(CDPATH= cd -- "$(dirname -- "$p")" && pwd -P)
     l=$(readlink "$p")
     case "$l" in
       /*) p="$l" ;;
       *) p="$d/$l" ;;
     esac
   done
-  d=$(CDPATH= cd -- "$(dirname -- "$p")" && pwd)
+  d=$(CDPATH= cd -- "$(dirname -- "$p")" && pwd -P)
   printf '%s/%s\n' "$d" "$(basename -- "$p")"
 }
 

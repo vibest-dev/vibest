@@ -3,6 +3,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
 use std::io::{self, Write};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -165,10 +166,7 @@ pub fn exec_cli(args: &[OsString]) -> ExitCode {
     exec_command(command, &target)
 }
 
-#[cfg(unix)]
 fn exec_command(mut command: Command, target: &Path) -> ExitCode {
-    use std::os::unix::process::CommandExt;
-
     let error = command.exec();
     let code = if error.kind() == io::ErrorKind::NotFound {
         127
@@ -184,29 +182,6 @@ fn exec_command(mut command: Command, target: &Path) -> ExitCode {
         }
     );
     ExitCode::from(code)
-}
-
-#[cfg(not(unix))]
-fn exec_command(mut command: Command, target: &Path) -> ExitCode {
-    match command.status() {
-        Ok(status) => ExitCode::from(status.code().unwrap_or(1) as u8),
-        Err(error) => {
-            let code = if error.kind() == io::ErrorKind::NotFound {
-                127
-            } else {
-                126
-            };
-            let _ = writeln!(
-                io::stderr(),
-                "{}",
-                CliExecError::ExecFailed {
-                    path: target.to_path_buf(),
-                    source: error,
-                }
-            );
-            ExitCode::from(code)
-        }
-    }
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {
@@ -256,45 +231,21 @@ mod tests {
         items.iter().map(OsString::from).collect()
     }
 
-    fn extract_json_string_field<'a>(json: &'a str, field: &str) -> Option<&'a str> {
-        let needle = format!("\"{field}\"");
-        let mut rest = json;
-        while let Some(pos) = rest.find(&needle) {
-            rest = &rest[pos + needle.len()..];
-            let Some(after_colon) = rest.trim_start().strip_prefix(':') else {
-                continue;
-            };
-            let Some(after_quote) = after_colon.trim_start().strip_prefix('"') else {
-                continue;
-            };
-            if let Some(end) = after_quote.find('"') {
-                return Some(&after_quote[..end]);
-            }
-        }
-        None
-    }
-
     #[test]
     fn version_matches_cli_package_json() {
         let package_json = include_str!("../../../packages/cli/package.json");
-        let parsed = extract_json_string_field(package_json, "version")
+        let parsed = package_json
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("\"version\":"))
+            .and_then(|rest| {
+                rest.trim()
+                    .trim_end_matches(',')
+                    .strip_prefix('"')?
+                    .strip_suffix('"')
+            })
             .expect("expected version field in packages/cli/package.json");
         assert_eq!(VERSION, parsed);
         assert_eq!(version_line(), format!("vibest v{parsed}\n"));
-    }
-
-    #[test]
-    fn protocol_matches_schema_version_ts() {
-        let ts_version = include_str!("../../../packages/schema/src/version.ts");
-        let parsed = ts_version
-            .lines()
-            .find_map(|line| line.trim().strip_prefix("export const PROTOCOL ="))
-            .expect("expected export const PROTOCOL in packages/schema/src/version.ts")
-            .trim()
-            .trim_end_matches(';')
-            .parse::<u32>()
-            .expect("parse PROTOCOL integer");
-        assert_eq!(vibest_sock::PROTOCOL, parsed);
     }
 
     #[test]

@@ -249,7 +249,7 @@ jobs:
           name: rust-darwin
           path: ${{ runner.temp }}/rust-bins
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   # The release gate is pnpm verify (tools/verify/src/verify.ts), whose stages run as parallel jobs on the same tree:
   # this job builds once (build, archive, pack) and keeps the bytes that ship; typecheck and test are jobs of their own;
@@ -491,7 +491,7 @@ jobs:
   # (@vibest/cli and the cross-compiled @vibest/cli-darwin-arm64, not repacked). Then build's tarballs are checked again
   # here, with the darwin-arm64 binary installed and run.
   darwin:
-    needs: [plan, build]
+    needs: [plan, build, rust-darwin]
     if: >-
       (github.actor == github.repository_owner || github.actor == 'iamdin') &&
       (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
@@ -508,13 +508,17 @@ jobs:
         with:
           name: release
           path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@v8
+        with:
+          name: rust-darwin
+          path: ${{ runner.temp }}/rust-bins
       - uses: ./.github/actions/setup
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
       - uses: ./.github/actions/set-version
         with:
           version: ${{ env.VERSION }}
-      - run: pnpm run verify --no-cache H4 --keep-archive "$RUNNER_TEMP/darwin/github" --packs "$RUNNER_TEMP/release/npm"
+      - env:
+          VIBEST_RUST_BINS_DIR: ${{ runner.temp }}/rust-bins
+        run: pnpm run verify --no-cache H4 --keep-archive "$RUNNER_TEMP/darwin/github" --packs "$RUNNER_TEMP/release/npm"
       - name: Check the tarballs
         run: bun tools/verify/src/release-artifacts.ts "$VERSION" --from "$RUNNER_TEMP/release/npm"
       - name: Check the archive and record its hash
