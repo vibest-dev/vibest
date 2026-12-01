@@ -97,18 +97,6 @@ export class ProjectsView {
       .bg(t[activity] ?? t.foreground)
   }
 
-  rollup(g: ProjectGroup): Element {
-    const indicator = this.activityIndicator(g.activity)
-
-    return h_flex()
-      .flex_none()
-      .gap(8)
-      .items_center()
-      .text_size(SMALL())
-      .text_color(this.t.dim)
-      .when(indicator !== null, (el) => el.child(indicator!))
-  }
-
   group(g: ProjectGroup): Element {
     const t = this.t
     const ui = this.ui
@@ -116,10 +104,14 @@ export class ProjectsView {
     const on = ui.selected?.group.key === g.key
     const hovered = ui.hovered === id
     const away = awayNote(g)
+    const indicator = g.tops.length > 0 ? this.activityIndicator(g.activity) : null
 
     return this.row(id, ROW, on, (cx) => openProject(g, cx))
       .child(this.mark(g))
       .child(this.title(g.label, true).font_medium())
+      .when(hovered, (el) =>
+        el.child(iconButton(t, `new-${g.key}`, "plus", () => openProjectNewMenu(g), { size: MARK })),
+      )
       .when(away !== null, (el) =>
         el.child(
           svg(machineIcon(g.members[0]?.machine ?? null))
@@ -130,8 +122,9 @@ export class ProjectsView {
             .tooltip(away ?? ""),
         ),
       )
-      .when(hovered, (el) => el.child(iconButton(t, `new-${g.key}`, "plus", () => openProjectNewMenu(g))))
-      .when(!hovered && g.tops.length > 0, (el) => el.child(this.rollup(g)))
+      .when(indicator !== null, (el) =>
+        el.child(h_flex().size(MARK).flex_none().items_center().justify_center().child(indicator!)),
+      )
   }
 
   render(groups: readonly ProjectGroup[], note: string): Element {

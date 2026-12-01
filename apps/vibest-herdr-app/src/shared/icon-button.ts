@@ -4,6 +4,7 @@ import type { Theme } from "./theme-colors.ts"
 
 export const BUTTON = 24
 export const ICON = 16
+export const SMALL_ICON = 12
 
 export const icon = (name: string): string => (name.endsWith(".svg") ? name : `mods/workspace-chrome/${name}.svg`)
 

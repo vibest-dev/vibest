@@ -298,7 +298,7 @@ export default class VibestNewMenu extends View {
         this.row(
           t,
           "new-menu-terminal",
-          svg("icons/shell.svg").size(14).flex_none().text_color(t.foreground),
+          svg("icons/shell.svg").size(16).flex_none().text_color(t.foreground),
           "Terminal",
           () => this.startTerminal(),
           "T",
@@ -318,10 +318,10 @@ export default class VibestNewMenu extends View {
                 `new-menu-harness-${row.harness}`,
                 row.tint
                   ? svg(row.icon)
-                      .size(14)
+                      .size(16)
                       .flex_none()
                       .text_color(row.enabled ? t.foreground : t.dim)
-                  : image(row.icon).size(14).flex_none(),
+                  : image(row.icon).size(16).flex_none(),
                 row.label,
                 () => this.startAgent(row.harness),
                 row.hint,

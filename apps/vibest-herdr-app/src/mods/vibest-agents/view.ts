@@ -1,9 +1,9 @@
 import { h_flex, Input, type InputState, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
-import { icon } from "../../shared/icon-button.ts"
+import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import type { PanelBadges } from "../../shared/panel-tabs.ts"
+import { askRefresh, type PanelBadges } from "../../shared/panel-tabs.ts"
 import {
   type AgentRow,
   extraLinks,
@@ -179,7 +179,7 @@ const chipButton = (
           onClick(cx)
         }),
     )
-    .when(leadIcon !== null, (el) => el.child(svg(icon(leadIcon!)).size(11).flex_none().text_color(t.dim)))
+    .when(leadIcon !== null, (el) => el.child(svg(icon(leadIcon!)).size(SMALL_ICON).flex_none().text_color(t.dim)))
     .child(div().max_w(140).truncate().child(label))
 
 const actionPill = (
@@ -391,28 +391,6 @@ const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: n
     .min_h(0)
     .gap(4)
     .overflow_y_scrollbar()
-    .when(group !== undefined || state.note !== "", (el) =>
-      el.child(
-        h_flex()
-          .px(8)
-          .pt(6)
-          .pb(2)
-          .gap(6)
-          .flex_none()
-          .items_center()
-          .text_size(SMALL())
-          .text_color(t.dim)
-          .when(group !== undefined, (row) =>
-            row.child(
-              div()
-                .flex_none()
-                .text_color(t.muted)
-                .child(shown?.top ? `${shown.group.label} / ${shown.top.name}` : (group?.label ?? "")),
-            ),
-          )
-          .child(div().flex_1().min_w(0).truncate().text_right().child(state.note)),
-      ),
-    )
     .when(rows.length === 0, (el) =>
       el.child(
         div()
@@ -521,7 +499,7 @@ const tasksBody = (
               .on_click((_e, cx) => ui.toggleCompleted(cx))
               .child(
                 svg(icon(ui.completedOpen ? "chevron-down" : "chevron-right"))
-                  .size(14)
+                  .size(SMALL_ICON)
                   .flex_none(),
               )
               .child(`Completed (${completed.length})`),
@@ -658,6 +636,27 @@ const inspectorBody = (
   }
 }
 
+const panelHeader = (t: Theme, shown: Selected | null, note: string): Element =>
+  h_flex()
+    .h(32)
+    .pl(8)
+    .pr(4)
+    .gap(8)
+    .flex_none()
+    .items_center()
+    .text_size(SMALL())
+    .text_color(t.dim)
+    .when(shown !== null, (row) =>
+      row.child(
+        div()
+          .flex_none()
+          .text_color(t.muted)
+          .child(shown?.top ? `${shown.group.label} / ${shown.top.name}` : (shown?.group.label ?? "")),
+      ),
+    )
+    .child(div().flex_1().min_w(0).truncate().text_right().child(note))
+    .child(iconButton(t, "panel-refresh", "mods/vibest-agents/refresh-cw.svg", () => askRefresh()))
+
 export const inspectorView = (
   t: Theme,
   shown: Selected | null,
@@ -676,6 +675,7 @@ export const inspectorView = (
     .border_color(t.border)
     .rounded(8)
     .overflow_hidden()
+    .child(panelHeader(t, shown, state.note))
     .child(inspectorBody(t, shown, member, bundle, state, now, ui))
 }
 

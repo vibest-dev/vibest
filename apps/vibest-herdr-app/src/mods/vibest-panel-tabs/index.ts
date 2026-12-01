@@ -8,7 +8,6 @@ import { liveLayout } from "../../shared/live-metrics.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { ALL_TABS, closeTab, moveTab, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
 import {
-  askRefresh,
   OPEN_TABS,
   openPanelTabs,
   openTabsRaw,
@@ -213,9 +212,6 @@ export default class PanelTabs extends View {
           .flex_none()
           .gap(4)
           .items_center()
-          .when(shown === "agents" || shown === "tasks" || shown === "notes", (el) =>
-            el.child(iconButton(t, "panel-refresh", "mods/vibest-agents/refresh-cw.svg", () => askRefresh())),
-          )
           .child(
             iconButton(t, "panel-right", "panel-right", () => run("layout.hide", { id: RIGHT_PANEL }), { on: true }),
           ),

@@ -673,7 +673,7 @@ export default class Spaces extends View {
                 .border_color(t.dim)
                 .items_center()
                 .justify_center()
-                .child(svg("mods/workspace-chrome/plus.svg").size(10)),
+                .child(svg("mods/workspace-chrome/plus.svg").size(12)),
             ),
         )
         .when(!collapsed, (el) => el.child(svg("mods/workspace-chrome/plus.svg").size(16)).child("New space there"))
