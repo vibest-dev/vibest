@@ -57,6 +57,8 @@ const labelOf = (status: string): string | null => {
   }
 }
 
+export const statusLabel = (status: string): string => labelOf(status) ?? "Idle"
+
 export const statusMark = (t: Theme, status: string, lastActive: number | null, now: number): Element => {
   const label = labelOf(status)
 
@@ -115,7 +117,7 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
 
   const drawn = new Set([
     ...panes().flatMap((p) => (p.tab === tab && p.terminal ? [p.terminal] : [])),
-    ...[f?.terminal, f?.shown, f?.agent].filter((t): t is string => Boolean(t)),
+    ...[f?.terminal, f?.shown].filter((t): t is string => Boolean(t)),
   ])
 
   for (const group of groups) {
@@ -227,7 +229,7 @@ const openedFromProject = (): boolean => {
 
   if (!f) return false
 
-  if (f.terminal === target || f.shown === target || f.agent === target) return true
+  if (f.terminal === target || f.shown === target) return true
 
   return panes().some((p) => p.tab === f.tab && p.terminal === target)
 }

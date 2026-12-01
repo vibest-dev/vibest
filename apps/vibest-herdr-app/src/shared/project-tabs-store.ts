@@ -149,7 +149,7 @@ export const sessionTabEntryFrom = (session: VibestSession): SessionTabEntry => 
 })
 
 export const recordActivatedProjectTab = (projectKey: string, entry: ProjectTabEntry): ProjectTabsState => {
-  if (!projectKey) return readProjectTabs()
+  if (!projectKey || (entry.kind === "session" && !entry.topLevel)) return readProjectTabs()
 
   const before = readProjectTabs()
   const next = activateProjectTab(before, projectKey, entry)
@@ -391,7 +391,9 @@ export const syncProjectTabs = (input: SyncProjectTabsInput): SyncedProjectTabs 
   let syncNext = syncBefore
   const liveFocus = focusedProjectTarget(next, input.groups, input.sessions, input.panes)
 
-  if (!input.startActive && liveFocus !== null) {
+  const ownedFocus = liveFocus?.kind === "session" && liveFocus.session.parentId !== null
+
+  if (!input.startActive && liveFocus !== null && !ownedFocus) {
     const projectKey = liveFocus.kind === "session" ? liveFocus.group.key : liveFocus.projectKey
 
     const entry: ProjectTabEntry =

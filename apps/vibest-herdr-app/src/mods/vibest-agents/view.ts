@@ -1,22 +1,20 @@
 import { h_flex, Input, type InputState, TextView, v_flex } from "gpui-base"
-import { type Context, div, type Element, svg } from "gpui-kit"
+import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
 import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
-import { machineIcon } from "../../shared/machine-icons.ts"
 import { askRefresh, type PanelBadges } from "../../shared/panel-tabs.ts"
 import {
   type AgentRow,
-  extraLinks,
   groupAgents,
   type MachineMember,
   mainSession,
   type ProjectGroup,
 } from "../../shared/project-groups.ts"
-import { type Selected, showSession, statusMark } from "../../shared/session-ui.ts"
+import { relativeTime, type Selected, showSession, statusLabel } from "../../shared/session-ui.ts"
 import { spinner } from "../../shared/spinner.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { LOCAL, type VibestSession, type VibestState } from "../../shared/vibest-model.ts"
+import { LOCAL, type VibestState } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestProjectInfo, VibestTask, VibestTaskStatus } from "../../shared/vibest-source.ts"
 import {
   artifactRelPath,
@@ -68,58 +66,84 @@ export const shownGroup = (groups: readonly ProjectGroup[], chosen: Selected | n
   return chosen ?? (first ? { group: first, top: mainSession(first.tops) } : null)
 }
 
-const agentRow = (
-  t: Theme,
-  { session: s, depth }: AgentRow,
-  now: number,
-  all: readonly VibestSession[],
-  group: ProjectGroup | undefined,
-): Element => {
-  const links = extraLinks(s, all)
+const PILL = 64
 
-  return v_flex()
-    .id(`agent-${s.machine}-${s.id}`)
-    .pl(8 + depth * 16)
-    .pr(8)
-    .py(8)
-    .gap(4)
-    .rounded(8)
-    .flex_none()
-    .hover((el) => el.bg(t.hover))
-    .cursor_pointer()
-    .on_click(() => showSession(s, group))
-    .child(
-      h_flex()
-        .gap(4)
-        .items_center()
-        .child(
-          div().flex_1().min_w(0).truncate().text_size(TEXT()).font_medium().text_color(t.foreground).child(s.name),
-        )
-        .child(statusMark(t, s.status, s.lastActive, now)),
-    )
-    .when(s.machine !== LOCAL || s.branch !== "", (row) =>
-      row.child(
-        h_flex()
-          .gap(4)
-          .items_center()
-          .text_size(SMALL())
-          .text_color(t.dim)
-          .when(s.machine !== LOCAL, (el) =>
-            el.child(svg(machineIcon(s.machine)).size(16).flex_none()).child(div().flex_none().child(s.machine)),
-          )
-          .child(div().flex_1().min_w(0).truncate().child(s.branch)),
-      ),
-    )
-    .when(links.length > 0, (el) =>
-      el.child(
-        div()
-          .truncate()
-          .text_size(SMALL())
-          .text_color(t.dim)
-          .child(`→ ${links.join(", ")}`),
-      ),
-    )
+const tint = (color: Color | undefined, fallback: Color): Color =>
+  color !== undefined && color.length === 7 ? `${color}1f` : fallback
+
+const firstBranch = (branch: string): string => {
+  const [first = "", ...rest] = branch.split(",").map((b) => b.trim())
+
+  return rest.length > 0 ? `${first} +${rest.length}` : first
 }
+
+const statusPill = (t: Theme, status: string): Element => {
+  const color = t[status] ?? t.idle ?? t.dim
+
+  return div()
+    .w(PILL)
+    .flex_none()
+    .rounded(8)
+    .bg(tint(color, t.hover ?? CLEAR))
+    .text_size(SMALL())
+    .text_color(color)
+    .text_center()
+    .child(statusLabel(status))
+}
+
+const guide = (t: Theme): Element =>
+  div()
+    .w(16)
+    .ml(16)
+    .flex_none()
+    .border_l(1)
+    .border_color(t.border ?? CLEAR)
+
+const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, group: ProjectGroup | undefined): Element =>
+  h_flex()
+    .mx(4)
+    .flex_none()
+    .items_stretch()
+    .children(Array.from({ length: depth }, () => guide(t)))
+    .child(
+      v_flex()
+        .id(`agent-${s.machine}-${s.id}`)
+        .flex_1()
+        .min_w(0)
+        .p(8)
+        .gap(4)
+        .rounded(8)
+        .hover((el) => el.bg(t.hover))
+        .cursor_pointer()
+        .on_click(() => showSession(s, group))
+        .child(
+          h_flex()
+            .gap(8)
+            .items_center()
+            .child(
+              div().flex_1().min_w(0).truncate().text_size(TEXT()).font_medium().text_color(t.foreground).child(s.name),
+            )
+            .child(statusPill(t, s.status)),
+        )
+        .child(
+          h_flex()
+            .gap(8)
+            .items_center()
+            .text_size(SMALL())
+            .text_color(t.dim)
+            .child(
+              div()
+                .flex_1()
+                .min_w(0)
+                .truncate()
+                .child(s.branch === "" ? "No branch" : firstBranch(s.branch)),
+            )
+            .when(s.machine !== LOCAL, (el) =>
+              el.child(div().flex_none().px(4).rounded(4).bg(t.hover).text_color(t.muted).child(s.machine)),
+            )
+            .child(div().flex_none().child(relativeTime(s.lastActive, now))),
+        ),
+    )
 
 const taskStatusColor = (t: Theme, status: VibestTaskStatus) => {
   switch (status) {
@@ -389,7 +413,7 @@ const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: n
     .id("agents-list")
     .flex_1()
     .min_h(0)
-    .gap(4)
+    .pb(4)
     .overflow_y_scrollbar()
     .when(rows.length === 0, (el) =>
       el.child(
@@ -400,7 +424,7 @@ const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: n
           .child(group ? "No agents under this conversation." : "No vibest projects yet."),
       ),
     )
-    .children(rows.map((row) => agentRow(t, row, now, state.sessions, group)))
+    .children(rows.map((row) => agentRow(t, row, now, group)))
     .children(
       offline.map((m) =>
         div()
@@ -636,7 +660,7 @@ const inspectorBody = (
   }
 }
 
-const panelHeader = (t: Theme, shown: Selected | null, note: string): Element =>
+const panelHeader = (t: Theme, note: string): Element =>
   h_flex()
     .h(32)
     .pl(8)
@@ -646,14 +670,6 @@ const panelHeader = (t: Theme, shown: Selected | null, note: string): Element =>
     .items_center()
     .text_size(SMALL())
     .text_color(t.dim)
-    .when(shown !== null, (row) =>
-      row.child(
-        div()
-          .flex_none()
-          .text_color(t.muted)
-          .child(shown?.top ? `${shown.group.label} / ${shown.top.name}` : (shown?.group.label ?? "")),
-      ),
-    )
     .child(div().flex_1().min_w(0).truncate().text_right().child(note))
     .child(iconButton(t, "panel-refresh", "mods/vibest-agents/refresh-cw.svg", () => askRefresh()))
 
@@ -675,7 +691,7 @@ export const inspectorView = (
     .border_color(t.border)
     .rounded(8)
     .overflow_hidden()
-    .child(panelHeader(t, shown, state.note))
+    .child(panelHeader(t, state.note))
     .child(inspectorBody(t, shown, member, bundle, state, now, ui))
 }
 

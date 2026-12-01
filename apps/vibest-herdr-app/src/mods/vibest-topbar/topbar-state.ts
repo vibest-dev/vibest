@@ -117,6 +117,8 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
       if (entry.kind === "session") {
         const live = liveByKey.get(key)
 
+        if (live ? live.parentId !== null : !entry.topLevel) continue
+
         tabs.push({
           kind: "session",
           key,
@@ -126,7 +128,7 @@ export const topbarState = (input: TopbarStateInput): TopbarState => {
           title: live?.name || entry.title || entry.sessionId,
           status: live?.status ?? "idle",
           active,
-          closable: live ? live.parentId !== null : !entry.topLevel,
+          closable: false,
           entry,
         })
       } else {

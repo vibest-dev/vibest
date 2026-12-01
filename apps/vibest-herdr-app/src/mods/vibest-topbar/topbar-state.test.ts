@@ -93,7 +93,7 @@ const layout = (panel: { hidden: boolean; active: string }, sidebarHidden = fals
 const none: PaneInfo[] = []
 
 describe("topbarState", () => {
-  it("resolves top-level sessions, project terminal tabs, and subagent tabs with live pane titles", () => {
+  it("resolves top-level sessions and project terminal tabs with live pane titles, and leaves owned sessions out", () => {
     const localMain = makeSession()
 
     const sub = makeSession({
@@ -165,18 +165,6 @@ describe("topbarState", () => {
         status: null,
         active: false,
         entry: { kind: "terminal", machine: "local", terminal: "t10", tabId: "vibest-term-1", title: "Terminal" },
-      },
-      {
-        kind: "session",
-        key: sessionTabKey("local", "ses_sub"),
-        projectKey: "proj-vibest",
-        machine: "local",
-        sessionId: "ses_sub",
-        title: "Worker",
-        status: "done",
-        active: true,
-        closable: true,
-        entry: { kind: "session", machine: "local", sessionId: "ses_sub", title: "Worker", topLevel: false },
       },
     ])
   })
