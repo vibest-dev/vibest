@@ -2,7 +2,7 @@ import { PROTOCOL } from "@vibest/schema/version"
 
 import pkg from "../package.json" with { type: "json" }
 
-export const PLUGIN = ".agents/plugins/vibest"
+export const PLUGIN = "vibest"
 
 export const HOOK = `#!/bin/sh
 # @vibest/harness-agy ${pkg.version}: posts hooks directly to vibest.sock.

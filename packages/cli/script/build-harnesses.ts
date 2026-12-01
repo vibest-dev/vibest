@@ -19,7 +19,7 @@ for (const harness of ["pi", "claude", "cursor", "agy"]) {
 
   if (exitCode !== 0) process.exit(exitCode)
   const skills = path.join(harnessDir, harness === "pi" ? "src/skills" : "skills")
-  const skillsOut = path.join(outdir, harness, harness === "agy" ? ".agents/plugins/vibest/skills" : "skills")
+  const skillsOut = path.join(outdir, harness, harness === "agy" ? "vibest/skills" : "skills")
 
   const names = fs
     .readdirSync(skills, { withFileTypes: true })
