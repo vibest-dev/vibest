@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "vibest-hook"
+name = "vibest-harness-hook"
 version = "0.1.0"

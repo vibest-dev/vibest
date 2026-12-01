@@ -3,7 +3,7 @@ mod timestamp;
 
 use std::env;
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
@@ -172,6 +172,16 @@ pub fn run(
             1
         }
     }
+}
+
+pub fn run_from_stdio(args: &[String]) -> u8 {
+    let mut body = Vec::new();
+    let _ = io::stdin().read_to_end(&mut body);
+
+    let env = HookEnv::from_process_env();
+    let mut stdout = io::stdout().lock();
+    let mut stderr = io::stderr().lock();
+    run(args, &env, &body, &mut stdout, &mut stderr)
 }
 
 #[cfg(test)]

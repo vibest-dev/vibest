@@ -107,7 +107,7 @@ fn read_http_request(stream: &mut UnixStream) -> CapturedRequest {
 }
 
 fn run_hook_bin(home: &Path, args: &[&str], envs: &[(&str, &str)], stdin_payload: &str) -> Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_vibest-hook"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_vibest-harness-hook"));
     cmd.args(args)
         .env_clear()
         .env("VIBEST_HOME", home)
@@ -119,13 +119,15 @@ fn run_hook_bin(home: &Path, args: &[&str], envs: &[(&str, &str)], stdin_payload
         cmd.env(key, value);
     }
 
-    let mut child = cmd.spawn().expect("spawn vibest-hook");
+    let mut child = cmd.spawn().expect("spawn vibest-harness-hook");
     if let Some(mut stdin) = child.stdin.take() {
         stdin
             .write_all(stdin_payload.as_bytes())
             .expect("write stdin");
     }
-    child.wait_with_output().expect("wait for vibest-hook")
+    child
+        .wait_with_output()
+        .expect("wait for vibest-harness-hook")
 }
 
 #[test]
