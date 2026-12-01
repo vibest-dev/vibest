@@ -98,8 +98,9 @@ skills and prints `core`, and an unknown name or a path such as `../core` fails 
 ## I16. Grok Build runs vibest's plugin for the process only
 
 A grok session vibest starts loads vibest's hooks from `--plugin-dir`, with `--no-leader` so grok's background
-service does not drop them. The only write to `~/.grok` is grok's own record of the worktree's trust in
-`~/.grok/trusted_folders.toml`, made when vibest answers grok's folder-trust prompt. Its guard hook is fail-closed and answers deny itself
+service does not drop them; grok 2.0 loads only the folder's hooks, so vibest's skills are not in the session (an agent
+reads them with `vibest skill get <name>`). The only write to `~/.grok` is grok's own record of the worktree's trust in
+`~/.grok/trusted_folders.toml`, made by `--trust`. Its guard hook is fail-closed and answers deny itself
 when vibestd cannot be reached; asked to run a direct `curl --unix-socket` request to `vibest.sock`, it does not run.
 
 ## R6. Pi's guard

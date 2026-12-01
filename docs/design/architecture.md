@@ -1027,11 +1027,13 @@ guard still refuses what vibest forbids, before Cursor's approval. Every hook in
 `--resume=<id>`: `--resume` takes an optional value, so a separate id starting with `-` would read as a flag.
 
 **Grok Build: hook files.** `@vibest/harness-grok` is a grok plugin folder (`plugin.json`, `hooks/hooks.json`,
-`hooks/vibest.sh`, `skills/`) loaded for the process with `--plugin-dir`, which grok trusts and enables without
-writing to `~/.grok`, though grok holds the hooks back in a folder it does not trust: the definition's startup step
-answers its "Do you trust the contents of this directory?" prompt with `y`, which grok records in
-`~/.grok/trusted_folders.toml`; `--no-leader` keeps the session out of grok's background service, which would drop
-`--plugin-dir` (on that route grok 2.0 loads only the folder's hooks, not its skills). The hooks run `sh` with the
+`hooks/vibest.sh`) loaded for the process with `--plugin-dir`, which grok trusts and enables without writing to
+`~/.grok`. grok 2.0 loads only a `--plugin-dir` folder's hooks (not its skills, commands, agents or MCP servers), so
+the grok plugin ships no skills; a grok agent reads vibest's skills with `vibest skill get <name>`. grok holds the hooks
+back in a folder it does not trust, so every launch passes `--trust`, which grok records in
+`~/.grok/trusted_folders.toml` without a dialog; `--no-leader` keeps the session out of grok's background service,
+which would drop `--plugin-dir`. grok refuses `--add-dir` (a session works only in its cwd), so the launch adds no
+folder for the project folder or scratchpad. The hooks run `sh` with the
 script under `${GROK_PLUGIN_ROOT}`: `SessionStart` records the process's own grok session id and reports ready,
 `UserPromptSubmit` is a typed prompt, `PreToolUse` is the fail-closed guard (`{"decision":"allow"|"deny"}`), and
 `Stop` (reason `end_turn`), `StopFailure` and `StopCancelled` end the execution as completed, failed or interrupted

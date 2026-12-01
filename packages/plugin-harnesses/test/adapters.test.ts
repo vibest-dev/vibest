@@ -2,7 +2,7 @@ import childProcess from "node:child_process"
 
 import { assert, describe, it } from "@effect/vitest"
 import { Harness } from "@vibest/plugin/effect"
-import { Effect, type Schema } from "effect"
+import type { Schema } from "effect"
 
 import { agy, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
@@ -213,10 +213,8 @@ describe("HarnessAdapter", () => {
       input.pluginDir,
     ])
     assert.include(fresh, "--always-approve")
-    assert.deepStrictEqual(
-      fresh.flatMap((arg, i) => (arg === "--add-dir" ? [fresh[i + 1]] : [])),
-      [input.projectDir, "/tmp/scratch"],
-    )
+    assert.include(fresh, "--trust")
+    assert.notInclude(fresh, "--add-dir")
     assert.notInclude(fresh, "--model")
 
     const resumed = grok.launchArgs({ ...at, resume: true, model: "grok-4.7-build-fast" })
@@ -297,18 +295,6 @@ describe("HarnessAdapter", () => {
     })
     assert.isUndefined(call("web_fetch", {}))
   })
-
-  it.effect("grok answers its folder-trust prompt with y and leaves any other screen alone", () =>
-    Effect.gen(function* () {
-      const step = yield* grok.startup!
-      const sent: Array<ReadonlyArray<string>> = []
-
-      for (const screen of ["Do you trust the contents of this directory? y/n", "> ready"])
-        yield* step({ screen: Effect.succeed(screen), sendKeys: (keys) => Effect.sync(() => void sent.push(keys)) })
-
-      assert.deepStrictEqual(sent, [["y"]])
-    }),
-  )
 
   it("grok's guard answer allows, or denies with the reason", () => {
     assert.deepStrictEqual(grok.guardAnswer!(undefined), { decision: "allow" })
