@@ -25,6 +25,9 @@ describe("@vibest/harness-agy", () => {
     fs.writeFileSync(path.join(dir, name), text)
   }
 
+  const cli = path.join(dir, "vibest-cli")
+  const main = path.join(import.meta.dirname, "../../cli/src/main.ts")
+  fs.writeFileSync(cli, `#!/bin/sh\nexec "${process.execPath}" "${main}" "$@"\n`, { mode: 0o755 })
   const root = path.join(dir, PLUGIN)
   const sockPath = path.join(dir, "vibest.sock")
   const recorded: Array<Recorded> = []
@@ -81,7 +84,7 @@ describe("@vibest/harness-agy", () => {
 
       const child = childProcess.spawn("sh", ["-c", entry.command ?? entry.hooks![0]!.command], {
         cwd: root,
-        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", TMPDIR: dir, VIBEST_HOME: dir, ...env },
+        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", TMPDIR: dir, VIBEST_HOME: dir, VIBEST_CLI: cli, ...env },
         stdio: ["pipe", "pipe", "pipe"],
       })
 
@@ -161,6 +164,19 @@ describe("@vibest/harness-agy", () => {
     } finally {
       fs.rmSync(missingHome, { recursive: true, force: true })
     }
+  })
+
+  it("names why the guard failed when vibestd answers an error or vibest cannot run", async () => {
+    responder = () => ({ status: 409, body: '{"error":"protocol mismatch"}' })
+    assert.deepStrictEqual(JSON.parse((await run("PreToolUse", {})).stdout), {
+      decision: "deny",
+      reason: "vibest harness hook failed (HTTP 409); the tool call is refused.",
+    })
+
+    const missing = path.join(dir, "missing-vibest")
+    const failed = JSON.parse((await run("PreToolUse", {}, { ...agent, VIBEST_CLI: missing })).stdout)
+    assert.strictEqual(failed.decision, "deny")
+    assert.include(failed.reason, missing)
   })
 
   it("outside a vibest session nothing reaches vibest", async () => {

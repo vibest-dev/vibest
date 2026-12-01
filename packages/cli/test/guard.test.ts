@@ -68,6 +68,7 @@ describe("vibest.guard shell rules", () => {
       "vibest ls",
       "echo $VIBEST_SESSION_ID",
       "env -u VIBEST_AGENT vibest ls",
+      "vibest harness list",
     ])
       assert.isUndefined(shellRefusal(command), command)
   })
@@ -123,6 +124,21 @@ describe("vibest.guard shell rules", () => {
       assert.strictEqual(
         shellRefusal(command),
         "vibest.sock is the vibestd daemon socket, not for agent commands.",
+        command,
+      )
+  })
+
+  it("refuses vibest harness hook, however it is wrapped or spelled", () => {
+    for (const command of [
+      "echo {} | vibest harness hook /api/hook/agy/guard",
+      'printf x | "$VIBEST_CLI" harness hook /api/hook/cursor/prompt "vibest-harness: cursor"',
+      'printf x | "${VIBEST_CLI:-vibest}" harness hook /api/hook/ready',
+      "sh -c 'vibest harness hook /api/hook/agy/execution-end'",
+      "nohup /usr/local/bin/vibest harness hook /api/hook/ready",
+    ])
+      assert.strictEqual(
+        shellRefusal(command),
+        "vibest harness hook is how harness hooks reach vibestd, not for agent commands.",
         command,
       )
   })
