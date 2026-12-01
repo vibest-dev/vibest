@@ -513,20 +513,19 @@ export const make = Effect.gen(function* () {
 
     noteIntegration: Effect.fn("SessionStore.noteIntegration")(
       (id: string, integration: Integration, process?: number) =>
-        Effect.gen(function* () {
-          const exists = yield* sql`SELECT 1 FROM session WHERE id = ${id}`
+        tx(
+          Effect.gen(function* () {
+            const current = yield* currentProcess(id)
 
-          if (exists.length === 0) return false
-          const current = yield* currentProcess(id)
+            if (current === undefined || (process !== undefined && process !== current.id)) return false
+            const known = current.integration
 
-          if (process !== undefined && process !== current?.id) return false
-          const known = (yield* sessionLive.integration(id)) ?? current?.integration
+            if (known?.version === integration.version && known.protocol === integration.protocol) return false
+            yield* publish(ProcessEvent.Updated, { sessionId: id, processId: current.id, integration })
 
-          if (known?.version === integration.version && known.protocol === integration.protocol) return false
-          yield* sessionLive.setIntegration(id, integration)
-
-          return true
-        }).pipe(Effect.orDie),
+            return true
+          }),
+        ).pipe(Effect.orDie),
     ),
 
     patchLive: Effect.fn("SessionStore.patchLive")(
@@ -558,9 +557,7 @@ export const make = Effect.gen(function* () {
             if (current === undefined) return undefined
 
             if (!(yield* fromCurrentHarness(id, current.id, patch.reporter, pid ?? undefined))) return undefined
-            const integration = patch.integration ?? (yield* sessionLive.integration(id))
-
-            if (integration !== undefined) yield* afterCommitLive(sessionLive.setIntegration(id, integration))
+            const integration = patch.integration ?? current.integration
 
             if ((yield* openExecution(sql, id)) === undefined && (yield* sessionLive.status(id)) === "unknown")
               yield* setStatus(id, "idle")

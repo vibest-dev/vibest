@@ -2,8 +2,6 @@ import type { AgentStatus } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Deferred, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
 
-import type { Integration } from "../database/rows.ts"
-
 export * as SessionLive from "./live.ts"
 
 export interface Restarted {
@@ -34,7 +32,6 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
 export const make = Effect.gen(function* () {
   const tracked = yield* SynchronizedRef.make(HashMap.empty<string, Tracked>())
   const statuses = new Map<string, AgentStatus>()
-  const integrations = new Map<string, Integration>()
   const restarting = new Set<string>()
   const restartOwners = new Map<string, Deferred.Deferred<Restarted>>()
 
@@ -97,14 +94,7 @@ export const make = Effect.gen(function* () {
     }),
   )
 
-  const setIntegration = Effect.fn("SessionLive.setIntegration")((id: string, integration: Integration) =>
-    Effect.sync(() => {
-      integrations.set(id, integration)
-    }),
-  )
-
   const forgetProcess = Effect.fn("SessionLive.forgetProcess")(function* (id: string) {
-    integrations.delete(id)
     statuses.delete(id)
     const r = Option.getOrUndefined(HashMap.get(yield* SynchronizedRef.get(tracked), id))
 
@@ -113,7 +103,6 @@ export const make = Effect.gen(function* () {
 
   const ended = Effect.fn("SessionLive.ended")((id: string) =>
     Effect.sync(() => {
-      integrations.delete(id)
       statuses.delete(id)
     }),
   )
@@ -121,8 +110,6 @@ export const make = Effect.gen(function* () {
   const status = Effect.fn("SessionLive.status")((id: string): Effect.Effect<AgentStatus> =>
     Effect.sync(() => statuses.get(id) ?? "unknown"),
   )
-
-  const integration = Effect.fn("SessionLive.integration")((id: string) => Effect.sync(() => integrations.get(id)))
 
   const isRestarting = Effect.fn("SessionLive.restarting.has")((id: string) => Effect.sync(() => restarting.has(id)))
 
@@ -181,8 +168,6 @@ export const make = Effect.gen(function* () {
     release,
     status,
     setStatus,
-    integration,
-    setIntegration,
     forgetProcess,
     ended,
     size,

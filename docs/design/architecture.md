@@ -370,7 +370,7 @@ below it and subscribing to the events it handles itself:
 | Module                         | Holds                                                                                       |
 | ------------------------------ | ------------------------------------------------------------------------------------------- |
 | `locks.ts` (`SessionLocks`)    | the per-session and per-directory locks                                                     |
-| `live.ts` (`SessionLive`)      | per-session memory: tracked flags, restarting, statuses, integrations                       |
+| `live.ts` (`SessionLive`)      | per-session memory: tracked flags, restarting, statuses                                     |
 | `executions.ts` (`Executions`) | typing a prompt, waiting for ready, interrupting a harness, closing an execution            |
 | `placement.ts` (`Placement`)   | the worktree, environment, system prompt and argv of a start; opening the terminal; notices |
 | `archive.ts` (`Archive`)       | remove, finishing an archive vibestd stopped in                                             |

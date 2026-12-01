@@ -351,7 +351,7 @@ describe("Db", () => {
     ),
   )
 
-  it.effect("a rolled back patchLive ready leaves the live integration unchanged", () =>
+  it.effect("a rolled back patchLive ready leaves the integration unchanged", () =>
     memory(
       Effect.gen(function* () {
         const db = {

@@ -81,7 +81,9 @@ export const layer = Layer.effectDiscard(
         return sql`UPDATE process SET terminal = ${data.terminal === undefined ? sql`terminal` : canonicalTarget(data.terminal)},
             placed_at = ${data.terminal === undefined ? sql`placed_at` : sql`coalesce(placed_at, ${event.created})`},
             pid = coalesce(${data.pid ?? null}, pid),
-            harness_session_id = coalesce(${data.conversation ?? null}, harness_session_id)
+            harness_session_id = coalesce(${data.conversation ?? null}, harness_session_id),
+            integration_version = coalesce(${data.integration?.version ?? null}, integration_version),
+            integration_protocol = coalesce(${data.integration?.protocol ?? null}, integration_protocol)
           WHERE session_id = ${data.sessionId} AND id = ${data.processId}`
       }),
     )

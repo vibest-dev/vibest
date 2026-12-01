@@ -383,6 +383,24 @@ describe("restart in place", () => {
   )
 
   test(
+    "the integration a session reports is stored on its process, so outdated stops listing it",
+    Effect.gen(function* () {
+      const { sessionStore, sessions, id } = yield* busyPiSubagent
+      yield* sessionStore.noteIntegration(id, { version: "0.0.0-old", protocol: PROTOCOL })
+      assert.deepStrictEqual(
+        (yield* sessions.outdated).map((a) => [a.id, a.integration]),
+        [[id, "0.0.0-old"]],
+      )
+      yield* sessionStore.noteIntegration(id, { version: VERSION, protocol: PROTOCOL })
+      assert.deepStrictEqual((yield* eventsOf(id, "process.updated")).at(-1)?.data.integration, {
+        version: VERSION,
+        protocol: PROTOCOL,
+      })
+      assert.deepStrictEqual(yield* (yield* restartSessions).outdated, [])
+    }),
+  )
+
+  test(
     "the old harness's report after the new process.start is not its answer, even for a fresh Session service",
     Effect.gen(function* () {
       const { sessionStore, sessions, id, pid } = yield* busyPiSubagent
