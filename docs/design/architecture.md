@@ -115,7 +115,7 @@ manages it. Items marked planned are not built.
   message falls back to a root session.
 - **Harnesses registered by plugins**: a plugin adds a `HarnessDefinition` with
   `context.harness.transform((editor) => editor.add(definition))`, like a runtime with `context.runtime.transform`.
-  The shipped harnesses are the builtin plugins `vibest.harness-pi`, `vibest.harness-claude`, `vibest.harness-cursor` and `vibest.harness-agy` in
+  The shipped harnesses are the builtin plugins `vibest.harness-pi`, `vibest.harness-claude`, `vibest.harness-cursor`, `vibest.harness-agy` and `vibest.harness-grok` in
   `packages/plugin-harnesses`, loaded first; registering one runs nothing, and whether a machine can start it is
   checked only when it is asked for. Their integration files stay in `packages/harness-*`. A harness id is
   a plain string: a harness the database names but no plugin provides is unavailable ("no plugin provides harness
@@ -124,7 +124,7 @@ manages it. Items marked planned are not built.
   HTTP socket, `POST /events` with `ready`, `conversation`, `execution.start` (origin typed or inbox, and the inbox
   row ids the execution consumed), `execution.end` (outcome completed, failed or interrupted; text; failure `{ kind: limited
   | auth | other, message }`) and `blocked`; `POST /guard` with a neutral `ToolCall { kind, name, command?,
-  paths }`. Today Claude, Cursor, agy and Pi all talk directly to vibestd over `$VIBEST_HOME/vibest.sock` (`HttpApi`), while each harness adapter decodes the raw event in vibestd.
+  paths }`. Today Claude, Cursor, agy, Grok Build and Pi all talk directly to vibestd over `$VIBEST_HOME/vibest.sock` (`HttpApi`), while each harness adapter decodes the raw event in vibestd.
 
 ### 1.1 Orchestration
 
@@ -172,7 +172,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `plugin-idle-stop`       | Shipped optional plugin `vibest.idle-stop`.                                                                                                                                                                                                  |
 | `plugin-report-reminder` | Shipped optional plugin `vibest.report-reminder`.                                                                                                                                                                                            |
 | `cli`                    | The `vibest` command: command specs (`commands/commands.ts`), one handler per command (`commands/handlers/`), the build (`script/build.ts`, `script/pack.ts`). A vibestd client, plus `vibest daemon` through `@vibest/server/daemon`.       |
-| `plugin-harnesses`       | The builtin harness plugins `pi`, `claude`, `cursor` and `agy`: one `HarnessDefinition` per CLI.                                                                                                                                             |
+| `plugin-harnesses`       | The builtin harness plugins `pi`, `claude`, `cursor`, `agy` and `grok`: one `HarnessDefinition` per CLI.                                                                                                                                     |
 | `runtime-herdr`          | The Runtime port on herdr (`terminal-runtime.ts`, `pool.ts`), herdr's saved machines, runtime choice.                                                                                                                                        |
 | `runtime-herdr-core`     | The Runtime port on herdr-core (hc).                                                                                                                                                                                                         |
 | `herdr-sdk`              | Effect client for the herdr socket API.                                                                                                                                                                                                      |
@@ -181,6 +181,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `harness-pi`             | The vibest Pi extension, loaded with `pi -e`.                                                                                                                                                                                                |
 | `harness-cursor`         | The vibest Cursor CLI plugin (hooks posting to `vibest.sock`), loaded with `cursor-agent --plugin-dir`.                                                                                                                                      |
 | `harness-agy`            | The vibest Antigravity CLI plugin (hooks posting to `vibest.sock`), registered once in `~/.gemini/config/plugins.json` by `vibest harness setup`.                                                                                            |
+| `harness-grok`           | The vibest Grok Build plugin (hooks posting to `vibest.sock`), loaded with `grok --no-leader --plugin-dir`.                                                                                                                                  |
 
 `packages/skills` (`@vibest/skills`) holds the builtin Agent Skills (`delegate`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
@@ -207,6 +208,7 @@ harness-claude         schema, protocol
 harness-pi             schema, protocol, client
 harness-cursor         schema
 harness-agy            schema
+harness-grok           schema
 herdr-*-sdk            nothing
 ```
 
@@ -855,7 +857,7 @@ See [loading on Bun](plugin-loading.md#loading-on-bun) for resolution and module
 
 ```
 builtin plugins         `@vibest/plugin-builtins` `pre`: vibest.agent, vibest.guard, vibest.harness-pi, vibest.harness-claude,
-                        vibest.harness-cursor, vibest.harness-agy, vibest.runtime-herdr-core, vibest.runtime-herdr,
+                        vibest.harness-cursor, vibest.harness-agy, vibest.harness-grok, vibest.runtime-herdr-core, vibest.runtime-herdr,
                         vibest.runtime-rex, vibest.runtime-choice, vibest.harness-default, vibest.agent-files
 user plugins            the plugins directory (sorted by name), then `vibest.json` `plugins`, in order
 ```
@@ -932,7 +934,7 @@ configure (skills are builtin, §4.2).
 herdr runs the process; the adapter knows how this CLI wants to be started and told things (launch side) and
 loads vibest's plugin into the CLI so its work comes back as events (integration side). The contract is
 `HarnessDefinition` in `@vibest/plugin` (`packages/plugin/src/effect/harness.ts`); `packages/plugin-harnesses` implements
-Claude Code, Pi, Cursor and agy as the builtin plugins `vibest.harness-claude`, `vibest.harness-pi`, `vibest.harness-cursor` and `vibest.harness-agy`, each adding its
+Claude Code, Pi, Cursor, agy and Grok Build as the builtin plugins `vibest.harness-claude`, `vibest.harness-pi`, `vibest.harness-cursor`, `vibest.harness-agy` and `vibest.harness-grok`, each adding its
 definition with `context.harness.transform`. Core and the CLI hold no adapter: vibestd answers `Harnesses.List` (each
 row with its `binary`) and `Integration.Guard` from the registered definitions. A user plugin may add a harness or
 `update` a builtin one the same way. Each CLI runs as installed on
@@ -952,7 +954,7 @@ works on day one.
 | Read-only      | arguments that keep the CLI from editing files (plan or read-only sandbox modes)                                                         | the instruction "do not edit files" |
 | Interrupt      | keys that stop the agent's current work                                                                                                  | `Escape`                            |
 
-**Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `herdr-plugin/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` (with a stable `<VIBEST_HOME>/herdr-plugin` symlink); `VIBEST_HARNESSES` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs -e <dir>/presentation.mjs`, Claude Code and Cursor `--plugin-dir <dir>`. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
+**Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `herdr-plugin/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` (with a stable `<VIBEST_HOME>/herdr-plugin` symlink); `VIBEST_HARNESSES` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs -e <dir>/presentation.mjs`, Claude Code and Cursor `--plugin-dir <dir>`, Grok Build `--no-leader --plugin-dir <dir>`. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
 Each of these adds to what the harness loads; the user's own plugins, extensions and hooks keep loading beside it
 (checked against Pi 1.4, Claude Code 2.1.316 and cursor-agent 2026.11.13). Why not install into the harness's config:
 
@@ -1023,6 +1025,22 @@ call go on to Cursor's own permission checks. Every Cursor session starts with `
 dialog (its default `allowlist` mode asks before each shell call) never holds a session no person watches; vibest's
 guard still refuses what vibest forbids, before Cursor's approval. Every hook input carries `conversation_id`. A resume is one argument,
 `--resume=<id>`: `--resume` takes an optional value, so a separate id starting with `-` would read as a flag.
+
+**Grok Build: hook files.** `@vibest/harness-grok` is a grok plugin folder (`plugin.json`, `hooks/hooks.json`,
+`hooks/vibest.sh`) loaded for the process with `--plugin-dir`, which grok trusts and enables without writing to
+`~/.grok`. grok 2.0 loads only a `--plugin-dir` folder's hooks (not its skills, commands, agents or MCP servers), so
+the grok plugin ships no skills; a grok agent reads vibest's skills with `vibest skill get <name>`. grok holds the hooks
+back in a folder it does not trust, so every launch passes `--trust`, which grok records in
+`~/.grok/trusted_folders.toml` without a dialog; `--no-leader` keeps the session out of grok's background service,
+which would drop `--plugin-dir`. grok refuses `--add-dir` (a session works only in its cwd), so the launch adds no
+folder for the project folder or scratchpad. The hooks run `sh` with the
+script under `${GROK_PLUGIN_ROOT}`: `SessionStart` records the process's own grok session id and reports ready,
+`UserPromptSubmit` is a typed prompt, `PreToolUse` is the fail-closed guard (`{"decision":"allow"|"deny"}`), and
+`Stop` (reason `end_turn`), `StopFailure` and `StopCancelled` end the execution as completed, failed or interrupted
+(`cancelledBy: user`). Prompts and turn ends of another session id (grok's subagents) are not posted, and a report
+naming `subagentType` is ignored. Every hook but the guard prints nothing and exits 0, because grok reads a printed
+decision or exit 2 as a block. vibest gives the session its id with `-s` and resumes it with `-r`; messages are
+typed after `Ctrl+A Ctrl+K` clears the draft (`Esc Esc` opens grok's rewind picker), and `Ctrl+C` interrupts.
 
 **Pi: one extension.** vibest loads one extension per session for inbox delivery, execution reports, the guard and
 the entry session's TUI. Only the root TUI session participates; child modes do not. See the

@@ -241,6 +241,9 @@ const checks: ReadonlyArray<Check> = [
         "agy/vibest/hooks.json",
         "agy/vibest/hook.sh",
         "agy/vibest/skills/mcp/SKILL.md",
+        "grok/plugin.json",
+        "grok/hooks/hooks.json",
+        "grok/hooks/vibest.sh",
         ...["pi", "claude", "cursor"].flatMap((h) => [
           `${h}/skills/delegate/SKILL.md`,
           `${h}/skills/pipeline/SKILL.md`,

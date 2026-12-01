@@ -195,6 +195,7 @@ export class World {
         CLAUDE_CONFIG_DIR: this.config.claude,
         CURSOR_CONFIG_DIR: this.config.cursor,
         AGYX_PROFILE: process.env.AGYX_PROFILE,
+        GROK_DISABLE_AUTOUPDATER: "1",
         PATH: [path.dirname(binary), this.login.PATH].join(":"),
         TMPDIR: path.join(this.root, "tmp"),
         HISTFILE: path.join(this.shellDir, ".bash_history"),

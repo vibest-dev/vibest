@@ -12,5 +12,7 @@ e2e/evidence/
 packages/harness-cursor/.cursor-plugin/
 packages/harness-cursor/hooks/
 packages/harness-agy/vibest/
+packages/harness-grok/plugin.json
+packages/harness-grok/hooks/
 packages/cli/harnesses/
 packages/harness-pi/dist/
