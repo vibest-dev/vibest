@@ -259,6 +259,7 @@ export const runCaptured = (
     return yield* spawner
       .spawn(
         ChildProcess.make(argv[0]!, argv.slice(1), {
+          cwd: "/",
           stdin: "ignore",
           env: { ...env, VIBEST_SESSION_ID: undefined },
           extendEnv: true,
@@ -316,6 +317,7 @@ export const spawnDaemon = (
             ...args,
           ],
           {
+            cwd: "/",
             detached: true,
             env,
             extendEnv: true,
