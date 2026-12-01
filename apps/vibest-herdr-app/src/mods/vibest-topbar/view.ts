@@ -117,11 +117,8 @@ const addButton = (t: Theme, onAdd: (cx: Context) => void): Element =>
     .items_center()
     .justify_center()
     .rounded(8)
-    .border(1)
-    .border_color(CLEAR)
-    .bg(t.hover)
     .text_color(t.muted)
-    .hover((s) => s.bg(`${t.border}80`).border_color(t.border).text_color(t.foreground))
+    .hover((s) => s.bg(t.hover).text_color(t.foreground))
     .cursor_pointer()
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .on_click((_e, cx) => {
