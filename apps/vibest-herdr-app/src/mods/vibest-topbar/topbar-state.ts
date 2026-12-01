@@ -1,6 +1,6 @@
 import type { PaneInfo, SpaceInfo } from "herdr"
 
-import { findNode, type LayoutNode } from "../../shared/layout-tree.ts"
+import { findNode, type LayoutNode, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { isProjectSpace } from "../../shared/project-space.ts"
 import {
   entryTabKey,
@@ -102,7 +102,7 @@ const paneTitle = (pane: PaneInfo | undefined, fallback: string): string => {
 export const topbarState = (input: TopbarStateInput): TopbarState => {
   const root = input.layout ?? undefined
   const panel = findNode(root, RIGHT_PANEL)
-  const shownPanel = panel && !panel.hidden ? (panel.active ?? null) : null
+  const shownPanel = panel && !panel.hidden ? (findNode(panel, RIGHT_STACK)?.active ?? null) : null
   const sidebarHidden = Boolean(findNode(root, "sidebar")?.hidden)
 
   if (input.activeProjectKey !== null) {

@@ -285,6 +285,8 @@ export const readMachine = async (name: string): Promise<MachineView> => {
 export const publishMachines = (views: MachineViews): void => {
   const raw = JSON.stringify(views)
 
+  if (raw === String(shared(MACHINES) ?? "")) return
+
   setShared(MACHINES, raw)
   localStorage.setItem(MACHINES, raw)
 }
@@ -294,8 +296,11 @@ export const keepKnown = (known: MachineView | undefined, read: MachineView): Ma
 
 const LAST = "vibest.last-state"
 
+const SAVE_MS = 10_000
+const saved = { at: 0 }
+
 const lastState = (): VibestState => {
-  const raw = String(shared(LAST) ?? localStorage.getItem(LAST) ?? "")
+  const raw = localStorage.getItem(LAST) ?? ""
 
   if (raw === "") return emptyState("Connecting…")
 
@@ -305,12 +310,12 @@ const lastState = (): VibestState => {
 }
 
 const rememberState = (state: VibestState): void => {
-  const raw = JSON.stringify(state)
+  const now = Date.now()
 
-  if (raw === String(shared(LAST) ?? "")) return
+  if (now - saved.at < SAVE_MS) return
 
-  setShared(LAST, raw)
-  localStorage.setItem(LAST, raw)
+  saved.at = now
+  localStorage.setItem(LAST, JSON.stringify(state))
 }
 
 export class VibestFeed {

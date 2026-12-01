@@ -50,7 +50,7 @@ export const paneHeader = (t: Theme, p: PaneInfo, home: string): Element => {
     .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(paneName(p)))
     .child(div().flex_1().truncate().text_color(t.dim).child(shortFolder(p.cwd, home)))
     .when(p.status === "working", (el) =>
-      el.child(svg("mods/workspace-chrome/spinner.svg").size(16).flex_none().text_color(t.working).spin(900)),
+      el.child(svg("mods/workspace-chrome/spinner.svg").size(16).flex_none().text_color(t.working).spin(1400)),
     )
     .when(p.status === "blocked", (el) =>
       el.child(

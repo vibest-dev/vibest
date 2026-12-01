@@ -35,25 +35,15 @@ const CLOSE_SIZE = 16
 const CLOSE_ICON = 12
 const DRAG_MIN_W = 24
 
-const panelButton = (t: Theme, shown: string | null, child: string, name: string): Element => {
-  const on = shown === child
-
-  return iconButton(
-    t,
-    `panel-${child}`,
-    name,
-    () => {
-      if (on) return run("layout.hide", { id: RIGHT_PANEL })
-      run("layout.select", { stack: RIGHT_PANEL, child })
-      run("layout.show", { id: RIGHT_PANEL })
-    },
-    { size: TOPBAR_BUTTON, on },
-  )
-}
+const panelButton = (t: Theme, on: boolean): Element =>
+  iconButton(t, "panel-right", "panel-right", () => run(on ? "layout.hide" : "layout.show", { id: RIGHT_PANEL }), {
+    size: TOPBAR_BUTTON,
+    on,
+  })
 
 const statusDot = (t: Theme, status: string | null): Element | null => {
   if (status === "working") {
-    return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)
+    return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(1400)
   }
 
   if (status !== "blocked" && status !== "done") return null
@@ -221,12 +211,7 @@ export const topbarView = (t: Theme, state: TopbarState, win: TopbarWindow, ui: 
         .flex_none()
         .gap(4)
         .items_center()
-        .when(win.panels, (el) =>
-          el
-            .child(panelButton(t, state.shownPanel, "files", "files"))
-            .child(panelButton(t, state.shownPanel, "changes", "git-compare"))
-            .child(panelButton(t, state.shownPanel, "agents", "monitor")),
-        )
+        .when(win.panels, (el) => el.child(panelButton(t, state.shownPanel !== null)))
         .when(win.buttons, (el) =>
           el
             .child(iconButton(t, "minimize", "minus", () => run("window.minimize"), { size: TOPBAR_BUTTON }))

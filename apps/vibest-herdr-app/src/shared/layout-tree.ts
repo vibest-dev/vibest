@@ -12,6 +12,8 @@ export interface LayoutNode {
   readonly children?: readonly LayoutNode[]
 }
 
+export const RIGHT_STACK = "right-stack"
+
 export const findNode = (node: LayoutNode | undefined, id: string): LayoutNode | undefined => {
   if (node?.id === id) return node
 

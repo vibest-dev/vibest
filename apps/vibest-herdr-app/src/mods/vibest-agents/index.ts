@@ -2,6 +2,7 @@ import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, panes } from "herdr"
 
+import { inspectorTab, publishBadges, refreshAsked, showPanelTab } from "../../shared/panel-tabs.ts"
 import { type MachineMember, projectGroups } from "../../shared/project-groups.ts"
 import { focusedProjectTarget, readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
@@ -20,7 +21,7 @@ import {
   type VibestProjectInfo,
 } from "../../shared/vibest-source.ts"
 import { activeProjectMember, type InspectorTab, NOTES_DOC_ID } from "./panel-data.ts"
-import { type InspectorUi, inspectorView, type ProjectBundle, shownGroup } from "./view.ts"
+import { type InspectorUi, inspectorBadges, inspectorView, type ProjectBundle, shownGroup } from "./view.ts"
 
 const CLOCK_MS = 30_000
 const REFRESH_MS = 12_000
@@ -51,6 +52,7 @@ export default class Agents extends View {
   feed: VibestFeed
   cx: AsyncContext
   tab: InspectorTab
+  refreshSeen: string
   completedOpen: boolean
   replyingId: string | null
   replySending: boolean
@@ -65,7 +67,8 @@ export default class Agents extends View {
     this.now = Date.now()
     this.feed = new VibestFeed()
     this.cx = cx
-    this.tab = "agents"
+    this.tab = inspectorTab()
+    this.refreshSeen = refreshAsked()
     this.completedOpen = false
     this.replyingId = null
     this.replySending = false
@@ -273,6 +276,18 @@ export default class Agents extends View {
     })
   }
 
+  followTabs(member: MachineMember | null): void {
+    const tab = inspectorTab()
+    const asked = refreshAsked()
+    const again = asked !== this.refreshSeen
+    const opened = tab !== this.tab && tab !== "agents"
+
+    this.tab = tab
+    this.refreshSeen = asked
+
+    if (member !== null && !checking() && (again || opened)) this.refreshMember(member, again || tab === "notes")
+  }
+
   render(): Element {
     const state = everywhere(this.feed.state)
     const groups = projectGroups(state)
@@ -304,7 +319,11 @@ export default class Agents extends View {
       }
     }
 
+    this.followTabs(member)
+
     const bundle = nextKey ? (this.bundles.get(nextKey) ?? null) : null
+
+    if (!checking()) publishBadges(inspectorBadges(chosen, bundle))
     const selectedDoc = nextKey ? this.selectedDocFor(nextKey) : NOTES_DOC_ID
 
     const ui: InspectorUi = {
@@ -315,20 +334,6 @@ export default class Agents extends View {
       replyError: this.replyError,
       replyInput: this.replyInput,
       selectedDoc,
-      selectTab: (nextTab, cx) => {
-        this.tab = nextTab
-
-        if (member !== null && (nextTab === "tasks" || nextTab === "notes")) {
-          this.refreshMember(member, nextTab === "notes")
-        }
-
-        cx.notify()
-      },
-      refresh: (cx) => {
-        if (member !== null) this.refreshMember(member, true)
-
-        cx.notify()
-      },
       toggleCompleted: (cx) => {
         this.completedOpen = !this.completedOpen
         cx.notify()
@@ -354,7 +359,7 @@ export default class Agents extends View {
       openArtifact: (relPath, cx) => {
         if (member === null || nextKey === null) return
 
-        this.tab = "notes"
+        showPanelTab("notes")
         this.selectedDocs.set(nextKey, relPath)
         this.loadDoc(member, relPath)
         cx.notify()

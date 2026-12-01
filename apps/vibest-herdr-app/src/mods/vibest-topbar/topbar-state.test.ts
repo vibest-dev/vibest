@@ -83,7 +83,10 @@ const layout = (panel: { hidden: boolean; active: string }, sidebarHidden = fals
   id: "root",
   children: [
     { id: "sidebar", hidden: sidebarHidden },
-    { id: "workspace", children: [{ id: "right-panel", ...panel }] },
+    {
+      id: "workspace",
+      children: [{ id: "right-panel", hidden: panel.hidden, children: [{ id: "right-stack", active: panel.active }] }],
+    },
   ],
 })
 

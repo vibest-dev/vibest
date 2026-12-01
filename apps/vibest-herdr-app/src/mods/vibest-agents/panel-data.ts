@@ -2,7 +2,7 @@ import type { MachineMember, ProjectGroup } from "../../shared/project-groups.ts
 import type { VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestTask, VibestTaskStatus } from "../../shared/vibest-source.ts"
 
-export type InspectorTab = "agents" | "tasks" | "notes"
+export type { InspectorTab } from "../../shared/panel-tabs.ts"
 
 export const NOTES_DOC_ID = "notes.md"
 

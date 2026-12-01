@@ -65,7 +65,7 @@ export const statusMark = (t: Theme, status: string, lastActive: number | null, 
 
   const indicator =
     status === "working"
-      ? svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(color).spin(900)
+      ? svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(color).spin(1400)
       : div().size(8).flex_none().rounded_full().bg(color)
 
   return h_flex().gap(8).items_center().text_size(SMALL()).font_medium().text_color(color).child(indicator).child(label)

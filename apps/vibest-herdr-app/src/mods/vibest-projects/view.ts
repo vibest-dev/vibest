@@ -84,7 +84,7 @@ export class ProjectsView {
     const t = this.t
 
     if (activity === "working") {
-      return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)
+      return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(1400)
     }
 
     if (activity === "idle") return null
@@ -106,7 +106,6 @@ export class ProjectsView {
       .text_size(SMALL())
       .text_color(this.t.dim)
       .when(indicator !== null, (el) => el.child(indicator!))
-      .child(String(g.tops.length))
   }
 
   group(g: ProjectGroup): Element {

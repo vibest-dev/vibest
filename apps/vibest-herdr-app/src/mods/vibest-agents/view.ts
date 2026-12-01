@@ -1,9 +1,9 @@
 import { h_flex, Input, type InputState, TextView, v_flex } from "gpui-base"
 import { type Context, div, type Element, svg } from "gpui-kit"
 
-import { icon, iconButton } from "../../shared/icon-button.ts"
-import { liveMetrics } from "../../shared/live-metrics.ts"
+import { icon } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
+import type { PanelBadges } from "../../shared/panel-tabs.ts"
 import {
   type AgentRow,
   extraLinks,
@@ -53,8 +53,6 @@ export interface InspectorUi {
   readonly replyError: string
   readonly replyInput: InputState
   readonly selectedDoc: string
-  selectTab(tab: InspectorTab, cx: Context): void
-  refresh(cx: Context): void
   toggleCompleted(cx: Context): void
   toggleReply(id: string, cx: Context): void
   submitReply(id: string, cx: Context): void
@@ -122,31 +120,6 @@ const agentRow = (
     )
 }
 
-const headerTabButton = (
-  t: Theme,
-  id: string,
-  label: string,
-  active: boolean,
-  badge: Element | null,
-  onClick: (cx: Context) => void,
-): Element =>
-  h_flex()
-    .id(`inspector-tab-${id}`)
-    .h(24)
-    .px(8)
-    .gap(5)
-    .items_center()
-    .rounded(6)
-    .flex_none()
-    .border(1)
-    .border_color(active ? t.border : CLEAR)
-    .when(active, (el) => el.bg(t.selected).text_color(t.foreground).font_medium())
-    .when(!active, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
-    .cursor_pointer()
-    .on_click((_e, cx) => onClick(cx))
-    .child(div().text_size(TEXT()).child(label))
-    .when(badge !== null, (el) => el.child(badge!))
-
 const taskStatusColor = (t: Theme, status: VibestTaskStatus) => {
   switch (status) {
     case "blocked":
@@ -164,7 +137,7 @@ const taskStatusColor = (t: Theme, status: VibestTaskStatus) => {
 
 const taskStatusIcon = (t: Theme, status: VibestTaskStatus): Element => {
   if (status === "in_progress") {
-    return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(900)
+    return svg("mods/workspace-chrome/spinner.svg").size(12).flex_none().text_color(t.working).spin(1400)
   }
 
   return h_flex()
@@ -693,26 +666,6 @@ export const inspectorView = (
   now: number,
   ui: InspectorUi,
 ): Element => {
-  const agentCount = shown ? groupAgents(shown.group, shown.top).length : 0
-  const openAttentionCount = bundle?.attention.length ?? 0
-  const activeTaskCount = bundle ? partitionTasks(bundle.tasks).active.length : 0
-  const artifactCount = bundle?.artifacts.length ?? 0
-
-  const agentsBadge = agentCount > 0 ? div().text_size(SMALL()).text_color(t.dim).child(String(agentCount)) : null
-
-  const tasksBadge =
-    openAttentionCount > 0
-      ? h_flex()
-          .gap(4)
-          .items_center()
-          .child(div().size(6).flex_none().rounded_full().bg(t.blocked))
-          .child(div().text_size(SMALL()).text_color(t.blocked).child(String(openAttentionCount)))
-      : activeTaskCount > 0
-        ? div().text_size(SMALL()).text_color(t.dim).child(String(activeTaskCount))
-        : null
-
-  const notesBadge = artifactCount > 0 ? div().text_size(SMALL()).text_color(t.dim).child(String(artifactCount)) : null
-
   return v_flex()
     .id("agents")
     .size_full()
@@ -722,23 +675,12 @@ export const inspectorView = (
     .border_color(t.border)
     .rounded(8)
     .overflow_hidden()
-    .child(
-      h_flex()
-        .h(liveMetrics().head)
-        .flex_none()
-        .px(6)
-        .py(4)
-        .gap(4)
-        .items_center()
-        .border_b(1)
-        .border_color(t.border)
-        .child(
-          headerTabButton(t, "agents", "Agents", ui.tab === "agents", agentsBadge, (cx) => ui.selectTab("agents", cx)),
-        )
-        .child(headerTabButton(t, "tasks", "Tasks", ui.tab === "tasks", tasksBadge, (cx) => ui.selectTab("tasks", cx)))
-        .child(headerTabButton(t, "notes", "Notes", ui.tab === "notes", notesBadge, (cx) => ui.selectTab("notes", cx)))
-        .child(div().flex_1().min_w(0))
-        .child(iconButton(t, "inspector-refresh", "mods/vibest-agents/refresh-cw.svg", (cx) => ui.refresh(cx))),
-    )
     .child(inspectorBody(t, shown, member, bundle, state, now, ui))
 }
+
+export const inspectorBadges = (shown: Selected | null, bundle: ProjectBundle | null): PanelBadges => ({
+  agents: shown ? groupAgents(shown.group, shown.top).length : 0,
+  tasks: bundle ? partitionTasks(bundle.tasks).active.length : 0,
+  attention: bundle?.attention.length ?? 0,
+  notes: bundle?.artifacts.length ?? 0,
+})
