@@ -24,6 +24,7 @@ import { Processes } from "../runtime/processes.ts"
 import {
   agentState,
   type AgentSeen,
+  paneTail,
   peekHint,
   type Runtime,
   Runtimes,
@@ -51,6 +52,8 @@ export interface Outdated {
 export const RESTART_TIMEOUT = Duration.seconds(60)
 export const AFTER_WAIT = Duration.seconds(10)
 export const RESTART_CONCURRENCY = 4
+
+const RELAUNCH_TAIL_LINES = 5
 
 export const CONTINUE =
   "vibest update is done and restarted this agent; do not run it again, continue the interrupted work."
@@ -188,12 +191,17 @@ export const make = Effect.gen(function* () {
       const back = Exit.isSuccess(ran) && (yield* startedAgain(id, t.liveNow))
       yield* restarting.clear(id)
 
-      if (!back)
+      if (!back) {
+        const shows = yield* paneTail(h, t.terminal, RELAUNCH_TAIL_LINES)
+
         return failed(
-          Exit.isFailure(ran)
-            ? `did not start again: ${errorMessage(ran.cause)}${t.hint}`
-            : `did not start again on this vibest within ${Duration.format(RESTART_TIMEOUT)}${t.hint}`,
+          `${
+            Exit.isFailure(ran)
+              ? `did not start again: ${errorMessage(ran.cause)}`
+              : `did not start again on this vibest within ${Duration.format(RESTART_TIMEOUT)}`
+          }${shows === "" ? "" : `; its terminal shows:\n${shows}\n`}${t.hint}`,
         )
+      }
 
       return {
         id,

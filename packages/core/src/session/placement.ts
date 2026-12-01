@@ -1,6 +1,6 @@
 import { Harness as PluginHarness } from "@vibest/plugin/effect"
 import { messageOf } from "@vibest/schema/error"
-import { sessionLabel } from "@vibest/schema/id"
+import { randomId, sessionLabel } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { NoSuchSession } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -198,13 +198,23 @@ export const make = Effect.gen(function* () {
   const promptChangedNotice = (promptFile: string) =>
     `Your system prompt changed since this conversation began (for example after vibest update). Read ${promptFile} before you continue: it holds your current instructions and session facts.`
 
+  const unlaunchedConversation = (sessionId: string, known: string | null, ownSessionId: boolean) =>
+    Effect.gen(function* () {
+      if (!ownSessionId || known === null || !(yield* sessionStore.conversationLaunched(sessionId, known))) return known
+      const fresh = randomId()
+      yield* sessionStore.noteConversation(sessionId, fresh)
+
+      return fresh
+    })
+
   const launchOf = Effect.fn("Placement.launchOf")(function* (session: SessionRow, resume: boolean, first?: string) {
     const input = yield* promptInputOf(session)
     const system = systemPrompt(input)
     const adapter = yield* harnesses.get(harnessIdOf(session))
     const pluginDir = yield* harness.plugin(adapter.id)
-    const id = session.process?.harnessSessionId ?? null
-    const resumeThis = resume && id !== null && (yield* sessionStore.canResumeConversation(session.id, id))
+    const known = session.process?.harnessSessionId ?? null
+    const resumeThis = resume && known !== null && (yield* sessionStore.canResumeConversation(session.id, known))
+    const id = resumeThis ? known : yield* unlaunchedConversation(session.id, known, adapter.ownSessionId)
     const env = { ...vibestEnv(session, input.board.own[0]?.id), ...(yield* cliEnv(vibest, adapter.id)) }
 
     const worktree = yield* worktreeOf(session).pipe(

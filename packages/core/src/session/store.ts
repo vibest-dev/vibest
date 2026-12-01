@@ -95,6 +95,7 @@ export const make = Effect.gen(function* () {
     unusedId,
     fromCurrentHarness,
     canResumeConversation,
+    conversationLaunched,
   } = session
 
   const roomFor = (max: number | undefined) =>
@@ -650,6 +651,8 @@ export const make = Effect.gen(function* () {
     ),
 
     canResumeConversation,
+
+    conversationLaunched,
 
     openExecution: Effect.fn("SessionStore.openExecution")((id: string) => openExecution(sql, id).pipe(Effect.orDie)),
     workingExecutions: Effect.fn("SessionStore.workingExecutions")(() => workingExecutions.pipe(Effect.orDie)),
