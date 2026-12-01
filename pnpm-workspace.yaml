@@ -13,7 +13,7 @@ catalog:
   "@effect/platform-node-shared": 4.1.7
   "@effect/sql-sqlite-bun": 4.1.7
   "@effect/vitest": 4.1.7
-  "@earendil-works/pi-coding-agent": 1.1.0
+  "@earendil-works/pi-coding-agent": 1.7.0
 overrides:
   # The catalog governs our package.json entries; this forces transitive copies (peers of @effect/*) onto it too.
   effect: "catalog:"

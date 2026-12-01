@@ -17,18 +17,18 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@oxlint/plugins": "1.90.0",
-    "@types/bun": "1.4.2",
+    "@types/bun": "1.4.5",
     "@vibest/testkit": "workspace:*",
     "@vibest/tsconfig": "workspace:*",
     "bumpp": "12.3.0",
     "effect": "catalog:",
-    "lint-staged": "17.6.0",
+    "lint-staged": "17.6.3",
     "oxfmt": "0.75.0",
     "oxlint": "1.90.0",
     "tsrs": "0.20.1-ts7.1.0-beta",
-    "turbo": "^2.11.5",
+    "turbo": "^2.11.13",
     "typescript": "7.0.2",
-    "vitest": "5.0.3"
+    "vitest": "5.1.2"
   },
   "lint-staged": {
     "*": [
@@ -36,5 +36,5 @@
       "oxfmt --no-error-on-unmatched-pattern"
     ]
   },
-  "packageManager": "pnpm@12.16.1"
+  "packageManager": "pnpm@12.25.1"
 }

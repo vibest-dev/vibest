@@ -2,7 +2,7 @@ import type { ExtensionAPI, UserMessageComponent } from "@earendil-works/pi-codi
 import type { TuiAltScreen } from "@earendil-works/pi-tui"
 import { Predicate } from "effect"
 
-type Render = (this: UserMessageComponent, width: number) => string[]
+type Render = (this: UserMessageComponent, width: number) => readonly string[]
 
 type Paint = (this: TuiAltScreen) => void
 
@@ -38,7 +38,7 @@ function writeLease(proto: Rendered, lease: Lease | undefined) {
   else Reflect.deleteProperty(proto, "vibestCompactUserMessagesLease")
 }
 
-function compact(this: UserMessageComponent, original: Render, width: number): string[] {
+function compact(this: UserMessageComponent, original: Render, width: number): readonly string[] {
   const ZONE_A = "\x1b]133;A\x07"
   const ZONE_B = "\x1b]133;B\x07"
   const ZONE_C = "\x1b]133;C\x07"
