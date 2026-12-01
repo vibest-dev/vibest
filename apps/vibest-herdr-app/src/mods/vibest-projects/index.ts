@@ -27,7 +27,7 @@ import {
   readMachine,
   VibestFeed,
 } from "../../shared/vibest-source.ts"
-import type { MachineView } from "../../shared/watch-state.ts"
+import { type MachineView, pruneMachineViews } from "../../shared/watch-state.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
 const MACHINES_MS = 30_000
@@ -149,10 +149,10 @@ export default class Projects extends View implements ProjectsUi {
     const reachable = all.flatMap((m) => (m.name === null || m.layout === "unavailable" ? [] : [m.name]))
 
     this.probeKinds(names)
-    const known = Object.keys(this.views)
+    const pruned = pruneMachineViews(this.views, all)
 
-    if (names.length > 0 && known.some((name) => !names.includes(name))) {
-      this.views = Object.fromEntries(Object.entries(this.views).filter(([name]) => names.includes(name)))
+    if (Object.keys(pruned).length !== Object.keys(this.views).length) {
+      this.views = pruned
       publishMachines(this.views)
     }
 
@@ -164,7 +164,7 @@ export default class Projects extends View implements ProjectsUi {
         const view = await readMachine(name)
 
         this.reading.delete(name)
-        this.views = { ...this.views, [name]: keepKnown(this.views[name], view) }
+        this.views = pruneMachineViews({ ...this.views, [name]: keepKnown(this.views[name], view) }, machines())
         publishMachines(this.views)
       })
     }

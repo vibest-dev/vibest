@@ -24,6 +24,7 @@ import {
   type InspectorTab,
   isClosedTask,
   openTaskCount,
+  projectOfflineMachines,
   sessionChipInfo,
   type TaskGroup,
   taskLabel,
@@ -379,7 +380,7 @@ const taskRow = (t: Theme, task: VibestTask, group: ProjectGroup | undefined, ui
 const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: number): Element => {
   const group = shown?.group
   const rows = shown ? groupAgents(shown.group, shown.top) : []
-  const offline = state.machines.filter((m) => m.state !== "connected")
+  const offline = projectOfflineMachines(group, state.machines)
 
   return v_flex()
     .id("agents-list")
@@ -406,7 +407,9 @@ const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: n
           .pt(PANE_TEXT_Y)
           .text_size(SMALL())
           .text_color(t.dim)
-          .child(`${m.name}: ${m.reason || m.state}`),
+          .truncate()
+          .when(m.reason !== "", (el) => el.tooltip(m.reason))
+          .child(`${m.name} is offline`),
       ),
     )
 }

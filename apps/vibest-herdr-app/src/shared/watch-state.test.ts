@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest"
 
 import { LOCAL } from "./vibest-model.ts"
-import { applyFrame, emptyState, machineView, type WatchEvent, type WatchFrame, withMachines } from "./watch-state.ts"
+import {
+  applyFrame,
+  emptyState,
+  machineView,
+  pruneMachineViews,
+  type WatchEvent,
+  type WatchFrame,
+  withMachines,
+} from "./watch-state.ts"
 
 const wire = (text: string): WatchFrame => JSON.parse(text)
 
@@ -102,5 +110,22 @@ describe("machineView", () => {
       { name: "mac-mini", state: "connected", reason: "" },
       { name: "old", state: "unreachable", reason: "too old" },
     ])
+  })
+
+  it("drops stale empty views for unavailable or removed machines while keeping known projects", () => {
+    const pruned = pruneMachineViews(
+      {
+        "work.home": { projects: [], sessions: [], reason: "ssh: Operation timed out" },
+        "mac-mini": { ...view, reason: "offline" },
+        gone: { projects: [], sessions: [], reason: "old" },
+      },
+      [
+        { name: null, layout: "ok" },
+        { name: "work.home", layout: "unavailable" },
+        { name: "mac-mini", layout: "unavailable" },
+      ],
+    )
+
+    expect(Object.keys(pruned)).toEqual(["mac-mini"])
   })
 })

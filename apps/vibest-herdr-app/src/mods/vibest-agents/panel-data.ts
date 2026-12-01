@@ -1,5 +1,5 @@
 import type { MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
-import type { VibestSession } from "../../shared/vibest-model.ts"
+import type { VibestMachine, VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestTask, VibestTaskStatus } from "../../shared/vibest-source.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
@@ -95,4 +95,13 @@ export const sessionChipInfo = (sessionId: string, sessions: readonly VibestSess
     session: match,
     label: match?.name || sessionId.slice(0, 10),
   }
+}
+
+export const projectOfflineMachines = (
+  group: ProjectGroup | null | undefined,
+  machines: readonly VibestMachine[],
+): VibestMachine[] => {
+  if (!group) return []
+
+  return machines.filter((m) => m.state !== "connected" && group.members.some((member) => member.machine === m.name))
 }

@@ -3,7 +3,14 @@ import { describe, expect, it } from "vitest"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestTask, VibestTaskStatus } from "../../shared/vibest-source.ts"
-import { activeProjectMember, artifactRelPath, groupTasks, openTaskCount, sessionChipInfo } from "./panel-data.ts"
+import {
+  activeProjectMember,
+  artifactRelPath,
+  groupTasks,
+  openTaskCount,
+  projectOfflineMachines,
+  sessionChipInfo,
+} from "./panel-data.ts"
 
 const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => ({
   id: "ses_1",
@@ -104,5 +111,18 @@ describe("panel-data", () => {
 
     expect(sessionChipInfo("ses_abc123456789", [s])).toEqual({ session: s, label: "Builder" })
     expect(sessionChipInfo("ses_missing99999", [s])).toEqual({ session: null, label: "ses_missin" })
+  })
+
+  it("returns only disconnected machines that belong to the selected project group", () => {
+    const machines = [
+      { name: "local", state: "connected", reason: "" },
+      { name: "mac-mini", state: "unreachable", reason: "ssh timed out" },
+      { name: "work.home", state: "unreachable", reason: "cannot reach 192.168.1.8" },
+    ]
+
+    expect(projectOfflineMachines(group, machines)).toEqual([
+      { name: "mac-mini", state: "unreachable", reason: "ssh timed out" },
+    ])
+    expect(projectOfflineMachines(null, machines)).toEqual([])
   })
 })

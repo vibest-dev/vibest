@@ -152,6 +152,24 @@ export const withMachines = (local: VibestState, views: Readonly<Record<string, 
   }
 }
 
+export const pruneMachineViews = (
+  views: Readonly<Record<string, MachineView>>,
+  reported: readonly { readonly name: string | null; readonly layout: string }[],
+): Record<string, MachineView> => {
+  const names = new Set(reported.flatMap((m) => (m.name === null ? [] : [m.name])))
+  const unavailable = new Set(reported.flatMap((m) => (m.name !== null && m.layout === "unavailable" ? [m.name] : [])))
+
+  return Object.fromEntries(
+    Object.entries(views).filter(([name, view]) => {
+      if (names.size > 0 && !names.has(name)) return false
+
+      if (unavailable.has(name) && view.projects.length === 0 && view.sessions.length === 0) return false
+
+      return true
+    }),
+  )
+}
+
 export const applyEvent = (state: VibestState, event: WatchEvent): VibestState => {
   if ("projects" in event) {
     return {
