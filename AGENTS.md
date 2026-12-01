@@ -4,6 +4,10 @@
 
 Project rules live in [`.agents/rules/`](.agents/rules/). Read them before changing code in this repository.
 
+**No band-aid fixes or patch-style additions.** Band-aid bug fixes and bolted-on feature patches are rejected. Always
+solve root causes from the overall architecture and domain model, and prefer clean structural refactors and breaking
+changes over layering on workarounds or special cases.
+
 ## Verifying a change
 
 Run from the checkout; nothing is installed for you. Each gate counts by its exit status.
