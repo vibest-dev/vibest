@@ -8,23 +8,23 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-pub use http::Attempt;
+use http::Attempt;
 
-pub const PROTOCOL: u32 = 20;
-pub const USAGE: &str = "usage: vibest harness hook <route> [header: value]...\n";
-pub const RETRY_DELAYS_MS: [u64; 3] = [100, 300, 900];
-pub const ATTEMPT_TIMEOUT: Duration = Duration::from_millis(5_000);
+const PROTOCOL: u32 = 20;
+const USAGE: &str = "usage: vibest harness hook <route> [header: value]...\n";
+const RETRY_DELAYS_MS: [u64; 3] = [100, 300, 900];
+const ATTEMPT_TIMEOUT: Duration = Duration::from_millis(5_000);
 
 #[derive(Debug, Clone)]
-pub struct HookEnv {
-    pub vibest_home: PathBuf,
-    pub session_id: String,
-    pub project_id: String,
-    pub process: Option<String>,
+pub(crate) struct HookEnv {
+    vibest_home: PathBuf,
+    session_id: String,
+    project_id: String,
+    process: Option<String>,
 }
 
 impl HookEnv {
-    pub fn from_process_env() -> Self {
+    fn from_process_env() -> Self {
         let vibest_home = match env::var_os("VIBEST_HOME") {
             Some(value) if !value.is_empty() => PathBuf::from(value),
             _ => {
@@ -60,7 +60,7 @@ fn header_value<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a s
         .map(|(_, value)| value.as_str())
 }
 
-pub fn build_headers(env: &HookEnv, header_lines: &[String]) -> Vec<(String, String)> {
+pub(crate) fn build_headers(env: &HookEnv, header_lines: &[String]) -> Vec<(String, String)> {
     let mut headers = vec![
         ("content-type".to_string(), "text/plain".to_string()),
         ("vibest-protocol".to_string(), PROTOCOL.to_string()),
@@ -69,9 +69,7 @@ pub fn build_headers(env: &HookEnv, header_lines: &[String]) -> Vec<(String, Str
         ("vibest-project-id".to_string(), env.project_id.clone()),
     ];
 
-    if let Some(process) = &env.process
-        && !process.is_empty()
-    {
+    if let Some(process) = &env.process {
         headers.push(("vibest-process".to_string(), process.clone()));
     }
 
@@ -87,7 +85,7 @@ pub fn build_headers(env: &HookEnv, header_lines: &[String]) -> Vec<(String, Str
     headers
 }
 
-pub fn post_with_retry(
+pub(crate) fn post_with_retry(
     socket_path: &Path,
     route: &str,
     headers: &[(String, String)],
@@ -133,23 +131,22 @@ fn is_valid_route(route: &str) -> bool {
             .any(|ch| ch == '\r' || ch == '\n' || ch == ' ')
 }
 
-pub fn run(
-    args: &[String],
+fn parse_args(args: &[String]) -> Option<(&str, &[String])> {
+    let (route, header_lines) = args.split_first()?;
+    if !is_valid_route(route) {
+        return None;
+    }
+    Some((route, header_lines))
+}
+
+fn run_route(
+    route: &str,
+    header_lines: &[String],
     env: &HookEnv,
     body: &[u8],
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
 ) -> u8 {
-    let Some((route, header_lines)) = args.split_first() else {
-        let _ = stderr.write_all(USAGE.as_bytes());
-        return 2;
-    };
-
-    if !is_valid_route(route) {
-        let _ = stderr.write_all(USAGE.as_bytes());
-        return 2;
-    }
-
     let headers = build_headers(env, header_lines);
     let socket_path = env.vibest_home.join("vibest.sock");
     let result = post_with_retry(
@@ -175,13 +172,21 @@ pub fn run(
 }
 
 pub fn run_from_stdio(args: &[String]) -> u8 {
-    let mut body = Vec::new();
-    let _ = io::stdin().read_to_end(&mut body);
-
-    let env = HookEnv::from_process_env();
     let mut stdout = io::stdout().lock();
     let mut stderr = io::stderr().lock();
-    run(args, &env, &body, &mut stdout, &mut stderr)
+    let Some((route, header_lines)) = parse_args(args) else {
+        let _ = stderr.write_all(USAGE.as_bytes());
+        return 2;
+    };
+
+    let mut body = Vec::new();
+    if let Err(error) = io::stdin().read_to_end(&mut body) {
+        let _ = writeln!(stderr, "vibest harness hook failed (stdin: {error})");
+        return 1;
+    }
+
+    let env = HookEnv::from_process_env();
+    run_route(route, header_lines, &env, &body, &mut stdout, &mut stderr)
 }
 
 #[cfg(test)]
@@ -209,6 +214,16 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn protocol_matches_typescript_schema() {
+        let ts_version = include_str!("../../../packages/schema/src/version.ts");
+        let expected = format!("PROTOCOL = {PROTOCOL}");
+        assert!(
+            ts_version.contains(&expected),
+            "expected {expected:?} in packages/schema/src/version.ts, got: {ts_version:?}"
+        );
     }
 
     #[test]
@@ -244,7 +259,7 @@ mod tests {
     }
 
     #[test]
-    fn omits_vibest_process_when_unset_or_empty() {
+    fn omits_vibest_process_when_unset() {
         let env = HookEnv {
             vibest_home: PathBuf::from("/tmp/vibest"),
             session_id: String::new(),
