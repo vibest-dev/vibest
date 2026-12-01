@@ -584,7 +584,7 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
-    restartProcess: Effect.fn("SessionStore.restartProcess")((id: string) =>
+    restartProcess: Effect.fn("SessionStore.restartProcess")((id: string, conversation?: string | null) =>
       tx(
         Effect.gen(function* () {
           const current = yield* currentProcess(id)
@@ -593,10 +593,9 @@ export const make = Effect.gen(function* () {
           yield* endProcess(id, "restart")
           const { resume: _, pid: __, ...start } = current.start
 
-          return yield* startProcess(id, {
-            ...start,
-            ...(current.harnessSessionId && { resume: current.harnessSessionId }),
-          })
+          const resume = conversation ?? current.harnessSessionId
+
+          return yield* startProcess(id, { ...start, ...(resume && { resume }) })
         }),
       ).pipe(Effect.orDie),
     ),

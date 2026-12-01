@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
 import { executionStateOf, exitedAt, pidOf } from "@vibest/core/database/rows"
 import { InboxStore } from "@vibest/core/inbox/store"
+import { peekHint } from "@vibest/core/runtime/registry"
 import { Session } from "@vibest/core/session"
 import { SessionLive, type Restarted } from "@vibest/core/session/live"
 import { detailOf } from "@vibest/core/session/replies"
 import { noticeEnvelope } from "@vibest/core/session/replies"
-import { CONTINUE, continueText } from "@vibest/core/session/restart"
+import { CONTINUE, continueText, RESTART_TIMEOUT } from "@vibest/core/session/restart"
 import { SessionStore } from "@vibest/core/session/store"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { VibestCommand } from "@vibest/schema/layout"
@@ -446,6 +447,105 @@ describe("restart in place", () => {
       assert.deepInclude(outcome, { id, ok: true })
       const [run] = yield* herdr.callsTo("run")
       assert.isFalse(run!.env.some((pair) => pair.startsWith("VIBEST_EXECUTION=")))
+    }),
+  )
+})
+
+const busyClaudeSubagent = (confirmsTask: boolean) =>
+  Effect.gen(function* () {
+    const sessionStore = yield* SessionStore.Service
+    const sessions = yield* Session.Service
+    const herdr = yield* FakeRuntime
+
+    const pids = yield* Ref.make(700)
+
+    if (!confirmsTask)
+      yield* Ref.set(herdr.onStarted, (session) =>
+        Effect.flatMap(
+          Ref.updateAndGet(pids, (pid) => pid + 1),
+          (pid) =>
+            Clock.currentTimeMillis.pipe(Effect.flatMap((at) => sessionStore.patchLive(session, { ready: at, pid }))),
+        ),
+      )
+    const repo = yield* makeRepository
+    const key = yield* projectOf(repo)
+    yield* sessionStore.startRoot(
+      key,
+      "claude",
+      false,
+      { runtime: RUNTIME, target: { id: "test/coord" } },
+      { agent: "coordinator" },
+    )
+
+    const { id } = yield* sessions.spawn({
+      agent: "general",
+      machine: { id: "local" },
+      root: repo,
+      parentSessionId: "creator",
+      projectId: key,
+      name: "t",
+      prompt: "do it",
+      runtime: "herdr",
+      harness: "claude",
+    })
+
+    yield* until(sessionStore.getSession(id), (w) => !!w && (w.process?.placedAt ?? null) !== null)
+    yield* sessions.check(id)
+    const conversation = (yield* sessionStore.getSession(id))!.process!.harnessSessionId!
+
+    return { sessionStore, sessions, id, conversation }
+  })
+
+const restartedArgv = (id: string) =>
+  Effect.gen(function* () {
+    const sessionStore = yield* SessionStore.Service
+    const herdr = yield* FakeRuntime
+    const ran = yield* herdr.hold("run")
+    const restarting = yield* Effect.forkChild((yield* Session.Service).restart([id]))
+    yield* ran.reached
+    yield* sessionStore.noteIntegration(id, { version: VERSION, protocol: PROTOCOL })
+    yield* ran.release()
+    const [outcome] = yield* Fiber.join(restarting)
+    assert.deepInclude(outcome, { id, ok: true })
+
+    return (yield* herdr.callsTo("run"))[0]!.argv
+  })
+
+describe("restart of a Claude subagent in its first execution", () => {
+  test(
+    "the harness took the first task: the restart resumes its conversation",
+    Effect.gen(function* () {
+      const { id, conversation } = yield* busyClaudeSubagent(true)
+      const argv = yield* restartedArgv(id)
+      assert.includeMembers([...argv], ["--resume", conversation])
+      assert.notInclude([...argv], "--session-id")
+    }),
+  )
+
+  test(
+    "the harness never confirmed the first task: the fresh start gets a new conversation id, never the one its last process ran",
+    Effect.gen(function* () {
+      const { sessionStore, id, conversation } = yield* busyClaudeSubagent(false)
+      const argv = yield* restartedArgv(id)
+      const fresh = argv[argv.indexOf("--session-id") + 1]!
+      assert.notInclude([...argv], "--resume")
+      assert.notStrictEqual(fresh, conversation)
+      assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId, fresh)
+    }),
+  )
+
+  test(
+    "a relaunch that never reports back names what its terminal shows",
+    Effect.gen(function* () {
+      const { sessions, id } = yield* busyClaudeSubagent(true)
+      const ran = yield* (yield* FakeRuntime).hold("run")
+      const restarting = yield* Effect.forkChild(sessions.restart([id]))
+      yield* ran.reached
+      yield* ran.release()
+      yield* TestClock.adjust(RESTART_TIMEOUT)
+      const [outcome] = yield* Fiber.join(restarting)
+      assert.deepInclude(outcome, { id, ok: false })
+      assert.isTrue(outcome!.message.endsWith(`${peekHint(id)}\nIts terminal shows:\npane tail`), outcome!.message)
     }),
   )
 })

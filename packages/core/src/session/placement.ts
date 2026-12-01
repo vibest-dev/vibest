@@ -1,6 +1,6 @@
 import { Harness as PluginHarness } from "@vibest/plugin/effect"
 import { messageOf } from "@vibest/schema/error"
-import { sessionLabel } from "@vibest/schema/id"
+import { randomId, sessionLabel } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { NoSuchSession } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -203,8 +203,10 @@ export const make = Effect.gen(function* () {
     const system = systemPrompt(input)
     const adapter = yield* harnesses.get(harnessIdOf(session))
     const pluginDir = yield* harness.plugin(adapter.id)
-    const id = session.process?.harnessSessionId ?? null
-    const resumeThis = resume && id !== null && (yield* sessionStore.canResumeConversation(session.id, id))
+    const known = session.process?.harnessSessionId ?? null
+    const resumeThis = resume && known !== null && (yield* sessionStore.canResumeConversation(session.id, known))
+    const relaunched = adapter.ownSessionId && (session.process?.placedAt ?? null) !== null
+    const id = resumeThis || !relaunched ? known : randomId()
     const env = { ...vibestEnv(session, input.board.own[0]?.id), ...(yield* cliEnv(vibest, adapter.id)) }
 
     const worktree = yield* worktreeOf(session).pipe(
@@ -223,7 +225,7 @@ export const make = Effect.gen(function* () {
     if ((yield* promptChanged(systemPromptFile, promptRevision(input))) && resumeThis && adapter.systemPromptInPrompt)
       yield* inboxStore.insertNoticeTo(session.id, promptChangedNotice(systemPromptFile))
 
-    return {
+    const launch = {
       harness: adapter.id,
       argv: PluginHarness.harnessArgv(
         adapter,
@@ -246,6 +248,8 @@ export const make = Effect.gen(function* () {
       system,
       env,
     } satisfies Launch
+
+    return { launch, conversation: id }
   }, provided)
 
   const firstText = Effect.fn("Placement.firstText")(function* (session: SessionRow, task: string) {
@@ -274,7 +278,7 @@ export const make = Effect.gen(function* () {
     resume: boolean,
     first?: FirstInput,
   ) {
-    const base = yield* launchOf(session, resume, first?.text)
+    const { launch: base, conversation } = yield* launchOf(session, resume, first?.text)
     const execution = yield* Ref.make<number | undefined>(undefined)
     let openedId: number | undefined
     const launch = (process: number | undefined) => withExecution(withProcess(base, process), openedId)
@@ -307,7 +311,7 @@ export const make = Effect.gen(function* () {
 
     const starting = <A, E, R>(start: Effect.Effect<A, E, R>) => start.pipe(Effect.onError((cause) => abandoned(cause)))
 
-    return { launch, beforeStart, starting, deliver }
+    return { launch, conversation, beforeStart, starting, deliver }
   }, provided)
 
   const projectName = (root: string) =>
