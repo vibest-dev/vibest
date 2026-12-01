@@ -5,10 +5,9 @@ import { iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { awayNote, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
-import { openProject, openProjectNewMenu, type Selected } from "../../shared/session-ui.ts"
+import { openProject, openProjectNewMenu, type Selected, statusText } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { workingText } from "../../shared/working-text.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
@@ -83,18 +82,6 @@ export class ProjectsView {
       .child(mark.text)
   }
 
-  activityIndicator(activity: ProjectGroup["activity"]): Element | null {
-    const t = this.t
-
-    if (activity === "idle" || activity === "working") return null
-
-    return div()
-      .size(8)
-      .flex_none()
-      .rounded_full()
-      .bg(t[activity] ?? t.foreground)
-  }
-
   group(g: ProjectGroup, index: number): Element {
     const t = this.t
     const ui = this.ui
@@ -102,7 +89,7 @@ export class ProjectsView {
     const on = ui.selected?.group.key === g.key
     const hovered = ui.hovered === id
     const away = awayNote(g)
-    const indicator = g.tops.length > 0 ? this.activityIndicator(g.activity) : null
+    const status = g.tops.length > 0 ? statusText(t, g.activity) : null
 
     const row = this.row(id, ROW, on, (cx) => openProject(g, cx))
       .child(this.mark(g))
@@ -132,10 +119,7 @@ export class ProjectsView {
             .tooltip(away ?? ""),
         ),
       )
-      .when(g.tops.length > 0 && g.activity === "working", (el) => el.child(workingText(t.working)))
-      .when(indicator !== null, (el) =>
-        el.child(h_flex().size(MARK).flex_none().items_center().justify_center().child(indicator!)),
-      )
+      .when(status !== null, (el) => el.child(status!))
   }
 
   render(groups: readonly ProjectGroup[], note: string): Element {

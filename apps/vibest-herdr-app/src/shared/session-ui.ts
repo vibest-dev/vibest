@@ -56,6 +56,18 @@ const labelOf = (status: string): string | null => {
   }
 }
 
+export const statusText = (t: Theme, status: string): Element | null => {
+  const label = labelOf(status)
+
+  return label === null
+    ? null
+    : div()
+        .flex_none()
+        .text_size(SMALL())
+        .text_color(t[status] ?? t.foreground)
+        .child(label)
+}
+
 export const statusLabel = (status: string): string => labelOf(status) ?? "Idle"
 
 export const statusMark = (t: Theme, status: string, lastActive: number | null, now: number): Element => {

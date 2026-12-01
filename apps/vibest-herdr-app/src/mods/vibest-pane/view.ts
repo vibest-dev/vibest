@@ -4,9 +4,9 @@ import { type PaneInfo, run } from "herdr"
 
 import { CONTENT, HEADER_X } from "../../shared/metrics.ts"
 import { isProjectTab } from "../../shared/project-space.ts"
+import { statusText } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
-import { workingText } from "../../shared/working-text.ts"
 import { paneName, shortFolder } from "./header.ts"
 
 const programIcon = (p: PaneInfo, color: Color): Element | null => {
@@ -50,7 +50,7 @@ export const paneHeader = (t: Theme, p: PaneInfo, home: string): Element => {
     .when(pic !== null, (el) => el.child(pic))
     .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(paneName(p)))
     .child(div().flex_1().truncate().text_color(t.dim).child(shortFolder(p.cwd, home)))
-    .when(p.status === "working", (el) => el.child(workingText(t.working)))
+    .when(p.status === "working", (el) => el.child(statusText(t, "working")!))
     .when(p.status === "blocked", (el) =>
       el.child(
         div()
