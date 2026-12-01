@@ -109,21 +109,31 @@ const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, group:
             .gap(8)
             .items_center()
             .child(
-              div().flex_1().min_w(0).truncate().text_size(TEXT()).font_medium().text_color(t.foreground).child(s.name),
+              v_flex()
+                .flex_1()
+                .min_w(0)
+                .child(div().truncate().text_size(TEXT()).font_medium().text_color(t.foreground).child(s.name))
+                .when(s.branch !== "", (el) =>
+                  el.child(div().truncate().text_size(SMALL()).text_color(t.dim).child(firstBranch(s.branch))),
+                ),
             )
-            .child(statusText(t, s.status)),
-        )
-        .child(
-          h_flex()
-            .gap(8)
-            .items_center()
-            .text_size(SMALL())
-            .text_color(t.dim)
-            .child(div().flex_1().min_w(0).truncate().child(firstBranch(s.branch)))
-            .when(s.machine !== LOCAL, (el) =>
-              el.child(div().flex_none().px(4).rounded(4).bg(t.hover).text_color(t.muted).child(s.machine)),
-            )
-            .child(div().flex_none().child(relativeTime(s.lastActive, now))),
+            .child(
+              v_flex()
+                .flex_none()
+                .items_end()
+                .child(statusText(t, s.status))
+                .child(
+                  h_flex()
+                    .gap(8)
+                    .items_center()
+                    .text_size(SMALL())
+                    .text_color(t.dim)
+                    .when(s.machine !== LOCAL, (el) =>
+                      el.child(div().px(4).rounded(4).bg(t.hover).text_color(t.muted).child(s.machine)),
+                    )
+                    .child(relativeTime(s.lastActive, now)),
+                ),
+            ),
         ),
     )
 
