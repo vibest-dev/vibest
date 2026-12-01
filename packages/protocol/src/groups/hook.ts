@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
 import { Forbidden } from "../errors.ts"
-import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { AdmissionMiddleware, AgentMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 export const HookGroup = HttpApiGroup.make("server.hook")
   .add(
@@ -15,6 +15,7 @@ export const HookGroup = HttpApiGroup.make("server.hook")
       success: Schema.Struct({ process: Schema.optional(Schema.Number) }),
       error: [Forbidden, NoSuchSession],
     })
+      .middleware(AgentMiddleware)
       .middleware(CallerMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "hook.ready", summary: "Report harness session ready" })),
   )
@@ -47,6 +48,7 @@ export const HookGroup = HttpApiGroup.make("server.hook")
       success: Schema.Unknown,
       error: [Forbidden, HarnessUnavailable],
     })
+      .middleware(AgentMiddleware)
       .middleware(CallerMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "hook.guard", summary: "Check harness tool call guard" })),
   )

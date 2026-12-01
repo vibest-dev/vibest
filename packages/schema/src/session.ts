@@ -66,7 +66,7 @@ const clipPreview = (s: string) => {
 }
 
 const agentHead = (sender: Extract<Detail["sender"], { readonly type: "agent" }>) => {
-  const id = sender.session.slice(0, 8)
+  const id = sender.session
 
   if (sender.agent !== undefined)
     return `Message from @${titledSender(sender.agent)} · ${sender.title ?? ""} (${sender.machine === undefined ? id : `${id} on ${sender.machine}`})`
@@ -283,9 +283,22 @@ export const HarnessChoice = Schema.Struct({
   binary: Schema.String,
   problem: Schema.NullOr(Schema.String),
   models: Schema.Array(HarnessModel),
+  version: Schema.optional(Schema.String),
+  minVersion: Schema.optional(Schema.String),
+  update: Schema.optional(Schema.Array(Schema.String)),
 })
 
 export type HarnessChoice = typeof HarnessChoice.Type
+
+export const HarnessSetup = Schema.Struct({
+  harness: Schema.String,
+  description: Schema.String,
+  file: Schema.String,
+  before: Schema.NullOr(Schema.String),
+  after: Schema.String,
+})
+
+export type HarnessSetup = typeof HarnessSetup.Type
 
 export const AgentListing = Schema.Struct({
   agents: Schema.Array(
@@ -296,6 +309,8 @@ export const AgentListing = Schema.Struct({
       harness: Schema.optional(Schema.String),
       provider: Schema.optional(Schema.String),
       model: Schema.optional(Schema.String),
+      mcpServers: Schema.optional(Schema.Array(Schema.String)),
+      warnings: Schema.optional(Schema.Array(Schema.String)),
       system: Schema.String,
     }),
   ),

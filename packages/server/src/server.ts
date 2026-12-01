@@ -1,5 +1,6 @@
 import { Agents } from "@vibest/core/agent/registry"
 import { App } from "@vibest/core/app"
+import { AttentionStore } from "@vibest/core/attention/store"
 import { Automation, AutomationStore } from "@vibest/core/automation"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
@@ -15,6 +16,7 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { Mcp } from "@vibest/core/mcp"
 import { Plugins } from "@vibest/core/plugin"
 import { Project } from "@vibest/core/project"
+import { ProjectArchive } from "@vibest/core/project/archive"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
@@ -26,6 +28,7 @@ import { Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
+import { TaskStore } from "@vibest/core/task/store"
 import { Git } from "@vibest/core/worktree/git"
 import { VibestApi } from "@vibest/protocol/api"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -34,8 +37,9 @@ import { Etag, HttpPlatform, HttpRouter, HttpServer } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 
-import { AdmissionLive, CallerMiddlewareLive, ProtocolMiddlewareLive } from "./gates.ts"
+import { AdmissionLive, CallerGuardsLive, CallerMiddlewareLive, ProtocolMiddlewareLive } from "./gates.ts"
 import { AgentHandler } from "./handlers/agent.ts"
+import { AttentionHandler } from "./handlers/attention.ts"
 import { AutomationHandler } from "./handlers/automation.ts"
 import * as CallerChecks from "./handlers/caller.ts"
 import { CodeModeHandler } from "./handlers/codemode.ts"
@@ -52,6 +56,7 @@ import { RemoteHandler, routingLayer } from "./handlers/remote.ts"
 import { RuntimeHandler } from "./handlers/runtime.ts"
 import { SessionHandler } from "./handlers/session.ts"
 import { SubscriptionHandler } from "./handlers/subscription.ts"
+import { TaskHandler } from "./handlers/task.ts"
 import { WatchHandler } from "./handlers/watch.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import * as Listing from "./listing.ts"
@@ -84,6 +89,8 @@ export const handlersCore = Layer.mergeAll(
   McpHandler,
   CodeModeHandler,
   AutomationHandler,
+  TaskHandler,
+  AttentionHandler,
   SubscriptionHandler,
   MachineHandler,
   RemoteHandler,
@@ -97,6 +104,7 @@ export const handlers = handlersCore.pipe(
 
 const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json" }).pipe(
   Layer.provide(handlersCore),
+  Layer.provide(CallerGuardsLive),
   Layer.provide(CallerMiddlewareLive),
   Layer.provide(AdmissionLive),
   Layer.provide(ProtocolMiddlewareLive),
@@ -151,6 +159,9 @@ export const handlerDeps = [
   CodeMode.node,
   AutomationStore.node,
   Automation.node,
+  ProjectArchive.node,
+  TaskStore.node,
+  AttentionStore.node,
   Processes.node,
   Project.node,
   Remote.node,

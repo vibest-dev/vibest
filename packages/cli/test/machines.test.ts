@@ -611,7 +611,7 @@ describe("another machine's vibestd runs agents here", () => {
         "NoSuchSession",
       )
       assert.strictEqual(
-        (yield* a1(b.raw["server.session"]["session.get"]({ params: { id: session.slice(0, 8) }, query: {} }))).id,
+        (yield* a1(b.raw["server.session"]["session.get"]({ params: { id: session.slice(0, 20) }, query: {} }))).id,
         session,
       )
       yield* a1(b.raw["server.session"]["session.send"]({ params: { id: session }, payload: { message: "again" } }))
@@ -649,7 +649,7 @@ describe("another machine's vibestd runs agents here", () => {
       Effect.gen(function* () {
         const b = yield* peerB
         const a = randomId()
-        const other = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        const other = "ses_bbbbbbbbbbbbbbbbbbbbbbbbbb"
         const x = yield* b.as(a, "aproj")
         const z = yield* b.as(a, "aproj", other)
         const user = yield* b.as(a, "aproj", REMOTE_BY_USER)
@@ -690,7 +690,7 @@ describe("another machine's vibestd runs agents here", () => {
           ),
         )
 
-        assert.include(sent[0]!.content, `<session-id>${A_ENTRY.slice(0, 8)}</session-id>`)
+        assert.include(sent[0]!.content, `<session-id>${A_ENTRY}</session-id>`)
         assert.include(sent[0]!.content, "<machine>my-workstation</machine>")
         assert.strictEqual(sent[1]!.content, "from the user")
         assert.deepStrictEqual(yield* b.run(sendersTo(session)), [
@@ -706,7 +706,7 @@ describe("another machine's vibestd runs agents here", () => {
       const a = randomId()
       const x = yield* b.as(a, "aproj")
       const { session } = yield* b.spawn(x)
-      const grandchild = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+      const grandchild = "ses_cccccccccccccccccccccccccc"
       yield* b.db.session.insertSession(
         { ...peerSession, id: grandchild, name: "grand", createdAt: 1, lastActive: 1 },
         b.project,

@@ -17,7 +17,7 @@ import {
 import { replyOf, binary, expect, herdr, paneOf, row, Skip, until } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
-type Info = { directory: string; preferences: string; docs: string; memories: string; artifacts: string }
+type Info = { directory: string; preferences: string; notes: string; memories: string; artifacts: string }
 
 const filesExecution =
   (results: Record<string, Array<string>>, names: { write: string; read: string; path: string; bash: string }) =>
@@ -39,11 +39,11 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P2",
     covers: ["P1"],
-    title: "project search finds text in docs, memories and artifacts files, as kind/path:line: text",
+    title: "project search finds text in memories and artifacts files, as kind/path:line: text",
     run: async (w) => {
-      const info = await w.json<Info>(["project", "info"])
+      const info = await w.json<Info>(["project", "get"])
 
-      for (const kind of ["docs", "memories", "artifacts"] as const) {
+      for (const kind of ["memories", "artifacts"] as const) {
         await fs.mkdir(path.join(info[kind], "e2e"), { recursive: true })
         await fs.writeFile(path.join(info[kind], "e2e", `${kind}.md`), `# ${kind}\nneedle-${kind}\n`)
         const { hits } = await w.json<{ hits: Array<string> }>(["project", "search", `needle-${kind}`, "--kind", kind])
@@ -100,7 +100,7 @@ const checks: ReadonlyArray<Check> = [
         const repo = await newRepository(w, "files")
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-files", pi.url)}`
         await w.daemon()
-        const info = await w.json<Info>(["project", "info"], { cwd: repo })
+        const info = await w.json<Info>(["project", "get"], { cwd: repo })
         await fs.mkdir(info.memories, { recursive: true })
         await fs.writeFile(
           path.join(info.memories, "legacy.md"),
@@ -226,7 +226,7 @@ const checks: ReadonlyArray<Check> = [
       await sh(before, "git", "commit", "-q", "--allow-empty", "-m", "init")
       await sh(before, "git", "remote", "add", "origin", "git@example.com:e2e/p7.git")
       const old = await fs.realpath(before)
-      const info = await w.json<Info>(["project", "info"], { cwd: old })
+      const info = await w.json<Info>(["project", "get"], { cwd: old })
       await fs.mkdir(info.memories, { recursive: true })
       await fs.writeFile(path.join(info.memories, "a.md"), "kept across the move\n")
       const project = row<{ id: string }>(w, "SELECT project_id AS id FROM project_repository WHERE path = ?", old)
@@ -278,7 +278,7 @@ const checks: ReadonlyArray<Check> = [
         row<{ d: string }>(w, "SELECT directory AS d FROM project WHERE id = ?", project!.id)?.d === moved,
         "project.directory is not the new place",
       )
-      const now = await w.json<Info>(["project", "info"], { cwd: moved })
+      const now = await w.json<Info>(["project", "get"], { cwd: moved })
       expect(now.directory === info.directory, `the project folder is now ${now.directory}, was ${info.directory}`)
       const listed = (await w.json<{ sessions: Array<{ worktree: string }> }>(["ls", "--all"], { cwd: moved })).sessions
       expect(
@@ -419,6 +419,60 @@ const checks: ReadonlyArray<Check> = [
       const refused = await w.vibest(["project", "create", "full", "--from", "../a"], { cwd })
       expect(refused.code !== 0 && refused.stderr.includes("not empty"), refused.stderr)
       expect((await fs.readFile(path.join(full, "keep"), "utf8")) === "keep\n", "the non-empty target was touched")
+    },
+  },
+  {
+    id: "P12",
+    title:
+      "vibest project archive hides a project from project list (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive until --force archives it",
+    run: async (w) => {
+      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+
+      type Listed = Array<{ id: string; directory: string; archivedAt: number | null }>
+
+      const repo = await fs.realpath(await newRepository(w, "p12"))
+      const info = await w.json<Info>(["project", "get"], { cwd: repo })
+      await fs.mkdir(info.memories, { recursive: true })
+      await fs.writeFile(path.join(info.memories, "kept.md"), "kept across the archive\n")
+      const [project] = (await w.json<Listed>(["project", "list"])).filter((p) => p.directory === repo)
+      expect(project !== undefined, "project list does not show the new project")
+
+      const archived = await w.json<{ id: string; archivedSessions: Array<string> }>(["project", "archive"], {
+        cwd: repo,
+      })
+
+      expect(archived.id === project!.id, JSON.stringify(archived))
+      expect(!(await w.json<Listed>(["project", "list"])).some((p) => p.id === project!.id), "archived project listed")
+      const all = (await w.json<Listed>(["project", "list", "--all"])).find((p) => p.id === project!.id)
+      expect(all !== undefined && all.archivedAt !== null, `project list --all: ${JSON.stringify(all)}`)
+      expect(
+        (await fs.readFile(path.join(info.memories, "kept.md"), "utf8")) === "kept across the archive\n",
+        "the project folder changed",
+      )
+
+      const session = `${w.herdrSession}-p12`
+
+      try {
+        await w.entry({ cwd: repo, session })
+        const back = (await w.json<Listed>(["project", "list"])).find((p) => p.id === project!.id)
+        expect(back?.archivedAt === null, `vibest in the directory did not bring it back: ${JSON.stringify(back)}`)
+
+        const refused = await w.vibest(["project", "archive", project!.id], { cwd: repo })
+        expect(
+          refused.code !== 0 && refused.stderr.includes("not archived"),
+          `archive with a live session: ${refused.code} ${refused.stderr}`,
+        )
+
+        const forced = await w.json<{ archivedSessions: Array<string> }>(["project", "archive", repo, "--force"], {
+          cwd: repo,
+          timeoutMs: 60_000,
+        })
+
+        expect(forced.archivedSessions.length === 1, JSON.stringify(forced))
+        expect(!(await w.json<Listed>(["project", "list"])).some((p) => p.id === project!.id), "forced archive listed")
+      } finally {
+        await dropHerdrSession(w, session)
+      }
     },
   },
 ]

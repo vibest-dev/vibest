@@ -48,8 +48,8 @@ run it again. A running session takes messages as usual whatever the limit. `vib
 
 ## S20. Ids and peek
 
-`vibest run` answers the session that ran it a UUID; herdr names the agent `s-` and 30 characters of it; `vibest result` takes the first 8
-characters and `vibest peek` 12; the session's system prompt is a file of its own. `vibest peek` prints the terminal, at
+`vibest run` answers the session that ran it a session id (`ses_` and 26 characters, newest first when sorted); herdr names the agent `s-` and
+that id; `vibest result` takes the full id and `vibest peek` a unique prefix of it; the session's system prompt is a file of its own. `vibest peek` prints the terminal, at
 most N lines with `--lines N`, and refuses an id it does not know.
 
 ## S27. Archiving with a process in the worktree
@@ -84,7 +84,7 @@ manage (send to, interrupt, peek at, archive) only the sessions it started.
 
 A user defines an agent with one Markdown file, `~/.vibest/agents/<id>.md`: the file name is the id (lowercase letters,
 digits and `-`, starting with a letter, at most 32 characters), the frontmatter holds `description` (required) and
-optionally `name` (equal to the file name), `harness`, `provider` and `model`, and the text after it is the prompt.
+optionally `name` (equal to the file name), `harness`, `provider`, `model` and `mcpServers`, and the text after it is the prompt.
 Each file is a whole definition: it does not take another agent's prompt or guard.
 
 ```markdown
@@ -100,7 +100,7 @@ You are a reviewer. Read the diff of the branch you are given against main …
 
 A saved file is listed by `vibest agent list` within a few seconds, without restarting vibestd, and removing it
 removes the agent. `vibest run --agent <id>` starts a session with that file's prompt, and the session facts of every
-new session list the agents it can start (`<id> (<description>)`, the first 20). `vibest agent show <id>` prints one
+new session list the agents it can start (`<id> (<description>)`, the first 20). `vibest agent get <id>` prints one
 definition with its whole prompt. A session takes an edited file at its next process start, never mid-conversation.
 
 ## S61. An invalid agent file
@@ -197,3 +197,14 @@ and an archived session are refused. A session on another machine is stopped the
 has `vibest stop`; an older one is refused with a hint to update it. A plugin stops a session with
 `ctx.session.stop(id)`, recorded as the plugin; with `{ idleSince }` it stops the session only if it has done nothing
 since then and nothing waits for it, and answers whether it stopped it.
+
+## S68. Per-agent MCP server scoping
+
+An agent file may declare `mcpServers` as an inline or block YAML list of centrally configured MCP server names (omitted
+inherits all enabled servers; `[]` or an empty block disables all external MCP servers). Claude Code inline server
+config objects and unconfigured or disabled server names never invalidate the agent or block `vibest run --agent <id>`:
+named inline entries extract the server name and surface non-blocking `warnings` in `vibest agent list` and
+`vibest agent get <id>`. For a session of a scoped agent, `vibestd` filters `Session facts`, `mcp.list`, `mcp.tools`,
+`mcp.search`, and `codemode.declarations` to the allowlist, refuses disallowed servers with `Forbidden` before waking or
+connecting them across MCP, CodeMode, and Automation creation, and enforces the same allowlist during background
+execution of automations owned by that session.

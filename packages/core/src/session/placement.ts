@@ -9,6 +9,7 @@ import { ChildProcessSpawner } from "effect/process"
 
 import { definitionIn, withExecution, withProcess, type Launch } from "../agent/launch.ts"
 import { Agents } from "../agent/registry.ts"
+import { AttentionStore } from "../attention/store.ts"
 import {
   type SessionRow,
   harnessIdOf,
@@ -37,6 +38,7 @@ import {
 } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
+import { TaskStore } from "../task/store.ts"
 import { addWorktree, copyIncluded, mainCheckout, removeWorktree, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { Executions, notStartedMessage, Pickup } from "./executions.ts"
@@ -44,8 +46,11 @@ import { SessionLocks, terminalLock } from "./locks.ts"
 import { isUsageLimitError } from "./replies.ts"
 import { SessionStore } from "./store.ts"
 import {
+  boardOf,
   configuredMcpServers,
   projectText,
+  promptRevision,
+  type SystemPromptInput,
   removeSystemPrompt,
   systemPrompt,
   withTask,
@@ -87,6 +92,8 @@ export const make = Effect.gen(function* () {
   const vibest = yield* VibestCommand
   const { openFirst, launched } = yield* Executions.Service
   const locks = yield* SessionLocks.Service
+  const taskStore = yield* TaskStore.Service
+  const attentionStore = yield* AttentionStore.Service
 
   const provided = <A, E>(
     effect: Effect.Effect<
@@ -121,8 +128,8 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  const vibestEnv = (session: SessionRow, process?: number) => ({
-    ...(process !== undefined && { VIBEST_PROCESS: String(process) }),
+  const vibestEnv = (session: SessionRow, taskId: string | undefined) => ({
+    ...(taskId !== undefined && { VIBEST_TASK_ID: taskId }),
     VIBEST_SESSION_ID: session.id,
     VIBEST_PROJECT_ID: session.projectId,
     VIBEST_PROJECT_DIR: layout.project(session.projectId),
@@ -132,7 +139,14 @@ export const make = Effect.gen(function* () {
     VIBEST_HOME: layout.home,
   })
 
-  const systemPromptOf = Effect.fn("Placement.systemPromptOf")(function* (session: SessionRow) {
+  const boardFor = Effect.fn("Placement.boardFor")(function* (session: SessionRow) {
+    const tasks = yield* taskStore.list(session.projectId)
+    const attention = yield* attentionStore.list(session.projectId, false)
+
+    return boardOf(session.id, tasks, attention.length)
+  })
+
+  const promptInputOf = Effect.fn("Placement.promptInputOf")(function* (session: SessionRow) {
     const creator = yield* sessionStore.creatorLabel(session.id)
     const directory = yield* sessionStore.sessionDirectory(session.id)
     const projectDirectory = yield* projectStore.projectDirectory(session.projectId)
@@ -147,8 +161,10 @@ export const make = Effect.gen(function* () {
     const creatorLinked =
       creator !== undefined && (yield* inboxStore.maySend(session.id, creator.id, creator.remote ?? ""))
 
-    return systemPrompt({
-      system: (yield* definitionIn(agents, session.agent)).system,
+    const definition = yield* definitionIn(agents, session.agent)
+
+    return {
+      system: definition.system,
       id: session.id,
       checkout,
       sharer: yield* sessionStore.earlierSharer(session.id),
@@ -157,18 +173,39 @@ export const make = Effect.gen(function* () {
       projectDir: layout.project(session.projectId),
       scratchpadDir: layout.scratchpadDir(session.projectId),
       agents: agents.all,
-      mcpServers: yield* configuredMcpServers(layout.home, directory || projectDirectory || undefined),
+      mcpServers: yield* configuredMcpServers(
+        layout.home,
+        directory || projectDirectory || undefined,
+        definition.mcpServers,
+      ),
+      board: yield* boardFor(session),
       ...(yield* projectText(layout.project(session.projectId))),
-    })
+    } satisfies SystemPromptInput
   }, provided)
 
+  const systemPromptOf = (session: SessionRow) => Effect.map(promptInputOf(session), systemPrompt)
+
+  const revisionFile = (promptFile: string) => path.join(path.dirname(promptFile), "system-prompt.revision")
+
+  const promptChanged = Effect.fn("Placement.promptChanged")(function* (promptFile: string, revision: string) {
+    const file = revisionFile(promptFile)
+    const previous = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => undefined))
+    yield* fs.writeFileString(file, revision).pipe(Effect.ignore)
+
+    return previous !== revision
+  })
+
+  const promptChangedNotice = (promptFile: string) =>
+    `Your system prompt changed since this conversation began (for example after vibest update). Read ${promptFile} before you continue: it holds your current instructions and session facts.`
+
   const launchOf = Effect.fn("Placement.launchOf")(function* (session: SessionRow, resume: boolean, first?: string) {
-    const system = yield* systemPromptOf(session)
+    const input = yield* promptInputOf(session)
+    const system = systemPrompt(input)
     const adapter = yield* harnesses.get(harnessIdOf(session))
     const pluginDir = yield* harness.plugin(adapter.id)
     const id = session.process?.harnessSessionId ?? null
     const resumeThis = resume && id !== null && (yield* sessionStore.canResumeConversation(session.id, id))
-    const env = { ...vibestEnv(session), ...(yield* cliEnv(vibest, adapter.id)) }
+    const env = { ...vibestEnv(session, input.board.own[0]?.id), ...(yield* cliEnv(vibest, adapter.id)) }
 
     const worktree = yield* worktreeOf(session).pipe(
       Effect.catchTag("NoSuchSession", (error) =>
@@ -181,6 +218,10 @@ export const make = Effect.gen(function* () {
     const scratchpadDir = layout.scratchpadDir(session.projectId)
     yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
     yield* fs.makeDirectory(scratchpadDir, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)
+    const systemPromptFile = yield* writeSystemPrompt(session.id, system)
+
+    if ((yield* promptChanged(systemPromptFile, promptRevision(input))) && resumeThis && adapter.systemPromptInPrompt)
+      yield* inboxStore.insertNoticeTo(session.id, promptChangedNotice(systemPromptFile))
 
     return {
       harness: adapter.id,
@@ -190,7 +231,7 @@ export const make = Effect.gen(function* () {
           worktree,
           projectDir: layout.project(session.projectId),
           scratchpadDir,
-          systemPromptFile: yield* writeSystemPrompt(session.id, system),
+          systemPromptFile,
           provider: session.process?.provider ?? null,
           model: session.process?.model ?? null,
           sessionId: id,
@@ -616,6 +657,7 @@ export const node = LayerNode.make({
   layer,
   deps: [
     Agents.node,
+    AttentionStore.node,
     ProjectStore.node,
     SessionStore.node,
     InboxStore.node,
@@ -627,6 +669,7 @@ export const node = LayerNode.make({
     Runtimes.node,
     SessionLocks.node,
     Subscriptions.node,
+    TaskStore.node,
     PlatformNode.childProcessSpawner,
     PlatformNode.fileSystem,
     PlatformNode.layout,

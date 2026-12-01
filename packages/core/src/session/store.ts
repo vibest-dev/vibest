@@ -1,5 +1,5 @@
 import { type ProcessEndReason, type Sender } from "@vibest/schema/event"
-import { entryLabel } from "@vibest/schema/id"
+import { entryLabel, SessionPrefix } from "@vibest/schema/id"
 import type { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import {
@@ -14,6 +14,7 @@ import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Predicate } from "effect"
 
+import { resolveOpenAttention } from "../attention/sql.ts"
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import {
@@ -293,12 +294,13 @@ export const make = Effect.gen(function* () {
 
     resolveSession: Effect.fn("SessionStore.resolveSession")((input: string, scope?: RemoteScope) =>
       Effect.gen(function* () {
-        if (!/^[0-9a-f-]{8,36}$/.test(input))
+        if (!SessionPrefix.test(input))
           return yield* new NoSuchSession({
             id: input,
-            message: /^[0-9a-f-]{1,7}$/.test(input)
-              ? `${input}: a session id or a prefix of at least 8 of its characters`
-              : `no session ${input}`,
+            message:
+              input === "ses" || input === "ses_"
+                ? `${input}: a session id (ses_…) or a unique prefix of one`
+                : `no session ${input}`,
           })
 
         const rows = yield* sql<{
@@ -797,8 +799,10 @@ export const make = Effect.gen(function* () {
             if (typed === undefined || typed === "") return
             const open = yield* openExecution(sql, id)
 
-            if (open === undefined) yield* allocateExecution(sql, publish, id, at, typed)
-            else yield* noteInput(id, open, typed)
+            if (open === undefined) {
+              yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
+              yield* allocateExecution(sql, publish, id, at, typed)
+            } else yield* noteInput(id, open, typed)
 
             yield* setStatus(id, "working")
           }),

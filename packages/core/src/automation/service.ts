@@ -1,4 +1,5 @@
 import { Automation } from "@vibest/schema/automation"
+import { Identifier } from "@vibest/schema/identifier"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -18,12 +19,15 @@ import {
   Semaphore,
 } from "effect"
 
+import { sessionMcpScope } from "../agent/mcp-scope.ts"
+import { Agents } from "../agent/registry.ts"
 import { CodeMode } from "../codemode.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Mcp } from "../mcp.ts"
 import { ProjectStore } from "../project/store.ts"
 import { logFailure } from "../reactor.ts"
 import { Session } from "../session.ts"
+import { SessionStore } from "../session/store.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
 import { FAILED_RETRY, LATE_AFTER, createExecutor } from "./execute.ts"
@@ -67,7 +71,10 @@ export const make = Effect.gen(function* () {
   const codemode = yield* CodeMode.Service
   const mcp = yield* Mcp.Service
   const sessions = yield* Session.Service
+  const sessionStore = yield* SessionStore.Service
+  const agents = yield* Agents.Service
   const projectStore = yield* ProjectStore.Service
+  const ids = Identifier.make()
   const path = yield* Path.Path
   const timers = yield* FiberMap.make<string>()
   const handlers = yield* FiberSet.make()
@@ -85,7 +92,9 @@ export const make = Effect.gen(function* () {
 
   const cancel = (key: string): Effect.Effect<void> => FiberMap.remove(timers, key)
 
-  const { pauseWith, executeRow } = createExecutor({ store, codemode, sessions })
+  const resolveMcpScope = (sessionId: string) => sessionMcpScope(sessionStore, agents, sessionId)
+
+  const { pauseWith, executeRow } = createExecutor({ store, codemode, sessions, resolveMcpScope })
 
   const { syncWatches, hasWatch } = yield* createWatchManager({
     store,
@@ -95,6 +104,7 @@ export const make = Effect.gen(function* () {
     withRunLock: runLocks.withLock,
     pauseWith,
     executeRow,
+    resolveMcpScope,
   })
 
   const resolveProjectId = (directory: string, explicitProjectId?: string): Effect.Effect<string> =>
@@ -236,7 +246,7 @@ export const make = Effect.gen(function* () {
 
     const normalizedTrigger = freezeAtTrigger(input.trigger, nextDueAt)
     const projectId = yield* resolveProjectId(directory, input.projectId)
-    const automationId = Automation.createId(now)
+    const automationId = Automation.ID.make(`aut_${ids.ascending(now)}`)
 
     const created = yield* store.create({
       id: automationId,
@@ -370,5 +380,14 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [AutomationStore.node, CodeMode.node, Mcp.node, Session.node, ProjectStore.node, PlatformNode.path],
+  deps: [
+    AutomationStore.node,
+    CodeMode.node,
+    Mcp.node,
+    Session.node,
+    SessionStore.node,
+    Agents.node,
+    ProjectStore.node,
+    PlatformNode.path,
+  ],
 })

@@ -17,7 +17,7 @@ type Info = {
   crashed: number
 }
 
-const list = (w: World) => w.json<Array<Info>>(["plugins"])
+const list = (w: World) => w.json<Array<Info>>(["plugin", "list"])
 
 const plugin = (
   id: string,

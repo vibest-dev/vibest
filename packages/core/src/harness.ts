@@ -1,14 +1,17 @@
-import type { HarnessOption } from "@vibest/plugin/effect"
-import { EmbeddedHarnesses, Layout, VibestCommand } from "@vibest/schema/layout"
-import type { HarnessChoice } from "@vibest/schema/session"
+import type { HarnessOption, Harness as PluginHarness } from "@vibest/plugin/effect"
+import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
+import { firstVersion, isOutdated } from "@vibest/schema/semver"
+import type { HarnessChoice, HarnessSetup } from "@vibest/schema/session"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cache, Clock, Config, Context, Duration, Effect, Exit, FileSystem, Layer, Option, Path, Schema } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { PlatformNode } from "./effect/platform.ts"
+import { writeAtomic } from "./effect/private-file.ts"
 import { listModels, type Model } from "./harness/models.ts"
 import { Harnesses, unprovided } from "./harness/registry.ts"
+import type { HarnessDefinition } from "./plugin/domains.ts"
 
 export * as Harness from "./harness.ts"
 
@@ -34,7 +37,13 @@ const decodeModelCacheKey = Schema.decodeSync(
   ),
 )
 
-const EXECUTABLE_ON_PATH = 'IFS=:; for d in $PATH; do [ -f "$d/$1" ] && [ -x "$d/$1" ] && exit 0; done; exit 1'
+const LOCATE_ON_PATH =
+  'IFS=:; for d in $PATH; do [ -f "$d/$1" ] && [ -x "$d/$1" ] && { printf "%s\\n" "$d/$1"; exit 0; }; done; exit 1'
+
+const VERSION_TIMEOUT = Duration.seconds(3)
+
+const tooOld = (id: string, installed: string, { min, update }: PluginHarness.HarnessVersion) =>
+  `${id} ${installed} is too old (requires >= ${min}). Run vibest harness update ${id} (or ${update?.join(" ") ?? `update ${id} yourself`})`
 
 const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Record<string, string>>) =>
   JSON.stringify([
@@ -45,7 +54,10 @@ const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Recor
 
 export interface Interface {
   readonly available: (id: string) => Effect.Effect<boolean>
+  readonly version: (id: string) => Effect.Effect<string | undefined>
   readonly plugin: (id: string) => Effect.Effect<string, HarnessUnavailable>
+  readonly setup: (id: string) => Effect.Effect<HarnessSetup | undefined, HarnessUnavailable>
+  readonly install: (id: string, reviewed: string | null) => Effect.Effect<void, HarnessUnavailable>
   readonly models: (
     id: string,
     provider: string | null,
@@ -83,10 +95,15 @@ export const make = Effect.gen(function* () {
 
   const envHarnesses = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_HARNESSES")))
   const layout = Option.getOrUndefined(yield* Effect.serviceOption(Layout))
-  const materialize = yield* EmbeddedHarnesses
-  const embedded = envHarnesses || layout === undefined ? undefined : materialize(layout.home)
+  const materialize = yield* EmbeddedAssets
+  const embedded = envHarnesses || layout === undefined ? undefined : materialize(layout.home)?.harnesses
   const plugins = envHarnesses || embedded || beside
   const searchPath = (yield* Config.String("PATH").pipe(Config.withDefault(""))).split(":").filter(Boolean)
+  const userHome = yield* Config.String("HOME").pipe(Config.withDefault(""))
+  const stablePlugins = layout === undefined || !plugins ? undefined : path.join(layout.home, "harnesses")
+
+  if (stablePlugins !== undefined && plugins && stablePlugins !== plugins)
+    yield* linkStable(fs, path, stablePlugins, plugins)
 
   const listOf = (key: string) => {
     const [id, providerName, entries] = decodeModelCacheKey(key)
@@ -117,47 +134,147 @@ export const make = Effect.gen(function* () {
       Effect.ensuring(Effect.sync(() => refreshing.delete(key))),
     )
 
+  const plugin = Effect.fn("Harness.plugin")(function* (id: string) {
+    const unavailable = (message: string) => new HarnessUnavailable({ harness: id, message })
+    const definition = harnesses.find(id)
+
+    if (definition === undefined) return yield* unprovided(id, harnesses.all)
+    const integration = definition.integration ?? id
+
+    if (path.isAbsolute(integration)) return integration
+
+    if (!plugins)
+      return yield* unavailable(
+        "VIBEST_HARNESSES is not set, and vibest runs from source; set it to a built harnesses/ directory",
+      )
+    const dir = path.join(plugins, integration)
+
+    if (!(yield* fs.exists(dir).pipe(Effect.orElseSucceed(() => false))))
+      return yield* unavailable(`vibest's ${id} plugin is missing: ${dir}`)
+
+    return dir
+  })
+
+  const stablePlugin = (id: string) =>
+    Effect.map(plugin(id), (dir) =>
+      stablePlugins === undefined || path.dirname(dir) !== plugins ? dir : path.join(stablePlugins, path.basename(dir)),
+    )
+
+  const setup = Effect.fn("Harness.setup")(function* (id: string) {
+    const found = harnesses.find(id)
+
+    if (found === undefined) return yield* unprovided(id, harnesses.all)
+    const definition = found.setup
+
+    if (definition === undefined) return undefined
+    const context = { home: userHome, pluginDir: yield* stablePlugin(id) }
+    const file = definition.file(context)
+    const unavailable = (message: string) => new HarnessUnavailable({ harness: id, message: `${file}: ${message}` })
+    const present = yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false))
+
+    const before = present
+      ? yield* fs.readFileString(file).pipe(Effect.mapError((e) => unavailable(`cannot be read: ${e.message}`)))
+      : undefined
+
+    const change = definition.edit(before, context)
+
+    if (change === undefined) return undefined
+
+    if ("problem" in change) return yield* unavailable(change.problem)
+
+    return { harness: id, description: definition.description, file, before: before ?? null, after: change.after }
+  })
+
+  const located = (binary: string) =>
+    spawner
+      .string(
+        ChildProcess.make("/bin/sh", ["-c", LOCATE_ON_PATH, "sh", binary], {
+          stdin: "ignore",
+          env: { PATH: searchPath.join(":") },
+          extendEnv: false,
+        }),
+      )
+      .pipe(
+        Effect.map((out) => out.trim() || undefined),
+        Effect.orElseSucceed(() => undefined),
+      )
+
+  const current = new Map<string, string>()
+
+  const version = Effect.fn("Harness.version")(function* (id: string) {
+    const definition = harnesses.find(id)
+    const declared = definition?.version
+
+    if (definition === undefined || declared === undefined) return undefined
+    const binary = yield* located(definition.binary)
+
+    if (binary === undefined) return undefined
+    const known = current.get(id)
+
+    if (known !== undefined) return known
+
+    const output = yield* spawner
+      .string(
+        ChildProcess.make(binary, ["--version"], {
+          stdin: "ignore",
+          cwd: userHome,
+          env: { HOME: userHome },
+          extendEnv: true,
+        }),
+      )
+      .pipe(
+        Effect.timeoutOption(VERSION_TIMEOUT),
+        Effect.map(Option.getOrUndefined),
+        Effect.orElseSucceed(() => undefined),
+      )
+
+    const found = output === undefined ? undefined : firstVersion(output)
+
+    if (found !== undefined && !isOutdated(found, declared.min)) current.set(id, found)
+
+    return found
+  })
+
+  const keptTarget = (file: string) =>
+    Effect.gen(function* () {
+      const real = yield* fs.realPath(file)
+      const info = yield* fs.stat(real)
+
+      return { path: real, mode: info.mode & 0o7777 }
+    }).pipe(Effect.option, Effect.map(Option.getOrUndefined))
+
   return Service.of({
+    setup,
+    install: Effect.fn("Harness.install")(function* (id, reviewed) {
+      const plan = yield* setup(id)
+
+      if (plan === undefined) return
+
+      if (plan.before !== reviewed)
+        return yield* new HarnessUnavailable({
+          harness: id,
+          message: `${plan.file} changed since you reviewed it; run vibest harness setup ${id} again`,
+        })
+
+      const kept = plan.before === null ? undefined : yield* keptTarget(plan.file)
+
+      yield* writeAtomic(fs, path, kept?.path ?? plan.file, plan.after, kept?.mode).pipe(
+        Effect.mapError(
+          (e) => new HarnessUnavailable({ harness: id, message: `${plan.file} was not written: ${e.message}` }),
+        ),
+      )
+    }),
     available: Effect.fn("Harness.available")((id) =>
       Effect.suspend(() => {
         const definition = harnesses.find(id)
 
         return definition === undefined
           ? Effect.succeed(false)
-          : spawner
-              .exitCode(
-                ChildProcess.make("/bin/sh", ["-c", EXECUTABLE_ON_PATH, "sh", definition.binary], {
-                  stdin: "ignore",
-                  env: { PATH: searchPath.join(":") },
-                  extendEnv: false,
-                }),
-              )
-              .pipe(
-                Effect.map((code) => code === 0),
-                Effect.orElseSucceed(() => false),
-              )
+          : Effect.map(located(definition.binary), (binary) => binary !== undefined)
       }),
     ),
-    plugin: Effect.fn("Harness.plugin")(function* (id) {
-      const unavailable = (message: string) => new HarnessUnavailable({ harness: id, message })
-      const definition = harnesses.find(id)
-
-      if (definition === undefined) return yield* unprovided(id, harnesses.all)
-      const integration = definition.integration ?? id
-
-      if (path.isAbsolute(integration)) return integration
-
-      if (!plugins)
-        return yield* unavailable(
-          "VIBEST_HARNESSES is not set, and vibest runs from source; set it to a built harnesses/ directory",
-        )
-      const dir = path.join(plugins, integration)
-
-      if (!(yield* fs.exists(dir).pipe(Effect.orElseSucceed(() => false))))
-        return yield* unavailable(`vibest's ${id} plugin is missing: ${dir}`)
-
-      return dir
-    }),
+    version,
+    plugin,
     models: Effect.fn("Harness.models")(function* (id, provider, env) {
       const key = modelCacheKey(id, provider, env)
       const listed = yield* Cache.get(cached, key)
@@ -172,6 +289,22 @@ export const make = Effect.gen(function* () {
     }),
   })
 })
+
+const linkStable = (fs: FileSystem.FileSystem, path: Path.Path, link: string, target: string) =>
+  Effect.gen(function* () {
+    const current = yield* fs.readLink(link).pipe(Effect.option)
+
+    if (Option.isSome(current) && current.value === target) return
+
+    const staged = path.join(
+      path.dirname(link),
+      `.harnesses.${Date.now().toString(36)}.${Math.random().toString(36).slice(2, 10)}`,
+    )
+
+    yield* fs.makeDirectory(path.dirname(link), { recursive: true })
+    yield* fs.symlink(target, staged)
+    yield* fs.rename(staged, link).pipe(Effect.onError(() => fs.remove(staged, { force: true }).pipe(Effect.ignore)))
+  }).pipe(Effect.catch((cause) => Effect.logWarning("harness plugins link not updated", { link, target, cause })))
 
 export const layer = Layer.effect(Service, make)
 
@@ -193,9 +326,23 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
   if (providerError) return yield* unavailable(providerError)
 
   if (!(yield* harness.available(id))) return yield* unavailable(`${adapter.binary} is not on PATH`)
+
+  if (adapter.version !== undefined) {
+    const installed = yield* harness.version(id)
+
+    if (installed !== undefined && isOutdated(installed, adapter.version.min))
+      return yield* unavailable(tooOld(id, installed, adapter.version))
+  }
+
   yield* harness.plugin(id)
+  const pending = yield* harness.setup(id)
+
+  if (pending !== undefined)
+    return yield* unavailable(
+      `not set up: ${pending.description}. Run vibest harness setup ${id} to review and apply the change to ${pending.file}`,
+    )
   const home = yield* Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
-  const problem = yield* adapter.checkEnvironment?.(home) ?? Effect.succeed(undefined)
+  const problem = yield* adapter.check?.(home) ?? Effect.succeed(undefined)
 
   if (problem) return yield* unavailable(problem)
 })
@@ -225,21 +372,56 @@ export const preflight = Effect.fn("Harness.preflight")(function* (
   return models
 })
 
+export const pendingSetups = Effect.fn("Harness.pendingSetups")(function* (only: string | undefined) {
+  const harness = yield* Service
+  const harnesses = yield* Harnesses.Service
+
+  const installed = Effect.map(
+    Effect.forEach(harnesses.all, ({ id }) => Effect.map(harness.available(id), (yes) => (yes ? [id] : []))),
+    (ids) => ids.flat(),
+  )
+
+  const ids = only === undefined ? yield* installed : [only]
+  const plans = yield* Effect.forEach(ids, (id) => harness.setup(id))
+
+  return plans.filter((plan) => plan !== undefined)
+})
+
+const versionFields = Effect.fn("Harness.versionFields")(function* (definition: HarnessDefinition) {
+  const declared = definition.version
+
+  if (declared === undefined) return {}
+  const installed = yield* Effect.flatMap(Service, (harness) => harness.version(definition.id))
+
+  return {
+    ...(installed !== undefined && { version: installed }),
+    minVersion: declared.min,
+    ...(declared.update !== undefined && { update: declared.update }),
+  }
+})
+
 export const harnessCatalog = Effect.flatMap(Harnesses.Service, (harnesses) =>
   Effect.forEach(
     harnesses.all,
-    ({ id, binary }) =>
-      preflight(id, null, null).pipe(
-        Effect.map((models): HarnessChoice => ({
-          harness: id,
-          binary,
+    (definition) => {
+      const { id, binary } = definition
+
+      return preflight(id, null, null).pipe(
+        Effect.map((models) => ({
           problem: null,
           models: models.map((m) => ({ provider: m.provider, model: m.model, name: m.name, default: m.default })),
         })),
-        Effect.catchTag("HarnessUnavailable", (e) =>
-          Effect.succeed<HarnessChoice>({ harness: id, binary, problem: e.message, models: [] }),
+        Effect.catchTag("HarnessUnavailable", (e) => Effect.succeed({ problem: e.message, models: [] })),
+        Effect.flatMap((found) =>
+          Effect.map(versionFields(definition), (fields): HarnessChoice => ({
+            harness: id,
+            binary,
+            ...found,
+            ...fields,
+          })),
         ),
-      ),
+      )
+    },
     { concurrency: "unbounded" },
   ),
 )

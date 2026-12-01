@@ -1,4 +1,4 @@
-import { ID } from "@vibest/schema/id"
+import { ProjectPrefix } from "@vibest/schema/id"
 import { Effect, Option, Path } from "effect"
 
 import { caller, json } from "../../../caller.ts"
@@ -14,7 +14,9 @@ export default Runtime.handler(Commands.commands.worktree.commands.list, (o) =>
     const raw = Option.getOrUndefined(o.project)
 
     const project =
-      raw === undefined || machine !== undefined || ID.test(raw) || path.isAbsolute(raw) ? raw : path.resolve(raw)
+      raw === undefined || machine !== undefined || ProjectPrefix.test(raw) || path.isAbsolute(raw)
+        ? raw
+        : path.resolve(raw)
 
     const listed = yield* withVibest(
       c.claim,

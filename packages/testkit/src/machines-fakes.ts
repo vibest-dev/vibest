@@ -23,7 +23,7 @@ import { Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema,
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
 
-import { FakeGit, tempDirectory, testLayer, type TestOptions, until } from "./fakes.ts"
+import { FakeGit, newSessionId, tempDirectory, testLayer, type TestOptions, until } from "./fakes.ts"
 
 export const served = (options?: TestOptions) =>
   Server.layer.pipe(
@@ -163,7 +163,7 @@ export const fakeSpawns =
     spawn: (input: SpawnInput) =>
       Effect.gen(function* () {
         spawns.push(input)
-        const id = randomId()
+        const id = newSessionId()
         const at = yield* Clock.currentTimeMillis
         const t = terminal(input, id)
 
@@ -201,7 +201,7 @@ export const fakeSpawns =
       }),
   })
 
-export const A_ENTRY = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+export const A_ENTRY = "ses_aaaaaaaaaaaaaaaaaaaaaaaaaa"
 export const REMOTE = "git@example.com:o/r.git"
 export const COMMIT = "0123456789abcdef0123456789abcdef01234567"
 export const REPOSITORY = { origin: REMOTE, head: COMMIT, commits: [COMMIT] }

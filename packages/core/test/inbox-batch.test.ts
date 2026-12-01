@@ -1,0 +1,41 @@
+import { assert, describe, it } from "@effect/vitest"
+import { nextBatch } from "@vibest/core/runtime/batch"
+import type { Sender } from "@vibest/schema/event"
+import type { InboxRow } from "@vibest/schema/session"
+
+const row = (id: number, sender: Sender): InboxRow => ({
+  id,
+  sender,
+  recipient: null,
+  message: String(id),
+  status: "pending",
+})
+
+const agent = (session: string): Sender => ({ type: "agent", session })
+
+describe("nextBatch", () => {
+  it("takes every non-user message up to the first user message, whoever sent them", () => {
+    const pending = [
+      row(1, agent("ses_a")),
+      row(2, { type: "vibest" }),
+      row(3, agent("ses_b")),
+      row(4, { type: "plugin", plugin: "watcher" }),
+      row(5, { type: "user" }),
+      row(6, agent("ses_a")),
+    ]
+
+    assert.deepStrictEqual(
+      nextBatch(pending).map((r) => r.id),
+      [1, 2, 3, 4],
+    )
+  })
+
+  it("takes user messages alone", () => {
+    const pending = [row(1, { type: "user" }), row(2, { type: "user" }), row(3, { type: "vibest" })]
+
+    assert.deepStrictEqual(
+      nextBatch(pending).map((r) => r.id),
+      [1, 2],
+    )
+  })
+})

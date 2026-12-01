@@ -1,7 +1,7 @@
 # Projects
 
-Each repository (or directory of repositories) is a Project with its own folder of knowledge (`VIBEST_PROJECT_DIR`):
-`preferences.md`, `docs/`, `memories/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed
+Each repository (or directory of repositories) is a Project, with a `prj_` id (`VIBEST_PROJECT_ID`) and its own folder of knowledge (`VIBEST_PROJECT_DIR`, `~/.vibest/projects/<project-id>`; vibestd moves a folder named by an older project id there once when it upgrades the database):
+`preferences.md`, `notes.md` (the single living status brief of the Project), `memories/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed
 `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports). Each Project also gets a
 shared temporary scratchpad (`VIBEST_SCRATCHPAD_DIR`, under `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`,
 left in OS temp after `vibest archive` so parent agents and users can still inspect it) for temporary agent-to-agent
@@ -10,11 +10,11 @@ when it counts as working.
 
 ## P1. Project info
 
-`vibest project info` in a repository prints the Project's folder and the paths of its subfolders.
+`vibest project get` in a repository prints the Project's folder and the paths of its subfolders.
 
 ## P2. Project search
 
-`vibest project search` searches the Project's docs, memories and artifacts and prints each hit as kind, path, line and
+`vibest project search` searches the Project's memories and artifacts and prints each hit as kind, path, line and
 text.
 
 ## P7. A moved checkout
@@ -42,6 +42,21 @@ its one-line entry in `memories/MEMORY.md`, updating or removing stale entries i
 `vibest project create` makes a Project through vibestd, from relative paths too: both folders exist afterwards. An
 agent may not create one, and a directory that is not empty is kept as it was.
 
+## P10. Tasks
+
+`vibest task create` numbers a Project's tasks T-1, T-2, … with a status (`todo` unless told), the sessions working on
+them and their artifacts; `vibest task update` changes them, from the user or from an agent, and `vibest task list`
+shows them by number. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
+`artifacts/` is refused.
+
+## P11. Attention queue
+
+An agent asks the user with `vibest attention open <summary>`; asking again while its item is open updates that item,
+so the queue holds one item per agent. Only the user can `vibest attention reply`: the reply reaches the agent as the
+user's message and resolves the item. An agent can withdraw only its own item. An item also resolves when the user sends that agent a message or types into its terminal, when its task
+becomes done or canceled, and when its agent is archived; `vibest attention list --all` shows resolved items with
+when they were resolved.
+
 ## S14. Several repositories
 
 Each repository is its own Project, and the same one wherever you stand in it: a subdirectory or a linked worktree of a
@@ -54,3 +69,13 @@ repository.
 
 `vibest ls` outside any project lists the sessions of every project. In a git repository that is no Project it lists
 nothing, and the CLI runs no git to find that out.
+
+## P12. Archiving a Project
+
+`vibest project archive` hides a Project: `vibest project list` no longer shows it (`--all` does, with `archivedAt`),
+its active automations are paused, and its repository and Project folder stay byte-identical. It is refused while the
+Project has a session that is not archived; `--force` archives those sessions first and names any worktree kept
+because it has changes. `vibest` in the Project's directory, or `vibest project unarchive <id>`, brings back the same
+Project with its memories, tasks and history. When vibestd starts, a Project whose directory is gone (its parent still
+there) and that has no session left unarchived is archived the same way. An agent may not archive, unarchive or list
+Projects.

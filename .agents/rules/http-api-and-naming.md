@@ -13,6 +13,6 @@
    - `defectResponseLayer` logs unexpected defects and returns `500 UnknownError` while preserving the failure cause on spans.
 5. **CLI Verb and Identifier Convention**:
    - Top-level `vibest ls` is preserved. Subcommands use canonical full verbs `list` and `remove` (`vibest machine list`, `vibest machine remove`, `vibest agent list`, `vibest harness list`, `vibest worktree list`) with `ls` and `rm` as convenience aliases.
-   - Human and prompt surfaces display 8-char short session IDs and accept `--machine <name>` (never `<machine>/<id>`). JSON outputs always carry full canonical UUIDs alongside `machine`.
+   - Human, prompt and JSON surfaces show the full session id (`ses_…`, OpenCode's `Identifier`) and accept `--machine <name>` (never `<machine>/<id>`); JSON carries it alongside `machine`.
 
 Status: in force on `main` (PR #653 CLI short session IDs and `--machine`; PR #658 unified `HttpApi` over single `vibest.sock`).

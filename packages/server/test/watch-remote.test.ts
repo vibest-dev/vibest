@@ -15,8 +15,9 @@ import type { WatchEvent } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
+import { CallerGuardsLive } from "@vibest/server/gates"
 import * as Listing from "@vibest/server/listing"
-import { makeRepository, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
+import { makeRepository, newSessionId, projectOf, tempDirectory, until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, served } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Layer, Predicate, Queue, Stream } from "effect"
@@ -111,6 +112,7 @@ const fakeRemoteSocket = (options: {
 
     const apiLayer = HttpApiBuilder.layer(FakeRemoteApi).pipe(
       Layer.provide(Layer.mergeAll(daemonHandlers, remoteHandlers, watchHandlers)),
+      Layer.provide(CallerGuardsLive),
       Layer.provide(noopMiddleware),
     )
 
@@ -196,7 +198,7 @@ describe("Watch with remote machines", () => {
           cliSnap.sessions.some((s) => s.id === bEntry.sessionId && s.projectId === bProject && s.machine === "box2"),
         )
 
-        const bSub = randomId()
+        const bSub = newSessionId()
         yield* b.run(
           Effect.flatMap(SessionStore.Service, (sessionStore) =>
             sessionStore.insertSession(
@@ -321,10 +323,10 @@ describe("Watch with remote machines", () => {
       Effect.gen(function* () {
         const net = new Net()
         const a = yield* makeStack(net)
-        const p1 = randomId()
-        const s1 = randomId()
-        const p2 = randomId()
-        const s2 = randomId()
+        const p1 = "prj_000000000001RemoteProject1"
+        const s1 = newSessionId()
+        const p2 = "prj_000000000002RemoteProject2"
+        const s2 = newSessionId()
         let watchAttempts = 0
 
         const makeSession = (id: string, projectId: string, name: string) => ({
@@ -364,7 +366,9 @@ describe("Watch with remote machines", () => {
               return Stream.concat(
                 Stream.make(
                   Listing.WatchEvents.Snapshot({
-                    projects: [{ id: p1, directory: "/remote/p1", activity: "idle", repositories: [] }],
+                    projects: [
+                      { id: p1, directory: "/remote/p1", activity: "idle", repositories: [], openAttentionCount: 0 },
+                    ],
                     sessions: [makeSession(s1, p1, "sess-1")],
                     machines: [],
                   }),
@@ -375,7 +379,9 @@ describe("Watch with remote machines", () => {
             return Stream.concat(
               Stream.make(
                 Listing.WatchEvents.Snapshot({
-                  projects: [{ id: p2, directory: "/remote/p2", activity: "idle", repositories: [] }],
+                  projects: [
+                    { id: p2, directory: "/remote/p2", activity: "idle", repositories: [], openAttentionCount: 0 },
+                  ],
                   sessions: [makeSession(s2, p2, "sess-2")],
                   machines: [],
                 }),
@@ -471,7 +477,7 @@ describe("Watch with remote machines", () => {
           ),
         )
 
-        const aSecondaryId = randomId()
+        const aSecondaryId = newSessionId()
         yield* a.run(
           Effect.flatMap(SessionStore.Service, (sessionStore) =>
             sessionStore.insertSession(
@@ -502,7 +508,7 @@ describe("Watch with remote machines", () => {
         const bRepo = yield* b.run(makeRepository)
         const bProject = yield* b.run(projectOf(bRepo))
 
-        const bRemoteId = randomId()
+        const bRemoteId = newSessionId()
         yield* b.run(
           Effect.flatMap(SessionStore.Service, (sessionStore) =>
             sessionStore.insertSession(

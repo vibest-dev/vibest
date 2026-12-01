@@ -285,9 +285,9 @@ export const setup = async (
       }),
     ) as { id: string; machine?: string }
 
-    expect(printed.machine === machine && /^[0-9a-f-]{36}$/.test(printed.id), JSON.stringify(printed))
+    expect(printed.machine === machine && /^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/.test(printed.id), JSON.stringify(printed))
 
-    return printed.id.slice(0, 8)
+    return printed.id
   }
 
   const stop = async () => {
@@ -383,7 +383,7 @@ const checks: ReadonlyArray<Check> = [
         expect(again.code !== 0 && again.stderr.includes("already added as mb"), `second add: ${again.stderr}`)
 
         const id8 = await s.run("mone")
-        expect(/^[0-9a-f]{8}$/.test(id8), `run --machine short id ${id8}`)
+        expect(/^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/.test(id8), `run --machine id ${id8}`)
         const bRows = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions
         expect(
           bRows.some((r) => r.id?.startsWith(id8) && r.runtime === "hc"),
@@ -501,14 +501,14 @@ const checks: ReadonlyArray<Check> = [
           async () =>
             (
               (
-                JSON.parse(await s!.okA(["result", remoteId.slice(0, 8), "--machine", "mb"])) as {
+                JSON.parse(await s!.okA(["result", remoteId, "--machine", "mb"])) as {
                   reply?: { text?: string | null } | null
                 }
               ).reply?.text ?? ""
             ).includes("done-mfile hazel"),
           120_000,
         )
-        await s.okA(["archive", remoteId.slice(0, 8), "--machine", "mb"])
+        await s.okA(["archive", remoteId, "--machine", "mb"])
         expect((await sessionFolders()).length === 0, `B kept ${bFolder} after archive`)
       } finally {
         await s?.stop()

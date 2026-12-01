@@ -7,7 +7,7 @@ const agent = (message: string) => ({
     type: "agent" as const,
     agent: "general",
     title: "Upgrade without stopping agents",
-    session: "6b8b00e4-1111-4111-8111-111111111111",
+    session: "ses_6b8b00e4111141118111111111",
   },
   message,
 })
@@ -21,7 +21,7 @@ describe("Pi delivery text", () => {
         { sender: { type: "user" }, message: "hello" },
       ]),
       [
-        "Message from @General · Upgrade without stopping agents (6b8b00e4)",
+        "Message from @General · Upgrade without stopping agents (ses_6b8b00e4111141118111111111)",
         "Progress: done",
         "",
         "Message from Vibest",

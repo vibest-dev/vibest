@@ -1,3 +1,4 @@
+import { AttentionStore } from "@vibest/core/attention/store"
 import { Automation, AutomationStore } from "@vibest/core/automation"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
@@ -11,6 +12,7 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { Mcp } from "@vibest/core/mcp"
 import { Plugins } from "@vibest/core/plugin"
 import { Project } from "@vibest/core/project"
+import { ProjectArchive } from "@vibest/core/project/archive"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
@@ -31,6 +33,7 @@ import { Restart } from "@vibest/core/session/restart"
 import { Spawn } from "@vibest/core/session/spawn"
 import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
+import { TaskStore } from "@vibest/core/task/store"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Git } from "@vibest/core/worktree/git"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -66,6 +69,9 @@ export const services = LayerNode.group([
   CodeMode.node,
   AutomationStore.node,
   Automation.node,
+  ProjectArchive.node,
+  TaskStore.node,
+  AttentionStore.node,
   RepositoryUrl.node,
   Git.node,
   SessionLocks.node,

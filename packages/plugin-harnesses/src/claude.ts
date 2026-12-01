@@ -115,6 +115,7 @@ export const claude: Harness.HarnessDefinition = {
   delivery: "pull",
   promptArgs: ["--"],
   ready: "integration",
+  version: { min: "2.1.316", update: ["claude", "update"] },
   checkProvider: noProvider("claude"),
   launchArgs: (i) => {
     const dirs = [i.projectDir, ...(i.scratchpadDir ? [i.scratchpadDir] : [])]

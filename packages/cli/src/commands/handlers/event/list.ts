@@ -1,14 +1,14 @@
 import { LaunchFailed } from "@vibest/schema/session"
 import { Effect, Option, Stream } from "effect"
 
-import { caller, json, userOnly } from "../../caller.ts"
-import { withVibest } from "../../client.ts"
-import { Runtime } from "../../framework/runtime.ts"
-import { Commands } from "../commands.ts"
+import { caller, json, userOnly } from "../../../caller.ts"
+import { withVibest } from "../../../client.ts"
+import { Runtime } from "../../../framework/runtime.ts"
+import { Commands } from "../../commands.ts"
 
-export default Runtime.handler(Commands.commands.events, (o) =>
+export default Runtime.handler(Commands.commands.event.commands.list, (o) =>
   Effect.gen(function* () {
-    yield* userOnly("events")
+    yield* userOnly("event list")
     const c = yield* caller
     yield* withVibest(c.claim, (client, ping) =>
       Effect.gen(function* () {

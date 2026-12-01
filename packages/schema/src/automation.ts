@@ -1,6 +1,6 @@
 import { Duration, Option, Schema } from "effect"
 
-import { randomId, SessionId } from "./id.ts"
+import { SessionId } from "./id.ts"
 
 export * as Automation from "./automation.ts"
 
@@ -12,13 +12,6 @@ export const ID = Schema.String.check(Schema.isStartingWith("aut_")).pipe(
 )
 
 export type ID = typeof ID.Type
-
-export const createId = (now = Date.now()): ID => {
-  const time = Math.max(0, Math.trunc(now)).toString(16).padStart(12, "0")
-  const rand = randomId().replaceAll("-", "").slice(0, 16)
-
-  return ID.make(`aut_${time}${rand}`)
-}
 
 const decodeDuration = Schema.decodeUnknownOption(Schema.DurationFromString)
 

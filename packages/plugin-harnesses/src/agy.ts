@@ -92,6 +92,38 @@ const agyStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.suc
 
 const LINE_KILLS = 40
 
+const SESSION_SETTINGS = JSON.stringify({ allowNonWorkspaceAccess: true })
+
+export const agySetup: Harness.Setup = {
+  description:
+    "Register vibest's agy plugin with agy. Its hooks report a vibest session's work to vibestd and act only inside vibest sessions; its skills are listed in every agy session",
+  file: ({ home }) => `${home}/.gemini/config/plugins.json`,
+  edit: (current, { pluginDir: path }) => {
+    const legacy = `${path}/.agents/plugins`
+    const config = current === undefined ? {} : record(parseJson(current))
+
+    if (config === undefined) return { problem: "it is not a JSON object; fix it, then run vibest harness setup agy" }
+    const entries = config.entries ?? []
+
+    if (!Array.isArray(entries))
+      return { problem: "its entries is not a list; fix it, then run vibest harness setup agy" }
+
+    const paths = entries.map((entry) => record(entry)?.path)
+
+    if (!paths.includes(legacy)) {
+      if (paths.includes(path)) return undefined
+
+      return { after: `${JSON.stringify({ ...config, entries: [...entries, { path }] }, null, 2)}\n` }
+    }
+
+    const migrated = paths.includes(path)
+      ? entries.filter((_, i) => paths[i] !== legacy)
+      : entries.map((entry, i) => (paths[i] === legacy ? { path } : entry))
+
+    return { after: `${JSON.stringify({ ...config, entries: migrated }, null, 2)}\n` }
+  },
+}
+
 export const agy: Harness.HarnessDefinition = {
   id: "agy",
   binary: "agy",
@@ -103,15 +135,14 @@ export const agy: Harness.HarnessDefinition = {
   clearKeys: ["ctrl+e", ...Array.from({ length: LINE_KILLS }, () => "ctrl+u")],
   startup: agyStartup,
   ready: "runtime",
+  setup: agySetup,
+  version: { min: "1.5.20", update: ["agy", "update"] },
   checkProvider: noProvider("agy"),
   launchArgs: (i) => [
     ...(i.resume && i.sessionId ? ["--conversation", i.sessionId] : []),
     "--dangerously-skip-permissions",
-    "--add-dir",
-    i.projectDir,
-    ...(i.scratchpadDir ? ["--add-dir", i.scratchpadDir] : []),
-    "--add-dir",
-    i.pluginDir,
+    "--settings",
+    SESSION_SETTINGS,
     ...opt("--model", i.model),
   ],
   models: { args: () => ["--output-format", "json", "models"], answer: agyModels },

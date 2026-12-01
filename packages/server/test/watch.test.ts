@@ -95,6 +95,7 @@ describe("Watch", () => {
           directory: repo,
           activity: "idle",
           repositories: [{ path: repo, identity: null }],
+          openAttentionCount: 0,
         },
       ])
       assert.deepStrictEqual(
@@ -128,6 +129,7 @@ describe("Watch", () => {
         directory: other,
         activity: "idle",
         repositories: [{ path: other, identity: null }],
+        openAttentionCount: 0,
       })
 
       yield* c["server.session"]["session.archive"]({ params: { id }, payload: {} })
@@ -405,10 +407,7 @@ describe("Watch", () => {
 
       const read = sessionStore.sessionIdentity
 
-      const ids = Array.from(
-        { length: WATCH_BACKLOG + 500 },
-        (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
-      )
+      const ids = Array.from({ length: WATCH_BACKLOG + 500 }, (_, i) => `ses_${String(i).padStart(26, "0")}`)
 
       const idSet = new Set(ids)
 
@@ -448,6 +447,7 @@ describe("Watch", () => {
           directory: repo,
           activity: "idle",
           repositories: [{ path: repo, identity: "github.com/Org/Cached" }],
+          openAttentionCount: 0,
         },
       ])
 

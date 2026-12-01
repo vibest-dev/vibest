@@ -6,6 +6,7 @@ import { Processes } from "@vibest/core/runtime/processes"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
 import { NOT_CHECKED } from "@vibest/protocol/schemas"
+import { Identifier } from "@vibest/schema/identifier"
 import { Layout } from "@vibest/schema/layout"
 import { readDaemonInfo } from "@vibest/server/daemon"
 import { UpdateCheck } from "@vibest/server/update-check"
@@ -21,6 +22,8 @@ import { FakeRuntime } from "./fake-runtime.ts"
 import { CLAUDE, CURSOR, HARNESSES, PI, harnessesLayer, runtimesLayer, subscriptionsLayer } from "./harnesses.ts"
 
 export const VERSION = "0.0.0-local"
+
+export const newSessionId = () => `ses_${Identifier.make().descending()}`
 
 export {
   agentsLayer,

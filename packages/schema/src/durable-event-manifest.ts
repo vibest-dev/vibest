@@ -12,6 +12,7 @@ export const PublicEvents = Event.inventory(...ProjectEvent.Public, ...SessionEv
 
 export const AllDurableDefinitions = Event.inventory(
   ...PublicEvents,
+  ...ProjectEvent.Internal,
   ...SessionEvent.Internal,
   ...ProcessEvent.Internal,
   ...MachineEvent.Internal,

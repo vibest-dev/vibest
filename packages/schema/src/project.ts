@@ -3,14 +3,14 @@ import { Schema } from "effect"
 import { MachineIncompatible, MachineUnavailable, UnknownMachine } from "./machine.ts"
 import { NoSuchSession } from "./session.ts"
 
-export const ProjectKind = Schema.Literals(["docs", "memories", "artifacts"])
+export const ProjectKind = Schema.Literals(["memories", "artifacts"])
 
 export type ProjectKind = typeof ProjectKind.Type
 
 export const ProjectInfoResult = Schema.Struct({
   directory: Schema.String,
   preferences: Schema.String,
-  docs: Schema.String,
+  notes: Schema.String,
   memories: Schema.String,
   artifacts: Schema.String,
 })
@@ -54,6 +54,14 @@ export class ProjectCreateFailed extends Schema.TaggedError<ProjectCreateFailed>
     message: Schema.String,
   },
   { httpApiStatus: 500 },
+) {}
+
+export class ProjectArchiveRefused extends Schema.TaggedError<ProjectArchiveRefused>()(
+  "ProjectArchiveRefused",
+  {
+    message: Schema.String,
+  },
+  { httpApiStatus: 409 },
 ) {}
 
 export class NoSuchProject extends Schema.TaggedError<NoSuchProject>()(

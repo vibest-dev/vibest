@@ -1,13 +1,18 @@
+import { type AgentMcpScope, mcpDisallowedMessage, sessionMcpScope } from "@vibest/core/agent/mcp-scope"
+import { Agents } from "@vibest/core/agent/registry"
 import { callerTarget, filterCallerEnv } from "@vibest/core/caller"
 import { locateProject, resolveProject } from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
-import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
+import { Caller, type CallerIdentity, UserCaller } from "@vibest/protocol/middleware"
 import { NotInRepository } from "@vibest/schema/session"
-import { Context, Effect, FileSystem, Layer, Path, Predicate } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Path, Predicate } from "effect"
+
+import { userRefused } from "../gates.ts"
 
 type Access = typeof ACCESS
 
@@ -21,6 +26,8 @@ export type Agent = Extract<CallerIdentity, { _tag: "Cli" | "Ui" | "Session" }>
 
 export const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
+  const sessionStore = yield* SessionStore.Service
+  const agents = yield* Agents.Service
   const runtimes = yield* Runtimes.Service
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -97,19 +104,21 @@ export const make = Effect.gen(function* () {
       return { id: "local", ...at }
     })
 
-  const cliOnly = (method: MethodOf<"cli">) =>
-    Effect.flatMap(Caller, (c) =>
-      Predicate.isTagged(c, "Cli")
-        ? Effect.succeed(c)
-        : Effect.fail(new Forbidden({ method, message: `only the user runs ${method}` })),
-    )
-
-  const userOnly = (method: MethodOf<"cli">) =>
+  const userOnly = (method: MethodOf<"user">) =>
     Effect.flatMap(Caller, (c) =>
       Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Ui")
         ? Effect.succeed(c)
-        : Effect.fail(new Forbidden({ method, message: `only the user runs ${method}` })),
+        : Effect.fail(new Forbidden({ method, message: userRefused(method) })),
     )
+
+  const userDirectory = (method: MethodOf<"user" | "cli">, directory: string | undefined) =>
+    Effect.flatMap(UserCaller, (c) => {
+      const target = directory ?? (Predicate.isTagged(c, "Cli") ? c.repositoryRoot : undefined)
+
+      return target === undefined
+        ? Effect.fail(new Forbidden({ method, message: `${method} needs directory` }))
+        : Effect.succeed(target)
+    })
 
   const self = (method: MethodOf<"self">, id: string) =>
     Effect.gen(function* () {
@@ -120,7 +129,38 @@ export const make = Effect.gen(function* () {
       return yield* new Forbidden({ method, message: `${method} ${id} runs only in that agent's own terminal` })
     })
 
-  return { agent, atProject, resolveAt, findAt, projectOf, scope, machineFromCaller, cliOnly, userOnly, self }
+  const mcpScope: Effect.Effect<Option.Option<AgentMcpScope>, never, Caller> = Effect.flatMap(Caller, (c) =>
+    Predicate.isTagged(c, "Session")
+      ? sessionMcpScope(sessionStore, agents, c.sessionId)
+      : Effect.succeed(Option.none()),
+  )
+
+  const requireMcpServer = (method: string, server: string) =>
+    Effect.flatMap(mcpScope, (current) =>
+      Option.isSome(current) && !current.value.allowed.has(server)
+        ? Effect.fail(
+            new Forbidden({
+              method,
+              message: mcpDisallowedMessage(current.value.agent, server),
+            }),
+          )
+        : Effect.void,
+    )
+
+  return {
+    agent,
+    atProject,
+    resolveAt,
+    findAt,
+    projectOf,
+    scope,
+    machineFromCaller,
+    userOnly,
+    userDirectory,
+    self,
+    mcpScope,
+    requireMcpServer,
+  }
 })
 
 export type Checks = Effect.Success<typeof make>

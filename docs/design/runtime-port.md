@@ -205,8 +205,10 @@ blocked on herdr-core. What follows from that on herdr-core, which has no state 
   short gap between the submit and that first report is still typed into the pane while Cursor works on the prompt; a prompt the person stopped with Ctrl+C gives no end, so the message waits
   until the next response or `vibest interrupt`. A report that does not reach vibestd fails the hook and appends its error to `vibestd.log`.
 
-Antigravity (`agy`) loads a workspace plugin from a folder added with `--add-dir`: vibest adds the install's `harnesses/agy`
-folder, whose `.agents/plugins/vibest/` holds `plugin.json`, `hooks.json`, `hook.sh` and the builtin skills. Its hooks run
+Antigravity (`agy`) loads vibest's plugin from `~/.vibest/harnesses/agy`, registered once in
+`~/.gemini/config/plugins.json` by `vibest harness setup agy` with the user's consent (agy has no launch flag that loads
+a plugin's hooks, and an `--add-dir` folder reorders agy's workspace); `~/.vibest/harnesses` is a versionless link
+vibestd points at the install's `harnesses`, so an update does not break the entry. The folder's `vibest/` holds `plugin.json`, `hooks.json`, `hook.sh` and the builtin skills. Its hooks run
 `hook.sh` with the plugin root as working directory: `SessionStart` (agy runs it after the first input, with the
 `conversationId`) and `PreInvocation` (before each model call) post to `POST /api/hook/agy/prompt` on `$VIBEST_HOME/vibest.sock`, which records
 the conversation and opens or accepts the execution as working; `Stop` posts to `POST /api/hook/agy/execution-end`, the

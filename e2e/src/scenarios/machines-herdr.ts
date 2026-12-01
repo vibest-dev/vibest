@@ -262,7 +262,7 @@ const checks: ReadonlyArray<Check> = [
           ) as { id: string }
         ).id
 
-        const id8 = printed.slice(0, 8)
+        const id8 = printed
 
         const bRow = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions.find(
           (r) => r.id === printed,
@@ -303,7 +303,7 @@ const checks: ReadonlyArray<Check> = [
 
         const shown = async () =>
           (JSON.parse(await s!.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
-            (r) => r.machine === "mb" && r.id.startsWith(bRow!.id.slice(0, 8)),
+            (r) => r.machine === "mb" && r.id === bRow!.id,
           )
 
         let first: Listed | undefined
@@ -361,7 +361,7 @@ const checks: ReadonlyArray<Check> = [
           "A's row of the agent after B's herdr session restarted has its terminal",
           async () => {
             const row = (JSON.parse(await s!.okA(["ls"])) as { sessions: Array<Listed> }).sessions.find(
-              (r) => r.machine === "mb" && r.id.startsWith(again.slice(0, 8)),
+              (r) => r.machine === "mb" && r.id === again,
             )
 
             return (
@@ -377,7 +377,7 @@ const checks: ReadonlyArray<Check> = [
           "A's saved herdr machine changed when B's session restarted",
         )
 
-        await until("the notice after B's restart", () => s!.notices(again.slice(0, 8), "hnine") === 1, 120_000)
+        await until("the notice after B's restart", () => s!.notices(again, "hnine") === 1, 120_000)
 
         const removed = JSON.parse(await s.okA(["machine", "rm", "mb"])) as { notes: Array<{ plugin: string }> }
         expect(

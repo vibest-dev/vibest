@@ -7,7 +7,7 @@ import { machinesListing, Runtimes } from "@vibest/core/runtime/registry"
 import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, WrongInstance } from "@vibest/protocol/errors"
-import { Caller } from "@vibest/protocol/middleware"
+import { Caller, UserCaller } from "@vibest/protocol/middleware"
 import { CAPABILITIES } from "@vibest/protocol/protocol"
 import type { DaemonIdentity } from "@vibest/protocol/schemas"
 import { Layout, shellQuote } from "@vibest/schema/layout"
@@ -20,7 +20,6 @@ import { ChildProcessSpawner } from "effect/process"
 
 import { stopOnce as stopDaemon } from "../stop.ts"
 import { UpdateCheck } from "../update-check.ts"
-import * as CallerChecks from "./caller.ts"
 
 export * as DaemonHandlers from "./daemon.ts"
 
@@ -34,7 +33,6 @@ export const shutdownNode = LayerNode.unbound(Shutdown)
 
 export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (handlers) =>
   Effect.gen(function* () {
-    const { cliOnly } = yield* CallerChecks.Service
     const runtimes = yield* Runtimes.Service
     const concurrency = yield* Concurrency.Service
     const sessions = yield* Session.Service
@@ -93,7 +91,7 @@ export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (h
       )
       .handle("daemon.handoff", ({ payload: { instance, command } }) =>
         Effect.gen(function* () {
-          yield* cliOnly("daemon.handoff")
+          yield* UserCaller
 
           if (instance !== identity.instance)
             return yield* new WrongInstance({ expected: instance, actual: identity.instance ?? null })

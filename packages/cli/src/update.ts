@@ -1,9 +1,9 @@
 import { Claim, cliHeaders, connect, type VibestClient, readPing, withHeaders } from "@vibest/client/client"
-import { compareVersions, installMethod, UpdateError } from "@vibest/client/release"
+import { installMethod, UpdateError } from "@vibest/client/release"
 import type { Ping } from "@vibest/protocol/schemas"
 import { messageOf } from "@vibest/schema/error"
-import { shortId } from "@vibest/schema/id"
 import { Layout, shellQuote, VibestCommand } from "@vibest/schema/layout"
+import { compareVersions } from "@vibest/schema/semver"
 import { PROTOCOL } from "@vibest/schema/version"
 import {
   Cause,
@@ -330,8 +330,8 @@ export const restartAgents = (
 
     if (outdated.length === 0)
       return command === "vibest update" ? undefined : yield* Console.log("No agent runs an old integration.")
-    const working = outdated.filter((a) => a.working).map((a) => shortId(a.id))
-    const ids = outdated.map((a) => shortId(a.id)).join(", ")
+    const working = outdated.filter((a) => a.working).map((a) => a.id)
+    const ids = outdated.map((a) => a.id).join(", ")
     const busy = working.length === 0 ? "" : `; ${working.join(", ")} ${working.length === 1 ? "is" : "are"} working`
     const blocked = outdated.filter((a) => a.blocked !== null)
     const restartable = outdated.filter((a) => a.blocked === null)
@@ -339,7 +339,7 @@ export const restartAgents = (
     const lead = command === "vibest update" ? `vibest ${version} installed.` : `vibestd ${version} runs now.`
     const list = `${outdated.length} agent${outdated.length === 1 ? "" : "s"} still run${outdated.length === 1 ? "s" : ""} the old integration (${ids}${busy})`
 
-    for (const a of blocked) yield* Console.log(`${shortId(a.id)} cannot be restarted in place: ${a.blocked}.`)
+    for (const a of blocked) yield* Console.log(`${a.id} cannot be restarted in place: ${a.blocked}.`)
 
     if (restartable.length === 0) return
 
@@ -363,6 +363,6 @@ export const restartAgents = (
       client["server.agent"]["agent.restart"]({ payload: { ids: restartable.map((a) => a.id), after } }),
     )
     yield* Console.log(
-      `Restarting ${restartable.map((a) => shortId(a.id)).join(", ")} in place once this command exits (outcomes in ${(yield* Layout).home}/vibestd.log).`,
+      `Restarting ${restartable.map((a) => a.id).join(", ")} in place once this command exits (outcomes in ${(yield* Layout).home}/vibestd.log).`,
     )
   })

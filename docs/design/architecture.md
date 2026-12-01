@@ -180,7 +180,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `harness-claude`         | The vibest Claude Code plugin (one hooks module), loaded with `claude --plugin-dir`.                                                                                                                                                         |
 | `harness-pi`             | The vibest Pi extension, loaded with `pi -e`.                                                                                                                                                                                                |
 | `harness-cursor`         | The vibest Cursor CLI plugin (hooks posting to `vibest.sock`), loaded with `cursor-agent --plugin-dir`.                                                                                                                                      |
-| `harness-agy`            | The vibest Antigravity CLI plugin (hooks posting to `vibest.sock`), loaded with `agy --add-dir`.                                                                                                                                             |
+| `harness-agy`            | The vibest Antigravity CLI plugin (hooks posting to `vibest.sock`), registered once in `~/.gemini/config/plugins.json` by `vibest harness setup`.                                                                                            |
 
 `packages/skills` (`@vibest/skills`) holds the builtin Agent Skills (`delegate`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
@@ -264,9 +264,10 @@ AgentDefinition    Harness    Subscription    Machine
 - **Conversations.** The entry session has one active conversation per Project; `vibest --new` starts another and
   keeps the earlier ones (their CLI session ids) so they can be resumed. Knowledge belongs to the Project, so
   every conversation and every subagent sees the same preferences and memory index.
-- **Project folder** (`VIBEST_PROJECT_DIR`, `projects/<project id>/`): `preferences.md` (how the user likes work done), `docs/`,
-  `memories/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed `pipeline` plans, UI mockups/playgrounds, diagrams, acceptance reports, explicit user-requested reports), read and written by every Agent of the Project with its own file tools. `preferences.md` is added to every agent's system prompt (16,000 characters).
+- **Project folder** (`VIBEST_PROJECT_DIR`, `projects/<project id>/`): `preferences.md` (how the user likes work done), `notes.md`
+  (the single living status brief of the Project, not added to the system prompt), `memories/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed `pipeline` plans, UI mockups/playgrounds, diagrams, acceptance reports, explicit user-requested reports), read and written by every Agent of the Project with its own file tools. `preferences.md` is added to every agent's system prompt (16,000 characters).
   `memories/MEMORY.md` is the curated memory index loaded into every session's system prompt (capped at 100 lines and 8,000 bytes on a line boundary, with a truncation warning to compact under 70 lines; when `MEMORY.md` is missing and `memories/` holds `.md` topic files, vibest bootstraps `MEMORY.md` once newest-first up to 70 lines and 5,600 bytes). Topic files `memories/<name>.md` are not enumerated into the prompt; they are read on demand or searched with `vibest project search <query> --kind memories`. A subagent's `## Remember` section is a proposal: saving or updating a memory maintains both `memories/<name>.md` and its one-line entry in `memories/MEMORY.md`, updating or removing stale entries instead of only appending.
+- **Tasks and attention** live in the database as project facts, not in the folder. A task (`vibest task`, T-1, T-2, …) is one piece of work with a status, the sessions on it and its artifacts. The attention queue (`vibest attention`) holds what needs the user: a session has at most one open item, the user's answer (`vibest attention reply`) reaches it as a user message, and an item resolves by itself when the user messages that session, when its task closes or when its session is archived. So the four places split: tasks say what is being done, `notes.md` says where the project stands, `artifacts/` holds what a person reads, attention says what waits on a person.
 - **Project scratchpad** (`VIBEST_SCRATCHPAD_DIR`, `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`, `0700` parent): temporary folder in OS temp scoped at the project level (mirroring `VIBEST_PROJECT_DIR`) and granted in harness directory permissions alongside `VIBEST_PROJECT_DIR`. Holds all temporary agent-to-agent handoffs, `--file` task briefs, review notes, repro scripts, and scratch files. `vibest archive` leaves the scratchpad intact in OS temp so parent agents and users can still inspect it after archiving (cleaned naturally by OS reboot).
 - **Labels** are free key/value pairs for references outside vibest; grouping uses `runID`.
 - **Conventions (borrowed):** branded IDs with a type prefix and a sortable body (`prj_`, `wsp_`, `run_`,
@@ -481,7 +482,11 @@ How an execution ends:
   process of the session is dropped (schema.md). An end that arrives while the open execution is not accepted yet is
   earlier activity and changes nothing.
 - Queued Messages: one wake is one delivery; the batch goes pending, delivering, delivered, or failed with the owner
-  told. A broken connection before the handover leaves it pending for the next check; after it, the text may have
+  told. A batch is every queued message up to the first one of the other kind: the user's own messages (sent bare) or
+  every other sender's (wrapped), never both. A batch of three or more wrapped messages, or of two over 16 KiB, is
+  written to one `inbox-<session>-<first inbox id>.md` file in the project scratchpad and delivered as one `<vibest-message>`
+  naming the file with a one-line index (`Inbox.render`, used by typed and pulled delivery alike); a failed write
+  delivers it inline. A broken connection before the handover leaves it pending for the next check; after it, the text may have
   arrived, so it is not sent again and the owner decides.
 - Text the user types while no execution is open opens one (no inbox row). It is stamped when the hook arrives, before
   the session's lock is taken: the lock can be held for seconds (a delivery, an interrupt, an archive) and the typed
@@ -814,7 +819,7 @@ unknown, not unlimited, and a login is limited when any of its usage windows is.
 poll of a harness that reads usage.
 
 **Counters and traces** (omac `plugins.ts`): per plugin and hook, calls, changes, crashes, timeouts, refusals,
-and the last error, shown by `vibest plugins`; every trace entry is `{ plugin, hook, ms, outcome:
+and the last error, shown by `vibest plugin list`; every trace entry is `{ plugin, hook, ms, outcome:
 "ok" | "refused" | "crashed" | "timeout", changes }`, where `changes` is what that callback changed, field by
 field, with the value it replaced.
 
@@ -824,14 +829,14 @@ time).
 
 **Registry and supervisor:** identity `(id, revision)`; reactivation keeps the longest unchanged prefix and
 rebuilds the rest in order inside a batch; a new revision that fails to import with unchanged options leaves the
-running one as it is (not torn down or set up again, and neither are the plugins after it) and `vibest plugins` shows
+running one as it is (not torn down or set up again, and neither are the plugins after it) and `vibest plugin list` shows
 both revisions, while with changed options it is failed and the old one is not restored; one whose setup fails falls
 back to the previous one; neither is retried until it changes; a plugin file found in the plugins
 directory and named in `vibest.json`, or named there twice, is one plugin, at its first place with the options of its
 last mention; an activation latch gates `session.start.before` and `session.tool.execute.before`. It waits up to 10 s
 for the pending generation; if it is still not active `session.start.before` fails with `PluginsNotActive`, naming the
 plugins still loading, and `session.tool.execute.before` refuses the tool call, naming the plugins still loading, rather than running on the plugins already active. The hooks for that call are the ones
-active at the gate, so a reload during the reads that follow does not change them. `vibest plugins` reads the plugins
+active at the gate, so a reload during the reads that follow does not change them. `vibest plugin list` reads the plugins
 already active and does not wait. Machine hooks keep their current reads. Builtin plugins activate while vibestd's layers are built, before it listens, so a request
 that routes to a builtin runtime never finds it unregistered. User plugins activate afterwards, in the background,
 and a start during that activation is refused rather than admitted without them. Choosing a place and reading the
@@ -947,7 +952,7 @@ works on day one.
 | Read-only      | arguments that keep the CLI from editing files (plan or read-only sandbox modes)                                                         | the instruction "do not edit files" |
 | Interrupt      | keys that stop the agent's current work                                                                                                  | `Escape`                            |
 
-**Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `herdr-plugin/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` (with a stable `<VIBEST_HOME>/herdr-plugin` symlink); `VIBEST_HARNESSES` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs -e <dir>/presentation.mjs`, Claude Code and Cursor `--plugin-dir <dir>`, agy `--add-dir <dir>`.
+**Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `herdr-plugin/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` (with a stable `<VIBEST_HOME>/herdr-plugin` symlink); `VIBEST_HARNESSES` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs -e <dir>/presentation.mjs`, Claude Code and Cursor `--plugin-dir <dir>`. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
 Each of these adds to what the harness loads; the user's own plugins, extensions and hooks keep loading beside it
 (checked against Pi 1.4, Claude Code 2.1.316 and cursor-agent 2026.11.13). Why not install into the harness's config:
 
@@ -1112,9 +1117,9 @@ vibest wait | resume <run>
 vibest ls [--run …] [--all]             Runs and their Agents
 vibest read <agent> · attach <agent> · result <run|agent> · events [--run …]
 vibest send <agent> -- <text|->             from the user, the entry session or any subagent
-vibest project info | search                                                     the project folder's paths, text search
-vibest daemon [--foreground] · daemon restart · status · update · doctor · plugins · models [<harness>]
-vibest harness list | models <harness>
+vibest project get | search                                                     the project folder's paths, text search
+vibest daemon [--foreground] · daemon restart · status · update · doctor · plugin list
+vibest harness list | models [<harness>] | usage
 vibest project | workspace | definition | subscription | machine …
 ```
 
@@ -1144,7 +1149,7 @@ the authentication; roles prevent mistakes, not attackers.
 session never declares itself entry session), and `Admission` on methods that change something (see
 [drain admission](daemon.md#admission-while-draining)). Protocol-only methods take no caller: `Plugins`,
 `Harnesses.List` (each harness with `problem`, null when vibestd can start it, else why not, and the models it lists;
-the same preflight `Spawn` routes by, so the catalog and a run never disagree; `vibest models` and `vibest harness list`
+the same preflight `Spawn` routes by, so the catalog and a run never disagree; `vibest harness models` and `vibest harness list`
 print it. `Project.StartEntry` routes by availability alone (binary on PATH, plugin folder, environment check) and lists
 no models, so entering a project waits on no harness CLI), `Runtimes.Doctor`, `Subscriptions`, `Republish` (put terminal labels back after the runtime started or restarted;
 answers how many), the hooks' `ExecutionEnd` and `Prompt` (verbatim harness JSON read with the adapter's `executionEnd` /
@@ -1154,7 +1159,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
 - `Spawn`: `harness` is optional when a routing plugin picks it; `agent` defaults to general and may not be the
   entry session; `machine` defaults to `local`; `share` shares that session's worktree in a split of its pane.
 - `Send` queues and returns; vibestd delivers once the session is idle, and failures reach its entry session as
-  notices. An `id` is a session id or a unique prefix of at least 8 characters, and the answer names the full id.
+  notices. An `id` is a session id or a unique prefix of it that starts with `ses_`, and the answer names the full id.
 - `Archive`: only the session's own entry session or the user's command line. `Get` never waits. `Peek` reads the last
   `lines` (default 30) of the terminal when asked: screen text is never pushed to an agent, so a entry session looks
   there itself when an execution ended without a reply. `Report` goes to the caller's own entry session.
@@ -1254,7 +1259,7 @@ npm in its prefix. Its own entries:
   identity.json              this machine's id, name and machine_id; created or rewritten at every vibestd start
   vibest.sock                vibestd's unified HttpApi Unix socket (0600)
   vibestd.pid  vibestd.log   vibestd's start lock and record, and its log (trimmed at startup; see daemon.md)
-  projects/<project id>/     the project folder: preferences.md, docs/, memories/, artifacts/
+  projects/<project id>/     the project folder: preferences.md, notes.md, memories/, artifacts/
   worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied)
 ```
 
@@ -1264,6 +1269,16 @@ Project's files on every harness start (new, resume, restart, move to another ha
 that must be the user's own with mode 0700 and no symlink, checked with one `lstat` that does not follow a link, so
 nothing can be swapped between two checks. Archive removes the session's directory once its processes have exited
 (they may still read the prompt or report an execution end); the system cleans the rest.
+
+The session facts carry a snapshot of the project board: the open tasks the session is linked to (`Task: T-<n>`,
+with `VIBEST_TASK_ID` set to the first one's id), the active tasks (todo, in_progress, blocked, in_review; at most
+15 lines) and the count of open attention items. Beside `system-prompt.md`, `system-prompt.revision` holds a hash
+of the prompt without that board, preferences and memories, which change on their own. Claude and Pi read the
+rewritten file on every resume. A harness that takes its system prompt in its first message (agy, Cursor) does not:
+when it resumes a conversation and the revision differs from the one written at its previous start (after
+`vibest update` or an agent definition change), or no revision was written (a session started before revisions
+existed, or a cleaned temp directory), the session gets one vibest notice naming the rewritten file; the resume then
+writes the revision, so the next resume adds nothing. A fresh start writes the revision without a notice.
 
 `vibest project create` (`core/project/create.ts`) checks everything before it writes anything, and on failure or
 interruption removes only what it created. Each copy is independent (`--no-hardlinks`, no alternates), on the

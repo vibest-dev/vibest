@@ -5,7 +5,7 @@ import { PrivateFile } from "@vibest/core/effect/private-file"
 import { Layout } from "@vibest/schema/layout"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Option, Path, Schema, Semaphore } from "effect"
+import { Config, Context, Effect, FileSystem, Layer, Option, Path, Schema, Semaphore } from "effect"
 
 import { VaultError } from "./errors.ts"
 
@@ -107,12 +107,10 @@ const resolveVaultKey = (
   fs: FileSystem.FileSystem,
   path: Path.Path,
   vibestHome: string,
-  envKey?: string,
+  fromEnv: string,
 ): Effect.Effect<Buffer, VaultError> =>
   Effect.gen(function* () {
-    const fromEnv = envKey ?? process.env[VAULT_KEY_ENV]
-
-    if (fromEnv !== undefined && fromEnv.trim().length > 0) {
+    if (fromEnv.trim().length > 0) {
       const decoded = Buffer.from(fromEnv.trim(), "base64")
 
       if (decoded.length !== 32) {
@@ -218,7 +216,6 @@ export class Service extends Context.Service<Service, Interface>()("@vibest/McpV
 
 export interface VaultOptions {
   readonly vibestHome: string
-  readonly vaultKeyBase64?: string | undefined
 }
 
 export const make = Effect.fn("McpVault.make")(function* (
@@ -227,6 +224,7 @@ export const make = Effect.fn("McpVault.make")(function* (
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const vaultPath = path.join(options.vibestHome, VAULT_FILE)
+  const envKey = yield* Config.String(VAULT_KEY_ENV).pipe(Config.withDefault(""), Effect.orDie)
   const cache = new Map<string, CredentialEntry | undefined>()
   const generations = new Map<string, number>()
   const refreshLocks = KeyedMutex.makeUnsafe<string>()
@@ -289,7 +287,7 @@ export const make = Effect.fn("McpVault.make")(function* (
       return cached ? structuredClone(cached) : undefined
     }
 
-    const encryptionKey = yield* resolveVaultKey(fs, path, options.vibestHome, options.vaultKeyBase64)
+    const encryptionKey = yield* resolveVaultKey(fs, path, options.vibestHome, envKey)
     const store = yield* readStoreFile()
     const record = store[key]
 
@@ -322,7 +320,7 @@ export const make = Effect.fn("McpVault.make")(function* (
 
     yield* storeLock.withPermit(
       Effect.gen(function* () {
-        const encryptionKey = yield* resolveVaultKey(fs, path, options.vibestHome, options.vaultKeyBase64)
+        const encryptionKey = yield* resolveVaultKey(fs, path, options.vibestHome, envKey)
         const store = yield* readStoreFile()
         const encrypted = encryptEntry(encryptionKey, serverUrl, entry)
         yield* writeStoreFile({ ...store, [key]: encrypted })
@@ -411,10 +409,7 @@ export const layer = (options?: Partial<VaultOptions>) =>
     Effect.gen(function* () {
       const vibestHome = options?.vibestHome ?? (yield* Layout).home
 
-      return yield* make({
-        vibestHome,
-        ...(options?.vaultKeyBase64 !== undefined && { vaultKeyBase64: options.vaultKeyBase64 }),
-      })
+      return yield* make({ vibestHome })
     }),
   )
 

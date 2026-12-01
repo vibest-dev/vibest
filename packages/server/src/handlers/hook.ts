@@ -4,10 +4,10 @@ import { guardInputOf } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
-import { Caller } from "@vibest/protocol/middleware"
+import { AgentCaller } from "@vibest/protocol/middleware"
 import { SESSION_HEADER } from "@vibest/protocol/protocol"
 import { NoSuchSession } from "@vibest/schema/session"
-import { Effect, Predicate } from "effect"
+import { Effect } from "effect"
 import { HttpServerRequest, HttpServerResponse } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -19,19 +19,9 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
     const harnesses = yield* Harnesses.Service
     const integration = yield* Integration.Service
 
-    const sessionCaller = (method: string) =>
-      Effect.gen(function* () {
-        const caller = yield* Caller
-
-        if (!Predicate.isTagged(caller, "Session"))
-          return yield* new Forbidden({ method, message: `${method} is a session's own` })
-
-        return caller
-      })
-
     const checkedHarness = (method: string, harness: string) =>
       Effect.gen(function* () {
-        const caller = yield* sessionCaller(method)
+        const caller = yield* AgentCaller
         const adapter = harnesses.find(harness)
 
         if (adapter === undefined) return yield* unprovided(harness, harnesses.all)
@@ -51,7 +41,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
     return handlers
       .handle("hook.ready", ({ payload: { pid, conversation } }) =>
         Effect.gen(function* () {
-          const caller = yield* sessionCaller("hook.ready")
+          const caller = yield* AgentCaller
           const request = yield* HttpServerRequest.HttpServerRequest
           const read = reader(request.headers)
           const row = yield* sessionStore.sessionIdentity(caller.sessionId)

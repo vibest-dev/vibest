@@ -1,5 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
-import { configuredMcpServers, projectText, systemPrompt } from "@vibest/core/session/system-prompt"
+import {
+  boardOf,
+  configuredMcpServers,
+  projectText,
+  promptRevision,
+  systemPrompt,
+} from "@vibest/core/session/system-prompt"
 import * as Platform from "@vibest/testkit/bun"
 import { tempDirectory } from "@vibest/testkit/directory"
 import { Deferred, Effect, Fiber, FileSystem, Path } from "effect"
@@ -27,31 +33,30 @@ describe("systemPrompt: the definition body first, then facts that name the chan
     assert.notInclude(prompt, "To send it your report")
   })
 
-  it("a session another session started sends its report with vibest send using 8-char short ids, and says who inherits it when that one ends", () => {
+  it("a session another session started sends its report with vibest send using full session ids, and says who inherits it when that one ends", () => {
     const prompt = facts({
-      id: "756c38b6-101c-4da9-b8ba-b63399edb05a",
-      creator: { id: "c1234567-89ab-4cde-8f01-234567890abc", label: "agent lead" },
+      id: "ses_756c38b6101c4da9b8bab6339a",
+      creator: { id: "ses_c123456789ab4cde8f01234567", label: "agent lead" },
       linkedTo: [
-        { id: "d1234567-89ab-4cde-8f01-234567890abc", label: "agent reviewer" },
-        { id: "f1234567-89ab-4cde-8f01-234567890abc", label: "on cloudide" },
+        { id: "ses_d123456789ab4cde8f01234567", label: "agent reviewer" },
+        { id: "ses_f123456789ab4cde8f01234567", label: "on cloudide" },
       ],
     })
 
-    assert.include(prompt, "You are session 756c38b6.")
-    assert.notInclude(prompt, "756c38b6-101c")
-    assert.include(prompt, "You were started by c1234567 (agent lead)")
-    assert.include(prompt, "vibest send c1234567 --")
-    assert.notInclude(prompt, "c1234567-89ab")
-    assert.include(prompt, "d1234567 (agent reviewer), f1234567 (on cloudide).")
-    assert.notInclude(prompt, "d1234567-89ab")
+    assert.include(prompt, "You are session ses_756c38b6101c4da9b8bab6339a.")
+    assert.include(prompt, "You were started by ses_c123456789ab4cde8f01234567 (agent lead)")
+    assert.include(prompt, "vibest send ses_c123456789ab4cde8f01234567 --")
+    assert.include(
+      prompt,
+      "ses_d123456789ab4cde8f01234567 (agent reviewer), ses_f123456789ab4cde8f01234567 (on cloudide).",
+    )
     assert.include(prompt, "nearest session above it that is still running")
     assert.include(prompt, "a worktree that only you use")
   })
 
-  it("a worktree shared with an earlier session says so with its 8-char short id", () => {
-    const prompt = facts({ sharer: "e1234567-89ab-4cde-8f01-234567890abc" })
-    assert.include(prompt, "shared with session e1234567")
-    assert.notInclude(prompt, "e1234567-89ab")
+  it("a worktree shared with an earlier session says so with its session id", () => {
+    const prompt = facts({ sharer: "ses_e123456789ab4cde8f01234567" })
+    assert.include(prompt, "shared with session ses_e123456789ab4cde8f01234567")
   })
 
   it("every session is told what the two envelopes and the unwrapped text mean", () => {
@@ -119,6 +124,12 @@ describe("systemPrompt: the definition body first, then facts that name the chan
         { name: "overridden", type: "remote" },
         { name: "project_db", type: "local" },
       ])
+
+      const scoped = yield* configuredMcpServers(home, repo, ["project_db", "missing"])
+      assert.deepStrictEqual(scoped, [{ name: "project_db", type: "local" }])
+
+      const none = yield* configuredMcpServers(home, repo, [])
+      assert.deepStrictEqual(none, [])
     }).pipe(Effect.provide(Platform.services)),
   )
 })
@@ -464,4 +475,52 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
       )
     }).pipe(Effect.provide(Platform.services)),
   )
+})
+
+describe("session facts show the project board", () => {
+  const task = (number: number, status: string, sessions: ReadonlyArray<string> = []) => ({
+    number,
+    title: `task ${number}`,
+    status,
+    sessions,
+  })
+
+  it("names the session's own task with the command to keep its status, lists active tasks one per line capped at 15, and counts open attention", () => {
+    const tasks = [
+      task(1, "done", ["a"]),
+      task(2, "backlog"),
+      task(3, "in_progress", ["a"]),
+      ...Array.from({ length: 16 }, (_, i) => task(10 + i, "todo")),
+    ]
+
+    const prompt = facts({ board: boardOf("a", tasks, 2) })
+
+    assert.include(
+      prompt,
+      "- Task: T-3 (task 3). Keep its status current with `vibest task update 3 --status in_progress|blocked|in_review`",
+    )
+    assert.include(prompt, "\n  - T-3 [in_progress] task 3\n  - T-10 [todo] task 10\n")
+    assert.include(prompt, "  - T-23 [todo] task 23\n  - and 2 more\n")
+    assert.notInclude(prompt, "T-1 ")
+    assert.notInclude(prompt, "T-2 ")
+    assert.include(prompt, "Open attention items waiting on the user: 2 (`vibest attention list`).")
+  })
+
+  it("an empty board adds no task, board or attention facts", () => {
+    const prompt = facts({ board: boardOf("a", [task(1, "done", ["a"])], 0) })
+    assert.notInclude(prompt, "Task:")
+    assert.notInclude(prompt, "Active project tasks")
+    assert.notInclude(prompt, "Open attention items")
+  })
+
+  it("the prompt revision ignores the board, preferences and memories but changes with the instructions", () => {
+    const base = { system: "BODY\n", id: "a", projectDir: "/p", preferences: "", memories: "", agents: [] }
+    const revision = promptRevision(base)
+
+    assert.strictEqual(
+      promptRevision({ ...base, preferences: "p", memories: "m", board: boardOf("a", [task(1, "todo", ["a"])], 3) }),
+      revision,
+    )
+    assert.notStrictEqual(promptRevision({ ...base, system: "NEW BODY\n" }), revision)
+  })
 })

@@ -12,7 +12,7 @@ own harness settings may change in its project, and vibest does not read them.
 
 ## H2. Listing models
 
-`vibest harness models <harness>` and `vibest models` list a non-empty set of models for each installed harness; a
+`vibest harness models <harness>` and `vibest harness models` list a non-empty set of models for each installed harness; a
 harness that is not installed is left out.
 
 ## H3. Doctor
@@ -62,8 +62,8 @@ each. Whether this machine can start one is checked only when it is asked for: a
 
 ## H9. Antigravity (agy)
 
-`agy` appears in `vibest harness list` and its models in `vibest models`, read from the agy CLI without a model turn.
-`vibest subscriptions` has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
+`agy` appears in `vibest harness list` and its models in `vibest harness models`, read from the agy CLI without a model turn.
+`vibest harness usage` has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
 an interactive OAuth in the browser when it is signed out. vibest never reads agy's own config or credential files and never
 signs in.
 The definition's `binary` can be pointed at a wrapper such as `agyx` by a plugin of the user's own; nothing assumes it is
@@ -96,6 +96,20 @@ the session goes on. Ceiling: agy runs the tool when the hook cannot start or pa
 
 ## H13. agy loads vibest's plugin for the session only
 
-An agy session vibest starts loads vibest's hooks and skills from the install's `harnesses/agy` folder (added with
-`--add-dir`); nothing is installed in agy, agy's settings are not read or changed, and vibest sets no status line and no
-title.
+An agy session vibest starts loads vibest's hooks and skills from `~/.vibest/harnesses/agy`, a versionless link to the
+install's `harnesses/agy` that vibestd keeps current. agy loads it once `vibest harness setup agy` (or `vibest onboard`)
+has added that folder to `~/.gemini/config/plugins.json`, after showing the change and the user answering `y`; until
+then `vibest harness list` shows agy unavailable, naming the command. The launch adds no folder to agy's workspace
+(`--settings {"allowNonWorkspaceAccess":true}` reaches the project folder and scratchpad), agy's other settings are not
+changed, the hooks act only inside vibest sessions (vibest's skills are listed in every agy session), and vibest sets no status line and no title.
+
+## H15. A harness older than its minimum version cannot start
+
+A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20). vibestd reads the
+installed version from the harness's `--version` output (at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
+harness below its minimum shows unavailable in `vibest harness list` and `vibest doctor` as
+`<id> <installed> is too old (requires >= <min>). Run vibest harness update <id> (or <update command>)`, and a session on
+it does not start. A version that cannot be read does not block. `vibest harness list` shows `version` and `minVersion`.
+`vibest harness update [<harness>]` shows the installed and required versions and the harness's own update command, asks
+`[y/N]`, runs it only on `y` in the user's terminal, then shows the version vibestd now reads, failing when the command
+fails or the version is still too old; off a terminal it is refused and runs nothing.

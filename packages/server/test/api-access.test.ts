@@ -61,8 +61,11 @@ describe("vibest.sock access and endpoint coverage", () => {
         ],
         ["project.open", c["server.project"]["project.open"]({ payload: {} })],
         ["project.move", c["server.project"]["project.move"]({ payload: { from: "x" } })],
+        ["project.archive", c["server.project"]["project.archive"]({ payload: { project: "prj_x" } })],
+        ["project.unarchive", c["server.project"]["project.unarchive"]({ payload: { project: "prj_x" } })],
+        ["project.list", c["server.project"]["project.list"]({ query: {} })],
         ["session.attach", c["server.session"]["session.attach"]({ payload: { callerEnv: {} } })],
-        ["session.focus", c["server.session"]["session.focus"]({})],
+        ["session.focus", c["server.session"]["session.focus"]({ payload: {} })],
         ["session.list", c["server.session"]["session.list"]({ query: { stopped: true } })],
         [
           "session.link",
@@ -166,6 +169,20 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["automation.remove", c["server.automation"]["automation.remove"]({ params: { id: "a" } })],
         ["automation.tick", c["server.automation"]["automation.tick"]({})],
         ["automation.runNow", c["server.automation"]["automation.runNow"]({ params: { id: "a" } })],
+        ["task.create", c["server.task"]["task.create"]({ payload: { title: "t" } })],
+        ["task.update", c["server.task"]["task.update"]({ params: { ref: "1" }, payload: {} })],
+        ["task.list", c["server.task"]["task.list"]({ query: {} })],
+        ["task.get", c["server.task"]["task.get"]({ params: { ref: "1" } })],
+        ["attention.open", c["server.attention"]["attention.open"]({ payload: { summary: "s" } })],
+        [
+          "attention.reply",
+          c["server.attention"]["attention.reply"]({ params: { ref: "att_1" }, payload: { message: "m" } }),
+        ],
+        ["attention.resolve", c["server.attention"]["attention.resolve"]({ payload: { all: true } })],
+        ["attention.list", c["server.attention"]["attention.list"]({ query: {} })],
+        ["attention.get", c["server.attention"]["attention.get"]({ params: { ref: "att_1" } })],
+        ["harness.setup", c["server.harness"]["harness.setup"]({ query: {} })],
+        ["harness.install", c["server.harness"]["harness.install"]({ payload: { harness: "agy", reviewed: null } })],
       ]
 
       const bare = yield* client
@@ -192,7 +209,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           payload: { agent: "coordinator", harness: "pi", fresh: true, terminal: { id: "test/p1" } },
         }),
         w["server.session"]["session.attach"]({ payload: { callerEnv: {} } }),
-        w["server.session"]["session.focus"]({}),
+        w["server.session"]["session.focus"]({ payload: {} }),
         w["server.session"]["session.launch"]({ payload: { agent: "coordinator", callerEnv: {}, focus: false } }),
       ]
 

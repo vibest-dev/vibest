@@ -159,7 +159,7 @@ describe("vibest run links and vibest session link/unlink", () => {
   type LinkCall = { method: "Session.Link" | "Session.Unlink"; spec: unknown }
 
   const agentEnv = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
-  const spawnedId = "11111111-1111-4111-8111-111111111111"
+  const spawnedId = "ses_11111111111111111111111111"
 
   const linkDaemon = () =>
     Effect.gen(function* () {

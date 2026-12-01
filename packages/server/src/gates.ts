@@ -4,13 +4,17 @@ import { Drain } from "@vibest/core/runtime/drain"
 import { NoSuchSession } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FORWARDED_CALLS, REMOTE_CALLS } from "@vibest/protocol/access"
-import { DaemonStopping, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
+import { DaemonStopping, Forbidden, InvalidCaller, ProtocolRejected } from "@vibest/protocol/errors"
 import {
   AdmissionMiddleware,
+  AgentCaller,
+  AgentMiddleware,
   Caller,
+  type CallerIdentity,
   CallerMiddleware,
   ProtocolMiddleware,
-  type CallerIdentity,
+  UserCaller,
+  UserMiddleware,
 } from "@vibest/protocol/middleware"
 import {
   CALLER_HEADER,
@@ -30,7 +34,7 @@ import {
   RUNTIME_HEADER,
   SESSION_HEADER,
 } from "@vibest/protocol/protocol"
-import { ID } from "@vibest/schema/id"
+import { ID, SessionPrefix } from "@vibest/schema/id"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Data, Effect, Layer, Option, Predicate } from "effect"
 import * as Headers from "effect/http/Headers"
@@ -173,7 +177,7 @@ export const resolveCaller = (
 
       if (
         (by === undefined && FORWARDED_CALLS.has(method)) ||
-        (by !== undefined && by !== REMOTE_BY_USER && !ID.test(by))
+        (by !== undefined && by !== REMOTE_BY_USER && !SessionPrefix.test(by))
       )
         return yield* bad(`${method} is forwarded for the user or for a session; ${REMOTE_BY_HEADER} says neither`)
       const project = read(REMOTE_PROJECT_HEADER)
@@ -298,4 +302,37 @@ export const CallerMiddlewareLive = Layer.effect(
       }),
     )
   }),
+)
+
+export const userRefused = (method: string) => `only the user runs ${method}`
+
+export const CallerGuardsLive = Layer.mergeAll(
+  Layer.succeed(
+    UserMiddleware,
+    UserMiddleware.of((effect, { endpoint }) =>
+      Effect.gen(function* () {
+        const c = yield* Caller
+
+        if (Predicate.isTagged(c, "Cli") || Predicate.isTagged(c, "Ui"))
+          return yield* Effect.provideService(effect, UserCaller, c)
+
+        return yield* new Forbidden({ method: endpoint.identifier, message: userRefused(endpoint.identifier) })
+      }),
+    ),
+  ),
+  Layer.succeed(
+    AgentMiddleware,
+    AgentMiddleware.of((effect, { endpoint }) =>
+      Effect.gen(function* () {
+        const c = yield* Caller
+
+        if (Predicate.isTagged(c, "Session")) return yield* Effect.provideService(effect, AgentCaller, c)
+
+        return yield* new Forbidden({
+          method: endpoint.identifier,
+          message: `${endpoint.identifier} is an agent's own`,
+        })
+      }),
+    ),
+  ),
 )

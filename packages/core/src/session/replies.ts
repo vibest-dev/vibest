@@ -1,5 +1,4 @@
 import type { Sender } from "@vibest/schema/event"
-import { shortId } from "@vibest/schema/id"
 import type { Detail, HarnessId } from "@vibest/schema/session"
 import { Option, Schema } from "effect"
 
@@ -50,7 +49,7 @@ export const envelope = (
 export const sessionEnvelope = (id: string, message: string, machine?: string) =>
   envelope(
     "vibest-agent-message",
-    [["session-id", shortId(id)], ...(machine === undefined ? [] : ([["machine", machine]] as const))],
+    [["session-id", id], ...(machine === undefined ? [] : ([["machine", machine]] as const))],
     ["message", message],
   )
 

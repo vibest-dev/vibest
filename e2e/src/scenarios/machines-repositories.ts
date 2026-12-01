@@ -203,7 +203,7 @@ const checks: ReadonlyArray<Check> = [
         ) as { id: string; machine?: string }
 
         expect(chosen.machine === "mb", `run --machine --project: ${JSON.stringify(chosen)}`)
-        const id8 = chosen.id.slice(0, 8)
+        const id8 = chosen.id
 
         await until("the message on A", () => s!.notices(id8, "mchosen") === 1, 120_000)
         const got = JSON.parse(await s.okA(["result", id8, "--machine", "mb"])) as { worktree: string }

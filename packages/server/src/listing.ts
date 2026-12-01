@@ -204,7 +204,7 @@ export const sessionListing = (deps: {
     Effect.gen(function* () {
       const [row] = yield* projectStore.watchProjects(id)
 
-      if (row === undefined) return []
+      if (row === undefined) return [WatchEvents.ProjectRemoved({ id })]
       const activity = projectActivity(yield* projectStatuses(id))
       const repositories = yield* resolveRepositories(row.id, row.directory, false)
 

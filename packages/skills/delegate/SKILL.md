@@ -12,10 +12,10 @@ You direct subagents. You stay with the user. An agent messages you when it fini
 Split independent pieces. Research and review run in parallel. One writing subagent per set of files. A few shell reads (`git diff`, `rg`) you do yourself.
 
 ```
-vibest run [<harness>] [--agent <id>] --title '<Title>' -- '<self-contained task>'
+vibest run [<harness>] [--agent <id>] [--task <n>] --title '<Title>' -- '<self-contained task>'
 ```
 
-`vibest run` prints `{"id":"..."}` (plus `"machine"` when `--machine` was passed). Take the **first 8 characters** of `id` (for example `756c38b6`) as `<id>` for every command (`vibest send`, `result`, `peek`, `interrupt`, `stop`, `archive`, `session link/unlink`, `run --share/--from/--to/--with`). For a session on another machine, pass `--machine <machine>` (never `<machine>/<id>`). If `AmbiguousSession` reports a prefix collision, retry with a longer unique prefix from the full `id` listed in the error, `vibest run`, or `vibest ls`.
+`vibest run` prints `{"id":"..."}` (plus `"machine"` when `--machine` was passed). Use `id` (for example `ses_dd76e9ebaffeNVCBHFjryFYsB0`, or a unique prefix of it that starts with `ses_`) as `<id>` for every command (`vibest send`, `result`, `peek`, `interrupt`, `stop`, `archive`, `session link/unlink`, `run --share/--from/--to/--with`). For a session on another machine, pass `--machine <machine>` (never `<machine>/<id>`). If `AmbiguousSession` reports a prefix collision, retry with a longer unique prefix from the full `id` listed in the error, `vibest run`, or `vibest ls`.
 
 - `--agent <id>`: pick the agent whose description fits the piece of work (your session facts list them; `vibest agent list` is the current list). Without it the session is `general`.
 - Leave `<harness>` out to use the agent's own harness when it has one, else your own harness, provider and model; name one (`pi`, `claude`, `cursor`, or any harness a plugin adds; `vibest harness list`) to switch.
@@ -25,6 +25,13 @@ vibest run [<harness>] [--agent <id>] --title '<Title>' -- '<self-contained task
 - A subagent cannot see this conversation. Say what to achieve, where (paths, lines), what done means, and how to verify it. For code: run the tests and typecheck, commit, and send the branch and hash.
 - Long material: write it with your file tool to `$VIBEST_SCRATCHPAD_DIR/<name>.md` (a new file name if that one exists) and attach it with `--file <absolute path>` (repeat the flag for each file): vibest copies each file into the child session's private folder and ends its task with a line naming the copies, which the agent reads itself. Keep the prompt short; the material goes in the file. Reserve `$VIBEST_PROJECT_DIR/artifacts/` strictly for human-facing deliverables (agreed `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports).
 - If the user approved a specific action, quote their exact words.
+
+## Tasks, notes, artifacts, attention
+
+- A piece of work is a project task: `vibest task create '<title>'` prints its number; start its agent with `vibest run --task <n> …`, which links the session, names T-<n> in its session facts and sets `VIBEST_TASK_ID` (an already running session is linked with `vibest task update <n> --add-session <id>`). The agent on it keeps `in_progress`, `blocked` and `in_review` current itself; you set `--status done` or `--status canceled` once you have checked or accepted the result. `vibest task list` is the board.
+- `$VIBEST_PROJECT_DIR/notes.md` is where the project stands: update it with your file tool when work lands or plans change.
+- A deliverable in `artifacts/` gets linked to its task: `vibest task update <n> --add-artifact artifacts/<file>`.
+- What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --task <n>`. Agents open their own items; the user answers with `vibest attention reply`, and the answer reaches the agent that asked. `vibest attention list` shows what is open.
 
 ## After you start
 
@@ -38,7 +45,7 @@ An `<vibest-agent-message>` carries `<session-id>{8-char id}</session-id>` (plus
 - A notice that an execution ended with an error, a message that reports a failure, or your check fails → `vibest send <id> -- '<the failure and what to fix>'`. It keeps its context. If a second correction fails, start a new `vibest run` or tell the user.
 - A notice that says the execution ended without its execution-end hook, the harness exited, the execution did not start, or the session is waiting for a permission decision carries no screen text. When you need to see why, run `vibest peek <id>` (`--lines N`, default 30; add `--machine <machine>` for another machine): it prints the session's terminal as it is now. Read it before you decide to resend, correct, or tell the user.
 
-Then say what changed, the evidence, and the branch. `<id>` is the 8-character short id (first 8 characters of `id`), with `--machine <machine>` for commands targeting another machine.
+Then say what changed, the evidence, and the branch. `<id>` is the session id (`ses_…`), with `--machine <machine>` for commands targeting another machine.
 
 ## Track
 

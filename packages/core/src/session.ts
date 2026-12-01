@@ -14,6 +14,7 @@ import {
   type UnknownAgent,
   HarnessUnavailable,
 } from "@vibest/schema/session"
+import type { Task } from "@vibest/schema/task"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -112,6 +113,8 @@ export interface Interface {
     | NoSuchSession
     | AmbiguousSession
     | LinkRefused
+    | Task.NoSuchTask
+    | Task.AmbiguousTask
   >
   readonly send: (id: string, message: string, sender?: Sender, request?: string) => Effect.Effect<void, NoSuchSession>
   readonly admit: (

@@ -2,7 +2,7 @@
   "name": "@vibest/harness-agy",
   "version": "0.0.2-dev",
   "private": true,
-  "description": "vibest's Antigravity CLI plugin: a workspace plugin loaded with `agy --add-dir` whose hooks report a session's conversation, work and execution end.",
+  "description": "vibest's Antigravity CLI plugin: a plugin registered in agy's plugins.json by `vibest harness setup agy` whose hooks report a vibest session's conversation, work and execution end, and do nothing outside vibest.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -11,9 +11,9 @@
   },
   "files": [
     "src",
-    ".agents/plugins/vibest/plugin.json",
-    ".agents/plugins/vibest/hooks.json",
-    ".agents/plugins/vibest/hook.sh",
+    "vibest/plugin.json",
+    "vibest/hooks.json",
+    "vibest/hook.sh",
     "README.md",
     "LICENSE"
   ],

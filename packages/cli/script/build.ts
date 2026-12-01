@@ -17,7 +17,7 @@ const PGO_STEPS: ReadonlyArray<{ readonly name: string; readonly args: ReadonlyA
   { name: "daemon", args: ["daemon"] },
   { name: "status", args: ["status"] },
   { name: "ls", args: ["ls"] },
-  { name: "plugins", args: ["plugins"] },
+  { name: "plugins", args: ["plugin", "list"] },
   { name: "import-check", args: ["daemon", "import-check"] },
 ]
 
@@ -55,6 +55,7 @@ export const prepareAssetsArchive = (harnessesDir?: string, prebuilt = false) =>
     const archive = packDirectoryArchive([
       { prefix: "harnesses", dir: targetHarnessesDir },
       { prefix: "herdr-plugin", dir: path.join(cliDir, "herdr-plugin") },
+      { prefix: "skills", dir: path.join(cliDir, "..", "skills") },
     ])
 
     const archivePath = path.join(stageDir, "vibest-assets.bin")

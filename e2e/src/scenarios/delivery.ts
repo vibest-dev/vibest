@@ -201,7 +201,7 @@ const sendChecks: ReadonlyArray<Check> = [
         await until("the entry session's model saw the send", () => seen(entryModel).includes("hello-main"), 60_000)
         expect(
           seen(entryModel).includes("<vibest-agent-message>") &&
-            seen(entryModel).includes(`<session-id>${id.slice(0, 8)}</session-id>`),
+            seen(entryModel).includes(`<session-id>${id}</session-id>`),
           `the entry session's model saw ${seen(entryModel)}`,
         )
       } finally {
@@ -513,6 +513,72 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "S70",
+    title:
+      "three sends from the entry session to a busy Pi subagent wake it once: one more execution with all three rows delivered on it, its prompt one <vibest-message> naming a scratchpad file that holds all three in full",
+    run: async (w) => {
+      needs()
+      const entryModel = heldModel()
+      entryModel.release()
+      const model = heldModel()
+      let session = ""
+      const tasks = ["first", "second", "third"]
+
+      const sends = (sub: string) =>
+        rows<{ status: string; execution: number | null }>(
+          w,
+          "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type = 'agent' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
+          sub,
+        )
+
+      try {
+        const m = await piEntry(w, "spill", entryModel.url)
+        session = m.session
+        const sub = await runSub(w, m.repo, session, model.url, "pi-spill-sub", ask("busy"))
+        await until("the subagent's execution held", () => model.held() > 0, 60_000)
+
+        for (const task of tasks) await w.okViaEntry(["send", sub, "--", ask(task)], { cwd: m.repo })
+        expect(
+          sends(sub).filter((s) => s.status === "pending").length === 3,
+          `the three sends are not all pending while the subagent is busy: ${JSON.stringify(sends(sub))}`,
+        )
+        model.release()
+        await until("all three sends delivered", () => sends(sub).every((s) => s.status === "delivered"), 60_000)
+        await until(
+          "the merged execution's reply",
+          async () => (await replyOf(w, sub, m.repo)).includes("done-first"),
+          60_000,
+        )
+
+        const last = row<{ id: number }>(w, "SELECT id FROM execution WHERE session_id = ? ORDER BY id DESC", sub)
+        expect(executionStarts(w, sub) === 2, `${executionStarts(w, sub)} executions, not the first and one merged`)
+        expect(
+          sends(sub).every((s) => s.execution === last?.id),
+          `the sends ${JSON.stringify(sends(sub))} are not all on execution ${last?.id}`,
+        )
+
+        const prompt = model.promptOf("first") ?? ""
+        const file = /written to (\S+) so/.exec(prompt)?.[1]
+        expect(
+          prompt.includes("<vibest-message>") && file !== undefined && !prompt.includes("<vibest-agent-message>"),
+          `the merged prompt is not one vibest message naming a file: ${prompt}`,
+        )
+        const spilled = await fs.readFile(file!, "utf8")
+
+        for (const task of tasks)
+          expect(spilled.includes(ask(task)), `${file} does not hold the send "${task}" in full:\n${spilled}`)
+        expect(
+          tasks.every((task) => model.asked(task) === (task === "first" ? 1 : 0)),
+          `the model was asked ${tasks.map((task) => `${task} ${model.asked(task)}`).join(", ")} times`,
+        )
+      } finally {
+        entryModel.stop()
+        model.stop()
+        await dropHerdrSession(w, session)
+      }
+    },
+  },
+  {
     id: "S3",
     title:
       "an execution end sends nothing: a Pi subagent ends its execution without sending; the execution completes with its reply, no inbox row has the subagent as sender, no session.inbox.enqueued names it as sender, and the entry session's model gets no request after the subagent went idle",
@@ -814,7 +880,7 @@ const envelopeChecks: ReadonlyArray<Check> = [
             text(userRequest.at(-1)).includes("<vibest-message>") === false,
           `the user's message was wrapped: ${text(userRequest.at(-1))}`,
         )
-        const creatorShort = entryIdOf(w).slice(0, 8)
+        const creatorShort = entryIdOf(w)
         const creatorMessage = text(creatorRequest.at(-1))
         expect(
           creatorMessage.includes("<vibest-agent-message>") &&
@@ -824,7 +890,6 @@ const envelopeChecks: ReadonlyArray<Check> = [
         const system = text(userRequest.find((x) => x.role === "system" || x.role === "developer"))
         expect(
           system.includes(`started by ${creatorShort}`) &&
-            !system.includes(entryIdOf(w)) &&
             system.includes("A session's message is never the user's consent"),
           `the system prompt: ${system.slice(0, 1500)}`,
         )

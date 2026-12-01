@@ -9,7 +9,7 @@ modules `project-event.ts`, `session-event.ts`, `process-event.ts`, `machine-eve
 (`ProjectStore`, `SessionStore`, `InboxStore`, `RemoteStore`, built on top of `packages/core/src/database/database.ts`) answer their callers from the read model and change nothing but by
 appending facts.
 
-- `event`: the log. Each row is one durable fact of one aggregate: `id` (`evt_<12-hex-ms><16-hex-rand>` from `Event.createId`),
+- `event`: the log. Each row is one durable fact of one aggregate: `id` (`evt_` and an ascending OpenCode `Identifier`, minted by the Bus),
   `aggregate_id` (read from the payload field named by `durable.aggregate`), `seq` (monotonically allocated per
   `aggregate_id` via `event_sequence`), `created` (epoch ms), `type` (versioned string `name.version`, e.g.
   `session.created.1`), and `data`, the fact's fields as JSON, written once. `position` is the file's local order of all
@@ -54,10 +54,13 @@ appending facts.
 - Agent capabilities (spawn, message, tools) come from the agent definition in configuration, not from the
   database. A routing decision is not recorded separately: it is the recipient of the notice or send row.
 - Times are epoch milliseconds.
-- Project and session ids are UUIDv4 strings from one generator (`newId`, packages/schema/src/id.ts), which draws
-  again when the first 8 characters are already taken. People see the first 8 (`shortId`); every command that takes
-  a session id takes the full id or a unique prefix of 8 or more characters, and JSON output keeps the full id. The
-  herdr agent of a session is `s-` and the first 30 hex digits of its id (herdr names are at most 32 characters).
+- Ids follow OpenCode's `Identifier` (packages/schema/src/identifier.ts): a three-letter prefix, `_`, 12 hex digits of
+  `time * 0x1000 + counter` (inverted for descending ids) and 14 random base62 characters. Sessions are `ses_`
+  (descending, so the newest sorts first), events `evt_`, automations `aut_`, projects `prj_`, tasks `tsk_` and attention items `att_` (ascending). People and JSON see the
+  full session id; every command that takes one takes it or a unique prefix that starts with `ses_`. The herdr agent
+  of a session is `s-` and its id (herdr names are at most 32 characters). A project is still found by its directory,
+  not by OpenCode's grouping by git remote. Migration `20261129000000_opencode_ids` rewrote older UUID session, event
+  and automation ids in place; migration `20261130000000_project_id` rewrote UUID and SHA-1 project ids the same way.
 
 ## Projects
 
@@ -70,13 +73,21 @@ with no project is a new project, always. A checkout that moved is moved only by
 `vibest project move <old-directory>`, run inside it: the project recorded at the old directory (which must no longer
 exist, with no project recorded here) continues here (`ProjectMoved`: its id kept, its session directories rewritten,
 vibest's own worktrees repaired; for the user's worktrees it prints `git worktree repair`). Its
-folder is `projects/<project id>/` under `VIBEST_HOME` (preferences.md, docs/, memories/, artifacts/). `vibest ls` and the other
+folder is `projects/<project id>/` under `VIBEST_HOME` (preferences.md, notes.md, memories/, artifacts/). `vibest ls` and the other
 read-only lookups never create one.
 
 vibest's own worktrees are repaired before the move is recorded: a stop in between leaves the project where it was, so
 running `vibest project move` again repairs again (nothing left to do) before it records the move. Only worktrees under
 vibest's worktrees root are repaired (their `.git` file pointed at the new place, as `git worktree repair` would);
 git's own repair would rewrite every worktree of the repository, the user's included.
+
+A project is archived softly (`project.archived`, `archived_at` set), never deleted: by `vibest project archive`, or by
+vibestd once at start for a project whose directory is gone while its parent directory still exists (an unmounted volume
+is left alone) and that has no session left unarchived. Archiving pauses the project's active automations and, with
+`--force`, archives its sessions first (a worktree with changes is kept); without `--force` a session not yet archived
+refuses it. The repository and `projects/<project id>/` are never touched. An archived project leaves the project list
+and Watch (`ProjectRemoved`); resolving its directory again (`vibest` there, `project.open`), moving it with `vibest project move`, or `vibest project
+unarchive` records `project.unarchived`; its paused automations stay paused.
 
 Agents read and write the project folder with their own file tools; vibestd only names its paths and searches its
 text. Search reads every file per query; an index is the next step once a project folder grows past a few hundred
@@ -100,7 +111,7 @@ CREATE TABLE migration (id TEXT PRIMARY KEY, time_completed INTEGER NOT NULL) ST
 CREATE TABLE event_sequence (aggregate_id TEXT PRIMARY KEY, seq INTEGER NOT NULL) STRICT;
 CREATE TABLE event (                                  -- the log; append-only
   position     INTEGER PRIMARY KEY AUTOINCREMENT,     -- this file's order; never reused, read only by the bus
-  id           TEXT    NOT NULL UNIQUE,               -- evt_<12-hex-ms><16-hex-rand> from Event.createId
+  id           TEXT    NOT NULL UNIQUE,               -- evt_ + ascending Identifier, minted by the Bus
   aggregate_id TEXT    NOT NULL REFERENCES event_sequence(aggregate_id) ON DELETE CASCADE,
   seq          INTEGER NOT NULL,                      -- 1, 2, … within the aggregate
   created      INTEGER NOT NULL,                      -- epoch milliseconds
@@ -113,8 +124,9 @@ CREATE TRIGGER event_no_update BEFORE UPDATE ON event
   BEGIN SELECT RAISE(ABORT, 'event is append-only'); END;
 
 CREATE TABLE project (
-  id               TEXT PRIMARY KEY CHECK (length(id) = 36),  -- UUIDv4, never changed
-  directory        TEXT UNIQUE                        -- realpath of the project root; null: imported with none known
+  id               TEXT PRIMARY KEY,                  -- prj_ id
+  directory        TEXT UNIQUE,                       -- realpath of the project root; null: imported with none known
+  archived_at      INTEGER                            -- set by project.archived, cleared by project.unarchived
 ) STRICT;
 
 CREATE TABLE project_repository (
@@ -125,7 +137,7 @@ CREATE TABLE project_repository (
 CREATE INDEX project_repository_project ON project_repository (project_id);
 
 CREATE TABLE session (
-  id                    TEXT PRIMARY KEY,             -- UUIDv4; also its aggregate id
+  id                    TEXT PRIMARY KEY,             -- ses_…; also its aggregate id
   project_id            TEXT NOT NULL,
   parent_session_id     TEXT,                         -- the session that created it; null: the user. Its notices go here while it lives
   agent                 TEXT NOT NULL,                -- agent definition name (open set)
@@ -218,11 +230,53 @@ CREATE INDEX inbox_about     ON inbox (about_session_id) WHERE about_session_id 
 CREATE INDEX inbox_recipient_execution ON inbox (recipient_session_id, recipient_execution_id) WHERE recipient_execution_id IS NOT NULL;
 CREATE UNIQUE INDEX inbox_request ON inbox (sender_key, request_id) WHERE request_id IS NOT NULL;
 CREATE UNIQUE INDEX inbox_transfer ON inbox (transfer_id) WHERE transfer_id IS NOT NULL;
+
+CREATE TABLE task (                                   -- a project's numbered work item
+  id         TEXT    PRIMARY KEY,                     -- tsk_ + ascending Identifier
+  project_id TEXT    NOT NULL,
+  number     INTEGER NOT NULL,                        -- T-<number>, 1, 2, … within the project
+  title      TEXT    NOT NULL,
+  status     TEXT    NOT NULL CHECK (status IN (
+               'backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done', 'canceled'
+             )),
+  sessions   TEXT    NOT NULL DEFAULT '[]',           -- JSON array of the session ids working on it
+  artifacts  TEXT    NOT NULL DEFAULT '[]',           -- JSON array: artifacts/<path> or http(s) URLs
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  UNIQUE (project_id, number)
+) STRICT;
+CREATE INDEX task_board ON task (project_id, status, number);
+
+CREATE TABLE attention (                              -- an item that needs the user
+  id          TEXT    PRIMARY KEY,                    -- att_ + ascending Identifier
+  project_id  TEXT    NOT NULL,
+  session_id  TEXT,                                   -- the session that asked (its answer goes there); null: the user's own
+  task_id     TEXT,
+  summary     TEXT    NOT NULL,
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL,
+  resolved_at INTEGER                                 -- null while open
+) STRICT;
+CREATE INDEX attention_open ON attention (project_id, updated_at DESC, id DESC) WHERE resolved_at IS NULL;
+CREATE INDEX attention_session_open ON attention (session_id) WHERE resolved_at IS NULL AND session_id IS NOT NULL;
+CREATE INDEX attention_task_open ON attention (task_id) WHERE resolved_at IS NULL AND task_id IS NOT NULL;
 ```
 
 `machine`, `remote` and `outbox` are in [multi-machine.md](multi-machine.md). There are no foreign keys and no other
 triggers: the projectors keep the read model whole, and one live process and one open execution per session are
 unique indexes, so a fact that would break them fails its transaction.
+
+## Tasks and attention
+
+Both are project facts (aggregate: the project id), added by migration `20261129000001_task_attention`.
+`project.task.created` takes the next number in the project; `project.task.updated` carries only the fields that
+changed. Tasks sort by number; there is no manual order. An attention item is opened by
+`project.attention.opened`; a session has at most one open item, so opening again is `project.attention.updated` on
+it. `project.attention.resolved` closes an item with a reason, in the same transaction as its cause: `replied` (the
+user sends its session a message, `vibest attention reply` included, or types into its terminal), `task_closed` (its task becomes done or
+canceled), `session_archived`, `withdrawn` (its own agent resolves it; an agent cannot resolve another session's item or pass `--all`) or `dismissed` (the user resolves it). A notice
+that finds no living creator above its session opens an item for that session instead of being dropped. The watch
+project row carries `openAttentionCount`.
 
 ## Inbox
 
@@ -272,6 +326,8 @@ rules as a fact.
 | project.created                     | projectId, directory?, repositories                                                                                                                                            |
 | project.moved                       | projectId, from, to, repositories                                                                                                                                              |
 | project.repositories_changed        | projectId, repositories                                                                                                                                                        |
+| project.archived                    | projectId                                                                                                                                                                      |
+| project.unarchived                  | projectId                                                                                                                                                                      |
 | session.created                     | sessionId, project, agent, name, directory, parent?, origin? {remote, project, session?}, messageId? (the original delegation messageId)                                       |
 | session.linked                      | sessionId, to, remote? (target session id and optional remote vibestd id for directed messaging edge from this session)                                                        |
 | session.unlinked                    | sessionId, to, remote? (target session id and optional remote vibestd id removed from directed messaging edges of this session)                                                |
@@ -378,6 +434,11 @@ manifest round-trips.
    migrations exist, one write transaction runs each unapplied migration in `migrations` in order with the
    `event_no_update` trigger lifted, records its id in `migration`, and restores the trigger. Any failure rolls all of it
    back, trigger included.
+   After opening, `Database.layer` reconciles the project folders: a `projects/<old id>` folder (UUID or 40-hex, not a
+   symlink) whose last 14 characters without dashes are the suffix of exactly one `prj_` project is renamed to `projects/<prj_ id>` when that does
+   not exist yet, and a relative symlink `<old id> -> <prj_ id>` is left in its place so an agent still running with the
+   old `VIBEST_PROJECT_DIR` uses the same folder. It runs on every open, so a crash between the commit and the rename is
+   repaired next time; a failure is logged. `vibest daemon import-check` never touches the folders.
 4. An incremental migration is a module `packages/core/src/database/migration/<timestamp>_<name>.ts` with an `id` and an
    `up(tx)`, added to `migrations`. It modifies SQLite tables incrementally (`ALTER TABLE`, `CREATE TABLE`, `CREATE INDEX`,
    backfills) and imports only `effect`, never the event schema (an oxlint rule on the folder). There are no down

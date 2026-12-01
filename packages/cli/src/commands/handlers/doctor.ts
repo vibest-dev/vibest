@@ -1,6 +1,7 @@
 import { connect, type VibestClient, protocolHeaders, readPing, startDaemon, withHeaders } from "@vibest/client/client"
 import type { RuntimeDoctor } from "@vibest/protocol/schemas"
 import { Layout } from "@vibest/schema/layout"
+import { isOutdated } from "@vibest/schema/semver"
 import type { AgentListing } from "@vibest/schema/session"
 import { PROTOCOL } from "@vibest/schema/version"
 import { Console, Effect, Option } from "effect"
@@ -151,6 +152,7 @@ export default Runtime.handler(Commands.commands.doctor, () =>
             return {
               mark: "problem" as const,
               text: `${row.harness.padEnd(width)}  ${plainHarnessProblem(row.harness, row.problem)}`,
+              ...(isOutdated(row.version, row.minVersion) && { fix: `vibest harness update ${row.harness}` }),
             }
           })
 
@@ -176,7 +178,7 @@ export default Runtime.handler(Commands.commands.doctor, () =>
               text: Option.isNone(runtimes)
                 ? "vibestd did not list its runtimes"
                 : "none loaded; agents have nowhere to run",
-              fix: "vibest plugins",
+              fix: "vibest plugin list",
             },
           ],
         })

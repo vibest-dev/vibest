@@ -252,6 +252,10 @@ describe("local UI HTTP+SSE server", () => {
         ["GET", "/api/daemon/ping"],
         ["POST", "/api/daemon/republish"],
         ["POST", "/api/session/claim", { agent: "coordinator", fresh: false, terminal: { id: "t1" } }],
+        ["POST", "/api/session/attach", { callerEnv: {} }],
+        ["POST", "/api/daemon/handoff", { instance: "x", command: ["vibest"] }],
+        ["GET", "/api/inbox/subscribe"],
+        ["POST", "/api/hook/ready", {}],
       ]
 
       for (const [method, path, body] of forbidden) {
@@ -374,6 +378,68 @@ describe("local UI HTTP+SSE server", () => {
         yield* call("POST", `/api/session/${launched.sessionId}/seen`, { finished: 1 })
         yield* call("POST", `/api/session/${second.sessionId}/stop`)
         yield* call("POST", `/api/session/${second.sessionId}/archive`, {})
+
+        const other = (yield* call("POST", "/api/project/open", { directory: yield* makeRepository })) as {
+          readonly projectId: string
+        }
+
+        const archived = (yield* call("POST", "/api/project/archive", { project: other.projectId })) as {
+          readonly id: string
+        }
+
+        assert.strictEqual(archived.id, other.projectId)
+
+        const listed = (query: string) =>
+          call("GET", `/api/project/list${query}`).pipe(
+            Effect.map((rows) => (rows as ReadonlyArray<{ readonly id: string }>).map((row) => row.id)),
+          )
+
+        assert.notInclude(yield* listed(""), other.projectId)
+        assert.include(yield* listed("?all=true"), other.projectId)
+        yield* call("POST", "/api/project/unarchive", { project: other.projectId })
+        assert.include(yield* listed(""), other.projectId)
+      }),
+    ).pipe(Effect.provide(servedWithUi())),
+  )
+
+  it.live("lets the UI run user control endpoints that once needed the CLI", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const info = Option.getOrThrow(yield* Ui.Service)
+        const repo = yield* makeRepository
+        const entry = yield* asEntry(yield* client, repo)
+        const asked = yield* entry["server.attention"]["attention.open"]({ payload: { summary: "pick one" } })
+
+        const headers = {
+          [TOKEN_HEADER]: info.token,
+          [PROTOCOL_HEADER]: String(PROTOCOL),
+        }
+
+        const call = (method: string, path: string, body?: RequestBody) =>
+          httpReq(info.port, method, path, headers, body)
+
+        const ok = (method: string, path: string, body?: RequestBody) =>
+          call(method, path, body).pipe(
+            Effect.map((r) => {
+              assert.isTrue(r.status >= 200 && r.status < 300, `${method} ${path} failed (${r.status}): ${r.body}`)
+
+              return r.body === "" ? undefined : JSON.parse(r.body)
+            }),
+          )
+
+        const replied = (yield* ok("POST", `/api/attention/${asked.id}/reply`, {
+          message: "the first",
+          directory: repo,
+        })) as { readonly id: string }
+
+        assert.strictEqual(replied.id, asked.id)
+        assert.isArray(yield* ok("GET", "/api/agent/outdated"))
+        yield* ok("PUT", "/api/mcp/demo", { type: "local", command: ["echo"] })
+        yield* ok("DELETE", "/api/mcp/demo")
+
+        const noDirectory = yield* call("POST", `/api/attention/${asked.id}/reply`, { message: "again" })
+        assert.strictEqual(noDirectory.status, 403)
+        assert.match(noDirectory.body, /needs directory/)
       }),
     ).pipe(Effect.provide(servedWithUi())),
   )

@@ -1,8 +1,9 @@
 # @vibest/harness-agy: the vibest Antigravity CLI plugin
 
-vibest's integration for the [Antigravity CLI](https://antigravity.google/docs/cli) (`agy`): a workspace plugin that agy
-loads from the install's `harnesses/agy` folder, which vibest adds to each session with `--add-dir`.
-`.agents/plugins/vibest/` holds `plugin.json`, `hooks.json`, `hook.sh` and the builtin skills.
+vibest's integration for the [Antigravity CLI](https://antigravity.google/docs/cli) (`agy`): a plugin that agy loads from
+`~/.vibest/harnesses/agy` (a versionless link vibestd keeps pointing at the install's `harnesses/agy`),
+registered once in `~/.gemini/config/plugins.json` by `vibest harness setup agy`.
+`vibest/` holds `plugin.json`, `hooks.json`, `hook.sh` and the builtin skills.
 
 - **the conversation and the execution start**: `SessionStart` (after the first input) and `PreInvocation` (before each
   model call) post to `POST /api/hook/agy/prompt` on `$VIBEST_HOME/vibest.sock`; vibestd records the conversation id it resumes with
@@ -19,8 +20,10 @@ loads from the install's `harnesses/agy` folder, which vibest adds to each sessi
 - **agy's own subagents** run their own conversations in the same process and fire the same hooks; only the first
   conversation the process reports goes to vibestd.
 
-vibest writes nothing to the terminal for agy and passes no `--settings`. Your `~/.gemini` and agy's settings and
-credentials are not read or changed by vibest.
+vibest writes nothing to the terminal for agy. Its launch passes `--settings {"allowNonWorkspaceAccess":true}`, for
+this session only, so agy reaches the project folder and scratchpad without adding them to its workspace. vibest reads
+`~/.gemini/config/plugins.json` to see whether the plugin is registered and changes it only through `vibest harness setup`;
+agy's other settings and credentials are not read or changed.
 
 ## Limits (agy 1.5.9)
 
@@ -28,7 +31,6 @@ credentials are not read or changed by vibest.
   open until the next `Stop` or `vibest interrupt`.
 - The guard is fail-open where agy is: a hook agy cannot start, or one past its 30 s timeout, is skipped and the tool
   runs, with nothing else asking first (`--dangerously-skip-permissions`).
-- The added folder shows in agy's workspace list, and the agent can read it.
 - Each new folder a session runs in (every worktree) is added to the profile's `trustedWorkspaces` by agy itself when
   vibest accepts its trust dialog; the list grows by one entry per session, and vibest never reads or cleans it.
 - On herdr-core nothing shows agy blocked (sign-in, a plan waiting for approval), and an execution ended by Esc stays
@@ -40,7 +42,10 @@ Outside a vibest agent (no `VIBEST_SESSION_ID`) the hooks report nothing.
 
 ## Use
 
-Nothing to install. The plugin ships inside `@vibest/cli` (`harnesses/agy`, written by its build from `src/plugin.ts`).
-vibest loads the agy harness by default.
+Run `vibest harness setup agy` (or `vibest onboard`) once: it shows the entry it adds to
+`~/.gemini/config/plugins.json` (replacing the `harnesses/agy/.agents/plugins` entry an older vibest added) and writes it only when you answer `y`. Until then `vibest harness list` shows agy
+unavailable. The plugin ships inside `@vibest/cli` (`harnesses/agy`, written by its build from `src/plugin.ts`), and
+the registered path does not change across updates. Outside a vibest session (no `VIBEST_SESSION_ID`) its hooks report
+nothing and allow every tool call; vibest's skills are still listed in every agy session.
 To start agy through a wrapper such as agyx, add a plugin of your own that sets the definition's `binary` to the wrapper;
 vibest does not assume the binary is named `agy`.

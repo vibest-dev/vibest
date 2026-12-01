@@ -10,7 +10,7 @@ Builtin plugins load first, in the order of `pre` in `packages/plugin-builtins/s
 directory, then
 `vibest.json` in the order written. Registration order is detection order for runtime callers (herdr-core before
 herdr) and the order of `transform`s on a registry, so a user plugin sees and may change the builtin definitions.
-`vibest plugins` lists them in that order.
+`vibest plugin list` lists them in that order.
 
 Builtin plugins and harness integrations are written like a user plugin: `packages/plugin-harnesses`,
 `packages/runtime-herdr`, `packages/runtime-herdr-core` and `packages/harness-*/src` import only `@vibest/plugin`,

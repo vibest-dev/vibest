@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 import * as Logging from "@vibest/client/logging"
 import { commands } from "@vibest/plugin-builtins"
-import { EmbeddedHarnesses, Layout, VibestCommand } from "@vibest/schema/layout"
+import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { Effect } from "effect"
 
 import * as Platform from "#platform"
@@ -14,6 +14,7 @@ import { Commands } from "./commands/commands.ts"
 import { materializeEmbedded } from "./embedded-assets.ts"
 import { Runtime } from "./framework/runtime.ts"
 import { Host } from "./host.ts"
+import { ROOT_HELP_FOOTER } from "./root-help.ts"
 import { updater } from "./update-check.ts"
 import { VERSION } from "./version.ts"
 
@@ -37,28 +38,37 @@ const Handlers = Runtime.handlers(Commands, {
     link: () => import("./commands/handlers/session/link.ts"),
     unlink: () => import("./commands/handlers/session/unlink.ts"),
   },
-  events: () => import("./commands/handlers/events.ts"),
-  models: () => import("./commands/handlers/models.ts"),
+  event: {
+    list: () => import("./commands/handlers/event/list.ts"),
+  },
   harness: {
     list: () => import("./commands/handlers/harness/list.ts"),
     models: () => import("./commands/handlers/harness/models.ts"),
+    usage: () => import("./commands/handlers/harness/usage.ts"),
+    setup: () => import("./commands/handlers/harness/setup.ts"),
+    update: () => import("./commands/handlers/harness/update.ts"),
   },
   agent: {
     list: () => import("./commands/handlers/agent/list.ts"),
-    show: () => import("./commands/handlers/agent/show.ts"),
+    get: () => import("./commands/handlers/agent/get.ts"),
   },
   project: {
     create: () => import("./commands/handlers/project/create.ts"),
     clone: () => import("./commands/handlers/project/clone.ts"),
     add: () => import("./commands/handlers/project/add.ts"),
     move: () => import("./commands/handlers/project/move.ts"),
-    info: () => import("./commands/handlers/project/info.ts"),
+    archive: () => import("./commands/handlers/project/archive.ts"),
+    unarchive: () => import("./commands/handlers/project/unarchive.ts"),
+    list: () => import("./commands/handlers/project/list.ts"),
+    get: () => import("./commands/handlers/project/get.ts"),
     search: () => import("./commands/handlers/project/search.ts"),
   },
   worktree: {
     list: () => import("./commands/handlers/worktree/list.ts"),
   },
-  plugins: () => import("./commands/handlers/plugins.ts"),
+  plugin: {
+    list: () => import("./commands/handlers/plugin/list.ts"),
+  },
   mcp: {
     list: () => import("./commands/handlers/mcp/list.ts"),
     add: () => import("./commands/handlers/mcp/add.ts"),
@@ -83,11 +93,29 @@ const Handlers = Runtime.handlers(Commands, {
     remove: () => import("./commands/handlers/automation/remove.ts"),
     "run-now": () => import("./commands/handlers/automation/run-now.ts"),
   },
-  subscriptions: () => import("./commands/handlers/subscriptions.ts"),
+  task: {
+    create: () => import("./commands/handlers/task/create.ts"),
+    update: () => import("./commands/handlers/task/update.ts"),
+    list: () => import("./commands/handlers/task/list.ts"),
+    get: () => import("./commands/handlers/task/get.ts"),
+  },
+  attention: {
+    open: () => import("./commands/handlers/attention/open.ts"),
+    reply: () => import("./commands/handlers/attention/reply.ts"),
+    resolve: () => import("./commands/handlers/attention/resolve.ts"),
+    list: () => import("./commands/handlers/attention/list.ts"),
+    get: () => import("./commands/handlers/attention/get.ts"),
+  },
   onboard: () => import("./commands/handlers/onboard.ts"),
   doctor: () => import("./commands/handlers/doctor.ts"),
+  completion: () => import("./commands/handlers/completion.ts"),
   update: () => import("./commands/handlers/update.ts"),
   connect: () => import("./commands/handlers/connect.ts"),
+  skill: {
+    list: () => import("./commands/handlers/skill/list.ts"),
+    get: () => import("./commands/handlers/skill/get.ts"),
+    path: () => import("./commands/handlers/skill/path.ts"),
+  },
   machine: {
     add: () => import("./commands/handlers/machine/add.ts"),
     list: () => import("./commands/handlers/machine/ls.ts"),
@@ -95,16 +123,15 @@ const Handlers = Runtime.handlers(Commands, {
   },
 })
 
-const embeddedHarnesses = (home: string) => materializeEmbedded(home)?.harnesses
-
 const replacements = [...Platform.replacements, Platform.app({ version: VERSION }), Platform.updateCheck(updater)]
 
 Runtime.run(Commands, Handlers, {
   version: VERSION,
   extra: { after: "update", commands: commands(userOnly, clients) },
+  rootFooter: ROOT_HELP_FOOTER,
 }).pipe(
   Cli.printFailure,
-  Effect.provideService(EmbeddedHarnesses, embeddedHarnesses),
+  Effect.provideService(EmbeddedAssets, materializeEmbedded),
   Effect.provide(Layout.layer),
   Effect.provide(Logging.layer),
   Effect.provideService(VibestCommand, Platform.selfCommand),

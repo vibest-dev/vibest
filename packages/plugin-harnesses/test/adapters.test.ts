@@ -72,7 +72,7 @@ describe("HarnessAdapter", () => {
     )
   })
 
-  it("scratchpadDir is granted to claude via --settings and --allowedTools, and to cursor and agy via --add-dir", () => {
+  it("scratchpadDir is granted to claude via --settings and --allowedTools, to cursor via --add-dir, and to agy by allowing non-workspace access", () => {
     const scratchpadDir = "/tmp/vibest-501/0f5a8b2c-1d3e-4f60-8a7b-9c0d1e2f3a4b/scratchpad"
     const withScratchpad = { ...input, scratchpadDir }
 
@@ -86,11 +86,68 @@ describe("HarnessAdapter", () => {
       `Bash,Read(/${input.projectDir}/**),Edit(/${input.projectDir}/**),Read(/${scratchpadDir}/**),Edit(/${scratchpadDir}/**)`,
     )
 
-    for (const harness of [cursor, agy]) {
-      const argv = Harness.harnessArgv(harness, withScratchpad, message)
-      const addDirs = argv.flatMap((arg, i) => (arg === "--add-dir" ? [argv[i + 1]] : []))
-      assert.include(addDirs, scratchpadDir, harness.binary)
+    const cursorArgv = Harness.harnessArgv(cursor, withScratchpad, message)
+    assert.include(
+      cursorArgv.flatMap((arg, i) => (arg === "--add-dir" ? [cursorArgv[i + 1]] : [])),
+      scratchpadDir,
+    )
+
+    const agyArgv = Harness.harnessArgv(agy, withScratchpad, message)
+    assert.notInclude(agyArgv, "--add-dir")
+    assert.deepStrictEqual(JSON.parse(agyArgv[agyArgv.indexOf("--settings") + 1]!), { allowNonWorkspaceAccess: true })
+  })
+
+  describe("agy's setup registers vibest's plugin in agy's plugins.json", () => {
+    const context = { home: "/h", pluginDir: "/h/.vibest/harnesses/agy" }
+    const entry = { path: "/h/.vibest/harnesses/agy" }
+    const legacy = { path: "/h/.vibest/harnesses/agy/.agents/plugins" }
+    const setup = agy.setup!
+
+    const after = (current: string | undefined) => {
+      const edit = setup.edit(current, context)
+
+      return edit !== undefined && "after" in edit ? JSON.parse(edit.after) : edit
     }
+
+    it("targets ~/.gemini/config/plugins.json", () => {
+      assert.strictEqual(setup.file(context), "/h/.gemini/config/plugins.json")
+    })
+
+    it("creates the file when it is missing", () => {
+      assert.deepStrictEqual(after(undefined), { entries: [entry] })
+    })
+
+    it("keeps the user's other entries and keys", () => {
+      const current = JSON.stringify({ inherits: [{ path: "/shared.json" }], entries: [{ path: "~/mine" }], other: 1 })
+      assert.deepStrictEqual(after(current), {
+        inherits: [{ path: "/shared.json" }],
+        entries: [{ path: "~/mine" }, entry],
+        other: 1,
+      })
+    })
+
+    it("has nothing to do once the entry is there", () => {
+      const done = setup.edit(undefined, context)
+      assert.isUndefined(setup.edit(done !== undefined && "after" in done ? done.after : "", context))
+    })
+
+    it("replaces the old .agents/plugins entry in place, keeping the user's other entries and keys", () => {
+      const current = JSON.stringify({ inherits: [{ path: "/shared.json" }], entries: [legacy, { path: "~/mine" }] })
+      assert.deepStrictEqual(after(current), {
+        inherits: [{ path: "/shared.json" }],
+        entries: [entry, { path: "~/mine" }],
+      })
+    })
+
+    it("drops the old .agents/plugins entry when the flat entry is already there", () => {
+      const current = JSON.stringify({ entries: [{ path: "~/mine" }, legacy, entry] })
+      assert.deepStrictEqual(after(current), { entries: [{ path: "~/mine" }, entry] })
+    })
+
+    it("refuses a file that is not a JSON object, or whose entries is not a list", () => {
+      for (const current of ["{ not json", "[]", "", JSON.stringify({ entries: {} })])
+        assert.property(setup.edit(current, context), "problem", current)
+    })
   })
 
   it("agy's launch ends with --prompt-interactive and the message, after every option, new or resumed", () => {

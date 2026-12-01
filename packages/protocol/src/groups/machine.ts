@@ -13,7 +13,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { MachineAddSuccess } from "../payloads.ts"
 
 export const MachineGroup = HttpApiGroup.make("server.machine")
@@ -21,14 +21,18 @@ export const MachineGroup = HttpApiGroup.make("server.machine")
     HttpApiEndpoint.get("machine.list", "/api/machine", {
       success: Schema.Array(MachineInfo),
       error: [Forbidden],
-    }).annotateMerge(OpenApi.annotations({ identifier: "machine.list", summary: "List machines" })),
+    })
+      .middleware(UserMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "machine.list", summary: "List machines" })),
   )
   .add(
     HttpApiEndpoint.post("machine.add", "/api/machine", {
       payload: Schema.Struct({ name: MachineName, target: Schema.String }),
       success: MachineAddSuccess,
       error: [Forbidden, MachineFailed, MachineIncompatible, AlreadyAdded],
-    }).annotateMerge(OpenApi.annotations({ identifier: "machine.add", summary: "Add machine" })),
+    })
+      .middleware(UserMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "machine.add", summary: "Add machine" })),
   )
   .add(
     HttpApiEndpoint.get("machine.load", "/api/machine/load", {
@@ -42,7 +46,9 @@ export const MachineGroup = HttpApiGroup.make("server.machine")
       params: Schema.Struct({ name: MachineName }),
       success: Schema.Struct({ notes: Schema.Array(MachineNote) }),
       error: [Forbidden, UnknownMachine],
-    }).annotateMerge(OpenApi.annotations({ identifier: "machine.remove", summary: "Remove machine" })),
+    })
+      .middleware(UserMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "machine.remove", summary: "Remove machine" })),
   )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)

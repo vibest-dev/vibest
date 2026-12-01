@@ -1,7 +1,7 @@
-import { newId } from "@vibest/schema/id"
+import { Identifier } from "@vibest/schema/identifier"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer } from "effect"
+import { Clock, Context, Effect, Layer } from "effect"
 
 import { Bus, SessionChanged } from "../bus.ts"
 import { Database } from "../database/database.ts"
@@ -14,12 +14,14 @@ export * as ProjectStore from "./store.ts"
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const { publish, transaction: tx } = yield* Bus.Service
-  const { projectPrefixTaken, changedRepositories } = projectSql(sql)
+  const { changedRepositories } = projectSql(sql)
+  const ids = Identifier.make()
 
   return {
     projectAt: Effect.fn("ProjectStore.projectAt")((root: string) =>
-      sql<{ id: string; directory: string }>`SELECT id, directory FROM project WHERE directory = ${root}
-        UNION ALL SELECT p.id, p.directory FROM project_repository r JOIN project p ON p.id = r.project_id
+      sql<{ id: string; directory: string; archivedAt: number | null }>`SELECT id, directory, archived_at
+        FROM project WHERE directory = ${root}
+        UNION ALL SELECT p.id, p.directory, p.archived_at FROM project_repository r JOIN project p ON p.id = r.project_id
           WHERE r.path = ${root} LIMIT 1`.pipe(
         Effect.map((rows) => rows[0]),
         Effect.orDie,
@@ -28,29 +30,32 @@ export const make = Effect.gen(function* () {
 
     createProject: Effect.fn("ProjectStore.createProject")(
       (directory: string, repositories: ReadonlyArray<RepositoryRow>) =>
-        tx(
-          Effect.gen(function* () {
-            const [existing] = yield* sql<{ id: string }>`SELECT id FROM project WHERE directory = ${directory}`
+        Effect.gen(function* () {
+          const fresh = `prj_${ids.ascending(yield* Clock.currentTimeMillis)}`
 
-            if (existing !== undefined) {
-              const changed = yield* changedRepositories(existing.id, repositories)
+          return yield* tx(
+            Effect.gen(function* () {
+              const [existing] = yield* sql<{ id: string }>`SELECT id FROM project WHERE directory = ${directory}`
 
-              if (changed.length > 0)
-                yield* publish(ProjectEvent.RepositoriesChanged, { projectId: existing.id, repositories: changed })
-            } else {
-              const id = yield* newId(projectPrefixTaken)
-              yield* publish(ProjectEvent.Created, {
-                projectId: id,
-                ...(directory && { directory }),
-                repositories: repositoriesOf(repositories),
-              })
-            }
+              if (existing !== undefined) {
+                const changed = yield* changedRepositories(existing.id, repositories)
 
-            const [row] = yield* sql<{ id: string }>`SELECT id FROM project WHERE directory = ${directory}`
+                if (changed.length > 0)
+                  yield* publish(ProjectEvent.RepositoriesChanged, { projectId: existing.id, repositories: changed })
+              } else {
+                yield* publish(ProjectEvent.Created, {
+                  projectId: fresh,
+                  ...(directory && { directory }),
+                  repositories: repositoriesOf(repositories),
+                })
+              }
 
-            return row!.id
-          }),
-        ).pipe(Effect.orDie),
+              const [row] = yield* sql<{ id: string }>`SELECT id FROM project WHERE directory = ${directory}`
+
+              return row!.id
+            }),
+          )
+        }).pipe(Effect.orDie),
     ),
 
     refreshRepositories: Effect.fn("ProjectStore.refreshRepositories")(
@@ -88,9 +93,30 @@ export const make = Effect.gen(function* () {
         ).pipe(Effect.orDie),
     ),
 
+    listProjects: Effect.fn("ProjectStore.listProjects")((options: { readonly includeArchived?: boolean } = {}) =>
+      sql<{ id: string; directory: string; archivedAt: number | null }>`SELECT id, directory, archived_at
+        FROM project WHERE directory IS NOT NULL ${options.includeArchived === true ? sql`` : sql`AND archived_at IS NULL`}
+        ORDER BY rowid`.pipe(Effect.orDie),
+    ),
+
+    setArchived: Effect.fn("ProjectStore.setArchived")((projectId: string, archived: boolean) =>
+      tx(
+        Effect.gen(function* () {
+          const [row] = yield* sql<{
+            archivedAt: number | null
+          }>`SELECT archived_at FROM project WHERE id = ${projectId}`
+
+          if (row === undefined || (row.archivedAt !== null) === archived) return
+          yield* publish(archived ? ProjectEvent.Archived : ProjectEvent.Unarchived, { projectId })
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
     watchProjects: Effect.fn("ProjectStore.watchProjects")((id?: string) =>
-      sql<{ id: string; directory: string | null }>`SELECT id, directory
-          FROM project WHERE directory IS NOT NULL ${id === undefined ? sql`` : sql`AND id = ${id}`}
+      sql<{ id: string; directory: string | null; openAttentionCount: number }>`SELECT id, directory,
+          (SELECT count(*) FROM attention a WHERE a.project_id = project.id AND a.resolved_at IS NULL)
+            AS open_attention_count
+          FROM project WHERE directory IS NOT NULL AND archived_at IS NULL ${id === undefined ? sql`` : sql`AND id = ${id}`}
           ORDER BY rowid`.pipe(Effect.orDie),
     ),
 

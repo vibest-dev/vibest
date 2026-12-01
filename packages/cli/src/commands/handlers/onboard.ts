@@ -3,7 +3,7 @@ import { Console, Effect } from "effect"
 
 import { userOnly, vibest } from "../../caller.ts"
 import { Runtime } from "../../framework/runtime.ts"
-import { chooseHarness, chooseRuntime, runtimeLabel, savedSetting } from "../../onboard.ts"
+import { chooseHarness, chooseRuntime, runtimeLabel, savedSetting, setupHarnesses } from "../../onboard.ts"
 import { Commands } from "../commands.ts"
 
 export default Runtime.handler(Commands.commands.onboard, () =>
@@ -23,6 +23,7 @@ export default Runtime.handler(Commands.commands.onboard, () =>
             message: "vibest onboard asks questions: run it on an interactive terminal",
           })
 
+        yield* setupHarnesses(client)
         const harness = yield* chooseHarness(client, { saveWithoutAsking: true })
 
         yield* Console.log(

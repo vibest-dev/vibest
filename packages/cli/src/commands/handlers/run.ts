@@ -27,6 +27,11 @@ export default Runtime.handler(Commands.commands.run, (o) =>
             message: "this vibestd does not take --project on vibest run; run vibest update",
           })
 
+        if (Option.isSome(o.task) && ping.capabilities?.spawnTask !== true)
+          return yield* new LaunchFailed({
+            message: "this vibestd does not take --task on vibest run; run vibest update",
+          })
+
         if (files.length > 0 && ping.capabilities?.spawnFiles !== true)
           return yield* new LaunchFailed({
             message: "this vibestd does not take --file on vibest run; run vibest update",
@@ -55,6 +60,7 @@ export default Runtime.handler(Commands.commands.run, (o) =>
             runtime: Option.getOrUndefined(o.runtime),
             machine: Option.getOrUndefined(o.machine),
             project: Option.getOrUndefined(o.project),
+            task: Option.getOrUndefined(o.task),
             callerEnv: callerEnvOf(),
             ...(Option.isSome(o.session) && { runtimeSession: o.session.value }),
             ...(files.length !== 0 && { files }),

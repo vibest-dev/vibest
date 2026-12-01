@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { Forbidden } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 
 const ServerPath = { server: Schema.String }
 const ServerToolPath = { server: Schema.String, tool: Schema.String }
@@ -21,28 +21,32 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       payload: Mcp.ServerConfig,
       success: Mcp.ServerInfo,
       error: [Forbidden, Mcp.ConfigError],
-    }).annotateMerge(OpenApi.annotations({ identifier: "mcp.add", summary: "Add or update an MCP server" })),
+    })
+      .middleware(UserMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "mcp.add", summary: "Add or update an MCP server" })),
   )
   .add(
     HttpApiEndpoint.delete("mcp.remove", "/api/mcp/:server", {
       params: ServerPath,
       success: Schema.Void,
       error: [Forbidden, Mcp.NotFoundError],
-    }).annotateMerge(OpenApi.annotations({ identifier: "mcp.remove", summary: "Remove an MCP server" })),
+    })
+      .middleware(UserMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "mcp.remove", summary: "Remove an MCP server" })),
   )
   .add(
     HttpApiEndpoint.post("mcp.connect", "/api/mcp/:server/connect", {
       params: ServerPath,
       payload: Schema.optional(Schema.Struct({ directory: Schema.optional(Schema.String) })),
       success: Mcp.ServerInfo,
-      error: [Mcp.NotFoundError],
+      error: [Forbidden, Mcp.NotFoundError],
     }).annotateMerge(OpenApi.annotations({ identifier: "mcp.connect", summary: "Connect an MCP server" })),
   )
   .add(
     HttpApiEndpoint.post("mcp.disconnect", "/api/mcp/:server/disconnect", {
       params: ServerPath,
       success: Schema.Void,
-      error: [Mcp.NotFoundError],
+      error: [Forbidden, Mcp.NotFoundError],
     }).annotateMerge(OpenApi.annotations({ identifier: "mcp.disconnect", summary: "Disconnect an MCP server" })),
   )
   .add(
@@ -52,7 +56,7 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
         directory: Schema.optional(Schema.String),
       },
       success: Schema.Array(Mcp.ToolInfo),
-      error: [Mcp.NotFoundError],
+      error: [Forbidden, Mcp.NotFoundError],
     }).annotateMerge(OpenApi.annotations({ identifier: "mcp.tools", summary: "List MCP tools" })),
   )
   .add(
@@ -69,7 +73,7 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       params: ServerToolPath,
       query: { directory: Schema.optional(Schema.String) },
       success: Mcp.ToolInfo,
-      error: [Mcp.NotFoundError, Mcp.ToolNotFoundError],
+      error: [Forbidden, Mcp.NotFoundError, Mcp.ToolNotFoundError],
     }).annotateMerge(OpenApi.annotations({ identifier: "mcp.describe", summary: "Describe an MCP tool" })),
   )
   .add(
@@ -82,7 +86,7 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
         scratchpadDir: Schema.optional(Schema.String),
       }),
       success: Mcp.CallResult,
-      error: [Mcp.NotFoundError, Mcp.ToolCallError, Mcp.AuthError],
+      error: [Forbidden, Mcp.NotFoundError, Mcp.ToolCallError, Mcp.AuthError],
     }).annotateMerge(OpenApi.annotations({ identifier: "mcp.call", summary: "Call an MCP tool" })),
   )
   .add(
@@ -90,7 +94,7 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       params: ServerPath,
       query: { directory: Schema.optional(Schema.String) },
       success: Schema.Array(Mcp.EventType),
-      error: [Mcp.NotFoundError, Mcp.ToolCallError],
+      error: [Forbidden, Mcp.NotFoundError, Mcp.ToolCallError],
     }).annotateMerge(OpenApi.annotations({ identifier: "mcp.events", summary: "List MCP server event types" })),
   )
   .add(
@@ -98,7 +102,7 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       params: ServerPath,
       query: { directory: Schema.optional(Schema.String) },
       success: Schema.Array(Mcp.SkillEntry),
-      error: [Mcp.NotFoundError, Mcp.ToolCallError],
+      error: [Forbidden, Mcp.NotFoundError, Mcp.ToolCallError],
     }).annotateMerge(
       OpenApi.annotations({ identifier: "mcp.skills", summary: "List SEP-2640 skills advertised by an MCP server" }),
     ),
@@ -113,7 +117,7 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
         scratchpadDir: Schema.optional(Schema.String),
       }),
       success: Mcp.ReadResourceResult,
-      error: [Mcp.NotFoundError, Mcp.ToolCallError, Mcp.AuthError],
+      error: [Forbidden, Mcp.NotFoundError, Mcp.ToolCallError, Mcp.AuthError],
     }).annotateMerge(
       OpenApi.annotations({ identifier: "mcp.read", summary: "Read a skill:// or MCP resource URI with digest check" }),
     ),
@@ -123,7 +127,9 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       params: ServerPath,
       success: Mcp.AuthStartResult,
       error: [Forbidden, Mcp.NotFoundError, Mcp.AuthError],
-    }).annotateMerge(OpenApi.annotations({ identifier: "mcp.authStart", summary: "Start MCP OAuth flow" })),
+    })
+      .middleware(UserMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "mcp.authStart", summary: "Start MCP OAuth flow" })),
   )
   .add(
     HttpApiEndpoint.post("mcp.authComplete", "/api/mcp/:server/auth/complete", {
@@ -134,7 +140,9 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       }),
       success: Mcp.AuthCompleteResult,
       error: [Forbidden, Mcp.NotFoundError, Mcp.AuthError],
-    }).annotateMerge(OpenApi.annotations({ identifier: "mcp.authComplete", summary: "Complete MCP OAuth flow" })),
+    })
+      .middleware(UserMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "mcp.authComplete", summary: "Complete MCP OAuth flow" })),
   )
   .add(
     HttpApiEndpoint.post("mcp.authSetToken", "/api/mcp/:server/auth/token", {
@@ -147,14 +155,18 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       }),
       success: Mcp.AuthCompleteResult,
       error: [Forbidden, Mcp.NotFoundError, Mcp.AuthError],
-    }).annotateMerge(OpenApi.annotations({ identifier: "mcp.authSetToken", summary: "Set static MCP token" })),
+    })
+      .middleware(UserMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "mcp.authSetToken", summary: "Set static MCP token" })),
   )
   .add(
     HttpApiEndpoint.delete("mcp.authLogout", "/api/mcp/:server/auth", {
       params: ServerPath,
       success: Schema.Void,
       error: [Forbidden, Mcp.NotFoundError, Mcp.AuthError],
-    }).annotateMerge(OpenApi.annotations({ identifier: "mcp.authLogout", summary: "Remove MCP OAuth credentials" })),
+    })
+      .middleware(UserMiddleware)
+      .annotateMerge(OpenApi.annotations({ identifier: "mcp.authLogout", summary: "Remove MCP OAuth credentials" })),
   )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)

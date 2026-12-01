@@ -75,6 +75,9 @@ const harnessLayer = (installed: ReadonlyArray<string>) =>
     available: (id) => Effect.succeed(installed.includes(id)),
     plugin: (id) => Effect.fail(new HarnessUnavailable({ harness: id, message: "unused" })),
     models: () => Effect.die("unused"),
+    setup: () => Effect.die("unused"),
+    install: () => Effect.die("unused"),
+    version: () => Effect.succeed(undefined),
   })
 
 const fakeMachine = (options: {
@@ -202,7 +205,7 @@ const home = Effect.gen(function* () {
   return yield* fs.makeTempDirectoryScoped({ prefix: "vibest-subs-" })
 }).pipe(Effect.provide(Platform.services), Effect.orDie)
 
-describe("subscription polls and vibest subscriptions over fake CLIs, keychain and HTTP: nothing touches the network", () => {
+describe("subscription polls and vibest harness usage over fake CLIs, keychain and HTTP: nothing touches the network", () => {
   it.effect("Claude and Cursor report their logins with no usage limits", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
@@ -471,7 +474,7 @@ describe("subscription polls and vibest subscriptions over fake CLIs, keychain a
   )
 
   it.effect(
-    "harnesses registered after vibestd starts: routing reads the snapshot without waiting, vibest subscriptions waits for the first poll that started",
+    "harnesses registered after vibestd starts: routing reads the snapshot without waiting, vibest harness usage waits for the first poll that started",
     () =>
       Effect.gen(function* () {
         const context = yield* Layer.build(
@@ -548,7 +551,7 @@ describe("subscription polls and vibest subscriptions over fake CLIs, keychain a
   )
 
   it.effect(
-    "vibest subscriptions prints the current set as JSON",
+    "vibest harness usage prints the current set as JSON",
     () =>
       Effect.gen(function* () {
         const layout = yield* Layout
@@ -558,7 +561,7 @@ describe("subscription polls and vibest subscriptions over fake CLIs, keychain a
           provider: "example-proxy",
           limits: [{ window: "monthly", percent: 12, status: "available", resetTime: null }],
         })
-        const run = yield* runVibest(repo, { HOME: layout.home, VIBEST_HOME: layout.home }, ["subscriptions"])
+        const run = yield* runVibest(repo, { HOME: layout.home, VIBEST_HOME: layout.home }, ["harness", "usage"])
         assert.strictEqual(run.code, 0, run.stderr)
         assert.deepStrictEqual(JSON.parse(run.stdout), [
           {
