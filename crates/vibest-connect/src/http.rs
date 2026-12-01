@@ -10,13 +10,7 @@ const MAX_HEADER_BLOCK_BYTES: usize = 1_048_576;
 const RESPONSE_CHUNK_BYTES: usize = 16_384;
 
 #[derive(Clone)]
-pub struct SharedStream(Arc<UnixStream>);
-
-impl SharedStream {
-    pub fn new(stream: Arc<UnixStream>) -> Self {
-        Self(stream)
-    }
-}
+pub struct SharedStream(pub Arc<UnixStream>);
 
 impl Read for SharedStream {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
@@ -34,7 +28,7 @@ impl Write for SharedStream {
     }
 }
 
-pub fn is_http_token(value: &str) -> bool {
+fn is_http_token(value: &str) -> bool {
     !value.is_empty()
         && value.bytes().all(|b| {
             b.is_ascii_alphanumeric()
@@ -58,7 +52,7 @@ pub fn is_http_token(value: &str) -> bool {
         })
 }
 
-pub fn is_valid_path(path: &str) -> bool {
+fn is_valid_path(path: &str) -> bool {
     !path.is_empty()
         && (path.starts_with('/') || path == "*")
         && path.bytes().all(|b| b > 0x20 && b != 0x7F)

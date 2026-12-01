@@ -102,28 +102,29 @@ enum ReqWrite {
     End,
 }
 
-struct CancelHandle {
+struct ActiveStream {
     token: u64,
     stream: Arc<UnixStream>,
     cancelled: Arc<AtomicBool>,
+    writer: Option<mpsc::Sender<ReqWrite>>,
 }
 
-impl CancelHandle {
-    fn abort(self) {
+impl ActiveStream {
+    fn abort(mut self) {
         self.cancelled.store(true, Ordering::SeqCst);
+        self.writer.take();
         let _ = self.stream.shutdown(Shutdown::Both);
     }
 }
 
 struct StdoutState<W> {
     writer: W,
-    closed: bool,
     fatal_error: Option<io::Error>,
 }
 
 struct PipeState<W> {
     stdout: Mutex<StdoutState<W>>,
-    active: Mutex<HashMap<u32, CancelHandle>>,
+    active: Mutex<HashMap<u32, ActiveStream>>,
     stopped: AtomicBool,
     events_tx: mpsc::Sender<LoopEvent>,
 }
@@ -133,7 +134,6 @@ impl<W: Write> PipeState<W> {
         Self {
             stdout: Mutex::new(StdoutState {
                 writer,
-                closed: false,
                 fatal_error: None,
             }),
             active: Mutex::new(HashMap::new()),
@@ -147,7 +147,7 @@ impl<W: Write> PipeState<W> {
             return false;
         }
         let mut guard = self.stdout.lock().expect("stdout mutex poisoned");
-        if guard.closed {
+        if self.stopped.load(Ordering::SeqCst) {
             return false;
         }
         let write_result = guard.writer.write_all(bytes).and_then(|()| {
@@ -163,7 +163,6 @@ impl<W: Write> PipeState<W> {
         match write_result {
             Ok(()) => true,
             Err(error) => {
-                guard.closed = true;
                 if error.kind() != ErrorKind::BrokenPipe && guard.fatal_error.is_none() {
                     guard.fatal_error = Some(error);
                 }
@@ -183,17 +182,39 @@ impl<W: Write> PipeState<W> {
         self.stopped.load(Ordering::SeqCst)
     }
 
-    fn register_stream(&self, stream_id: u32, handle: CancelHandle) {
+    fn register_stream(&self, stream_id: u32, entry: ActiveStream) {
         let replaced = {
             let mut active = self.active.lock().expect("active mutex poisoned");
             if self.stopped.load(Ordering::SeqCst) {
-                Some(handle)
+                Some(entry)
             } else {
-                active.insert(stream_id, handle)
+                active.insert(stream_id, entry)
             }
         };
         if let Some(previous) = replaced {
             previous.abort();
+        }
+    }
+
+    fn send_req_data(&self, stream_id: u32, payload: Vec<u8>) {
+        let active = self.active.lock().expect("active mutex poisoned");
+        if let Some(tx) = active
+            .get(&stream_id)
+            .and_then(|entry| entry.writer.as_ref())
+        {
+            let _ = tx.send(ReqWrite::Data(payload));
+        }
+    }
+
+    fn end_req_stream(&self, stream_id: u32) {
+        let writer = {
+            let mut active = self.active.lock().expect("active mutex poisoned");
+            active
+                .get_mut(&stream_id)
+                .and_then(|entry| entry.writer.take())
+        };
+        if let Some(tx) = writer {
+            let _ = tx.send(ReqWrite::End);
         }
     }
 
@@ -202,36 +223,42 @@ impl<W: Write> PipeState<W> {
             let mut active = self.active.lock().expect("active mutex poisoned");
             active.remove(&stream_id)
         };
-        if let Some(handle) = removed {
-            handle.abort();
+        if let Some(entry) = removed {
+            entry.abort();
         }
     }
 
     fn unregister_stream(&self, stream_id: u32, token: u64) {
-        let mut active = self.active.lock().expect("active mutex poisoned");
-        if active
-            .get(&stream_id)
-            .is_some_and(|handle| handle.token == token)
-        {
-            active.remove(&stream_id);
+        let removed = {
+            let mut active = self.active.lock().expect("active mutex poisoned");
+            if active
+                .get(&stream_id)
+                .is_some_and(|entry| entry.token == token)
+            {
+                active.remove(&stream_id)
+            } else {
+                None
+            }
+        };
+        if let Some(entry) = removed {
+            entry.abort();
         }
     }
 
     fn abort_all(&self) {
-        let already_stopped = self.stopped.swap(true, Ordering::SeqCst);
-        {
-            let mut guard = self.stdout.lock().expect("stdout mutex poisoned");
-            guard.closed = true;
-        }
+        let already_stopped = {
+            let _guard = self.stdout.lock().expect("stdout mutex poisoned");
+            self.stopped.swap(true, Ordering::SeqCst)
+        };
         if !already_stopped {
             let _ = self.events_tx.send(LoopEvent::StdoutClosed);
         }
-        let handles: Vec<CancelHandle> = {
+        let entries: Vec<ActiveStream> = {
             let mut active = self.active.lock().expect("active mutex poisoned");
-            active.drain().map(|(_, handle)| handle).collect()
+            active.drain().map(|(_, entry)| entry).collect()
         };
-        for handle in handles {
-            handle.abort();
+        for entry in entries {
+            entry.abort();
         }
     }
 
@@ -302,14 +329,14 @@ fn spawn_response_reader<'scope, W: Write + Send>(
             },
         );
 
-        state.unregister_stream(stream_id, token);
-
         if let Err(message) = result
             && !cancelled.load(Ordering::SeqCst)
             && !state.is_stopped()
         {
             let _ = state.write_frame(FRAME_RST, stream_id, message.as_bytes());
         }
+
+        state.unregister_stream(stream_id, token);
     });
 }
 
@@ -345,7 +372,6 @@ fn handle_frame<'scope, W: Write + Send>(
     socket_path: &Path,
     scope: &'scope thread::Scope<'scope, '_>,
     state: &'scope PipeState<W>,
-    writers: &mut HashMap<u32, mpsc::Sender<ReqWrite>>,
     next_token: &mut u64,
 ) {
     match frame.kind {
@@ -375,20 +401,19 @@ fn handle_frame<'scope, W: Write + Send>(
             let cancelled = Arc::new(AtomicBool::new(false));
             let (req_tx, req_rx) = mpsc::channel();
 
-            writers.remove(&frame.stream_id);
             state.register_stream(
                 frame.stream_id,
-                CancelHandle {
+                ActiveStream {
                     token,
                     stream: Arc::clone(&stream),
                     cancelled: Arc::clone(&cancelled),
+                    writer: Some(req_tx),
                 },
             );
-            writers.insert(frame.stream_id, req_tx);
 
             spawn_request_writer(
                 scope,
-                SharedStream::new(Arc::clone(&stream)),
+                SharedStream(Arc::clone(&stream)),
                 head,
                 req_rx,
                 Arc::clone(&cancelled),
@@ -398,23 +423,18 @@ fn handle_frame<'scope, W: Write + Send>(
                 state,
                 frame.stream_id,
                 token,
-                SharedStream::new(stream),
+                SharedStream(stream),
                 is_head_request,
                 cancelled,
             );
         }
         FRAME_REQ_DATA => {
-            if let Some(tx) = writers.get(&frame.stream_id) {
-                let _ = tx.send(ReqWrite::Data(frame.payload));
-            }
+            state.send_req_data(frame.stream_id, frame.payload);
         }
         FRAME_REQ_END => {
-            if let Some(tx) = writers.remove(&frame.stream_id) {
-                let _ = tx.send(ReqWrite::End);
-            }
+            state.end_req_stream(frame.stream_id);
         }
         FRAME_RST => {
-            writers.remove(&frame.stream_id);
             state.cancel_stream(frame.stream_id);
         }
         _ => {}
@@ -443,7 +463,6 @@ where
 
     thread::scope(|scope| {
         let mut parser = FrameParser::new();
-        let mut writers: HashMap<u32, mpsc::Sender<ReqWrite>> = HashMap::new();
         let mut next_token: u64 = 1;
 
         while let Ok(event) = events_rx.recv() {
@@ -466,20 +485,12 @@ where
                         if state.is_stopped() {
                             break;
                         }
-                        handle_frame(
-                            frame,
-                            socket_path,
-                            scope,
-                            &state,
-                            &mut writers,
-                            &mut next_token,
-                        );
+                        handle_frame(frame, socket_path, scope, &state, &mut next_token);
                     }
                 }
             }
         }
 
-        writers.clear();
         state.abort_all();
     });
 
@@ -498,4 +509,55 @@ pub fn run_from_stdio() -> Result<(), ConnectError> {
     }
     let socket_path = resolve_socket_path();
     serve_pipe(&socket_path, io::stdin(), io::stdout())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn early_upstream_close_releases_writer_thread_and_stream_without_req_end() {
+        let (client_stream, server_stream) = UnixStream::pair().expect("pair");
+        let stream = Arc::new(client_stream);
+        let weak = Arc::downgrade(&stream);
+        let (events_tx, _events_rx) = mpsc::channel();
+        let state = PipeState::new(Vec::new(), events_tx);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let (req_tx, req_rx) = mpsc::channel();
+
+        let head = decode_req_head(br#"{"method":"POST","path":"/early","headers":[]}"#)
+            .and_then(ValidatedRequestHead::parse)
+            .expect("valid head");
+
+        state.register_stream(
+            1,
+            ActiveStream {
+                token: 1,
+                stream: Arc::clone(&stream),
+                cancelled: Arc::clone(&cancelled),
+                writer: Some(req_tx),
+            },
+        );
+
+        thread::scope(|scope| {
+            spawn_request_writer(
+                scope,
+                SharedStream(Arc::clone(&stream)),
+                head,
+                req_rx,
+                Arc::clone(&cancelled),
+            );
+            spawn_response_reader(scope, &state, 1, 1, SharedStream(stream), false, cancelled);
+
+            drop(server_stream);
+
+            let deadline = Instant::now() + Duration::from_secs(2);
+            while weak.strong_count() > 0 && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(5));
+            }
+            assert_eq!(weak.strong_count(), 0);
+            assert!(state.active.lock().expect("active").is_empty());
+        });
+    }
 }
