@@ -99,10 +99,9 @@ export type SessionColumns = {
 
 export type Live = {
   readonly status: AgentStatus
-  readonly integration: Integration | undefined
 }
 
-const NOT_LIVE: Live = { status: "unknown", integration: undefined }
+const NOT_LIVE: Live = { status: "unknown" }
 
 const encodeRouting = Schema.encodeSync(Routing)
 
@@ -120,7 +119,7 @@ const integrationOf = (row: Pick<SessionColumns, "integrationVersion" | "integra
     ? undefined
     : { version: row.integrationVersion, protocol: row.integrationProtocol }
 
-const processOf = (row: SessionColumns, integration: Integration | undefined) =>
+const processOf = (row: SessionColumns) =>
   row.pId === null
     ? null
     : {
@@ -137,7 +136,7 @@ const processOf = (row: SessionColumns, integration: Integration | undefined) =>
         readyAt: row.readyAt,
         endedAt: row.pEnded,
         endReason: row.pEndReason,
-        integration: integration ?? null,
+        integration: integrationOf(row) ?? null,
       }
 
 const openExecutionOf = (row: SessionColumns) =>
@@ -169,7 +168,7 @@ export const sessionOf = (row: SessionColumns, live: Live = NOT_LIVE) => ({
   lastActive: row.activeAt ?? row.createdAt,
   endedAt: row.endedAt,
   parentId: row.parent,
-  process: processOf(row, live.integration ?? integrationOf(row)),
+  process: processOf(row),
   openExecution: openExecutionOf(row),
   lastExecution: lastExecutionOf(row),
 })
@@ -397,10 +396,7 @@ export const sessionSql = (
       Effect.flatMap((rows) =>
         Effect.forEach(rows, (row) =>
           Effect.gen(function* () {
-            return sessionOf(row, {
-              status: yield* sessionLive.status(row.id),
-              integration: yield* sessionLive.integration(row.id),
-            })
+            return sessionOf(row, { status: yield* sessionLive.status(row.id) })
           }),
         ),
       ),
