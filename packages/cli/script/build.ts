@@ -7,9 +7,54 @@ import type { BunPlugin } from "bun"
 
 import pkg from "../package.json" with { type: "json" }
 import { packDirectoryArchive } from "../src/assets-archive.ts"
-import { PLATFORM_TARGETS } from "../src/platform-target.ts"
+import { detectPlatformTarget, PLATFORM_TARGETS, type PlatformTarget } from "../src/platform-target.ts"
 
 const cliDir = path.dirname(import.meta.dir)
+const repoDir = path.resolve(cliDir, "../..")
+
+const rustBinaryPath = (target?: PlatformTarget) =>
+  target === undefined || target.id === detectPlatformTarget()
+    ? path.join(repoDir, "target", "release", "vibest")
+    : path.join(repoDir, "target", target.rustTarget, "release", "vibest")
+
+export const buildRustEntrypoint = (outfile: string, target?: PlatformTarget): number => {
+  const resolvedOut = path.resolve(cliDir, outfile)
+  fs.mkdirSync(path.dirname(resolvedOut), { recursive: true })
+
+  const targetId = target?.id ?? detectPlatformTarget()
+  const prebuiltDir = process.env.VIBEST_RUST_BINS_DIR
+  const prebuiltBin = prebuiltDir ? path.join(prebuiltDir, targetId, "vibest") : undefined
+
+  if (prebuiltBin && fs.existsSync(prebuiltBin)) {
+    fs.copyFileSync(prebuiltBin, resolvedOut)
+    fs.chmodSync(resolvedOut, 0o755)
+
+    return 0
+  }
+
+  const native = target === undefined || target.id === detectPlatformTarget()
+  const useZigbuild = !native && target.os === "linux" && Bun.which("cargo-zigbuild") !== null
+  const zigTarget = useZigbuild && target.libc === "glibc" ? `${target.rustTarget}.2.17` : target?.rustTarget
+
+  const argv = native
+    ? ["cargo", "build", "--release", "--package", "vibest"]
+    : useZigbuild
+      ? ["cargo", "zigbuild", "--release", "--package", "vibest", "--target", zigTarget!]
+      : ["cargo", "build", "--release", "--package", "vibest", "--target", target.rustTarget]
+
+  const built = Bun.spawnSync(argv, {
+    cwd: repoDir,
+    env: { ...process.env, VIBEST_VERSION: pkg.version },
+    stdio: ["inherit", "inherit", "inherit"],
+  })
+
+  if (built.exitCode !== 0) return built.exitCode
+
+  fs.copyFileSync(rustBinaryPath(target), resolvedOut)
+  fs.chmodSync(resolvedOut, 0o755)
+
+  return 0
+}
 
 const PGO_STEPS: ReadonlyArray<{ readonly name: string; readonly args: ReadonlyArray<string> }> = [
   { name: "version", args: ["--version"] },
@@ -342,6 +387,22 @@ if (import.meta.main) {
     },
   })
 
+  const prebuiltHarnesses = values["prebuilt-harnesses"]
+    ? path.resolve(cliDir, values["prebuilt-harnesses"])
+    : undefined
+
+  if (positionals.length === 0) {
+    const cliCode = await buildBinaries([{ outfile: "dist/vibest-cli" }], {
+      noBytecode: values["no-bytecode"],
+      harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "harnesses"),
+      prebuiltHarnesses: prebuiltHarnesses !== undefined,
+    })
+
+    if (cliCode !== 0) process.exit(cliCode)
+
+    process.exit(buildRustEntrypoint("dist/vibest"))
+  }
+
   const [outfile = "dist/vibest", targetArg] = positionals
   const matched = targetArg ? PLATFORM_TARGETS.find((t) => t.bunTarget === targetArg) : undefined
 
@@ -349,10 +410,6 @@ if (import.meta.main) {
     console.error(`build: unknown bun target ${targetArg}`)
     process.exit(1)
   }
-
-  const prebuiltHarnesses = values["prebuilt-harnesses"]
-    ? path.resolve(cliDir, values["prebuilt-harnesses"])
-    : undefined
 
   const exitCode = await buildBinaries([{ outfile, target: matched?.bunTarget }], {
     noBytecode: values["no-bytecode"],

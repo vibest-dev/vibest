@@ -3,7 +3,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { findTarget, PLATFORM_TARGETS } from "../src/platform-target.ts"
-import { buildBinaries } from "./build.ts"
+import { buildBinaries, buildRustEntrypoint } from "./build.ts"
 
 const app = path.dirname(import.meta.dir)
 const [targetId, outdir = path.join(app, "dist/release")] = process.argv.slice(2)
@@ -17,16 +17,25 @@ if (!target) {
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-archive-"))
 
 try {
-  const exitCode = await buildBinaries([{ outfile: path.join(stage, "bin/vibest"), target: target.bunTarget }])
+  const cliPath = path.join(stage, "libexec/vibest-cli")
+  const binPath = path.join(stage, "bin/vibest")
+  const exitCode = await buildBinaries([{ outfile: cliPath, target: target.bunTarget }])
 
   if (exitCode !== 0) process.exit(exitCode)
-  fs.chmodSync(path.join(stage, "bin/vibest"), 0o755)
+  fs.chmodSync(cliPath, 0o755)
+
+  const rustCode = buildRustEntrypoint(binPath, target)
+
+  if (rustCode !== 0) process.exit(rustCode)
   fs.mkdirSync(outdir, { recursive: true })
 
-  const tar = Bun.spawnSync(["tar", "-czf", path.resolve(outdir, `vibest-${target.id}.tar.gz`), "-C", stage, "bin"], {
-    cwd: app,
-    stdio: ["inherit", "inherit", "inherit"],
-  })
+  const tar = Bun.spawnSync(
+    ["tar", "-czf", path.resolve(outdir, `vibest-${target.id}.tar.gz`), "-C", stage, "bin", "libexec"],
+    {
+      cwd: app,
+      stdio: ["inherit", "inherit", "inherit"],
+    },
+  )
 
   if (tar.exitCode !== 0) process.exit(tar.exitCode)
 } finally {

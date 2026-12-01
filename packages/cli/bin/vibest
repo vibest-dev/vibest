@@ -99,7 +99,7 @@ fi
 target_bin="$target_pkg/bin/vibest"
 tmp_link="$real_self_dir/.vibest.$$"
 if [ -w "$real_self_dir" ]; then
-  if ln "$target_bin" "$tmp_link" 2>/dev/null && mv -f "$tmp_link" "$real_self" 2>/dev/null; then
+  if ln -s "$target_bin" "$tmp_link" 2>/dev/null && mv -f "$tmp_link" "$real_self" 2>/dev/null; then
     exec "$real_self" "$@"
   fi
   rm -f "$tmp_link" 2>/dev/null || true

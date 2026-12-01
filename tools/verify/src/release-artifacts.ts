@@ -107,6 +107,11 @@ for (const tgz of fs.readdirSync(packs).filter((f) => f.endsWith(".tgz"))) {
       if (!expectedOpt.has(dep)) errors.push(`@vibest/cli: unexpected optionalDependency ${dep}`)
   }
 
+  if (manifest.name.startsWith("@vibest/cli-")) {
+    has("bin/vibest", "entrypoint binary")
+    has("libexec/vibest-cli", "cli runtime binary")
+  }
+
   if (manifest.name === "@vibest/plugin") {
     for (const f of [
       "README.md",
@@ -161,6 +166,8 @@ else {
   )
   const first = run([path.join(prefix, "bin", "vibest"), "--version"], home, env).trim()
   const second = run([path.join(prefix, "bin", "vibest"), "--version"], home, env).trim()
+  const helpFirst = run([path.join(prefix, "bin", "vibest"), "--help"], home, env)
+  const helpSecond = run([path.join(prefix, "bin", "vibest"), "--help"], home, env)
   console.log(`vibest --version: ${first} (2nd: ${second})`)
 
   if (first !== `vibest v${version}`)
@@ -168,6 +175,10 @@ else {
 
   if (second !== `vibest v${version}`)
     errors.push(`installed vibest --version (2nd) printed "${second}", not "vibest v${version}"`)
+
+  if (!helpFirst.includes("USAGE")) errors.push("installed vibest --help (1st) did not print USAGE")
+
+  if (!helpSecond.includes("USAGE")) errors.push("installed vibest --help (2nd) did not print USAGE")
 }
 
 {

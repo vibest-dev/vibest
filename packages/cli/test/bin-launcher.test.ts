@@ -58,3 +58,34 @@ it("bin/vibest omits trailing @ in install hint when cli version is missing", ()
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
+
+it("bin/vibest self-heals via symlink so the platform binary resolves sibling libexec/vibest-cli on every run", () => {
+  const { root, cliBin } = setupMockInstall(
+    '{"name":"@vibest/cli","version":"0.0.9"}',
+    `{"name":"@vibest/cli-${target}","version":"0.0.9"}`,
+  )
+
+  try {
+    const platDir = path.join(root, "node_modules", "@vibest", `cli-${target}`)
+    const platBin = path.join(platDir, "bin", "vibest")
+    const platLibexec = path.join(platDir, "libexec", "vibest-cli")
+    fs.mkdirSync(path.dirname(platLibexec), { recursive: true })
+    fs.writeFileSync(platLibexec, "#!/bin/sh\necho LIBEXEC_OK:$*\n", { mode: 0o755 })
+    fs.writeFileSync(
+      platBin,
+      '#!/bin/sh\np="$0"\nwhile [ -L "$p" ]; do d=$(cd "$(dirname "$p")" && pwd); l=$(readlink "$p"); case "$l" in /*) p="$l" ;; *) p="$d/$l" ;; esac; done\nd=$(cd "$(dirname "$p")/.." && pwd)\nexec "$d/libexec/vibest-cli" "$@"\n',
+      { mode: 0o755 },
+    )
+
+    const first = childProcess.spawnSync(cliBin, ["status"], { encoding: "utf8" })
+    assert.strictEqual(first.status, 0, first.stderr)
+    assert.strictEqual(first.stdout.trim(), "LIBEXEC_OK:status")
+    assert.isTrue(fs.lstatSync(cliBin).isSymbolicLink())
+
+    const second = childProcess.spawnSync(cliBin, ["ls"], { encoding: "utf8" })
+    assert.strictEqual(second.status, 0, second.stderr)
+    assert.strictEqual(second.stdout.trim(), "LIBEXEC_OK:ls")
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})

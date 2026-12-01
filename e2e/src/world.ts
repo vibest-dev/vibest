@@ -29,10 +29,12 @@ const install = process.env.VIBEST_E2E_INSTALL ?? ""
 const target = () => {
   if (method === "npm") {
     const modules = path.join(install, "node_modules")
+    const pkg = path.join(modules, "@vibest", `cli-${detectPlatformTarget()}`)
 
     return {
       binary: path.join(modules, ".bin/vibest"),
-      compiled: path.join(modules, "@vibest", `cli-${detectPlatformTarget()}`, "bin/vibest"),
+      compiled: path.join(pkg, "bin/vibest"),
+      compiledCli: path.join(pkg, "libexec/vibest-cli"),
       harnesses: path.join(install, "e2e-harnesses"),
     }
   }
@@ -47,16 +49,35 @@ const target = () => {
     return {
       binary: path.join(install, "bin/vibest"),
       compiled: path.join(version, "bin/vibest"),
+      compiledCli: path.join(version, "libexec/vibest-cli"),
       harnesses: path.join(install, "e2e-harnesses"),
     }
   }
 
   const compiled = path.join(checkout, "packages/cli/dist/vibest")
 
-  return { binary: compiled, compiled, harnesses: path.join(checkout, "packages/cli/harnesses") }
+  return {
+    binary: compiled,
+    compiled,
+    compiledCli: path.join(checkout, "packages/cli/dist/vibest-cli"),
+    harnesses: path.join(checkout, "packages/cli/harnesses"),
+  }
 }
 
-export const { binary, compiled, harnesses } = target()
+export const { binary, compiled, compiledCli, harnesses } = target()
+
+export const copyCompiled = async (root: string) => {
+  const bin = path.join(root, "bin", "vibest")
+  const cli = path.join(root, "libexec", "vibest-cli")
+  await fsPromises.mkdir(path.dirname(bin), { recursive: true })
+  await fsPromises.mkdir(path.dirname(cli), { recursive: true })
+  await fsPromises.copyFile(compiled, bin)
+  await fsPromises.chmod(bin, 0o755)
+  await fsPromises.copyFile(compiledCli, cli)
+  await fsPromises.chmod(cli, 0o755)
+
+  return bin
+}
 
 export const buildVersion = (
   JSON.parse(fs.readFileSync(path.join(checkout, "packages/cli/package.json"), "utf8")) as { version: string }

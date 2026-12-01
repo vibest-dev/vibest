@@ -17,7 +17,20 @@ import {
   subagentFolder,
   text,
 } from "../fake-model.ts"
-import { paneOf, compiled, expect, harnesses, herdr, row, rows, SESSIONS, Skip, until, type World } from "../world.ts"
+import {
+  paneOf,
+  compiled,
+  copyCompiled,
+  expect,
+  harnesses,
+  herdr,
+  row,
+  rows,
+  SESSIONS,
+  Skip,
+  until,
+  type World,
+} from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 const GUARD_TASK =
@@ -262,14 +275,11 @@ const checks: ReadonlyArray<Check> = [
 
       for (const h of ["pi", "claude"])
         expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(beside.stdout), `${h}:\n${beside.stdout}`)
-      const solo = path.join(w.root, "solo", "bin")
-      await fs.mkdir(solo, { recursive: true })
-      await fs.copyFile(compiled, path.join(solo, "vibest"))
-      await fs.chmod(path.join(solo, "vibest"), 0o755)
+      const soloBin = await copyCompiled(path.join(w.root, "solo"))
       const home = path.join(w.root, "solo-home")
       await fs.mkdir(home)
 
-      const standalone = await w.run(w.repository, [path.join(solo, "vibest"), "doctor"], {
+      const standalone = await w.run(w.repository, [soloBin, "doctor"], {
         env: { VIBEST_HARNESSES: undefined, VIBEST_HOME: home },
         timeoutMs: 120_000,
       })
@@ -295,7 +305,7 @@ const checks: ReadonlyArray<Check> = [
       const badHome = path.join(w.root, "bad-home")
       await fs.mkdir(badHome)
 
-      const stale = await w.run(w.repository, [path.join(solo, "vibest"), "doctor"], {
+      const stale = await w.run(w.repository, [soloBin, "doctor"], {
         env: { VIBEST_HARNESSES: missing, VIBEST_HOME: badHome },
         timeoutMs: 120_000,
       })

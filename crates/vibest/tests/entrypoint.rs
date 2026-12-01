@@ -1,0 +1,354 @@
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
+const BIN: &str = env!("CARGO_BIN_EXE_vibest");
+
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(label: &str) -> Self {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = PathBuf::from(format!("/tmp/vb-it-{}-{label}-{id}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp dir");
+        Self(dir)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn write_executable(path: &Path, content: &str) {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).expect("create parent dirs");
+    }
+    fs::write(path, content).expect("write script");
+    let mut perms = fs::metadata(path).expect("stat script").permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(path, perms).expect("chmod script");
+}
+
+fn stub_cli_script() -> &'static str {
+    "#!/bin/sh\nprintf 'CLI:%s\\n' \"$VIBEST_CLI\"\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\n"
+}
+
+fn canonical_bin() -> PathBuf {
+    fs::canonicalize(BIN).expect("canonicalize binary")
+}
+
+#[test]
+fn version_flags_print_exact_version_without_execing_cli() {
+    let dir = TempDir::new("version");
+    let missing_cli = dir.0.join("does-not-exist");
+    let expected = format!("vibest v{}\n", vibest::VERSION);
+
+    for flag in ["--version", "-v"] {
+        let out = Command::new(BIN)
+            .arg(flag)
+            .env("VIBEST_CLI_EXEC", &missing_cli)
+            .output()
+            .expect("run vibest");
+
+        assert!(out.status.success(), "{flag} failed: {:?}", out);
+        assert_eq!(String::from_utf8_lossy(&out.stdout), expected);
+        assert!(out.stderr.is_empty());
+    }
+}
+
+#[test]
+fn passthrough_flags_and_commands_exec_cli_with_exact_argv_and_vibest_cli() {
+    let dir = TempDir::new("passthrough");
+    let stub = dir.0.join("stub-cli");
+    write_executable(&stub, stub_cli_script());
+    let expected_cli = canonical_bin();
+
+    let cases: &[&[&str]] = &[
+        &["-h"],
+        &["--help"],
+        &["--wizard"],
+        &["--completions", "zsh"],
+        &["--completions=fish"],
+        &["harness", "hook", "--help"],
+        &["harness", "hook", "-h"],
+        &["connect", "--help"],
+        &["connect", "-h"],
+        &["unknown-cmd", "--foo", "bar baz"],
+        &["--unknown-flag"],
+    ];
+
+    for argv in cases {
+        let out = Command::new(BIN)
+            .args(*argv)
+            .env_remove("VIBEST_CLI")
+            .env("VIBEST_CLI_EXEC", &stub)
+            .output()
+            .expect("run vibest");
+
+        assert!(out.status.success(), "{argv:?} failed: {:?}", out);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let lines: Vec<&str> = stdout.lines().collect();
+        assert_eq!(lines[0], format!("CLI:{}", expected_cli.display()));
+        assert_eq!(lines[1], format!("ARGC:{}", argv.len()));
+        for (idx, expected_arg) in argv.iter().enumerate() {
+            assert_eq!(lines[2 + idx], format!("ARG:{expected_arg}"));
+        }
+    }
+
+    let preserved = Command::new(BIN)
+        .arg("--help")
+        .env("VIBEST_CLI", "/custom/bin/vibest")
+        .env("VIBEST_CLI_EXEC", &stub)
+        .output()
+        .expect("run vibest with preset VIBEST_CLI");
+    assert!(preserved.status.success());
+    let stdout = String::from_utf8_lossy(&preserved.stdout);
+    assert_eq!(stdout.lines().next(), Some("CLI:/custom/bin/vibest"));
+}
+
+#[test]
+fn harness_hook_fast_path_hits_unix_socket_without_execing_cli() {
+    let dir = TempDir::new("hook");
+    let sock = dir.0.join("vibest.sock");
+    let sentinel = dir.0.join("cli-was-invoked");
+    let stub = dir.0.join("stub-cli");
+    write_executable(
+        &stub,
+        &format!("#!/bin/sh\ntouch '{}'\nexit 99\n", sentinel.display()),
+    );
+
+    let listener = UnixListener::bind(&sock).expect("bind socket");
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept");
+        let mut reader = BufReader::new(&mut stream);
+        let mut request_line = String::new();
+        reader.read_line(&mut request_line).expect("request line");
+
+        let mut content_length = 0usize;
+        let mut harness_header = None;
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).expect("header line");
+            let trimmed = line.trim_end_matches(['\r', '\n']);
+            if trimmed.is_empty() {
+                break;
+            }
+            if let Some((k, v)) = trimmed.split_once(':') {
+                if k.eq_ignore_ascii_case("content-length") {
+                    content_length = v.trim().parse().unwrap_or(0);
+                } else if k.eq_ignore_ascii_case("vibest-harness") {
+                    harness_header = Some(v.trim().to_string());
+                }
+            }
+        }
+        let mut body = vec![0u8; content_length];
+        if content_length > 0 {
+            reader.read_exact(&mut body).expect("read body");
+        }
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n{\"ok\":123}")
+            .expect("write response");
+        (request_line, harness_header, body)
+    });
+
+    let mut child = Command::new(BIN)
+        .args([
+            "harness",
+            "hook",
+            "/api/hook/test",
+            "vibest-harness: claude",
+        ])
+        .env("VIBEST_HOME", &dir.0)
+        .env("VIBEST_SESSION_ID", "ses_hook")
+        .env("VIBEST_PROJECT_ID", "prj_hook")
+        .env("VIBEST_CLI_EXEC", &stub)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn vibest harness hook");
+
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(b"{\"event\":\"ping\"}")
+        .expect("write stdin");
+
+    let out = child.wait_with_output().expect("wait hook");
+    let (request_line, harness_header, body) = server.join().expect("join server");
+
+    assert!(out.status.success(), "hook failed: {:?}", out);
+    assert!(
+        !sentinel.exists(),
+        "vibest-cli should not have been invoked"
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "{\"ok\":123}");
+    assert_eq!(request_line.trim(), "POST /api/hook/test HTTP/1.1");
+    assert_eq!(harness_header.as_deref(), Some("claude"));
+    assert_eq!(body, b"{\"event\":\"ping\"}");
+}
+
+#[test]
+fn connect_fast_path_speaks_vbhttp01_directly_without_execing_cli() {
+    let dir = TempDir::new("connect-fast");
+    let sock = dir.0.join("vibest.sock");
+    let sentinel = dir.0.join("cli-was-invoked");
+    let stub = dir.0.join("stub-cli");
+    write_executable(
+        &stub,
+        &format!("#!/bin/sh\ntouch '{}'\nexit 99\n", sentinel.display()),
+    );
+
+    let listener = UnixListener::bind(&sock).expect("bind socket");
+    let server = thread::spawn(move || {
+        let _ = listener.accept();
+    });
+
+    let mut child = Command::new(BIN)
+        .arg("connect")
+        .env("VIBEST_HOME", &dir.0)
+        .env_remove("VIBEST_SESSION_ID")
+        .env("VIBEST_CLI_EXEC", &stub)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn vibest connect");
+
+    let mut stdin = child.stdin.take().expect("stdin");
+    let mut stdout = child.stdout.take().expect("stdout");
+
+    let mut frame = Vec::new();
+    frame.extend_from_slice(b"VBHTTP01");
+    frame.push(8);
+    frame.extend_from_slice(&0u32.to_be_bytes());
+    frame.extend_from_slice(&0u32.to_be_bytes());
+    stdin.write_all(&frame).expect("write handshake and ping");
+    stdin.flush().expect("flush stdin");
+
+    let mut expected = Vec::new();
+    expected.extend_from_slice(b"VBHTTP01");
+    expected.push(9);
+    expected.extend_from_slice(&0u32.to_be_bytes());
+    expected.extend_from_slice(&0u32.to_be_bytes());
+
+    let mut received = vec![0u8; expected.len()];
+    stdout
+        .read_exact(&mut received)
+        .expect("read handshake and pong");
+    drop(stdin);
+
+    let status = child.wait().expect("wait connect");
+    server.join().expect("join server");
+
+    assert!(status.success(), "connect failed: {:?}", status);
+    assert!(
+        !sentinel.exists(),
+        "vibest-cli should not have been invoked"
+    );
+    assert_eq!(received, expected);
+}
+
+#[test]
+fn connect_falls_back_to_cli_on_daemon_unavailable_with_clean_stdout() {
+    let dir = TempDir::new("connect-fallback");
+    let stub = dir.0.join("stub-cli");
+    write_executable(&stub, stub_cli_script());
+
+    let out = Command::new(BIN)
+        .arg("connect")
+        .env("VIBEST_HOME", &dir.0)
+        .env_remove("VIBEST_SESSION_ID")
+        .env_remove("VIBEST_CLI")
+        .env("VIBEST_CLI_EXEC", &stub)
+        .output()
+        .expect("run vibest connect fallback");
+
+    assert!(out.status.success(), "fallback failed: {:?}", out);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines[0], format!("CLI:{}", canonical_bin().display()));
+    assert_eq!(lines[1], "ARGC:1");
+    assert_eq!(lines[2], "ARG:connect");
+}
+
+#[test]
+fn connect_refuses_agent_session_without_execing_cli() {
+    let dir = TempDir::new("connect-agent");
+    let sentinel = dir.0.join("cli-was-invoked");
+    let stub = dir.0.join("stub-cli");
+    write_executable(
+        &stub,
+        &format!("#!/bin/sh\ntouch '{}'\nexit 99\n", sentinel.display()),
+    );
+
+    let out = Command::new(BIN)
+        .arg("connect")
+        .env("VIBEST_HOME", &dir.0)
+        .env("VIBEST_SESSION_ID", "ses_blocked")
+        .env("VIBEST_CLI_EXEC", &stub)
+        .output()
+        .expect("run vibest connect as agent");
+
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!sentinel.exists());
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Forbidden"));
+}
+
+#[test]
+fn symlinked_bin_resolves_packaged_libexec_vibest_cli() {
+    let dir = TempDir::new("symlink");
+    let pkg_bin = dir.0.join("pkg").join("bin").join("vibest");
+    let pkg_libexec = dir.0.join("pkg").join("libexec").join("vibest-cli");
+    let usr_link = dir.0.join("usr-bin").join("vibest");
+
+    fs::create_dir_all(pkg_bin.parent().expect("pkg bin parent")).expect("mkdir pkg/bin");
+    fs::create_dir_all(usr_link.parent().expect("usr-bin parent")).expect("mkdir usr-bin");
+    fs::copy(BIN, &pkg_bin).expect("copy vibest binary");
+    write_executable(&pkg_libexec, stub_cli_script());
+    symlink(&pkg_bin, &usr_link).expect("symlink vibest");
+
+    let out = Command::new(&usr_link)
+        .args(["status", "--json"])
+        .env_remove("VIBEST_CLI")
+        .env_remove("VIBEST_CLI_EXEC")
+        .output()
+        .expect("run symlinked vibest");
+
+    assert!(out.status.success(), "symlink run failed: {:?}", out);
+    let expected_cli = fs::canonicalize(&pkg_bin).expect("canonical pkg_bin");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines[0], format!("CLI:{}", expected_cli.display()));
+    assert_eq!(lines[1], "ARGC:2");
+    assert_eq!(lines[2], "ARG:status");
+    assert_eq!(lines[3], "ARG:--json");
+}
+
+#[test]
+fn missing_vibest_cli_exits_127_with_clear_error() {
+    let dir = TempDir::new("missing");
+    let missing = dir.0.join("missing-vibest-cli");
+
+    let out = Command::new(BIN)
+        .arg("status")
+        .env("VIBEST_CLI_EXEC", &missing)
+        .output()
+        .expect("run vibest");
+
+    assert_eq!(out.status.code(), Some(127));
+    assert!(out.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("could not find vibest-cli"));
+}

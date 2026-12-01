@@ -10,6 +10,7 @@ import {
   buildVersion,
   checkout,
   compiled,
+  copyCompiled,
   expect,
   harnesses,
   method,
@@ -325,10 +326,7 @@ const checks: ReadonlyArray<Check> = [
       const root = await fs.realpath(path.join(w.root, "u9"))
       const share = path.join(root, "share")
       const bin = path.join(root, "bin")
-      const old = path.join(share, "versions", version, "bin", "vibest")
-      await fs.mkdir(path.dirname(old), { recursive: true })
-      await fs.copyFile(compiled, old)
-      await fs.chmod(old, 0o755)
+      const old = await copyCompiled(path.join(share, "versions", version))
       await fs.cp(harnesses, path.join(share, "versions", version, "harnesses"), { recursive: true })
       await fs.mkdir(bin, { recursive: true })
       await fs.symlink(old, path.join(bin, "vibest"))
@@ -512,10 +510,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "vibest daemon restart onto a vibest that cannot open the database stops nothing and asks nothing; the old vibestd keeps answering, and a restart once the database fits goes through",
     run: async (w) => {
-      const old = path.join(w.root, "u10-old", "bin", "vibest")
-      await fs.mkdir(path.dirname(old), { recursive: true })
-      await fs.copyFile(compiled, old)
-      await fs.chmod(old, 0o755)
+      const old = await copyCompiled(path.join(w.root, "u10-old"))
       await w.stopDaemon()
       const started = await w.run(w.repository, [old, "daemon"])
       expect(started.code === 0, `old vibest daemon exited ${started.code}: ${out(started)}`)
@@ -569,11 +564,20 @@ const checks: ReadonlyArray<Check> = [
       const link = path.join(bin, "vibest")
       const release = path.join(root, "release")
       const archive = `vibest-${process.platform}-${process.arch}.tar.gz`
-      await fs.mkdir(path.join(release, "bin"), { recursive: true })
-      await fs.copyFile(compiled, path.join(release, "bin", "vibest"))
-      await fs.chmod(path.join(release, "bin", "vibest"), 0o755)
+      await copyCompiled(release)
       await fs.cp(harnesses, path.join(release, "harnesses"), { recursive: true })
-      const packed = await w.run(root, ["tar", "-czf", path.join(root, archive), "-C", release, "bin", "harnesses"])
+
+      const packed = await w.run(root, [
+        "tar",
+        "-czf",
+        path.join(root, archive),
+        "-C",
+        release,
+        "bin",
+        "libexec",
+        "harnesses",
+      ])
+
       expect(packed.code === 0, `tar: ${out(packed)}`)
 
       const server = Bun.serve({
