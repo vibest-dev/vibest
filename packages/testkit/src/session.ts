@@ -338,6 +338,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       PlatformNode.sqlClient,
       Runtimes.hostEnvNode,
       Identity.node,
+      Kind.hostKindNode,
       DaemonHandlers.identityNode,
       DaemonHandlers.shutdownNode,
       fakeProcesses,
@@ -367,7 +368,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       Plugins.node.replace(plugins),
       RepositoryUrl.node.replace(defaultSsh),
       Machines.machineTransportNode.replace(defaultTransport),
-      Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { detect: Effect.succeed<MachineKind>("server") })),
+      Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: "server" })),
       Load.hostSampleNode.replace(
         Layer.succeed(Load.HostSample, {
           read: Effect.succeed({
@@ -472,7 +473,7 @@ export const sessionFrom = (options: TestOptions = {}) =>
         : [DaemonHandlers.identityNode.replace(Layer.succeed(DaemonHandlers.Identity, options.identity))]),
       ...(options.machineKind === undefined
         ? []
-        : [Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { detect: Effect.succeed(options.machineKind) }))]),
+        : [Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: options.machineKind }))]),
     ],
     pluginsHost(options.plugins ?? [], {
       ...(options.pluginTimeout !== undefined && { timeout: options.pluginTimeout }),

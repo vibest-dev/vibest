@@ -25,10 +25,8 @@ interface Mirror {
 const listedFor = (machine: ListedMachine, link: Machines.Link | undefined): ListedMachine =>
   machine.state === "connected" && link !== undefined && link.capabilities.remoteWatch !== true
     ? {
-        name: machine.name,
+        ...machine,
         state: "incompatible",
-        since: machine.since,
-        ...(machine.kind !== undefined && { kind: machine.kind }),
         reason: `${machine.name} runs an older vibest that does not stream Watch; run vibest update on ${machine.name}`,
       }
     : machine

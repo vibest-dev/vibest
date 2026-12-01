@@ -17,7 +17,7 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
     const { listed, watched, snapshotProjects } = yield* Listing.Service
     const watchFeed = yield* WatchFeed.Service
     const remoteWatch = yield* RemoteWatch.Service
-    const { kind: machineKind } = yield* Kind.Service
+    const { kind: machineKind } = yield* Kind.HostKind
 
     return handlers.handle("watch.subscribe", () =>
       Effect.gen(function* () {

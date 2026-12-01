@@ -151,7 +151,7 @@ export const handlerDeps = [
   Integration.node,
   SessionLaunch.node,
   Listing.node,
-  Kind.node,
+  Kind.hostKindNode,
   Load.node,
   Machines.node,
   RemoteWatch.node,

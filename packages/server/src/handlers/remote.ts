@@ -239,7 +239,7 @@ export const RemoteHandler = HttpApiBuilder.group(VibestApi, "server.remote", (h
     const remoteStore = yield* RemoteStore.Service
     const self = yield* Identity.Service
     const { version } = yield* App.Service
-    const { kind } = yield* Kind.Service
+    const { kind } = yield* Kind.HostKind
     const inbound = yield* Inbound.Service
     const runtimes = yield* Runtimes.Service
 
