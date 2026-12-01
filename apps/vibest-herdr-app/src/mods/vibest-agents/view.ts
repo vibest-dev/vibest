@@ -119,13 +119,7 @@ const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, group:
             .items_center()
             .text_size(SMALL())
             .text_color(t.dim)
-            .child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .truncate()
-                .child(s.branch === "" ? "No branch" : firstBranch(s.branch)),
-            )
+            .child(div().flex_1().min_w(0).truncate().child(firstBranch(s.branch)))
             .when(s.machine !== LOCAL, (el) =>
               el.child(div().flex_none().px(4).rounded(4).bg(t.hover).text_color(t.muted).child(s.machine)),
             )
