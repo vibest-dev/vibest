@@ -24,7 +24,7 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 const CLEAR = "#00000000"
 const CLOSE = 16
 const TAB_HEIGHT = 24
-const GAP = 4
+const GAP = 8
 
 const count = (tab: PanelTab, badges: PanelBadges): number => {
   if (tab === "agents") return badges.agents

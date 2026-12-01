@@ -167,9 +167,9 @@
           "type": "column",
           "hidden": false,
           "size": {
-            "px": 364
+            "px": 368
           },
-          "min": 364,
+          "min": 368,
           "max": 900,
           "background": "chrome",
           "children": [
@@ -193,7 +193,7 @@
                   "id": "right-gap",
                   "type": "column",
                   "size": {
-                    "px": 4
+                    "px": 8
                   },
                   "children": []
                 },
