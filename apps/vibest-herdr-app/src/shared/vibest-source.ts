@@ -55,6 +55,70 @@ interface SeenParams {
   readonly finished: number
 }
 
+interface ReplyAttentionParams {
+  readonly message: string
+}
+
+interface ResolveAttentionParams {
+  readonly id: string
+}
+
+type CallBody = LaunchParams | SeenParams | ReplyAttentionParams | ResolveAttentionParams
+
+export type VibestTaskStatus = "backlog" | "todo" | "in_progress" | "in_review" | "blocked" | "done" | "canceled"
+
+export interface VibestTask {
+  readonly id: string
+  readonly projectId: string
+  readonly number: number
+  readonly title: string
+  readonly status: VibestTaskStatus
+  readonly sessions: readonly string[]
+  readonly artifacts: readonly string[]
+  readonly createdAt: number
+  readonly updatedAt: number
+}
+
+export interface VibestAttention {
+  readonly id: string
+  readonly projectId: string
+  readonly sessionId: string | null
+  readonly taskId: string | null
+  readonly summary: string
+  readonly createdAt: number
+  readonly updatedAt: number
+  readonly resolvedAt: number | null
+}
+
+export interface VibestProjectInfo {
+  readonly directory: string
+  readonly preferences: string
+  readonly notes: string
+  readonly memories: string
+  readonly artifacts: string
+}
+
+interface RawProjectInfo {
+  readonly directory: string
+  readonly preferences: string
+  readonly notes?: string
+  readonly docs?: string
+  readonly memories: string
+  readonly artifacts: string
+}
+
+export class DaemonStatusError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
+export const isNotFoundError = (error: Error | null | undefined): boolean =>
+  error instanceof DaemonStatusError && error.status === 404
+
 const REMOTE_MS = 60_000
 
 interface RemoteReply<T> {
@@ -62,15 +126,22 @@ interface RemoteReply<T> {
   readonly body: (T & { message?: string }) | null
 }
 
-const there = async <T>(machine: string, method: string, path: string, body: string): Promise<T | null> => {
-  const ran = await exec("python3", ["-c", REMOTE_READER, method, path, body], { on: machine, timeout: REMOTE_MS })
+const there = async <T>(
+  machine: string,
+  method: string,
+  path: string,
+  body: string,
+  repository?: string,
+): Promise<T | null> => {
+  const args = ["-c", REMOTE_READER, method, path, body, ...(repository ? [repository] : [])]
+  const ran = await exec("python3", args, { on: machine, timeout: REMOTE_MS })
 
   if (ran.code !== 0) throw new Error(ran.stderr.trim().split("\n").at(-1) || `cannot reach vibest on ${machine}`)
 
   const reply: RemoteReply<T> = JSON.parse(ran.stdout)
 
   if (reply.status < 200 || reply.status >= 300) {
-    throw new Error(reply.body?.message ?? `vibestd on ${machine} answered ${reply.status}`)
+    throw new DaemonStatusError(reply.status, reply.body?.message ?? `vibestd on ${machine} answered ${reply.status}`)
   }
 
   return reply.body
@@ -79,27 +150,29 @@ const there = async <T>(machine: string, method: string, path: string, body: str
 const call = async <T>(
   method: string,
   path: string,
-  body?: LaunchParams | SeenParams,
+  body?: CallBody,
   machine = LOCAL,
+  repository?: string,
 ): Promise<T | null> => {
-  if (machine !== LOCAL) return there<T>(machine, method, path, body ? JSON.stringify(body) : "")
+  if (machine !== LOCAL) return there<T>(machine, method, path, body ? JSON.stringify(body) : "", repository)
 
   const d = await daemon()
 
   if (!d) throw new Error("vibestd is not running")
 
-  const init: ShellFetchOptions = { method, headers: auth(d) }
+  const baseHeaders = repository ? { ...auth(d), "vibest-caller": "cli", "vibest-repository": repository } : auth(d)
 
-  if (body) {
-    init.headers = { ...auth(d), "content-type": "application/json" }
-    init.body = JSON.stringify(body)
-  }
+  const init: ShellFetchOptions = body
+    ? { method, headers: { ...baseHeaders, "content-type": "application/json" }, body: JSON.stringify(body) }
+    : { method, headers: baseHeaders }
 
   const response = await fetch(`${d.url}${path}`, init)
   const text = await response.text()
   const reply: (T & { message?: string }) | null = text === "" ? null : JSON.parse(text)
 
-  if (!response.ok) throw new Error(reply?.message ?? `vibestd answered ${response.status}`)
+  if (!response.ok) {
+    throw new DaemonStatusError(response.status, reply?.message ?? `vibestd answered ${response.status}`)
+  }
 
   return reply
 }
@@ -118,6 +191,66 @@ export interface HarnessChoice {
 
 export const harnesses = async (machine: string): Promise<HarnessChoice[]> =>
   (await call<HarnessChoice[]>("GET", "/api/harness", undefined, machine)) ?? []
+
+export const projectTasks = async (directory: string, machine: string): Promise<VibestTask[]> =>
+  (await call<VibestTask[]>("GET", "/api/task", undefined, machine, directory)) ?? []
+
+export const projectAttention = async (directory: string, machine: string): Promise<VibestAttention[]> =>
+  (await call<VibestAttention[]>("GET", "/api/attention", undefined, machine, directory)) ?? []
+
+export const replyAttention = async (
+  directory: string,
+  ref: string,
+  message: string,
+  machine: string,
+): Promise<VibestAttention | null> =>
+  call<VibestAttention>("POST", `/api/attention/${encodeURIComponent(ref)}/reply`, { message }, machine, directory)
+
+export const resolveAttention = async (directory: string, id: string, machine: string): Promise<void> => {
+  await call<object>("POST", "/api/attention/resolve", { id }, machine, directory)
+}
+
+export const projectInfo = async (directory: string, machine: string): Promise<VibestProjectInfo | null> => {
+  const raw = await call<RawProjectInfo>("GET", "/api/project/info", undefined, machine, directory)
+
+  if (!raw) return null
+
+  return {
+    directory: raw.directory,
+    preferences: raw.preferences,
+    notes: raw.notes ?? `${raw.directory}/notes.md`,
+    memories: raw.memories,
+    artifacts: raw.artifacts,
+  }
+}
+
+const READ_REMOTE_FILE = '[ -f "$1" ] || exit 44; cat "$1"'
+
+export const readProjectFile = async (filePath: string, machine: string): Promise<string | null> => {
+  if (machine === LOCAL) return readTextFile(filePath)
+
+  const ran = await exec("sh", ["-c", READ_REMOTE_FILE, "readfile", filePath], { on: machine })
+
+  if (ran.code !== 0) return null
+
+  return ran.stdout
+}
+
+const LIST_ARTIFACTS =
+  'dir=$1; [ -d "$dir" ] || exit 0; cd "$dir" && find . -maxdepth 3 -type f | sed "s|^\\./||" | sort'
+
+export const listProjectArtifacts = async (artifactsDir: string, machine: string): Promise<string[]> => {
+  const ran = await exec("sh", ["-c", LIST_ARTIFACTS, "artifacts", artifactsDir], {
+    on: machine === LOCAL ? null : machine,
+  })
+
+  if (ran.code !== 0) return []
+
+  return ran.stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "")
+}
 
 const MACHINES = "vibest.machines"
 
