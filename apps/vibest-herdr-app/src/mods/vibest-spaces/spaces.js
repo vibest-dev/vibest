@@ -589,6 +589,7 @@ export default class Spaces extends View {
                   .hover((s) => s.bg(t.hover).text_color(t.foreground))
                   .on_click((_e, cx) => {
                     cx.stop_propagation()
+                    showTabs()
                     run("space.new", { machine: m ?? "" })
                   })
                   .child(svg("mods/workspace-chrome/plus.svg").size(16)),
@@ -658,7 +659,7 @@ export default class Spaces extends View {
         .text_size(SMALL())
         .text_color(t.dim)
         .hover((s) => s.bg(t.hover).text_color(t.foreground))
-        .on_click(() => run("space.new", { machine: m ?? "" }))
+        .on_click(() => (showTabs(), run("space.new", { machine: m ?? "" })))
         .when(collapsed, (el) =>
           el
             .w(RAIL_CELL)
@@ -914,7 +915,7 @@ export default class Spaces extends View {
               .justify_center()
               .rounded(8)
               .hover((s) => s.bg(t.hover).text_color(t.foreground))
-              .on_click(() => run("space.new"))
+              .on_click(() => (showTabs(), run("space.new")))
               .child(svg("mods/workspace-chrome/plus.svg").size(16)),
           ),
       )

@@ -1,5 +1,5 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, focused, machines, nextCommand, openOverlay, panes, run, spaces, window } from "herdr"
+import { checking, machines, nextCommand, openOverlay, panes, run, spaces, window } from "herdr"
 
 import { findNode } from "../../shared/layout-tree.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
@@ -7,7 +7,7 @@ import { applyLayout, lightsShown, liveLayout, liveMetrics } from "../../shared/
 import { CONTENT, LEFT_GUTTER, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
 import { isProjectTab, local, TAB_PREFIX } from "../../shared/project-space.ts"
-import { hydrateProjectTabs, readProjectTabs, syncProjectTabs } from "../../shared/project-tabs-store.ts"
+import { activeFocus, hydrateProjectTabs, readProjectTabs, syncProjectTabs } from "../../shared/project-tabs-store.ts"
 import { findProjectForSessionId, findProjectForTabId } from "../../shared/project-tabs.ts"
 import { publishSessionTerminals } from "../../shared/session-terminals.ts"
 import {
@@ -21,8 +21,8 @@ import {
   processNewAction,
   selectTabIndex,
   showTabs,
-  startRequest,
   switchRecentTab,
+  syncStartRequest,
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { everywhere, VibestFeed } from "../../shared/vibest-source.ts"
@@ -70,7 +70,8 @@ export default class Topbar extends View {
 
   openNewMenu(fromKeyboard: boolean): void {
     const tree = liveLayout()
-    const start = startRequest()
+    const allSpaces = spaces()
+    const start = syncStartRequest(allSpaces)
     const live = everywhere(this.feed.state)
     const groups = projectGroups(live)
     const tabs = readProjectTabs()
@@ -87,7 +88,7 @@ export default class Topbar extends View {
     })
 
     const vibestMode = inVibest() || synced.focused !== null
-    const focusedTab = focused()?.tab
+    const focusedTab = activeFocus()?.tab
 
     const focusedProject = synced.focused
       ? synced.focused.kind === "session"
@@ -142,8 +143,8 @@ export default class Topbar extends View {
   render(): Element {
     const tree = liveLayout()
     const m = liveMetrics()
-    const start = startRequest()
     const allSpaces = spaces()
+    const start = checking() ? null : syncStartRequest(allSpaces)
     const allPanes = panes()
     const live = everywhere(this.feed.state)
     const groups = projectGroups(live)
@@ -170,7 +171,7 @@ export default class Topbar extends View {
       followPendingLaunch(groups, this.cx)
     }
 
-    const focusedTab = focused()?.tab
+    const focusedTab = activeFocus()?.tab
 
     const focusedProject = synced.focused
       ? synced.focused.kind === "session"

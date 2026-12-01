@@ -1,10 +1,11 @@
 import { h_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
-import { focused, hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, spaces } from "herdr"
+import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
 import { isProjectSpace, isProjectTab, local, PROJECT_SPACE, TAB_PREFIX } from "./project-space.ts"
 import {
+  activeFocus,
   focusedProjectTarget,
   protectTerminalTab,
   readProjectTabs,
@@ -128,7 +129,7 @@ export const selected = (groups: readonly ProjectGroup[]): Selected | null => {
     return group ? { group, top: null } : null
   }
 
-  const f = focused()
+  const f = activeFocus()
   const tab = f?.tab
 
   const drawn = new Set([
@@ -221,6 +222,7 @@ export interface StartRequest {
   readonly places: readonly StartPlace[]
   readonly machine: string
   readonly sessionId: string | null
+  readonly originSpace?: string | null
 }
 
 export const startRequest = (): StartRequest | null => {
@@ -233,6 +235,22 @@ export const startRequest = (): StartRequest | null => {
   return request
 }
 
+export const syncStartRequest = (allSpaces: readonly SpaceInfo[] = spaces()): StartRequest | null => {
+  const start = startRequest()
+
+  if (!start || start.originSpace === undefined) return start
+
+  const activeSpace = allSpaces.find((s) => s.active)
+
+  if (activeSpace && activeSpace.id !== start.originSpace && !isProjectSpace(activeSpace.id)) {
+    showTabs()
+
+    return null
+  }
+
+  return start
+}
+
 const OPENED = "vibest.opened-from-project"
 
 const openedFromProject = (): boolean => {
@@ -241,7 +259,7 @@ const openedFromProject = (): boolean => {
   if (!terminal) return false
 
   const target = String(terminal)
-  const f = focused()
+  const f = activeFocus()
 
   if (!f) return false
 
@@ -250,7 +268,8 @@ const openedFromProject = (): boolean => {
   return panes().some((p) => p.tab === f.tab && p.terminal === target)
 }
 
-export const inVibest = (): boolean => startRequest() !== null || isProjectTab(focused()?.tab) || openedFromProject()
+export const inVibest = (): boolean =>
+  startRequest() !== null || isProjectTab(activeFocus()?.tab) || openedFromProject()
 
 export const startPlace = (request: StartRequest): StartPlace | undefined =>
   request.places.find((p) => p.machine === request.machine) ?? request.places[0]
@@ -340,6 +359,7 @@ export const newTop = (group: ProjectGroup, fresh: boolean): void => {
     })),
     machine: group.members[0]?.machine ?? LOCAL,
     sessionId: null,
+    originSpace: spaces().find((s) => s.active)?.id ?? null,
   })
 }
 
@@ -653,7 +673,7 @@ const activeProjectKey = (groups: readonly ProjectGroup[], sessions: readonly Vi
 
   if (target !== null) return target.kind === "session" ? target.group.key : target.projectKey
 
-  const tab = focused()?.tab
+  const tab = activeFocus()?.tab
 
   if (isProjectTab(tab)) {
     const localTab = local(tab ?? "")
@@ -763,7 +783,7 @@ export const closeActiveTab = (
     return
   }
 
-  if (!isProjectTab(focused()?.tab)) run("tab.close")
+  if (!isProjectTab(activeFocus()?.tab)) run("tab.close")
 }
 
 const awaited = (group: ProjectGroup, start: StartRequest | null): VibestSession | null => {
@@ -794,13 +814,13 @@ export const followProjects = (groups: readonly ProjectGroup[], cx: Context): vo
 const seenSent = new Set<string>()
 
 const drawnTerminals = (): Set<string> => {
-  const f = focused()
+  const f = activeFocus()
 
   if (!f || !window.is_window_active()) return new Set()
 
   const inTab = panes().flatMap((p) => (p.tab === f.tab && p.terminal ? [p.terminal] : []))
 
-  return new Set([...inTab, ...[f.agent, f.shown].filter((t): t is string => t !== null)])
+  return new Set([...inTab, ...[f.shown].filter((t): t is string => t !== null)])
 }
 
 export const seeFinished = (sessions: readonly VibestSession[]): void => {

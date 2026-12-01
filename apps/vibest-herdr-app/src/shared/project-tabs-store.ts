@@ -1,15 +1,21 @@
-import { focused, type PaneInfo, setShared, shared } from "herdr"
+import { focused, type PaneInfo, setShared, shared, spaces } from "herdr"
 
+import {
+  type FocusedProjectTarget,
+  type FocusedProjectTerminal,
+  type FocusedVibestSession,
+  type FocusInfo,
+  resolveActiveFocus,
+  resolveFocusedProjectTarget,
+  resolveFocusedVibestSession,
+} from "./focus-target.ts"
 import type { ProjectGroup } from "./project-groups.ts"
-import { local } from "./project-space.ts"
 import {
   activateProjectTab,
   closeProjectTab,
   type CloseProjectTabResult,
   EMPTY_PROJECT_TABS,
   entryTabKey,
-  findProjectForTabId,
-  findProjectForTerminal,
   type LiveProjectSession,
   type LiveProjectTerminal,
   parseProjectTabs,
@@ -20,7 +26,6 @@ import {
   pruneProjectTabs,
   serializeProjectTabs,
   type SessionTabEntry,
-  type TerminalTabEntry,
   terminalTabKey,
 } from "./project-tabs.ts"
 import { LOCAL, type VibestMachine, type VibestSession } from "./vibest-model.ts"
@@ -184,121 +189,22 @@ export const removeProjectTab = (projectKey: string, key: string): CloseProjectT
   return result
 }
 
-export interface FocusedVibestSession {
-  readonly kind: "session"
-  readonly group: ProjectGroup
-  readonly session: VibestSession
-}
+export type { FocusedProjectTarget, FocusedProjectTerminal, FocusedVibestSession, FocusInfo }
 
-export interface FocusedProjectTerminal {
-  readonly kind: "terminal"
-  readonly projectKey: string
-  readonly group: ProjectGroup | null
-  readonly entry: TerminalTabEntry
-}
-
-export type FocusedProjectTarget = FocusedVibestSession | FocusedProjectTerminal
-
-const groupLookup = (groups: readonly ProjectGroup[]): Map<string, ProjectGroup> => {
-  const map = new Map<string, ProjectGroup>()
-
-  for (const group of groups) {
-    for (const session of group.sessions) map.set(`${session.machine}:${session.id}`, group)
-  }
-
-  return map
-}
+export const activeFocus = (): FocusInfo | null => resolveActiveFocus(focused(), spaces())
 
 export const focusedVibestSession = (
   groups: readonly ProjectGroup[],
   sessions: readonly VibestSession[],
   allPanes: readonly PaneInfo[],
-): FocusedVibestSession | null => {
-  const f = focused()
-
-  if (!f) return null
-
-  const byTerminal = new Map<string, VibestSession>()
-
-  for (const session of sessions) {
-    if (session.terminal !== null) byTerminal.set(session.terminal, session)
-  }
-
-  const bySession = groupLookup(groups)
-  const direct = [f.terminal, f.shown, f.agent].filter((t): t is string => t !== null)
-
-  for (const terminal of direct) {
-    const match = byTerminal.get(terminal)
-
-    if (!match) continue
-
-    const group = bySession.get(`${match.machine}:${match.id}`)
-
-    if (group) return { kind: "session", group, session: match }
-  }
-
-  for (const pane of allPanes) {
-    if (pane.tab !== f.tab || pane.terminal === null) continue
-
-    const match = byTerminal.get(pane.terminal)
-
-    if (!match) continue
-
-    const group = bySession.get(`${match.machine}:${match.id}`)
-
-    if (group) return { kind: "session", group, session: match }
-  }
-
-  return null
-}
+): FocusedVibestSession | null => resolveFocusedVibestSession(groups, sessions, allPanes, activeFocus())
 
 export const focusedProjectTarget = (
   tabs: ProjectTabsState,
   groups: readonly ProjectGroup[],
   sessions: readonly VibestSession[],
   allPanes: readonly PaneInfo[],
-): FocusedProjectTarget | null => {
-  const sessionMatch = focusedVibestSession(groups, sessions, allPanes)
-
-  if (sessionMatch !== null) return sessionMatch
-
-  const f = focused()
-
-  if (!f) return null
-
-  const terminals = [
-    ...[f.terminal, f.shown, f.agent].filter((t): t is string => t !== null),
-    ...allPanes.flatMap((p) => (p.tab === f.tab && p.terminal ? [p.terminal] : [])),
-  ]
-
-  for (const terminal of terminals) {
-    const match = findProjectForTerminal(tabs, terminal)
-
-    if (match) {
-      return {
-        kind: "terminal",
-        projectKey: match.projectKey,
-        group: groups.find((g) => g.key === match.projectKey) ?? null,
-        entry: match.entry,
-      }
-    }
-  }
-
-  if (f.tab) {
-    const byTab = findProjectForTabId(tabs, f.tab) ?? findProjectForTabId(tabs, local(f.tab))
-
-    if (byTab) {
-      return {
-        kind: "terminal",
-        projectKey: byTab.projectKey,
-        group: groups.find((g) => g.key === byTab.projectKey) ?? null,
-        entry: byTab.entry,
-      }
-    }
-  }
-
-  return null
-}
+): FocusedProjectTarget | null => resolveFocusedProjectTarget(tabs, groups, sessions, allPanes, activeFocus())
 
 export interface HerdrMachineLayout {
   readonly name: string | null
