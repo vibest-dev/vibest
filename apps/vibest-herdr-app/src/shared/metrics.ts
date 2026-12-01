@@ -53,7 +53,7 @@ interface MutableLayoutNode {
   hidden?: boolean
   active?: string
   padding?: number | readonly number[]
-  size?: { readonly px?: number }
+  size?: { readonly px?: number; readonly weight?: number }
   traffic_lights?: readonly number[]
   terminal_padding?: readonly number[]
   content?: LayoutNode["content"]

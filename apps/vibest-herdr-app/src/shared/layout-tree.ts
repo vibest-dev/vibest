@@ -3,7 +3,7 @@ export interface LayoutNode {
   readonly hidden?: boolean
   readonly active?: string
   readonly padding?: number | readonly number[]
-  readonly size?: { readonly px?: number }
+  readonly size?: { readonly px?: number; readonly weight?: number }
   readonly traffic_lights?: readonly number[]
   readonly terminal_padding?: readonly number[]
   readonly content?: {

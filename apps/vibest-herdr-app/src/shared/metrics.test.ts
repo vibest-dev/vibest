@@ -17,7 +17,7 @@ const tree = (bar: number, lights: number[], header = 40, pad = 8) => ({
           padding: [pad, 0],
           children: [{ id: "terminals", content: { pane: { border: { width: 1 }, header: { height: header } } } }],
         },
-        { id: "right-panel", children: [{ id: "right-tabs", size: { px: bar } }] },
+        { id: "right-panel", size: { weight: 40 }, children: [{ id: "right-tabs", size: { px: bar } }] },
       ],
     },
   ],

@@ -90,6 +90,9 @@
         {
           "id": "workspace-main",
           "type": "column",
+          "size": {
+            "weight": 60
+          },
           "background": "chrome",
           "children": [
             {
@@ -167,7 +170,7 @@
           "type": "column",
           "hidden": false,
           "size": {
-            "px": 520
+            "weight": 40
           },
           "min": 364,
           "max": 900,
