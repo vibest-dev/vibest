@@ -1,3 +1,7 @@
+import childProcess from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
 import stream from "node:stream"
 
 import { assert, describe, it } from "@effect/vitest"
@@ -161,6 +165,44 @@ describe("machine add, ls and rm", () => {
     assert.isUndefined(targetProblem("root@100.88.65.47"))
     assert.isString(nameProblem("a/b"))
     assert.isUndefined(nameProblem("rack-nerd_1.b"))
+  })
+
+  it("remote line: runs vibest from ~/.local/bin with the login shell PATH, and keeps the login banner off stdout", () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-remote-line-"))
+
+    const write = (file: string, text: string) => {
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, text, { mode: 0o755 })
+    }
+
+    write(path.join(home, ".local", "bin", "vibest"), '#!/bin/sh\nprintf "%s|%s" "$1" "$PATH"\n')
+    const loginShell = path.join(home, "login-shell")
+
+    write(loginShell, '#!/bin/sh\necho "welcome banner"\necho "banner on stderr" >&2\nPATH=/login/bin:$PATH exec env\n')
+
+    const line = (shell: string) =>
+      childProcess.spawnSync("sh", ["-c", REMOTE_LINE], {
+        env: { HOME: home, SHELL: shell, PATH: "/usr/bin:/bin" },
+        encoding: "utf8",
+      })
+
+    try {
+      const login = line(loginShell)
+      assert.strictEqual(login.status, 0, login.stderr)
+      assert.strictEqual(login.stdout, `connect|${home}/.local/bin:/login/bin:/usr/bin:/bin:/usr/bin:/bin`)
+
+      const noLogin = line(path.join(home, "missing-shell"))
+      assert.strictEqual(noLogin.status, 0, noLogin.stderr)
+      assert.strictEqual(noLogin.stdout, `connect|${home}/.local/bin:/usr/bin:/bin`)
+
+      fs.rmSync(path.join(home, ".local"), { recursive: true })
+      const missing = line(loginShell)
+      assert.strictEqual(missing.status, 127)
+      assert.strictEqual(missing.stdout, "")
+      assert.include(missing.stderr, "vibest is not installed here")
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true })
+    }
   })
 
   it.effect(
