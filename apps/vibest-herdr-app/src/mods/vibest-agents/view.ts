@@ -1,7 +1,8 @@
 import { h_flex, Input, type InputState, TextView, v_flex } from "gpui-base"
-import { type Context, div, type Element, svg } from "gpui-kit"
+import { type Context, div, type Element, image, svg } from "gpui-kit"
 
-import { icon, SMALL_ICON } from "../../shared/icon-button.ts"
+import { harnessVisual } from "../../shared/harness-visual.ts"
+import { icon, ICON, SMALL_ICON } from "../../shared/icon-button.ts"
 import type { PanelBadges } from "../../shared/panel-tabs.ts"
 import {
   type AgentRow,
@@ -79,6 +80,14 @@ const statusText = (t: Theme, status: string): Element =>
     .text_color(t[status] ?? t.idle ?? t.dim)
     .child(statusLabel(status))
 
+const agentIcon = (t: Theme, harness: string): Element => {
+  const visual = harnessVisual(harness, [])
+
+  return visual.tint
+    ? svg(visual.icon).size(ICON).flex_none().text_color(t.muted)
+    : image(visual.icon).size(ICON).flex_none()
+}
+
 const guide = (t: Theme): Element =>
   div()
     .w(16)
@@ -108,6 +117,7 @@ const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, group:
           h_flex()
             .gap(8)
             .items_center()
+            .child(agentIcon(t, s.harness))
             .child(
               v_flex()
                 .flex_1()

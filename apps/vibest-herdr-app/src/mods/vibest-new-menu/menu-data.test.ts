@@ -1,7 +1,8 @@
 import type { Program } from "herdr"
 import { describe, expect, it } from "vitest"
 
-import { harnessVisual, menuHarnessRows, menuHeight } from "./menu-data.ts"
+import { harnessVisual } from "../../shared/harness-visual.ts"
+import { menuHarnessRows, menuHeight } from "./menu-data.ts"
 
 const known: Program[] = [
   {
