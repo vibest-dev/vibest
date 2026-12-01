@@ -331,8 +331,8 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
       psychoscript:
-        specifier: 0.3.0
-        version: 0.3.0(effect@4.1.7)
+        specifier: 0.4.0
+        version: 0.4.0(effect@4.1.7)
     devDependencies:
       '@effect/platform-bun':
         specifier: 'catalog:'
@@ -1655,8 +1655,8 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
-  acorn@8.15.0:
-    resolution: {integrity: sha512-NZyJarBfL7nWwIq+FDL6Zp/yHEhePMNnnJ0y3qfieCrmNvYct8uvtiV41UvlSe6apAfk0fY1FbWx+NwfmpvtTg==}
+  acorn@8.16.0:
+    resolution: {integrity: sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw==}
     engines: {node: '>=0.4.0'}
     hasBin: true
 
@@ -2097,8 +2097,8 @@ packages:
       kerberos:
         optional: true
 
-  psychoscript@0.3.0:
-    resolution: {integrity: sha512-S4VohBlR6aXJtitKUZaYJ0OYs7AHjdKqBGYEL+6YoMU0oBFiVTFw8vTPrFujKBRuhjtj5kNu69CCJ/MBk4eM2g==}
+  psychoscript@0.4.0:
+    resolution: {integrity: sha512-AHzZJ7MdsSpIIDWDAai7vf7qiy5ko2IkSWBpxpiuM/GWeAltqWFU+tHNy1s3Y6JN3Uvg1P0gsXzKt/bXiGUNuQ==}
     engines: {bun: '>=1.4', node: '>=24'}
     peerDependencies:
       effect: 4.1.7
@@ -3048,7 +3048,7 @@ snapshots:
 
   '@vitest/spy@5.1.2': {}
 
-  acorn@8.15.0: {}
+  acorn@8.16.0: {}
 
   agent-base@7.1.4: {}
 
@@ -3439,9 +3439,9 @@ snapshots:
 
   proxy-agent-negotiate@1.1.0: {}
 
-  psychoscript@0.3.0(effect@4.1.7):
+  psychoscript@0.4.0(effect@4.1.7):
     dependencies:
-      acorn: 8.15.0
+      acorn: 8.16.0
     optionalDependencies:
       effect: 4.1.7
 
