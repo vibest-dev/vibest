@@ -4,9 +4,9 @@
 
 Project rules live in [`.agents/rules/`](.agents/rules/). Read them before changing code in this repository.
 
-**No band-aid fixes or patch-style additions.** Band-aid bug fixes and bolted-on feature patches are rejected. Always
-solve root causes from the overall architecture and domain model, and prefer clean structural refactors and breaking
-changes over layering on workarounds or special cases.
+**No band-aid fixes or patch-style additions.** Reject band-aid or patch-style bug fixes and feature additions. Always
+solve root causes from the overall architecture and domain model; when a clean solution calls for structural refactoring
+or a breaking change, propose a concrete plan to the owner rather than bolting on workarounds or special cases.
 
 ## Verifying a change
 
