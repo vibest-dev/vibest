@@ -15,6 +15,9 @@ export type ContextMenuAction =
   | { readonly kind: "copy-text"; readonly text: string }
   | { readonly kind: "open-finder"; readonly path: string; readonly reveal?: boolean }
   | { readonly kind: "open-file"; readonly file: PanelFile }
+  | { readonly kind: "show-panel-tab"; readonly tab: PanelTab }
+  | { readonly kind: "files-toggle-md" }
+  | { readonly kind: "files-toggle-wrap" }
   | { readonly kind: "close-project-tab"; readonly projectKey: string; readonly tabKey: string }
   | { readonly kind: "close-other-project-tabs"; readonly projectKey: string; readonly keepKey: string | null }
   | { readonly kind: "rename-tab"; readonly tabId: string }
@@ -461,4 +464,80 @@ export const fileTreeContextItems = (input: FileTreeContextInput): ContextMenuIt
   }
 
   return items
+}
+
+export interface FileToolbarContextInput {
+  readonly fullPath: string
+  readonly relPath: string | null
+  readonly on: string | null
+  readonly isMarkdown: boolean
+  readonly mdSource: boolean
+  readonly hasEditor: boolean
+  readonly softWrap: boolean
+  readonly isMac: boolean
+}
+
+export const fileToolbarContextItems = (input: FileToolbarContextInput): ContextMenuItem[] => {
+  const { fullPath, relPath, on, isMarkdown, mdSource, hasEditor, softWrap, isMac } = input
+  const top: ContextMenuItem[] = []
+
+  if (isMarkdown) {
+    top.push({
+      kind: "action",
+      id: "file-toolbar-toggle-md",
+      label: mdSource ? "Preview Markdown" : "View source",
+      icon: "file-text",
+      action: { kind: "files-toggle-md" },
+    })
+  }
+
+  if (hasEditor) {
+    top.push({
+      kind: "action",
+      id: "file-toolbar-toggle-wrap",
+      label: softWrap ? "Disable soft wrap" : "Enable soft wrap",
+      icon: "layers",
+      action: { kind: "files-toggle-wrap" },
+    })
+  }
+
+  top.push({
+    kind: "action",
+    id: "file-toolbar-show-changes",
+    label: "Show changes",
+    icon: "git-compare",
+    action: { kind: "show-panel-tab", tab: "changes" },
+  })
+
+  const bottom: ContextMenuItem[] = []
+
+  if (relPath !== null && relPath !== "") {
+    bottom.push({
+      kind: "action",
+      id: "file-toolbar-copy-rel",
+      label: "Copy relative path",
+      icon: "files",
+      action: { kind: "copy-text", text: relPath },
+    })
+  }
+
+  bottom.push({
+    kind: "action",
+    id: "file-toolbar-copy-path",
+    label: "Copy path",
+    icon: "file-text",
+    action: { kind: "copy-text", text: fullPath },
+  })
+
+  if (isMac && on === null) {
+    bottom.push({
+      kind: "action",
+      id: "file-toolbar-reveal-finder",
+      label: "Reveal in Finder",
+      icon: "folder",
+      action: { kind: "open-finder", path: fullPath, reveal: true },
+    })
+  }
+
+  return [...top, { kind: "separator" }, ...bottom]
 }

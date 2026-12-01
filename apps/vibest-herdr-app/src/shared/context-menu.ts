@@ -5,6 +5,8 @@ import {
   type ContextMenuAction,
   type ContextMenuItem,
   contextMenuHeight,
+  type FileToolbarContextInput,
+  fileToolbarContextItems,
   type FileTreeContextInput,
   fileTreeContextItems,
   type PanelTabContextTarget,
@@ -33,6 +35,7 @@ import { closeCurrentProjectTab, openProjectNewMenu, requestNewTerminal, showTab
 import type { VibestSession } from "./vibest-model.ts"
 
 const CONTEXT_ACTION_KEY = "vibest.context-action"
+const FILES_ACTION_KEY = "vibest.files-action"
 const MENU_WIDTH = 210
 
 export const openContextMenu = (items: readonly ContextMenuItem[]): void => {
@@ -85,6 +88,22 @@ export const openFileTreeContextMenu = (input: Omit<FileTreeContextInput, "isMac
   const isMac = window()?.platform === "macos"
 
   openContextMenu(fileTreeContextItems({ ...input, isMac }))
+}
+
+export const openFileToolbarContextMenu = (input: Omit<FileToolbarContextInput, "isMac">): void => {
+  const isMac = window()?.platform === "macos"
+
+  openContextMenu(fileToolbarContextItems({ ...input, isMac }))
+}
+
+export const consumeFilesAction = (): "files-toggle-md" | "files-toggle-wrap" | null => {
+  const raw = shared(FILES_ACTION_KEY)
+
+  if (raw !== "files-toggle-md" && raw !== "files-toggle-wrap") return null
+
+  setShared(FILES_ACTION_KEY, null)
+
+  return raw
 }
 
 const queueContextAction = (action: ContextMenuAction): void => {
@@ -180,6 +199,17 @@ export const executeContextAction = (action: ContextMenuAction): void => {
 
     case "open-file":
       showPanelFile(action.file)
+
+      return
+
+    case "show-panel-tab":
+      showPanelTab(action.tab)
+
+      return
+
+    case "files-toggle-md":
+    case "files-toggle-wrap":
+      setShared(FILES_ACTION_KEY, action.kind)
 
       return
 

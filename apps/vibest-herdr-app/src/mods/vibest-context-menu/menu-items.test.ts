@@ -4,6 +4,7 @@ import type { ProjectGroup } from "../../shared/project-groups.ts"
 import {
   type ContextMenuItem,
   contextMenuHeight,
+  fileToolbarContextItems,
   fileTreeContextItems,
   firstActionIndex,
   nextContextIndex,
@@ -233,5 +234,60 @@ describe("vibest-context-menu items", () => {
         }),
       ),
     ).toEqual(["Copy relative path", "Copy full path", "Reveal in Finder"])
+  })
+
+  it("builds file toolbar popup items for Markdown preview/source, code soft-wrap, and local/remote paths", () => {
+    expect(
+      labels(
+        fileToolbarContextItems({
+          fullPath: "/repo/README.md",
+          relPath: "README.md",
+          on: null,
+          isMarkdown: true,
+          mdSource: false,
+          hasEditor: false,
+          softWrap: true,
+          isMac: true,
+        }),
+      ),
+    ).toEqual(["View source", "Show changes", "---", "Copy relative path", "Copy path", "Reveal in Finder"])
+
+    expect(
+      labels(
+        fileToolbarContextItems({
+          fullPath: "/repo/README.md",
+          relPath: "README.md",
+          on: null,
+          isMarkdown: true,
+          mdSource: true,
+          hasEditor: true,
+          softWrap: true,
+          isMac: true,
+        }),
+      ),
+    ).toEqual([
+      "Preview Markdown",
+      "Disable soft wrap",
+      "Show changes",
+      "---",
+      "Copy relative path",
+      "Copy path",
+      "Reveal in Finder",
+    ])
+
+    expect(
+      labels(
+        fileToolbarContextItems({
+          fullPath: "/remote/src/app.ts",
+          relPath: null,
+          on: "mac-mini",
+          isMarkdown: false,
+          mdSource: false,
+          hasEditor: true,
+          softWrap: false,
+          isMac: true,
+        }),
+      ),
+    ).toEqual(["Enable soft wrap", "Show changes", "---", "Copy path"])
   })
 })

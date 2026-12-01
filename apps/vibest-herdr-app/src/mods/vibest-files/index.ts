@@ -1,8 +1,8 @@
 import { Editor, h_flex, h_resizable, Input, InputState, resizable_panel, v_flex } from "gpui-base"
 import { type AsyncContext, type Color, type Context, div, type Element, image, svg, View } from "gpui-kit"
-import { appHome, checking, exec, readTextFile, window } from "herdr"
+import { appHome, checking, exec, readTextFile } from "herdr"
 
-import { openFileTreeContextMenu } from "../../shared/context-menu.ts"
+import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
 import { fileBadge, tint } from "../../shared/file-badge.ts"
 import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
 import {
@@ -22,7 +22,6 @@ import { Folder } from "./folder.ts"
 import { PER_FOLDER, TOTAL } from "./tree.ts"
 
 const REFRESH_MS = 10_000
-const COPIED_MS = 1500
 const TREE_OPEN_KEY = "vibest.files-tree-open"
 const TOOLBAR_H = 36
 const TREE_ROW_H = 26
@@ -48,6 +47,14 @@ const dirOf = (relPath: string): string => {
   return slash > 0 ? relPath.slice(0, slash) : ""
 }
 
+const relativeToRoot = (filePath: string, cwd: string | null): string | null => {
+  if (!cwd) return null
+
+  const root = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
+
+  return filePath.startsWith(`${root}/`) ? filePath.slice(root.length + 1) : null
+}
+
 const rootLabelOf = (cwd: string | null): string => {
   if (!cwd) return "Files"
 
@@ -66,14 +73,13 @@ const previewCachePath = (filePath: string): string => {
   return `${PREVIEW_DIR}/${safe}.${ext || "img"}`
 }
 
-const toolbarPill = (
+const toolbarIconButton = (
   t: Theme,
   id: string,
-  label: string,
+  iconPath: string,
+  tip: string,
   options: {
-    readonly iconName?: string
     readonly accent?: boolean
-    readonly tooltip?: string
     readonly onClick: (cx: Context) => void
   },
 ): Element => {
@@ -82,39 +88,22 @@ const toolbarPill = (
 
   return h_flex()
     .id(id)
-    .h(24)
-    .px(8)
-    .gap(4)
+    .size(26)
     .flex_none()
     .items_center()
+    .justify_center()
     .rounded(6)
-    .border(1)
-    .text_size(SMALL())
     .cursor_pointer()
+    .tooltip(tip)
     .when(accent, (el) =>
       el
         .bg(tint(accentColor, "1f"))
-        .border_color(tint(accentColor, "55"))
         .text_color(accentColor)
         .hover((s) => s.bg(tint(accentColor, "33"))),
     )
-    .when(!accent, (el) =>
-      el
-        .bg(t.hover)
-        .border_color(t.border)
-        .text_color(t.muted)
-        .hover((s) => s.bg(t.selected).text_color(t.foreground)),
-    )
-    .when(Boolean(options.tooltip), (el) => el.tooltip(options.tooltip ?? ""))
+    .when(!accent, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
     .on_click((_e, cx) => options.onClick(cx))
-    .when(Boolean(options.iconName), (el) =>
-      el.child(
-        svg(icon(options.iconName ?? ""))
-          .size(SMALL_ICON)
-          .flex_none(),
-      ),
-    )
-    .child(div().flex_none().child(label))
+    .child(svg(iconPath).size(14).flex_none())
 }
 
 const treeToolButton = (t: Theme, id: string, iconPath: string, tip: string, onClick: (cx: Context) => void): Element =>
@@ -137,26 +126,20 @@ const treeToolButton = (t: Theme, id: string, iconPath: string, tip: string, onC
 
 export default class Files extends View {
   folder: Folder
-  cx: AsyncContext
   filterInput: InputState
   filter = ""
   treeOpen = true
   mdSource = false
   softWrap = true
-  copied = false
-  copiedSeq = 0
   key = ""
   loaded: Loaded = emptyLoaded()
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.folder = new Folder()
-    this.cx = cx
     this.filter = ""
     this.treeOpen = localStorage.getItem(TREE_OPEN_KEY) !== "0"
     this.mdSource = false
     this.softWrap = true
-    this.copied = false
-    this.copiedSeq = 0
     this.key = ""
     this.loaded = emptyLoaded()
 
@@ -226,38 +209,12 @@ export default class Files extends View {
     cx.notify()
   }
 
-  copyPath(path: string, cx: Context): void {
-    cx.write_to_clipboard(path)
-    this.copied = true
-    const seq = ++this.copiedSeq
-
-    cx.notify()
-
-    if (checking()) return
-
-    this.cx.timer.after(COPIED_MS, (ticked) => {
-      if (this.copiedSeq !== seq) return
-
-      this.copied = false
-      ticked.notify()
-    })
-  }
-
-  revealInFinder(path: string): void {
-    if (checking()) return
-
-    this.cx.spawn(async () => {
-      await exec("open", ["-R", path]).catch((): undefined => undefined)
-    })
-  }
-
   follow(file: PanelFile | null, cx: Context): void {
     const key = file ? `${file.on ?? ""}:${file.path}` : ""
 
     if (key === this.key || checking()) return
 
     this.key = key
-    this.copied = false
     this.loaded.state?.release()
 
     if (file === null) {
@@ -345,7 +302,6 @@ export default class Files extends View {
     const folder = this.folder
     const isMd = file !== null && isMarkdown(file.path) && this.loaded.rawText !== null
     const hasEditor = this.loaded.state !== null && (!isMd || this.mdSource)
-    const isMacLocal = window()?.platform === "macos" && file !== null && file.on === null
     const segments = file !== null ? fileBreadcrumb(file.path, folder.where.cwd) : []
     const remoteMachine = file ? file.on : folder.where.on
 
@@ -450,57 +406,34 @@ export default class Files extends View {
           .flex_none()
           .gap(4)
           .items_center()
-          .child(
-            toolbarPill(t, "files-show-changes", "Show changes", {
-              iconName: "git-compare",
-              onClick: () => showPanelTab("changes"),
-            }),
-          )
-          .when(isMd && file !== null, (el) =>
-            el.child(
-              toolbarPill(t, "files-md-toggle", this.mdSource ? "Preview" : "Source", {
-                accent: this.mdSource,
-                tooltip: this.mdSource ? "Switch to rendered Markdown" : "View Markdown source",
-                onClick: (cx) => {
-                  if (file) this.toggleMarkdownMode(file, cx)
-                },
-              }),
-            ),
-          )
-          .when(hasEditor, (el) =>
-            el.child(
-              toolbarPill(t, "files-wrap-toggle", "Wrap", {
-                accent: this.softWrap,
-                tooltip: this.softWrap ? "Disable soft wrap" : "Enable soft wrap",
-                onClick: (cx) => this.toggleSoftWrap(cx),
-              }),
-            ),
-          )
           .when(file !== null, (el) =>
             el.child(
-              toolbarPill(t, "files-copy-path", this.copied ? "Copied" : "Copy path", {
-                iconName: this.copied ? "check" : undefined,
-                accent: this.copied,
-                tooltip: file?.path ?? "",
-                onClick: (cx) => {
-                  if (file) this.copyPath(file.path, cx)
+              toolbarIconButton(t, "files-more-actions", "mods/vibest-files/ellipsis.svg", "File actions", {
+                onClick: () => {
+                  if (!file) return
+
+                  openFileToolbarContextMenu({
+                    fullPath: file.path,
+                    relPath: relativeToRoot(file.path, folder.where.cwd),
+                    on: file.on,
+                    isMarkdown: isMd,
+                    mdSource: this.mdSource,
+                    hasEditor,
+                    softWrap: this.softWrap,
+                  })
                 },
               }),
             ),
           )
-          .when(isMacLocal && file !== null, (el) =>
+          .when(file === null, (el) =>
             el.child(
-              toolbarPill(t, "files-open-finder", "Open", {
-                tooltip: "Reveal in Finder",
-                onClick: () => {
-                  if (file) this.revealInFinder(file.path)
-                },
+              toolbarIconButton(t, "files-show-changes", icon("git-compare"), "Show changes", {
+                onClick: () => showPanelTab("changes"),
               }),
             ),
           )
           .child(
-            toolbarPill(t, "files-toggle-tree", treeVisible ? "Hide files" : "Show files", {
-              iconName: "sidebar",
+            toolbarIconButton(t, "files-toggle-tree", icon("sidebar"), treeVisible ? "Hide files" : "Show files", {
               accent: treeVisible,
               onClick: (cx) => this.setTreeOpen(!treeVisible, cx),
             }),
@@ -908,6 +841,13 @@ export default class Files extends View {
     const file = shownFile()
 
     this.follow(file, cx)
+
+    if (!checking()) {
+      const action = consumeFilesAction()
+
+      if (action === "files-toggle-md" && file !== null) this.toggleMarkdownMode(file, cx)
+      else if (action === "files-toggle-wrap") this.toggleSoftWrap(cx)
+    }
 
     const treeVisible = this.treeOpen || file === null
 
