@@ -68,17 +68,7 @@ interface ArchiveProjectParams {
   readonly force?: boolean
 }
 
-interface UnarchiveProjectParams {
-  readonly project: string
-}
-
-type CallBody =
-  | LaunchParams
-  | SeenParams
-  | ReplyAttentionParams
-  | ResolveAttentionParams
-  | ArchiveProjectParams
-  | UnarchiveProjectParams
+type CallBody = LaunchParams | SeenParams | ReplyAttentionParams | ResolveAttentionParams | ArchiveProjectParams
 
 export type VibestTaskStatus = "backlog" | "todo" | "in_progress" | "in_review" | "blocked" | "done" | "canceled"
 
@@ -207,36 +197,10 @@ export interface HarnessChoice {
 export const harnesses = async (machine: string): Promise<HarnessChoice[]> =>
   (await call<HarnessChoice[]>("GET", "/api/harness", undefined, machine)) ?? []
 
-export interface DaemonArchivedProject {
-  readonly id: string
-  readonly directory: string
-  readonly archivedAt: number
-}
-
-interface RawListedProject {
-  readonly id: string
-  readonly directory: string
-  readonly archivedAt?: number | null
-}
-
 export const archiveProject = async (projectId: string, machine: string, force = false): Promise<void> => {
   const body: ArchiveProjectParams = force ? { project: projectId, force: true } : { project: projectId }
 
   await call<object>("POST", "/api/project/archive", body, machine)
-}
-
-export const unarchiveProject = async (projectId: string, machine: string): Promise<void> => {
-  await call<object>("POST", "/api/project/unarchive", { project: projectId }, machine)
-}
-
-export const listArchivedProjects = async (machine: string): Promise<readonly DaemonArchivedProject[]> => {
-  const rows = (await call<readonly RawListedProject[]>("GET", "/api/project/list?all=true", undefined, machine)) ?? []
-
-  return rows.flatMap((row) =>
-    row.archivedAt !== null && row.archivedAt !== undefined
-      ? [{ id: row.id, directory: row.directory, archivedAt: row.archivedAt }]
-      : [],
-  )
 }
 
 const VIBEST = 'PATH="$HOME/.bun/bin:$HOME/.local/bin:$PATH" exec vibest "$@"'

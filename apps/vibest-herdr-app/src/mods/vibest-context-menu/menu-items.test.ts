@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import {
-  archivedProjectContextItems,
   type ContextMenuItem,
   contextMenuHeight,
   fileToolbarContextItems,
@@ -62,20 +61,6 @@ describe("vibest-context-menu items", () => {
       "---",
       "Archive project",
     ])
-
-    expect(
-      labels(
-        archivedProjectContextItems({
-          key: group.key,
-          label: group.label,
-          directory: "/Users/me/vibest",
-          machine: "local",
-          projectId: "prj_local",
-          source: "daemon",
-          archivedAt: 1700000000,
-        }),
-      ),
-    ).toEqual(["Restore project"])
   })
 
   it("builds session tab menu items for top-level vs closable subagent tabs", () => {

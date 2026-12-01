@@ -1,9 +1,7 @@
 import type { AsyncContext } from "gpui-kit"
 import { exec, openOverlay, run, setShared, shared, spaces, window } from "herdr"
 
-import type { ArchivedProjectItem } from "./archived-projects.ts"
 import {
-  archivedProjectContextItems,
   type ContextMenuAction,
   type ContextMenuItem,
   contextMenuHeight,
@@ -62,13 +60,10 @@ export const openProjectContextMenu = (group: ProjectGroup): void => {
   openContextMenu(projectContextItems({ group, closableCount, isMac }))
 }
 
-export const openArchivedProjectContextMenu = (item: ArchivedProjectItem): void => {
-  openContextMenu(archivedProjectContextItems(item))
+export interface ProjectArchiveAction {
+  readonly kind: "archive-project"
+  readonly projectKey: string
 }
-
-export type ProjectArchiveAction =
-  | { readonly kind: "archive-project"; readonly projectKey: string }
-  | { readonly kind: "unarchive-project"; readonly item: ArchivedProjectItem }
 
 export const consumeProjectArchiveAction = (): ProjectArchiveAction | null => {
   const raw = shared(ARCHIVE_ACTION_KEY)
@@ -80,7 +75,7 @@ export const consumeProjectArchiveAction = (): ProjectArchiveAction | null => {
   try {
     const parsed: ProjectArchiveAction | null = JSON.parse(String(raw))
 
-    if (parsed && (parsed.kind === "archive-project" || parsed.kind === "unarchive-project")) return parsed
+    if (parsed && parsed.kind === "archive-project") return parsed
 
     return null
   } catch {
@@ -243,7 +238,6 @@ export const executeContextAction = (action: ContextMenuAction): void => {
       return
 
     case "archive-project":
-    case "unarchive-project":
       setShared(ARCHIVE_ACTION_KEY, JSON.stringify(action))
 
       return

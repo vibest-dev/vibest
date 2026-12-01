@@ -14,13 +14,10 @@ import {
 } from "herdr"
 
 import {
-  type ArchivedProjectItem,
-  daemonArchivedItem,
-  mergeArchivedItems,
   parseArchivedKeys,
-  partitionProjectGroups,
   projectArchivePlan,
   serializeArchivedKeys,
+  visibleProjectGroups,
 } from "../../shared/archived-projects.ts"
 import { consumeProjectArchiveAction } from "../../shared/context-menu.ts"
 import { machineKinds, probeMachine, publishKinds } from "../../shared/machine-icons.ts"
@@ -48,11 +45,9 @@ import {
   everywhere,
   isUnsupportedRouteError,
   keepKnown,
-  listArchivedProjects,
   machineViews,
   publishMachines,
   readMachine,
-  unarchiveProject,
   VibestFeed,
 } from "../../shared/vibest-source.ts"
 import { type MachineView, pruneMachineViews } from "../../shared/watch-state.ts"
@@ -99,9 +94,6 @@ export default class Projects extends View implements ProjectsUi {
   reading: Set<string>
   probed: Set<string>
   localArchived: Set<string>
-  daemonArchived: Map<string, ArchivedProjectItem[]>
-  readingArchived: Set<string>
-  archivedOpen = false
   pendingArchiveKey: string | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -114,9 +106,6 @@ export default class Projects extends View implements ProjectsUi {
     this.reading = new Set()
     this.probed = new Set()
     this.localArchived = parseArchivedKeys(String(localStorage.getItem(ARCHIVED_KEY) ?? shared(ARCHIVED_KEY) ?? ""))
-    this.daemonArchived = new Map()
-    this.readingArchived = new Set()
-    this.archivedOpen = false
     this.pendingArchiveKey = null
     this.feed = new VibestFeed()
     this.cx = cx
@@ -133,7 +122,6 @@ export default class Projects extends View implements ProjectsUi {
 
     publishKinds(JSON.parse(localStorage.getItem(KINDS) ?? "{}"))
     this.readMachines()
-    this.refreshDaemonArchived()
     cx.timer.every(MACHINES_MS, () => this.readMachines())
   }
 
@@ -142,47 +130,6 @@ export default class Projects extends View implements ProjectsUi {
 
     localStorage.setItem(ARCHIVED_KEY, raw)
     setShared(ARCHIVED_KEY, raw)
-  }
-
-  reachableMachines(): string[] {
-    const remote = machines().flatMap((m) => (m.name === null || m.layout === "unavailable" ? [] : [m.name]))
-
-    return [LOCAL, ...remote]
-  }
-
-  refreshDaemonArchived(machineNames?: readonly string[]): void {
-    if (checking()) return
-
-    const targets = machineNames ?? this.reachableMachines()
-
-    for (const machine of targets) {
-      if (this.readingArchived.has(machine)) continue
-
-      this.readingArchived.add(machine)
-      this.cx.spawn(async (task) => {
-        try {
-          const rows = await listArchivedProjects(machine)
-
-          this.daemonArchived.set(
-            machine,
-            rows.map((row) => daemonArchivedItem(row, machine)),
-          )
-          task.notify()
-        } catch {
-          return
-        } finally {
-          this.readingArchived.delete(machine)
-        }
-      })
-    }
-  }
-
-  toggleArchived(cx: Context): void {
-    this.archivedOpen = !this.archivedOpen
-
-    if (this.archivedOpen) this.refreshDaemonArchived()
-
-    cx.notify()
   }
 
   archiveGroup(group: ProjectGroup, confirmed = false): void {
@@ -243,47 +190,16 @@ export default class Projects extends View implements ProjectsUi {
 
       if (startRequest()?.key === group.key) showTabs()
 
-      if (daemonSucceeded) {
-        this.refreshDaemonArchived()
-
-        if (hasRemote) this.readMachines()
-      }
+      if (daemonSucceeded && hasRemote) this.readMachines()
 
       task.notify()
     })
   }
 
-  restoreArchived(item: ArchivedProjectItem, cx: Context): void {
-    if (this.localArchived.delete(item.key)) this.saveLocalArchived()
-
-    if (item.source === "daemon") {
-      this.cx.spawn(async (task) => {
-        try {
-          await unarchiveProject(item.projectId, item.machine)
-          this.refreshDaemonArchived([item.machine])
-
-          if (item.machine !== LOCAL) this.readMachines()
-        } catch (err) {
-          if (!(err instanceof Error && isUnsupportedRouteError(err))) {
-            notify({
-              title: "Could not restore project",
-              body: err instanceof Error ? err.message : String(err),
-              level: "error",
-            })
-          }
-        } finally {
-          task.notify()
-        }
-      })
-    }
-
-    cx.notify()
-  }
-
   command(name: string, cx: Context): void {
     const state = everywhere(this.feed.state)
     const groups = projectGroups(state)
-    const { visible } = partitionProjectGroups(groups, this.localArchived)
+    const visible = visibleProjectGroups(groups, this.localArchived)
 
     if (name === "confirm-archive") {
       const key = this.pendingArchiveKey
@@ -364,8 +280,6 @@ export default class Projects extends View implements ProjectsUi {
         publishMachines(this.views)
       })
     }
-
-    this.refreshDaemonArchived([LOCAL, ...reachable])
   }
 
   favicon(g: ProjectGroup): string | null {
@@ -426,11 +340,10 @@ export default class Projects extends View implements ProjectsUi {
     })
   }
 
-  render(cx: Context): Element {
+  render(): Element {
     const state = everywhere(this.feed.state)
     const groups = projectGroups(state)
-    const { visible, localArchived } = partitionProjectGroups(groups, this.localArchived)
-    const archived = mergeArchivedItems(localArchived, [...this.daemonArchived.values()].flat())
+    const visible = visibleProjectGroups(groups, this.localArchived)
 
     this.selected = selected(groups)
 
@@ -446,11 +359,9 @@ export default class Projects extends View implements ProjectsUi {
         const target = groups.find((g) => g.key === action.projectKey)
 
         if (target) this.archiveGroup(target)
-      } else if (action?.kind === "unarchive-project") {
-        this.restoreArchived(action.item, cx)
       }
     }
 
-    return new ProjectsView(themeColors(), this).render(visible, archived, state.note)
+    return new ProjectsView(themeColors(), this).render(visible, state.note)
   }
 }

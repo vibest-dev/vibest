@@ -1,5 +1,4 @@
 export {
-  archivedProjectContextItems,
   CONTEXT_ROW_H,
   type ContextMenuAction,
   type ContextMenuActionItem,
