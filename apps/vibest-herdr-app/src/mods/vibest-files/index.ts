@@ -4,7 +4,8 @@ import { checking, readTextFile } from "herdr"
 
 import { editorState, isMarkdown, type Loaded, markdownView } from "../../shared/file-editor.ts"
 import { type PanelFile, shownFile } from "../../shared/file-view.ts"
-import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
+import { ICON, SMALL_ICON } from "../../shared/icon-button.ts"
+import { COMPACT_ROW, PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
 import { FILE_CHILD, panelShows, replaceFilesTab, showPanelFile } from "../../shared/panel-tabs.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
@@ -69,7 +70,7 @@ export default class Files extends View {
     })
   }
 
-  rows(prefix: string, depth: number, out: Element[], t: Theme): Element[] {
+  rows(prefix: string, depth: number, out: Element[], t: Theme, shown: PanelFile | null): Element[] {
     if (out.length >= TOTAL || depth > 40) return out
     const folder = this.folder
 
@@ -78,32 +79,40 @@ export default class Files extends View {
       const path = prefix ? `${prefix}/${entry.name}` : entry.name
       const open = folder.open.has(path)
       const mark = folder.marks[`${folder.where.cwd}/${path}`]
+      const full = `${folder.where.cwd}/${path}`
+      const on = !entry.dir && shown?.path === full
+
       out.push(
         h_flex()
           .id(`file-${path}`)
-          .h(32)
+          .h(COMPACT_ROW)
           .flex_none()
-          .pl(ROW_X + depth * 16)
+          .pl(ROW_X + depth * ICON)
           .pr(ROW_X)
           .gap(4)
           .items_center()
           .rounded(8)
           .cursor_pointer()
-          .hover((s) => s.bg(t.hover))
-          .on_click((_e, cx) =>
-            entry.dir ? folder.toggle(path, cx) : this.open(`${folder.where.cwd}/${path}`, folder.where.on),
-          )
+          .when(on, (el) => el.bg(t.hover))
+          .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
+          .on_click((_e, cx) => (entry.dir ? folder.toggle(path, cx) : this.open(full, folder.where.on)))
           .child(
-            entry.dir
-              ? svg(`mods/files/chevron-${open ? "down" : "right"}.svg`)
-                  .size(16)
-                  .flex_none()
-                  .text_color(t.dim)
-              : div().w(16).flex_none(),
+            h_flex()
+              .size(ICON)
+              .flex_none()
+              .items_center()
+              .justify_center()
+              .when(entry.dir, (el) =>
+                el.child(
+                  svg(`mods/files/chevron-${open ? "down" : "right"}.svg`)
+                    .size(SMALL_ICON)
+                    .text_color(t.dim),
+                ),
+              ),
           )
           .child(
             svg(`mods/files/${entry.dir ? "folder" : "file"}.svg`)
-              .size(16)
+              .size(ICON)
               .flex_none()
               .text_color(t.muted),
           )
@@ -118,7 +127,7 @@ export default class Files extends View {
           ),
       )
 
-      if (entry.dir && open) this.rows(path, depth + 1, out, t)
+      if (entry.dir && open) this.rows(path, depth + 1, out, t, shown)
     }
 
     return out
@@ -161,7 +170,7 @@ export default class Files extends View {
       .size_full()
       .overflow_y_scrollbar()
       .p(PANE_INSET)
-      .children(this.rows("", 0, [], t))
+      .children(this.rows("", 0, [], t, file))
       .when(Boolean(folder.error) || !folder.entries.get("")?.length, (el) =>
         el.child(div().px(ROW_X).py(ROW_Y).text_size(TEXT()).text_color(t.dim).child(empty)),
       )

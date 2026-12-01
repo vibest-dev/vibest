@@ -21,7 +21,6 @@ import { type InspectorUi, inspectorBadges, inspectorView, type ProjectBundle, s
 
 const CLOCK_MS = 30_000
 const REFRESH_MS = 12_000
-const IDLE_MS = 120_000
 
 const memberKeyOf = (member: MachineMember): string => `${member.machine}:${member.project.id}`
 
@@ -84,10 +83,7 @@ export default class Agents extends View {
 
       if (member === null) return
 
-      const watching = this.tab !== "agents" && panelShows("agents")
-      const loadedAt = this.bundles.get(memberKeyOf(member))?.loadedAt ?? 0
-
-      if (watching || Date.now() - loadedAt > IDLE_MS) this.refreshMember(member)
+      if (this.tab !== "agents" && panelShows("agents")) this.refreshMember(member)
     })
   }
 

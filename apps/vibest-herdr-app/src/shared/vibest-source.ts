@@ -306,7 +306,7 @@ export const keepKnown = (known: MachineView | undefined, read: MachineView): Ma
 
 const LAST = "vibest.last-state"
 
-const SAVE_MS = 10_000
+const SAVE_MS = 60_000
 const saved = { at: 0 }
 
 const lastState = (): VibestState => {

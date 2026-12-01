@@ -30,7 +30,7 @@ import {
 import type { MachineView } from "../../shared/watch-state.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
-const MACHINES_MS = 15_000
+const MACHINES_MS = 30_000
 const HINT_MS = 2000
 const MARKS = "vibest.project-marks"
 const KINDS = "vibest.machine-kinds"
@@ -144,7 +144,9 @@ export default class Projects extends View implements ProjectsUi {
   }
 
   readMachines(): void {
-    const names = machines().flatMap((m) => (m.name === null ? [] : [m.name]))
+    const all = machines()
+    const names = all.flatMap((m) => (m.name === null ? [] : [m.name]))
+    const reachable = all.flatMap((m) => (m.name === null || m.layout === "unavailable" ? [] : [m.name]))
 
     this.probeKinds(names)
     const known = Object.keys(this.views)
@@ -154,7 +156,7 @@ export default class Projects extends View implements ProjectsUi {
       publishMachines(this.views)
     }
 
-    for (const name of names) {
+    for (const name of reachable) {
       if (this.reading.has(name)) continue
 
       this.reading.add(name)
