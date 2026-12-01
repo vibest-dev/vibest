@@ -1,8 +1,9 @@
 import type { Harness } from "@vibest/plugin/effect"
-import { Predicate, type Schema } from "effect"
+import { Effect, Predicate, type Schema } from "effect"
 
 import { noProvider, opt } from "./models.ts"
-import { record } from "./subscriptions/index.ts"
+import { text } from "./subscriptions/index.ts"
+import { claudeToolCall } from "./tool-call.ts"
 
 const MODEL_LINE = /^\s*(\*\s+)?(\S+)(?:\s+\(([^)]*)\))?$/
 
@@ -17,8 +18,6 @@ export const grokModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.
     return m ? [{ model: m[2]!, default: m[1] !== undefined || m[3] === "default" }] : []
   })
 }
-
-const text = (value: Schema.Json | undefined) => (Predicate.isString(value) && value !== "" ? value : undefined)
 
 const detailed = (kind: string, details: string | undefined) => (details ? `${kind}: ${details}` : kind)
 
@@ -42,38 +41,33 @@ export const grokExecutionEnd = (event: Schema.JsonObject) => {
   }
 }
 
-const FILE_TOOLS = new Map([
-  ["read_file", "Read"],
-  ["search_replace", "Edit"],
-  ["hashline_edit", "Edit"],
-  ["StrReplace", "Edit"],
-  ["write", "Write"],
-  ["Write", "Write"],
-  ["list_dir", "LS"],
-  ["grep", "Grep"],
-])
+const grokToolCall = claudeToolCall({
+  shell: new Set(["run_terminal_command", "Shell"]),
+  command: "command",
+  cwd: "cwd",
+  files: new Map([
+    ["read_file", "Read"],
+    ["hashline_read", "Read"],
+    ["search_replace", "Edit"],
+    ["hashline_edit", "Edit"],
+    ["StrReplace", "Edit"],
+    ["write", "Write"],
+    ["Write", "Write"],
+    ["list_dir", "LS"],
+    ["grep", "Grep"],
+  ]),
+  paths: ["file_path", "path", "target_file", "target_directory", "directory"],
+})
 
-const PATH_KEYS = ["file_path", "path", "target_file", "target_directory", "directory"]
+export const grokGuardCall = (event: Schema.JsonObject) => grokToolCall(event.cwd, event.toolName, event.toolInput)
 
-export const grokGuardCall = (event: Schema.JsonObject) => {
-  const name = event.toolName
-  const input = record(event.toolInput) ?? {}
-  const at = { ...(event.cwd !== undefined && { cwd: event.cwd }) }
+const TRUST_PROMPT = "Do you trust the contents of this directory"
 
-  if (name === "run_terminal_command" || name === "Shell") {
-    const cwd = text(input.cwd)
-    const command = input.command
-
-    return { ...at, tool_name: "Bash", tool_input: { ...(command !== undefined && { command }), ...(cwd && { cwd }) } }
-  }
-
-  const tool = Predicate.isString(name) ? FILE_TOOLS.get(name) : undefined
-
-  if (tool === undefined) return undefined
-  const path = PATH_KEYS.map((key) => text(input[key])).find((value) => value !== undefined)
-
-  return { ...at, tool_name: tool, tool_input: path === undefined ? {} : { path } }
-}
+const grokStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.succeed((pane) =>
+  Effect.gen(function* () {
+    if ((yield* pane.screen).includes(TRUST_PROMPT)) yield* pane.sendKeys(["y"])
+  }),
+)
 
 export const grok: Harness.HarnessDefinition = {
   id: "grok",
@@ -82,7 +76,8 @@ export const grok: Harness.HarnessDefinition = {
   ownSessionId: true,
   systemPromptInPrompt: true,
   interruptKey: "ctrl+c",
-  clearKeys: ["esc", "esc"],
+  clearKeys: ["ctrl+a", "ctrl+k"],
+  startup: grokStartup,
   promptArgs: ["--"],
   ready: "runtime",
   checkProvider: noProvider("grok"),

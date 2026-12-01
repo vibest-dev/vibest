@@ -1028,7 +1028,9 @@ guard still refuses what vibest forbids, before Cursor's approval. Every hook in
 
 **Grok Build: hook files.** `@vibest/harness-grok` is a grok plugin folder (`plugin.json`, `hooks/hooks.json`,
 `hooks/vibest.sh`, `skills/`) loaded for the process with `--plugin-dir`, which grok trusts and enables without
-writing to `~/.grok`; `--no-leader` keeps the session out of grok's background service, which would drop
+writing to `~/.grok`, though grok holds the hooks back in a folder it does not trust: the definition's startup step
+answers its "Do you trust the contents of this directory?" prompt with `y`, which grok records in
+`~/.grok/trusted_folders.toml`; `--no-leader` keeps the session out of grok's background service, which would drop
 `--plugin-dir` (on that route grok 2.0 loads only the folder's hooks, not its skills). The hooks run `sh` with the
 script under `${GROK_PLUGIN_ROOT}`: `SessionStart` records the process's own grok session id and reports ready,
 `UserPromptSubmit` is a typed prompt, `PreToolUse` is the fail-closed guard (`{"decision":"allow"|"deny"}`), and
@@ -1036,7 +1038,7 @@ script under `${GROK_PLUGIN_ROOT}`: `SessionStart` records the process's own gro
 (`cancelledBy: user`). Prompts and turn ends of another session id (grok's subagents) are not posted, and a report
 naming `subagentType` is ignored. Every hook but the guard prints nothing and exits 0, because grok reads a printed
 decision or exit 2 as a block. vibest gives the session its id with `-s` and resumes it with `-r`; messages are
-typed after `Esc Esc` clears the draft, and `Ctrl+C` interrupts.
+typed after `Ctrl+A Ctrl+K` clears the draft (`Esc Esc` opens grok's rewind picker), and `Ctrl+C` interrupts.
 
 **Pi: one extension.** vibest loads one extension per session for inbox delivery, execution reports, the guard and
 the entry session's TUI. Only the root TUI session participates; child modes do not. See the

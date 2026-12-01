@@ -3,6 +3,7 @@ import { Effect, Predicate, type Schema } from "effect"
 
 import { noProvider, opt } from "./models.ts"
 import { parseJson, record } from "./subscriptions/index.ts"
+import { claudeToolCall } from "./tool-call.ts"
 
 export const agyModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.RawModel> | undefined => {
   const start = lines.findIndex((line) => line.startsWith("{"))
@@ -37,48 +38,29 @@ export const agyExecutionEnd = (event: Schema.JsonObject) => {
   }
 }
 
-const GUARDED_TOOLS = new Map([
-  ["read_file", "Read"],
-  ["view_file", "Read"],
-  ["write_file", "Write"],
-  ["write_to_file", "Write"],
-  ["edit_file", "Edit"],
-  ["replace_file_content", "Edit"],
-  ["multi_replace_file_content", "Edit"],
-  ["list_dir", "LS"],
-  ["grep_search", "Grep"],
-  ["find_by_name", "Find"],
-])
-
-const PATH_ARGS = ["Path", "AbsolutePath", "TargetFile", "File", "DirectoryPath", "SearchPath", "SearchDirectory"]
-
-const text = (value: Schema.Json | undefined) => (Predicate.isString(value) && value !== "" ? value : undefined)
+const agyToolCall = claudeToolCall({
+  shell: new Set(["run_command"]),
+  command: "CommandLine",
+  cwd: "Cwd",
+  files: new Map([
+    ["read_file", "Read"],
+    ["view_file", "Read"],
+    ["write_file", "Write"],
+    ["write_to_file", "Write"],
+    ["edit_file", "Edit"],
+    ["replace_file_content", "Edit"],
+    ["multi_replace_file_content", "Edit"],
+    ["list_dir", "LS"],
+    ["grep_search", "Grep"],
+    ["find_by_name", "Find"],
+  ]),
+  paths: ["Path", "AbsolutePath", "TargetFile", "File", "DirectoryPath", "SearchPath", "SearchDirectory"],
+})
 
 export const agyGuardCall = (event: Schema.JsonObject) => {
   const call = record(event.toolCall)
 
-  if (call === undefined) return undefined
-  const { name, args } = call
-  const input = record(args) ?? {}
-  const at = { ...(event.cwd !== undefined && { cwd: event.cwd }) }
-
-  if (name === "run_command") {
-    const cwd = text(input.Cwd)
-    const command = input.CommandLine
-
-    return {
-      ...at,
-      tool_name: "Bash",
-      tool_input: { ...(command !== undefined && { command }), ...(cwd && { cwd }) },
-    }
-  }
-
-  const tool = Predicate.isString(name) ? GUARDED_TOOLS.get(name) : undefined
-
-  if (tool === undefined) return undefined
-  const path = PATH_ARGS.map((key) => text(input[key])).find((value) => value !== undefined)
-
-  return { ...at, tool_name: tool, tool_input: path === undefined ? {} : { path } }
+  return call === undefined ? undefined : agyToolCall(event.cwd, call.name, call.args)
 }
 
 const agyStartup: NonNullable<Harness.HarnessDefinition["startup"]> = Effect.succeed((pane) =>
