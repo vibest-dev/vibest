@@ -431,7 +431,8 @@ fn connection_reset_does_not_retry() {
     let server_attempts = Arc::clone(&attempts);
 
     let server = thread::spawn(move || {
-        let (stream, _) = listener.accept().expect("accept");
+        let (mut stream, _) = listener.accept().expect("accept");
+        let _ = read_http_request(&mut stream);
         server_attempts.fetch_add(1, Ordering::SeqCst);
         drop(stream);
     });

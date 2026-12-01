@@ -16,7 +16,7 @@ const RETRY_DELAYS_MS: [u64; 3] = [100, 300, 900];
 const ATTEMPT_TIMEOUT: Duration = Duration::from_millis(5_000);
 
 #[derive(Debug, Clone)]
-pub(crate) struct HookEnv {
+struct HookEnv {
     vibest_home: PathBuf,
     session_id: String,
     project_id: String,
@@ -60,7 +60,7 @@ fn header_value<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a s
         .map(|(_, value)| value.as_str())
 }
 
-pub(crate) fn build_headers(env: &HookEnv, header_lines: &[String]) -> Vec<(String, String)> {
+fn build_headers(env: &HookEnv, header_lines: &[String]) -> Vec<(String, String)> {
     let mut headers = vec![
         ("content-type".to_string(), "text/plain".to_string()),
         ("vibest-protocol".to_string(), PROTOCOL.to_string()),
@@ -85,7 +85,7 @@ pub(crate) fn build_headers(env: &HookEnv, header_lines: &[String]) -> Vec<(Stri
     headers
 }
 
-pub(crate) fn post_with_retry(
+fn post_with_retry(
     socket_path: &Path,
     route: &str,
     headers: &[(String, String)],

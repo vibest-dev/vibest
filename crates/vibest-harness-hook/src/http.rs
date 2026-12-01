@@ -24,29 +24,23 @@ fn failed(retry: bool, reason: impl Into<String>, detail: impl Into<String>) -> 
 }
 
 fn classify_io(error: &io::Error) -> Attempt {
-    let code = match error.kind() {
-        ErrorKind::NotFound => "ENOENT",
-        ErrorKind::ConnectionRefused => "ECONNREFUSED",
-        ErrorKind::ConnectionReset | ErrorKind::UnexpectedEof => "ECONNRESET",
-        ErrorKind::ConnectionAborted => "ECONNABORTED",
-        ErrorKind::BrokenPipe => "EPIPE",
-        ErrorKind::PermissionDenied => "EACCES",
-        ErrorKind::TimedOut | ErrorKind::WouldBlock => "timeout",
-        ErrorKind::InvalidInput => "EINVAL",
-        _ => "EIO",
+    let (code, retry) = match error.kind() {
+        ErrorKind::NotFound => ("ENOENT", true),
+        ErrorKind::ConnectionRefused => ("ECONNREFUSED", true),
+        ErrorKind::ConnectionReset | ErrorKind::UnexpectedEof => ("ECONNRESET", false),
+        ErrorKind::ConnectionAborted => ("ECONNABORTED", false),
+        ErrorKind::BrokenPipe => ("EPIPE", false),
+        ErrorKind::PermissionDenied => ("EACCES", false),
+        ErrorKind::TimedOut | ErrorKind::WouldBlock => ("timeout", false),
+        ErrorKind::InvalidInput => ("EINVAL", false),
+        _ => ("EIO", false),
     };
-    if matches!(
-        error.kind(),
-        ErrorKind::NotFound | ErrorKind::ConnectionRefused
-    ) {
-        failed(true, "vibestd unreachable", format!("{code}: {error}"))
+    let reason = if retry {
+        "vibestd unreachable".to_string()
     } else {
-        failed(
-            false,
-            format!("vibest harness hook failed ({code})"),
-            format!("{code}: {error}"),
-        )
-    }
+        format!("vibest harness hook failed ({code})")
+    };
+    failed(retry, reason, format!("{code}: {error}"))
 }
 
 fn timeout_failure() -> Attempt {
