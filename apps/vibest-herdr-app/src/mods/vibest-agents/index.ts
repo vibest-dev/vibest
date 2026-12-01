@@ -2,7 +2,7 @@ import { InputState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, panes } from "herdr"
 
-import { inspectorTab, publishBadges, refreshAsked, showPanelTab } from "../../shared/panel-tabs.ts"
+import { inspectorTab, publishBadges, showPanelTab } from "../../shared/panel-tabs.ts"
 import { type MachineMember, projectGroups } from "../../shared/project-groups.ts"
 import { focusedProjectTarget, readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
@@ -52,7 +52,6 @@ export default class Agents extends View {
   feed: VibestFeed
   cx: AsyncContext
   tab: InspectorTab
-  refreshSeen: string
   completedOpen: boolean
   replyingId: string | null
   replySending: boolean
@@ -68,7 +67,6 @@ export default class Agents extends View {
     this.feed = new VibestFeed()
     this.cx = cx
     this.tab = inspectorTab()
-    this.refreshSeen = refreshAsked()
     this.completedOpen = false
     this.replyingId = null
     this.replySending = false
@@ -278,14 +276,11 @@ export default class Agents extends View {
 
   followTabs(member: MachineMember | null): void {
     const tab = inspectorTab()
-    const asked = refreshAsked()
-    const again = asked !== this.refreshSeen
     const opened = tab !== this.tab && tab !== "agents"
 
     this.tab = tab
-    this.refreshSeen = asked
 
-    if (member !== null && !checking() && (again || opened)) this.refreshMember(member, again || tab === "notes")
+    if (member !== null && !checking() && opened) this.refreshMember(member, tab === "notes")
   }
 
   render(): Element {

@@ -1,8 +1,8 @@
 import { h_flex, Input, type InputState, TextView, v_flex } from "gpui-base"
 import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 
-import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
-import { askRefresh, type PanelBadges } from "../../shared/panel-tabs.ts"
+import { icon, SMALL_ICON } from "../../shared/icon-button.ts"
+import type { PanelBadges } from "../../shared/panel-tabs.ts"
 import {
   type AgentRow,
   groupAgents,
@@ -663,15 +663,13 @@ const inspectorBody = (
 const panelHeader = (t: Theme, note: string): Element =>
   h_flex()
     .h(32)
-    .pl(8)
-    .pr(4)
+    .px(8)
     .gap(8)
     .flex_none()
     .items_center()
     .text_size(SMALL())
     .text_color(t.dim)
     .child(div().flex_1().min_w(0).truncate().text_right().child(note))
-    .child(iconButton(t, "panel-refresh", "mods/vibest-agents/refresh-cw.svg", () => askRefresh()))
 
 export const inspectorView = (
   t: Theme,
@@ -691,7 +689,7 @@ export const inspectorView = (
     .border_color(t.border)
     .rounded(8)
     .overflow_hidden()
-    .child(panelHeader(t, state.note))
+    .when(state.note !== "", (el) => el.child(panelHeader(t, state.note)))
     .child(inspectorBody(t, shown, member, bundle, state, now, ui))
 }
 

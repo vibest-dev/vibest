@@ -15,7 +15,6 @@ export interface PanelBadges {
 const TAB = "vibest.inspector-tab"
 export const OPEN_TABS = "vibest.panel-tabs"
 const BADGES = "vibest.inspector-badges"
-const REFRESH = "vibest.inspector-refresh"
 
 export const inspectorTab = (): InspectorTab => {
   const tab = String(shared(TAB) ?? "")
@@ -62,9 +61,3 @@ export const publishBadges = (badges: PanelBadges): void => {
 
   if (raw !== String(shared(BADGES) ?? "")) setShared(BADGES, raw)
 }
-
-export const askRefresh = (): void => {
-  setShared(REFRESH, String(Date.now()))
-}
-
-export const refreshAsked = (): string => String(shared(REFRESH) ?? "")
