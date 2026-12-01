@@ -1,5 +1,5 @@
-import { EditorState, TextView } from "gpui-base"
-import { type Color, div, type Element } from "gpui-kit"
+import { EditorState, TextView, v_flex } from "gpui-base"
+import { type Color, type Element } from "gpui-kit"
 import { settings, theme } from "herdr"
 
 import { PANE_TEXT_X, PANE_TEXT_Y } from "./metrics.ts"
@@ -14,15 +14,17 @@ export interface Loaded {
 export const codeFont = (): string => String(settings().font_family ?? "")
 
 export const markdownView = (id: string, text: string, color: Color): Element =>
-  div()
+  v_flex()
+    .id(`${id}-scroll`)
     .size_full()
     .min_h(0)
+    .overflow_y_scrollbar()
     .px(PANE_TEXT_X)
     .py(PANE_TEXT_Y)
     .font_family(codeFont())
     .text_size(fontSize())
     .text_color(color)
-    .child(TextView.markdown(id, text).selectable(true).scrollable(true))
+    .child(TextView.markdown(id, text).selectable(true))
 
 export const isMarkdown = (path: string): boolean => /\.(md|markdown|mdx)$/i.test(path)
 

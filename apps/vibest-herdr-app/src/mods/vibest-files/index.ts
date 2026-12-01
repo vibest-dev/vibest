@@ -160,6 +160,7 @@ export default class Files extends View {
       .id("files-tree")
       .size_full()
       .overflow_y_scrollbar()
+      .p(PANE_INSET)
       .children(this.rows("", 0, [], t))
       .when(Boolean(folder.error) || !folder.entries.get("")?.length, (el) =>
         el.child(div().px(ROW_X).py(ROW_Y).text_size(TEXT()).text_color(t.dim).child(empty)),
@@ -191,7 +192,7 @@ export default class Files extends View {
           .flex_1()
           .min_h(0)
           .child(resizable_panel().child(this.viewer(file, t)))
-          .child(resizable_panel().size(160).size_range(120, 480).child(div().size_full().p(PANE_INSET).child(tree))),
+          .child(resizable_panel().size(160).size_range(120, 480).child(tree)),
       )
   }
 }
