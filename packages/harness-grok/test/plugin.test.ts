@@ -38,6 +38,9 @@ describe("@vibest/harness-grok", () => {
     fs.writeFileSync(path.join(dir, name), text)
   }
 
+  const cli = path.join(dir, "vibest-cli")
+  const main = path.join(import.meta.dirname, "../../cli/src/main.ts")
+  fs.writeFileSync(cli, `#!/bin/sh\nexec "${process.execPath}" "${main}" "$@"\n`, { mode: 0o755 })
   const sockPath = path.join(dir, "vibest.sock")
   const recorded: Array<Recorded> = []
   let responder: () => { readonly status: number; readonly body?: string } = () => ({ status: 204 })
@@ -72,7 +75,7 @@ describe("@vibest/harness-grok", () => {
       const args = hook.args.map((arg) => arg.replace("$" + "{GROK_PLUGIN_ROOT}", dir))
 
       const child = childProcess.spawn(hook.command, args, {
-        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", VIBEST_HOME: dir, TMPDIR: tmp, ...env },
+        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", VIBEST_HOME: dir, VIBEST_CLI: cli, TMPDIR: tmp, ...env },
         stdio: ["pipe", "pipe", "inherit"],
       })
 
@@ -137,17 +140,28 @@ describe("@vibest/harness-grok", () => {
     assert.strictEqual(recorded[0]!.headers["vibest-process"], "7")
   })
 
-  it("answers deny itself when vibestd rejects or cannot be reached", async () => {
+  it("answers deny itself, naming why, when vibestd rejects, cannot be reached or vibest cannot run", async () => {
     responder = () => ({ status: 409, body: '{"error":"protocol mismatch"}' })
     const refused = await run("PreToolUse", agent, "{}")
     assert.strictEqual(refused.code, 0)
-    assert.strictEqual(JSON.parse(refused.stdout).decision, "deny")
+    assert.deepStrictEqual(JSON.parse(refused.stdout), {
+      decision: "deny",
+      reason: "vibest harness hook failed (HTTP 409); the tool call is refused.",
+    })
+
+    const missing = path.join(dir, "missing-vibest")
+    const failed = JSON.parse((await run("PreToolUse", { ...agent, VIBEST_CLI: missing }, "{}")).stdout)
+    assert.strictEqual(failed.decision, "deny")
+    assert.include(failed.reason, missing)
 
     const missingHome = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-grok-missing-"))
 
     try {
       const unreachable = await run("PreToolUse", { ...agent, VIBEST_HOME: missingHome }, "{}")
-      assert.strictEqual(JSON.parse(unreachable.stdout).decision, "deny")
+      assert.deepStrictEqual(JSON.parse(unreachable.stdout), {
+        decision: "deny",
+        reason: "vibestd unreachable; the tool call is refused.",
+      })
       assert.include(fs.readFileSync(path.join(missingHome, "vibestd.log"), "utf8"), "did not reach vibestd")
     } finally {
       fs.rmSync(missingHome, { recursive: true, force: true })

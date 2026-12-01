@@ -5,7 +5,7 @@ vibest's integration for [Grok Build](https://x.ai) (`grok`):
 - **the tool guard**: before each tool call of a vibest agent, `PreToolUse` runs `hooks/vibest.sh guard`, which posts
   to `POST /api/hook/grok/guard` on `$VIBEST_HOME/vibest.sock`; vibestd maps grok's tool call to the guard's shape (the
   `grok` definition's `guardCall`) and answers `{"decision":"allow"}` or `{"decision":"deny","reason":…}`. The hook
-  runs fail-closed, and answers deny itself when vibestd cannot be reached.
+  runs fail-closed, and answers deny itself, naming why, when vibestd cannot be reached or answers an error.
 - **readiness**: `SessionStart` records the session's own grok session id and posts `POST /api/hook/ready`.
 - **a typed prompt**: `UserPromptSubmit` posts to `POST /api/hook/grok/prompt`.
 - **the execution end**: `Stop` (a real turn end), `StopFailure` and `StopCancelled` post to
@@ -16,7 +16,8 @@ vibest's integration for [Grok Build](https://x.ai) (`grok`):
 - **typed messages**: grok takes no messages through its hooks, so vibestd types them, after `Ctrl+A Ctrl+K` clears
   the draft (`Esc Esc` would open grok's rewind picker).
 
-Every hook prints nothing and exits 0 except the guard: grok reads a `Stop` or `UserPromptSubmit` hook that prints
+Every hook pipes its payload to `"$VIBEST_CLI" harness hook <route>`, which posts it to `vibest.sock` with the
+session headers (no `curl`). Every hook prints nothing and exits 0 except the guard: grok reads a `Stop` or `UserPromptSubmit` hook that prints
 a decision or exits 2 as a block. A report that does not reach vibestd appends the error to `$VIBEST_HOME/vibestd.log`.
 Outside a vibest agent (no `VIBEST_SESSION_ID` in the environment) the hooks do nothing.
 
