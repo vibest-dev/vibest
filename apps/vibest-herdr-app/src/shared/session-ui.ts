@@ -24,7 +24,6 @@ import {
   projectTabList,
   type TerminalTabEntry,
 } from "./project-tabs.ts"
-import { spinner } from "./spinner.ts"
 import { SMALL } from "./text-size.ts"
 import type { Theme } from "./theme-colors.ts"
 import { LOCAL, type VibestSession } from "./vibest-model.ts"
@@ -66,9 +65,14 @@ export const statusMark = (t: Theme, status: string, lastActive: number | null, 
 
   const color = t[status] ?? t.foreground
 
-  const indicator = status === "working" ? spinner(color, 12) : div().size(8).flex_none().rounded_full().bg(color)
-
-  return h_flex().gap(8).items_center().text_size(SMALL()).font_medium().text_color(color).child(indicator).child(label)
+  return h_flex()
+    .gap(8)
+    .items_center()
+    .text_size(SMALL())
+    .font_medium()
+    .text_color(color)
+    .when(status !== "working", (el) => el.child(div().size(8).flex_none().rounded_full().bg(color)))
+    .child(label)
 }
 
 const RECENT = "vibest.recent"

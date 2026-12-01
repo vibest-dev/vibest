@@ -14,7 +14,6 @@ import {
   type ProjectGroup,
 } from "../../shared/project-groups.ts"
 import { relativeTime, type Selected, showSession, statusLabel } from "../../shared/session-ui.ts"
-import { spinner } from "../../shared/spinner.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL, type VibestState } from "../../shared/vibest-model.ts"
@@ -153,10 +152,6 @@ const taskStatusColor = (t: Theme, status: VibestTaskStatus) => {
 }
 
 const taskStatusIcon = (t: Theme, status: VibestTaskStatus): Element => {
-  if (status === "in_progress") {
-    return spinner(t.working, 12)
-  }
-
   return h_flex()
     .size(12)
     .flex_none()

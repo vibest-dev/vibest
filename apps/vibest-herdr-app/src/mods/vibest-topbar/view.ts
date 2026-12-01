@@ -5,10 +5,10 @@ import { run } from "herdr"
 import { icon, iconButton } from "../../shared/icon-button.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
-import { spinner } from "../../shared/spinner.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
+import { workingText } from "../../shared/working-text.ts"
 import type { TopbarState, TopbarTab } from "./topbar-state.ts"
 
 export interface TopbarWindow {
@@ -45,7 +45,7 @@ const panelButton = (t: Theme, on: boolean): Element =>
 
 const statusDot = (t: Theme, status: string | null): Element | null => {
   if (status === "working") {
-    return spinner(t.working, 12)
+    return workingText(t.working)
   }
 
   if (status !== "blocked" && status !== "done") return null

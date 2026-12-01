@@ -6,9 +6,9 @@ import { machineIcon } from "../../shared/machine-icons.ts"
 import { awayNote, type ProjectGroup } from "../../shared/project-groups.ts"
 import { chosenMark, type MarkChoice } from "../../shared/project-mark.ts"
 import { openProject, openProjectNewMenu, type Selected } from "../../shared/session-ui.ts"
-import { spinner } from "../../shared/spinner.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
+import { workingText } from "../../shared/working-text.ts"
 
 export interface ProjectsUi {
   readonly hovered: string | null
@@ -86,11 +86,7 @@ export class ProjectsView {
   activityIndicator(activity: ProjectGroup["activity"]): Element | null {
     const t = this.t
 
-    if (activity === "working") {
-      return spinner(t.working, 12)
-    }
-
-    if (activity === "idle") return null
+    if (activity === "idle" || activity === "working") return null
 
     return div()
       .size(8)
@@ -136,6 +132,7 @@ export class ProjectsView {
             .tooltip(away ?? ""),
         ),
       )
+      .when(g.tops.length > 0 && g.activity === "working", (el) => el.child(workingText(t.working)))
       .when(indicator !== null, (el) =>
         el.child(h_flex().size(MARK).flex_none().items_center().justify_center().child(indicator!)),
       )
