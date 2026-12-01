@@ -219,6 +219,9 @@ export const shellRefusal = (command: string): string | undefined => {
     if (args !== undefined) {
       if (p.identity)
         return "vibest runs with the agent's own VIBEST_SESSION_ID; a command that changes or clears it is refused."
+
+      if (args[0] === "harness" && args[1] === "hook")
+        return "vibest harness hook is how harness hooks reach vibestd, not for agent commands."
       continue
     }
 

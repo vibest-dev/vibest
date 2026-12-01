@@ -25,7 +25,7 @@ case "\${1:-}" in
     if [ "$rc" -eq 0 ] && [ -n "$out" ]; then
       printf '%s\\n' "$out"
     else
-      reason=$(printf '%s' "\${out:-vibest harness hook exited $rc}" | tr -d '"\\\\' | tr '\\n' ' ')
+      reason=$(printf '%s' "\${out:-vibest harness hook exited $rc}" | tr -cd '[:print:]' | tr -d '"\\\\')
       printf '{"decision":"deny","reason":"%s; the tool call is refused."}\\n' "$reason"
     fi
     ;;
