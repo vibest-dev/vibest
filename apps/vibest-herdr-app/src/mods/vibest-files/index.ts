@@ -1,6 +1,16 @@
-import { Editor, h_flex, h_resizable, Input, InputState, resizable_panel, v_flex } from "gpui-base"
-import { type AsyncContext, type Color, type Context, div, type Element, image, svg, View } from "gpui-kit"
-import { appHome, checking, exec, readTextFile } from "herdr"
+import { Editor, type EditorState, h_flex, h_resizable, Input, InputState, resizable_panel, v_flex } from "gpui-base"
+import {
+  type AsyncContext,
+  type Color,
+  type Context,
+  div,
+  type Element,
+  type FocusHandle,
+  image,
+  svg,
+  View,
+} from "gpui-kit"
+import { appHome, checking, exec, nextCommand, readTextFile } from "herdr"
 
 import { consumeFilesAction, openFileToolbarContextMenu, openFileTreeContextMenu } from "../../shared/context-menu.ts"
 import { fileBadge, tint } from "../../shared/file-badge.ts"
@@ -15,7 +25,15 @@ import {
 import { fileName, type PanelFile, shownFile } from "../../shared/file-view.ts"
 import { icon, SMALL_ICON } from "../../shared/icon-button.ts"
 import { PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
-import { FILE_CHILD, panelShows, replaceFilesTab, showPanelFile, showPanelTab } from "../../shared/panel-tabs.ts"
+import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
+import {
+  closeActivePanelTab,
+  FILE_CHILD,
+  panelShows,
+  replaceFilesTab,
+  showPanelFile,
+  showPanelTab,
+} from "../../shared/panel-tabs.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 import { Folder } from "./folder.ts"
@@ -126,7 +144,10 @@ const treeToolButton = (t: Theme, id: string, iconPath: string, tip: string, onC
 
 export default class Files extends View {
   folder: Folder
+  handle: FocusHandle
   filterInput: InputState
+  inputFocused = false
+  editorFocused = false
   filter = ""
   treeOpen = true
   mdSource = false
@@ -136,6 +157,9 @@ export default class Files extends View {
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.folder = new Folder()
+    this.handle = cx.focus_handle()
+    this.inputFocused = false
+    this.editorFocused = false
     this.filter = ""
     this.treeOpen = localStorage.getItem(TREE_OPEN_KEY) !== "0"
     this.mdSource = false
@@ -144,6 +168,16 @@ export default class Files extends View {
     this.loaded = emptyLoaded()
 
     this.filterInput = InputState.new({ placeholder: "Filter files…" })
+    this.filterInput.on("focus", (_e, focused) => {
+      this.inputFocused = true
+      setPanelFocus("files", true)
+      focused.notify()
+    })
+    this.filterInput.on("blur", (_e, blurred) => {
+      this.inputFocused = false
+      setPanelFocus("files", this.handle.is_focused() || this.editorFocused)
+      blurred.notify()
+    })
     this.filterInput.on("change", (_e, changed) => {
       this.filter = this.filterInput.value()
 
@@ -167,14 +201,42 @@ export default class Files extends View {
 
     if (checking()) return
 
+    cx.spawn(async () => {
+      for (;;) {
+        if ((await nextCommand()) === "focus") {
+          this.handle.focus()
+          setPanelFocus("files", true)
+        }
+      }
+    })
+
     cx.timer.every(REFRESH_MS, (ticked) => {
       if (panelShows(FILE_CHILD)) this.folder.refresh(ticked)
     })
   }
 
   close(): void {
+    this.inputFocused = false
+    this.editorFocused = false
+    setPanelFocus("files", false)
     this.loaded.state?.release()
     this.filterInput.release()
+    this.handle.release()
+  }
+
+  attachEditor(state: EditorState): EditorState {
+    state.on("focus", (_e, focused) => {
+      this.editorFocused = true
+      setPanelFocus("files", true)
+      focused.notify()
+    })
+    state.on("blur", (_e, blurred) => {
+      this.editorFocused = false
+      setPanelFocus("files", this.handle.is_focused() || this.inputFocused)
+      blurred.notify()
+    })
+
+    return state
   }
 
   setTreeOpen(open: boolean, cx: Context): void {
@@ -194,10 +256,12 @@ export default class Files extends View {
     this.mdSource = !this.mdSource
 
     if (this.mdSource && this.loaded.state === null && this.loaded.rawText !== null) {
-      this.loaded.state = editorState(file.path, this.loaded.rawText, {
-        softWrap: this.softWrap,
-        languageOverride: "markdown",
-      })
+      this.loaded.state = this.attachEditor(
+        editorState(file.path, this.loaded.rawText, {
+          softWrap: this.softWrap,
+          languageOverride: "markdown",
+        }),
+      )
     }
 
     cx.notify()
@@ -215,6 +279,7 @@ export default class Files extends View {
     if (key === this.key || checking()) return
 
     this.key = key
+    this.editorFocused = false
     this.loaded.state?.release()
 
     if (file === null) {
@@ -280,15 +345,17 @@ export default class Files extends View {
           loaded.message = ""
 
           if (this.mdSource) {
-            loaded.state = editorState(file.path, text, {
-              softWrap: this.softWrap,
-              languageOverride: "markdown",
-            })
+            loaded.state = this.attachEditor(
+              editorState(file.path, text, {
+                softWrap: this.softWrap,
+                languageOverride: "markdown",
+              }),
+            )
           }
         } else {
           loaded.rawText = text
           loaded.message = ""
-          loaded.state = editorState(file.path, text, { softWrap: this.softWrap })
+          loaded.state = this.attachEditor(editorState(file.path, text, { softWrap: this.softWrap }))
         }
       } catch {
         if (this.loaded === loaded) loaded.message = "Cannot preview this file (binary, too large, or unreadable)"
@@ -632,6 +699,7 @@ export default class Files extends View {
               .bg(t.hover)
               .border(1)
               .border_color(t.border)
+              .on_mouse_down("left", (_e, clicked) => clicked.stop_propagation())
               .child(svg(icon("search")).size(SMALL_ICON).flex_none().text_color(t.dim))
               .child(Input.new(this.filterInput).flex_1().min_w(0).h_full().text_size(SMALL()).text_color(t.foreground))
               .when(this.filter !== "", (el) =>
@@ -827,7 +895,12 @@ export default class Files extends View {
       return markdownView(`file-${this.key}`, this.loaded.markdown, t.foreground)
     }
 
-    if (this.loaded.state !== null) return Editor.new(this.loaded.state).size_full()
+    if (this.loaded.state !== null) {
+      return div()
+        .size_full()
+        .on_mouse_down("left", (_e, clicked) => clicked.stop_propagation())
+        .child(Editor.new(this.loaded.state).size_full())
+    }
 
     return div().size_full().px(PANE_TEXT_X).py(PANE_TEXT_Y).text_color(t.dim).child(this.loaded.message)
   }
@@ -843,6 +916,8 @@ export default class Files extends View {
     this.follow(file, cx)
 
     if (!checking()) {
+      setPanelFocus("files", this.handle.is_focused() || this.inputFocused || this.editorFocused)
+
       const action = consumeFilesAction()
 
       if (action === "files-toggle-md" && file !== null) this.toggleMarkdownMode(file, cx)
@@ -862,6 +937,23 @@ export default class Files extends View {
       .border_color(t.border)
       .text_color(t.foreground)
       .text_size(TEXT())
+      .track_focus(this.handle)
+      .on_mouse_down("left", (_e, clicked) => {
+        this.handle.focus()
+        setPanelFocus("files", true)
+        clicked.notify()
+      })
+      .on_key_down((e, keyed) => {
+        if (e.keystroke !== "cmd-w") return
+
+        keyed.stop_propagation()
+
+        if (closeActivePanelTab()) {
+          markPanelClosedNow()
+          this.handle.focus()
+          keyed.notify()
+        }
+      })
       .child(this.toolbar(file, treeVisible, t))
       .when(treeVisible, (el) =>
         el.child(

@@ -1,5 +1,5 @@
 import { h_flex, Input, type InputState, v_flex } from "gpui-base"
-import { type Context, div, type Element, image, svg } from "gpui-kit"
+import { type Context, div, type Element, type FocusHandle, image, type KeyEvent, svg } from "gpui-kit"
 
 import { markdownView } from "../../shared/file-editor.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
@@ -54,6 +54,9 @@ export interface InspectorUi {
   readonly replySending: boolean
   readonly replyError: string
   readonly replyInput: InputState
+  readonly handle: FocusHandle
+  focusPanel(cx: Context): void
+  onKeyDown(e: KeyEvent, cx: Context): void
   toggleGroup(status: string, cx: Context): void
   toggleReply(id: string, cx: Context): void
   submitReply(id: string, cx: Context): void
@@ -303,6 +306,7 @@ const attentionCard = (
                 .bg(t.background)
                 .border(1)
                 .border_color(t.border)
+                .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
                 .child(Input.new(ui.replyInput).h_full().text_size(SMALL()).text_color(t.foreground)),
             )
             .child(
@@ -583,6 +587,9 @@ export const inspectorView = (
     .border_color(t.border)
     .rounded(8)
     .overflow_hidden()
+    .track_focus(ui.handle)
+    .on_mouse_down("left", (_e, cx) => ui.focusPanel(cx))
+    .on_key_down((e, cx) => ui.onKeyDown(e, cx))
     .child(inspectorBody(t, shown, member, bundle, state, now, ui))
     .when(ui.tab === "agents" && state.note !== "", (el) => el.child(panelNote(t, state.note)))
 }

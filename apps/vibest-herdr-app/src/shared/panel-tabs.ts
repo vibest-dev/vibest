@@ -1,9 +1,9 @@
 import { run, setShared, shared } from "herdr"
 
-import { openFiles, type PanelFile, sameFile, setOpenFiles, setShownFile } from "./file-view.ts"
+import { openFiles, type PanelFile, sameFile, setOpenFiles, setShownFile, shownFile } from "./file-view.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
 import { liveLayout } from "./live-metrics.ts"
-import { type InspectorTab, type PanelTab, parseOpenTabs } from "./panel-tab-list.ts"
+import { closeTab, type InspectorTab, type PanelTab, parseOpenTabs } from "./panel-tab-list.ts"
 
 export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"
 
@@ -87,6 +87,35 @@ export const closePanelFile = (file: PanelFile, showing: boolean): void => {
 
   setShownFile(null)
   showPanelTab("files")
+}
+
+export const closeActivePanelTab = (): boolean => {
+  const root = liveLayout()
+  const panel = findNode(root, RIGHT_PANEL)
+
+  if (!panel || panel.hidden === true) return false
+
+  const child = findNode(root, RIGHT_STACK)?.active
+  const file = shownFile()
+
+  if (child === FILE_CHILD && file !== null) {
+    closePanelFile(file, true)
+
+    return true
+  }
+
+  const open = openPanelTabs()
+
+  if (open.length > 1) {
+    const shown = shownPanelTab(child)
+    const { open: rest, next } = closeTab(open, shown)
+
+    setOpenPanelTabs(rest)
+
+    if (next !== null) showPanelTab(next)
+  }
+
+  return true
 }
 
 const noBadges: PanelBadges = { agents: 0, tasks: 0, attention: 0 }

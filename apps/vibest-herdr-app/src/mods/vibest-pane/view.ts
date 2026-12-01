@@ -3,6 +3,7 @@ import { type Color, div, type Element, image, svg } from "gpui-kit"
 import { type PaneInfo, run } from "herdr"
 
 import { CONTENT, HEADER_X } from "../../shared/metrics.ts"
+import { clearPanelFocus } from "../../shared/panel-focus.ts"
 import { isProjectTab } from "../../shared/project-space.ts"
 import { statusText } from "../../shared/session-ui.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
@@ -46,7 +47,10 @@ export const paneHeader = (t: Theme, p: PaneInfo, home: string): Element => {
     .items_center()
     .bg(t.background)
     .text_size(TEXT())
-    .on_click(() => run("pane.focus", { pane }))
+    .on_click(() => {
+      clearPanelFocus()
+      run("pane.focus", { pane })
+    })
     .when(pic !== null, (el) => el.child(pic))
     .child(div().flex_none().truncate().max_w(260).font_medium().text_color(t.foreground).child(paneName(p)))
     .child(div().flex_1().truncate().text_color(t.dim).child(shortFolder(p.cwd, home)))

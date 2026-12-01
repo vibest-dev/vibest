@@ -1,8 +1,9 @@
 import { InputState } from "gpui-base"
-import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, panes } from "herdr"
+import { type AsyncContext, type Context, type Element, type FocusHandle, type KeyEvent, View } from "gpui-kit"
+import { checking, nextCommand, panes } from "herdr"
 
-import { inspectorTab, panelShows, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
+import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
+import { closeActivePanelTab, inspectorTab, panelShows, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
 import { type MachineMember, projectGroups } from "../../shared/project-groups.ts"
 import { focusedProjectTarget, readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
@@ -48,6 +49,8 @@ export default class Agents extends View {
   replySending: boolean
   replyError: string
   replyInput: InputState
+  handle: FocusHandle
+  inputFocused = false
   bundles: Map<string, ProjectBundle>
   inFlight: Set<string>
   activeMember: MachineMember | null
@@ -56,6 +59,8 @@ export default class Agents extends View {
     this.now = Date.now()
     this.feed = new VibestFeed()
     this.cx = cx
+    this.handle = cx.focus_handle()
+    this.inputFocused = false
     this.tab = inspectorTab()
     this.flipped = new Set()
     this.replyingId = null
@@ -65,11 +70,30 @@ export default class Agents extends View {
     this.inFlight = new Set()
     this.activeMember = null
     this.replyInput = InputState.new({ placeholder: "Type reply and press Enter…" })
+    this.replyInput.on("focus", (_e, focused) => {
+      this.inputFocused = true
+      setPanelFocus("agents", true)
+      focused.notify()
+    })
+    this.replyInput.on("blur", (_e, blurred) => {
+      this.inputFocused = false
+      setPanelFocus("agents", this.handle.is_focused())
+      blurred.notify()
+    })
     this.replyInput.on("submit", (_e, submitted) => {
       if (this.replyingId !== null) this.submitReply(this.replyingId, submitted)
     })
 
     if (checking()) return
+
+    cx.spawn(async () => {
+      for (;;) {
+        if ((await nextCommand()) === "focus") {
+          this.handle.focus()
+          setPanelFocus("agents", true)
+        }
+      }
+    })
 
     this.feed.start(cx)
 
@@ -193,6 +217,25 @@ export default class Agents extends View {
     })
   }
 
+  close(): void {
+    this.inputFocused = false
+    setPanelFocus("agents", false)
+    this.replyInput.release()
+    this.handle.release()
+  }
+
+  onKeyDown(e: KeyEvent, cx: Context): void {
+    if (e.keystroke !== "cmd-w") return
+
+    cx.stop_propagation()
+
+    if (closeActivePanelTab()) {
+      markPanelClosedNow()
+      this.handle.focus()
+      cx.notify()
+    }
+  }
+
   followTabs(member: MachineMember | null): void {
     const tab = inspectorTab()
     const opened = tab !== this.tab && tab !== "agents"
@@ -237,7 +280,10 @@ export default class Agents extends View {
 
     const bundle = nextKey ? (this.bundles.get(nextKey) ?? null) : null
 
-    if (!checking()) publishBadges(inspectorBadges(chosen, bundle))
+    if (!checking()) {
+      setPanelFocus("agents", this.handle.is_focused() || this.inputFocused)
+      publishBadges(inspectorBadges(chosen, bundle))
+    }
 
     const ui: InspectorUi = {
       tab: this.tab,
@@ -246,6 +292,13 @@ export default class Agents extends View {
       replySending: this.replySending,
       replyError: this.replyError,
       replyInput: this.replyInput,
+      handle: this.handle,
+      focusPanel: (cx) => {
+        this.handle.focus()
+        setPanelFocus("agents", true)
+        cx.notify()
+      },
+      onKeyDown: (e, cx) => this.onKeyDown(e, cx),
       toggleGroup: (status, cx) => {
         if (!this.flipped.delete(status)) this.flipped.add(status)
 

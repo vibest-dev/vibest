@@ -1,6 +1,6 @@
 import { h_flex, ScrollHandle } from "gpui-base"
-import { type Context, div, type Element, svg, View } from "gpui-kit"
-import { openOverlay, run } from "herdr"
+import { type AsyncContext, type Context, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
+import { checking, openOverlay, run } from "herdr"
 
 import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import { fileBadge } from "../../shared/file-badge.ts"
@@ -18,6 +18,7 @@ import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-metrics.ts"
 import { EDGE } from "../../shared/metrics.ts"
+import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {
   activePanelTab,
   ALL_TABS,
@@ -28,6 +29,7 @@ import {
   type PanelTab,
 } from "../../shared/panel-tab-list.ts"
 import {
+  closeActivePanelTab,
   closePanelFile,
   FILE_CHILD,
   OPEN_TABS,
@@ -60,11 +62,13 @@ export default class PanelTabs extends View {
   swapped: PanelTab | null = null
   hovered: PanelTab | null = null
   hoveredFile: string | null = null
+  handle: FocusHandle
   scroll: ScrollHandle
   selectedKey: string | null = null
   selectedIndex = -1
 
-  init(): void {
+  init(_props: Record<string, never>, cx: AsyncContext): void {
+    this.handle = cx.focus_handle()
     this.scroll = ScrollHandle.new()
     this.selectedKey = null
     this.selectedIndex = -1
@@ -76,6 +80,11 @@ export default class PanelTabs extends View {
     const files = localStorage.getItem(OPEN_FILES) ?? ""
 
     if (files !== "" && openFilesRaw() === "") setOpenFiles(JSON.parse(files))
+  }
+
+  close(): void {
+    setPanelFocus("panel-tabs", false)
+    this.handle.release()
   }
 
   remember(): void {
@@ -117,7 +126,11 @@ export default class PanelTabs extends View {
         this.hoveredFile = hovered ? id : this.hoveredFile === id ? null : this.hoveredFile
         cx.notify()
       })
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_mouse_down("left", (_e, cx) => {
+        this.handle.focus()
+        setPanelFocus("panel-tabs", true)
+        cx.stop_propagation()
+      })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation()
         openPanelTabContextMenu({ kind: "file", file })
@@ -240,6 +253,8 @@ export default class PanelTabs extends View {
         cx.notify()
       })
       .on_mouse_down("left", (_e, cx) => {
+        this.handle.focus()
+        setPanelFocus("panel-tabs", true)
         cx.stop_propagation()
         this.dragged = tab
         this.swapped = null
@@ -290,6 +305,8 @@ export default class PanelTabs extends View {
 
     this.remember()
 
+    if (!checking()) setPanelFocus("panel-tabs", this.handle.is_focused())
+
     return h_flex()
       .size_full()
       .min_w(0)
@@ -301,6 +318,23 @@ export default class PanelTabs extends View {
       .overflow_hidden()
       .bg(t.chrome)
       .id("panel-tabs")
+      .track_focus(this.handle)
+      .on_mouse_down("left", (_e, cx) => {
+        this.handle.focus()
+        setPanelFocus("panel-tabs", true)
+        cx.notify()
+      })
+      .on_key_down((e, cx) => {
+        if (e.keystroke !== "cmd-w") return
+
+        cx.stop_propagation()
+
+        if (closeActivePanelTab()) {
+          markPanelClosedNow()
+          this.handle.focus()
+          cx.notify()
+        }
+      })
       .on_mouse_up("left", (_e, cx) => this.drop(cx))
       .on_hover((hovered, cx) => {
         if (!hovered) this.drop(cx)

@@ -2,6 +2,8 @@ import { h_flex } from "gpui-base"
 import { type AsyncContext, type Context, div, type Element } from "gpui-kit"
 import { hc, notify, openOverlay, type PaneInfo, panes, run, setShared, shared, type SpaceInfo, spaces } from "herdr"
 
+import { clearPanelFocus, isPanelFocused, markPanelClosedNow, recentlyClosedPanel } from "./panel-focus.ts"
+import { closeActivePanelTab } from "./panel-tabs.ts"
 import { mainSession, type ProjectGroup } from "./project-groups.ts"
 import { isProjectSpace, isProjectTab, local, PROJECT_SPACE, TAB_PREFIX } from "./project-space.ts"
 import {
@@ -183,6 +185,7 @@ export const showSession = (s: VibestSession, project?: ProjectRef | null): bool
 
   if (terminal === null) return false
 
+  clearPanelFocus()
   showStart(null)
 
   if (project?.key) {
@@ -282,6 +285,7 @@ const showStart = (request: StartRequest | null): void => {
 }
 
 export const showTabs = (): void => {
+  clearPanelFocus()
   showStart(null)
   setShared(OPENED, null)
 }
@@ -596,6 +600,8 @@ export const focusProjectTab = (
   sessions: readonly VibestSession[],
   cx: Context,
 ): boolean => {
+  clearPanelFocus()
+
   if (entry.kind === "terminal") {
     remember(projectKey)
     showStart(null)
@@ -624,6 +630,7 @@ export const focusProjectTab = (
 }
 
 export const openProject = (group: ProjectGroup, cx: Context): void => {
+  clearPanelFocus()
   const saved = lastActiveProjectTab(readProjectTabs(), group.key)
 
   if (saved?.kind === "terminal" && panes().some((p) => p.terminal === saved.terminal)) {
@@ -754,6 +761,14 @@ export const closeActiveTab = (
   sessions: readonly VibestSession[],
   cx: Context,
 ): void => {
+  if (recentlyClosedPanel()) return
+
+  if (isPanelFocused() && closeActivePanelTab()) {
+    markPanelClosedNow()
+
+    return
+  }
+
   if (startRequest() !== null) {
     showTabs()
 
