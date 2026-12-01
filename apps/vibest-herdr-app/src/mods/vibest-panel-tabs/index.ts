@@ -24,7 +24,7 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 const CLEAR = "#00000000"
 const CLOSE = 16
 const TAB_HEIGHT = 24
-const GAP = 8
+const GAP = 4
 
 const count = (tab: PanelTab, badges: PanelBadges): number => {
   if (tab === "agents") return badges.agents
@@ -184,7 +184,7 @@ export default class PanelTabs extends View {
       .on_hover((hovered, cx) => {
         if (!hovered) this.drop(cx)
       })
-      .child(h_flex().w(GAP).h_full().flex_none().justify_center().items_center().child(div().w(1).h(16).bg(t.border)))
+      .child(div().w(GAP).flex_none())
       .child(
         h_flex()
           .flex_initial()
