@@ -105,21 +105,42 @@ export class ProjectsView {
       )
     }
 
-    return row
-      .when(hovered, (el) =>
-        el.child(iconButton(t, `new-${g.key}`, "plus", () => openProjectNewMenu(g), { size: MARK })),
-      )
-      .when(away !== null, (el) =>
-        el.child(
-          svg(machineIcon(g.members[0]?.machine ?? null))
-            .id(`away-${g.key}`)
-            .size(MARK)
-            .flex_none()
-            .text_color(t.dim)
-            .tooltip(away ?? ""),
+    const plus = iconButton(t, `new-${g.key}`, "plus", () => openProjectNewMenu(g), { size: MARK })
+
+    if (away === null && status === null) return row.when(hovered, (el) => el.child(plus))
+
+    return row.child(
+      h_flex()
+        .relative()
+        .flex_none()
+        .gap(8)
+        .items_center()
+        .when(away !== null, (el) =>
+          el.child(
+            svg(machineIcon(g.members[0]?.machine ?? null))
+              .id(`away-${g.key}`)
+              .size(MARK)
+              .flex_none()
+              .text_color(t.dim)
+              .tooltip(away ?? ""),
+          ),
+        )
+        .when(status !== null, (el) => el.child(status!))
+        .when(hovered, (el) =>
+          el.child(
+            h_flex()
+              .absolute()
+              .top(0)
+              .bottom(0)
+              .left(0)
+              .right(0)
+              .justify_end()
+              .items_center()
+              .bg(on ? t.selected : t.hover)
+              .child(plus),
+          ),
         ),
-      )
-      .when(status !== null, (el) => el.child(status!))
+    )
   }
 
   render(groups: readonly ProjectGroup[], note: string): Element {

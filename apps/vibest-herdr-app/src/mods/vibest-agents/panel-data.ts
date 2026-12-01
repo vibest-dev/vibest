@@ -46,17 +46,7 @@ const TASK_LABELS: Readonly<Record<VibestTaskStatus, string>> = {
   canceled: "Canceled",
 }
 
-const TASK_TONES: Readonly<Record<VibestTaskStatus, string>> = {
-  backlog: "unknown",
-  todo: "idle",
-  in_progress: "working",
-  in_review: "ansi3",
-  blocked: "blocked",
-  done: "done",
-  canceled: "ansi1",
-}
-
-export const taskTone = (status: VibestTaskStatus): string => TASK_TONES[status]
+export const taskTone = (status: VibestTaskStatus): string => `task_${status}`
 
 export const taskLabel = (status: VibestTaskStatus): string => TASK_LABELS[status]
 

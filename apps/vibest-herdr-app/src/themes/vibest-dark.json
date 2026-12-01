@@ -42,6 +42,13 @@
     "blocked": "#a3b3ff",
     "done": "#00d492",
     "idle": "#a1a1a1",
-    "unknown": "#737373"
+    "unknown": "#737373",
+    "task_backlog": "#bec2c8",
+    "task_todo": "#e2e2e2",
+    "task_in_progress": "#f2c94c",
+    "task_in_review": "#4cb782",
+    "task_blocked": "#eb5757",
+    "task_done": "#5e6ad2",
+    "task_canceled": "#95a2b3"
   }
 }
