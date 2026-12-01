@@ -10,6 +10,7 @@ import { publishSessionTerminals } from "../../shared/session-terminals.ts"
 import {
   closeActiveTab,
   followProjects,
+  openProject,
   seeFinished,
   type Selected,
   selected,
@@ -100,6 +101,14 @@ export default class Projects extends View implements ProjectsUi {
 
     if (name === "close-pane") {
       if (!isProjectTab(focused()?.tab)) run("pane.close")
+
+      return
+    }
+
+    if (name.startsWith("project:")) {
+      const group = groups[Number(name.slice("project:".length)) - 1]
+
+      if (group) openProject(group, cx)
 
       return
     }
