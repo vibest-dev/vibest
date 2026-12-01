@@ -72,8 +72,11 @@ machine rm` stops the connection and deletes the row (`UnknownMachine` when ther
 
 The ssh command is `ssh -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 [-p <port>] <target>
 <line>` (`sshArgv`, `packages/server/src/machine/machines.ts`), found on vibestd's `PATH`; ssh resolves the target, so
-`~/.ssh/config` applies, and a login that needs a password or a new host key fails with ssh's message. The line finds
-vibest on B (`command -v vibest`, else `$HOME/.local/bin/vibest`) and runs `vibest connect`; exit 127 is reported as
+`~/.ssh/config` applies, and a login that needs a password or a new host key fails with ssh's message. ssh runs the
+line without a login shell, so its `PATH` lacks the user's directories: the line first asks B's login shell for its
+`PATH` (`$SHELL -lc env`, whose banners and rc output stay in the capture and never reach the RPC stdout), puts
+`$HOME/.local/bin` and that `PATH` in front of its own, and exports it, so `vibest connect`, the `vibestd` it starts and
+that vibestd's harnesses and runtimes find what a login terminal finds. It then finds vibest with `command -v vibest` and runs `vibest connect`; exit 127 is reported as
 "vibest is not installed on <name>". A name is letters, digits, `-`, `_`, `.`; a target has no `:` before `@` (a
 password), no space, no leading `-`, no control character, at most 1024 bytes.
 

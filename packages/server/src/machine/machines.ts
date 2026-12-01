@@ -106,7 +106,7 @@ interface View {
 
 const NONE: ReadonlyMap<string, Runtime.Terminal> = new Map()
 
-export const REMOTE_LINE = `sh -c 'p=$(command -v vibest) || p=$HOME/.local/bin/vibest; [ -x "$p" ] || { echo "vibest is not installed here" >&2; exit 127; }; exec "$p" connect'`
+export const REMOTE_LINE = `sh -c 'l=$("$SHELL" -lc env </dev/null 2>/dev/null | sed -n "s/^PATH=//p" | tail -n 1); PATH=$HOME/.local/bin:\${l:+$l:}$PATH; export PATH; p=$(command -v vibest) || { echo "vibest is not installed here" >&2; exit 127; }; exec "$p" connect'`
 
 const NAME = /^[A-Za-z0-9._-]+$/
 const UNSAFE = /[\p{Cc}\s]/u
