@@ -1,5 +1,17 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { appHome, checking, exec, focused, machines, nextCommand, notify, run, setShared, shared } from "herdr"
+import {
+  appHome,
+  checking,
+  exec,
+  focused,
+  machines,
+  nextCommand,
+  notify,
+  openOverlay,
+  run,
+  setShared,
+  shared,
+} from "herdr"
 
 import {
   type ArchivedProjectItem,
@@ -7,6 +19,7 @@ import {
   mergeArchivedItems,
   parseArchivedKeys,
   partitionProjectGroups,
+  projectArchivePlan,
   serializeArchivedKeys,
 } from "../../shared/archived-projects.ts"
 import { consumeProjectArchiveAction } from "../../shared/context-menu.ts"
@@ -89,6 +102,7 @@ export default class Projects extends View implements ProjectsUi {
   daemonArchived: Map<string, ArchivedProjectItem[]>
   readingArchived: Set<string>
   archivedOpen = false
+  pendingArchiveKey: string | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.hovered = null
@@ -103,6 +117,7 @@ export default class Projects extends View implements ProjectsUi {
     this.daemonArchived = new Map()
     this.readingArchived = new Set()
     this.archivedOpen = false
+    this.pendingArchiveKey = null
     this.feed = new VibestFeed()
     this.cx = cx
 
@@ -170,7 +185,26 @@ export default class Projects extends View implements ProjectsUi {
     cx.notify()
   }
 
-  archiveGroup(group: ProjectGroup): void {
+  archiveGroup(group: ProjectGroup, confirmed = false): void {
+    const plan = projectArchivePlan(group)
+
+    if (plan.kind === "confirm" && !confirmed) {
+      this.pendingArchiveKey = group.key
+      openOverlay({
+        mod: "confirm",
+        kind: "dialog",
+        width: 420,
+        height: 185,
+        props: {
+          title: `Archive ${group.label}?`,
+          detail: `This will archive ${plan.liveCount} active ${plan.liveCount === 1 ? "session" : "sessions"} in ${group.label} and move the project to Archived.`,
+          command: { name: "vibest-projects.confirm-archive" },
+        },
+      })
+
+      return
+    }
+
     this.cx.spawn(async (task) => {
       let usedLocalFallback = false
       let daemonSucceeded = false
@@ -181,7 +215,7 @@ export default class Projects extends View implements ProjectsUi {
         if (member.machine !== LOCAL) hasRemote = true
 
         try {
-          await archiveProject(member.project.id, member.machine)
+          await archiveProject(member.project.id, member.machine, true)
           daemonSucceeded = true
         } catch (err) {
           if (err instanceof Error && isUnsupportedRouteError(err)) {
@@ -250,6 +284,17 @@ export default class Projects extends View implements ProjectsUi {
     const state = everywhere(this.feed.state)
     const groups = projectGroups(state)
     const { visible } = partitionProjectGroups(groups, this.localArchived)
+
+    if (name === "confirm-archive") {
+      const key = this.pendingArchiveKey
+
+      this.pendingArchiveKey = null
+      const target = key ? groups.find((g) => g.key === key) : undefined
+
+      if (target) this.archiveGroup(target, true)
+
+      return
+    }
 
     if (name === "recent") return switchRecentTab(visible, state.sessions, cx)
 
