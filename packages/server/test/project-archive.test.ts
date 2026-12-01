@@ -1,10 +1,12 @@
 import { assert, describe } from "@effect/vitest"
 import { AutomationService } from "@vibest/core/automation/service"
+import { archived } from "@vibest/core/database/rows"
 import { ProjectArchive } from "@vibest/core/project/archive"
+import { SessionStore } from "@vibest/core/session/store"
 import { Layout } from "@vibest/schema/layout"
-import { makeRepository } from "@vibest/testkit/fakes"
+import { FakeGit, makeRepository, until } from "@vibest/testkit/fakes"
 import { asCli, asEntry, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
-import { Effect, FileSystem } from "effect"
+import { Cause, Effect, Exit, FileSystem, Option } from "effect"
 
 const openProject = (repo: string) =>
   Effect.gen(function* () {
@@ -17,6 +19,9 @@ const listed = (cli: Effect.Success<ReturnType<typeof openProject>>["cli"], arch
   cli["server.project"]
     ["project.list"]({ query: { all: archived } })
     .pipe(Effect.map((rows) => rows.map((row) => [row.id, row.archivedAt === null])))
+
+const failureMessage = <A, E extends { readonly message: string }>(exit: Exit.Exit<A, E>) =>
+  Exit.isFailure(exit) ? Option.map(Cause.findErrorOption(exit.cause), (e) => e.message) : Option.none()
 
 describe("project archive", () => {
   test(
@@ -58,11 +63,15 @@ describe("project archive", () => {
   )
 
   test(
-    "a project with live sessions is refused without force; force archives them and pauses automations",
+    "a project with only exited unarchived sessions archives without force, pauses automations and keeps dirty worktrees",
     Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const git = yield* FakeGit
+      const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
       const { cli, projectId, directory } = yield* openProject(repo)
       const entry = yield* asEntry(yield* client, repo)
+      const entryId = (yield* sessionStore.latestRoot(projectId))!.id
 
       const automation = yield* entry["server.automation"]["automation.create"]({
         payload: {
@@ -72,12 +81,68 @@ describe("project archive", () => {
         },
       })
 
+      const { id: childId } = yield* entry["server.session"]["session.spawn"]({
+        payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
+      })
+
+      yield* until(sessionStore.getSession(childId), (row) => (row?.process?.placedAt ?? null) !== null)
+      const childWorktree = (yield* sessionStore.sessionDirectory(childId))!
+
+      yield* git.checkout(childWorktree, {
+        state: { branch: "feat/wip", pushed: false, saved: false, why: "1 uncommitted change" },
+      })
+
+      yield* sessionStore.endProcess(entryId, "exited")
+      yield* sessionStore.endProcess(childId, "stopped")
+
+      const result = yield* cli["server.project"]["project.archive"]({ payload: { project: directory } })
+      assert.strictEqual(result.id, projectId)
+      assert.deepStrictEqual([...result.archivedSessions].sort(), [entryId, childId].sort())
+      assert.isTrue(result.keptWorktrees.includes(childWorktree))
+      assert.isTrue(yield* fs.exists(childWorktree))
+      assert.deepStrictEqual(result.pausedAutomations, [automation.id])
+      assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.id)).status, "paused")
+      assert.deepStrictEqual(yield* listed(cli, false), [])
+      assert.deepStrictEqual(yield* listed(cli, true), [[projectId, false]])
+      assert.isTrue(archived((yield* sessionStore.getSession(entryId))!))
+      assert.isTrue(archived((yield* sessionStore.getSession(childId))!))
+    }),
+  )
+
+  test(
+    "a project with live sessions is refused without force (naming only live sessions); force archives all unarchived sessions and pauses automations",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const repo = yield* makeRepository
+      const { cli, projectId, directory } = yield* openProject(repo)
+      const entry = yield* asEntry(yield* client, repo)
+      const entryId = (yield* sessionStore.latestRoot(projectId))!.id
+
+      const automation = yield* entry["server.automation"]["automation.create"]({
+        payload: {
+          name: "a",
+          trigger: { type: "every", every: "5 minutes" },
+          action: { type: "code", code: "return 1;" },
+        },
+      })
+
+      const { id: exitedChildId } = yield* entry["server.session"]["session.spawn"]({
+        payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "done" },
+      })
+
+      yield* until(sessionStore.getSession(exitedChildId), (row) => (row?.process?.placedAt ?? null) !== null)
+      yield* sessionStore.endProcess(exitedChildId, "exited")
+
       const refused = yield* Effect.exit(cli["server.project"]["project.archive"]({ payload: { project: directory } }))
       assert.strictEqual(failureTag(refused), "ProjectArchiveRefused")
+      const message = Option.getOrElse(failureMessage(refused), () => "")
+      assert.isTrue(message.includes(entryId), message)
+      assert.isFalse(message.includes(exitedChildId), message)
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
+      assert.isFalse(archived((yield* sessionStore.getSession(exitedChildId))!))
 
       const forced = yield* cli["server.project"]["project.archive"]({ payload: { project: directory, force: true } })
-      assert.strictEqual(forced.archivedSessions.length, 1)
+      assert.deepStrictEqual([...forced.archivedSessions].sort(), [entryId, exitedChildId].sort())
       assert.deepStrictEqual(forced.pausedAutomations, [automation.id])
       assert.strictEqual((yield* (yield* AutomationService.Service).get(automation.id)).status, "paused")
       assert.deepStrictEqual(yield* listed(cli, false), [])
@@ -85,19 +150,30 @@ describe("project archive", () => {
   )
 
   test(
-    "sweep archives a project whose directory is gone, unless it still has a live session",
+    "sweep archives a project whose directory is gone when it has no live sessions, including exited unarchived sessions",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
+      const sessionStore = yield* SessionStore.Service
       const kept = yield* openProject(yield* makeRepository)
       const goneRepo = yield* makeRepository
       const gone = yield* openProject(goneRepo)
+      const exitedRepo = yield* makeRepository
+      const exited = yield* openProject(exitedRepo)
+      yield* asEntry(yield* client, exitedRepo)
+      const exitedEntryId = (yield* sessionStore.latestRoot(exited.projectId))!.id
+      yield* sessionStore.endProcess(exitedEntryId, "exited")
       const busyRepo = yield* makeRepository
       const busy = yield* openProject(busyRepo)
       yield* asEntry(yield* client, busyRepo)
       yield* fs.remove(goneRepo, { recursive: true })
+      yield* fs.remove(exitedRepo, { recursive: true })
       yield* fs.remove(busyRepo, { recursive: true })
 
-      assert.deepStrictEqual(yield* (yield* ProjectArchive.Service).sweep(), [gone.projectId])
+      assert.deepStrictEqual(
+        [...(yield* (yield* ProjectArchive.Service).sweep())].sort(),
+        [gone.projectId, exited.projectId].sort(),
+      )
+      assert.isTrue(archived((yield* sessionStore.getSession(exitedEntryId))!))
       assert.deepStrictEqual(yield* listed(kept.cli, false), [
         [kept.projectId, true],
         [busy.projectId, true],

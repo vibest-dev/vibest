@@ -459,7 +459,7 @@ const checks: ReadonlyArray<Check> = [
 
         const refused = await w.vibest(["project", "archive", project!.id], { cwd: repo })
         expect(
-          refused.code !== 0 && refused.stderr.includes("not archived"),
+          refused.code !== 0 && refused.stderr.includes("live sessions"),
           `archive with a live session: ${refused.code} ${refused.stderr}`,
         )
 

@@ -309,6 +309,7 @@ layer(Platform.services)(
       () =>
         Effect.gen(function* () {
           const layout = yield* Layout.make(yield* tempDirectory("vibest-home-"))
+          const seededProject = yield* tempDirectory("seeded-project-")
 
           const pending = yield* Effect.gen(function* () {
             const db = { session: yield* SessionStore.Service, inbox: yield* InboxStore.Service }
@@ -331,7 +332,7 @@ layer(Platform.services)(
                 createdAt: 1,
                 lastActive: 1,
               },
-              yield* projectOf("seeded-project"),
+              yield* projectOf(seededProject),
             )
 
             return (yield* db.inbox.insertSend("b0050001-b005-4b00-8b00-b0050001b005", "queued"))!
