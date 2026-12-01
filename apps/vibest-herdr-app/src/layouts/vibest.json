@@ -26,7 +26,7 @@
           "id": "sidebar-header",
           "type": "block",
           "size": {
-            "px": 32
+            "px": 36
           },
           "window_drag": true,
           "content": {
@@ -96,7 +96,7 @@
               "id": "topbar",
               "type": "block",
               "size": {
-                "px": 32
+                "px": 36
               },
               "window_drag": true,
               "content": {
@@ -177,7 +177,7 @@
               "id": "right-tabs",
               "type": "block",
               "size": {
-                "px": 32
+                "px": 36
               },
               "content": {
                 "mod": "vibest-panel-tabs"

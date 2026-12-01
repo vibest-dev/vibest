@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { fitLayout, metrics } from "./metrics.ts"
 
-const tree = (bar: number, lights: number[], header = 40) => ({
+const tree = (bar: number, lights: number[], header = 40, pad = 8) => ({
   id: "root",
   traffic_lights: lights,
   terminal_padding: [4, 4],
@@ -14,38 +14,40 @@ const tree = (bar: number, lights: number[], header = 40) => ({
         { id: "topbar", size: { px: bar } },
         {
           id: "workspace-body",
-          padding: [8, 0],
+          padding: [pad, 0],
           children: [{ id: "terminals", content: { pane: { border: { width: 1 }, header: { height: header } } } }],
         },
+        { id: "right-panel", children: [{ id: "right-tabs", size: { px: bar } }] },
       ],
     },
   ],
 })
 
 describe("metrics", () => {
-  it("keeps the bars at 32 and the pane head at 24 plus 4 above and below it, whatever the window height", () => {
-    expect(metrics(tree(30, [13, 11]))).toEqual({ bar: 32, pad: 8, head: 32, searchTop: 9, lights: [13, 12] })
+  it("keeps the bars at 36 and the pane head at 24 plus 4 above and below it, whatever the window height", () => {
+    expect(metrics(tree(30, [13, 11]))).toEqual({ bar: 36, pad: 8, head: 32, searchTop: 9, lights: [13, 14] })
+    expect(metrics(tree(32, [13, 12], 40, 4))).toEqual({ bar: 36, pad: 4, head: 32, searchTop: 5, lights: [13, 12] })
   })
 })
 
 describe("fitLayout", () => {
-  const m = { bar: 32, pad: 8, head: 32, searchTop: 13, lights: [13, 12] as const }
+  const m = { bar: 36, pad: 8, head: 32, searchTop: 13, lights: [13, 14] as const }
 
-  it("resizes the bars and the pane header, and moves the traffic lights", () => {
-    expect(fitLayout(tree(30, [13, 11]), m)).toEqual(tree(32, [13, 12], 28))
+  it("resizes the bars (including right-tabs) and the pane header, and moves the traffic lights", () => {
+    expect(fitLayout(tree(30, [13, 11]), m)).toEqual(tree(36, [13, 14], 28))
   })
 
   it("returns nothing when the layout already fits", () => {
-    expect(fitLayout(tree(32, [13, 12], 28), m)).toBeNull()
+    expect(fitLayout(tree(36, [13, 14], 28), m)).toBeNull()
     expect(fitLayout(null, m)).toBeNull()
   })
 })
 
 describe("left gutter", () => {
-  const m = { bar: 32, pad: 8, head: 32, searchTop: 13, lights: [13, 12] as const }
+  const m = { bar: 36, pad: 8, head: 32, searchTop: 13, lights: [13, 14] as const }
 
   const layout = (sidebarHidden: boolean, gutterHidden: boolean) => ({
-    ...tree(32, [13, 12], 28),
+    ...tree(36, [13, 14], 28),
     children: [
       { id: "sidebar", hidden: sidebarHidden },
       { id: "left-gutter", hidden: gutterHidden },

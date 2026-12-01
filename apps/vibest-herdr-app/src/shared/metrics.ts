@@ -14,9 +14,9 @@ export const HEADER_X = 8
 export const LIGHTS_X = 13
 export const LIGHTS_INSET = 74
 const LIGHTS_SIZE = 15
-const BAR = 32
+const BAR = 36
 const PANE_HEADER = 24
-const BARS = ["topbar", "sidebar-header"]
+const BARS = ["topbar", "sidebar-header", "right-tabs"]
 export const LEFT_GUTTER = "left-gutter"
 
 export interface Metrics {

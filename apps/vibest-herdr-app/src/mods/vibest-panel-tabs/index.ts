@@ -36,7 +36,7 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 
 const CLEAR = "#00000000"
 const CLOSE = 16
-const TAB_HEIGHT = 24
+const TAB_HEIGHT = 28
 const TAB_WIDTH = 112
 const GAP = 4
 
@@ -297,14 +297,19 @@ export default class PanelTabs extends View {
           .children(files.map((f, i) => this.fileTab(t, f, sameFile(f, file), i)))
           .when(closed.length > 0, (el) =>
             el.child(
-              iconButton(t, "panel-tab-add", "plus", () =>
-                openOverlay({
-                  mod: "vibest-panel-menu",
-                  kind: "popup",
-                  width: 160,
-                  height: 136,
-                  props: { tabs: closed },
-                }),
+              iconButton(
+                t,
+                "panel-tab-add",
+                "plus",
+                () =>
+                  openOverlay({
+                    mod: "vibest-panel-menu",
+                    kind: "popup",
+                    width: 160,
+                    height: 136,
+                    props: { tabs: closed },
+                  }),
+                { size: TAB_HEIGHT },
               ),
             ),
           ),
@@ -316,7 +321,10 @@ export default class PanelTabs extends View {
           .gap(4)
           .items_center()
           .child(
-            iconButton(t, "panel-right", "panel-right", () => run("layout.hide", { id: RIGHT_PANEL }), { on: true }),
+            iconButton(t, "panel-right", "panel-right", () => run("layout.hide", { id: RIGHT_PANEL }), {
+              size: TAB_HEIGHT,
+              on: true,
+            }),
           ),
       )
   }
