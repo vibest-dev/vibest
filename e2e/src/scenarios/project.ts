@@ -424,7 +424,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P12",
     title:
-      "vibest project archive hides a project from project list (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive until --force archives it",
+      "vibest project archive hides a project from project ls (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive until --force archives it",
     run: async (w) => {
       for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
 
@@ -434,17 +434,17 @@ const checks: ReadonlyArray<Check> = [
       const info = await w.json<Info>(["project", "get"], { cwd: repo })
       await fs.mkdir(info.memories, { recursive: true })
       await fs.writeFile(path.join(info.memories, "kept.md"), "kept across the archive\n")
-      const [project] = (await w.json<Listed>(["project", "list"])).filter((p) => p.directory === repo)
-      expect(project !== undefined, "project list does not show the new project")
+      const [project] = (await w.json<Listed>(["project", "ls"])).filter((p) => p.directory === repo)
+      expect(project !== undefined, "project ls does not show the new project")
 
       const archived = await w.json<{ id: string; archivedSessions: Array<string> }>(["project", "archive"], {
         cwd: repo,
       })
 
       expect(archived.id === project!.id, JSON.stringify(archived))
-      expect(!(await w.json<Listed>(["project", "list"])).some((p) => p.id === project!.id), "archived project listed")
-      const all = (await w.json<Listed>(["project", "list", "--all"])).find((p) => p.id === project!.id)
-      expect(all !== undefined && all.archivedAt !== null, `project list --all: ${JSON.stringify(all)}`)
+      expect(!(await w.json<Listed>(["project", "ls"])).some((p) => p.id === project!.id), "archived project listed")
+      const all = (await w.json<Listed>(["project", "ls", "--all"])).find((p) => p.id === project!.id)
+      expect(all !== undefined && all.archivedAt !== null, `project ls --all: ${JSON.stringify(all)}`)
       expect(
         (await fs.readFile(path.join(info.memories, "kept.md"), "utf8")) === "kept across the archive\n",
         "the project folder changed",
@@ -454,7 +454,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         await w.entry({ cwd: repo, session })
-        const back = (await w.json<Listed>(["project", "list"])).find((p) => p.id === project!.id)
+        const back = (await w.json<Listed>(["project", "ls"])).find((p) => p.id === project!.id)
         expect(back?.archivedAt === null, `vibest in the directory did not bring it back: ${JSON.stringify(back)}`)
 
         const refused = await w.vibest(["project", "archive", project!.id], { cwd: repo })
@@ -469,7 +469,7 @@ const checks: ReadonlyArray<Check> = [
         })
 
         expect(forced.archivedSessions.length === 1, JSON.stringify(forced))
-        expect(!(await w.json<Listed>(["project", "list"])).some((p) => p.id === project!.id), "forced archive listed")
+        expect(!(await w.json<Listed>(["project", "ls"])).some((p) => p.id === project!.id), "forced archive listed")
       } finally {
         await dropHerdrSession(w, session)
       }

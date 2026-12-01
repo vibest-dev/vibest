@@ -39,7 +39,7 @@ export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ${eff
   await until(
     `plugin ${id} active`,
     async () =>
-      (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"])).some(
+      (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
         (p) => p.id === id && p.status === "active",
       ),
     30_000,
@@ -52,8 +52,7 @@ const withoutDefaultHarness = async (w: World) => {
   await configurePlugins(w, (plugins) => [...plugins, "-vibest.harness-default"])
   await until(
     "vibest.harness-default removed",
-    async () =>
-      (await w.json<Array<{ id: string }>>(["plugin", "list"])).every((p) => p.id !== "vibest.harness-default"),
+    async () => (await w.json<Array<{ id: string }>>(["plugin", "ls"])).every((p) => p.id !== "vibest.harness-default"),
     30_000,
   )
 }
@@ -62,8 +61,7 @@ const withDefaultHarness = async (w: World) => {
   await configurePlugins(w, (plugins) => plugins.filter((p) => p !== "-vibest.harness-default"))
   await until(
     "vibest.harness-default back",
-    async () =>
-      (await w.json<Array<{ id: string }>>(["plugin", "list"])).some((p) => p.id === "vibest.harness-default"),
+    async () => (await w.json<Array<{ id: string }>>(["plugin", "ls"])).some((p) => p.id === "vibest.harness-default"),
     30_000,
   )
 }
@@ -181,7 +179,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "G6",
     title:
-      "a user plugin's harness.transform points Pi at another binary: `vibest harness list` shows it, the next `vibest run pi` starts it, and removing the plugin restores the builtin `pi`",
+      "a user plugin's harness.transform points Pi at another binary: `vibest harness ls` shows it, the next `vibest run pi` starts it, and removing the plugin restores the builtin `pi`",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "wrap")
@@ -198,7 +196,7 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ processEnv: daemonEnv })
 
         const piBinary = async () =>
-          (await w.json<Array<Listed>>(["harness", "list"], { timeoutMs: 60_000 })).find((h) => h.harness === "pi")
+          (await w.json<Array<Listed>>(["harness", "ls"], { timeoutMs: 60_000 })).find((h) => h.harness === "pi")
 
         const file = await writePlugin(
           w,
@@ -206,13 +204,13 @@ const checks: ReadonlyArray<Check> = [
           `ctx.harness.transform((editor) => editor.update("pi", (d) => { d.binary = "pi-wrapped" }))`,
         )
 
-        await until("harness list shows pi-wrapped", async () => (await piBinary())?.binary === "pi-wrapped", 30_000)
+        await until("harness ls shows pi-wrapped", async () => (await piBinary())?.binary === "pi-wrapped", 30_000)
         expect((await piBinary())?.available === true, `pi-wrapped not startable: ${JSON.stringify(await piBinary())}`)
         const id = await runId(w, ["pi", "--", ask("wrapped")])
         await resultOf(w, id, "wrapped")
         expect(await Bun.file(marker).exists(), "the run did not start pi-wrapped")
         await fs.rm(file)
-        await until("harness list shows pi again", async () => (await piBinary())?.binary === "pi", 30_000)
+        await until("harness ls shows pi again", async () => (await piBinary())?.binary === "pi", 30_000)
       } finally {
         model.stop()
       }
@@ -341,7 +339,7 @@ const checks: ReadonlyArray<Check> = [
         expect(pi.harness === "pi", `a plugin picking Pi: ${JSON.stringify(pi)}`)
         await fs.rm(router)
         await until("router gone", async () =>
-          (await w.json<Array<{ id: string }>>(["plugin", "list"])).every((p) => p.id !== "router"),
+          (await w.json<Array<{ id: string }>>(["plugin", "ls"])).every((p) => p.id !== "router"),
         )
 
         await writePlugin(
@@ -352,7 +350,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "claude not startable",
           async () =>
-            (await w.json<Array<Listed>>(["harness", "list"], { timeoutMs: 60_000 })).some(
+            (await w.json<Array<Listed>>(["harness", "ls"], { timeoutMs: 60_000 })).some(
               (h) => h.harness === "claude" && !h.available,
             ),
           30_000,
@@ -394,7 +392,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
       const pid = await w.daemonPid()
 
       const active = async () =>
-        (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"], { timeoutMs: 60_000 })).filter(
+        (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"], { timeoutMs: 60_000 })).filter(
           (p) => p.status === "active",
         )
 
@@ -458,7 +456,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         await w.entry({ processEnv: { PI_CODING_AGENT_DIR: dir } })
         await save(observer(first, JSON.stringify({ types: ordered })))
         await until("the observer active", async () =>
-          (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"])).some(
+          (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
             (p) => p.id === "observer" && p.status === "active",
           ),
         )
@@ -471,13 +469,13 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
           `the observer got facts it did not ask for: ${JSON.stringify(seen)}`,
         )
 
-        const revision = (await w.json<Array<{ id: string; revision: string }>>(["plugin", "list"])).find(
+        const revision = (await w.json<Array<{ id: string; revision: string }>>(["plugin", "ls"])).find(
           (p) => p.id === "observer",
         )!.revision
 
         await save(observer(second, "{}"))
         await until("the new revision active", async () =>
-          (await w.json<Array<{ id: string; status: string; revision: string }>>(["plugin", "list"])).some(
+          (await w.json<Array<{ id: string; status: string; revision: string }>>(["plugin", "ls"])).some(
             (p) => p.id === "observer" && p.status === "active" && p.revision !== revision,
           ),
         )
@@ -521,7 +519,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         await fs.writeFile(`${file}.tmp`, promised(facts, cleanup))
         await fs.rename(`${file}.tmp`, file)
         await until("the setup plugin active", async () =>
-          (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"])).some(
+          (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
             (p) => p.id === "promised" && p.status === "active",
           ),
         )
@@ -540,7 +538,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         expect((await factLines(cleanup)).length === 0, "cleanup ran while the plugin was loaded")
         await fs.rm(file)
         await until("the plugin unloaded", async () =>
-          (await w.json<Array<{ id: string }>>(["plugin", "list"])).every((p) => p.id !== "promised"),
+          (await w.json<Array<{ id: string }>>(["plugin", "ls"])).every((p) => p.id !== "promised"),
         )
         await until("its cleanup ran", async () => (await factLines(cleanup)).join() === "cleanup", 30_000)
       } finally {

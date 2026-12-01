@@ -5,7 +5,7 @@ import { Spec } from "../framework/spec.ts"
 
 export const project = Spec.make("project", {
   group: "Project",
-  summary: "The project folder: create, clone, add, move, archive, list, get, search",
+  summary: "The project folder: create, clone, add, move, archive, ls, get, search",
   description:
     "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memories/ and artifacts/. Read and write them with your file tools",
   commands: [
@@ -74,8 +74,7 @@ export const project = Spec.make("project", {
         ),
       },
     }),
-    Spec.make("list", {
-      alias: "ls",
+    Spec.make("ls", {
       description:
         "The projects on this machine as JSON: id, directory and archivedAt. --all includes archived projects. Only the user runs this",
       params: {

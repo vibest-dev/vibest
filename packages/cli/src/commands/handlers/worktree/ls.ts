@@ -6,7 +6,7 @@ import { withVibest } from "../../../client.ts"
 import { Runtime } from "../../../framework/runtime.ts"
 import { Commands } from "../../commands.ts"
 
-export default Runtime.handler(Commands.commands.worktree.commands.list, (o) =>
+export default Runtime.handler(Commands.commands.worktree.commands.ls, (o) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
     const c = yield* caller

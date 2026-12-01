@@ -169,7 +169,7 @@ export const parsePiTranscript = (
         if (toolName === "bash" && cmd !== undefined) {
           bashCalls += 1
 
-          if (/\bvibest\s+mcp\s+(list|ls)\b/.test(cmd)) mcpListCalls += 1
+          if (/\bvibest\s+mcp\s+ls\b/.test(cmd)) mcpListCalls += 1
 
           if (/\bvibest\s+mcp\s+search\b/.test(cmd)) mcpSearchCalls += 1
 

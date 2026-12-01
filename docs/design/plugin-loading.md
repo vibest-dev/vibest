@@ -10,7 +10,7 @@ Builtin plugins load first, in the order of `pre` in `packages/plugin-builtins/s
 directory, then
 `vibest.json` in the order written. Registration order is detection order for runtime callers (herdr-core before
 herdr) and the order of `transform`s on a registry, so a user plugin sees and may change the builtin definitions.
-`vibest plugin list` lists them in that order.
+`vibest plugin ls` lists them in that order.
 
 Builtin plugins and harness integrations are written like a user plugin: `packages/plugin-harnesses`,
 `packages/runtime-herdr`, `packages/runtime-herdr-core` and `packages/harness-*/src` import only `@vibest/plugin`,
@@ -29,7 +29,7 @@ its own, a builtin may give its revision as an effect (`revise`) that answers th
 built from what it read: the plugin scan, which already rereads the sources every second, runs it (here one read of the
 folder, hashed) and reactivates the plugin when the revision changes, so the registered definitions are always the bytes
 that were hashed. Reactivation restarts the plugins after it in load order, as any changed plugin does. A file that cannot be registered goes to
-`editor.invalid({ id, source, error })`, which removes an earlier definition of that id (a later plugin may add it again), and which `vibest agent list`, `vibest doctor` and the refusal of
+`editor.invalid({ id, source, error })`, which removes an earlier definition of that id (a later plugin may add it again), and which `vibest agent ls`, `vibest doctor` and the refusal of
 `vibest run --agent` report.
 
 ## Loading and watching

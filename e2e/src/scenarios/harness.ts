@@ -10,7 +10,7 @@ type Listed = { harness: string; binary: string; available: boolean; error: stri
 
 type Models = { models: Array<{ harness: string; model: string }>; errors?: Array<string> }
 
-const listed = (w: World) => w.json<Array<Listed>>(["harness", "list"], { timeoutMs: 120_000 })
+const listed = (w: World) => w.json<Array<Listed>>(["harness", "ls"], { timeoutMs: 120_000 })
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -53,7 +53,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "vibest.harness-cursor active",
           async () =>
-            (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"], { env })).some(
+            (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"], { env })).some(
               (p) => p.id === "vibest.harness-cursor" && p.status === "active",
             ),
           30_000,
@@ -84,7 +84,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "H8",
     title:
-      "Cursor, agy and grok are loaded by default: with no plugin configured, `harness list` lists cursor, agy and grok; on a PATH without their binaries vibestd starts, their plugins are active, and each is listed unavailable saying it is not on PATH",
+      "Cursor, agy and grok are loaded by default: with no plugin configured, `harness ls` lists cursor, agy and grok; on a PATH without their binaries vibestd starts, their plugins are active, and each is listed unavailable saying it is not on PATH",
     run: async (w) => {
       const all = await listed(w)
       expect(
@@ -100,14 +100,14 @@ const checks: ReadonlyArray<Check> = [
       const env = { PATH: bin + ":/usr/bin:/bin" }
 
       try {
-        const plugins = await w.json<Array<{ id: string; status: string }>>(["plugin", "list"], { env })
+        const plugins = await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"], { env })
         expect(
           ["vibest.harness-cursor", "vibest.harness-agy", "vibest.harness-grok"].every((id) =>
             plugins.some((p) => p.id === id && p.status === "active"),
           ),
           `plugins: ${JSON.stringify(plugins)}`,
         )
-        const missing = await w.json<Array<Listed>>(["harness", "list"], { env, timeoutMs: 120_000 })
+        const missing = await w.json<Array<Listed>>(["harness", "ls"], { env, timeoutMs: 120_000 })
 
         for (const id of ["cursor", "agy", "grok"]) {
           const entry = missing.find((e) => e.harness === id)
@@ -125,7 +125,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H1",
     covers: ["H2", "H3"],
     title:
-      "H1 harness list (from vibestd): one entry per harness, a missing CLI says so; H2 harness models: a non-empty list for each installed harness; H3 doctor: grouped, one line per harness for vibest (binary, plugin, models) and one for herdr seeing its state, then a verdict",
+      "H1 harness ls (from vibestd): one entry per harness, a missing CLI says so; H2 harness models: a non-empty list for each installed harness; H3 doctor: grouped, one line per harness for vibest (binary, plugin, models) and one for herdr seeing its state, then a verdict",
     run: async (w) => {
       const all = await listed(w)
       expect(

@@ -10,12 +10,12 @@ Use `vibest mcp` to discover and invoke MCP servers (configured in `mcp.json` / 
 ## Inspect & Discover
 
 - `vibest mcp add <name> -- npx -y @modelcontextprotocol/server-filesystem /dir` — add a local stdio MCP server (use `--` before command arguments like `-y`), or `vibest mcp add <name> --url <url>` for a remote HTTP MCP server.
-- `vibest mcp list` — list configured MCP servers and their status.
-- `vibest mcp list <server>` — list tools (with compact TypeScript input signatures), remote skills, and events on `<server>`.
-- `vibest mcp list <server> <tool>` — full JSON Schema and details for a single tool.
-- `vibest mcp list [server] --types` — emit TypeScript `declare const tools` declarations for CodeMode (`vibest mcp list vibest --types` shows built-in read-only `tools.vibest.*`).
-- `vibest mcp list <server> --skills` — list SEP-2640 remote `skill://` documents advertised by `<server>`.
-- `vibest mcp list <server> --events` — list SEP-3415 event types advertised by `<server>`.
+- `vibest mcp ls` — list configured MCP servers and their status.
+- `vibest mcp ls <server>` — list tools (with compact TypeScript input signatures), remote skills, and events on `<server>`.
+- `vibest mcp ls <server> <tool>` — full JSON Schema and details for a single tool.
+- `vibest mcp ls [server] --types` — emit TypeScript `declare const tools` declarations for CodeMode (`vibest mcp ls vibest --types` shows built-in read-only `tools.vibest.*`).
+- `vibest mcp ls <server> --skills` — list SEP-2640 remote `skill://` documents advertised by `<server>`.
+- `vibest mcp ls <server> --events` — list SEP-3415 event types advertised by `<server>`.
 - `vibest mcp search <query>` — search cached tool names and descriptions across servers.
 
 ## Read & Call
@@ -34,7 +34,7 @@ vibest mcp exec [--server <s1> ...] [--input '<json>'] --file <path.js>
 
 - Runs async ES2023 JavaScript in the Psychoscript sandbox (top-level `await` and `return` supported; no `fetch`, `fs`, `process`, or `eval`).
 - Globals available inside the script:
-  - `tools.<server_ident>.<tool_ident>(args)` — hyphenated server/tool names map to `snake_case` identifiers (check exact names with `vibest mcp list [server] --types`).
+  - `tools.<server_ident>.<tool_ident>(args)` — hyphenated server/tool names map to `snake_case` identifiers (check exact names with `vibest mcp ls [server] --types`).
   - `tools.vibest.*` — built-in read-only Vibest queries such as `tools.vibest.session_list()`, `tools.vibest.project_info()`, `tools.vibest.mcp_list()`, `tools.vibest.automation_list()`.
   - `input` — parsed JSON value passed via `--input '<json>'`.
   - `load(key)` / `store(key, value)` — key-value scratch storage within execution.
@@ -63,7 +63,7 @@ vibest automation create <name> \
   - Return nothing / `null` (or `{ state }` without `send`) to stay silent and spend **0 LLM tokens**.
   - Return `{ state?, done?, send: { prompt, to? } }` to wake the target session with a message (set `done: true` to mark the automation finished).
 - Manage automations:
-  - `vibest automation list` — list automations and their status/run counts.
+  - `vibest automation ls` — list automations and their status/run counts.
   - `vibest automation get <id>` — inspect full details, `runCount`, `state`, and schedule.
   - `vibest automation pause <id>` / `vibest automation resume <id>` — pause or resume an automation.
   - `vibest automation run-now <id>` — trigger an immediate run and return its result.

@@ -46,7 +46,7 @@ caller's headers so parameters, return shapes, and access control stay 100% iden
 Tool results are unwrapped cleanly (returning `structured` content or parsed JSON text when valid JSON) so scripts can
 chain `Promise.all` and filter results directly. `vibestd` advertises `capabilities.codemode: true` on `daemon.ping`,
 serves `POST /api/codemode/execute` and `GET /api/codemode/declarations`, and the CLI exposes `vibest mcp exec` (with
-`--file`, `--input`, `--server`, `--timeout`) and `vibest mcp list [server] --types`.
+`--file`, `--input`, `--server`, `--timeout`) and `vibest mcp ls [server] --types`.
 
 ## CM6. Zero-WASM single binary and durable suspend/resume snapshots
 

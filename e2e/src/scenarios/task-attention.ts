@@ -103,7 +103,7 @@ const checks: ReadonlyArray<Check> = [
         const linked = await w.json<Task>(["task", "update", "1", "--add-session", worker], cwd)
         expect(linked.sessions.includes(worker), `T-1 sessions: ${linked.sessions}`)
 
-        const open = () => w.json<Array<Item>>(["attention", "list"], cwd)
+        const open = () => w.json<Array<Item>>(["attention", "ls"], cwd)
         const task = (n: string) => w.json<Task>(["task", "get", n], cwd)
 
         await until("the worker asked twice and tried to answer itself", () => model.outputs.length >= 5, 180_000)
@@ -122,7 +122,7 @@ const checks: ReadonlyArray<Check> = [
         const replied = await w.json<Item>(["attention", "reply", asked!.id, "--", ANSWER], cwd)
         expect(replied.resolvedAt !== null, `reply: ${JSON.stringify(replied)}`)
         expect((await open()).length === 0, `open after the reply: ${JSON.stringify(await open())}`)
-        const all = await w.json<Array<Item>>(["attention", "list", "--all"], cwd)
+        const all = await w.json<Array<Item>>(["attention", "ls", "--all"], cwd)
         expect(
           all.some((i) => i.id === asked!.id && i.resolvedAt !== null),
           `--all: ${JSON.stringify(all)}`,

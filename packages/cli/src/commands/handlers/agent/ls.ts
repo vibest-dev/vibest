@@ -5,7 +5,7 @@ import { Runtime } from "../../../framework/runtime.ts"
 import { Commands } from "../../commands.ts"
 import { agentListing } from "./listing.ts"
 
-export default Runtime.handler(Commands.commands.agent.commands.list, (o) =>
+export default Runtime.handler(Commands.commands.agent.commands.ls, (o) =>
   Effect.gen(function* () {
     const listing = yield* agentListing(Option.getOrUndefined(o.machine))
     yield* json({

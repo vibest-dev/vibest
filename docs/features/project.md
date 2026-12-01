@@ -45,7 +45,7 @@ agent may not create one, and a directory that is not empty is kept as it was.
 ## P10. Tasks
 
 `vibest task create` numbers a Project's tasks T-1, T-2, … with a status (`todo` unless told), the sessions working on
-them and their artifacts; `vibest task update` changes them, from the user or from an agent, and `vibest task list`
+them and their artifacts; `vibest task update` changes them, from the user or from an agent, and `vibest task ls`
 shows them by number. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
 `artifacts/` is refused.
 
@@ -54,7 +54,7 @@ shows them by number. An artifact is `artifacts/<path>` or an http(s) URL: an ab
 An agent asks the user with `vibest attention open <summary>`; asking again while its item is open updates that item,
 so the queue holds one item per agent. Only the user can `vibest attention reply`: the reply reaches the agent as the
 user's message and resolves the item. An agent can withdraw only its own item. An item also resolves when the user sends that agent a message or types into its terminal, when its task
-becomes done or canceled, and when its agent is archived; `vibest attention list --all` shows resolved items with
+becomes done or canceled, and when its agent is archived; `vibest attention ls --all` shows resolved items with
 when they were resolved.
 
 ## S14. Several repositories
@@ -72,7 +72,7 @@ nothing, and the CLI runs no git to find that out.
 
 ## P12. Archiving a Project
 
-`vibest project archive` hides a Project: `vibest project list` no longer shows it (`--all` does, with `archivedAt`),
+`vibest project archive` hides a Project: `vibest project ls` no longer shows it (`--all` does, with `archivedAt`),
 its active automations are paused, and its repository and Project folder stay byte-identical. It is refused while the
 Project has a session that is not archived; `--force` archives those sessions first and names any worktree kept
 because it has changes. `vibest` in the Project's directory, or `vibest project unarchive <id>`, brings back the same

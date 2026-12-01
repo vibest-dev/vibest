@@ -51,8 +51,8 @@ confirmation the running vibestd is replaced by the new version.
 
 ## D10. Reading the event log
 
-`vibest event list --session <id>` prints that session's facts, one JSON line each, in `seq` order from 1, the same types the
-session recorded. `vibest event list` prints every fact, each aggregate's in `seq` order. `--follow` keeps running and prints
+`vibest event ls --session <id>` prints that session's facts, one JSON line each, in `seq` order from 1, the same types the
+session recorded. `vibest event ls` prints every fact, each aggregate's in `seq` order. `--follow` keeps running and prints
 facts committed after it started, once each. `--session <id> --after <seq>` prints only that session's facts with a greater `seq` (the last line already seen is the cursor), then follows if `--follow` is given, with no gap and no repeat; `--after` without `--session` is refused. Without `--follow` the output ends at the last fact recorded when the command started. An unknown session fails with NoSuchSession and prints nothing.
 
 ## D11. Stopping is bounded

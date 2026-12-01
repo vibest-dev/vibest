@@ -17,7 +17,7 @@ const PGO_STEPS: ReadonlyArray<{ readonly name: string; readonly args: ReadonlyA
   { name: "daemon", args: ["daemon"] },
   { name: "status", args: ["status"] },
   { name: "ls", args: ["ls"] },
-  { name: "plugins", args: ["plugin", "list"] },
+  { name: "plugins", args: ["plugin", "ls"] },
   { name: "import-check", args: ["daemon", "import-check"] },
 ]
 

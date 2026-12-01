@@ -5,7 +5,7 @@ import { catalog } from "../../../catalog.ts"
 import { Runtime } from "../../../framework/runtime.ts"
 import { Commands } from "../../commands.ts"
 
-export default Runtime.handler(Commands.commands.harness.commands.list, (o) =>
+export default Runtime.handler(Commands.commands.harness.commands.ls, (o) =>
   Effect.gen(function* () {
     const choices = yield* catalog(undefined, Option.getOrUndefined(o.machine))
     yield* json(

@@ -242,7 +242,7 @@ describe("machine add, ls and rm", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("harness list --machine asks B's vibestd; a peer is not passed on; an unknown machine is named", () =>
+  it.effect("harness ls --machine asks B's vibestd; a peer is not passed on; an unknown machine is named", () =>
     Effect.gen(function* () {
       const net = new Net()
       const a = yield* stack(net)
