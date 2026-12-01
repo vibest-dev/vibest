@@ -253,7 +253,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "I2",
     title:
-      "vibest finds its embedded plugins standalone without VIBEST_HARNESSES or sibling harnesses/; an explicit missing VIBEST_HARNESSES refuses each harness and says why",
+      "vibest finds its embedded plugins standalone without VIBEST_HARNESSES or sibling harnesses/; a VIBEST_HARNESSES left pointing at a removed directory is ignored",
     run: async (w) => {
       const beside = await w.vibest(["doctor"], { env: { VIBEST_HARNESSES: undefined }, timeoutMs: 120_000 })
 
@@ -292,7 +292,7 @@ const checks: ReadonlyArray<Check> = [
       const badHome = path.join(w.root, "bad-home")
       await fs.mkdir(badHome)
 
-      const refused = await w.run(w.repository, [path.join(solo, "vibest"), "doctor"], {
+      const stale = await w.run(w.repository, [path.join(solo, "vibest"), "doctor"], {
         env: { VIBEST_HARNESSES: missing, VIBEST_HOME: badHome },
         timeoutMs: 120_000,
       })
@@ -308,10 +308,7 @@ const checks: ReadonlyArray<Check> = [
       }
 
       for (const h of ["pi", "claude"])
-        expect(
-          new RegExp(`^  ✗ ${h} +vibest's ${h} plugin is missing: ${path.join(missing, h)}$`, "m").test(refused.stdout),
-          `${h}:\n${refused.stdout}`,
-        )
+        expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(stale.stdout), `${h}:\n${stale.stdout}`)
     },
   },
   {

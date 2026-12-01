@@ -93,7 +93,13 @@ export const make = Effect.gen(function* () {
           (dir) => fs.exists(dir).pipe(Effect.orElseSucceed(() => false)),
         ).pipe(Effect.map((found) => Option.getOrElse(found, () => path.join(pkg, "harnesses"))))
 
-  const envHarnesses = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_HARNESSES")))
+  const configuredHarnesses = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_HARNESSES")))
+
+  const envHarnesses =
+    configuredHarnesses && (yield* fs.exists(configuredHarnesses).pipe(Effect.orElseSucceed(() => false)))
+      ? configuredHarnesses
+      : undefined
+
   const layout = Option.getOrUndefined(yield* Effect.serviceOption(Layout))
   const materialize = yield* EmbeddedAssets
   const embedded = envHarnesses || layout === undefined ? undefined : materialize(layout.home)?.harnesses

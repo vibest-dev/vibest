@@ -11,7 +11,7 @@ Each harness's plugin is part of the vibest install, and there is nothing to ins
 
 ## I2. The binary finds its embedded plugins
 
-The compiled vibest binary embeds all harness plugins and `herdr-plugin/` inside itself and materializes them to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` on daemon startup, so a standalone copied binary runs `vibest doctor` cleanly without `VIBEST_HARNESSES` or a sibling `harnesses/` folder. When `VIBEST_HARNESSES` is explicitly pointed at a missing directory, `vibest doctor` refuses each harness and names the missing plugin directory.
+The compiled vibest binary embeds all harness plugins and `herdr-plugin/` inside itself and materializes them to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` on daemon startup, so a standalone copied binary runs `vibest doctor` cleanly without `VIBEST_HARNESSES` or a sibling `harnesses/` folder. A `VIBEST_HARNESSES` left pointing at a directory that no longer exists (for example by an older npm launcher before `vibest update`) is ignored, and vibestd uses the embedded plugins.
 
 ## I3. Pi runs vibest's extension
 
