@@ -6,6 +6,8 @@ export {
   type ContextMenuSeparator,
   contextMenuHeight,
   type ContextPlace,
+  type FileTreeContextInput,
+  fileTreeContextItems,
   firstActionIndex,
   nextContextIndex,
   type PanelTabContextInput,

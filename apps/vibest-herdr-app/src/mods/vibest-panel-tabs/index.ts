@@ -3,6 +3,7 @@ import { type Context, div, type Element, svg, View } from "gpui-kit"
 import { openOverlay, run } from "herdr"
 
 import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
+import { fileBadge } from "../../shared/file-badge.ts"
 import {
   fileName,
   OPEN_FILES,
@@ -122,12 +123,7 @@ export default class PanelTabs extends View {
         openPanelTabContextMenu({ kind: "file", file })
       })
       .on_click(() => showPanelFile(file))
-      .child(
-        svg(icon("file-text"))
-          .size(SMALL_ICON)
-          .flex_none()
-          .text_color(on ? t.muted : t.dim),
-      )
+      .child(fileBadge(t, file.path, true))
       .child(div().flex_1().min_w(0).truncate().child(fileName(file.path)))
       .child(
         on || this.hoveredFile === id

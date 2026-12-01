@@ -4,7 +4,7 @@ import { focused, panes, spaces, watchFolder } from "herdr"
 import { FILE_CHILD, panelShows } from "../../shared/panel-tabs.ts"
 import { startPlace, startRequest } from "../../shared/session-ui.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
-import { directory, type Entry, gitMarks, PER_FOLDER, TOTAL } from "./tree.ts"
+import { directory, type Entry, gitMarks, PER_FOLDER, repoFiles, TOTAL } from "./tree.ts"
 
 interface Where {
   readonly key: string
@@ -21,6 +21,9 @@ export class Folder {
   open = new Set<string>()
   pending = new Set<string>()
   marks: Record<string, string> = {}
+  allFiles: string[] = []
+  allFilesLoaded = false
+  allFilesLoading = false
   watched: string | null = null
   loading = false
   limited = false
@@ -102,6 +105,9 @@ export class Folder {
       this.open = new Set(this.saved.get(next.key))
       this.pending = new Set()
       this.marks = {}
+      this.allFiles = []
+      this.allFilesLoaded = false
+      this.allFilesLoading = false
       this.watched = null
       this.error = null
       this.limited = false
@@ -114,6 +120,8 @@ export class Folder {
     this.at = Date.now()
     this.loading = true
     this.limited = false
+    const reloadIndex = this.allFilesLoaded
+
     cx.spawn(async (spawned) => {
       try {
         for (const path of ["", ...this.open]) {
@@ -125,6 +133,15 @@ export class Folder {
 
         if (!this.current(where)) return
         this.marks = marks
+
+        if (reloadIndex) {
+          const files = await repoFiles(where.cwd, where.on)
+
+          if (!this.current(where)) return
+          this.allFiles = files
+          this.allFilesLoaded = true
+        }
+
         this.error = null
         this.watch(where, spawned)
       } catch (e) {
@@ -134,6 +151,96 @@ export class Folder {
         spawned.notify()
       }
     })
+  }
+
+  ensureAllFiles(cx: Context): void {
+    const where = this.where
+
+    if (!where.cwd || this.allFilesLoaded || this.allFilesLoading) return
+
+    this.allFilesLoading = true
+    cx.spawn(async (spawned) => {
+      try {
+        const files = await repoFiles(where.cwd, where.on)
+
+        if (!this.current(where)) return
+        this.allFiles = files
+        this.allFilesLoaded = true
+      } finally {
+        if (this.where === where) this.allFilesLoading = false
+        spawned.notify()
+      }
+    })
+  }
+
+  revealFolder(relFolder: string, cx: Context): void {
+    const where = this.where
+
+    if (!where.cwd || !relFolder) return
+
+    const parts = relFolder.split("/").filter(Boolean)
+    const missing: string[] = []
+
+    for (let i = 1; i <= parts.length; i++) {
+      const folder = parts.slice(0, i).join("/")
+
+      this.open.add(folder)
+
+      if (!this.entries.has(folder) && !this.pending.has(folder)) missing.push(folder)
+    }
+
+    if (missing.length === 0) {
+      cx.notify()
+
+      return
+    }
+
+    for (const folder of missing) this.pending.add(folder)
+
+    cx.spawn(async (spawned) => {
+      try {
+        for (const folder of missing) {
+          if (!this.current(where)) return
+          await this.loadFolder(folder, where)
+        }
+      } catch (e) {
+        if (this.current(where)) this.error = String(e)
+      } finally {
+        if (this.where === where) {
+          for (const folder of missing) this.pending.delete(folder)
+        }
+
+        spawned.notify()
+      }
+    })
+
+    cx.notify()
+  }
+
+  reveal(filePath: string, cx: Context): void {
+    const cwd = this.where.cwd
+
+    if (!cwd) return
+
+    const root = cwd.length > 1 ? cwd.replace(/\/+$/, "") : cwd
+
+    if (!filePath.startsWith(`${root}/`)) return
+
+    const parts = filePath
+      .slice(root.length + 1)
+      .split("/")
+      .filter(Boolean)
+
+    if (parts.length < 2) return
+
+    this.revealFolder(parts.slice(0, -1).join("/"), cx)
+  }
+
+  collapseAll(cx: Context): void {
+    for (const folder of this.open) this.entries.delete(folder)
+
+    this.open.clear()
+    cx.notify()
   }
 
   toggle(path: string, cx: Context): void {

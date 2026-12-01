@@ -13,7 +13,8 @@ export type ContextMenuAction =
   | { readonly kind: "open-new-menu"; readonly projectKey: string; readonly defaultMachine: string | null }
   | { readonly kind: "new-terminal"; readonly projectKey: string; readonly label: string; readonly place: ContextPlace }
   | { readonly kind: "copy-text"; readonly text: string }
-  | { readonly kind: "open-finder"; readonly path: string }
+  | { readonly kind: "open-finder"; readonly path: string; readonly reveal?: boolean }
+  | { readonly kind: "open-file"; readonly file: PanelFile }
   | { readonly kind: "close-project-tab"; readonly projectKey: string; readonly tabKey: string }
   | { readonly kind: "close-other-project-tabs"; readonly projectKey: string; readonly keepKey: string | null }
   | { readonly kind: "rename-tab"; readonly tabId: string }
@@ -405,4 +406,59 @@ export const panelTabContextItems = (input: PanelTabContextInput): ContextMenuIt
   }
 
   return top.length > 0 ? [...top, { kind: "separator" }, hide] : [hide]
+}
+
+export interface FileTreeContextInput {
+  readonly fullPath: string
+  readonly relPath: string
+  readonly on: string | null
+  readonly isDir: boolean
+  readonly isMac: boolean
+}
+
+export const fileTreeContextItems = (input: FileTreeContextInput): ContextMenuItem[] => {
+  const { fullPath, relPath, on, isDir, isMac } = input
+  const items: ContextMenuItem[] = []
+
+  if (!isDir) {
+    items.push(
+      {
+        kind: "action",
+        id: "file-tree-open",
+        label: "Open",
+        icon: "file-text",
+        action: { kind: "open-file", file: { path: fullPath, on } },
+      },
+      { kind: "separator" },
+    )
+  }
+
+  items.push(
+    {
+      kind: "action",
+      id: "file-tree-copy-rel",
+      label: "Copy relative path",
+      icon: "files",
+      action: { kind: "copy-text", text: relPath },
+    },
+    {
+      kind: "action",
+      id: "file-tree-copy-full",
+      label: "Copy full path",
+      icon: "file-text",
+      action: { kind: "copy-text", text: fullPath },
+    },
+  )
+
+  if (isMac && on === null) {
+    items.push({
+      kind: "action",
+      id: "file-tree-reveal-finder",
+      label: "Reveal in Finder",
+      icon: "folder",
+      action: { kind: "open-finder", path: fullPath, reveal: !isDir },
+    })
+  }
+
+  return items
 }

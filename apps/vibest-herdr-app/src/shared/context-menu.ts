@@ -5,6 +5,8 @@ import {
   type ContextMenuAction,
   type ContextMenuItem,
   contextMenuHeight,
+  type FileTreeContextInput,
+  fileTreeContextItems,
   type PanelTabContextTarget,
   panelTabContextItems,
   projectContextItems,
@@ -77,6 +79,12 @@ export const openPanelTabContextMenu = (target: PanelTabContextTarget): void => 
   const canCloseSelf = target.kind === "file" || openTabs.length > 1
 
   openContextMenu(panelTabContextItems({ target, totalOpenCount, canCloseSelf }))
+}
+
+export const openFileTreeContextMenu = (input: Omit<FileTreeContextInput, "isMac">): void => {
+  const isMac = window()?.platform === "macos"
+
+  openContextMenu(fileTreeContextItems({ ...input, isMac }))
 }
 
 const queueContextAction = (action: ContextMenuAction): void => {
@@ -170,6 +178,11 @@ export const executeContextAction = (action: ContextMenuAction): void => {
       return
     }
 
+    case "open-file":
+      showPanelFile(action.file)
+
+      return
+
     case "hide-right-panel":
       run("layout.hide", { id: RIGHT_PANEL })
   }
@@ -232,9 +245,10 @@ export const processContextAction = (
 
     case "open-finder": {
       const path = action.path
+      const args = action.reveal ? ["-R", path] : [path]
 
       cx.spawn(async () => {
-        await exec("open", [path]).catch((): undefined => undefined)
+        await exec("open", args).catch((): undefined => undefined)
       })
 
       return

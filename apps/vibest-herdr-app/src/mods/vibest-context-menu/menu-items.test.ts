@@ -4,6 +4,7 @@ import type { ProjectGroup } from "../../shared/project-groups.ts"
 import {
   type ContextMenuItem,
   contextMenuHeight,
+  fileTreeContextItems,
   firstActionIndex,
   nextContextIndex,
   panelTabContextItems,
@@ -194,5 +195,43 @@ describe("vibest-context-menu items", () => {
     expect(nextContextIndex(items, 1, "down")).toBe(3)
     expect(nextContextIndex(items, 3, "up")).toBe(1)
     expect(nextContextIndex(items, 3, "down")).toBe(0)
+  })
+
+  it("builds file tree context menu items for local/remote files and folders", () => {
+    expect(
+      labels(
+        fileTreeContextItems({
+          fullPath: "/repo/src/index.ts",
+          relPath: "src/index.ts",
+          on: null,
+          isDir: false,
+          isMac: true,
+        }),
+      ),
+    ).toEqual(["Open", "---", "Copy relative path", "Copy full path", "Reveal in Finder"])
+
+    expect(
+      labels(
+        fileTreeContextItems({
+          fullPath: "/remote/src/index.ts",
+          relPath: "src/index.ts",
+          on: "mac-mini",
+          isDir: false,
+          isMac: true,
+        }),
+      ),
+    ).toEqual(["Open", "---", "Copy relative path", "Copy full path"])
+
+    expect(
+      labels(
+        fileTreeContextItems({
+          fullPath: "/repo/src",
+          relPath: "src",
+          on: null,
+          isDir: true,
+          isMac: true,
+        }),
+      ),
+    ).toEqual(["Copy relative path", "Copy full path", "Reveal in Finder"])
   })
 })
