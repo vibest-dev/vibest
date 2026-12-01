@@ -17,7 +17,7 @@ import { relativeTime, type Selected, showSession, statusLabel } from "../../sha
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL, type VibestState } from "../../shared/vibest-model.ts"
-import type { VibestAttention, VibestProjectInfo, VibestTask, VibestTaskStatus } from "../../shared/vibest-source.ts"
+import type { VibestAttention, VibestProjectInfo, VibestTask } from "../../shared/vibest-source.ts"
 import {
   artifactRelPath,
   groupTasks,
@@ -144,21 +144,6 @@ const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, group:
             ),
         ),
     )
-
-const taskStatusColor = (t: Theme, status: VibestTaskStatus) => {
-  switch (status) {
-    case "blocked":
-      return t.blocked
-    case "in_review":
-      return t.accent
-    case "done":
-      return t.done
-    case "canceled":
-      return t.unknown
-    default:
-      return t.dim
-  }
-}
 
 const chipButton = (
   t: Theme,
@@ -448,7 +433,7 @@ const taskSection = (t: Theme, g: TaskGroup, group: ProjectGroup | undefined, ui
             .size(SMALL_ICON)
             .flex_none(),
         )
-        .child(div().font_medium().text_color(taskStatusColor(t, g.status)).child(taskLabel(g.status)))
+        .child(div().font_medium().text_color(t.muted).child(taskLabel(g.status)))
         .child(String(g.tasks.length)),
     )
     .when(open, (el) => el.children(g.tasks.map((task) => taskRow(t, task, group, ui))))
