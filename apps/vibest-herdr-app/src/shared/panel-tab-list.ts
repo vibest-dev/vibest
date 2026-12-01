@@ -12,6 +12,14 @@ export const PANEL_LABELS = {
   changes: "Changes",
 } as const satisfies Record<PanelTab, string>
 
+export const PANEL_ICONS = {
+  agents: "layers",
+  tasks: "circle-check",
+  notes: "file-text",
+  files: "folder",
+  changes: "git-compare",
+} as const satisfies Record<PanelTab, string>
+
 const DEFAULT_OPEN: readonly PanelTab[] = ["agents", "changes"]
 
 export const parseOpenTabs = (raw: string): readonly PanelTab[] => {

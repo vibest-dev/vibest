@@ -1,6 +1,7 @@
 import { h_flex, v_flex } from "gpui-base"
 import { type Context, div, type Element, image, svg } from "gpui-kit"
 
+import { openProjectContextMenu } from "../../shared/context-menu.ts"
 import { iconButton } from "../../shared/icon-button.ts"
 import { machineIcon } from "../../shared/machine-icons.ts"
 import { awayNote, type ProjectGroup } from "../../shared/project-groups.ts"
@@ -92,6 +93,10 @@ export class ProjectsView {
     const status = g.tops.length > 0 ? statusText(t, g.activity) : null
 
     const row = this.row(id, ROW, on, (cx) => openProject(g, cx))
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation()
+        openProjectContextMenu(g)
+      })
       .child(this.mark(g))
       .child(this.title(g.label, true).font_medium())
 

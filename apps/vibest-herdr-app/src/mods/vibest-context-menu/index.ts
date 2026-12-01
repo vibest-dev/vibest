@@ -1,0 +1,134 @@
+import { h_flex, v_flex } from "gpui-base"
+import { type AsyncContext, div, type Element, type FocusHandle, svg, View } from "gpui-kit"
+import { closeOverlay, props } from "herdr"
+
+import { executeContextAction } from "../../shared/context-menu.ts"
+import { icon, SMALL_ICON } from "../../shared/icon-button.ts"
+import { SMALL, TEXT } from "../../shared/text-size.ts"
+import { type Theme, themeColors } from "../../shared/theme-colors.ts"
+import {
+  CONTEXT_ROW_H,
+  type ContextMenuActionItem,
+  type ContextMenuItem,
+  contextMenuHeight,
+  firstActionIndex,
+  nextContextIndex,
+} from "./menu-items.ts"
+
+interface ContextMenuProps {
+  readonly overlay?: string
+  readonly items?: readonly ContextMenuItem[]
+}
+
+export default class VibestContextMenu extends View {
+  handle!: FocusHandle
+  at: number | null = null
+
+  init(_props: Record<string, never>, cx: AsyncContext): void {
+    this.at = null
+    this.handle = cx.focus_handle()
+    this.handle.focus()
+  }
+
+  menuProps(): ContextMenuProps {
+    const raw: ContextMenuProps | null | undefined = props()
+
+    return raw ?? {}
+  }
+
+  close(): void {
+    const overlay = this.menuProps().overlay
+
+    if (overlay) closeOverlay(overlay)
+  }
+
+  runItem(item: ContextMenuItem | undefined): void {
+    if (!item || item.kind !== "action") return
+
+    this.close()
+    executeContextAction(item.action)
+  }
+
+  row(t: Theme, item: ContextMenuActionItem, index: number): Element {
+    const active = this.at === index
+    const hoverBg = t.border.length === 7 ? (`${t.border}cc` as const) : t.border
+
+    return h_flex()
+      .id(`context-menu-${item.id}`)
+      .h(CONTEXT_ROW_H)
+      .px(8)
+      .gap(8)
+      .rounded(7)
+      .items_center()
+      .flex_none()
+      .text_color(t.foreground)
+      .cursor_pointer()
+      .when(active, (el) => el.bg(hoverBg))
+      .hover((s) => s.bg(hoverBg))
+      .on_hover((on, cx) => {
+        if (on) {
+          if (this.at === index) return
+
+          this.at = index
+          cx.notify()
+
+          return
+        }
+
+        if (this.at !== index) return
+
+        this.at = null
+        cx.notify()
+      })
+      .on_click(() => this.runItem(item))
+      .when(Boolean(item.icon), (el) =>
+        el.child(
+          svg(icon(item.icon!))
+            .size(SMALL_ICON)
+            .flex_none()
+            .text_color(active ? t.foreground : t.muted),
+        ),
+      )
+      .child(div().flex_1().min_w(0).truncate().child(item.label))
+      .when(Boolean(item.shortcut), (el) =>
+        el.child(div().flex_none().text_size(SMALL()).text_color(t.dim).child(item.shortcut!)),
+      )
+  }
+
+  render(): Element {
+    const t = themeColors()
+    const items = this.menuProps().items ?? []
+
+    return v_flex()
+      .id("vibest-context-menu")
+      .w_full()
+      .h(contextMenuHeight(items))
+      .bg(t.popover)
+      .p(5)
+      .text_size(TEXT())
+      .track_focus(this.handle)
+      .on_key_down((e, cx) => {
+        if (e.key === "escape") return this.close()
+
+        if (e.key === "enter") {
+          const index = this.at ?? firstActionIndex(items)
+
+          if (index !== null) this.runItem(items[index])
+
+          return
+        }
+
+        if (e.key !== "down" && e.key !== "up") return
+
+        this.at = nextContextIndex(items, this.at, e.key)
+        cx.notify()
+      })
+      .children(
+        items.map((item, idx) =>
+          item.kind === "separator"
+            ? div().id(`context-sep-${idx}`).h(1).mx(4).my(4).flex_none().bg(t.border)
+            : this.row(t, item, idx),
+        ),
+      )
+  }
+}

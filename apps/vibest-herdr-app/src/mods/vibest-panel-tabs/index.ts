@@ -2,6 +2,7 @@ import { h_flex } from "gpui-base"
 import { type Context, div, type Element, svg, View } from "gpui-kit"
 import { openOverlay, run } from "herdr"
 
+import { openPanelTabContextMenu } from "../../shared/context-menu.ts"
 import {
   fileName,
   OPEN_FILES,
@@ -16,7 +17,7 @@ import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-metrics.ts"
 import { EDGE } from "../../shared/metrics.ts"
-import { ALL_TABS, closeTab, moveTab, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
+import { ALL_TABS, closeTab, moveTab, PANEL_ICONS, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
 import {
   closePanelFile,
   FILE_CHILD,
@@ -36,7 +37,7 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 const CLEAR = "#00000000"
 const CLOSE = 16
 const TAB_HEIGHT = 24
-const TAB_WIDTH = 104
+const TAB_WIDTH = 112
 const GAP = 4
 
 const count = (tab: PanelTab, badges: PanelBadges): number => {
@@ -101,6 +102,10 @@ export default class PanelTabs extends View {
         cx.notify()
       })
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation()
+        openPanelTabContextMenu({ kind: "file", file })
+      })
       .on_click(() => showPanelFile(file))
       .child(
         svg(icon("file-text"))
@@ -228,9 +233,19 @@ export default class PanelTabs extends View {
         this.dragged = tab
         this.swapped = null
       })
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation()
+        openPanelTabContextMenu({ kind: "tab", tab })
+      })
       .on_mouse_move((_e, cx) => this.dragOver(tab, cx))
       .on_mouse_up("left", (_e, cx) => this.drop(cx))
       .on_click(() => showPanelTab(tab))
+      .child(
+        svg(icon(PANEL_ICONS[tab]))
+          .size(SMALL_ICON)
+          .flex_none()
+          .text_color(on ? t.muted : t.dim),
+      )
       .child(div().flex_1().min_w(0).truncate().child(PANEL_LABELS[tab]))
       .when(n > 0, (el) =>
         el.child(

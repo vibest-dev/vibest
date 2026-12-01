@@ -3,18 +3,10 @@ import { type AsyncContext, type Element, type FocusHandle, div, svg, View } fro
 import { closeOverlay, props } from "herdr"
 
 import { icon, ICON } from "../../shared/icon-button.ts"
-import { PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
+import { PANEL_ICONS, PANEL_LABELS, type PanelTab } from "../../shared/panel-tab-list.ts"
 import { showPanelTab } from "../../shared/panel-tabs.ts"
 import { TEXT } from "../../shared/text-size.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-
-const ICONS = {
-  agents: "layers",
-  tasks: "circle-check",
-  notes: "file-text",
-  files: "folder",
-  changes: "git-compare",
-} as const satisfies Record<PanelTab, string>
 
 interface PanelMenuProps {
   readonly overlay?: string
@@ -109,7 +101,7 @@ export default class PanelMenu extends View {
               cx.notify()
             })
             .on_click(() => this.choose(tab))
-            .child(svg(icon(ICONS[tab])).size(ICON).flex_none().text_color(t.muted))
+            .child(svg(icon(PANEL_ICONS[tab])).size(ICON).flex_none().text_color(t.muted))
             .child(div().flex_1().min_w(0).truncate().child(PANEL_LABELS[tab])),
         ),
       )

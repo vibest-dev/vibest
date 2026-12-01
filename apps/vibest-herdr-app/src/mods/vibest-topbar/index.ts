@@ -1,6 +1,7 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, machines, nextCommand, panes, run, spaces, window } from "herdr"
 
+import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
 import { applyLayout, lightsShown, liveLayout, liveMetrics } from "../../shared/live-metrics.ts"
@@ -169,6 +170,7 @@ export default class Topbar extends View {
       applyLayout()
       this.followPanel(vibestMode)
       processNewAction(this.cx)
+      processContextAction(groups, live.sessions, this.cx)
       followPendingLaunch(groups, this.cx)
     }
 
@@ -237,6 +239,17 @@ export default class Topbar extends View {
         }
 
         run("tab.close", { id: tab.tabId })
+      },
+      menu: (tab: TopbarTab) => {
+        const group =
+          tab.kind === "session" || tab.kind === "terminal"
+            ? (groups.find((g) => g.key === tab.projectKey) ?? null)
+            : null
+
+        const spaceTabCount =
+          tab.kind === "space-tab" ? (allSpaces.find((s) => s.id === tab.spaceId)?.tabs.length ?? 0) : 0
+
+        openTopbarTabContextMenu(tab, group, spaceTabCount)
       },
       add: () => {
         if (state.mode === "project" && activeGroup !== null) {

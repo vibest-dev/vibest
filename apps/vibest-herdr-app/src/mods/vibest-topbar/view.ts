@@ -22,6 +22,7 @@ export interface TopbarUi {
   hover(key: string): (on: boolean, cx: Context) => void
   select(tab: TopbarTab, cx: Context): void
   close(tab: TopbarTab, cx: Context): void
+  menu(tab: TopbarTab, cx: Context): void
   add(cx: Context): void
 }
 
@@ -145,6 +146,10 @@ const tabElement = (t: Theme, tab: TopbarTab, index: number, ui: TopbarUi): Elem
     .cursor_pointer()
     .tooltip(tabTooltip(tab))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_mouse_down("right", (_e, cx) => {
+      cx.stop_propagation()
+      ui.menu(tab, cx)
+    })
     .on_click((_e, cx) => ui.select(tab, cx))
     .on_hover(ui.hover(tab.key))
     .when(tab.kind === "terminal", (el) =>
