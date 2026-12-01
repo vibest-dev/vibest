@@ -23,9 +23,10 @@ interface PanelMenuProps {
 
 export default class PanelMenu extends View {
   handle!: FocusHandle
-  at = 0
+  at: number | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
+    this.at = null
     this.handle = cx.focus_handle()
     this.handle.focus()
   }
@@ -51,6 +52,7 @@ export default class PanelMenu extends View {
 
   render(): Element {
     const t = themeColors()
+    const hoverBg = t.border
     const tabs = this.menuProps().tabs ?? []
 
     return v_flex()
@@ -63,11 +65,18 @@ export default class PanelMenu extends View {
       .on_key_down((e, cx) => {
         if (e.key === "escape") return this.close()
 
-        if (e.key === "enter") return this.choose(tabs[this.at])
+        if (e.key === "enter") return this.choose(tabs[this.at ?? 0])
 
         if (e.key !== "down" && e.key !== "up") return
 
-        this.at = (this.at + (e.key === "down" ? 1 : tabs.length - 1)) % Math.max(1, tabs.length)
+        if (tabs.length === 0) return
+
+        if (this.at === null) {
+          this.at = e.key === "down" ? 0 : tabs.length - 1
+        } else {
+          this.at = (this.at + (e.key === "down" ? 1 : tabs.length - 1)) % tabs.length
+        }
+
         cx.notify()
       })
       .children(
@@ -82,8 +91,23 @@ export default class PanelMenu extends View {
             .flex_none()
             .text_color(t.foreground)
             .cursor_pointer()
-            .when(i === this.at, (el) => el.bg(t.hover))
-            .hover((s) => s.bg(t.hover))
+            .when(i === this.at, (el) => el.bg(hoverBg))
+            .hover((s) => s.bg(hoverBg))
+            .on_hover((on, cx) => {
+              if (on) {
+                if (this.at === i) return
+
+                this.at = i
+                cx.notify()
+
+                return
+              }
+
+              if (this.at !== i) return
+
+              this.at = null
+              cx.notify()
+            })
             .on_click(() => this.choose(tab))
             .child(svg(icon(ICONS[tab])).size(ICON).flex_none().text_color(t.muted))
             .child(div().flex_1().min_w(0).truncate().child(PANEL_LABELS[tab])),

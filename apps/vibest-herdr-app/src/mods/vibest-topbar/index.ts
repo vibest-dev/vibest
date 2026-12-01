@@ -1,5 +1,5 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import { checking, machines, nextCommand, openOverlay, panes, run, spaces, window } from "herdr"
+import { checking, machines, nextCommand, panes, run, spaces, window } from "herdr"
 
 import { findNode } from "../../shared/layout-tree.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
@@ -18,6 +18,7 @@ import {
   inVibest,
   type MenuAnchor,
   openProjectNewMenu,
+  openSpaceNewMenu,
   processNewAction,
   selectTabIndex,
   showTabs,
@@ -120,7 +121,7 @@ export default class Topbar extends View {
     }
 
     if (!vibestMode) {
-      openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512, at })
+      openSpaceNewMenu(at)
     }
   }
 
@@ -245,7 +246,7 @@ export default class Topbar extends View {
         }
 
         if (state.mode === "space") {
-          openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512, at: "pointer" })
+          openSpaceNewMenu("pointer")
         }
       },
     }

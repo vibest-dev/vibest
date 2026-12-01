@@ -3,6 +3,11 @@ import type { Program } from "herdr"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import type { HarnessChoice } from "../../shared/vibest-source.ts"
 
+export type KnownAgent = Program & {
+  readonly run: readonly string[]
+  readonly installed: boolean
+}
+
 export interface MenuHarnessRow {
   readonly harness: string
   readonly label: string
@@ -10,6 +15,16 @@ export interface MenuHarnessRow {
   readonly tint: boolean
   readonly enabled: boolean
   readonly hint: string
+}
+
+export interface MenuSpaceAgentRow {
+  readonly key: string
+  readonly label: string
+  readonly icon: string
+  readonly tint: boolean
+  readonly enabled: boolean
+  readonly hint: string
+  readonly argv: readonly string[]
 }
 
 export const menuHarnessRows = (choices: readonly HarnessChoice[], known: readonly Program[]): MenuHarnessRow[] => {
@@ -32,10 +47,55 @@ export const menuHarnessRows = (choices: readonly HarnessChoice[], known: readon
   })
 }
 
+export const spaceAgentRows = (known: readonly KnownAgent[], failed: boolean): MenuSpaceAgentRow[] => {
+  const installed = known.filter((agent) => agent.installed)
+  const chosen = failed ? installed : [...installed, ...known.filter((agent) => !agent.installed).slice(0, 2)]
+  let shortcut = 0
+
+  return chosen.map((agent) => {
+    if (agent.installed) shortcut += 1
+
+    const hasIcon = agent.icon !== null && agent.icon !== ""
+
+    return {
+      key: agent.key,
+      label: agent.name,
+      icon: hasIcon ? agent.icon! : "icons/agent.svg",
+      tint: hasIcon ? agent.tint : true,
+      enabled: agent.installed,
+      hint: agent.installed ? (shortcut <= 9 ? String(shortcut) : "") : "not installed",
+      argv: agent.run,
+    }
+  })
+}
+
+export const nextMenuHover = (
+  ids: readonly string[],
+  current: string | null,
+  direction: "up" | "down",
+): string | null => {
+  if (ids.length === 0) return null
+
+  const index = current === null ? -1 : ids.indexOf(current)
+
+  if (index === -1) return direction === "down" ? (ids[0] ?? null) : (ids.at(-1) ?? null)
+
+  const next = (index + (direction === "down" ? 1 : ids.length - 1)) % ids.length
+
+  return ids[next] ?? null
+}
+
 export const MENU_MAX_HEIGHT = 540
 
 export const menuHeight = (rowCount: number, hasMachinePicker: boolean): number => {
   const base = 14 + 31 + 28 + (hasMachinePicker ? 45 : 0)
+  const list = Math.max(1, rowCount) * 31
+
+  return Math.min(MENU_MAX_HEIGHT, base + list)
+}
+
+export const spaceMenuHeight = (rowCount: number): number => {
+  const base = 14 + 31 + 28 + 11 + 93
   const list = Math.max(1, rowCount) * 31
 
   return Math.min(MENU_MAX_HEIGHT, base + list)

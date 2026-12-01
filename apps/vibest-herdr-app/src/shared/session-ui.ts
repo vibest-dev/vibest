@@ -394,6 +394,19 @@ export const openProjectNewMenu = (
   })
 }
 
+export const openSpaceNewMenu = (at: MenuAnchor = "pointer"): void => {
+  openOverlay({
+    mod: "vibest-new-menu",
+    kind: "popup",
+    width: 260,
+    height: 560,
+    at,
+    props: {
+      mode: "space",
+    },
+  })
+}
+
 type NewAction =
   | {
       readonly kind: "terminal"

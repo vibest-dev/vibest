@@ -2,7 +2,14 @@ import type { Program } from "herdr"
 import { describe, expect, it } from "vitest"
 
 import { harnessVisual } from "../../shared/harness-visual.ts"
-import { menuHarnessRows, menuHeight } from "./menu-data.ts"
+import {
+  type KnownAgent,
+  menuHarnessRows,
+  menuHeight,
+  nextMenuHover,
+  spaceAgentRows,
+  spaceMenuHeight,
+} from "./menu-data.ts"
 
 const known: Program[] = [
   {
@@ -57,5 +64,35 @@ describe("menu-data", () => {
     expect(menuHeight(3, false)).toBe(166)
     expect(menuHeight(6, true)).toBe(304)
     expect(menuHeight(20, true)).toBe(540)
+    expect(spaceMenuHeight(3)).toBe(270)
+    expect(spaceMenuHeight(20)).toBe(540)
+  })
+
+  it("builds space agent rows with installed shortcuts and up to two uninstalled entries", () => {
+    const agents: KnownAgent[] = [
+      { ...known[0]!, run: ["claude"], installed: true },
+      { ...known[0]!, key: "codex", name: "Codex", icon: null, run: ["codex"], installed: false },
+      { ...known[0]!, key: "pi", name: "Pi", run: ["pi"], installed: false },
+      { ...known[0]!, key: "agy", name: "Antigravity", run: ["agy"], installed: false },
+    ]
+
+    expect(
+      spaceAgentRows(agents, false).map((r) => ({ key: r.key, enabled: r.enabled, hint: r.hint, icon: r.icon })),
+    ).toEqual([
+      { key: "claude", enabled: true, hint: "1", icon: "icons/claude.svg" },
+      { key: "codex", enabled: false, hint: "not installed", icon: "icons/agent.svg" },
+      { key: "pi", enabled: false, hint: "not installed", icon: "icons/claude.svg" },
+    ])
+    expect(spaceAgentRows(agents, true).map((r) => r.key)).toEqual(["claude"])
+  })
+
+  it("cycles keyboard menu hover from null or an active item", () => {
+    const ids = ["a", "b", "c"]
+
+    expect(nextMenuHover(ids, null, "down")).toBe("a")
+    expect(nextMenuHover(ids, null, "up")).toBe("c")
+    expect(nextMenuHover(ids, "a", "down")).toBe("b")
+    expect(nextMenuHover(ids, "a", "up")).toBe("c")
+    expect(nextMenuHover([], null, "down")).toBeNull()
   })
 })
