@@ -198,7 +198,7 @@ export default class VibestNewMenu extends View {
       .items_center()
       .flex_none()
       .text_color(enabled ? t.foreground : t.dim)
-      .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.selected)))
+      .when(enabled, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)))
       .on_click((_e, cx) => {
         if (enabled) action(cx)
       })
