@@ -221,7 +221,8 @@ const SNAPSHOT = String.raw`export PATH="$HOME/.bun/bin:$HOME/.local/bin:$PATH"
 part() { if out=$("$@" 2>&1); then printf '%s' "$out"; else printf 'ERR %s' "$(printf '%s' "$out" | tail -n 1)"; fi; printf '\036'; }
 part vibest task list
 part vibest attention list
-info=$(vibest project info 2>/dev/null)
+info=$(vibest project get 2>/dev/null)
+case "$info" in "{"*) ;; *) info=$(vibest project info 2>/dev/null) ;; esac
 printf '%s\036' "$info"
 notes=$(printf '%s' "$info" | sed -n 's/.*"notes":"\([^"]*\)".*/\1/p')
 if [ -n "$notes" ] && [ -f "$notes" ]; then cat "$notes"; else printf '\035'; fi`
@@ -250,15 +251,21 @@ export const projectSnapshot = async (directory: string, machine: string): Promi
   })
 
   const [tasks = "", attention = "", info = "", notes = "\u001d"] = ran.stdout.split("\u001e")
-  const failed = [tasks, attention].find((part) => part.startsWith("ERR ")) ?? ""
-  const listed = (part: string): string => (part.startsWith("ERR ") || part.trim() === "" ? "[]" : part)
+  const old = `vibest on ${machine} does not know this command; run vibest update there`
+
+  const problem = (part: string): string =>
+    part.startsWith("ERR ") ? part.slice(4) : /^\s*[[{]/.test(part) || part.trim() === "" ? "" : old
+
+  const listed = <T>(part: string): T[] => (problem(part) === "" && part.trim() !== "" ? JSON.parse(part) : [])
+
+  const failed = problem(tasks) || problem(attention) || problem(info)
 
   return {
-    tasks: JSON.parse(listed(tasks)),
-    attention: JSON.parse(listed(attention)),
-    info: info.trim() === "" ? null : projectInfoOf(JSON.parse(info)),
+    tasks: listed<VibestTask>(tasks),
+    attention: listed<VibestAttention>(attention),
+    info: problem(info) === "" && info.trim() !== "" ? projectInfoOf(JSON.parse(info)) : null,
     notes: notes === "\u001d" ? null : notes,
-    error: failed.slice(4) || (ran.code === 0 ? "" : ran.stderr.trim().split("\n").at(-1) || "vibest failed"),
+    error: failed || (ran.code === 0 ? "" : ran.stderr.trim().split("\n").at(-1) || "vibest failed"),
   }
 }
 
