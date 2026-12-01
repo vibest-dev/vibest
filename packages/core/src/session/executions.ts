@@ -15,6 +15,8 @@ import {
   type AgentState,
   paneTail,
   type Runtime,
+  shownTail,
+  terminalShows,
   RuntimeError,
   stateOf,
   type Terminal,
@@ -319,18 +321,20 @@ export const make = Effect.gen(function* () {
     )
 
     if (took !== undefined) return took
-    yield* Effect.logInfo(`task_not_started ${session.id}: terminal tail\n${yield* paneTail(h, terminal)}`)
-    yield* sessionStore.closeExecution(session.id, execution, "not_started")
+    const screen = yield* paneTail(h, terminal)
+    yield* Effect.logInfo(`task_not_started ${session.id}: terminal tail\n${screen}`)
+    const shows = terminalShows(session.id, shownTail(screen))
+    const notReady = adapter.ready === "integration" && (yield* sessionStore.readyAt(session.id)) === undefined
 
-    if (adapter.ready === "integration" && (yield* sessionStore.readyAt(session.id)) === undefined)
-      return yield* new NotReady({
-        id: session.id,
-        message: `did not become ready in ${Duration.format(READY_TIMEOUT)} (${adapter.binary} may be signed out: sign in with ${adapter.binary}; or a startup dialog vibest could not answer: open ${adapter.binary} once in the repository and accept it)`,
-      })
+    const message = notReady
+      ? `did not become ready in ${Duration.format(READY_TIMEOUT)} (${adapter.binary} may be signed out: sign in with ${adapter.binary}; or a startup dialog vibest could not answer: open ${adapter.binary} once in the repository and accept it)${shows}`
+      : `${sessionLabel(session)} did not start working on its first message (${adapter.binary} may be signed out: sign in with ${adapter.binary})${shows}`
 
-    return Pickup.NotStarted({
-      message: `${sessionLabel(session)} did not start working on its first message (${adapter.binary} may be signed out: sign in with ${adapter.binary})`,
-    })
+    yield* sessionStore.closeExecution(session.id, execution, "not_started", { failure: { message } })
+
+    if (notReady) return yield* new NotReady({ id: session.id, message })
+
+    return Pickup.NotStarted({ message })
   }, Effect.scoped)
 
   return { awaitReady, settleAfterInterrupt, interruptAgent, prompt, openFirst, launched }

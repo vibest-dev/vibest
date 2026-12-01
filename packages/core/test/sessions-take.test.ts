@@ -115,6 +115,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
       assert.isFalse(yield* sessionStore.acceptExecution(entryId, execution))
+      assert.include((yield* sessionStore.latestReply(entryId))?.failure, "did not start the execution it was sent")
     }),
   )
 

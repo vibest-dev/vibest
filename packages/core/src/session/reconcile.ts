@@ -21,7 +21,16 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import * as Reactor from "../reactor.ts"
 import { Processes } from "../runtime/processes.ts"
-import { agentState, alive, paneTail, reportedWhenUnknown, Runtimes, stateOf } from "../runtime/registry.ts"
+import {
+  agentState,
+  alive,
+  paneTail,
+  reportedWhenUnknown,
+  Runtimes,
+  screenTail,
+  stateOf,
+  terminalShows,
+} from "../runtime/registry.ts"
 import { Archive } from "./archive.ts"
 import { Delivery } from "./delivery.ts"
 import { CONFIRM_TIMEOUT, HOOK_GRACE } from "./executions.ts"
@@ -151,13 +160,11 @@ export const make = Effect.gen(function* () {
     const unstarted = !worked && ((idle && !awaitingReady) || pulledUnaccepted)
 
     if (unstarted && unconfirmed <= 0) {
-      const closed =
-        execution !== undefined &&
-        (yield* sessionStore.closeExecution(id, execution, "not_started", {
-          notice: `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (if it starts late, that reply is not collected)`,
-        }))
+      if (execution === undefined) return
+      const message = `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (if it starts late, that reply is not collected)${terminalShows(id, yield* screenTail(h, terminal))}`
 
-      if (closed) yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
+      if (yield* sessionStore.closeExecution(id, execution, "not_started", { failure: { message }, notice: message }))
+        yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
 
       return
     }

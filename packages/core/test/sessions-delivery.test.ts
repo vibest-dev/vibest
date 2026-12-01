@@ -232,6 +232,38 @@ describe.concurrent("Session", () => {
   )
 
   test(
+    "a first message the harness never starts ends not_started with the terminal tail in its failure and in the creator's notice",
+    Effect.gen(function* () {
+      const sessions = yield* Session.Service
+      const sessionStore = yield* SessionStore.Service
+      const repo = yield* makeRepository
+      yield* sessionStore.startRoot(
+        yield* projectOf(repo),
+        "pi",
+        false,
+        {
+          runtime: RUNTIME,
+          target: { id: "test/coord" },
+        },
+        { agent: "coordinator" },
+      )
+      const { id } = yield* sessions.spawn(yield* spawnInput(repo))
+      yield* untilVirtual(
+        sessionStore.getSession(id),
+        (w) => (w ? executionStateOf(w) : undefined) === "not_started",
+        "1 second",
+      )
+      const reply = (yield* sessionStore.latestReply(id))!
+      assert.strictEqual(reply.status, "not_started")
+      assert.include(reply.failure, "did not start working on its first message")
+      assert.include(reply.failure, "Its terminal shows:\n\npane tail")
+      const notice = (yield* sqlNotices(id)).find((message) => message.includes("did not start working"))
+      assert.include(notice, "Its terminal shows:\n\npane tail")
+    }),
+    { promptsIgnored: true, hooked: ["pi"] },
+  )
+
+  test(
     "a harness that exits after it was seen running, before it took its first message, is reported as an exit without waiting for the ready timeout",
     Effect.gen(function* () {
       const runtime = yield* FakeRuntime
