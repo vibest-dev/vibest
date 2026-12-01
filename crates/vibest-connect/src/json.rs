@@ -1,3 +1,5 @@
+use std::io::Write;
+
 const MAX_JSON_DEPTH: usize = 64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -8,20 +10,21 @@ pub struct ReqHead {
 }
 
 struct JsonCursor<'a> {
-    bytes: &'a [u8],
+    input: &'a str,
     pos: usize,
 }
 
 impl<'a> JsonCursor<'a> {
     fn new(input: &'a str) -> Self {
-        Self {
-            bytes: input.as_bytes(),
-            pos: 0,
-        }
+        Self { input, pos: 0 }
+    }
+
+    fn bytes(&self) -> &'a [u8] {
+        self.input.as_bytes()
     }
 
     fn skip_whitespace(&mut self) {
-        while let Some(&b) = self.bytes.get(self.pos) {
+        while let Some(&b) = self.bytes().get(self.pos) {
             if matches!(b, b' ' | b'\t' | b'\r' | b'\n') {
                 self.pos += 1;
             } else {
@@ -31,11 +34,11 @@ impl<'a> JsonCursor<'a> {
     }
 
     fn peek(&self) -> Option<u8> {
-        self.bytes.get(self.pos).copied()
+        self.bytes().get(self.pos).copied()
     }
 
     fn next_byte(&mut self) -> Option<u8> {
-        let byte = self.bytes.get(self.pos).copied()?;
+        let byte = self.bytes().get(self.pos).copied()?;
         self.pos += 1;
         Some(byte)
     }
@@ -71,14 +74,11 @@ impl<'a> JsonCursor<'a> {
         while let Some(byte) = self.next_byte() {
             match byte {
                 b'"' => {
-                    let tail = std::str::from_utf8(&self.bytes[chunk_start..self.pos - 1]).ok()?;
-                    out.push_str(tail);
+                    out.push_str(&self.input[chunk_start..self.pos - 1]);
                     return Some(out);
                 }
                 b'\\' => {
-                    let prefix =
-                        std::str::from_utf8(&self.bytes[chunk_start..self.pos - 1]).ok()?;
-                    out.push_str(prefix);
+                    out.push_str(&self.input[chunk_start..self.pos - 1]);
                     match self.next_byte()? {
                         b'"' => out.push('"'),
                         b'\\' => out.push('\\'),
@@ -143,7 +143,7 @@ impl<'a> JsonCursor<'a> {
     }
 
     fn skip_literal(&mut self, literal: &[u8]) -> Option<()> {
-        if self.bytes.get(self.pos..)?.starts_with(literal) {
+        if self.bytes().get(self.pos..)?.starts_with(literal) {
             self.pos += literal.len();
             Some(())
         } else {
@@ -158,7 +158,7 @@ impl<'a> JsonCursor<'a> {
         match self.next_byte()? {
             b'0' => {}
             b'1'..=b'9' => {
-                while matches!(self.peek(), Some(b'0'..=b'9')) {
+                while self.peek().is_some_and(|b| b.is_ascii_digit()) {
                     self.pos += 1;
                 }
             }
@@ -275,7 +275,7 @@ pub fn decode_req_head(bytes: &[u8]) -> Option<ReqHead> {
     }
 
     cursor.skip_whitespace();
-    if cursor.pos != cursor.bytes.len() {
+    if cursor.pos != cursor.bytes().len() {
         return None;
     }
 
@@ -298,8 +298,7 @@ fn push_escaped_string(out: &mut Vec<u8>, value: &str) {
             '\r' => out.extend_from_slice(b"\\r"),
             '\t' => out.extend_from_slice(b"\\t"),
             c if (c as u32) < 0x20 => {
-                let hex = format!("\\u{:04x}", c as u32);
-                out.extend_from_slice(hex.as_bytes());
+                let _ = write!(out, "\\u{:04x}", c as u32);
             }
             c => {
                 let mut buf = [0u8; 4];
@@ -312,9 +311,7 @@ fn push_escaped_string(out: &mut Vec<u8>, value: &str) {
 
 pub fn encode_res_head(status: u16, headers: &[(String, String)]) -> Vec<u8> {
     let mut out = Vec::with_capacity(64 + headers.len() * 32);
-    out.extend_from_slice(b"{\"status\":");
-    out.extend_from_slice(status.to_string().as_bytes());
-    out.extend_from_slice(b",\"headers\":[");
+    let _ = write!(out, "{{\"status\":{status},\"headers\":[");
     for (index, (name, value)) in headers.iter().enumerate() {
         if index > 0 {
             out.push(b',');

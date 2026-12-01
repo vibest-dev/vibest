@@ -241,7 +241,8 @@ fn agent_session_env_is_refused_without_stdout() {
     assert!(output.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("an agent may not run vibest connect") && stderr.contains("ses_agent_123"),
+        stderr.starts_with("Forbidden: an agent may not run vibest connect")
+            && stderr.contains("ses_agent_123"),
         "unexpected stderr: {stderr}"
     );
 }
@@ -818,6 +819,345 @@ fn broken_pipe_on_stdout_exits_cleanly() {
 
     let status = child.wait().expect("wait");
     assert_eq!(status.code(), Some(0));
+
+    stop.store(true, Ordering::SeqCst);
+    server.join().expect("join server");
+}
+
+#[test]
+fn stalled_large_post_does_not_block_ping_or_rst_cancellation() {
+    let home = TempHome::new("stalled-post");
+    let listener = UnixListener::bind(home.socket_path()).expect("bind");
+    let stop = Arc::new(AtomicBool::new(false));
+    let server_stop = Arc::clone(&stop);
+    let accepted = Arc::new(AtomicUsize::new(0));
+    let server_accepted = Arc::clone(&accepted);
+
+    let server = thread::spawn(move || {
+        let mut held = Vec::new();
+        while let Some(stream) = accept_until_stopped(&listener, &server_stop) {
+            let count = server_accepted.fetch_add(1, Ordering::SeqCst);
+            if count == 0 {
+                drop(stream);
+            } else {
+                held.push(stream);
+            }
+        }
+        drop(held);
+    });
+
+    let mut child = spawn_connect(home.path(), &[], &[]);
+    let mut stdin = child.stdin.take().expect("stdin");
+    let mut stdout = child.stdout.take().expect("stdout");
+
+    let mut magic = [0u8; 8];
+    stdout.read_exact(&mut magic).expect("magic");
+    stdin.write_all(PIPE_MAGIC).expect("write magic");
+
+    let req_head = br#"{"method":"POST","path":"/api/stall","headers":[]}"#;
+    let payload = vec![0x55u8; 256 * 1024];
+    stdin
+        .write_all(&wire_frame(FRAME_REQ_HEAD, 1, req_head))
+        .expect("head 1");
+    stdin
+        .write_all(&wire_frame(FRAME_REQ_DATA, 1, &payload))
+        .expect("data 1");
+    stdin
+        .write_all(&wire_frame(FRAME_PING, 0, &[]))
+        .expect("ping");
+    stdin.flush().expect("flush");
+
+    let (pong_tx, pong_rx) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        let first = read_wire_frame(&mut stdout);
+        let _ = pong_tx.send(first);
+        let second = read_wire_frame(&mut stdout);
+        let _ = pong_tx.send(second);
+    });
+
+    let (kind, sid, _) = pong_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("FRAME_PONG must not be blocked by stalled upstream POST");
+    assert_eq!((kind, sid), (FRAME_PONG, 0));
+
+    stdin
+        .write_all(&wire_frame(FRAME_RST, 1, &[]))
+        .expect("rst 1");
+    stdin
+        .write_all(&wire_frame(FRAME_PING, 0, &[]))
+        .expect("ping 2");
+    stdin.flush().expect("flush 2");
+
+    let (kind, sid, _) = pong_rx
+        .recv_timeout(Duration::from_secs(2))
+        .expect("FRAME_PONG after FRAME_RST");
+    assert_eq!((kind, sid), (FRAME_PONG, 0));
+
+    drop(stdin);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let exit_status = loop {
+        if let Some(status) = child.try_wait().expect("try_wait") {
+            break status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "vibest-connect hung after FRAME_RST and stdin EOF"
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(exit_status.code(), Some(0));
+
+    reader.join().expect("join reader");
+    stop.store(true, Ordering::SeqCst);
+    server.join().expect("join server");
+}
+
+#[test]
+fn rejects_malformed_headers_smuggling_and_duplicate_host() {
+    let home = TempHome::new("header-validation");
+    let listener = UnixListener::bind(home.socket_path()).expect("bind");
+    let stop = Arc::new(AtomicBool::new(false));
+    let server_stop = Arc::clone(&stop);
+    let requests_seen = Arc::new(AtomicUsize::new(0));
+    let server_requests = Arc::clone(&requests_seen);
+
+    let server = thread::spawn(move || {
+        while let Some(mut stream) = accept_until_stopped(&listener, &server_stop) {
+            if read_http_request(&mut stream).is_some() {
+                server_requests.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+    });
+
+    let mut child = spawn_connect(home.path(), &[], &[]);
+    let mut stdin = child.stdin.take().expect("stdin");
+    let mut stdout = child.stdout.take().expect("stdout");
+
+    let mut magic = [0u8; 8];
+    stdout.read_exact(&mut magic).expect("magic");
+    stdin.write_all(PIPE_MAGIC).expect("write magic");
+
+    let cases: &[&[u8]] = &[
+        br#"{"method":"GET","path":"/a","headers":[["bad name","v"]]}"#,
+        br#"{"method":"GET","path":"/a","headers":[["x-test","v\r\nX-Injected: 1"]]}"#,
+        br#"{"method":"GET","path":"/a","headers":[["x-test","v\u0000nul"]]}"#,
+        br#"{"method":"POST","path":"/a","headers":[["content-length","5"],["transfer-encoding","chunked"]]}"#,
+        br#"{"method":"GET","path":"/a","headers":[["host","a"],["Host","b"]]}"#,
+        br#"{"method":"POST","path":"/a","headers":[["content-length","notanumber"]]}"#,
+    ];
+
+    for (index, payload) in cases.iter().enumerate() {
+        let sid = (index + 1) as u32;
+        stdin
+            .write_all(&wire_frame(FRAME_REQ_HEAD, sid, payload))
+            .expect("write bad req head");
+    }
+    stdin
+        .write_all(&wire_frame(FRAME_PING, 0, &[]))
+        .expect("write ping");
+    stdin.flush().expect("flush");
+
+    for index in 0..cases.len() {
+        let expected_sid = (index + 1) as u32;
+        let (kind, sid, payload) = read_wire_frame(&mut stdout);
+        assert_eq!((kind, sid), (FRAME_RST, expected_sid));
+        assert_eq!(payload, b"malformed request head");
+    }
+
+    let (kind, sid, _) = read_wire_frame(&mut stdout);
+    assert_eq!((kind, sid), (FRAME_PONG, 0));
+    assert_eq!(requests_seen.load(Ordering::SeqCst), 0);
+
+    drop(stdin);
+    let output = child.wait_with_output().expect("wait");
+    assert_eq!(output.status.code(), Some(0));
+
+    stop.store(true, Ordering::SeqCst);
+    server.join().expect("join server");
+}
+
+#[test]
+fn closing_stdout_with_open_stdin_during_sse_exits_promptly() {
+    let home = TempHome::new("stdout-close-open-stdin");
+    let listener = UnixListener::bind(home.socket_path()).expect("bind");
+    let stop = Arc::new(AtomicBool::new(false));
+    let server_stop = Arc::clone(&stop);
+
+    let server = thread::spawn(move || {
+        while let Some(mut stream) = accept_until_stopped(&listener, &server_stop) {
+            let server_stop = Arc::clone(&server_stop);
+            thread::spawn(move || {
+                let Some(_req) = read_http_request(&mut stream) else {
+                    return;
+                };
+                let _ = stream.write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n",
+                );
+                while !server_stop.load(Ordering::SeqCst) {
+                    if stream.write_all(b"b\r\ndata: tick\n\r\n").is_err() {
+                        return;
+                    }
+                    thread::sleep(Duration::from_millis(20));
+                }
+            });
+        }
+    });
+
+    let mut child = spawn_connect(home.path(), &[], &[]);
+    let mut stdin = child.stdin.take().expect("stdin");
+    let mut stdout = child.stdout.take().expect("stdout");
+
+    let mut magic = [0u8; 8];
+    stdout.read_exact(&mut magic).expect("magic");
+    stdin.write_all(PIPE_MAGIC).expect("write magic");
+    stdin
+        .write_all(&wire_frame(
+            FRAME_REQ_HEAD,
+            1,
+            br#"{"method":"GET","path":"/api/sse","headers":[]}"#,
+        ))
+        .expect("head");
+    stdin
+        .write_all(&wire_frame(FRAME_REQ_END, 1, &[]))
+        .expect("end");
+    stdin.flush().expect("flush");
+
+    let (kind, sid, _) = read_wire_frame(&mut stdout);
+    assert_eq!((kind, sid), (FRAME_RES_HEAD, 1));
+    let (kind, sid, _) = read_wire_frame(&mut stdout);
+    assert_eq!((kind, sid), (FRAME_RES_DATA, 1));
+
+    drop(stdout);
+
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("try_wait") {
+            break status;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "vibest-connect hung on stdout BrokenPipe while stdin remained open"
+        );
+        thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(status.code(), Some(0));
+
+    drop(stdin);
+    stop.store(true, Ordering::SeqCst);
+    server.join().expect("join server");
+}
+
+#[test]
+fn handles_100_continue_304_not_modified_and_eof_delimited_bodies() {
+    let home = TempHome::new("http-edge-responses");
+    let listener = UnixListener::bind(home.socket_path()).expect("bind");
+    let stop = Arc::new(AtomicBool::new(false));
+    let server_stop = Arc::clone(&stop);
+
+    let server = thread::spawn(move || {
+        while let Some(mut stream) = accept_until_stopped(&listener, &server_stop) {
+            thread::spawn(move || {
+                let Some(req) = read_http_request(&mut stream) else {
+                    return;
+                };
+                match req.path.as_str() {
+                    "/api/continue" => {
+                        let _ = stream.write_all(
+                            b"HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\ndone",
+                        );
+                    }
+                    "/api/not-modified" => {
+                        let _ =
+                            stream.write_all(b"HTTP/1.1 304 Not Modified\r\nETag: \"v1\"\r\n\r\n");
+                    }
+                    "/api/eof-body" => {
+                        let _ = stream.write_all(
+                            b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nuntil-close",
+                        );
+                    }
+                    _ => {}
+                }
+            });
+        }
+    });
+
+    let mut child = spawn_connect(home.path(), &[], &[]);
+    let mut stdin = child.stdin.take().expect("stdin");
+    let mut stdout = child.stdout.take().expect("stdout");
+
+    let mut magic = [0u8; 8];
+    stdout.read_exact(&mut magic).expect("magic");
+    stdin.write_all(PIPE_MAGIC).expect("write magic");
+
+    stdin
+        .write_all(&wire_frame(
+            FRAME_REQ_HEAD,
+            1,
+            br#"{"method":"POST","path":"/api/continue","headers":[]}"#,
+        ))
+        .expect("head 1");
+    stdin
+        .write_all(&wire_frame(FRAME_REQ_END, 1, &[]))
+        .expect("end 1");
+    stdin.flush().expect("flush 1");
+
+    let (kind, sid, head1) = read_wire_frame(&mut stdout);
+    assert_eq!((kind, sid), (FRAME_RES_HEAD, 1));
+    assert!(String::from_utf8_lossy(&head1).contains("\"status\":200"));
+    let (kind, sid, body1) = read_wire_frame(&mut stdout);
+    assert_eq!((kind, sid), (FRAME_RES_DATA, 1));
+    assert_eq!(body1, b"done");
+    let (kind, sid, _) = read_wire_frame(&mut stdout);
+    assert_eq!((kind, sid), (FRAME_RES_END, 1));
+
+    stdin
+        .write_all(&wire_frame(
+            FRAME_REQ_HEAD,
+            2,
+            br#"{"method":"GET","path":"/api/not-modified","headers":[]}"#,
+        ))
+        .expect("head 2");
+    stdin
+        .write_all(&wire_frame(FRAME_REQ_END, 2, &[]))
+        .expect("end 2");
+    stdin.flush().expect("flush 2");
+
+    let (kind, sid, head2) = read_wire_frame(&mut stdout);
+    assert_eq!((kind, sid), (FRAME_RES_HEAD, 2));
+    assert!(String::from_utf8_lossy(&head2).contains("\"status\":304"));
+    let (kind, sid, _) = read_wire_frame(&mut stdout);
+    assert_eq!((kind, sid), (FRAME_RES_END, 2));
+
+    stdin
+        .write_all(&wire_frame(
+            FRAME_REQ_HEAD,
+            3,
+            br#"{"method":"GET","path":"/api/eof-body","headers":[]}"#,
+        ))
+        .expect("head 3");
+    stdin
+        .write_all(&wire_frame(FRAME_REQ_END, 3, &[]))
+        .expect("end 3");
+    stdin.flush().expect("flush 3");
+
+    let (kind, sid, head3) = read_wire_frame(&mut stdout);
+    assert_eq!((kind, sid), (FRAME_RES_HEAD, 3));
+    assert!(String::from_utf8_lossy(&head3).contains("\"status\":200"));
+    let mut eof_body = Vec::new();
+    loop {
+        let (kind, sid, payload) = read_wire_frame(&mut stdout);
+        assert_eq!(sid, 3);
+        match kind {
+            FRAME_RES_DATA => eof_body.extend_from_slice(&payload),
+            FRAME_RES_END => break,
+            other => panic!("unexpected frame {other}"),
+        }
+    }
+    assert_eq!(eof_body, b"until-close");
+
+    drop(stdin);
+    let output = child.wait_with_output().expect("wait");
+    assert_eq!(output.status.code(), Some(0));
 
     stop.store(true, Ordering::SeqCst);
     server.join().expect("join server");

@@ -10,7 +10,7 @@ use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 
 use frame::{
@@ -18,7 +18,7 @@ use frame::{
     FRAME_RES_END, FRAME_RES_HEAD, FRAME_RST, Frame, FrameParser, MagicStatus, PIPE_MAGIC,
     encode_frame,
 };
-use http::{RequestWriter, is_valid_method, is_valid_path, stream_response};
+use http::{RequestWriter, SharedStream, ValidatedRequestHead, stream_response};
 use json::{decode_req_head, encode_res_head};
 
 const STDIN_BUFFER_BYTES: usize = 16_384;
@@ -37,7 +37,7 @@ impl fmt::Display for ConnectError {
         match self {
             Self::AgentForbidden { session_id } => write!(
                 f,
-                "an agent may not run vibest connect; ask the user to. This shell carries agent session {session_id}. If you are the user, run it as env -u VIBEST_SESSION_ID vibest connect, or open a terminal that was not started from an agent."
+                "Forbidden: an agent may not run vibest connect; ask the user to. This shell carries agent session {session_id}. If you are the user, run it as env -u VIBEST_SESSION_ID vibest connect, or open a terminal that was not started from an agent."
             ),
             Self::DaemonUnavailable(error) => write!(f, "vibestd unavailable: {error}"),
             Self::IncompatiblePeerMagic => write!(f, "incompatible peer magic"),
@@ -90,9 +90,21 @@ fn probe_socket(socket_path: &Path) -> Result<(), ConnectError> {
     }
 }
 
+enum LoopEvent {
+    StdinChunk(Vec<u8>),
+    StdinEof,
+    StdinError(io::Error),
+    StdoutClosed,
+}
+
+enum ReqWrite {
+    Data(Vec<u8>),
+    End,
+}
+
 struct CancelHandle {
     token: u64,
-    stream: UnixStream,
+    stream: Arc<UnixStream>,
     cancelled: Arc<AtomicBool>,
 }
 
@@ -113,10 +125,11 @@ struct PipeState<W> {
     stdout: Mutex<StdoutState<W>>,
     active: Mutex<HashMap<u32, CancelHandle>>,
     stopped: AtomicBool,
+    events_tx: mpsc::Sender<LoopEvent>,
 }
 
 impl<W: Write> PipeState<W> {
-    fn new(writer: W) -> Self {
+    fn new(writer: W, events_tx: mpsc::Sender<LoopEvent>) -> Self {
         Self {
             stdout: Mutex::new(StdoutState {
                 writer,
@@ -125,6 +138,7 @@ impl<W: Write> PipeState<W> {
             }),
             active: Mutex::new(HashMap::new()),
             stopped: AtomicBool::new(false),
+            events_tx,
         }
     }
 
@@ -204,10 +218,13 @@ impl<W: Write> PipeState<W> {
     }
 
     fn abort_all(&self) {
-        self.stopped.store(true, Ordering::SeqCst);
+        let already_stopped = self.stopped.swap(true, Ordering::SeqCst);
         {
             let mut guard = self.stdout.lock().expect("stdout mutex poisoned");
             guard.closed = true;
+        }
+        if !already_stopped {
+            let _ = self.events_tx.send(LoopEvent::StdoutClosed);
         }
         let handles: Vec<CancelHandle> = {
             let mut active = self.active.lock().expect("active mutex poisoned");
@@ -227,12 +244,36 @@ impl<W: Write> PipeState<W> {
     }
 }
 
+fn spawn_request_writer<'scope>(
+    scope: &'scope thread::Scope<'scope, '_>,
+    stream: SharedStream,
+    head: ValidatedRequestHead,
+    rx: mpsc::Receiver<ReqWrite>,
+    cancelled: Arc<AtomicBool>,
+) {
+    scope.spawn(move || {
+        let mut writer = RequestWriter::new(stream, head);
+        while let Ok(message) = rx.recv() {
+            if cancelled.load(Ordering::SeqCst) {
+                return;
+            }
+            match message {
+                ReqWrite::Data(chunk) => writer.write_data(&chunk),
+                ReqWrite::End => {
+                    writer.finish();
+                    return;
+                }
+            }
+        }
+    });
+}
+
 fn spawn_response_reader<'scope, W: Write + Send>(
     scope: &'scope thread::Scope<'scope, '_>,
     state: &'scope PipeState<W>,
     stream_id: u32,
     token: u64,
-    read_stream: UnixStream,
+    read_stream: SharedStream,
     is_head_request: bool,
     cancelled: Arc<AtomicBool>,
 ) {
@@ -272,12 +313,39 @@ fn spawn_response_reader<'scope, W: Write + Send>(
     });
 }
 
+fn spawn_stdin_reader<R: Read + Send + 'static>(mut stdin: R, events_tx: mpsc::Sender<LoopEvent>) {
+    thread::spawn(move || {
+        let mut buffer = [0u8; STDIN_BUFFER_BYTES];
+        loop {
+            match stdin.read(&mut buffer) {
+                Ok(0) => {
+                    let _ = events_tx.send(LoopEvent::StdinEof);
+                    return;
+                }
+                Ok(count) => {
+                    if events_tx
+                        .send(LoopEvent::StdinChunk(buffer[..count].to_vec()))
+                        .is_err()
+                    {
+                        return;
+                    }
+                }
+                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                Err(error) => {
+                    let _ = events_tx.send(LoopEvent::StdinError(error));
+                    return;
+                }
+            }
+        }
+    });
+}
+
 fn handle_frame<'scope, W: Write + Send>(
     frame: Frame,
     socket_path: &Path,
     scope: &'scope thread::Scope<'scope, '_>,
     state: &'scope PipeState<W>,
-    writers: &mut HashMap<u32, RequestWriter>,
+    writers: &mut HashMap<u32, mpsc::Sender<ReqWrite>>,
     next_token: &mut u64,
 ) {
     match frame.kind {
@@ -286,33 +354,14 @@ fn handle_frame<'scope, W: Write + Send>(
         }
         FRAME_PONG => {}
         FRAME_REQ_HEAD => {
-            let Some(head) = decode_req_head(&frame.payload) else {
+            let Some(head) = decode_req_head(&frame.payload).and_then(ValidatedRequestHead::parse)
+            else {
                 let _ = state.write_frame(FRAME_RST, frame.stream_id, MALFORMED_REQ_HEAD);
                 return;
             };
-            if !is_valid_method(&head.method) || !is_valid_path(&head.path) {
-                let _ = state.write_frame(FRAME_RST, frame.stream_id, MALFORMED_REQ_HEAD);
-                return;
-            }
 
-            let write_stream = match UnixStream::connect(socket_path) {
-                Ok(stream) => stream,
-                Err(error) => {
-                    let msg = error.to_string();
-                    let _ = state.write_frame(FRAME_RST, frame.stream_id, msg.as_bytes());
-                    return;
-                }
-            };
-            let read_stream = match write_stream.try_clone() {
-                Ok(stream) => stream,
-                Err(error) => {
-                    let msg = error.to_string();
-                    let _ = state.write_frame(FRAME_RST, frame.stream_id, msg.as_bytes());
-                    return;
-                }
-            };
-            let cancel_stream = match write_stream.try_clone() {
-                Ok(stream) => stream,
+            let stream = match UnixStream::connect(socket_path) {
+                Ok(stream) => Arc::new(stream),
                 Err(error) => {
                     let msg = error.to_string();
                     let _ = state.write_frame(FRAME_RST, frame.stream_id, msg.as_bytes());
@@ -320,40 +369,48 @@ fn handle_frame<'scope, W: Write + Send>(
                 }
             };
 
-            let is_head_request = head.method.eq_ignore_ascii_case("HEAD");
+            let is_head_request = head.is_head_request();
             let token = *next_token;
             *next_token = next_token.wrapping_add(1);
             let cancelled = Arc::new(AtomicBool::new(false));
+            let (req_tx, req_rx) = mpsc::channel();
 
             writers.remove(&frame.stream_id);
             state.register_stream(
                 frame.stream_id,
                 CancelHandle {
                     token,
-                    stream: cancel_stream,
+                    stream: Arc::clone(&stream),
                     cancelled: Arc::clone(&cancelled),
                 },
             );
-            writers.insert(frame.stream_id, RequestWriter::new(write_stream, head));
+            writers.insert(frame.stream_id, req_tx);
 
+            spawn_request_writer(
+                scope,
+                SharedStream::new(Arc::clone(&stream)),
+                head,
+                req_rx,
+                Arc::clone(&cancelled),
+            );
             spawn_response_reader(
                 scope,
                 state,
                 frame.stream_id,
                 token,
-                read_stream,
+                SharedStream::new(stream),
                 is_head_request,
                 cancelled,
             );
         }
         FRAME_REQ_DATA => {
-            if let Some(writer) = writers.get_mut(&frame.stream_id) {
-                writer.write_data(&frame.payload);
+            if let Some(tx) = writers.get(&frame.stream_id) {
+                let _ = tx.send(ReqWrite::Data(frame.payload));
             }
         }
         FRAME_REQ_END => {
-            if let Some(writer) = writers.remove(&frame.stream_id) {
-                writer.finish();
+            if let Some(tx) = writers.remove(&frame.stream_id) {
+                let _ = tx.send(ReqWrite::End);
             }
         }
         FRAME_RST => {
@@ -364,14 +421,15 @@ fn handle_frame<'scope, W: Write + Send>(
     }
 }
 
-pub fn serve_pipe<R, W>(socket_path: &Path, mut stdin: R, stdout: W) -> Result<(), ConnectError>
+pub fn serve_pipe<R, W>(socket_path: &Path, stdin: R, stdout: W) -> Result<(), ConnectError>
 where
-    R: Read,
+    R: Read + Send + 'static,
     W: Write + Send,
 {
     probe_socket(socket_path)?;
 
-    let state = PipeState::new(stdout);
+    let (events_tx, events_rx) = mpsc::channel();
+    let state = PipeState::new(stdout, events_tx.clone());
     if !state.write_bytes(PIPE_MAGIC) {
         return match state.take_fatal_error() {
             Some(error) => Err(ConnectError::Io(error)),
@@ -379,46 +437,45 @@ where
         };
     }
 
+    spawn_stdin_reader(stdin, events_tx);
+
     let mut outcome: Result<(), ConnectError> = Ok(());
 
     thread::scope(|scope| {
         let mut parser = FrameParser::new();
-        let mut writers: HashMap<u32, RequestWriter> = HashMap::new();
+        let mut writers: HashMap<u32, mpsc::Sender<ReqWrite>> = HashMap::new();
         let mut next_token: u64 = 1;
-        let mut buffer = [0u8; STDIN_BUFFER_BYTES];
 
-        loop {
+        while let Ok(event) = events_rx.recv() {
             if state.is_stopped() {
                 break;
             }
-            let count = match stdin.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(n) => n,
-                Err(error) if error.kind() == ErrorKind::Interrupted => continue,
-                Err(error) => {
+            match event {
+                LoopEvent::StdoutClosed | LoopEvent::StdinEof => break,
+                LoopEvent::StdinError(error) => {
                     outcome = Err(ConnectError::Io(error));
                     break;
                 }
-            };
-
-            let parsed = parser.push(&buffer[..count]);
-            if parsed.magic == MagicStatus::Mismatch {
-                outcome = Err(ConnectError::IncompatiblePeerMagic);
-                break;
-            }
-
-            for frame in parsed.frames {
-                if state.is_stopped() {
-                    break;
+                LoopEvent::StdinChunk(chunk) => {
+                    let parsed = parser.push(&chunk);
+                    if parsed.magic == MagicStatus::Mismatch {
+                        outcome = Err(ConnectError::IncompatiblePeerMagic);
+                        break;
+                    }
+                    for frame in parsed.frames {
+                        if state.is_stopped() {
+                            break;
+                        }
+                        handle_frame(
+                            frame,
+                            socket_path,
+                            scope,
+                            &state,
+                            &mut writers,
+                            &mut next_token,
+                        );
+                    }
                 }
-                handle_frame(
-                    frame,
-                    socket_path,
-                    scope,
-                    &state,
-                    &mut writers,
-                    &mut next_token,
-                );
             }
         }
 
@@ -440,5 +497,5 @@ pub fn run_from_stdio() -> Result<(), ConnectError> {
         return Err(ConnectError::AgentForbidden { session_id });
     }
     let socket_path = resolve_socket_path();
-    serve_pipe(&socket_path, io::stdin().lock(), io::stdout())
+    serve_pipe(&socket_path, io::stdin(), io::stdout())
 }

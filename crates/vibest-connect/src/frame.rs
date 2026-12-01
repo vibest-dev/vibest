@@ -125,9 +125,16 @@ impl FrameParser {
         if self.offset == self.buffer.len() {
             self.buffer.clear();
             self.offset = 0;
+            if self.buffer.capacity() > COMPACT_THRESHOLD {
+                self.buffer.shrink_to(COMPACT_THRESHOLD);
+            }
         } else if self.offset >= COMPACT_THRESHOLD {
             self.buffer.drain(..self.offset);
             self.offset = 0;
+            if self.buffer.len() <= COMPACT_THRESHOLD && self.buffer.capacity() > COMPACT_THRESHOLD
+            {
+                self.buffer.shrink_to(COMPACT_THRESHOLD);
+            }
         }
     }
 }
@@ -202,5 +209,20 @@ mod tests {
 
         let mut parser_first = FrameParser::new();
         assert_eq!(parser_first.push(b"{").magic, MagicStatus::Mismatch);
+    }
+
+    #[test]
+    fn shrinks_buffer_capacity_after_large_frame() {
+        let mut parser = FrameParser::new();
+        let mut wire = Vec::new();
+        wire.extend_from_slice(PIPE_MAGIC);
+        let big = vec![0xABu8; 256 * 1024];
+        wire.extend_from_slice(&encode_frame(FRAME_REQ_DATA, 1, &big));
+
+        let result = parser.push(&wire);
+        assert_eq!(result.magic, MagicStatus::Ok);
+        assert_eq!(result.frames.len(), 1);
+        assert_eq!(result.frames[0].payload.len(), big.len());
+        assert!(parser.buffer.capacity() <= COMPACT_THRESHOLD);
     }
 }
