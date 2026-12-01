@@ -1,5 +1,5 @@
 import { h_flex, Input, type InputState, TextView, v_flex } from "gpui-base"
-import { type Color, type Context, div, type Element, svg } from "gpui-kit"
+import { type Context, div, type Element, svg } from "gpui-kit"
 
 import { icon, SMALL_ICON } from "../../shared/icon-button.ts"
 import type { PanelBadges } from "../../shared/panel-tabs.ts"
@@ -66,30 +66,18 @@ export const shownGroup = (groups: readonly ProjectGroup[], chosen: Selected | n
   return chosen ?? (first ? { group: first, top: mainSession(first.tops) } : null)
 }
 
-const PILL = 64
-
-const tint = (color: Color | undefined, fallback: Color): Color =>
-  color !== undefined && color.length === 7 ? `${color}1f` : fallback
-
 const firstBranch = (branch: string): string => {
   const [first = "", ...rest] = branch.split(",").map((b) => b.trim())
 
   return rest.length > 0 ? `${first} +${rest.length}` : first
 }
 
-const statusPill = (t: Theme, status: string): Element => {
-  const color = t[status] ?? t.idle ?? t.dim
-
-  return div()
-    .w(PILL)
+const statusText = (t: Theme, status: string): Element =>
+  div()
     .flex_none()
-    .rounded(8)
-    .bg(tint(color, t.hover ?? CLEAR))
     .text_size(SMALL())
-    .text_color(color)
-    .text_center()
+    .text_color(t[status] ?? t.idle ?? t.dim)
     .child(statusLabel(status))
-}
 
 const guide = (t: Theme): Element =>
   div()
@@ -123,7 +111,7 @@ const agentRow = (t: Theme, { session: s, depth }: AgentRow, now: number, group:
             .child(
               div().flex_1().min_w(0).truncate().text_size(TEXT()).font_medium().text_color(t.foreground).child(s.name),
             )
-            .child(statusPill(t, s.status)),
+            .child(statusText(t, s.status)),
         )
         .child(
           h_flex()
@@ -413,7 +401,7 @@ const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: n
     .id("agents-list")
     .flex_1()
     .min_h(0)
-    .pb(4)
+    .py(4)
     .overflow_y_scrollbar()
     .when(rows.length === 0, (el) =>
       el.child(
@@ -660,16 +648,8 @@ const inspectorBody = (
   }
 }
 
-const panelHeader = (t: Theme, note: string): Element =>
-  h_flex()
-    .h(32)
-    .px(8)
-    .gap(8)
-    .flex_none()
-    .items_center()
-    .text_size(SMALL())
-    .text_color(t.dim)
-    .child(div().flex_1().min_w(0).truncate().text_right().child(note))
+const panelNote = (t: Theme, note: string): Element =>
+  div().h(24).mx(4).px(8).flex_none().truncate().text_size(SMALL()).text_color(t.dim).child(note)
 
 export const inspectorView = (
   t: Theme,
@@ -689,8 +669,8 @@ export const inspectorView = (
     .border_color(t.border)
     .rounded(8)
     .overflow_hidden()
-    .when(state.note !== "", (el) => el.child(panelHeader(t, state.note)))
     .child(inspectorBody(t, shown, member, bundle, state, now, ui))
+    .when(state.note !== "", (el) => el.child(panelNote(t, state.note)))
 }
 
 export const inspectorBadges = (shown: Selected | null, bundle: ProjectBundle | null): PanelBadges => ({
