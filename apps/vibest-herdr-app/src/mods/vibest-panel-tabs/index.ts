@@ -23,6 +23,7 @@ import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 const CLEAR = "#00000000"
 const CLOSE = 16
 const TAB_HEIGHT = 24
+const TAB_WIDTH = 104
 const GAP = 4
 
 const count = (tab: PanelTab, badges: PanelBadges): number => {
@@ -85,7 +86,7 @@ export default class PanelTabs extends View {
   }
 
   closeSlot(t: Theme, tab: PanelTab, shown: PanelTab, closable: boolean): Element {
-    if (!closable) return div().w(4).flex_none()
+    if (!closable) return div().size(CLOSE).flex_none()
 
     if (this.hovered !== tab || this.dragged !== null) return div().size(CLOSE).flex_none()
 
@@ -116,6 +117,7 @@ export default class PanelTabs extends View {
     return h_flex()
       .id(`panel-tab-${tab}`)
       .h(TAB_HEIGHT)
+      .w(TAB_WIDTH)
       .flex_none()
       .pl(8)
       .pr(4)
@@ -148,7 +150,7 @@ export default class PanelTabs extends View {
       .on_mouse_move((_e, cx) => this.dragOver(tab, cx))
       .on_mouse_up("left", (_e, cx) => this.drop(cx))
       .on_click(() => showPanelTab(tab))
-      .child(PANEL_LABELS[tab])
+      .child(div().flex_1().min_w(0).truncate().child(PANEL_LABELS[tab]))
       .when(n > 0, (el) =>
         el.child(
           div()
@@ -190,7 +192,8 @@ export default class PanelTabs extends View {
           .min_w(0)
           .gap(4)
           .items_center()
-          .overflow_hidden()
+          .id("panel-tab-strip")
+          .overflow_x_scroll()
           .children(open.map((tab) => this.tab(t, tab, shown, badges, open.length > 1)))
           .when(closed.length > 0, (el) =>
             el.child(
