@@ -842,15 +842,6 @@ export const sessionSql = (
       Effect.orDie,
     )
 
-  const conversationLaunched = (sessionId: string, harnessSessionId: string) =>
-    sql<{ ok: number }>`SELECT EXISTS (
-      SELECT 1 FROM process WHERE session_id = ${sessionId} AND harness_session_id = ${harnessSessionId}
-        AND placed_at IS NOT NULL
-    ) AS ok`.pipe(
-      Effect.map((rows) => rows[0]?.ok === 1),
-      Effect.orDie,
-    )
-
   const latestReply = (sessionId: string) =>
     sql<{
       execution: number
@@ -898,7 +889,6 @@ export const sessionSql = (
     unusedId,
     fromCurrentHarness,
     canResumeConversation,
-    conversationLaunched,
     latestReply,
   }
 }

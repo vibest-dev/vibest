@@ -257,16 +257,16 @@ const LINE_CHARS = 200
 
 const TAIL_CHARS = 2000
 
-export const shownTail = (text: string) =>
+export const shownTail = (text: string, lines = TAIL_LINES) =>
   text
     .split("\n")
-    .slice(-TAIL_LINES)
+    .slice(-lines)
     .map((line) => line.slice(0, LINE_CHARS))
     .join("\n")
     .slice(0, TAIL_CHARS)
 
-export const screenTail = (h: Runtime, terminal: Terminal | undefined) =>
-  Effect.map(paneTail(h, terminal, TAIL_LINES), shownTail)
+export const screenTail = (h: Runtime, terminal: Terminal | undefined, lines = TAIL_LINES) =>
+  Effect.map(paneTail(h, terminal, lines), (text) => shownTail(text, lines))
 
 export const terminalShows = (id: string, tail: string) =>
   tail === "" ? `; ${peekHint(id)}` : `\n\nIts terminal shows:\n\n${tail}`

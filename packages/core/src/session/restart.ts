@@ -24,8 +24,8 @@ import { Processes } from "../runtime/processes.ts"
 import {
   agentState,
   type AgentSeen,
-  paneTail,
   peekHint,
+  screenTail,
   type Runtime,
   Runtimes,
   stateOf,
@@ -116,7 +116,10 @@ export const make = Effect.gen(function* () {
     readonly terminal: Terminal
     readonly pid: number | undefined
     readonly harnessSessionId: string | null
-    readonly argv: Effect.Effect<(process: number | undefined) => Launch, Effect.Error<ReturnType<typeof launching>>>
+    readonly relaunch: Effect.Effect<
+      { readonly launch: (process: number | undefined) => Launch; readonly conversation: string | null },
+      Effect.Error<ReturnType<typeof launching>>
+    >
     readonly liveNow: LiveNow
     readonly hint: string
     readonly interrupted: boolean
@@ -169,7 +172,7 @@ export const make = Effect.gen(function* () {
       if (blocked !== undefined) return failed(`not restarted: ${blocked}`)
       const h = t.h!
       const pid = t.pid!
-      const argv = yield* t.argv
+      const relaunch = yield* t.relaunch
 
       const signalled = yield* locked(id)(
         Effect.gen(function* () {
@@ -182,25 +185,23 @@ export const make = Effect.gen(function* () {
             return { sent, process: undefined }
           }
 
-          return { sent, process: yield* sessionStore.restartProcess(id) }
+          return { sent, process: yield* sessionStore.restartProcess(id, relaunch.conversation) }
         }),
       )
 
       if (signalled.sent === "denied") return failed(`not restarted: SIGTERM to ${pid} was refused`)
-      const ran = yield* h.run!(t.terminal, argv(signalled.process)).pipe(Effect.exit)
+      const ran = yield* h.run!(t.terminal, relaunch.launch(signalled.process)).pipe(Effect.exit)
       const back = Exit.isSuccess(ran) && (yield* startedAgain(id, t.liveNow))
       yield* restarting.clear(id)
 
       if (!back) {
-        const shows = yield* paneTail(h, t.terminal, RELAUNCH_TAIL_LINES)
+        const why = Exit.isFailure(ran)
+          ? `did not start again: ${errorMessage(ran.cause)}`
+          : `did not start again on this vibest within ${Duration.format(RESTART_TIMEOUT)}`
 
-        return failed(
-          `${
-            Exit.isFailure(ran)
-              ? `did not start again: ${errorMessage(ran.cause)}`
-              : `did not start again on this vibest within ${Duration.format(RESTART_TIMEOUT)}`
-          }${shows === "" ? "" : `; its terminal shows:\n${shows}\n`}${t.hint}`,
-        )
+        const shows = yield* screenTail(h, t.terminal, RELAUNCH_TAIL_LINES)
+
+        return failed(`${why}${t.hint}${shows === "" ? "" : `\nIts terminal shows:\n${shows}`}`)
       }
 
       return {
@@ -226,7 +227,10 @@ export const make = Effect.gen(function* () {
         message === undefined ? undefined : { text: message, onHandover: Effect.void },
       )
 
-      return (process: number | undefined) => withExecution(plan.launch(process), execution)
+      return {
+        launch: (process: number | undefined) => withExecution(plan.launch(process), execution),
+        conversation: plan.conversation,
+      }
     })
 
   const sessionRunning = (session: SessionRow) =>
@@ -270,7 +274,7 @@ export const make = Effect.gen(function* () {
         terminal,
         pid: pidOf(session),
         harnessSessionId: session.process?.harnessSessionId ?? null,
-        argv: againArgv(session, interrupted),
+        relaunch: againArgv(session, interrupted),
         liveNow: sessionStore.getSession(id).pipe(Effect.map(reportedOf)),
         hint: `; ${peekHint(id)}`,
         interrupted,

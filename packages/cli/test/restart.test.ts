@@ -1,11 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
 import { executionStateOf, exitedAt, pidOf } from "@vibest/core/database/rows"
 import { InboxStore } from "@vibest/core/inbox/store"
+import { peekHint } from "@vibest/core/runtime/registry"
 import { Session } from "@vibest/core/session"
 import { SessionLive, type Restarted } from "@vibest/core/session/live"
 import { detailOf } from "@vibest/core/session/replies"
 import { noticeEnvelope } from "@vibest/core/session/replies"
-import { CONTINUE, continueText } from "@vibest/core/session/restart"
+import { CONTINUE, continueText, RESTART_TIMEOUT } from "@vibest/core/session/restart"
 import { SessionStore } from "@vibest/core/session/store"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { VibestCommand } from "@vibest/schema/layout"
@@ -537,11 +538,14 @@ describe("restart of a Claude subagent in its first execution", () => {
     "a relaunch that never reports back names what its terminal shows",
     Effect.gen(function* () {
       const { sessions, id } = yield* busyClaudeSubagent(true)
-      const outcomes = yield* Ref.make<ReadonlyArray<Restarted> | undefined>(undefined)
-      yield* Effect.forkChild(sessions.restart([id]).pipe(Effect.flatMap((r) => Ref.set(outcomes, r))))
-      const [outcome] = (yield* untilVirtual(Ref.get(outcomes), (o) => o !== undefined))!
+      const ran = yield* (yield* FakeRuntime).hold("run")
+      const restarting = yield* Effect.forkChild(sessions.restart([id]))
+      yield* ran.reached
+      yield* ran.release()
+      yield* TestClock.adjust(RESTART_TIMEOUT)
+      const [outcome] = yield* Fiber.join(restarting)
       assert.deepInclude(outcome, { id, ok: false })
-      assert.include(outcome!.message, "its terminal shows:\npane tail")
+      assert.isTrue(outcome!.message.endsWith(`${peekHint(id)}\nIts terminal shows:\npane tail`), outcome!.message)
     }),
   )
 })
