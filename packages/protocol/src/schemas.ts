@@ -1,6 +1,6 @@
 import { Event, ExecutionOutcome } from "@vibest/schema/event"
 import { MachineName, ProjectId, SessionId } from "@vibest/schema/id"
-import { ListedMachine } from "@vibest/schema/machine"
+import { ListedMachine, MachineKind } from "@vibest/schema/machine"
 import { MessageStatus } from "@vibest/schema/model"
 import { Routing } from "@vibest/schema/plugin"
 import { ProjectActivity } from "@vibest/schema/project"
@@ -67,6 +67,7 @@ export const NOT_CHECKED: UpdateStatus = { checked: null, latest: null, checking
 export const PingResult = Schema.Struct({
   protocol: Schema.optional(Schema.Number),
   version: Schema.String,
+  machineKind: Schema.optional(MachineKind),
   runtimes: Schema.optional(Schema.Array(RuntimeStatus)),
   update: Schema.optional(UpdateStatus),
   ...DaemonIdentity.fields,
@@ -183,6 +184,7 @@ export const WatchEvent = Schema.Union([
     projects: Schema.Array(ProjectRow),
     sessions: Schema.Array(WatchSession),
     machines: Schema.Array(ListedMachine),
+    machineKind: Schema.optional(MachineKind),
   }),
   Schema.TaggedStruct("Project", { project: ProjectRow }),
   Schema.TaggedStruct("ProjectRemoved", { id: ProjectId, machine: Schema.optional(MachineName) }),

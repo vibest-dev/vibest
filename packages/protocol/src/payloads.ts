@@ -1,6 +1,6 @@
 import { AgentFrom } from "@vibest/schema/event"
 import { MachineName, ProjectId, RequestId, SessionId } from "@vibest/schema/id"
-import { MachineNote, RuntimeThere } from "@vibest/schema/machine"
+import { MachineKind, MachineNote, RuntimeThere } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
 import { SessionRef, TerminalTarget } from "@vibest/schema/terminal"
 import { Schema } from "effect"
@@ -162,6 +162,7 @@ export const RemoteHelloSuccess = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
   version: Schema.String,
+  kind: Schema.optional(MachineKind),
   runtimes: Schema.optional(Schema.Array(RuntimeThere)),
 })
 
@@ -207,5 +208,6 @@ export const MachineAddSuccess = Schema.Struct({
   id: Schema.String,
   vibestd: Schema.String,
   version: Schema.String,
+  kind: Schema.optional(MachineKind),
   notes: Schema.Array(MachineNote),
 })

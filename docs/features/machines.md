@@ -88,3 +88,7 @@ next `vibest ls`; `vibest machine rm` removes them.
 `vibest run --machine`, run by a session on A, opens in B's default herdr session (`default`), which `vibest machine add` saves on A and which
 still works after B's vibestd restarts it; a plain herdr server on B is refused with a note to restart it; a prompt
 typed there gives one message notice; `vibest ls` adds a removed entry back and `vibest machine rm` removes it.
+
+## M15. Machine kind
+
+Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`) once in memory at startup (`VIBEST_MACHINE_KIND` overrides detection when set to a valid kind), without persisting it to the database. Clients read the local machine's kind from `watch.subscribe` (`Snapshot.machineKind`), `daemon.ping`, and `vibest status`, and read each remote machine's kind (reported over `remote.hello`) from `watch.subscribe` (`Snapshot.machines` / `Machine`), `vibest machine ls`, and `vibest ls` (`machines`); a remote machine that has not yet connected omits `kind`.

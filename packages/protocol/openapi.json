@@ -211,6 +211,25 @@
                       "version": {
                         "type": "string"
                       },
+                      "machineKind": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "server",
+                              "cloud",
+                              "linux",
+                              "desktop",
+                              "laptop",
+                              "mac-mini",
+                              "mac-studio"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "runtimes": {
                         "anyOf": [
                           {
@@ -2815,6 +2834,25 @@
                               "anyOf": [
                                 {
                                   "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "server",
+                                    "cloud",
+                                    "linux",
+                                    "desktop",
+                                    "laptop",
+                                    "mac-mini",
+                                    "mac-studio"
+                                  ]
                                 },
                                 {
                                   "type": "null"
@@ -13212,6 +13250,25 @@
                             }
                           ]
                         },
+                        "kind": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "server",
+                                "cloud",
+                                "linux",
+                                "desktop",
+                                "laptop",
+                                "mac-mini",
+                                "mac-studio"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "runtimes": {
                           "anyOf": [
                             {
@@ -13454,6 +13511,25 @@
                       },
                       "version": {
                         "type": "string"
+                      },
+                      "kind": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "server",
+                              "cloud",
+                              "linux",
+                              "desktop",
+                              "laptop",
+                              "mac-mini",
+                              "mac-studio"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "notes": {
                         "type": "array",
@@ -13985,6 +14061,25 @@
                       },
                       "version": {
                         "type": "string"
+                      },
+                      "kind": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "server",
+                              "cloud",
+                              "linux",
+                              "desktop",
+                              "laptop",
+                              "mac-mini",
+                              "mac-studio"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       },
                       "runtimes": {
                         "anyOf": [
@@ -16238,6 +16333,25 @@
                                             "type": "null"
                                           }
                                         ]
+                                      },
+                                      "kind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "server",
+                                              "cloud",
+                                              "linux",
+                                              "desktop",
+                                              "laptop",
+                                              "mac-mini",
+                                              "mac-studio"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       }
                                     },
                                     "required": [
@@ -16247,6 +16361,25 @@
                                     ],
                                     "additionalProperties": false
                                   }
+                                },
+                                "machineKind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "server",
+                                        "cloud",
+                                        "linux",
+                                        "desktop",
+                                        "laptop",
+                                        "mac-mini",
+                                        "mac-studio"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
@@ -17023,6 +17156,25 @@
                                       "anyOf": [
                                         {
                                           "type": "string"
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "kind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "server",
+                                            "cloud",
+                                            "linux",
+                                            "desktop",
+                                            "laptop",
+                                            "mac-mini",
+                                            "mac-studio"
+                                          ]
                                         },
                                         {
                                           "type": "null"

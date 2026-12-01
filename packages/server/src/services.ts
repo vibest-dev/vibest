@@ -40,6 +40,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 
 import * as Listing from "./listing.ts"
 import { Inbound } from "./machine/inbound.ts"
+import { Kind } from "./machine/kind.ts"
 import { Load } from "./machine/load.ts"
 import { Machines } from "./machine/machines.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
@@ -87,6 +88,7 @@ export const services = LayerNode.group([
   Integration.node,
   Inbound.node,
   SessionLaunch.node,
+  Kind.node,
   Load.node,
   Machines.node,
   RemoteWatch.node,

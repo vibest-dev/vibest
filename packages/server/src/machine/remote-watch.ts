@@ -28,6 +28,7 @@ const listedFor = (machine: ListedMachine, link: Machines.Link | undefined): Lis
         name: machine.name,
         state: "incompatible",
         since: machine.since,
+        ...(machine.kind !== undefined && { kind: machine.kind }),
         reason: `${machine.name} runs an older vibest that does not stream Watch; run vibest update on ${machine.name}`,
       }
     : machine

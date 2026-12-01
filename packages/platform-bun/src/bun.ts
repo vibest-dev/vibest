@@ -34,6 +34,7 @@ import { messageOf } from "@vibest/schema/error"
 import { Layout, UserUid } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
 import { type Host, LockFailed } from "@vibest/server/daemon"
+import { Kind } from "@vibest/server/machine/kind"
 import { Load } from "@vibest/server/machine/load"
 import { Machines } from "@vibest/server/machine/machines"
 import * as Server from "@vibest/server/server"
@@ -60,6 +61,7 @@ import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import { SqlClient, SqlError } from "effect/sql"
 
+import { layer as hostKind } from "./host-kind.ts"
 import { layer as hostSample } from "./host-sample.ts"
 import { trimLog } from "./log-file.ts"
 import { graph, pluginLoads, packageName, watch } from "./plugin-source.ts"
@@ -525,6 +527,13 @@ export const replacements: LayerNode.Replacements = [
   ),
   Identity.hostFactsNode.replace(
     Layer.succeed(Identity.HostFacts, { name: os.hostname(), id: hostId, pid: process.pid }),
+  ),
+  Kind.hostKindNode.replace(
+    LayerNode.make({
+      service: Kind.HostKind,
+      layer: hostKind,
+      deps: [PlatformNode.fileSystem, PlatformNode.childProcessSpawner],
+    }),
   ),
   Load.hostSampleNode.replace(
     LayerNode.make({

@@ -15,6 +15,7 @@ import {
   MachineFailed,
   MachineIncompatible,
   type MachineInfo,
+  type MachineKind,
   type MachineState,
   MachineUnavailable,
   type OutboxItem,
@@ -223,6 +224,7 @@ type Entry = {
   readonly reason?: string | undefined
   readonly vibestd?: string | undefined
   readonly version?: string | undefined
+  readonly kind?: MachineKind | undefined
   readonly link?: Link | undefined
 }
 
@@ -341,12 +343,18 @@ const make = Effect.gen(function* () {
 
   const listedMachine = (
     name: string,
-    entry: { readonly state: MachineState; readonly since: number; readonly reason?: string | undefined },
+    entry: {
+      readonly state: MachineState
+      readonly since: number
+      readonly reason?: string | undefined
+      readonly kind?: MachineKind | undefined
+    },
   ): ListedMachine => ({
     name,
     state: entry.state,
     since: entry.since,
     ...(entry.reason !== undefined && entry.state !== "connected" && { reason: entry.reason }),
+    ...(entry.kind !== undefined && { kind: entry.kind }),
   })
 
   const set = (name: string, entry: Omit<Entry, "since">) =>
@@ -566,7 +574,8 @@ const make = Effect.gen(function* () {
   const connection = (row: MachineRow, first: First | undefined) =>
     Effect.gen(function* () {
       if (first !== undefined) yield* Effect.addFinalizer(() => Scope.close(first.scope, Exit.void))
-      yield* set(row.name, { state: "connecting", reason: entries.get(row.name)?.reason })
+      const previous = entries.get(row.name)
+      yield* set(row.name, { state: "connecting", reason: previous?.reason, kind: previous?.kind })
       const opened = first?.opened ?? (yield* open(row.name, row.target))
 
       if (opened.hello.id !== row.remoteId)
@@ -581,6 +590,7 @@ const make = Effect.gen(function* () {
         state: "connected",
         vibestd: opened.hello.name,
         version: opened.version,
+        kind: opened.hello.kind,
         link: opened.link,
       })
 
@@ -627,21 +637,23 @@ const make = Effect.gen(function* () {
       const down = yield* connection(row, given).pipe(Effect.flip)
       given = undefined
 
+      const was = entries.get(name)
+
       if (down.stop !== undefined) {
         yield* set(name, {
           state: down.stop === "different" ? "different" : "incompatible",
           reason: down.message,
           stop: down.stop,
+          ...(down.stop !== "different" && was?.kind !== undefined && { kind: was.kind }),
         })
 
         return
       }
 
-      const was = entries.get(name)
       const now = yield* Clock.currentTimeMillis
       const steadyLinkLost = was?.state === "connected" && now - was.since >= Duration.toMillis(RETRY_RESET)
 
-      yield* set(name, { state: "unreachable", reason: down.message })
+      yield* set(name, { state: "unreachable", reason: down.message, kind: was?.kind })
 
       return yield* Effect.fail(steadyLinkLost)
     }).pipe(Effect.retry(RETRY), Effect.orDie)
@@ -789,6 +801,7 @@ const make = Effect.gen(function* () {
         id,
         vibestd: opened.hello.name,
         version: opened.version,
+        ...(opened.hello.kind !== undefined && { kind: opened.hello.kind }),
         notes: [...(yield* coreNotes(name)), ...notes],
       }
     }),

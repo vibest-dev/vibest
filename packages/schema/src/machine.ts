@@ -59,6 +59,12 @@ export const MachineState = Schema.Literals(["connecting", "connected", "unreach
 
 export type MachineState = typeof MachineState.Type
 
+export const MACHINE_KINDS = ["server", "cloud", "linux", "desktop", "laptop", "mac-mini", "mac-studio"] as const
+
+export const MachineKind = Schema.Literals(MACHINE_KINDS)
+
+export type MachineKind = typeof MachineKind.Type
+
 export const MachineNote = Schema.Struct({
   plugin: Schema.optional(Schema.String),
   message: Schema.String,
@@ -108,6 +114,7 @@ export const MachineInfo = Schema.Struct({
   connectedAt: Schema.Number,
   vibestd: Schema.optional(Schema.String),
   version: Schema.optional(Schema.String),
+  kind: Schema.optional(MachineKind),
   runtimes: Schema.optional(Schema.Array(RuntimeView)),
   runtimesAt: Schema.optional(Schema.Number),
   notes: Schema.optional(Schema.Array(Schema.Struct({ ...MachineNote.fields, at: Schema.Number }))),
@@ -115,7 +122,7 @@ export const MachineInfo = Schema.Struct({
 
 export type MachineInfo = typeof MachineInfo.Type
 
-export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "state", "since", "reason"]))
+export const ListedMachine = MachineInfo.mapFields(Struct.pick(["name", "state", "since", "reason", "kind"]))
 
 export type ListedMachine = typeof ListedMachine.Type
 

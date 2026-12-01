@@ -52,12 +52,28 @@ on B only the sessions whose `origin_session` is `X` (`List`, `Get`, `Send`, `In
 sends them is signed with `X`; `user` reaches every session A's project started there. This
 scopes by mistake, not by trust: whoever can run the ssh command already acts as that user on B.
 
-`Remote.Hello { id, name, callsMe }` answers B's `{ id, name, version }` and upserts the `remote` row with `id` and `name`
+`Remote.Hello { id, name, callsMe }` answers B's `{ id, name, version, kind?, runtimes? }` and upserts the `remote` row with `id` and `name`
 (not for B's own id: A refuses dialing itself; `callsMe` is not stored). As in herdr-core, B has no command to show
 or forget the vibestds that dial it: the `remote` table is the line's own record, and the user manages machines from A (`vibest machine`).
 
 `vibest connect` and `vibest machine` are the user's: `userOnly` refuses them for agents, and the
 guard refuses them in an agent's shell.
+
+## Machine kind
+
+Each vibestd detects its own machine `kind` once in memory at startup (`packages/server/src/machine/kind.ts`, platform probe in `packages/platform-bun/src/host-kind.ts`) and caches it for the lifetime of the daemon. Nothing is stored in the database or event ledger.
+
+Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`.
+
+- **`VIBEST_MACHINE_KIND`**: when set to one of the 7 canonical kinds (case-insensitive, trimmed), wins over OS detection without running probes. Invalid values are ignored.
+- **macOS (`darwin`)**: probes `"product-name"` from `/usr/sbin/ioreg -rd1 -n product` (2 s timeout), falling back to `/usr/sbin/sysctl -n hw.model` when `ioreg` yields no recognized model: `Mac mini` / `Macmini*` → `mac-mini`, `Mac Studio` → `mac-studio`, `MacBook*` → `laptop`, `iMac` / `Mac Pro` → `desktop`, else `server`.
+- **Linux (`linux`)**: kernel release (`os.release()`) containing `microsoft` (case-insensitive, WSL) → `linux`; else DMI `/sys/class/dmi/id/sys_vendor` or `product_name` matching cloud/virtualization vendors (AWS/Amazon EC2, Google, Microsoft Virtual Machine / Hyper-V / Azure, DigitalOcean, Hetzner, Vultr, Linode, Alibaba, Tencent, Oracle, QEMU, KVM, VMware, VirtualBox, Xen, Parallels, OpenStack, RackNerd, OVH, Scaleway, etc.) → `cloud`; else SMBIOS `/sys/class/dmi/id/chassis_type` (portable/laptop codes `8, 9, 10, 11, 14, 30, 31, 32` → `laptop`, desktop/tower codes `3, 4, 5, 6, 7, 13, 15, 16, 35, 36` → `desktop`, server/rack/blade codes `17, 23, 25, 28, 29` → `server`); else `server`.
+- **Other platforms or probe failures**: fall back to `server`.
+
+Exposure:
+
+- **Local machine**: `daemon.ping` (`machineKind`), `vibest status` (`daemon.machineKind`), and `watch.subscribe` `Snapshot` (`machineKind`).
+- **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a `different` vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `watch.subscribe` (`Snapshot.machines` and `Machine` events).
 
 ## Machines: A dials B
 
