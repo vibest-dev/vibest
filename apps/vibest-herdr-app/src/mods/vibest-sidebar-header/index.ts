@@ -21,7 +21,7 @@ const header = (t: Theme): Element => {
         "toggle-sidebar",
         "mods/vibest-sidebar-header/panel-left-close.svg",
         () => run("layout.toggle", { id: "sidebar" }),
-        { size: 28 },
+        { size: 24 },
       ),
     )
 }
