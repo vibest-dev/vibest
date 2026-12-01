@@ -1,3 +1,4 @@
+import type { ArchivedProjectItem } from "./archived-projects.ts"
 import type { PanelFile } from "./file-view.ts"
 import type { PanelTab } from "./panel-tab-list.ts"
 import type { MachineMember, ProjectGroup } from "./project-groups.ts"
@@ -18,6 +19,8 @@ export type ContextMenuAction =
   | { readonly kind: "show-panel-tab"; readonly tab: PanelTab }
   | { readonly kind: "files-toggle-md" }
   | { readonly kind: "files-toggle-wrap" }
+  | { readonly kind: "archive-project"; readonly projectKey: string }
+  | { readonly kind: "unarchive-project"; readonly item: ArchivedProjectItem }
   | { readonly kind: "close-project-tab"; readonly projectKey: string; readonly tabKey: string }
   | { readonly kind: "close-other-project-tabs"; readonly projectKey: string; readonly keepKey: string | null }
   | { readonly kind: "rename-tab"; readonly tabId: string }
@@ -165,8 +168,28 @@ export const projectContextItems = (input: ProjectContextInput): ContextMenuItem
     })
   }
 
-  return bottom.length > 0 ? [...top, { kind: "separator" }, ...bottom] : top
+  const archiveItem: ContextMenuItem = {
+    kind: "action",
+    id: "project-archive",
+    label: "Archive project",
+    icon: "archive",
+    action: { kind: "archive-project", projectKey: group.key },
+  }
+
+  return bottom.length > 0
+    ? [...top, { kind: "separator" }, ...bottom, { kind: "separator" }, archiveItem]
+    : [...top, { kind: "separator" }, archiveItem]
 }
+
+export const archivedProjectContextItems = (item: ArchivedProjectItem): ContextMenuItem[] => [
+  {
+    kind: "action",
+    id: "project-unarchive",
+    label: "Restore project",
+    icon: "archive",
+    action: { kind: "unarchive-project", item },
+  },
+]
 
 export type TopbarContextTab =
   | {

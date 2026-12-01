@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import {
+  archivedProjectContextItems,
   type ContextMenuItem,
   contextMenuHeight,
   fileToolbarContextItems,
@@ -41,7 +42,7 @@ const labels = (items: readonly ContextMenuItem[]): string[] =>
   items.map((item) => (item.kind === "separator" ? "---" : item.label))
 
 describe("vibest-context-menu items", () => {
-  it("builds project sidebar menu items with macOS Finder and closable extra tabs", () => {
+  it("builds project sidebar menu items with macOS Finder, closable extra tabs, and archive action", () => {
     expect(labels(projectContextItems({ group, closableCount: 2, isMac: true }))).toEqual([
       "New session…",
       "New terminal",
@@ -49,6 +50,8 @@ describe("vibest-context-menu items", () => {
       "Copy path",
       "Open in Finder",
       "Close extra tabs",
+      "---",
+      "Archive project",
     ])
 
     expect(labels(projectContextItems({ group, closableCount: 0, isMac: false }))).toEqual([
@@ -56,7 +59,23 @@ describe("vibest-context-menu items", () => {
       "New terminal",
       "---",
       "Copy path",
+      "---",
+      "Archive project",
     ])
+
+    expect(
+      labels(
+        archivedProjectContextItems({
+          key: group.key,
+          label: group.label,
+          directory: "/Users/me/vibest",
+          machine: "local",
+          projectId: "prj_local",
+          source: "daemon",
+          archivedAt: 1700000000,
+        }),
+      ),
+    ).toEqual(["Restore project"])
   })
 
   it("builds session tab menu items for top-level vs closable subagent tabs", () => {
@@ -189,13 +208,14 @@ describe("vibest-context-menu items", () => {
   it("calculates exact height and navigates action items while skipping separators", () => {
     const items = projectContextItems({ group, closableCount: 0, isMac: false })
 
-    expect(contextMenuHeight(items)).toBe(12 + 3 * 30 + 9)
+    expect(contextMenuHeight(items)).toBe(12 + 4 * 30 + 2 * 9)
     expect(firstActionIndex(items)).toBe(0)
     expect(nextContextIndex(items, null, "down")).toBe(0)
-    expect(nextContextIndex(items, null, "up")).toBe(3)
+    expect(nextContextIndex(items, null, "up")).toBe(5)
     expect(nextContextIndex(items, 1, "down")).toBe(3)
     expect(nextContextIndex(items, 3, "up")).toBe(1)
-    expect(nextContextIndex(items, 3, "down")).toBe(0)
+    expect(nextContextIndex(items, 3, "down")).toBe(5)
+    expect(nextContextIndex(items, 5, "down")).toBe(0)
   })
 
   it("builds file tree context menu items for local/remote files and folders", () => {

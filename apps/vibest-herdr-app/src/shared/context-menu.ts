@@ -1,7 +1,9 @@
 import type { AsyncContext } from "gpui-kit"
 import { exec, openOverlay, run, setShared, shared, spaces, window } from "herdr"
 
+import type { ArchivedProjectItem } from "./archived-projects.ts"
 import {
+  archivedProjectContextItems,
   type ContextMenuAction,
   type ContextMenuItem,
   contextMenuHeight,
@@ -36,6 +38,7 @@ import type { VibestSession } from "./vibest-model.ts"
 
 const CONTEXT_ACTION_KEY = "vibest.context-action"
 const FILES_ACTION_KEY = "vibest.files-action"
+const ARCHIVE_ACTION_KEY = "vibest.project-archive-action"
 const MENU_WIDTH = 210
 
 export const openContextMenu = (items: readonly ContextMenuItem[]): void => {
@@ -57,6 +60,32 @@ export const openProjectContextMenu = (group: ProjectGroup): void => {
   const isMac = window()?.platform === "macos"
 
   openContextMenu(projectContextItems({ group, closableCount, isMac }))
+}
+
+export const openArchivedProjectContextMenu = (item: ArchivedProjectItem): void => {
+  openContextMenu(archivedProjectContextItems(item))
+}
+
+export type ProjectArchiveAction =
+  | { readonly kind: "archive-project"; readonly projectKey: string }
+  | { readonly kind: "unarchive-project"; readonly item: ArchivedProjectItem }
+
+export const consumeProjectArchiveAction = (): ProjectArchiveAction | null => {
+  const raw = shared(ARCHIVE_ACTION_KEY)
+
+  if (!raw) return null
+
+  setShared(ARCHIVE_ACTION_KEY, null)
+
+  try {
+    const parsed: ProjectArchiveAction | null = JSON.parse(String(raw))
+
+    if (parsed && (parsed.kind === "archive-project" || parsed.kind === "unarchive-project")) return parsed
+
+    return null
+  } catch {
+    return null
+  }
 }
 
 export const openTopbarTabContextMenu = (
@@ -210,6 +239,12 @@ export const executeContextAction = (action: ContextMenuAction): void => {
     case "files-toggle-md":
     case "files-toggle-wrap":
       setShared(FILES_ACTION_KEY, action.kind)
+
+      return
+
+    case "archive-project":
+    case "unarchive-project":
+      setShared(ARCHIVE_ACTION_KEY, JSON.stringify(action))
 
       return
 
