@@ -588,9 +588,22 @@ export const daemon: Host = {
   exit: (code) => Effect.sync(() => process.exit(code)),
 }
 
+const resolveCompiledSelf = (execPath: string): string => {
+  if (path.basename(execPath) !== "vibest-cli") return execPath
+  const dir = path.dirname(execPath)
+  const packaged = path.basename(dir) === "libexec" ? path.resolve(dir, "..", "bin", "vibest") : undefined
+
+  if (packaged && fs.existsSync(packaged)) return packaged
+  const sibling = path.join(dir, "vibest")
+
+  if (fs.existsSync(sibling)) return sibling
+
+  return execPath
+}
+
 export const selfCommand: ReadonlyArray<string> =
   process.argv[1] === undefined || process.argv[1].startsWith("/$bunfs/")
-    ? [process.execPath]
+    ? [resolveCompiledSelf(process.execPath)]
     : [process.execPath, process.argv[1]]
 
 export { ConnectFailed, servePipe, type PipeStdio } from "./pipe-server.ts"
