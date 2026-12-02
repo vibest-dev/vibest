@@ -183,7 +183,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `harness-agy`            | The vibest Antigravity CLI plugin (hooks posting to `vibest.sock`), registered once in `~/.gemini/config/plugins.json` by `vibest harness setup`.                                                                                            |
 | `harness-grok`           | The vibest Grok Build plugin (hooks posting to `vibest.sock`), loaded with `grok --no-leader --plugin-dir`.                                                                                                                                  |
 
-Top-level `skills/` holds the builtin Agent Skills (`core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
+Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
 **Dependencies.** What each package's `src` may import of the workspace:
 

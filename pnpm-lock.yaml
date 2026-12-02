@@ -787,6 +787,8 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
 
+  skills: {}
+
   tools/bench:
     dependencies:
       '@effect/sql-sqlite-bun':
