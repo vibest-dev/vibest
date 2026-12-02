@@ -337,6 +337,50 @@ fn symlinked_bin_resolves_packaged_libexec_vibest_cli() {
 }
 
 #[test]
+fn exec_cli_preserves_canonical_bin_path_as_argv0_in_packaged_layout() {
+    let dir = TempDir::new("argv0");
+    let pkg_bin = dir.0.join("pkg").join("bin").join("vibest");
+    let pkg_libexec = dir.0.join("pkg").join("libexec").join("vibest-cli");
+    let usr_link = dir.0.join("usr-bin").join("vibest");
+
+    fs::create_dir_all(pkg_bin.parent().expect("pkg bin parent")).expect("mkdir pkg/bin");
+    fs::create_dir_all(pkg_libexec.parent().expect("pkg libexec parent"))
+        .expect("mkdir pkg/libexec");
+    fs::create_dir_all(usr_link.parent().expect("usr-bin parent")).expect("mkdir usr-bin");
+    fs::copy(BIN, &pkg_bin).expect("copy vibest binary");
+    symlink("/bin/sh", &pkg_libexec).expect("symlink /bin/sh as libexec/vibest-cli");
+    symlink(&pkg_bin, &usr_link).expect("symlink vibest");
+
+    let out = Command::new(&usr_link)
+        .args([
+            "-c",
+            "printf 'ARG0:%s\\nPS:%s\\n' \"$0\" \"$(ps -p $$ -o command=)\"",
+        ])
+        .env_remove("VIBEST_CLI")
+        .env_remove("VIBEST_CLI_EXEC")
+        .output()
+        .expect("run symlinked vibest against native binary");
+
+    assert!(out.status.success(), "argv0 run failed: {:?}", out);
+    let expected_bin = fs::canonicalize(&pkg_bin).expect("canonical pkg_bin");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(
+        lines.first().copied(),
+        Some(format!("ARG0:{}", expected_bin.display()).as_str())
+    );
+    let ps_line = lines.get(1).copied().unwrap_or("");
+    assert!(
+        ps_line.starts_with(&format!("PS:{}", expected_bin.display())),
+        "expected ps command to start with canonical bin/vibest path, got: {stdout}"
+    );
+    assert!(
+        !ps_line.contains("libexec/vibest-cli"),
+        "ps command leaked internal libexec/vibest-cli path: {stdout}"
+    );
+}
+
+#[test]
 fn missing_vibest_cli_exits_127_with_clear_error() {
     let dir = TempDir::new("missing");
     let missing = dir.0.join("missing-vibest-cli");
