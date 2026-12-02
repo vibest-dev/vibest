@@ -13,7 +13,7 @@ const resolveInstallMethod = Effect.gen(function* () {
 
   const real = self.length === 1 ? yield* fs.realPath(self[0]!).pipe(Effect.orElseSucceed(() => self[0]!)) : undefined
 
-  return { self, real, method: installMethod(self, real) }
+  return installMethod(self, real)
 })
 
 export const checkEveryHour = <R>(lookup: Effect.Effect<string, unknown, R>) =>
@@ -39,7 +39,7 @@ export const checkEveryHour = <R>(lookup: Effect.Effect<string, unknown, R>) =>
 export const updater = Effect.gen(function* () {
   if (Option.isSome(yield* Config.option(Config.String("VIBEST_NO_UPDATE_CHECK")))) return Effect.succeed(NOT_CHECKED)
 
-  const { method } = yield* resolveInstallMethod
+  const method = yield* resolveInstallMethod
 
   if (!method) return Effect.succeed(NOT_CHECKED)
 

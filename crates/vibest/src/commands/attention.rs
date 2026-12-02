@@ -1,11 +1,10 @@
 use serde_json::{Map, Value, json};
+use std::process::ExitCode;
 use vibest_sock::{Method, encode_uri_component};
 
 use crate::commands::read_text_input;
 use crate::parse::Values;
-use crate::rpc::{
-    DispatchOutcome, execute_get_json_line, execute_mutating_json_line, expect_array, expect_object,
-};
+use crate::rpc::{execute_get_json_line, execute_mutating_json_line, expect_array, expect_object};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AttentionCommand {
@@ -73,7 +72,7 @@ fn build_resolve_payload(id: Option<&str>, all: bool) -> Value {
     Value::Object(obj)
 }
 
-pub fn run(command: &AttentionCommand) -> DispatchOutcome {
+pub fn run(command: &AttentionCommand) -> ExitCode {
     match command {
         AttentionCommand::Ls { all } => {
             let route = if *all {

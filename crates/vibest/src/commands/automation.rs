@@ -1,3 +1,4 @@
+use std::process::ExitCode;
 mod create;
 
 use serde_json::{Value, json};
@@ -8,8 +9,7 @@ use crate::commands::api_bridge::{run_vibest, write_transformed_json};
 use crate::commands::{build_query, execute_mutating_void, non_empty_id};
 use crate::parse::Values;
 use crate::rpc::{
-    DispatchOutcome, execute_get_json_line, execute_post_json_line, expect_array, expect_object,
-    write_json_line,
+    execute_get_json_line, execute_post_json_line, expect_array, expect_object, write_json_line,
 };
 
 pub use self::create::AutomationCreateOptions;
@@ -84,7 +84,7 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<AutomationComman
     }
 }
 
-fn run_get(id: &str) -> DispatchOutcome {
+fn run_get(id: &str) -> ExitCode {
     let route = format!("/api/automation/{}", encode_uri_component(id));
     run_vibest(|client, _| async move {
         let value: Value = client.get_json(&route).await?;
@@ -92,7 +92,7 @@ fn run_get(id: &str) -> DispatchOutcome {
     })
 }
 
-fn run_now(id: &str) -> DispatchOutcome {
+fn run_now(id: &str) -> ExitCode {
     let route = format!("/api/automation/{}/run-now", encode_uri_component(id));
     run_vibest(|client, _| async move {
         let value: Value = client.post_empty_json(&route).await?;
@@ -100,7 +100,7 @@ fn run_now(id: &str) -> DispatchOutcome {
     })
 }
 
-pub fn run(command: &AutomationCommand) -> DispatchOutcome {
+pub fn run(command: &AutomationCommand) -> ExitCode {
     match command {
         AutomationCommand::Create(opts) => create::run_create(opts),
         AutomationCommand::Ls {

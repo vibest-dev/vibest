@@ -19,7 +19,7 @@ use common::{
 };
 use serde_json::{Value, json};
 use vibest::commands::run::{FILE_CAP, read_attachments};
-use vibest::rpc::{DispatchOutcome, RequestedFailure, block_on, with_requested_on_client_async};
+use vibest::rpc::{RequestedFailure, block_on, with_requested_on_client_async};
 use vibest_api::Client;
 use vibest_api_types::{PROTOCOL, PingResult, capabilities, endpoints};
 
@@ -348,7 +348,7 @@ finally:
         .args(["status"])
         .current_dir(&dir.0)
         .env("VIBEST_HOME", &dir.0)
-        .env("VIBEST_CLI_EXEC", &daemon_script)
+        .env("VIBEST_DAEMON_EXEC", &daemon_script)
         .env_remove("VIBEST_SESSION_ID")
         .output()
         .expect("run status before start");
@@ -430,7 +430,7 @@ fn requested_timeout_does_not_retry_session_spawn() {
         capabilities: Some(BTreeMap::from([(capabilities::REQUESTS.to_string(), true)])),
     };
 
-    let result: Result<Value, DispatchOutcome> = block_on(with_requested_on_client_async(
+    let result: Result<Value, ExitCode> = block_on(with_requested_on_client_async(
         client,
         ping,
         |c, _, req_id| async move {
@@ -444,6 +444,6 @@ fn requested_timeout_does_not_retry_session_spawn() {
     ));
 
     server.join().expect("join server");
-    assert!(matches!(result, Err(DispatchOutcome::Exit(code)) if code == ExitCode::FAILURE));
+    assert!(matches!(result, Err(code) if code == ExitCode::FAILURE));
     assert_eq!(spawn_hits.load(Ordering::SeqCst), 1);
 }

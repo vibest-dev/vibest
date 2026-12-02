@@ -1,3 +1,4 @@
+use std::process::ExitCode;
 use std::process::{Command as ProcessCommand, Stdio};
 
 use vibest_api::Client;
@@ -9,7 +10,6 @@ use vibest_update::is_outdated;
 
 use crate::ask::{self, TerminalUi, Ui};
 use crate::commands::onboard::{launch_failed, run_user_command};
-use crate::rpc::DispatchOutcome;
 
 fn show_plan(plan: &HarnessSetupResponseItem, ui: &mut dyn Ui) {
     let verb = if plan.before.is_none() {
@@ -192,7 +192,7 @@ pub async fn update_harnesses(
     Ok(targets)
 }
 
-pub fn run_setup(only: Option<&str>) -> DispatchOutcome {
+pub fn run_setup(only: Option<&str>) -> ExitCode {
     let only_owned = only.map(str::to_owned);
     run_user_command("harness setup", |client, _, _| async move {
         let mut ui = TerminalUi;
@@ -207,7 +207,7 @@ pub fn run_setup(only: Option<&str>) -> DispatchOutcome {
     })
 }
 
-pub fn run_update(only: Option<&str>) -> DispatchOutcome {
+pub fn run_update(only: Option<&str>) -> ExitCode {
     let only_owned = only.map(str::to_owned);
     run_user_command("harness update", |client, _, _| async move {
         let mut ui = TerminalUi;

@@ -113,9 +113,7 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.merge(defectResponseLayer),
 )
 
-export const unixServerLayer = HttpRouter.serve(apiRoutes).pipe(
-  Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)),
-)
+const unixServerLayer = HttpRouter.serve(apiRoutes).pipe(Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)))
 
 export const layer = unixServerLayer.pipe(
   Layer.provide(Layer.merge(WatchFeed.layer.pipe(Layer.provideMerge(Listing.layer)), RemoteWatch.layer)),
@@ -184,8 +182,21 @@ export const handlerDeps = [
   PlatformNode.path,
 ] as const
 
-export const node = LayerNode.make({
-  name: "vibest/HttpServer",
-  layer: unixServerLayer,
-  deps: [...handlerDeps, httpServer],
-})
+export const makeNode = <E = never>(beforeListen?: LayerNode.Graph<never, E>) => {
+  const server =
+    beforeListen === undefined
+      ? httpServer
+      : LayerNode.make({
+          service: HttpServer.HttpServer,
+          layer: Layer.unwrap(Effect.map(HttpServerLayer, (layer) => layer)),
+          deps: [httpServerLayer, beforeListen],
+        })
+
+  return LayerNode.make({
+    name: "vibest/HttpServer",
+    layer: unixServerLayer,
+    deps: [...handlerDeps, server],
+  })
+}
+
+export const node = makeNode()

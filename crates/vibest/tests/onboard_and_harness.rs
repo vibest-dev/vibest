@@ -523,7 +523,7 @@ async fn binary_user_only_refusals_and_no_setup_work_without_cli_fallback() {
             .args(argv)
             .env("VIBEST_HOME", &dir.0)
             .env("VIBEST_SESSION_ID", "ses_blocked")
-            .env("VIBEST_CLI_EXEC", &missing_cli)
+            .env("VIBEST_DAEMON_EXEC", &missing_cli)
             .output()
             .await
             .expect("run vibest");
@@ -549,7 +549,7 @@ async fn binary_user_only_refusals_and_no_setup_work_without_cli_fallback() {
         .args(["harness", "setup"])
         .env("VIBEST_HOME", &dir.0)
         .env_remove("VIBEST_SESSION_ID")
-        .env("VIBEST_CLI_EXEC", &missing_cli)
+        .env("VIBEST_DAEMON_EXEC", &missing_cli)
         .output()
         .await
         .expect("run vibest harness setup");

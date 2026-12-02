@@ -11,8 +11,7 @@ use vibest_api::{
 use vibest_api_types::{PROTOCOL, PingResult};
 
 use crate::rpc::{
-    DispatchOutcome, dispatch_api_error, format_incompatible_daemon, write_stderr_line,
-    write_stdout_line,
+    dispatch_api_error, format_incompatible_daemon, write_stderr_line, write_stdout_line,
 };
 
 #[derive(Debug)]
@@ -86,14 +85,14 @@ where
     write_json_line(&transformed)
 }
 
-pub fn run_vibest<F, Fut>(action: F) -> DispatchOutcome
+pub fn run_vibest<F, Fut>(action: F) -> ExitCode
 where
     F: FnOnce(Client, PingResult) -> Fut,
     Fut: Future<Output = Result<ExitCode, BridgeError>>,
 {
     let Some(headers) = CallerHeaders::from_env() else {
         write_stderr_line("IoError: could not determine current directory");
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     };
     let allow_start = headers.session_id.is_none();
     run_vibest_with_headers(headers, allow_start, action)
@@ -103,7 +102,7 @@ pub fn run_vibest_with_headers<F, Fut>(
     headers: CallerHeaders,
     allow_start: bool,
     action: F,
-) -> DispatchOutcome
+) -> ExitCode
 where
     F: FnOnce(Client, PingResult) -> Fut,
     Fut: Future<Output = Result<ExitCode, BridgeError>>,
@@ -115,7 +114,7 @@ where
         Ok(runtime) => runtime,
         Err(error) => {
             write_stderr_line(&format!("RuntimeError: {error}"));
-            return DispatchOutcome::Exit(ExitCode::FAILURE);
+            return ExitCode::FAILURE;
         }
     };
 
@@ -142,7 +141,7 @@ where
 
         if ping.protocol != Some(f64::from(PROTOCOL)) {
             return Err(BridgeError::Custom(format_incompatible_daemon(
-                &socket, &ping, None,
+                &socket, &ping,
             )));
         }
 
@@ -151,10 +150,10 @@ where
     });
 
     match result {
-        Ok(code) => DispatchOutcome::Exit(code),
+        Ok(code) => code,
         Err(BridgeError::Custom(message)) => {
             write_stderr_line(&message);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
+            ExitCode::FAILURE
         }
         Err(BridgeError::Api(error)) => dispatch_api_error(error),
     }

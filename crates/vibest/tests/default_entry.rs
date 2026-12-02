@@ -500,7 +500,7 @@ async fn default_refusals_and_binary_execution_without_cli_fallback() {
     let agent_out = Command::new(BIN)
         .env("VIBEST_HOME", &dir.0)
         .env("VIBEST_SESSION_ID", "ses_agent")
-        .env("VIBEST_CLI_EXEC", &missing_cli)
+        .env("VIBEST_DAEMON_EXEC", &missing_cli)
         .output()
         .await
         .expect("run vibest as agent");
@@ -515,7 +515,7 @@ async fn default_refusals_and_binary_execution_without_cli_fallback() {
         .env("VIBEST_HOME", &dir.0)
         .env_remove("VIBEST_SESSION_ID")
         .env("VIBEST_NO_UPDATE_CHECK", "1")
-        .env("VIBEST_CLI_EXEC", &missing_cli)
+        .env("VIBEST_DAEMON_EXEC", &missing_cli)
         .output()
         .await
         .expect("run bare vibest non-interactive");

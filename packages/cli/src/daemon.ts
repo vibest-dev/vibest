@@ -20,11 +20,16 @@ const parseDaemonArgs = (argv: ReadonlyArray<string>): DaemonMode | undefined =>
   let foreground = false
   let handoff = false
   let logLevel: string | undefined
+  let afterDoubleDash = false
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!
 
-    if (arg === "--foreground") {
+    if (afterDoubleDash) {
+      positionals.push(arg)
+    } else if (arg === "--") {
+      afterDoubleDash = true
+    } else if (arg === "--foreground") {
       foreground = true
     } else if (arg === "--import") {
       handoff = true
@@ -143,7 +148,7 @@ export const runDaemonMain = (argv: ReadonlyArray<string> = process.argv.slice(2
     return
   }
 
-  if (mode.logLevel !== undefined && !process.env.VIBEST_LOG_LEVEL) {
+  if (mode.logLevel !== undefined) {
     process.env.VIBEST_LOG_LEVEL = mode.logLevel
   }
 

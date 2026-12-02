@@ -20,7 +20,6 @@ use vibest_connect::ConnectError;
 use crate::commands::Command;
 use crate::completions::Shell;
 use crate::parse::{ParseOutcome, UsageError};
-use crate::rpc::DispatchOutcome;
 use crate::spec::CommandSpec;
 
 pub const VERSION: &str = env!("VIBEST_VERSION");
@@ -287,10 +286,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         }
         Route::HarnessHook(tail) => ExitCode::from(vibest_harness_hook::run_from_stdio(&tail)),
         Route::Connect => run_connect(),
-        Route::Command(command) => {
-            let DispatchOutcome::Exit(code) = commands::run(&command);
-            code
-        }
+        Route::Command(command) => commands::run(&command),
         Route::ExecDaemon => exec_daemon(args),
     }
 }

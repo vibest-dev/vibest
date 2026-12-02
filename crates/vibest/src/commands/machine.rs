@@ -13,9 +13,9 @@ use crate::commands::api_bridge::run_vibest;
 use crate::commands::{build_query, strip_null_fields};
 use crate::parse::Values;
 use crate::rpc::{
-    DEFAULT_TIMEOUT, DispatchOutcome, RpcOutcome, dispatch_connect_error, ensure_daemon_for_caller,
-    execute_json, format_tagged_error_message, incompatible_daemon_from_rejection,
-    ping_has_capability, request_at, write_json_line, write_stderr_line, write_stdout_line,
+    DEFAULT_TIMEOUT, RpcOutcome, dispatch_connect_error, ensure_daemon_for_caller, execute_json,
+    format_tagged_error_message, ping_has_capability, protocol_rejection_message, request_at,
+    write_json_line, write_stderr_line, write_stdout_line,
 };
 
 const NO_LOAD_HERE: &str = "this vibestd cannot read machine load; run vibest daemon restart";
@@ -98,33 +98,13 @@ fn classify_load_response(response: Response, socket: &Path) -> LoadResult {
             Value::Object(obj) => Some(obj),
             _ => None,
         });
-    if response.status == 426 {
-        let version = parsed
-            .as_ref()
-            .and_then(|obj| obj.get("version"))
-            .and_then(Value::as_str);
-        let protocol = parsed
-            .as_ref()
-            .and_then(|obj| obj.get("protocol"))
-            .and_then(Value::as_u64)
-            .and_then(|v| u32::try_from(v).ok());
-        return LoadResult::Fatal(incompatible_daemon_from_rejection(
-            socket, version, protocol,
-        ));
+    if let Some(stderr_line) = protocol_rejection_message(response.status, parsed.as_ref(), socket)
+    {
+        return LoadResult::Fatal(stderr_line);
     }
     if let Some(ref obj) = parsed
         && let Some(tag) = obj.get("_tag").and_then(Value::as_str)
     {
-        if response.status == 409 && tag == "ProtocolRejected" {
-            let version = obj.get("version").and_then(Value::as_str);
-            let protocol = obj
-                .get("protocol")
-                .and_then(Value::as_u64)
-                .and_then(|v| u32::try_from(v).ok());
-            return LoadResult::Fatal(incompatible_daemon_from_rejection(
-                socket, version, protocol,
-            ));
-        }
         return match format_tagged_error_message(tag, obj) {
             Some(message) => LoadResult::LoadError(message),
             None => LoadResult::LoadError(tag.to_string()),
@@ -210,13 +190,13 @@ fn enrich_machines(
     Ok(Value::Array(out))
 }
 
-fn run_ls() -> DispatchOutcome {
+fn run_ls() -> ExitCode {
     if let Some(outcome) = require_user("machine ls") {
         return outcome;
     }
     let Some(caller) = CallerContext::from_env() else {
         write_stderr_line("IoError: could not determine current directory");
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     };
     let socket = socket_path_in(&vibest_home());
     let ping = match ensure_daemon_for_caller(&socket, false) {
@@ -237,7 +217,7 @@ fn run_ls() -> DispatchOutcome {
         RpcOutcome::Success(response) => {
             let Ok(Value::Array(items)) = serde_json::from_slice::<Value>(&response.body) else {
                 write_stderr_line("InvalidResponse: malformed machine list");
-                return DispatchOutcome::Exit(ExitCode::FAILURE);
+                return ExitCode::FAILURE;
             };
             let Some(parsed) = items
                 .into_iter()
@@ -245,13 +225,13 @@ fn run_ls() -> DispatchOutcome {
                 .collect::<Option<Vec<_>>>()
             else {
                 write_stderr_line("InvalidResponse: unexpected machine payload");
-                return DispatchOutcome::Exit(ExitCode::FAILURE);
+                return ExitCode::FAILURE;
             };
             parsed
         }
         RpcOutcome::ApiFailure { stderr_line } => {
             write_stderr_line(&stderr_line);
-            return DispatchOutcome::Exit(ExitCode::FAILURE);
+            return ExitCode::FAILURE;
         }
     };
 
@@ -259,14 +239,14 @@ fn run_ls() -> DispatchOutcome {
         Ok(value) => value,
         Err(stderr_line) => {
             write_stderr_line(&stderr_line);
-            return DispatchOutcome::Exit(ExitCode::FAILURE);
+            return ExitCode::FAILURE;
         }
     };
     match write_json_line(&enriched) {
-        Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+        Some(()) => ExitCode::SUCCESS,
         None => {
             write_stderr_line("InvalidResponse: failed to encode output");
-            DispatchOutcome::Exit(ExitCode::FAILURE)
+            ExitCode::FAILURE
         }
     }
 }
@@ -287,13 +267,13 @@ fn format_remove_response(name: &str, mut value: Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
-fn run_remove(name: &str) -> DispatchOutcome {
+fn run_remove(name: &str) -> ExitCode {
     if let Some(outcome) = require_user("machine remove") {
         return outcome;
     }
     if name.is_empty() {
         write_stderr_line("InvalidInput: machine name must not be empty");
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     }
     let route = format!("/api/machine/{}", encode_uri_component(name));
     execute_json(Method::Delete, &route, None, |value| {
@@ -321,13 +301,13 @@ fn format_machine_note_line(note: &MachineAddResponseNotesItem) -> String {
     format!("note{plugin}: {}{fix}", note.message)
 }
 
-fn run_add(name: &str, target: &str) -> DispatchOutcome {
+fn run_add(name: &str, target: &str) -> ExitCode {
     if let Some(outcome) = require_user("machine add") {
         return outcome;
     }
     if name.is_empty() {
         write_stderr_line("InvalidInput: machine name must not be empty");
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     }
     let payload = MachineAddRequest {
         name: name.to_string(),
@@ -345,7 +325,7 @@ fn run_add(name: &str, target: &str) -> DispatchOutcome {
     })
 }
 
-pub fn run(command: &MachineCommand) -> DispatchOutcome {
+pub fn run(command: &MachineCommand) -> ExitCode {
     match command {
         MachineCommand::Add { name, target } => run_add(name, target),
         MachineCommand::Ls => run_ls(),

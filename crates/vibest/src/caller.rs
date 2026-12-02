@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 use vibest_api::CallerHeaders;
 use vibest_sock::VibestHeaders;
 
-use crate::rpc::{DispatchOutcome, write_stderr_line};
+use crate::rpc::write_stderr_line;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallerContext {
@@ -87,12 +87,12 @@ pub fn check_user_only(command: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub fn require_user(command: &str) -> Option<DispatchOutcome> {
+pub fn require_user(command: &str) -> Option<ExitCode> {
     match check_user_only(command) {
         Ok(()) => None,
         Err(refusal) => {
             write_stderr_line(&refusal);
-            Some(DispatchOutcome::Exit(ExitCode::FAILURE))
+            Some(ExitCode::FAILURE)
         }
     }
 }

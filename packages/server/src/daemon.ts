@@ -10,12 +10,10 @@ import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Deferred, Duration, Effect, FileSystem, Layer, Option, Schedule, type Scope, Schema } from "effect"
-import { HttpServer } from "effect/http"
 
+import { daemon } from "./app.ts"
 import { DaemonHandlers } from "./handlers/daemon.ts"
 import { Observability } from "./observability.ts"
-import * as Server from "./server.ts"
-import { services } from "./services.ts"
 import * as ShutdownDeadline from "./shutdown-deadline.ts"
 import type { ShutdownHost } from "./shutdown-deadline.ts"
 import * as Ui from "./ui.ts"
@@ -177,22 +175,8 @@ export const run = (host: Host, replacements: Replacements, options: { readonly 
       deps: [Ui.node],
     })
 
-    const httpServerAfterPid = LayerNode.make({
-      service: HttpServer.HttpServer,
-      layer: Layer.unwrap(Effect.map(Server.HttpServerLayer, (layer) => layer)),
-      deps: [Server.httpServerLayer, daemonInfoWritten],
-    })
-
-    const daemonServer = LayerNode.make({
-      name: "vibest/DaemonHttpServer",
-      layer: Server.unixServerLayer,
-      deps: [...Server.handlerDeps, httpServerAfterPid],
-    })
-
-    const daemonGraph = LayerNode.group([Identity.node, services, daemonServer, Ui.node])
-
     yield* Layer.build(
-      LayerNode.compile(daemonGraph, {
+      LayerNode.compile(daemon(daemonInfoWritten), {
         releases,
         replacements: [
           ...replacements,

@@ -379,8 +379,37 @@ export const buildBinaries = async (
           return exitedEarly === 0 ? 1 : exitedEarly
         }
 
+        if (!fs.existsSync(sockPath)) {
+          try {
+            fgProc.kill("SIGKILL")
+          } catch {}
+
+          const [, stderr] = await Promise.all([fgProc.exited, new Response(fgProc.stderr).text()])
+
+          process.stderr.write(
+            `PGO probe \`vibestd daemon --foreground\` timed out waiting for ${sockPath}:\n${stderr}`,
+          )
+
+          return 1
+        }
+
         fgProc.kill("SIGTERM")
-        const [exitCode, stderr] = await Promise.all([fgProc.exited, new Response(fgProc.stderr).text()])
+
+        const killTimer = setTimeout(() => {
+          try {
+            fgProc.kill("SIGKILL")
+          } catch {}
+        }, 5_000)
+
+        let result: readonly [number, string]
+
+        try {
+          result = await Promise.all([fgProc.exited, new Response(fgProc.stderr).text()])
+        } finally {
+          clearTimeout(killTimer)
+        }
+
+        const [exitCode, stderr] = result
 
         if (exitCode !== 0 && exitCode !== 130) {
           process.stderr.write(`PGO probe \`vibestd daemon --foreground\` exited ${exitCode}:\n${stderr}`)
@@ -390,8 +419,6 @@ export const buildBinaries = async (
       } finally {
         activeChild = undefined
       }
-
-      stopTempDaemon(pgoHome)
 
       const orderFiles = PGO_PRIORITY.flatMap((name) => {
         const orderFile = path.join(tempDir, `order-${name}.txt`)

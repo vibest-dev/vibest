@@ -32,7 +32,7 @@ use serde_json::{Map, Value};
 use vibest_sock::{Method, encode_uri_component, get};
 
 use crate::parse::{ParsedCommand, Values, parse_command};
-use crate::rpc::{DispatchOutcome, RpcOutcome, request_json, write_stderr_line};
+use crate::rpc::{RpcOutcome, request_json, write_stderr_line};
 
 const PING_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -150,7 +150,7 @@ pub fn parse(args: &[&str]) -> Option<Command> {
     from_parsed_with_args(&parse_command(args)?, args)
 }
 
-pub fn run(command: &Command) -> DispatchOutcome {
+pub fn run(command: &Command) -> ExitCode {
     match command {
         Command::Ls { all } => ls::run(*all),
         Command::Result { id, machine } => result::run(id, machine.as_deref()),
@@ -200,12 +200,12 @@ pub(crate) fn is_empty_input(text: &str) -> bool {
     text.trim_matches(is_js_whitespace).is_empty()
 }
 
-pub(crate) fn read_text_input(raw: &str, what: &str) -> Result<String, DispatchOutcome> {
+pub(crate) fn read_text_input(raw: &str, what: &str) -> Result<String, ExitCode> {
     let text = if raw == "-" {
         let mut bytes = Vec::new();
         if let Err(error) = io::stdin().read_to_end(&mut bytes) {
             write_stderr_line(&format!("InputError: {error}"));
-            return Err(DispatchOutcome::Exit(ExitCode::FAILURE));
+            return Err(ExitCode::FAILURE);
         }
         String::from_utf8_lossy(&bytes).into_owned()
     } else {
@@ -213,7 +213,7 @@ pub(crate) fn read_text_input(raw: &str, what: &str) -> Result<String, DispatchO
     };
     if is_empty_input(&text) {
         write_stderr_line(&format!("EmptyInput: the {what} is empty"));
-        return Err(DispatchOutcome::Exit(ExitCode::FAILURE));
+        return Err(ExitCode::FAILURE);
     }
     Ok(text)
 }
@@ -270,25 +270,21 @@ pub(crate) fn probe_ping(socket: &Path) -> Option<Map<String, Value>> {
     Some(obj)
 }
 
-pub(crate) fn execute_mutating_void<F>(
-    method: Method,
-    route: &str,
-    on_success: F,
-) -> DispatchOutcome
+pub(crate) fn execute_mutating_void<F>(method: Method, route: &str, on_success: F) -> ExitCode
 where
     F: FnOnce() -> Option<()>,
 {
     match request_json(method, route, None) {
         RpcOutcome::Success(_) => match on_success() {
-            Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+            Some(()) => ExitCode::SUCCESS,
             None => {
                 write_stderr_line("InvalidResponse: failed to encode output");
-                DispatchOutcome::Exit(ExitCode::FAILURE)
+                ExitCode::FAILURE
             }
         },
         RpcOutcome::ApiFailure { stderr_line } => {
             write_stderr_line(&stderr_line);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
+            ExitCode::FAILURE
         }
     }
 }

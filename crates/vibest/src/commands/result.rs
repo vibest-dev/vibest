@@ -1,9 +1,10 @@
+use std::process::ExitCode;
 use vibest_sock::encode_uri_component;
 
 use crate::caller::titled;
 use crate::commands::{Command, build_query, non_empty_id, non_empty_machine};
 use crate::parse::Values;
-use crate::rpc::{DispatchOutcome, execute_get_json_line};
+use crate::rpc::execute_get_json_line;
 
 pub fn from_values(values: &Values) -> Option<Command> {
     Some(Command::Result {
@@ -19,7 +20,7 @@ fn build_route(id: &str, machine: Option<&str>) -> String {
     )
 }
 
-pub fn run(id: &str, machine: Option<&str>) -> DispatchOutcome {
+pub fn run(id: &str, machine: Option<&str>) -> ExitCode {
     let route = build_route(id, machine);
     execute_get_json_line(&route, titled)
 }

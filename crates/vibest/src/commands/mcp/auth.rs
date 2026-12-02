@@ -6,7 +6,7 @@ use vibest_api_types::{McpAuthCompleteRequest, McpAuthSetTokenRequest};
 
 use crate::commands::api_bridge::{run_vibest, write_json_line, write_transformed_json};
 use crate::commands::strip_null_fields;
-use crate::rpc::{DispatchOutcome, write_stderr_line};
+use crate::rpc::write_stderr_line;
 
 const AUTH_START_OPTIONAL_FIELDS: [&str; 1] = ["callbackUrl"];
 const AUTH_COMPLETE_OPTIONAL_FIELDS: [&str; 2] = ["scope", "expiresAt"];
@@ -21,12 +21,12 @@ fn transform_auth_complete(mut value: Value) -> Option<Value> {
     Some(value)
 }
 
-fn empty_server_error() -> DispatchOutcome {
+fn empty_server_error() -> ExitCode {
     write_stderr_line("McpConfigError: server name must not be empty");
-    DispatchOutcome::Exit(ExitCode::FAILURE)
+    ExitCode::FAILURE
 }
 
-pub fn run_start(server: &str) -> DispatchOutcome {
+pub fn run_start(server: &str) -> ExitCode {
     if server.is_empty() {
         return empty_server_error();
     }
@@ -37,7 +37,7 @@ pub fn run_start(server: &str) -> DispatchOutcome {
     })
 }
 
-pub fn run_complete(server: &str, redirect: &str, state: Option<&str>) -> DispatchOutcome {
+pub fn run_complete(server: &str, redirect: &str, state: Option<&str>) -> ExitCode {
     if server.is_empty() {
         return empty_server_error();
     }
@@ -57,7 +57,7 @@ pub fn run_set_token(
     token: &str,
     refresh_token: Option<&str>,
     scope: Option<&str>,
-) -> DispatchOutcome {
+) -> ExitCode {
     if server.is_empty() {
         return empty_server_error();
     }
@@ -74,7 +74,7 @@ pub fn run_set_token(
     })
 }
 
-pub fn run_logout(server: &str) -> DispatchOutcome {
+pub fn run_logout(server: &str) -> ExitCode {
     if server.is_empty() {
         return empty_server_error();
     }

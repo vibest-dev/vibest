@@ -21,7 +21,7 @@ use crate::commands::onboard::{
     launch_failed, run_user_daemon, saved_setting_in,
 };
 use crate::parse::Values;
-use crate::rpc::{DispatchOutcome, write_stderr_line};
+use crate::rpc::write_stderr_line;
 
 const DEFAULT_AGENT: &str = "coordinator";
 pub const NO_RUNTIME_DETECTED: &str = "no runtime was detected in this environment";
@@ -369,7 +369,7 @@ fn exec_replace(
     ExitCode::FAILURE
 }
 
-pub fn run(cmd: &DefaultCommand) -> DispatchOutcome {
+pub fn run(cmd: &DefaultCommand) -> ExitCode {
     let outcome = run_user_daemon("", |client, ping, cwd| async move {
         let here = fs::canonicalize(&cwd).unwrap_or(cwd);
         let env_cfg = OnboardEnv::from_env();
@@ -386,16 +386,16 @@ pub fn run(cmd: &DefaultCommand) -> DispatchOutcome {
     });
 
     match outcome {
-        Ok(EntryOutcome::Done) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+        Ok(EntryOutcome::Done) => ExitCode::SUCCESS,
         Ok(EntryOutcome::Exec {
             file,
             args,
             env,
             chdir,
-        }) => DispatchOutcome::Exit(exec_replace(&file, &args, &env, chdir.as_deref())),
+        }) => exec_replace(&file, &args, &env, chdir.as_deref()),
         Err(message) => {
             write_stderr_line(&message);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
+            ExitCode::FAILURE
         }
     }
 }

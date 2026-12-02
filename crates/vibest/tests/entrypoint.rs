@@ -95,7 +95,7 @@ fn version_flags_print_exact_version_without_execing_cli() {
     for flag in ["--version", "-v"] {
         let out = Command::new(BIN)
             .arg(flag)
-            .env("VIBEST_CLI_EXEC", &missing_cli)
+            .env("VIBEST_DAEMON_EXEC", &missing_cli)
             .output()
             .expect("run vibest");
 
@@ -121,7 +121,7 @@ fn help_flags_render_natively_without_execing_cli() {
     ] {
         let out = Command::new(BIN)
             .args(argv)
-            .env("VIBEST_CLI_EXEC", &missing_cli)
+            .env("VIBEST_DAEMON_EXEC", &missing_cli)
             .output()
             .expect("run vibest help");
 
@@ -166,7 +166,7 @@ fn completions_flags_render_natively_without_execing_cli() {
     ] {
         let out = Command::new(BIN)
             .args(argv)
-            .env("VIBEST_CLI_EXEC", &missing_cli)
+            .env("VIBEST_DAEMON_EXEC", &missing_cli)
             .output()
             .expect("run vibest completions");
 
@@ -211,7 +211,7 @@ fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
     ] {
         let out = Command::new(BIN)
             .args(argv)
-            .env("VIBEST_CLI_EXEC", &missing_cli)
+            .env("VIBEST_DAEMON_EXEC", &missing_cli)
             .env_remove("NO_COLOR")
             .env_remove("FORCE_COLOR")
             .output()
@@ -233,7 +233,7 @@ fn closed_stdout_pipe_exits_cleanly_without_panic() {
     for argv in [&["--help"][..], &["--completions", "fish"]] {
         let mut child = Command::new(BIN)
             .args(argv)
-            .env("VIBEST_CLI_EXEC", &missing_cli)
+            .env("VIBEST_DAEMON_EXEC", &missing_cli)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -302,7 +302,7 @@ fn daemon_commands_exec_vibestd_with_exact_argv_and_vibest_cli() {
         Command::new(BIN)
             .args(["daemon", "import-check"])
             .env("VIBEST_CLI", "/custom/bin/vibest")
-            .env("VIBEST_CLI_EXEC", &stub),
+            .env("VIBEST_DAEMON_EXEC", &stub),
     );
     assert!(preserved.status.success());
     let stdout = String::from_utf8_lossy(&preserved.stdout);
@@ -364,7 +364,7 @@ fn harness_hook_fast_path_hits_unix_socket_without_execing_cli() {
         .env("VIBEST_HOME", &dir.0)
         .env("VIBEST_SESSION_ID", "ses_hook")
         .env("VIBEST_PROJECT_ID", "prj_hook")
-        .env("VIBEST_CLI_EXEC", &stub)
+        .env("VIBEST_DAEMON_EXEC", &stub)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -409,7 +409,7 @@ fn connect_fast_path_speaks_vbhttp01_directly_without_execing_cli() {
         .arg("connect")
         .env("VIBEST_HOME", &dir.0)
         .env_remove("VIBEST_SESSION_ID")
-        .env("VIBEST_CLI_EXEC", &stub)
+        .env("VIBEST_DAEMON_EXEC", &stub)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -494,7 +494,7 @@ fn connect_refuses_agent_session_without_execing_cli() {
         .arg("connect")
         .env("VIBEST_HOME", &dir.0)
         .env("VIBEST_SESSION_ID", "ses_blocked")
-        .env("VIBEST_CLI_EXEC", &stub)
+        .env("VIBEST_DAEMON_EXEC", &stub)
         .output()
         .expect("run vibest connect as agent");
 
@@ -520,7 +520,6 @@ fn symlinked_bin_resolves_packaged_libexec_vibestd() {
         Command::new(&usr_link)
             .args(["daemon", "import-check"])
             .env_remove("VIBEST_CLI")
-            .env_remove("VIBEST_CLI_EXEC")
             .env_remove("VIBEST_DAEMON_EXEC"),
     );
 
@@ -555,7 +554,6 @@ fn exec_daemon_preserves_canonical_bin_path_as_argv0_in_packaged_layout() {
             .args(["daemon", "--foreground"])
             .current_dir(&dir.0)
             .env_remove("VIBEST_CLI")
-            .env_remove("VIBEST_CLI_EXEC")
             .env_remove("VIBEST_DAEMON_EXEC"),
     );
 
@@ -649,7 +647,7 @@ fn wave_5_1b_commands_handle_local_checks_natively_without_execing_cli() {
     ] {
         let mut cmd = Command::new(BIN);
         cmd.args(argv)
-            .env("VIBEST_CLI_EXEC", &missing)
+            .env("VIBEST_DAEMON_EXEC", &missing)
             .env_remove("VIBEST_SESSION_ID");
         if let Some((k, v)) = extra_env {
             cmd.env(k, v);

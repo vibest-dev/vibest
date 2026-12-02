@@ -31,9 +31,7 @@ pub fn canonical_current_exe() -> io::Result<PathBuf> {
 }
 
 pub fn daemon_exec_override() -> Option<OsString> {
-    env::var_os("VIBEST_DAEMON_EXEC")
-        .filter(|value| !value.is_empty())
-        .or_else(|| env::var_os("VIBEST_CLI_EXEC").filter(|value| !value.is_empty()))
+    env::var_os("VIBEST_DAEMON_EXEC").filter(|value| !value.is_empty())
 }
 
 pub fn resolve_daemon_exec_from(

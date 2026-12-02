@@ -5,7 +5,7 @@ use vibest_sock::Method;
 
 use crate::commands::strip_null_fields;
 use crate::parse::{Values, parse_bool};
-use crate::rpc::{DispatchOutcome, execute_mutating_json_line, write_stderr_line};
+use crate::rpc::{execute_mutating_json_line, write_stderr_line};
 
 const SESSION_REF_OPTIONAL_FIELDS: [&str; 1] = ["machine"];
 
@@ -138,18 +138,18 @@ fn transform_edges_response(mut value: Value) -> Option<Value> {
     Some(value)
 }
 
-pub fn run(command: &SessionLinkCommand) -> DispatchOutcome {
+pub fn run(command: &SessionLinkCommand) -> ExitCode {
     if command.chain && !command.to.is_empty() {
         write_stderr_line("EmptyInput: give --chain or --to, not both");
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     }
     if command.to_machine.is_some() && command.to.is_empty() {
         write_stderr_line("EmptyInput: --to-machine needs --to");
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     }
     let Some(payload) = build_spec(command) else {
         write_stderr_line("EmptyInput: session id and machine must not be empty");
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     };
     let route = match command.kind {
         SessionLinkKind::Link => "/api/session/link",

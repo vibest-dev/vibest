@@ -25,7 +25,7 @@ use crate::commands::daemon::{
     self_command,
 };
 use crate::parse::Values;
-use crate::rpc::{DispatchOutcome, write_stderr_line, write_stdout_line};
+use crate::rpc::{write_stderr_line, write_stdout_line};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateCommand {
@@ -352,12 +352,12 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
     .await
 }
 
-pub fn run(command: &UpdateCommand) -> DispatchOutcome {
+pub fn run(command: &UpdateCommand) -> ExitCode {
     match block_on(run_async(command)) {
-        Ok(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+        Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             write_stderr_line(&message);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
+            ExitCode::FAILURE
         }
     }
 }

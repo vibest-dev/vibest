@@ -19,7 +19,7 @@ use crate::commands::daemon::replace::{
 };
 use crate::commands::daemon::restart_agents::{RestartCaller, restart_agents};
 use crate::parse::Values;
-use crate::rpc::{DispatchOutcome, write_stderr_line, write_stdout_line};
+use crate::rpc::{write_stderr_line, write_stdout_line};
 
 const VERSION_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 const IMPORT_CHECK_TIMEOUT: Duration = Duration::from_secs(120);
@@ -45,7 +45,7 @@ pub fn from_values(sub: Option<&str>, values: &Values) -> Option<DaemonCommand> 
     }
 }
 
-pub fn run(command: &DaemonCommand) -> DispatchOutcome {
+pub fn run(command: &DaemonCommand) -> ExitCode {
     match command {
         DaemonCommand::Start => run_start(),
         DaemonCommand::Restart => run_restart(),
@@ -62,10 +62,10 @@ pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
     output
 }
 
-fn run_start() -> DispatchOutcome {
+fn run_start() -> ExitCode {
     if let Err(message) = check_user_only("daemon") {
         write_stderr_line(&message);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     }
 
     let outcome = block_on(async {
@@ -78,26 +78,26 @@ fn run_start() -> DispatchOutcome {
     match outcome {
         Ok(socket) => {
             write_stdout_line(&format!("vibestd is running on {}", socket.display()));
-            DispatchOutcome::Exit(ExitCode::SUCCESS)
+            ExitCode::SUCCESS
         }
         Err(error) => {
             write_stderr_line(&error.to_string());
-            DispatchOutcome::Exit(ExitCode::FAILURE)
+            ExitCode::FAILURE
         }
     }
 }
 
-fn run_restart() -> DispatchOutcome {
+fn run_restart() -> ExitCode {
     if let Err(message) = check_user_only("daemon restart") {
         write_stderr_line(&message);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     }
 
     let command = match self_command() {
         Ok(cmd) => cmd,
         Err(message) => {
             write_stderr_line(&message);
-            return DispatchOutcome::Exit(ExitCode::FAILURE);
+            return ExitCode::FAILURE;
         }
     };
 
@@ -125,10 +125,10 @@ fn run_restart() -> DispatchOutcome {
     });
 
     match result {
-        Ok(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+        Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             write_stderr_line(&message);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
+            ExitCode::FAILURE
         }
     }
 }

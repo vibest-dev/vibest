@@ -26,11 +26,6 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
 const PING_PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 const MISMATCH_ACTION: &str = "vibest update";
 
-#[derive(Debug)]
-pub enum DispatchOutcome {
-    Exit(ExitCode),
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RpcOutcome {
     Success(Response),
@@ -60,13 +55,13 @@ pub fn write_json_line(value: &Value) -> Option<()> {
     Some(())
 }
 
-pub fn write_serialized_json<T: Serialize>(value: &T) -> DispatchOutcome {
+pub fn write_serialized_json<T: Serialize>(value: &T) -> ExitCode {
     let Ok(encoded) = serde_json::to_string(value) else {
         write_stderr_line("InvalidResponse: failed to encode output");
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     };
     write_stdout_line(&encoded);
-    DispatchOutcome::Exit(ExitCode::SUCCESS)
+    ExitCode::SUCCESS
 }
 
 pub fn expect_object(value: Value) -> Option<Value> {
@@ -96,11 +91,7 @@ pub fn ping_matches_protocol(ping: &PingResult) -> bool {
     ping.protocol == Some(f64::from(PROTOCOL))
 }
 
-pub fn format_incompatible_daemon(
-    socket: &Path,
-    ping: &PingResult,
-    missing: Option<&str>,
-) -> String {
+pub fn format_incompatible_daemon(socket: &Path, ping: &PingResult) -> String {
     let daemon_protocol = ping_protocol(ping);
     let got = match daemon_protocol {
         Some(proto) => format!("protocol {proto}"),
@@ -119,12 +110,7 @@ pub fn format_incompatible_daemon(
     };
     let daemon_desc = described(ping);
 
-    let detail = if let Some(missing_feature) = missing {
-        format!(
-            "vibestd is older ({daemon_ver}); run {MISMATCH_ACTION}. {daemon_desc} on {} has no {missing_feature}, which {self_desc} needs. If `vibest daemon restart` cannot replace it: {by_hand}.",
-            socket.display()
-        )
-    } else if daemon_protocol.is_some_and(|proto| proto > PROTOCOL) {
+    let detail = if daemon_protocol.is_some_and(|proto| proto > PROTOCOL) {
         format!(
             "{self_desc} speaks protocol {PROTOCOL}, older than {daemon_desc} on {}, which speaks {got}. Run {MISMATCH_ACTION} (again, if this was {MISMATCH_ACTION}): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest {VERSION} instead (`vibest daemon restart` cannot, as vibestd refuses this older protocol): {by_hand}.",
             socket.display()
@@ -155,11 +141,15 @@ fn probe_ping_result(socket: &Path) -> Option<PingResult> {
     serde_json::from_slice::<PingResult>(&response.body).ok()
 }
 
-pub fn incompatible_daemon_from_rejection(
-    socket: &Path,
-    fallback_version: Option<&str>,
-    fallback_protocol: Option<u32>,
-) -> String {
+fn incompatible_daemon_from_body(socket: &Path, body: Option<&Map<String, Value>>) -> String {
+    let fallback_version = body
+        .and_then(|obj| obj.get("version"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let fallback_protocol = body
+        .and_then(|obj| obj.get("protocol"))
+        .and_then(Value::as_u64)
+        .and_then(|v| u32::try_from(v).ok());
     let ping = probe_ping_result(socket).unwrap_or(PingResult {
         capabilities: None,
         command: None,
@@ -170,9 +160,23 @@ pub fn incompatible_daemon_from_rejection(
         runtimes: None,
         started_at: None,
         update: None,
-        version: fallback_version.unwrap_or("").to_string(),
+        version: fallback_version.to_string(),
     });
-    format_incompatible_daemon(socket, &ping, None)
+    format_incompatible_daemon(socket, &ping)
+}
+
+pub fn protocol_rejection_message(
+    status: u16,
+    parsed: Option<&Map<String, Value>>,
+    socket: &Path,
+) -> Option<String> {
+    let is_rejected = status == 426
+        || (status == 409
+            && parsed
+                .and_then(|obj| obj.get("_tag"))
+                .and_then(Value::as_str)
+                == Some("ProtocolRejected"));
+    is_rejected.then(|| incompatible_daemon_from_body(socket, parsed))
 }
 
 pub async fn ensure_daemon_async(
@@ -186,7 +190,7 @@ pub async fn ensure_daemon_async(
             Ok(ping)
         } else {
             Err(DaemonConnectError(format_incompatible_daemon(
-                socket, &ping, None,
+                socket, &ping,
             )))
         };
     }
@@ -204,7 +208,7 @@ pub async fn ensure_daemon_async(
         Ok(ping)
     } else {
         Err(DaemonConnectError(format_incompatible_daemon(
-            socket, &ping, None,
+            socket, &ping,
         )))
     }
 }
@@ -245,7 +249,7 @@ pub async fn with_requested_on_client_async<T, F, Fut>(
     client: Client,
     ping: PingResult,
     mut f: F,
-) -> Result<T, DispatchOutcome>
+) -> Result<T, ExitCode>
 where
     F: FnMut(Client, PingResult, Option<String>) -> Fut,
     Fut: Future<Output = Result<T, RequestedFailure>>,
@@ -265,8 +269,8 @@ where
             };
             if !ping_matches_protocol(&retry_ping) {
                 let socket = socket_path_in(&vibest_home());
-                write_stderr_line(&format_incompatible_daemon(&socket, &retry_ping, None));
-                return Err(DispatchOutcome::Exit(ExitCode::FAILURE));
+                write_stderr_line(&format_incompatible_daemon(&socket, &retry_ping));
+                return Err(ExitCode::FAILURE);
             }
             if !ping_has_capability(&retry_ping, capabilities::REQUESTS) {
                 return Err(dispatch_api_error(first_error));
@@ -279,16 +283,13 @@ where
     final_result.map_err(|failure| match failure {
         RequestedFailure::Validation(message) => {
             write_stderr_line(&message);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
+            ExitCode::FAILURE
         }
         RequestedFailure::Api(error) => dispatch_api_error(error),
     })
 }
 
-pub async fn with_requested_async<T, F, Fut>(
-    caller: &CallerContext,
-    f: F,
-) -> Result<T, DispatchOutcome>
+pub async fn with_requested_async<T, F, Fut>(caller: &CallerContext, f: F) -> Result<T, ExitCode>
 where
     F: FnMut(Client, PingResult, Option<String>) -> Fut,
     Fut: Future<Output = Result<T, RequestedFailure>>,
@@ -299,32 +300,23 @@ where
     with_requested_on_client_async(client, ping, f).await
 }
 
-pub fn dispatch_connect_error(error: DaemonConnectError) -> DispatchOutcome {
+pub fn dispatch_connect_error(error: DaemonConnectError) -> ExitCode {
     write_stderr_line(&error.0);
-    DispatchOutcome::Exit(ExitCode::FAILURE)
+    ExitCode::FAILURE
 }
 
-pub fn dispatch_api_error(error: ApiError) -> DispatchOutcome {
+pub fn dispatch_api_error(error: ApiError) -> ExitCode {
     if error.is_protocol_rejected() {
         let socket = socket_path_in(&vibest_home());
-        let (version, protocol) = match &error {
-            ApiError::Tagged(tagged) => (
-                tagged.body.get("version").and_then(Value::as_str),
-                tagged
-                    .body
-                    .get("protocol")
-                    .and_then(Value::as_u64)
-                    .and_then(|v| u32::try_from(v).ok()),
-            ),
-            _ => (None, None),
+        let body = match &error {
+            ApiError::Tagged(tagged) => Some(&tagged.body),
+            _ => None,
         };
-        write_stderr_line(&incompatible_daemon_from_rejection(
-            &socket, version, protocol,
-        ));
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        write_stderr_line(&incompatible_daemon_from_body(&socket, body));
+        return ExitCode::FAILURE;
     }
     write_stderr_line(&error.to_string());
-    DispatchOutcome::Exit(ExitCode::FAILURE)
+    ExitCode::FAILURE
 }
 
 pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String> {
@@ -359,33 +351,13 @@ pub fn classify_response(response: Response, socket: &Path) -> RpcOutcome {
             Value::Object(obj) => Some(obj),
             _ => None,
         });
-    if response.status == 426 {
-        let version = parsed
-            .as_ref()
-            .and_then(|obj| obj.get("version"))
-            .and_then(Value::as_str);
-        let protocol = parsed
-            .as_ref()
-            .and_then(|obj| obj.get("protocol"))
-            .and_then(Value::as_u64)
-            .and_then(|v| u32::try_from(v).ok());
-        return RpcOutcome::ApiFailure {
-            stderr_line: incompatible_daemon_from_rejection(socket, version, protocol),
-        };
+    if let Some(stderr_line) = protocol_rejection_message(response.status, parsed.as_ref(), socket)
+    {
+        return RpcOutcome::ApiFailure { stderr_line };
     }
     if let Some(ref obj) = parsed
         && let Some(tag) = obj.get("_tag").and_then(Value::as_str)
     {
-        if response.status == 409 && tag == "ProtocolRejected" {
-            let version = obj.get("version").and_then(Value::as_str);
-            let protocol = obj
-                .get("protocol")
-                .and_then(Value::as_u64)
-                .and_then(|v| u32::try_from(v).ok());
-            return RpcOutcome::ApiFailure {
-                stderr_line: incompatible_daemon_from_rejection(socket, version, protocol),
-            };
-        }
         if let Some(stderr_line) = format_tagged_error(tag, obj) {
             return RpcOutcome::ApiFailure { stderr_line };
         }
@@ -510,7 +482,7 @@ pub fn request_json(method: Method, route: &str, body: Option<&Value>) -> RpcOut
     }
 }
 
-pub fn dispatch_json_outcome<F>(outcome: RpcOutcome, handle: F) -> DispatchOutcome
+pub fn dispatch_json_outcome<F>(outcome: RpcOutcome, handle: F) -> ExitCode
 where
     F: FnOnce(Value) -> Option<()>,
 {
@@ -518,50 +490,45 @@ where
         RpcOutcome::Success(response) => {
             let Ok(value) = serde_json::from_slice::<Value>(&response.body) else {
                 write_stderr_line("InvalidResponse: malformed JSON response");
-                return DispatchOutcome::Exit(ExitCode::FAILURE);
+                return ExitCode::FAILURE;
             };
             match handle(value) {
-                Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+                Some(()) => ExitCode::SUCCESS,
                 None => {
                     write_stderr_line("InvalidResponse: unexpected response payload");
-                    DispatchOutcome::Exit(ExitCode::FAILURE)
+                    ExitCode::FAILURE
                 }
             }
         }
         RpcOutcome::ApiFailure { stderr_line } => {
             write_stderr_line(&stderr_line);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
+            ExitCode::FAILURE
         }
     }
 }
 
-pub fn execute_json<F>(
-    method: Method,
-    route: &str,
-    body: Option<&Value>,
-    handle: F,
-) -> DispatchOutcome
+pub fn execute_json<F>(method: Method, route: &str, body: Option<&Value>, handle: F) -> ExitCode
 where
     F: FnOnce(Value) -> Option<()>,
 {
     dispatch_json_outcome(request_json(method, route, body), handle)
 }
 
-pub fn execute_get_json<F>(route: &str, handle: F) -> DispatchOutcome
+pub fn execute_get_json<F>(route: &str, handle: F) -> ExitCode
 where
     F: FnOnce(Value) -> Option<()>,
 {
     execute_json(Method::Get, route, None, handle)
 }
 
-pub fn execute_get_json_line<F>(route: &str, transform: F) -> DispatchOutcome
+pub fn execute_get_json_line<F>(route: &str, transform: F) -> ExitCode
 where
     F: FnOnce(Value) -> Option<Value>,
 {
     execute_get_json(route, |value| write_json_line(&transform(value)?))
 }
 
-pub fn execute_post_json_line<F>(route: &str, body: Option<&Value>, transform: F) -> DispatchOutcome
+pub fn execute_post_json_line<F>(route: &str, body: Option<&Value>, transform: F) -> ExitCode
 where
     F: FnOnce(Value) -> Option<Value>,
 {
@@ -575,7 +542,7 @@ pub fn execute_mutating_json_line<F>(
     route: &str,
     payload: &Value,
     validate: F,
-) -> DispatchOutcome
+) -> ExitCode
 where
     F: FnOnce(Value) -> Option<Value>,
 {

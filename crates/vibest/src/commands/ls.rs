@@ -1,7 +1,8 @@
 use serde_json::Value;
+use std::process::ExitCode;
 
 use crate::caller::titled;
-use crate::rpc::{DispatchOutcome, execute_get_json_line};
+use crate::rpc::execute_get_json_line;
 
 pub fn transform_response(mut value: Value) -> Option<Value> {
     let Value::Object(ref mut map) = value else {
@@ -13,7 +14,7 @@ pub fn transform_response(mut value: Value) -> Option<Value> {
     Some(value)
 }
 
-pub fn run(all: bool) -> DispatchOutcome {
+pub fn run(all: bool) -> ExitCode {
     let route = if all {
         "/api/session?stopped=true"
     } else {
