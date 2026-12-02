@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -13,11 +14,11 @@ use vibest_api_types::{
 };
 use vibest_update::update_notice_message;
 
-use crate::caller::{check_user_only, non_empty_env};
+use crate::ask::{TerminalUi, Ui};
+use crate::caller::non_empty_env;
 use crate::commands::onboard::{
-    ChooseRuntimeOptions, OnboardEnv, TerminalUi, Ui, attach_command, block_on, choose_harness,
-    choose_runtime, cli_headers_from_cwd, connect_daemon, find_hc_in, launch_failed,
-    saved_setting_in,
+    ChooseRuntimeOptions, OnboardEnv, attach_command, choose_harness, choose_runtime, find_hc_in,
+    launch_failed, run_user_daemon, saved_setting_in,
 };
 use crate::parse::Values;
 use crate::rpc::{DispatchOutcome, write_stderr_line};
@@ -48,6 +49,16 @@ pub fn from_values(values: &Values) -> DefaultCommand {
         detach: values.flag_bool("detach"),
         runtime: values.flag_string("runtime"),
     }
+}
+
+pub fn caller_env_from_os<I>(entries: I) -> BTreeMap<String, String>
+where
+    I: IntoIterator<Item = (OsString, OsString)>,
+{
+    entries
+        .into_iter()
+        .filter_map(|(key, value)| Some((key.into_string().ok()?, value.into_string().ok()?)))
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,7 +120,7 @@ pub fn resolve_running(
             session_id: running.session_id.clone(),
         })),
         Some(1) => Ok(Some(RunningAction::New)),
-        Some(2) | None | Some(_) => Err(launch_failed(format!("not starting: {where_running}"))),
+        _ => Err(launch_failed(format!("not starting: {where_running}"))),
     }
 }
 
@@ -241,11 +252,10 @@ pub async fn run_default_with(
     } else {
         resolve_running(placed.running.as_ref(), ui)?
     };
-    let effective_fresh = cmd.fresh || matches!(action, Some(RunningAction::New));
-    let is_move = matches!(action, Some(RunningAction::Move { .. }));
-    let move_session_id = match action {
-        Some(RunningAction::Move { session_id }) => Some(session_id),
-        _ => None,
+    let (effective_fresh, is_move, move_session_id) = match action {
+        Some(RunningAction::Move { session_id }) => (cmd.fresh, true, Some(session_id)),
+        Some(RunningAction::New) => (true, false, None),
+        None => (cmd.fresh, false, None),
     };
 
     match placed.place {
@@ -360,29 +370,12 @@ fn exec_replace(
 }
 
 pub fn run(cmd: &DefaultCommand) -> DispatchOutcome {
-    if let Err(message) = check_user_only("") {
-        write_stderr_line(&message);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
-    }
-
-    let cwd = match env::current_dir() {
-        Ok(dir) => dir,
-        Err(error) => {
-            write_stderr_line(&launch_failed(format!(
-                "could not read current directory: {error}"
-            )));
-            return DispatchOutcome::Exit(ExitCode::FAILURE);
-        }
-    };
-    let here = fs::canonicalize(&cwd).unwrap_or(cwd);
-
-    let outcome = block_on(async {
-        let headers = cli_headers_from_cwd()?;
-        let (client, ping) = connect_daemon(headers).await?;
+    let outcome = run_user_daemon("", |client, ping, cwd| async move {
+        let here = fs::canonicalize(&cwd).unwrap_or(cwd);
         let env_cfg = OnboardEnv::from_env();
         let ctx = EntryContext {
             here: &here,
-            caller_env: env::vars().collect(),
+            caller_env: caller_env_from_os(env::vars_os()),
             env_cfg: &env_cfg,
             suppress_update_notice: non_empty_env("VIBEST_SESSION_ID").is_some()
                 || env::var_os("VIBEST_NO_UPDATE_CHECK").is_some(),
@@ -393,14 +386,14 @@ pub fn run(cmd: &DefaultCommand) -> DispatchOutcome {
     });
 
     match outcome {
-        Ok(Ok(EntryOutcome::Done)) => DispatchOutcome::Exit(ExitCode::SUCCESS),
-        Ok(Ok(EntryOutcome::Exec {
+        Ok(EntryOutcome::Done) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+        Ok(EntryOutcome::Exec {
             file,
             args,
             env,
             chdir,
-        })) => DispatchOutcome::Exit(exec_replace(&file, &args, &env, chdir.as_deref())),
-        Ok(Err(message)) | Err(message) => {
+        }) => DispatchOutcome::Exit(exec_replace(&file, &args, &env, chdir.as_deref())),
+        Err(message) => {
             write_stderr_line(&message);
             DispatchOutcome::Exit(ExitCode::FAILURE)
         }

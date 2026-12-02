@@ -1,5 +1,6 @@
 use std::fs;
 use std::io::Write;
+use std::iter;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, Stdio};
@@ -9,8 +10,10 @@ use vibest_api::{ApiError, Client};
 use vibest_api_types::{RuntimeDoctorRequest, RuntimeDoctorResponse, endpoints};
 use vibest_update::build_http_client;
 
+use crate::ask::Ui;
+
 use super::daemon::launch_failed;
-use super::{AvailableRuntime, HC, OnboardEnv, Ui};
+use super::{HC, OnboardEnv};
 
 const HC_BINARIES: &[&str] = &["hc", "herdr-core"];
 const RUNTIME_ORDER: &[&str] = &[HC, "rex", "herdr"];
@@ -42,23 +45,18 @@ fn is_executable_file(path: &Path) -> bool {
 }
 
 pub fn find_hc_in(path_env: Option<&str>, bin_dir: &Path) -> Option<PathBuf> {
-    let mut dirs: Vec<PathBuf> = path_env
+    path_env
         .unwrap_or("")
         .split(':')
         .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-        .collect();
-    dirs.push(bin_dir.to_path_buf());
-
-    for dir in dirs {
-        for binary in HC_BINARIES {
-            let candidate = dir.join(binary);
-            if is_executable_file(&candidate) {
-                return Some(candidate);
-            }
-        }
-    }
-    None
+        .map(Path::new)
+        .chain(iter::once(bin_dir))
+        .find_map(|dir| {
+            HC_BINARIES
+                .iter()
+                .map(|binary| dir.join(binary))
+                .find(|candidate| is_executable_file(candidate))
+        })
 }
 
 pub fn attach_command(argv: &[String], hc: Option<&Path>) -> Vec<String> {
@@ -81,43 +79,37 @@ pub fn attach_command(argv: &[String], hc: Option<&Path>) -> Vec<String> {
     out
 }
 
-pub async fn available_runtimes(
-    client: &Client,
-    env_cfg: &OnboardEnv,
-) -> Result<Vec<AvailableRuntime>, ApiError> {
-    let rows: RuntimeDoctorResponse = client
+async fn runtime_doctor(client: &Client) -> Result<RuntimeDoctorResponse, ApiError> {
+    client
         .post_json(
             endpoints::RUNTIME_DOCTOR.path,
             &RuntimeDoctorRequest {
                 harnesses: Vec::new(),
             },
         )
-        .await?;
+        .await
+}
+
+pub async fn available_runtimes(
+    client: &Client,
+    env_cfg: &OnboardEnv,
+) -> Result<Vec<String>, ApiError> {
+    let rows = runtime_doctor(client).await?;
     let hc = find_hc_in(env_cfg.path_env.as_deref(), &env_cfg.bin_dir);
-    let mut found: Vec<AvailableRuntime> = rows
+    let mut found: Vec<String> = rows
         .into_iter()
         .filter(|row| {
             row.status == "online" || (row.kind == HC && row.status == "offline" && hc.is_some())
         })
-        .map(|row| AvailableRuntime {
-            online: row.status == "online",
-            kind: row.kind,
-        })
+        .map(|row| row.kind)
         .collect();
-    found.sort_by_key(|row| runtime_rank(&row.kind));
+    found.sort_by_key(|kind| runtime_rank(kind));
     Ok(found)
 }
 
 async fn hc_online(client: &Client) -> Result<bool, ApiError> {
-    let rows: RuntimeDoctorResponse = client
-        .post_json(
-            endpoints::RUNTIME_DOCTOR.path,
-            &RuntimeDoctorRequest {
-                harnesses: Vec::new(),
-            },
-        )
-        .await?;
-    Ok(rows
+    Ok(runtime_doctor(client)
+        .await?
         .iter()
         .any(|row| row.kind == HC && row.status == "online"))
 }
@@ -134,12 +126,10 @@ fn run_shown(file: &Path, args: &[&str]) -> i32 {
         .unwrap_or(-1)
 }
 
-pub async fn ensure_runtime_with(
+pub async fn ensure_runtime(
     client: &Client,
     kind: &str,
     env_cfg: &OnboardEnv,
-    poll_interval: Duration,
-    timeout: Duration,
 ) -> Result<(), String> {
     if kind != HC || hc_online(client).await.map_err(|error| error.to_string())? {
         return Ok(());
@@ -157,7 +147,7 @@ pub async fn ensure_runtime_with(
         )));
     }
 
-    let deadline = Instant::now() + timeout;
+    let deadline = Instant::now() + HC_READY_TIMEOUT;
     loop {
         if hc_online(client).await.map_err(|error| error.to_string())? {
             return Ok(());
@@ -169,16 +159,8 @@ pub async fn ensure_runtime_with(
                 hc.display()
             )));
         }
-        tokio::time::sleep(poll_interval.min(deadline.saturating_duration_since(now))).await;
+        tokio::time::sleep(HC_POLL_INTERVAL.min(deadline.saturating_duration_since(now))).await;
     }
-}
-
-pub async fn ensure_runtime(
-    client: &Client,
-    kind: &str,
-    env_cfg: &OnboardEnv,
-) -> Result<(), String> {
-    ensure_runtime_with(client, kind, env_cfg, HC_POLL_INTERVAL, HC_READY_TIMEOUT).await
 }
 
 async fn fetch_installer_script(url: &str) -> Result<Vec<u8>, String> {

@@ -6,16 +6,17 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Value, json};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::{TcpListener, UnixListener};
 use tokio::process::Command;
 use tokio::task::JoinHandle;
 use vibest::commands::harness_setup::{setup_harnesses, update_harnesses};
 use vibest::commands::onboard::{
-    ChooseRuntimeOptions, attach_command, choose_runtime, run_onboard_with, save_setting_in,
-    saved_setting_in, strip_jsonc,
+    ChooseRuntimeOptions, attach_command, choose_runtime, connect_daemon_at, run_onboard_with,
+    save_setting_in, saved_setting_in, strip_jsonc,
 };
-use vibest_api_types::PROTOCOL;
+use vibest_api::{CallerHeaders, Client};
+use vibest_api_types::{HarnessListResponse, PROTOCOL, endpoints};
 
 use self::fixture::{BIN, MockDaemon, MockUi, TempDir, env_in};
 
@@ -560,4 +561,115 @@ async fn binary_user_only_refusals_and_no_setup_work_without_cli_fallback() {
         "Every installed harness needs no setup.\n"
     );
     assert!(out.stderr.is_empty());
+}
+
+#[tokio::test]
+async fn connect_daemon_pings_without_caller_headers_and_does_not_swallow_http_errors() {
+    type RecordedHeaders = Vec<(String, Vec<(String, String)>)>;
+    let dir = TempDir::new("ping-hdrs");
+    let socket = dir.0.join("vibest.sock");
+    let listener = UnixListener::bind(&socket).expect("bind unix socket");
+    let seen_headers: Arc<Mutex<RecordedHeaders>> = Arc::new(Mutex::new(Vec::new()));
+    let seen_clone = Arc::clone(&seen_headers);
+    let server = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let seen_clone = Arc::clone(&seen_clone);
+            tokio::spawn(async move {
+                let mut reader = BufReader::new(stream);
+                let mut req_line = String::new();
+                if reader.read_line(&mut req_line).await.unwrap_or(0) == 0 {
+                    return;
+                }
+                let path = req_line
+                    .split_whitespace()
+                    .nth(1)
+                    .unwrap_or("/")
+                    .to_string();
+                let mut headers = Vec::new();
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).await.unwrap_or(0) == 0 {
+                        return;
+                    }
+                    let trimmed = line.trim_end_matches(['\r', '\n']);
+                    if trimmed.is_empty() {
+                        break;
+                    }
+                    if let Some((k, v)) = trimmed.split_once(':') {
+                        headers.push((k.trim().to_ascii_lowercase(), v.trim().to_string()));
+                    }
+                }
+                seen_clone
+                    .lock()
+                    .expect("lock")
+                    .push((path.clone(), headers));
+                let body = match path.as_str() {
+                    "/api/daemon/ping" => {
+                        json!({ "protocol": PROTOCOL, "version": vibest::VERSION }).to_string()
+                    }
+                    "/api/harness" => "[]".to_string(),
+                    _ => "{}".to_string(),
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                let mut stream = reader.into_inner();
+                let _ = stream.write_all(resp.as_bytes()).await;
+                let _ = stream.shutdown().await;
+            });
+        }
+    });
+
+    let (client, ping) = connect_daemon_at(&socket, CallerHeaders::cli("/tmp/my-repo"), false)
+        .await
+        .expect("connect_daemon_at");
+    assert_eq!(ping.version, vibest::VERSION);
+    let _: HarnessListResponse = client
+        .get_json(endpoints::HARNESS_LIST.path)
+        .await
+        .expect("harness list");
+    server.abort();
+
+    let recorded = seen_headers.lock().expect("lock").clone();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[0].0, "/api/daemon/ping");
+    assert!(recorded[0].1.iter().any(|(k, _)| k == "vibest-protocol"));
+    assert!(!recorded[0].1.iter().any(|(k, _)| k == "vibest-caller"));
+    assert!(!recorded[0].1.iter().any(|(k, _)| k == "vibest-repository"));
+    assert_eq!(recorded[1].0, "/api/harness");
+    assert!(
+        recorded[1]
+            .1
+            .iter()
+            .any(|(k, v)| k == "vibest-caller" && v == "cli")
+    );
+    assert!(
+        recorded[1]
+            .1
+            .iter()
+            .any(|(k, v)| k == "vibest-repository" && v == "/tmp/my-repo")
+    );
+
+    let err_dir = TempDir::new("ping-500");
+    let err_daemon = MockDaemon::start(
+        &err_dir.0,
+        Arc::new(|_, _, _| (500, r#"{"message":"ping exploded"}"#.to_string())),
+    )
+    .await;
+    let err = connect_daemon_at(&err_daemon.socket, CallerHeaders::cli("/tmp/repo"), true)
+        .await
+        .expect_err("500 ping must not be swallowed");
+    assert!(err.contains("ping exploded"), "unexpected error: {err}");
+
+    let missing_socket = err_dir.0.join("missing.sock");
+    let missing_err = Client::unix(&missing_socket)
+        .expect("client")
+        .ping()
+        .await
+        .expect_err("missing socket fails");
+    assert!(
+        missing_err.is_connect_error(),
+        "missing Unix socket must classify as connect error: {missing_err:?}"
+    );
 }

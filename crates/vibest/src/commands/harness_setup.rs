@@ -1,4 +1,4 @@
-use std::process::{Command as ProcessCommand, ExitCode, Stdio};
+use std::process::{Command as ProcessCommand, Stdio};
 
 use vibest_api::Client;
 use vibest_api_types::{
@@ -7,18 +7,9 @@ use vibest_api_types::{
 };
 use vibest_update::is_outdated;
 
-use crate::ask;
-use crate::caller::check_user_only;
-use crate::commands::onboard::{
-    TerminalUi, Ui, block_on, cli_headers_from_cwd, connect_daemon, launch_failed,
-};
-use crate::rpc::{DispatchOutcome, write_stderr_line};
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct SetupOutcome {
-    pub plans: Vec<HarnessSetupResponseItem>,
-    pub ready: Vec<String>,
-}
+use crate::ask::{self, TerminalUi, Ui};
+use crate::commands::onboard::{launch_failed, run_user_command};
+use crate::rpc::DispatchOutcome;
 
 fn show_plan(plan: &HarnessSetupResponseItem, ui: &mut dyn Ui) {
     let verb = if plan.before.is_none() {
@@ -43,7 +34,7 @@ pub async fn setup_harnesses(
     client: &Client,
     ui: &mut dyn Ui,
     only: Option<&str>,
-) -> Result<SetupOutcome, String> {
+) -> Result<usize, String> {
     let plans: HarnessSetupResponse = client
         .get_json_query(
             endpoints::HARNESS_SETUP.path,
@@ -65,7 +56,6 @@ pub async fn setup_harnesses(
         )));
     }
 
-    let mut ready = Vec::new();
     for plan in &plans {
         show_plan(plan, ui);
         if ui.ask_confirm(&format!("Apply this change to {}?", plan.file), false) {
@@ -79,7 +69,6 @@ pub async fn setup_harnesses(
                 )
                 .await
                 .map_err(|error| error.to_string())?;
-            ready.push(plan.harness.clone());
             ui.write_stdout(&format!("{} is set up.", plan.harness));
         } else {
             ui.write_stdout(&format!(
@@ -89,7 +78,7 @@ pub async fn setup_harnesses(
         }
     }
 
-    Ok(SetupOutcome { plans, ready })
+    Ok(plans.len())
 }
 
 fn run_in_terminal(argv: &[String]) -> i32 {
@@ -204,58 +193,28 @@ pub async fn update_harnesses(
 }
 
 pub fn run_setup(only: Option<&str>) -> DispatchOutcome {
-    if let Err(message) = check_user_only("harness setup") {
-        write_stderr_line(&message);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
-    }
-
     let only_owned = only.map(str::to_owned);
-    let result = block_on(async {
-        let headers = cli_headers_from_cwd()?;
-        let (client, _) = connect_daemon(headers).await?;
+    run_user_command("harness setup", |client, _, _| async move {
         let mut ui = TerminalUi;
-        let outcome = setup_harnesses(&client, &mut ui, only_owned.as_deref()).await?;
-        if outcome.plans.is_empty() {
+        let count = setup_harnesses(&client, &mut ui, only_owned.as_deref()).await?;
+        if count == 0 {
             ui.write_stdout(&format!(
                 "{} needs no setup.",
                 only_owned.as_deref().unwrap_or("Every installed harness")
             ));
         }
-        Ok::<(), String>(())
-    });
-
-    match result {
-        Ok(Ok(())) => DispatchOutcome::Exit(ExitCode::SUCCESS),
-        Ok(Err(message)) | Err(message) => {
-            write_stderr_line(&message);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
-        }
-    }
+        Ok(())
+    })
 }
 
 pub fn run_update(only: Option<&str>) -> DispatchOutcome {
-    if let Err(message) = check_user_only("harness update") {
-        write_stderr_line(&message);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
-    }
-
     let only_owned = only.map(str::to_owned);
-    let result = block_on(async {
-        let headers = cli_headers_from_cwd()?;
-        let (client, _) = connect_daemon(headers).await?;
+    run_user_command("harness update", |client, _, _| async move {
         let mut ui = TerminalUi;
         let targets = update_harnesses(&client, &mut ui, only_owned.as_deref()).await?;
         if targets.is_empty() {
             ui.write_stdout("Every installed harness meets its minimum version.");
         }
-        Ok::<(), String>(())
-    });
-
-    match result {
-        Ok(Ok(())) => DispatchOutcome::Exit(ExitCode::SUCCESS),
-        Ok(Err(message)) | Err(message) => {
-            write_stderr_line(&message);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
-        }
-    }
+        Ok(())
+    })
 }

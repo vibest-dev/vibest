@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::task::JoinHandle;
-use vibest::ask;
-use vibest::commands::onboard::{OnboardEnv, Ui};
+use vibest::ask::{self, Ui};
+use vibest::commands::onboard::OnboardEnv;
 use vibest_api::{CallerHeaders, Client};
 
 pub const BIN: &str = env!("CARGO_BIN_EXE_vibest");
@@ -77,7 +77,7 @@ impl Ui for MockUi {
 pub type Handler = Arc<dyn Fn(&str, &str, &[u8]) -> (u16, String) + Send + Sync>;
 
 pub struct MockDaemon {
-    socket: PathBuf,
+    pub socket: PathBuf,
     task: JoinHandle<()>,
 }
 

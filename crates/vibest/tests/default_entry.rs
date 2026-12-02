@@ -2,7 +2,9 @@
 mod fixture;
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -11,7 +13,7 @@ use serde_json::{Value, json};
 use tokio::process::Command;
 use vibest::commands::default::{
     DefaultCommand, EntryContext, EntryOutcome, NO_RUNTIME_DETECTED, RunningAction,
-    resolve_running, run_default_with,
+    caller_env_from_os, resolve_running, run_default_with,
 };
 use vibest::commands::onboard::saved_setting_in;
 use vibest_api_types::{
@@ -43,6 +45,25 @@ fn sample_ping(agents_cap: bool, latest_update: Option<&str>) -> PingResult {
 
 fn test_env(dir: &Path) -> vibest::commands::onboard::OnboardEnv {
     env_in(dir, "http://127.0.0.1:1")
+}
+
+#[test]
+fn caller_env_from_os_skips_non_utf8_entries_without_panicking() {
+    let bad_key = OsString::from_vec(vec![b'B', 0xFF]);
+    let bad_val = OsString::from_vec(vec![0xFE, b'V']);
+    let env = caller_env_from_os([
+        (OsString::from("TERM"), OsString::from("xterm")),
+        (bad_key, OsString::from("ignored")),
+        (OsString::from("BAD_VAL"), bad_val),
+        (OsString::from("HOME"), OsString::from("/tmp/home")),
+    ]);
+    assert_eq!(
+        env,
+        BTreeMap::from([
+            ("HOME".to_string(), "/tmp/home".to_string()),
+            ("TERM".to_string(), "xterm".to_string()),
+        ])
+    );
 }
 
 #[test]
