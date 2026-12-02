@@ -754,7 +754,7 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
     )
 
     it.effect(
-      "matches byte-for-byte on skill ls, skill get, and status (running and stopped daemon) natively without fallback",
+      "matches byte-for-byte on skill ls, skill get, skill path, completion, and status (running and stopped daemon) natively without fallback",
       () =>
         Effect.gen(function* () {
           const fixture = yield* ParityFixture
@@ -769,6 +769,19 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
             ["skill", "get", "nonexistent"],
             ["skill", "get", "../core"],
             ["skill", "get", ""],
+            ["skill", "path"],
+            { args: ["skill", "path"], cwd: "outside", label: "skill path outside repo" },
+            ["skill", "path", "core"],
+            ["skill", "path", "delegate"],
+            ["skill", "path", "mcp"],
+            ["skill", "path", "pipeline"],
+            ["skill", "path", "nonexistent"],
+            ["skill", "path", "../core"],
+            ["skill", "path", ""],
+            ["completion", "bash"],
+            ["completion", "zsh"],
+            ["completion", "fish"],
+            ["completion"],
             { args: ["status"], normalizeStdout: normalizeStatusLoad },
             { args: ["status"], cwd: "outside", label: "status outside repo", normalizeStdout: normalizeStatusLoad },
             {
@@ -799,6 +812,23 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
             "not running",
           )
           assert.strictEqual((JSON.parse(running.stdout) as { daemon: { status: string } }).daemon.status, "running")
+
+          const stoppedRoot = yield* runBinary(RUST_BIN, ["skill", "path"], {
+            cwd: fixture.outside,
+            env: envFor(fixture, { VIBEST_HOME: fixture.stoppedHome }, true),
+          })
+
+          const stoppedCore = yield* runBinary(RUST_BIN, ["skill", "path", "core"], {
+            cwd: fixture.outside,
+            env: envFor(fixture, { VIBEST_HOME: fixture.stoppedHome }, true),
+          })
+
+          assert.strictEqual(stoppedRoot.code, 0, stoppedRoot.stderr)
+          assert.strictEqual(stoppedCore.code, 0, stoppedCore.stderr)
+          assert.strictEqual(stoppedRoot.stderr, "")
+          assert.strictEqual(stoppedCore.stderr, "")
+          assert.strictEqual(stoppedCore.stdout.trim(), path.join(stoppedRoot.stdout.trim(), "core"))
+          assert.isTrue(fs.existsSync(path.join(stoppedCore.stdout.trim(), "SKILL.md")))
         }),
       TIMEOUT,
     )
@@ -808,8 +838,6 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
       () =>
         assertParityCases(
           [
-            ["skill", "path"],
-            ["skill", "path", "core"],
             { args: ["attention", "reply", "att_missing", "-"], stdin: "hello\n", label: "attention reply stdin" },
             ["send", "", "hi"],
             ["result", "--machine", "", "ses_1"],
