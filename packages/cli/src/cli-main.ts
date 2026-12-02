@@ -1,14 +1,11 @@
 import * as Logging from "@vibest/client/logging"
-import { commands } from "@vibest/plugin-builtins"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { Effect } from "effect"
 
 import * as Platform from "#platform"
 
 import { TypedAhead } from "./ask.ts"
-import { userOnly } from "./caller.ts"
 import * as Cli from "./cli.ts"
-import { clients } from "./client.ts"
 import { Commands } from "./commands/commands.ts"
 import { materializeEmbedded } from "./embedded-assets.ts"
 import { Runtime } from "./framework/runtime.ts"
@@ -126,7 +123,6 @@ const replacements = [...Platform.replacements, Platform.app({ version: VERSION 
 
 Runtime.run(Commands, Handlers, {
   version: VERSION,
-  extra: { after: "update", commands: commands(userOnly, clients) },
   rootFooter: ROOT_HELP_FOOTER,
 }).pipe(
   Cli.printFailure,

@@ -338,7 +338,6 @@ describe("wizard entry", () => {
 
         const exit = yield* CliRuntime.run(EntryCommands, entryHandlers, {
           version: "0.0.0-test",
-          extra: { after: "daemon", commands: [] },
         }).pipe(
           Effect.provideService(CliHost, {
             daemon: host,
@@ -423,7 +422,6 @@ describe("vibest --session inside herdr", () => {
 
         const exit = yield* CliRuntime.run(EntryCommands, entryHandlers, {
           version: "0.0.0-test",
-          extra: { after: "daemon", commands: [] },
         }).pipe(
           Effect.provide(Stdio.layerTest({ args: Effect.succeed(["--session", "other", "--in-parent", repo]) })),
           Effect.provideService(CliHost, {
@@ -488,7 +486,6 @@ describe("vibest --session inside herdr", () => {
 
       const exit = yield* CliRuntime.run(EntryCommands, entryHandlers, {
         version: "0.0.0-test",
-        extra: { after: "daemon", commands: [] },
       }).pipe(
         Effect.provide(Stdio.layerTest({ args: Effect.succeed(["--harness", "pi", "--env", "MAIN_PROBE=" + secret]) })),
         Effect.provideService(CliHost, { daemon: host, replacements: [], exec: () => {}, parseJsonc: JSON.parse }),

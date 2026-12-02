@@ -16,7 +16,7 @@ const vibest = (args: ReadonlyArray<string>) =>
 
 describe("vibest --help", () => {
   it.effect(
-    "groups the commands with one-line summaries, hides connect and herdr, and ends with paths and agent guidance",
+    "groups the commands with one-line summaries, hides connect, and ends with paths and agent guidance",
     () =>
       Effect.gen(function* () {
         const r = yield* vibest(["--help"])
@@ -28,7 +28,7 @@ describe("vibest --help", () => {
         assert.match(r.stdout, /^ {2}run +Start a session on a task and print its id$/m)
         assert.include(r.stdout, "SKIP if the relevant vibest skill is already in your context")
         assert.include(r.stdout, "vibest skill get core")
-        assert.notMatch(r.stdout, /^ {2}(connect|herdr)\b/m)
+        assert.notMatch(r.stdout, /^ {2}connect\b/m)
         assert.isBelow(r.stdout.split("\n").length, 90)
       }).pipe(Effect.provide(Platform.services)),
     TIMEOUT,
@@ -38,15 +38,10 @@ describe("vibest --help", () => {
     "hidden commands keep their own help, and a subcommand page keeps its full description without the footer",
     () =>
       Effect.gen(function* () {
-        const [connect, herdr, run] = yield* Effect.all([
-          vibest(["connect", "--help"]),
-          vibest(["herdr", "--help"]),
-          vibest(["run", "--help"]),
-        ])
+        const [connect, run] = yield* Effect.all([vibest(["connect", "--help"]), vibest(["run", "--help"])])
 
-        assert.deepStrictEqual([connect.code, herdr.code, run.code], [0, 0, 0])
+        assert.deepStrictEqual([connect.code, run.code], [0, 0])
         assert.include(connect.stdout, "vibest connect")
-        assert.include(herdr.stdout, "vibest herdr")
         assert.include(run.stdout, "Do not tell the session to make its own worktree")
         assert.notInclude(run.stdout, "FOR AI AGENTS")
       }).pipe(Effect.provide(Platform.services)),

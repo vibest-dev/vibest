@@ -58,7 +58,7 @@ Reference implementations:
 | D11 | Information comes through the best channel each CLI offers: hooks forward events and results where a CLI has them; an agent's own `vibest send` carries what it decides to say; reading the screen is last.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | D12 | Where omac's implementation is good, vibest copies its code and tests and refactors them (session → Agent and Run, inbox row → Message, plugin hooks → §7 kinds) instead of designing again. §15 lists every part.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | D13 | The engine knows one kind of session, described by an agent definition. Routing, permissions and whether a session may spawn are data and plugin policy, never branches in the code. The coordinator mode (one entry session and its subagents) is the configuration of the default plugin (§1.1). Status: built for agent definitions (`coordinator` and `general` are definitions a builtin plugin registers; no code branch on either); the other planned parts of §1 are not.                                                                                                                                                                                                                                                                      |
-| D14 | vibest is not bound to herdr. `schema`, `core`, `server`, `protocol`, `client`, the harness adapters, and the integrations never import herdr or name its types; they use the Runtime port (§10) and vibest's own types (Agent `status`, `runtime { kind, address }`). Everything herdr-specific (`@vibest/herdr-sdk`, `runtime-herdr`, the herdr plugin, the presenter) lives in herdr packages and the herdr product. Runtimes are plugins registering the `Runtime` API (`runtime-port.md`, `plugin/src/effect/runtime.ts`): herdr, rex and tern are builtin; another product is a new plugin, not a core change.                                                                                                                                   |
+| D14 | vibest is not bound to herdr. `schema`, `core`, `server`, `protocol`, `client`, the harness adapters, and the integrations never import herdr or name its types; they use the Runtime port (§10) and vibest's own types (Agent `status`, `runtime { kind, address }`). Everything herdr-specific (`@vibest/herdr-sdk`, `runtime-herdr`, the presenter) lives in herdr packages and the herdr product. Runtimes are plugins registering the `Runtime` API (`runtime-port.md`, `plugin/src/effect/runtime.ts`): herdr, rex and tern are builtin; another product is a new plugin, not a core change.                                                                                                                                                     |
 
 ## 1. A multi-CLI agent engine
 
@@ -199,10 +199,10 @@ platform-bun           util, schema, plugin, core, client, server, plugin-builti
 plugin-builtins        plugin, plugin-harnesses, plugin-idle-stop, plugin-report-reminder, runtime-herdr, runtime-herdr-core, runtime-rex
 plugin-idle-stop       plugin
 plugin-report-reminder plugin
-cli                    schema, protocol, client, plugin-builtins, server/daemon (and HANDOFF_ENV of server/server), #platform
+cli                    schema, protocol, client, server/daemon (and HANDOFF_ENV of server/server), #platform
 plugin-harnesses       plugin, schema
 runtime-herdr-core     plugin, schema, herdr-core-sdk
-runtime-herdr          plugin, schema, protocol, client, herdr-sdk
+runtime-herdr          plugin, schema, herdr-sdk
 runtime-rex            plugin
 harness-claude         schema, protocol
 harness-pi             schema, protocol, client
@@ -954,7 +954,7 @@ works on day one.
 | Read-only      | arguments that keep the CLI from editing files (plan or read-only sandbox modes)                                                         | the instruction "do not edit files" |
 | Interrupt      | keys that stop the agent's current work                                                                                                  | `Escape`                            |
 
-**Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `herdr-plugin/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` (with a stable `<VIBEST_HOME>/herdr-plugin` symlink); `VIBEST_HARNESSES` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs -e <dir>/presentation.mjs`, Claude Code and Cursor `--plugin-dir <dir>`, Grok Build `--no-leader --plugin-dir <dir>`. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
+**Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `skills/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/`; `VIBEST_HARNESSES` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs -e <dir>/presentation.mjs`, Claude Code and Cursor `--plugin-dir <dir>`, Grok Build `--no-leader --plugin-dir <dir>`. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
 Each of these adds to what the harness loads; the user's own plugins, extensions and hooks keep loading beside it
 (checked against Pi 1.4, Claude Code 2.1.316 and cursor-agent 2026.11.13). Why not install into the harness's config:
 
@@ -1091,16 +1091,8 @@ message to continue).
 
 ## 11. Herdr TUI surface
 
-The Herdr TUI product makes vibest usable inside herdr through herdr's own extension points (herdr 0.9.5).
+The Herdr TUI product projects vibest state onto herdr through herdr's APIs (herdr 0.9.5).
 
-- **herdr plugin** in `packages/cli` (`herdr-plugin.toml`). Every entrypoint runs `vibest <command>` and
-  reads `HERDR_PLUGIN_CONTEXT_JSON`; the plugin holds no state.
-  - Actions with keybindings: open the entry session, run a definition on behalf of the entry session,
-    stop. The focused pane resolves to its Agent and Run.
-  - Panes: a Run list overlay (each Run with its Agents); a Subscriptions overlay (usage per harness); a command palette popup listing the
-    `command` catalog, which is how vibest plugins reach herdr without runtime action registration.
-  - The daemon already subscribes to herdr events (§10); the plugin adds no event hooks of its own.
-  - A startup hook asks the daemon to republish metadata, since herdr does not restore tokens.
 - **Presenter** (Product side of the runtime) projects vibest events onto herdr:
   - pane metadata: `display_agent` (`reviewer · claude`), `state_labels` (`blocked` → `waiting for you`),
     tokens `$definition`, `$run`, `$subscription`, `$machine`, plus labels;

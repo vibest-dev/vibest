@@ -161,16 +161,12 @@ mod tests {
         assert!(ps.starts_with("###-begin-vibest-completions-###\n"));
 
         assert!(bash.contains("_vibest_upgrade()"));
-        assert!(!bash.contains("_vibest_herdr"));
         assert!(!bash.contains("_vibest_connect"));
         assert!(zsh.contains("'upgrade:"));
-        assert!(!zsh.contains("'herdr:"));
         assert!(!zsh.contains("'connect:"));
         assert!(fish.contains("-a 'upgrade'"));
-        assert!(!fish.contains("-a 'herdr'"));
         assert!(!fish.contains("-a 'connect'"));
         assert!(ps.contains("name = 'upgrade'"));
-        assert!(!ps.contains("name = 'herdr'"));
         assert!(!ps.contains("name = 'connect'"));
     }
 }

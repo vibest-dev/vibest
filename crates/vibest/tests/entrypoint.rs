@@ -78,7 +78,6 @@ fn help_flags_render_natively_without_execing_cli() {
         &["upgrade", "--help"],
         &["mcp", "rm", "--help"],
         &["connect", "--help"],
-        &["herdr", "startup", "-h"],
     ] {
         let out = Command::new(BIN)
             .args(argv)

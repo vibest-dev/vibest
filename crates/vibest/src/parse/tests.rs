@@ -86,10 +86,6 @@ fn parses_help_paths_aliases_short_clusters_and_precedence() {
         Some(vec!["vibest", "connect"])
     );
     assert_eq!(
-        help_names(&["herdr", "startup", "--help"]),
-        Some(vec!["vibest", "herdr", "startup"])
-    );
-    assert_eq!(
         help_names(&["--new", "ls", "--help"]),
         Some(vec!["vibest", "ls"])
     );

@@ -15,7 +15,6 @@ export interface ArchiveEntry {
 export interface MaterializedAssets {
   readonly root: string
   readonly harnesses: string
-  readonly herdrPlugin: string
   readonly skills: string
 }
 
@@ -98,24 +97,6 @@ export const packDirectoryArchive = (
   return encodeArchive(entries)
 }
 
-const linkHerdrPlugin = (home: string, herdrPlugin: string) => {
-  if (!fs.existsSync(herdrPlugin)) return
-  const link = path.join(home, "herdr-plugin")
-
-  try {
-    if (fs.lstatSync(link).isSymbolicLink() && fs.readlinkSync(link) === herdrPlugin) return
-  } catch {}
-
-  const tmp = path.join(home, `.herdr-plugin.${process.pid}.${Math.random().toString(36).slice(2, 10)}`)
-
-  try {
-    fs.symlinkSync(herdrPlugin, tmp)
-    fs.renameSync(tmp, link)
-  } catch {
-    fs.rmSync(tmp, { force: true })
-  }
-}
-
 export const materializeAssets = (home: string, version: string, archive: Uint8Array): MaterializedAssets => {
   const hash = crypto.createHash("sha256").update(archive).digest("hex").slice(0, 16)
   const cacheRoot = path.join(home, "cache", "assets")
@@ -155,13 +136,9 @@ export const materializeAssets = (home: string, version: string, archive: Uint8A
     }
   }
 
-  const herdrPlugin = path.join(target, "herdr-plugin")
-  linkHerdrPlugin(home, herdrPlugin)
-
   return {
     root: target,
     harnesses: path.join(target, "harnesses"),
-    herdrPlugin,
     skills: path.join(target, "skills"),
   }
 }

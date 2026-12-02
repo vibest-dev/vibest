@@ -401,7 +401,6 @@ const ROOT_COMMANDS: &[CommandSpec] = &[
     system::DOCTOR,
     system::COMPLETION,
     system::UPDATE,
-    system::HERDR,
     system::DAEMON,
     system::CONNECT,
 ];

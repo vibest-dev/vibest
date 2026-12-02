@@ -14,7 +14,7 @@ import {
   subagentFolder,
   type Step,
 } from "../fake-model.ts"
-import { replyOf, binary, expect, herdr, paneOf, row, Skip, until } from "../world.ts"
+import { replyOf, binary, expect, row, Skip, until } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 type Info = { directory: string; preferences: string; notes: string; memories: string; artifacts: string }
@@ -323,49 +323,6 @@ const checks: ReadonlyArray<Check> = [
       expect(init.code === 0, init.stderr)
       const none = (JSON.parse(await w.ok(["ls"], { cwd: repo, env })) as { sessions: Array<unknown> }).sessions
       expect(none.length === 0, `ls in a repository that is no project: ${JSON.stringify(none)}`)
-    },
-  },
-
-  {
-    id: "S38",
-    title: "herdr open-entry focuses the entry session's pane through vibestd",
-    run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-      await w.startEntry({ harness: "pi", env: { PI_CODING_AGENT_DIR: w.config.pi } })
-      const context = JSON.stringify({ workspace_cwd: w.repository })
-      const focused = await w.ok(["herdr", "open-entry"], { env: { HERDR_PLUGIN_CONTEXT_JSON: context } })
-      expect(focused.startsWith("focused "), `open-entry: ${focused}`)
-      const socket = path.join(w.home, ".config", "herdr", "sessions", w.herdrSession, "herdr.sock")
-
-      const panes = async () =>
-        ((await herdr(socket, "pane.list", {})) as { panes: Array<{ pane_id: string }> }).panes.map((p) => p.pane_id)
-
-      const entry = (await w.entryOf(w.repository))!
-      await until(
-        "the entry session ready",
-        () =>
-          row<{ ready: number | null }>(
-            w,
-            "SELECT ready_at AS ready FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
-            entry,
-          )?.ready != null,
-        30_000,
-      )
-      const entryPane = paneOf(w, entry)!
-      const before = new Set(await panes())
-      await herdr(socket, "pane.close", { pane_id: entryPane })
-      await until("the entry session pane closed", async () => !(await panes()).includes(entryPane), 15_000)
-
-      const opened = await w.ok(["herdr", "open-entry"], {
-        env: { HERDR_PLUGIN_CONTEXT_JSON: context, HERDR_SOCKET_PATH: socket },
-      })
-
-      expect(opened.startsWith("opened "), `open-entry after quit: ${opened}`)
-      const after = await panes()
-      expect(
-        after.some((id) => !before.has(id)),
-        `no new pane in ${after.join(",")}`,
-      )
     },
   },
   {
