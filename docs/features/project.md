@@ -73,9 +73,9 @@ nothing, and the CLI runs no git to find that out.
 ## P12. Archiving a Project
 
 `vibest project archive` hides a Project: `vibest project ls` no longer shows it (`--all` does, with `archivedAt`),
-its active automations are paused, and its repository and Project folder stay byte-identical. It is refused while the
-Project has a session that is not archived; `--force` archives those sessions first and names any worktree kept
-because it has changes. `vibest` in the Project's directory, or `vibest project unarchive <id>`, brings back the same
-Project with its memories, tasks and history. When vibestd starts, a Project whose directory is gone (its parent still
-there) and that has no session left unarchived is archived the same way. An agent may not archive, unarchive or list
-Projects.
+its active automations are paused, exited unarchived sessions are archived (keeping any worktree that has changes), and
+its repository and Project folder stay byte-identical. It is refused while the Project has a live session; `--force`
+archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory, or
+`vibest project unarchive <id>`, brings back the same Project with its memories, tasks and history. When vibestd starts,
+a Project whose directory is gone (its parent still there) and that has no live session is archived the same way. An
+agent may not archive, unarchive or list Projects.

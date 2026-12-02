@@ -151,6 +151,7 @@
   "ignorePatterns": [
     "dist",
     "node_modules",
+    "target",
     ".cache",
     "packages/herdr-sdk/src/generated",
     "packages/herdr-core-sdk/src/generated",

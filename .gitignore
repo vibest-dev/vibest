@@ -1,5 +1,6 @@
 node_modules/
 dist/
+target/
 packages/cli/test/.tmp/
 packages/core/test/.tmp*/
 packages/cli/.*.bun-build

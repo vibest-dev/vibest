@@ -51,7 +51,7 @@ export const project = Spec.make("project", {
     }),
     Spec.make("archive", {
       description:
-        "Hide a project from vibest: its automations are paused and it leaves the project list. Its repository and its project folder (memories, notes, artifacts, tasks) are kept, and running vibest in it again brings it back. Refused while it has sessions that are not archived, unless --force archives them first (a worktree with changes is kept). Only the user runs this",
+        "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list. Its repository and its project folder (memories, notes, artifacts, tasks) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first. Only the user runs this",
       params: {
         project: Argument.String("project").pipe(
           Argument.withDescription(
@@ -60,7 +60,7 @@ export const project = Spec.make("project", {
           Argument.withDefault("."),
         ),
         force: Flag.Boolean("force").pipe(
-          Flag.withDescription("Archive the project's sessions too"),
+          Flag.withDescription("Archive the project's live sessions too"),
           Flag.withDefault(false),
         ),
       },
