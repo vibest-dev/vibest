@@ -109,6 +109,10 @@ fn passthrough_flags_and_commands_exec_cli_with_exact_argv_and_vibest_cli() {
         &["harness", "hook", "-h"],
         &["nonexistent", "--help"],
         &["skill", "list", "--help"],
+        &["--help", "--help"],
+        &["-h", "-h"],
+        &["ls", "-h", "--help"],
+        &["--new", "True", "ls", "--help"],
         &["unknown-cmd", "--foo", "bar baz"],
         &["--unknown-flag"],
     ];

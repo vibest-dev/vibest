@@ -41,6 +41,7 @@
     },
     "@vibest/cli#test": {
       "dependsOn": ["build"],
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
       "outputs": []
     },
     "@vibest/platform-bun#test": {

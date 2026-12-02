@@ -113,7 +113,7 @@ pub fn classify(args: &[OsString]) -> Route {
     }
 
     if before_dd.iter().any(|&arg| arg == "-h" || arg == "--help") {
-        return match help::resolve(&str_args) {
+        return match help::resolve(before_dd) {
             Some(path) => Route::Help(path),
             None => Route::ExecCli,
         };
@@ -269,8 +269,11 @@ pub fn run(args: &[OsString]) -> ExitCode {
             ExitCode::SUCCESS
         }
         Route::Help(path) => {
-            let output = help::render_line(&path, help::should_color());
-            let _ = io::stdout().write_all(output.as_bytes());
+            let _ = writeln!(
+                io::stdout(),
+                "{}",
+                help::render(&path, help::should_color())
+            );
             ExitCode::SUCCESS
         }
         Route::HarnessHook(tail) => ExitCode::from(vibest_harness_hook::run_from_stdio(&tail)),
@@ -471,6 +474,10 @@ mod tests {
             &["harness", "hook", "/api/hook/ready", "--wizard"],
             &["nonexistent", "--help"],
             &["skill", "list", "--help"],
+            &["--help", "--help"],
+            &["-h", "-h"],
+            &["ls", "-h", "--help"],
+            &["--new", "True", "ls", "--help"],
             &["ls", "--unknown"],
             &["ls", "--unknown", "--help"],
             &["ls", "-ah"],

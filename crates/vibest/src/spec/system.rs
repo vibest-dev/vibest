@@ -1,4 +1,4 @@
-use super::{ArgSpec, CommandSpec, Count, FlagSpec, ParamSpec, ValueKind};
+use super::{ArgSpec, CommandSpec, Count, FlagSpec, ValueKind};
 
 const COMPLETION_SHELLS: &[&str] = &["bash", "zsh", "fish"];
 
@@ -16,13 +16,13 @@ pub const DOCTOR: CommandSpec = CommandSpec::new(
 .group("System")
 .summary("Check that vibest can work here");
 
-const COMPLETION_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ArgSpec {
+const COMPLETION_ARGS: &[ArgSpec] = &[ArgSpec {
     name: "shell",
     description: "The shell to complete in",
     kind: ValueKind::Choice(COMPLETION_SHELLS),
     metavar: None,
     count: Count::Required,
-})];
+}];
 
 pub const COMPLETION: CommandSpec = CommandSpec::new(
     "completion",
@@ -30,22 +30,16 @@ pub const COMPLETION: CommandSpec = CommandSpec::new(
 )
 .group("System")
 .summary("Print a shell completion script")
-.params(COMPLETION_PARAMS);
+.args(COMPLETION_ARGS);
 
-const UPDATE_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Flag(FlagSpec::boolean(
-        "beta",
-        "Update to the newest release, beta or stable",
-    )),
-    ParamSpec::Flag(FlagSpec::boolean(
-        "stable",
-        "Update to the newest stable release only",
-    )),
-    ParamSpec::Flag(FlagSpec::boolean(
+const UPDATE_FLAGS: &[FlagSpec] = &[
+    FlagSpec::boolean("beta", "Update to the newest release, beta or stable"),
+    FlagSpec::boolean("stable", "Update to the newest stable release only"),
+    FlagSpec::boolean(
         "yes",
         "Restart agents still on the old version without asking. For a shell with no terminal",
-    )),
-    ParamSpec::Flag(FlagSpec::optional_int("restart-agents-after", "").hidden()),
+    ),
+    FlagSpec::optional_int("restart-agents-after", "").hidden(),
 ];
 
 pub const UPDATE: CommandSpec = CommandSpec::new(
@@ -55,7 +49,7 @@ pub const UPDATE: CommandSpec = CommandSpec::new(
 .group("System")
 .summary("Update vibest the way it was installed")
 .alias("upgrade")
-.params(UPDATE_PARAMS);
+.flags(UPDATE_FLAGS);
 
 const HERDR_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
@@ -89,12 +83,12 @@ pub const HERDR: CommandSpec = CommandSpec::new(
 .hidden()
 .commands(HERDR_COMMANDS);
 
-const DAEMON_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Flag(FlagSpec::boolean(
+const DAEMON_FLAGS: &[FlagSpec] = &[
+    FlagSpec::boolean(
         "foreground",
         "Run vibestd in this process. Its log is vibestd.log in the vibest home",
-    )),
-    ParamSpec::Flag(FlagSpec::boolean("import", "").hidden()),
+    ),
+    FlagSpec::boolean("import", "").hidden(),
 ];
 
 const DAEMON_COMMANDS: &[CommandSpec] = &[
@@ -114,7 +108,7 @@ pub const DAEMON: CommandSpec = CommandSpec::new(
 )
 .group("System")
 .summary("Start, restart or check vibestd")
-.params(DAEMON_PARAMS)
+.flags(DAEMON_FLAGS)
 .commands(DAEMON_COMMANDS);
 
 pub const CONNECT: CommandSpec = CommandSpec::new(

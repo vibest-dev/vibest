@@ -5,6 +5,9 @@ mod tools;
 
 use serde_json::{Value, json};
 
+pub(super) const TEXT_DESC: &str =
+    "The text, or - to read it from stdin. Put -- before it when it starts with -";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandSpec {
     pub name: &'static str,
@@ -13,14 +16,9 @@ pub struct CommandSpec {
     pub summary: Option<&'static str>,
     pub description: &'static str,
     pub hidden: bool,
-    pub params: &'static [ParamSpec],
+    pub args: &'static [ArgSpec],
+    pub flags: &'static [FlagSpec],
     pub commands: &'static [CommandSpec],
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ParamSpec {
-    Flag(FlagSpec),
-    Arg(ArgSpec),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,7 +238,8 @@ impl CommandSpec {
             summary: None,
             description,
             hidden: false,
-            params: &[],
+            args: &[],
+            flags: &[],
             commands: &[],
         }
     }
@@ -273,26 +272,16 @@ impl CommandSpec {
         }
     }
 
-    pub const fn params(self, params: &'static [ParamSpec]) -> Self {
-        Self { params, ..self }
+    pub const fn args(self, args: &'static [ArgSpec]) -> Self {
+        Self { args, ..self }
+    }
+
+    pub const fn flags(self, flags: &'static [FlagSpec]) -> Self {
+        Self { flags, ..self }
     }
 
     pub const fn commands(self, commands: &'static [CommandSpec]) -> Self {
         Self { commands, ..self }
-    }
-
-    pub fn flags(&self) -> impl Iterator<Item = &'static FlagSpec> {
-        self.params.iter().filter_map(|param| match param {
-            ParamSpec::Flag(flag) => Some(flag),
-            ParamSpec::Arg(_) => None,
-        })
-    }
-
-    pub fn arguments(&self) -> impl Iterator<Item = &'static ArgSpec> {
-        self.params.iter().filter_map(|param| match param {
-            ParamSpec::Arg(arg) => Some(arg),
-            ParamSpec::Flag(_) => None,
-        })
     }
 
     pub fn find_subcommand(&self, token: &str) -> Option<&'static CommandSpec> {
@@ -302,13 +291,15 @@ impl CommandSpec {
     }
 
     pub fn find_flag(&self, name: &str) -> Option<&'static FlagSpec> {
-        self.flags()
+        self.flags
+            .iter()
             .find(|flag| flag.name == name || flag.aliases.contains(&name))
     }
 
     pub fn find_negated_boolean(&self, name: &str) -> Option<&'static FlagSpec> {
         let target = name.strip_prefix("no-")?;
-        self.flags()
+        self.flags
+            .iter()
             .find(|flag| flag.is_boolean() && flag.name == target)
     }
 
@@ -412,7 +403,7 @@ pub const ROOT_SPEC: CommandSpec = CommandSpec::new(
     "vibest",
     "In a project directory, open its entry session in this terminal. --new starts a new conversation",
 )
-.params(sessions::ENTRY_FLAGS)
+.flags(sessions::ENTRY_FLAGS)
 .commands(ROOT_COMMANDS);
 
 fn serialize_bounds(count: Count, value: &mut Value) {
@@ -473,8 +464,8 @@ fn serialize_command(spec: &CommandSpec) -> Value {
         "summary": spec.summary,
         "description": spec.description,
         "hidden": spec.hidden,
-        "arguments": spec.arguments().map(serialize_arg).collect::<Vec<_>>(),
-        "flags": spec.flags().map(serialize_flag).collect::<Vec<_>>(),
+        "arguments": spec.args.iter().map(serialize_arg).collect::<Vec<_>>(),
+        "flags": spec.flags.iter().map(serialize_flag).collect::<Vec<_>>(),
         "commands": spec.commands.iter().map(serialize_command).collect::<Vec<_>>(),
     })
 }

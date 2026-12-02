@@ -7,6 +7,7 @@ import { commands as builtinCommands } from "@vibest/plugin-builtins"
 import { Effect, Exit, Option, Predicate } from "effect"
 import { type Command, GlobalFlag, type Param } from "effect/cli"
 
+import pkg from "../package.json" with { type: "json" }
 import { userOnly } from "../src/caller.ts"
 import { clients } from "../src/client.ts"
 import { Commands } from "../src/commands/commands.ts"
@@ -261,8 +262,15 @@ function dumpTypeScriptSpec(): DumpedSpec {
   }
 }
 
+function cargoTargetRoot(): string {
+  const configured = process.env.CARGO_TARGET_DIR
+
+  return configured ? path.resolve(REPO_DIR, configured) : path.join(REPO_DIR, "target")
+}
+
 function dumpRustSpec(): DumpedSpec {
-  const hasRelease = fs.existsSync(path.join(REPO_DIR, "target/release/deps"))
+  const targetRoot = cargoTargetRoot()
+  const hasRelease = fs.existsSync(path.join(targetRoot, "release/vibest"))
 
   const cargoArgs = hasRelease
     ? ["run", "--quiet", "--release", "--package", "vibest", "--example", "dump_spec"]
@@ -270,6 +278,7 @@ function dumpRustSpec(): DumpedSpec {
 
   const result = childProcess.spawnSync("cargo", cargoArgs, {
     cwd: REPO_DIR,
+    env: { ...process.env, VIBEST_VERSION: pkg.version },
     encoding: "utf8",
   })
 
@@ -295,12 +304,11 @@ function collectCommandPaths(node: DumpedCommand, prefix: ReadonlyArray<string> 
   return paths
 }
 
-function runBinary(bin: string, args: ReadonlyArray<string>): Promise<ExecResult> {
-  return new Promise((resolve, reject) => {
+function runBinary(bin: string, args: ReadonlyArray<string>): Effect.Effect<ExecResult, Error> {
+  return Effect.callback((resume) => {
     const child = childProcess.spawn(bin, args, {
       cwd: REPO_DIR,
       stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, NO_COLOR: "" },
     })
 
     const stdoutChunks: Array<Buffer> = []
@@ -308,31 +316,17 @@ function runBinary(bin: string, args: ReadonlyArray<string>): Promise<ExecResult
 
     child.stdout.on("data", (chunk: Buffer) => stdoutChunks.push(chunk))
     child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk))
-    child.on("error", reject)
+    child.on("error", (error) => resume(Effect.fail(error)))
     child.on("close", (code) => {
-      resolve({
-        code: code ?? -1,
-        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
-        stderr: Buffer.concat(stderrChunks).toString("utf8"),
-      })
+      resume(
+        Effect.succeed({
+          code: code ?? -1,
+          stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+          stderr: Buffer.concat(stderrChunks).toString("utf8"),
+        }),
+      )
     })
   })
-}
-
-async function runBatched<Item, Output>(
-  items: ReadonlyArray<Item>,
-  concurrency: number,
-  fn: (item: Item) => Promise<Output>,
-): Promise<Array<Output>> {
-  const results: Array<Output> = []
-
-  for (let start = 0; start < items.length; start += concurrency) {
-    const slice = items.slice(start, start + concurrency)
-    const batch = await Promise.all(slice.map(fn))
-    results.push(...batch)
-  }
-
-  return results
 }
 
 describe("Rust CLI spec lockstep and --help parity", () => {
@@ -347,73 +341,95 @@ describe("Rust CLI spec lockstep and --help parity", () => {
     TIMEOUT,
   )
 
-  it(
+  it.effect(
     "matches packages/cli/dist/vibest-cli byte-for-byte for root and every command, subcommand, and alias",
-    async () => {
-      const rustBin = path.join(CLI_DIR, "dist/vibest")
-      const cliBin = path.join(CLI_DIR, "dist/vibest-cli")
-      assert.isTrue(fs.existsSync(rustBin), `missing ${rustBin}; run pnpm build first`)
-      assert.isTrue(fs.existsSync(cliBin), `missing ${cliBin}; run pnpm build first`)
+    () =>
+      Effect.gen(function* () {
+        const rustBin = path.join(CLI_DIR, "dist/vibest")
+        const cliBin = path.join(CLI_DIR, "dist/vibest-cli")
+        assert.isTrue(fs.existsSync(rustBin), `missing ${rustBin}; run pnpm build first`)
+        assert.isTrue(fs.existsSync(cliBin), `missing ${cliBin}; run pnpm build first`)
 
-      const tsSpec = dumpTypeScriptSpec()
-      const paths = collectCommandPaths(tsSpec.root)
-      assert.isAbove(paths.length, 60)
+        const tsSpec = dumpTypeScriptSpec()
+        const paths = collectCommandPaths(tsSpec.root)
+        assert.isAbove(paths.length, 60)
 
-      const mismatches: Array<string> = []
+        const mismatches: Array<string> = []
 
-      await runBatched(paths, 8, async (cmdPath) => {
-        const longArgs = [...cmdPath, "--help"]
-        const shortArgs = [...cmdPath, "-h"]
+        yield* Effect.forEach(
+          paths,
+          (cmdPath) =>
+            Effect.gen(function* () {
+              const longArgs = [...cmdPath, "--help"]
+              const shortArgs = [...cmdPath, "-h"]
 
-        const [rustLong, cliLong, rustShort] = await Promise.all([
-          runBinary(rustBin, longArgs),
-          runBinary(cliBin, longArgs),
-          runBinary(rustBin, shortArgs),
-        ])
+              const [rustLong, cliLong, rustShort] = yield* Effect.all(
+                [runBinary(rustBin, longArgs), runBinary(cliBin, longArgs), runBinary(rustBin, shortArgs)],
+                { concurrency: 3 },
+              )
 
-        const label = cmdPath.length === 0 ? "vibest" : `vibest ${cmdPath.join(" ")}`
+              const label = cmdPath.length === 0 ? "vibest" : `vibest ${cmdPath.join(" ")}`
 
-        if (rustLong.code !== 0 || cliLong.code !== 0 || rustShort.code !== 0) {
-          mismatches.push(`${label}: exit codes rust=${rustLong.code} cli=${cliLong.code} short=${rustShort.code}`)
+              if (rustLong.code !== 0 || cliLong.code !== 0 || rustShort.code !== 0) {
+                mismatches.push(
+                  `${label}: exit codes rust=${rustLong.code} cli=${cliLong.code} short=${rustShort.code}`,
+                )
 
-          return
-        }
+                return
+              }
 
-        if (rustLong.stdout !== cliLong.stdout) {
-          mismatches.push(`${label} --help stdout differs`)
-        }
+              if (rustLong.stdout !== cliLong.stdout) {
+                mismatches.push(`${label} --help stdout differs`)
+              }
 
-        if (rustLong.stderr !== cliLong.stderr) {
-          mismatches.push(`${label} --help stderr differs`)
-        }
+              if (rustLong.stderr !== cliLong.stderr) {
+                mismatches.push(`${label} --help stderr differs`)
+              }
 
-        if (rustShort.stdout !== cliLong.stdout || rustShort.stderr !== cliLong.stderr) {
-          mismatches.push(`${label} -h differs from --help`)
-        }
-      })
+              if (rustShort.stdout !== cliLong.stdout || rustShort.stderr !== cliLong.stderr) {
+                mismatches.push(`${label} -h differs from --help`)
+              }
+            }),
+          { concurrency: 8 },
+        )
 
-      assert.deepStrictEqual(mismatches, [])
-    },
+        assert.deepStrictEqual(mismatches, [])
+      }),
     TIMEOUT,
   )
 
-  it(
-    "falls back to vibest-cli on unknown help paths and harness hook --help",
-    async () => {
-      const rustBin = path.join(CLI_DIR, "dist/vibest")
-      const cliBin = path.join(CLI_DIR, "dist/vibest-cli")
+  it.effect(
+    "matches vibest-cli on unknown paths, duplicate help flags, case-sensitive boolean literals, and harness hook --help",
+    () =>
+      Effect.gen(function* () {
+        const rustBin = path.join(CLI_DIR, "dist/vibest")
+        const cliBin = path.join(CLI_DIR, "dist/vibest-cli")
 
-      for (const argv of [
-        ["nonexistent", "--help"],
-        ["skill", "list", "--help"],
-        ["harness", "hook", "--help"],
-        ["harness", "hook", "-h"],
-      ]) {
-        const [rustResult, cliResult] = await Promise.all([runBinary(rustBin, argv), runBinary(cliBin, argv)])
+        const cases: ReadonlyArray<ReadonlyArray<string>> = [
+          ["nonexistent", "--help"],
+          ["skill", "list", "--help"],
+          ["harness", "hook", "--help"],
+          ["harness", "hook", "-h"],
+          ["--help", "--help"],
+          ["-h", "-h"],
+          ["ls", "-h", "--help"],
+          ["--new", "True", "ls", "--help"],
+          ["--new", "y", "ls", "--help"],
+        ]
 
-        assert.deepStrictEqual(rustResult, cliResult, `mismatch for ${argv.join(" ")}`)
-      }
-    },
+        yield* Effect.forEach(
+          cases,
+          (argv) =>
+            Effect.gen(function* () {
+              const [rustResult, cliResult] = yield* Effect.all([runBinary(rustBin, argv), runBinary(cliBin, argv)], {
+                concurrency: 2,
+              })
+
+              assert.deepStrictEqual(rustResult, cliResult, `mismatch for ${argv.join(" ")}`)
+            }),
+          { concurrency: 4 },
+        )
+      }),
     TIMEOUT,
   )
 })

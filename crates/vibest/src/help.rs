@@ -37,14 +37,31 @@ pub fn should_color() -> bool {
 }
 
 fn is_boolean_literal(text: &str) -> bool {
-    text.eq_ignore_ascii_case("true")
-        || text.eq_ignore_ascii_case("false")
-        || text.eq_ignore_ascii_case("yes")
-        || text.eq_ignore_ascii_case("no")
-        || text.eq_ignore_ascii_case("on")
-        || text.eq_ignore_ascii_case("off")
-        || text == "1"
-        || text == "0"
+    matches!(
+        text,
+        "true" | "false" | "yes" | "no" | "on" | "off" | "1" | "0" | "y" | "n"
+    )
+}
+
+fn consume_flag_value(flag: &FlagSpec, args: &[&str], index: &mut usize) -> bool {
+    *index += 1;
+    if flag.is_boolean() {
+        if args
+            .get(*index)
+            .is_some_and(|next| is_boolean_literal(next))
+        {
+            *index += 1;
+        }
+        return true;
+    }
+    let Some(next) = args.get(*index) else {
+        return false;
+    };
+    if next.starts_with('-') && *next != "-" {
+        return false;
+    }
+    *index += 1;
+    true
 }
 
 fn consume_flag(current: &'static CommandSpec, args: &[&str], index: &mut usize) -> bool {
@@ -58,34 +75,13 @@ fn consume_flag(current: &'static CommandSpec, args: &[&str], index: &mut usize)
             return false;
         }
         if let Some(flag) = current.find_flag(rest) {
-            *index += 1;
-            if flag.is_boolean() {
-                if args
-                    .get(*index)
-                    .is_some_and(|next| is_boolean_literal(next))
-                {
-                    *index += 1;
-                }
-                return true;
-            }
-            let Some(next) = args.get(*index) else {
-                return false;
-            };
-            if next.starts_with('-') && *next != "-" {
-                return false;
-            }
-            *index += 1;
-            return true;
+            return consume_flag_value(flag, args, index);
         }
         if current.find_negated_boolean(rest).is_some() {
             *index += 1;
-            if args
+            return !args
                 .get(*index)
-                .is_some_and(|next| is_boolean_literal(next))
-            {
-                return false;
-            }
-            return true;
+                .is_some_and(|next| is_boolean_literal(next));
         }
         return false;
     }
@@ -101,36 +97,14 @@ fn consume_flag(current: &'static CommandSpec, args: &[&str], index: &mut usize)
         if rest.len() == 1
             && let Some(flag) = current.find_flag(rest)
         {
-            *index += 1;
-            if flag.is_boolean() {
-                if args
-                    .get(*index)
-                    .is_some_and(|next| is_boolean_literal(next))
-                {
-                    *index += 1;
-                }
-                return true;
-            }
-            let Some(next) = args.get(*index) else {
-                return false;
-            };
-            if next.starts_with('-') && *next != "-" {
-                return false;
-            }
-            *index += 1;
-            return true;
+            return consume_flag_value(flag, args, index);
         }
     }
 
     false
 }
 
-pub fn resolve(args: &[&str]) -> Option<Vec<&'static CommandSpec>> {
-    let before_dd = match args.iter().position(|&arg| arg == "--") {
-        Some(idx) => &args[..idx],
-        None => args,
-    };
-
+pub fn resolve(before_dd: &[&str]) -> Option<Vec<&'static CommandSpec>> {
     let mut current: &'static CommandSpec = &ROOT_SPEC;
     let mut path = vec![current];
     let mut saw_help = false;
@@ -138,10 +112,14 @@ pub fn resolve(args: &[&str]) -> Option<Vec<&'static CommandSpec>> {
 
     while index < before_dd.len() {
         let arg = before_dd[index];
+        if arg == "--" {
+            break;
+        }
         if arg == "-h" || arg == "--help" {
-            if before_dd
-                .get(index + 1)
-                .is_some_and(|next| is_boolean_literal(next))
+            if saw_help
+                || before_dd
+                    .get(index + 1)
+                    .is_some_and(|next| is_boolean_literal(next))
             {
                 return None;
             }
@@ -201,8 +179,8 @@ fn flag_row(flag: &FlagSpec, style: Style) -> (String, String) {
     (left, right)
 }
 
-fn strip_ansi(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
+fn display_width(text: &str) -> usize {
+    let mut width = 0;
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
         if ch == '\x1b' && chars.peek() == Some(&'[') {
@@ -214,13 +192,9 @@ fn strip_ansi(text: &str) -> String {
             chars.next_if_eq(&'m');
             continue;
         }
-        out.push(ch);
+        width += 1;
     }
-    out
-}
-
-fn display_width(text: &str) -> usize {
-    strip_ansi(text).chars().count()
+    width
 }
 
 fn render_table(rows: &[(String, String)], cap: Option<usize>) -> String {
@@ -277,7 +251,7 @@ pub fn render(path: &[&'static CommandSpec], colors: bool) -> String {
         usage.push_str(" <subcommand>");
     }
     usage.push_str(" [flags]");
-    for arg in spec.arguments() {
+    for arg in spec.args {
         let name = if arg.is_variadic() {
             format!("<{}...>", arg.name)
         } else {
@@ -297,7 +271,8 @@ pub fn render(path: &[&'static CommandSpec], colors: bool) -> String {
     sections.push(String::new());
 
     let arg_rows: Vec<(String, String)> = spec
-        .arguments()
+        .args
+        .iter()
         .map(|arg| {
             let name = if arg.is_variadic() {
                 format!("{}...", arg.name)
@@ -323,7 +298,8 @@ pub fn render(path: &[&'static CommandSpec], colors: bool) -> String {
     }
 
     let flag_rows: Vec<(String, String)> = spec
-        .flags()
+        .flags
+        .iter()
         .filter(|flag| !flag.hidden)
         .map(|flag| flag_row(flag, style))
         .collect();
@@ -344,25 +320,14 @@ pub fn render(path: &[&'static CommandSpec], colors: bool) -> String {
         sections.push(String::new());
     }
 
-    let groups = spec.visible_subcommand_groups();
-    if !groups.is_empty() {
-        let group_count = groups.len();
-        for (group, commands) in groups {
-            match group {
-                None => {
-                    sections.push(style.bold("SUBCOMMANDS"));
-                    sections.push(render_table(&subcommand_rows(&commands, style), Some(20)));
-                    if group_count > 1 {
-                        sections.push(String::new());
-                    }
-                }
-                Some(title) => {
-                    sections.push(style.bold(&format!("{title}:")));
-                    sections.push(render_table(&subcommand_rows(&commands, style), Some(20)));
-                    sections.push(String::new());
-                }
-            }
-        }
+    for (group, commands) in spec.visible_subcommand_groups() {
+        let heading = match group {
+            None => "SUBCOMMANDS".to_string(),
+            Some(title) => format!("{title}:"),
+        };
+        sections.push(style.bold(&heading));
+        sections.push(render_table(&subcommand_rows(&commands, style), Some(20)));
+        sections.push(String::new());
     }
 
     if sections.last().is_some_and(String::is_empty) {
@@ -377,13 +342,27 @@ pub fn render(path: &[&'static CommandSpec], colors: bool) -> String {
     }
 }
 
-pub fn render_line(path: &[&'static CommandSpec], colors: bool) -> String {
-    format!("{}\n", render(path, colors))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn strip_ansi(text: &str) -> String {
+        let mut out = String::with_capacity(text.len());
+        let mut chars = text.chars().peekable();
+        while let Some(ch) = chars.next() {
+            if ch == '\x1b' && chars.peek() == Some(&'[') {
+                chars.next();
+                while chars
+                    .next_if(|next| next.is_ascii_digit() || *next == ';')
+                    .is_some()
+                {}
+                chars.next_if_eq(&'m');
+                continue;
+            }
+            out.push(ch);
+        }
+        out
+    }
 
     fn path_names(args: &[&str]) -> Option<Vec<&'static str>> {
         resolve(args).map(|path| path.into_iter().map(|spec| spec.name).collect())
@@ -424,6 +403,14 @@ mod tests {
             Some(vec!["vibest", "ls"])
         );
         assert_eq!(
+            path_names(&["--new", "y", "ls", "--help"]),
+            Some(vec!["vibest", "ls"])
+        );
+        assert_eq!(
+            path_names(&["--new", "n", "ls", "--help"]),
+            Some(vec!["vibest", "ls"])
+        );
+        assert_eq!(
             path_names(&["--harness", "ls", "--help"]),
             Some(vec!["vibest"])
         );
@@ -438,7 +425,14 @@ mod tests {
     }
 
     #[test]
-    fn rejects_unknown_paths_double_dash_and_ambiguous_flags() {
+    fn rejects_unknown_paths_duplicate_help_double_dash_and_case_mismatched_booleans() {
+        assert_eq!(path_names(&["--help", "--help"]), None);
+        assert_eq!(path_names(&["-h", "-h"]), None);
+        assert_eq!(path_names(&["ls", "-h", "--help"]), None);
+        assert_eq!(path_names(&["--new", "True", "ls", "--help"]), None);
+        assert_eq!(path_names(&["--help", "y"]), None);
+        assert_eq!(path_names(&["--help", "n"]), None);
+        assert_eq!(path_names(&["--help", "false"]), None);
         assert_eq!(path_names(&["nonexistent", "--help"]), None);
         assert_eq!(path_names(&["skill", "list", "--help"]), None);
         assert_eq!(path_names(&["harness", "hook", "--help"]), None);
@@ -446,7 +440,6 @@ mod tests {
         assert_eq!(path_names(&["send", "ses_1", "--", "--help"]), None);
         assert_eq!(path_names(&["send", "ses_1", "--", "-h"]), None);
         assert_eq!(path_names(&["ls", "--unknown", "--help"]), None);
-        assert_eq!(path_names(&["--help", "false"]), None);
         assert_eq!(path_names(&["ls", "-ah"]), None);
     }
 
