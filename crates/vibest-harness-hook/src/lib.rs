@@ -65,7 +65,7 @@ fn build_headers(env: &HookEnv, header_lines: &[String]) -> Vec<(String, String)
             session_id: Some(env.session_id.clone()),
             project_id: Some(env.project_id.clone()),
             process: env.process.clone(),
-            cwd: None,
+            ..Default::default()
         }
         .to_headers(),
     );

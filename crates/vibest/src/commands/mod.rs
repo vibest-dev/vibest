@@ -5,6 +5,8 @@ pub mod result;
 
 use crate::rpc::DispatchOutcome;
 
+const MAX_SAFE_INT: i64 = (1i64 << 53) - 1;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReadCommand {
     Ls {
@@ -23,6 +25,19 @@ pub enum ReadCommand {
         all: bool,
     },
     ProjectGet,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionArgs {
+    pub id: String,
+    pub machine: Option<String>,
+    pub lines: Option<i64>,
+}
+
+enum OptionMatch<'a> {
+    NoMatch,
+    Matched(&'a str),
+    Invalid,
 }
 
 pub fn parse(args: &[&str]) -> Option<ReadCommand> {
@@ -46,35 +61,100 @@ pub fn run(command: &ReadCommand) -> DispatchOutcome {
     }
 }
 
-pub(crate) fn parse_option_value<'a>(
+fn parse_non_negative_int(text: &str) -> Option<i64> {
+    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    text.parse::<i64>().ok().filter(|&n| n <= MAX_SAFE_INT)
+}
+
+fn match_option_value<'a>(
     args: &'a [&'a str],
     index: &mut usize,
     long: &str,
     short: Option<&str>,
-) -> Option<Option<&'a str>> {
+) -> OptionMatch<'a> {
     let arg = args[*index];
-    if arg == long || short.is_some_and(|flag| arg == flag) {
-        let next = args.get(*index + 1)?;
+    let flags = [Some(long), short];
+    if flags.into_iter().flatten().any(|flag| arg == flag) {
+        let Some(next) = args.get(*index + 1) else {
+            return OptionMatch::Invalid;
+        };
         if next.is_empty() || next.starts_with('-') {
-            return Some(None);
+            return OptionMatch::Invalid;
         }
         *index += 2;
-        return Some(Some(next));
+        return OptionMatch::Matched(next);
     }
-    if let Some(value) = arg
-        .strip_prefix(long)
-        .and_then(|rest| rest.strip_prefix('='))
-    {
-        *index += 1;
-        return Some(if value.is_empty() { None } else { Some(value) });
-    }
-    if let Some(flag) = short
-        && let Some(value) = arg
+    for flag in flags.into_iter().flatten() {
+        if let Some(value) = arg
             .strip_prefix(flag)
             .and_then(|rest| rest.strip_prefix('='))
-    {
-        *index += 1;
-        return Some(if value.is_empty() { None } else { Some(value) });
+        {
+            *index += 1;
+            return if value.is_empty() {
+                OptionMatch::Invalid
+            } else {
+                OptionMatch::Matched(value)
+            };
+        }
     }
-    None
+    OptionMatch::NoMatch
+}
+
+pub fn parse_session_args(args: &[&str], allow_lines: bool) -> Option<SessionArgs> {
+    let mut id: Option<String> = None;
+    let mut machine: Option<String> = None;
+    let mut lines: Option<i64> = None;
+    let mut after_double_dash = false;
+    let mut index = 0;
+
+    while index < args.len() {
+        let arg = args[index];
+        if !after_double_dash {
+            if arg == "--" {
+                after_double_dash = true;
+                index += 1;
+                continue;
+            }
+            match match_option_value(args, &mut index, "--machine", None) {
+                OptionMatch::Matched(value) => {
+                    if machine.is_some() {
+                        return None;
+                    }
+                    machine = Some(value.to_string());
+                    continue;
+                }
+                OptionMatch::Invalid => return None,
+                OptionMatch::NoMatch => {}
+            }
+            if allow_lines {
+                match match_option_value(args, &mut index, "--lines", Some("-n")) {
+                    OptionMatch::Matched(value) => {
+                        if lines.is_some() {
+                            return None;
+                        }
+                        lines = Some(parse_non_negative_int(value)?);
+                        continue;
+                    }
+                    OptionMatch::Invalid => return None,
+                    OptionMatch::NoMatch => {}
+                }
+            }
+            if arg.starts_with('-') {
+                return None;
+            }
+        }
+        if id.is_some() {
+            return None;
+        }
+        id = Some(arg.to_string());
+        index += 1;
+    }
+
+    Some(SessionArgs {
+        id: id?,
+        machine,
+        lines,
+    })
 }

@@ -442,6 +442,7 @@ fn help_and_unknown_flags_fall_back_without_touching_socket() {
         &["result"],
         &["peek", "--help"],
         &["peek", "ses_1", "-n", "notanint"],
+        &["peek", "ses_1", "-n", "9007199254740992"],
         &["project", "ls", "-h"],
         &["project", "ls", "-a"],
         &["project", "get", "--help"],

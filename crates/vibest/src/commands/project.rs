@@ -1,10 +1,8 @@
 use std::process::ExitCode;
 
-use serde_json::Value;
-
-use crate::caller::{check_user_only, format_json_line};
+use crate::caller::check_user_only;
 use crate::commands::ReadCommand;
-use crate::rpc::{DispatchOutcome, execute_get_json, write_stderr_line, write_stdout_bytes};
+use crate::rpc::{DispatchOutcome, execute_get_json_line, write_stderr_line};
 
 pub fn parse(args: &[&str]) -> Option<ReadCommand> {
     match args {
@@ -25,24 +23,12 @@ pub fn run_ls(all: bool) -> DispatchOutcome {
     } else {
         "/api/project/list?all=false"
     };
-    execute_get_json(route, |value| {
-        if !matches!(value, Value::Array(_)) {
-            return None;
-        }
-        let output = format_json_line(&value)?;
-        write_stdout_bytes(output.as_bytes());
-        Some(DispatchOutcome::Exit(ExitCode::SUCCESS))
-    })
+    execute_get_json_line(route, |value| value.is_array().then_some(value))
 }
 
 pub fn run_get() -> DispatchOutcome {
-    execute_get_json("/api/project/info", |value| {
-        if !matches!(value, Value::Object(_)) {
-            return None;
-        }
-        let output = format_json_line(&value)?;
-        write_stdout_bytes(output.as_bytes());
-        Some(DispatchOutcome::Exit(ExitCode::SUCCESS))
+    execute_get_json_line("/api/project/info", |value| {
+        value.is_object().then_some(value)
     })
 }
 

@@ -1,76 +1,17 @@
 use std::collections::BTreeMap;
-use std::process::ExitCode;
 
-use serde::Deserialize;
+use serde_json::Value;
 use vibest_sock::encode_uri_component;
 
-use crate::commands::{ReadCommand, parse_option_value};
-use crate::rpc::{DispatchOutcome, execute_get_json, write_stderr_line, write_stdout_bytes};
-
-#[derive(Debug, Deserialize)]
-struct PeekTerminal {
-    machine: Option<String>,
-    target: BTreeMap<String, String>,
-}
-
-#[derive(Debug, Deserialize)]
-struct PeekPayload {
-    text: String,
-    terminal: Option<PeekTerminal>,
-    view: Option<String>,
-}
-
-fn parse_non_negative_int(text: &str) -> Option<i64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse::<i64>().ok()
-}
+use crate::commands::{ReadCommand, parse_session_args};
+use crate::rpc::{DispatchOutcome, execute_get_json, write_stderr_line, write_stdout_line};
 
 pub fn parse(args: &[&str]) -> Option<ReadCommand> {
-    let mut id: Option<String> = None;
-    let mut machine: Option<String> = None;
-    let mut lines: Option<i64> = None;
-    let mut after_double_dash = false;
-    let mut index = 0;
-
-    while index < args.len() {
-        let arg = args[index];
-        if !after_double_dash {
-            if arg == "--" {
-                after_double_dash = true;
-                index += 1;
-                continue;
-            }
-            if let Some(parsed) = parse_option_value(args, &mut index, "--machine", None) {
-                if machine.is_some() {
-                    return None;
-                }
-                machine = Some(parsed?.to_string());
-                continue;
-            }
-            if let Some(parsed) = parse_option_value(args, &mut index, "--lines", Some("-n")) {
-                if lines.is_some() {
-                    return None;
-                }
-                lines = Some(parse_non_negative_int(parsed?)?);
-                continue;
-            }
-            if arg.starts_with('-') {
-                return None;
-            }
-        }
-        if id.is_some() {
-            return None;
-        }
-        id = Some(arg.to_string());
-        index += 1;
-    }
-
+    let parsed = parse_session_args(args, true)?;
     Some(ReadCommand::Peek {
-        id: id?,
-        machine,
-        lines,
+        id: parsed.id,
+        machine: parsed.machine,
+        lines: parsed.lines,
     })
 }
 
@@ -92,9 +33,9 @@ pub fn build_route(id: &str, machine: Option<&str>, lines: Option<i64>) -> Strin
     route
 }
 
-pub fn format_terminal_target(target: &BTreeMap<String, String>) -> String {
+pub fn format_terminal_target(target: &BTreeMap<&str, &str>) -> String {
     if target.len() == 1 {
-        return target.values().next().cloned().unwrap_or_default();
+        return (*target.values().next().unwrap_or(&"")).to_string();
     }
     target
         .iter()
@@ -103,27 +44,44 @@ pub fn format_terminal_target(target: &BTreeMap<String, String>) -> String {
         .join(" ")
 }
 
+fn write_peek_output(value: Value) -> Option<()> {
+    let obj = value.as_object()?;
+    let text = obj.get("text")?.as_str()?;
+
+    if let Some(terminal_val) = obj.get("terminal")
+        && !terminal_val.is_null()
+    {
+        let terminal = terminal_val.as_object()?;
+        let has_machine = terminal.get("machine").is_some_and(|m| !m.is_null());
+        if !has_machine {
+            let target_obj = terminal.get("target")?.as_object()?;
+            let mut target = BTreeMap::new();
+            for (key, val) in target_obj {
+                target.insert(key.as_str(), val.as_str()?);
+            }
+            if !target.is_empty() {
+                write_stderr_line(&format!(
+                    "terminal here: {}",
+                    format_terminal_target(&target)
+                ));
+            }
+        }
+    }
+
+    if let Some(view_val) = obj.get("view")
+        && !view_val.is_null()
+    {
+        let view = view_val.as_str()?;
+        write_stderr_line(&format!("not shown here: {view}"));
+    }
+
+    write_stdout_line(text);
+    Some(())
+}
+
 pub fn run(id: &str, machine: Option<&str>, lines: Option<i64>) -> DispatchOutcome {
     let route = build_route(id, machine, lines);
-    execute_get_json(&route, |value| {
-        let payload: PeekPayload = serde_json::from_value(value).ok()?;
-        if let Some(terminal) = &payload.terminal
-            && terminal.machine.is_none()
-            && !terminal.target.is_empty()
-        {
-            write_stderr_line(&format!(
-                "terminal here: {}",
-                format_terminal_target(&terminal.target)
-            ));
-        }
-        if let Some(view) = &payload.view {
-            write_stderr_line(&format!("not shown here: {view}"));
-        }
-        let mut stdout = payload.text;
-        stdout.push('\n');
-        write_stdout_bytes(stdout.as_bytes());
-        Some(DispatchOutcome::Exit(ExitCode::SUCCESS))
-    })
+    execute_get_json(&route, write_peek_output)
 }
 
 #[cfg(test)]
@@ -164,7 +122,17 @@ mod tests {
                 lines: Some(0),
             })
         );
+        assert_eq!(
+            parse(&["ses_1", "-n", "9007199254740991"]),
+            Some(ReadCommand::Peek {
+                id: "ses_1".to_string(),
+                machine: None,
+                lines: Some(9_007_199_254_740_991),
+            })
+        );
+        assert_eq!(parse(&["ses_1", "-n", "9007199254740992"]), None);
         assert_eq!(parse(&[]), None);
+        assert_eq!(parse(&["ses_1", "-n"]), None);
         assert_eq!(parse(&["ses_1", "-m", "mini"]), None);
         assert_eq!(parse(&["ses_1", "-n", "abc"]), None);
         assert_eq!(parse(&["ses_1", "-n", "-5"]), None);
@@ -184,12 +152,12 @@ mod tests {
         );
 
         let mut single = BTreeMap::new();
-        single.insert("pane".to_string(), "%42".to_string());
+        single.insert("pane", "%42");
         assert_eq!(format_terminal_target(&single), "%42");
 
         let mut multi = BTreeMap::new();
-        multi.insert("workspace".to_string(), "ws1".to_string());
-        multi.insert("pane".to_string(), "p2".to_string());
+        multi.insert("workspace", "ws1");
+        multi.insert("pane", "p2");
         assert_eq!(format_terminal_target(&multi), "pane=p2 workspace=ws1");
     }
 }

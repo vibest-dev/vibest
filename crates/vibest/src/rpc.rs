@@ -29,9 +29,16 @@ pub fn write_stderr_line(message: &str) {
     let _ = stderr.write_all(b"\n");
 }
 
-pub fn write_stdout_bytes(bytes: &[u8]) {
+pub fn write_stdout_line(text: &str) {
     let mut stdout = io::stdout().lock();
-    let _ = stdout.write_all(bytes);
+    let _ = stdout.write_all(text.as_bytes());
+    let _ = stdout.write_all(b"\n");
+}
+
+pub fn write_json_line(value: &Value) -> Option<()> {
+    let encoded = serde_json::to_string(value).ok()?;
+    write_stdout_line(&encoded);
+    Some(())
 }
 
 fn string_array(obj: &Map<String, Value>, key: &str) -> Option<Vec<String>> {
@@ -68,18 +75,6 @@ pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String
                 format!("machines: {}", machines.join(", "))
             };
             Some(format!("UnknownMachine: unknown machine {quoted}; {known}"))
-        }
-        "DaemonStopping" => {
-            let method = obj.get("method")?.as_str()?;
-            Some(format!(
-                "DaemonStopping: vibestd is stopping to be replaced; {method} was not run and nothing was recorded. Run it again once vibestd is back (vibest status)"
-            ))
-        }
-        "NoSuchProject" => {
-            let project = obj.get("project")?.as_str()?;
-            Some(format!(
-                "NoSuchProject: no project {project} on this machine"
-            ))
         }
         _ => {
             let message = obj.get("message")?.as_str()?;
@@ -142,16 +137,19 @@ pub fn get_json(route: &str) -> RpcOutcome {
     get_at(&socket, &headers, route, DEFAULT_TIMEOUT)
 }
 
-pub fn execute_get_json<F>(route: &str, format: F) -> DispatchOutcome
+pub fn execute_get_json<F>(route: &str, handle: F) -> DispatchOutcome
 where
-    F: FnOnce(Value) -> Option<DispatchOutcome>,
+    F: FnOnce(Value) -> Option<()>,
 {
     match get_json(route) {
         RpcOutcome::Success(response) => {
             let Ok(value) = serde_json::from_slice::<Value>(&response.body) else {
                 return DispatchOutcome::FallbackToBun;
             };
-            format(value).unwrap_or(DispatchOutcome::FallbackToBun)
+            match handle(value) {
+                Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+                None => DispatchOutcome::FallbackToBun,
+            }
         }
         RpcOutcome::ApiFailure { stderr_line } => {
             write_stderr_line(&stderr_line);
@@ -159,6 +157,13 @@ where
         }
         RpcOutcome::FallbackToBun => DispatchOutcome::FallbackToBun,
     }
+}
+
+pub fn execute_get_json_line<F>(route: &str, transform: F) -> DispatchOutcome
+where
+    F: FnOnce(Value) -> Option<Value>,
+{
+    execute_get_json(route, |value| write_json_line(&transform(value)?))
 }
 
 #[cfg(test)]
@@ -237,15 +242,6 @@ mod tests {
             RpcOutcome::ApiFailure {
                 stderr_line: "UnknownMachine: unknown machine \"box\"; machines: mini, studio"
                     .to_string(),
-            }
-        );
-        assert_eq!(
-            classify_response(response(
-                503,
-                r#"{"_tag":"DaemonStopping","method":"session.list"}"#,
-            )),
-            RpcOutcome::ApiFailure {
-                stderr_line: "DaemonStopping: vibestd is stopping to be replaced; session.list was not run and nothing was recorded. Run it again once vibestd is back (vibest status)".to_string(),
             }
         );
     }

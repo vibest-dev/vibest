@@ -1,7 +1,7 @@
 use std::env;
 
 use serde_json::{Map, Value};
-use vibest_sock::{VibestHeaders, set_header};
+use vibest_sock::VibestHeaders;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallerContext {
@@ -35,45 +35,19 @@ impl CallerContext {
         })
     }
 
-    pub fn is_agent(&self) -> bool {
-        self.session_id.is_some()
-    }
-
     pub fn to_headers(&self) -> Vec<(String, String)> {
-        if let Some(session_id) = &self.session_id {
-            let mut headers = VibestHeaders {
-                caller: Some("session".to_string()),
-                session_id: Some(session_id.clone()),
-                project_id: self.project_id.clone(),
-                process: self.process.clone(),
-                cwd: Some(self.repository_root.clone()),
-            }
-            .to_headers();
-            if let Some(harness) = &self.harness {
-                set_header(&mut headers, "vibest-harness".to_string(), harness.clone());
-            }
-            if let Some(runtime) = &self.runtime {
-                set_header(&mut headers, "vibest-runtime".to_string(), runtime.clone());
-            }
-            set_header(
-                &mut headers,
-                "vibest-repository".to_string(),
-                self.repository_root.clone(),
-            );
-            headers
-        } else {
-            let mut headers = VibestHeaders {
-                caller: Some("cli".to_string()),
-                ..Default::default()
-            }
-            .to_headers();
-            set_header(
-                &mut headers,
-                "vibest-repository".to_string(),
-                self.repository_root.clone(),
-            );
-            headers
+        let is_session = self.session_id.is_some();
+        VibestHeaders {
+            caller: Some(if is_session { "session" } else { "cli" }.to_string()),
+            session_id: self.session_id.clone(),
+            project_id: is_session.then(|| self.project_id.clone()).flatten(),
+            harness: is_session.then(|| self.harness.clone()).flatten(),
+            runtime: is_session.then(|| self.runtime.clone()).flatten(),
+            process: is_session.then(|| self.process.clone()).flatten(),
+            cwd: is_session.then(|| self.repository_root.clone()),
+            repository: Some(self.repository_root.clone()),
         }
+        .to_headers()
     }
 }
 
@@ -108,12 +82,6 @@ pub fn titled(value: Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
-pub fn format_json_line(value: &Value) -> Option<String> {
-    let mut encoded = serde_json::to_string(value).ok()?;
-    encoded.push('\n');
-    Some(encoded)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,7 +98,6 @@ mod tests {
             runtime: Some("herdr".to_string()),
             process: Some("42".to_string()),
         };
-        assert!(!ctx.is_agent());
         let headers = ctx.to_headers();
         assert_eq!(
             header_value(&headers, "vibest-protocol"),
@@ -159,7 +126,6 @@ mod tests {
             runtime: Some("hc".to_string()),
             process: Some("99".to_string()),
         };
-        assert!(ctx.is_agent());
         let headers = ctx.to_headers();
         assert_eq!(header_value(&headers, "vibest-caller"), Some("session"));
         assert_eq!(header_value(&headers, "vibest-session-id"), Some("ses_abc"));
@@ -197,8 +163,8 @@ mod tests {
         .expect("parse sample");
         let transformed = titled(raw).expect("titled");
         assert_eq!(
-            format_json_line(&transformed).expect("format"),
-            "{\"title\":\"Task title\",\"id\":\"ses_1\",\"agent\":\"general\",\"nested\":{\"z\":1,\"a\":2}}\n"
+            serde_json::to_string(&transformed).expect("serialize"),
+            r#"{"title":"Task title","id":"ses_1","agent":"general","nested":{"z":1,"a":2}}"#
         );
         assert!(titled(json!({"id": "ses_1"})).is_none());
         assert!(titled(json!(["not-an-object"])).is_none());

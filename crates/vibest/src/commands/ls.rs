@@ -1,10 +1,8 @@
-use std::process::ExitCode;
-
 use serde_json::Value;
 
-use crate::caller::{format_json_line, titled};
+use crate::caller::titled;
 use crate::commands::ReadCommand;
-use crate::rpc::{DispatchOutcome, execute_get_json, write_stdout_bytes};
+use crate::rpc::{DispatchOutcome, execute_get_json_line};
 
 pub fn parse(args: &[&str]) -> Option<ReadCommand> {
     match args {
@@ -14,14 +12,14 @@ pub fn parse(args: &[&str]) -> Option<ReadCommand> {
     }
 }
 
-pub fn format_response(mut value: Value) -> Option<String> {
+pub fn transform_response(mut value: Value) -> Option<Value> {
     let Value::Object(ref mut map) = value else {
         return None;
     };
     let sessions = map.get_mut("sessions")?.as_array_mut()?;
     let transformed: Option<Vec<Value>> = sessions.drain(..).map(titled).collect();
     *sessions = transformed?;
-    format_json_line(&value)
+    Some(value)
 }
 
 pub fn run(all: bool) -> DispatchOutcome {
@@ -30,11 +28,7 @@ pub fn run(all: bool) -> DispatchOutcome {
     } else {
         "/api/session?stopped=false"
     };
-    execute_get_json(route, |value| {
-        let output = format_response(value)?;
-        write_stdout_bytes(output.as_bytes());
-        Some(DispatchOutcome::Exit(ExitCode::SUCCESS))
-    })
+    execute_get_json_line(route, transform_response)
 }
 
 #[cfg(test)]
@@ -53,14 +47,15 @@ mod tests {
     }
 
     #[test]
-    fn format_response_transforms_sessions_in_place_preserving_key_order() {
+    fn transform_response_updates_sessions_in_place_preserving_key_order() {
         let raw: Value = serde_json::from_str(
             r#"{"sessions":[{"id":"ses_1","name":"One","agent":"general"}],"machines":[{"name":"mini","state":"connected"}]}"#,
         )
         .expect("parse");
+        let transformed = transform_response(raw).expect("transform");
         assert_eq!(
-            format_response(raw).expect("format"),
-            "{\"sessions\":[{\"title\":\"One\",\"id\":\"ses_1\",\"agent\":\"general\"}],\"machines\":[{\"name\":\"mini\",\"state\":\"connected\"}]}\n"
+            serde_json::to_string(&transformed).expect("serialize"),
+            r#"{"sessions":[{"title":"One","id":"ses_1","agent":"general"}],"machines":[{"name":"mini","state":"connected"}]}"#
         );
     }
 }
