@@ -1,19 +1,29 @@
-use serde_json::json;
-use vibest_sock::{Method, encode_uri_component};
+mod create;
 
-use crate::commands::{build_query, execute_mutating_void};
+use serde_json::{Value, json};
+use vibest_api::encode_uri_component;
+use vibest_sock::Method;
+
+use crate::commands::api_bridge::{run_vibest, write_transformed_json};
+use crate::commands::{build_query, execute_mutating_void, non_empty_id};
 use crate::parse::Values;
 use crate::rpc::{
     DispatchOutcome, execute_get_json_line, execute_post_json_line, expect_array, expect_object,
     write_json_line,
 };
 
+pub use self::create::AutomationCreateOptions;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AutomationCommand {
+    Create(Box<AutomationCreateOptions>),
     Ls {
         status: Option<String>,
         session: Option<String>,
         project: Option<String>,
+    },
+    Get {
+        id: String,
     },
     Pause {
         id: String,
@@ -24,18 +34,39 @@ pub enum AutomationCommand {
     Remove {
         id: String,
     },
-}
-
-fn non_empty_id(values: &Values) -> Option<String> {
-    values.arg_string("id").filter(|id| !id.is_empty())
+    RunNow {
+        id: String,
+    },
 }
 
 pub fn from_values(subcommand: &str, values: &Values) -> Option<AutomationCommand> {
     match subcommand {
+        "create" => Some(AutomationCommand::Create(Box::new(
+            AutomationCreateOptions {
+                name: values.arg_string("name")?,
+                at: values.flag_string("at"),
+                every: values.flag_string("every"),
+                cron: values.flag_string("cron"),
+                event_server: values.flag_string("event-server"),
+                event: values.flag_string("event"),
+                event_args: values.flag_string("event-args"),
+                tz: values.flag_string("tz"),
+                expires: values.flag_string("expires"),
+                prompt: values.flag_string("prompt"),
+                code: values.flag_string("code"),
+                code_file: values.flag_string("code-file"),
+                args: values.flag_string("args"),
+                session: values.flag_string("session"),
+                agent: values.flag_string("agent"),
+            },
+        ))),
         "ls" => Some(AutomationCommand::Ls {
             status: values.flag_string("status"),
             session: values.flag_string("session"),
             project: values.flag_string("project"),
+        }),
+        "get" => Some(AutomationCommand::Get {
+            id: non_empty_id(values)?,
         }),
         "pause" => Some(AutomationCommand::Pause {
             id: non_empty_id(values)?,
@@ -46,12 +77,32 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<AutomationComman
         "remove" => Some(AutomationCommand::Remove {
             id: non_empty_id(values)?,
         }),
+        "run-now" => Some(AutomationCommand::RunNow {
+            id: non_empty_id(values)?,
+        }),
         _ => None,
     }
 }
 
+fn run_get(id: &str) -> DispatchOutcome {
+    let route = format!("/api/automation/{}", encode_uri_component(id));
+    run_vibest(|client, _| async move {
+        let value: Value = client.get_json(&route).await?;
+        write_transformed_json(value, expect_object)
+    })
+}
+
+fn run_now(id: &str) -> DispatchOutcome {
+    let route = format!("/api/automation/{}/run-now", encode_uri_component(id));
+    run_vibest(|client, _| async move {
+        let value: Value = client.post_empty_json(&route).await?;
+        write_transformed_json(value, expect_object)
+    })
+}
+
 pub fn run(command: &AutomationCommand) -> DispatchOutcome {
     match command {
+        AutomationCommand::Create(opts) => create::run_create(opts),
         AutomationCommand::Ls {
             status,
             session,
@@ -67,6 +118,7 @@ pub fn run(command: &AutomationCommand) -> DispatchOutcome {
             );
             execute_get_json_line(&route, expect_array)
         }
+        AutomationCommand::Get { id } => run_get(id),
         AutomationCommand::Pause { id } => {
             let route = format!("/api/automation/{}/pause", encode_uri_component(id));
             execute_post_json_line(&route, None, expect_object)
@@ -81,6 +133,7 @@ pub fn run(command: &AutomationCommand) -> DispatchOutcome {
                 write_json_line(&json!({ "removed": id }))
             })
         }
+        AutomationCommand::RunNow { id } => run_now(id),
     }
 }
 
@@ -126,6 +179,18 @@ mod tests {
         );
         assert_eq!(parse(&["ls", "--status", "bogus"]), None);
         assert_eq!(
+            parse(&["get", "aut_1"]),
+            Some(AutomationCommand::Get {
+                id: "aut_1".to_string(),
+            })
+        );
+        assert_eq!(
+            parse(&["run-now", "aut_1"]),
+            Some(AutomationCommand::RunNow {
+                id: "aut_1".to_string(),
+            })
+        );
+        assert_eq!(
             parse(&["pause", "aut_1"]),
             Some(AutomationCommand::Pause {
                 id: "aut_1".to_string(),
@@ -150,7 +215,12 @@ mod tests {
             })
         );
         assert_eq!(parse(&["pause", ""]), None);
+        assert_eq!(parse(&["get", ""]), None);
+        assert_eq!(parse(&["run-now", ""]), None);
         assert_eq!(parse(&["rm"]), None);
-        assert_eq!(parse(&["create", "job"]), None);
+        assert!(matches!(
+            parse(&["create", "job", "--every", "5m", "--prompt", "hi"]),
+            Some(AutomationCommand::Create(_))
+        ));
     }
 }

@@ -1,5 +1,7 @@
+pub mod api_bridge;
 pub mod attention;
 pub mod automation;
+pub mod catalog;
 pub mod daemon;
 pub mod doctor;
 pub mod event;
@@ -10,6 +12,7 @@ pub mod peek;
 pub mod project;
 pub mod resources;
 pub mod result;
+pub mod run;
 pub mod session_actions;
 pub mod session_links;
 pub mod skill;
@@ -17,12 +20,13 @@ pub mod status;
 pub mod task;
 pub mod update;
 
-use std::path::Path;
+use std::io::{self, Read};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use vibest_sock::{Method, PROTOCOL, encode_uri_component, get};
+use vibest_sock::{Method, encode_uri_component, get};
 
 use crate::parse::{ParsedCommand, Values, parse_command};
 use crate::rpc::{DispatchOutcome, FallbackPolicy, RpcOutcome, request_json, write_stderr_line};
@@ -43,10 +47,8 @@ pub enum Command {
         machine: Option<String>,
         lines: Option<i64>,
     },
-    ProjectLs {
-        all: bool,
-    },
-    ProjectGet,
+    Project(project::ProjectCommand),
+    Run(Box<run::RunCommand>),
     Send {
         id: String,
         machine: Option<String>,
@@ -73,6 +75,7 @@ pub enum Command {
     Task(task::TaskCommand),
     Attention(attention::AttentionCommand),
     Resource(resources::ResourceCommand),
+    Catalog(catalog::CatalogCommand),
     Skill(skill::SkillCommand),
     Status,
     Daemon(daemon::DaemonCommand),
@@ -93,10 +96,8 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         }),
         ["result"] => result::from_values(values),
         ["peek"] => peek::from_values(values),
-        ["project", "ls"] => Some(Command::ProjectLs {
-            all: values.flag_bool("all"),
-        }),
-        ["project", "get"] => Some(Command::ProjectGet),
+        ["project", sub] => project::from_values(sub, values).map(Command::Project),
+        ["run"] => run::from_values(values).map(|cmd| Command::Run(Box::new(cmd))),
         ["send"] => session_actions::send_from_values(values),
         ["interrupt"] => session_actions::interrupt_from_values(values),
         ["stop"] => session_actions::stop_from_values(values),
@@ -105,11 +106,16 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["event", sub] => event::from_values(sub, values).map(Command::EventLs),
         ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
         ["mcp", sub] => mcp::from_values(sub, values).map(Command::Mcp),
+        ["mcp", "auth", sub] => mcp::from_auth_values(sub, values).map(Command::Mcp),
         ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
         ["task", sub] => task::from_values(sub, values).map(Command::Task),
         ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
         [group @ ("harness" | "agent" | "plugin" | "worktree"), "ls"] => {
             resources::from_values(group, values).map(Command::Resource)
+        }
+        ["agent", "get"] => catalog::from_values("agent", "get", values).map(Command::Catalog),
+        ["harness", sub @ ("models" | "usage")] => {
+            catalog::from_values("harness", sub, values).map(Command::Catalog)
         }
         ["skill", sub] => skill::from_values(sub, values).map(Command::Skill),
         ["status"] => Some(Command::Status),
@@ -130,8 +136,8 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Ls { all } => ls::run(*all),
         Command::Result { id, machine } => result::run(id, machine.as_deref()),
         Command::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
-        Command::ProjectLs { all } => project::run_ls(*all),
-        Command::ProjectGet => project::run_get(),
+        Command::Project(cmd) => project::run(cmd),
+        Command::Run(cmd) => run::run(cmd),
         Command::Send {
             id,
             machine,
@@ -154,6 +160,7 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Task(cmd) => task::run(cmd),
         Command::Attention(cmd) => attention::run(cmd),
         Command::Resource(cmd) => resources::run(cmd),
+        Command::Catalog(cmd) => catalog::run(cmd),
         Command::Skill(cmd) => skill::run(cmd),
         Command::Status => status::run(),
         Command::Daemon(cmd) => daemon::run(cmd),
@@ -162,7 +169,74 @@ pub fn run(command: &Command) -> DispatchOutcome {
     }
 }
 
-pub(crate) fn non_empty_session_id(values: &Values) -> Option<String> {
+pub(crate) struct TextInput {
+    pub text: String,
+    pub raw_stdin: Option<Vec<u8>>,
+}
+
+impl TextInput {
+    pub fn into_outcome(self, outcome: DispatchOutcome) -> DispatchOutcome {
+        match (outcome, self.raw_stdin) {
+            (DispatchOutcome::FallbackToBun, Some(bytes)) => {
+                DispatchOutcome::FallbackToBunWithStdin(bytes)
+            }
+            (other, _) => other,
+        }
+    }
+
+    pub fn fallback(self) -> DispatchOutcome {
+        self.into_outcome(DispatchOutcome::FallbackToBun)
+    }
+}
+
+pub(crate) fn is_js_whitespace(ch: char) -> bool {
+    ch.is_whitespace() || ch == '\u{FEFF}'
+}
+
+pub(crate) fn is_empty_input(text: &str) -> bool {
+    text.trim_matches(is_js_whitespace).is_empty()
+}
+
+pub(crate) fn read_text_input(raw: &str, what: &str) -> Result<TextInput, DispatchOutcome> {
+    let (text, raw_stdin) = if raw == "-" {
+        let mut bytes = Vec::new();
+        if let Err(error) = io::stdin().read_to_end(&mut bytes) {
+            write_stderr_line(&format!("InputError: {error}"));
+            return Err(DispatchOutcome::Exit(ExitCode::FAILURE));
+        }
+        (String::from_utf8_lossy(&bytes).into_owned(), Some(bytes))
+    } else {
+        (raw.to_string(), None)
+    };
+    if is_empty_input(&text) {
+        write_stderr_line(&format!("EmptyInput: the {what} is empty"));
+        return Err(DispatchOutcome::Exit(ExitCode::FAILURE));
+    }
+    Ok(TextInput { text, raw_stdin })
+}
+
+pub(crate) fn resolve_lexical_path(cwd: &Path, raw: &str) -> PathBuf {
+    let candidate = if Path::new(raw).is_absolute() {
+        PathBuf::from(raw)
+    } else {
+        cwd.join(raw)
+    };
+    let mut out = PathBuf::new();
+    for component in candidate.components() {
+        match component {
+            Component::Prefix(prefix) => out.push(prefix.as_os_str()),
+            Component::RootDir => out.push(component.as_os_str()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::Normal(part) => out.push(part),
+        }
+    }
+    out
+}
+
+pub(crate) fn non_empty_id(values: &Values) -> Option<String> {
     values.arg_string("id").filter(|id| !id.is_empty())
 }
 
@@ -191,20 +265,6 @@ pub(crate) fn probe_ping(socket: &Path) -> Option<Map<String, Value>> {
     };
     obj.get("version").and_then(Value::as_str)?;
     Some(obj)
-}
-
-pub(crate) fn probe_ping_capability(socket: &Path, capability: &str) -> Option<bool> {
-    let obj = probe_ping(socket)?;
-    if obj.get("protocol").and_then(Value::as_u64) != Some(u64::from(PROTOCOL)) {
-        return None;
-    }
-    Some(
-        obj.get("capabilities")
-            .and_then(Value::as_object)
-            .and_then(|caps| caps.get(capability))
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
-    )
 }
 
 pub(crate) fn execute_mutating_void<F>(
