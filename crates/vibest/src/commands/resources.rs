@@ -2,10 +2,13 @@ use std::env;
 use std::path::Path;
 
 use serde_json::{Map, Value};
-use vibest_sock::encode_uri_component;
 
-use crate::commands::{OptionMatch, match_option_value};
-use crate::rpc::{DispatchOutcome, execute_get_json_line};
+use crate::commands::{build_query, parse_single_option, take_option_once};
+use crate::rpc::{DispatchOutcome, execute_get_json_line, expect_object};
+
+const AGENT_OPTIONAL_FIELDS: [&str; 5] = ["harness", "provider", "model", "mcpServers", "warnings"];
+const INVALID_AGENT_OPTIONAL_FIELDS: [&str; 1] = ["id"];
+const PLUGIN_OPTIONAL_FIELDS: [&str; 2] = ["error", "lastError"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResourceCommand {
@@ -22,70 +25,32 @@ pub enum ResourceCommand {
     },
 }
 
-fn parse_optional_machine(args: &[&str]) -> Option<Option<String>> {
-    let mut machine: Option<String> = None;
-    let mut index = 0;
-
-    while index < args.len() {
-        match match_option_value(args, &mut index, "--machine", None) {
-            OptionMatch::Matched(value) => {
-                if machine.is_some() {
-                    return None;
-                }
-                machine = Some(value.to_string());
-            }
-            OptionMatch::Invalid | OptionMatch::NoMatch => return None,
-        }
-    }
-
-    Some(machine)
-}
-
 fn parse_worktree_ls(args: &[&str]) -> Option<ResourceCommand> {
-    let mut project: Option<String> = None;
-    let mut machine: Option<String> = None;
+    let mut project = None;
+    let mut machine = None;
     let mut index = 0;
 
     while index < args.len() {
-        match match_option_value(args, &mut index, "--project", None) {
-            OptionMatch::Matched(value) => {
-                if project.is_some() {
-                    return None;
-                }
-                project = Some(value.to_string());
-                continue;
-            }
-            OptionMatch::Invalid => return None,
-            OptionMatch::NoMatch => {}
-        }
-        match match_option_value(args, &mut index, "--machine", None) {
-            OptionMatch::Matched(value) => {
-                if machine.is_some() {
-                    return None;
-                }
-                machine = Some(value.to_string());
-                continue;
-            }
-            OptionMatch::Invalid | OptionMatch::NoMatch => return None,
+        if !(take_option_once(args, &mut index, "--project", None, &mut project)?
+            || take_option_once(args, &mut index, "--machine", None, &mut machine)?)
+        {
+            return None;
         }
     }
 
     Some(ResourceCommand::WorktreeLs { project, machine })
 }
 
-pub fn parse(args: &[&str]) -> Option<ResourceCommand> {
-    let [group, subcommand, tail @ ..] = args else {
+pub fn parse(group: &str, args: &[&str]) -> Option<ResourceCommand> {
+    let ["ls", tail @ ..] = args else {
         return None;
     };
-    if *subcommand != "ls" {
-        return None;
-    }
-    match *group {
+    match group {
         "harness" => Some(ResourceCommand::HarnessLs {
-            machine: parse_optional_machine(tail)?,
+            machine: parse_single_option(tail, "--machine")?,
         }),
         "agent" => Some(ResourceCommand::AgentLs {
-            machine: parse_optional_machine(tail)?,
+            machine: parse_single_option(tail, "--machine")?,
         }),
         "plugin" if tail.is_empty() => Some(ResourceCommand::PluginLs),
         "worktree" => parse_worktree_ls(tail),
@@ -93,14 +58,14 @@ pub fn parse(args: &[&str]) -> Option<ResourceCommand> {
     }
 }
 
-pub fn is_project_prefix(value: &str) -> bool {
+fn is_project_prefix(value: &str) -> bool {
     let Some(rest) = value.strip_prefix("prj_") else {
         return false;
     };
     (8..=26).contains(&rest.len()) && rest.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
-pub fn resolve_relative_path(cwd: &Path, raw: &str) -> Option<String> {
+fn resolve_relative_path(cwd: &Path, raw: &str) -> Option<String> {
     let cwd_str = cwd.to_str()?;
     let mut parts: Vec<&str> = cwd_str
         .split('/')
@@ -122,7 +87,7 @@ pub fn resolve_relative_path(cwd: &Path, raw: &str) -> Option<String> {
     }
 }
 
-pub fn resolve_worktree_project(
+fn resolve_worktree_project(
     cwd: &Path,
     raw: Option<&str>,
     machine: Option<&str>,
@@ -136,31 +101,23 @@ pub fn resolve_worktree_project(
     Some(Some(resolve_relative_path(cwd, value)?))
 }
 
-pub fn build_machine_route(base: &str, machine: Option<&str>) -> String {
-    match machine {
-        Some(name) => format!("{base}?machine={}", encode_uri_component(name)),
-        None => base.to_string(),
+fn strip_null_fields(obj: &mut Map<String, Value>, keys: &[&str]) {
+    for &key in keys {
+        if obj.get(key).is_some_and(Value::is_null) {
+            obj.shift_remove(key);
+        }
     }
 }
 
-pub fn build_worktree_route(project: Option<&str>, machine: Option<&str>) -> String {
-    let mut route = "/api/worktree".to_string();
-    let mut sep = '?';
-    if let Some(proj) = project {
-        route.push(sep);
-        route.push_str("project=");
-        route.push_str(&encode_uri_component(proj));
-        sep = '&';
+fn take_optional_str(obj: &mut Map<String, Value>, key: &str) -> Option<Value> {
+    match obj.shift_remove(key) {
+        Some(val) if val.is_string() || val.is_null() => Some(val),
+        Some(_) => None,
+        None => Some(Value::Null),
     }
-    if let Some(name) = machine {
-        route.push(sep);
-        route.push_str("machine=");
-        route.push_str(&encode_uri_component(name));
-    }
-    route
 }
 
-pub fn transform_harness_list(value: Value) -> Option<Value> {
+fn transform_harness_list(value: Value) -> Option<Value> {
     let Value::Array(items) = value else {
         return None;
     };
@@ -170,15 +127,12 @@ pub fn transform_harness_list(value: Value) -> Option<Value> {
             return None;
         };
         let harness = obj.shift_remove("harness")?;
-        if !harness.is_string() {
-            return None;
-        }
         let binary = obj.shift_remove("binary")?;
-        if !binary.is_string() {
-            return None;
-        }
         let problem = obj.shift_remove("problem")?;
-        if !(problem.is_null() || problem.is_string()) {
+        if !harness.is_string()
+            || !binary.is_string()
+            || !(problem.is_null() || problem.is_string())
+        {
             return None;
         }
         let available = Value::Bool(problem.is_null());
@@ -199,16 +153,8 @@ pub fn transform_harness_list(value: Value) -> Option<Value> {
                 default_model = model_name;
             }
         }
-        let version = match obj.shift_remove("version") {
-            Some(val) if val.is_string() || val.is_null() => val,
-            Some(_) => return None,
-            None => Value::Null,
-        };
-        let min_version = match obj.shift_remove("minVersion") {
-            Some(val) if val.is_string() || val.is_null() => val,
-            Some(_) => return None,
-            None => Value::Null,
-        };
+        let version = take_optional_str(&mut obj, "version")?;
+        let min_version = take_optional_str(&mut obj, "minVersion")?;
 
         let mut row = Map::with_capacity(7);
         row.insert("harness".to_string(), harness);
@@ -223,32 +169,40 @@ pub fn transform_harness_list(value: Value) -> Option<Value> {
     Some(Value::Array(out))
 }
 
-pub fn transform_agent_list(value: Value) -> Option<Value> {
+fn transform_agent_list(value: Value) -> Option<Value> {
     let Value::Object(mut obj) = value else {
         return None;
     };
     let Value::Array(raw_agents) = obj.shift_remove("agents")? else {
         return None;
     };
-    let invalid = obj.shift_remove("invalid")?;
-    if !invalid.is_array() {
+    let Value::Array(raw_invalid) = obj.shift_remove("invalid")? else {
         return None;
-    }
+    };
     let mut agents = Vec::with_capacity(raw_agents.len());
     for item in raw_agents {
         let Value::Object(mut agent) = item else {
             return None;
         };
         agent.shift_remove("system");
+        strip_null_fields(&mut agent, &AGENT_OPTIONAL_FIELDS);
         agents.push(Value::Object(agent));
+    }
+    let mut invalid = Vec::with_capacity(raw_invalid.len());
+    for item in raw_invalid {
+        let Value::Object(mut entry) = item else {
+            return None;
+        };
+        strip_null_fields(&mut entry, &INVALID_AGENT_OPTIONAL_FIELDS);
+        invalid.push(Value::Object(entry));
     }
     let mut out = Map::with_capacity(2);
     out.insert("agents".to_string(), Value::Array(agents));
-    out.insert("invalid".to_string(), invalid);
+    out.insert("invalid".to_string(), Value::Array(invalid));
     Some(Value::Object(out))
 }
 
-pub fn transform_plugin_list(value: Value) -> Option<Value> {
+fn transform_plugin_list(value: Value) -> Option<Value> {
     let Value::Array(items) = value else {
         return None;
     };
@@ -257,12 +211,7 @@ pub fn transform_plugin_list(value: Value) -> Option<Value> {
         let Value::Object(mut plugin) = item else {
             return None;
         };
-        if plugin.get("error").is_some_and(Value::is_null) {
-            plugin.shift_remove("error");
-        }
-        if plugin.get("lastError").is_some_and(Value::is_null) {
-            plugin.shift_remove("lastError");
-        }
+        strip_null_fields(&mut plugin, &PLUGIN_OPTIONAL_FIELDS);
         out.push(Value::Object(plugin));
     }
     Some(Value::Array(out))
@@ -271,11 +220,11 @@ pub fn transform_plugin_list(value: Value) -> Option<Value> {
 pub fn run(command: &ResourceCommand) -> DispatchOutcome {
     match command {
         ResourceCommand::HarnessLs { machine } => {
-            let route = build_machine_route("/api/harness", machine.as_deref());
+            let route = build_query("/api/harness", &[("machine", machine.as_deref())]);
             execute_get_json_line(&route, transform_harness_list)
         }
         ResourceCommand::AgentLs { machine } => {
-            let route = build_machine_route("/api/agent", machine.as_deref());
+            let route = build_query("/api/agent", &[("machine", machine.as_deref())]);
             execute_get_json_line(&route, transform_agent_list)
         }
         ResourceCommand::PluginLs => execute_get_json_line("/api/plugin", transform_plugin_list),
@@ -288,8 +237,14 @@ pub fn run(command: &ResourceCommand) -> DispatchOutcome {
             else {
                 return DispatchOutcome::FallbackToBun;
             };
-            let route = build_worktree_route(resolved.as_deref(), machine.as_deref());
-            execute_get_json_line(&route, |value| value.is_object().then_some(value))
+            let route = build_query(
+                "/api/worktree",
+                &[
+                    ("project", resolved.as_deref()),
+                    ("machine", machine.as_deref()),
+                ],
+            );
+            execute_get_json_line(&route, expect_object)
         }
     }
 }
@@ -301,64 +256,64 @@ mod tests {
     #[test]
     fn parse_resource_list_commands_and_guardrails() {
         assert_eq!(
-            parse(&["harness", "ls"]),
+            parse("harness", &["ls"]),
             Some(ResourceCommand::HarnessLs { machine: None })
         );
         assert_eq!(
-            parse(&["harness", "ls", "--machine", "mini"]),
+            parse("harness", &["ls", "--machine", "mini"]),
             Some(ResourceCommand::HarnessLs {
                 machine: Some("mini".to_string()),
             })
         );
         assert_eq!(
-            parse(&["harness", "ls", "--machine=box"]),
+            parse("harness", &["ls", "--machine=box"]),
             Some(ResourceCommand::HarnessLs {
                 machine: Some("box".to_string()),
             })
         );
-        assert_eq!(parse(&["harness", "ls", "-m", "mini"]), None);
-        assert_eq!(parse(&["harness", "ls", "extra"]), None);
-        assert_eq!(parse(&["harness", "models"]), None);
+        assert_eq!(parse("harness", &["ls", "-m", "mini"]), None);
+        assert_eq!(parse("harness", &["ls", "extra"]), None);
+        assert_eq!(parse("harness", &["models"]), None);
 
         assert_eq!(
-            parse(&["agent", "ls"]),
+            parse("agent", &["ls"]),
             Some(ResourceCommand::AgentLs { machine: None })
         );
         assert_eq!(
-            parse(&["agent", "ls", "--machine", "studio"]),
+            parse("agent", &["ls", "--machine", "studio"]),
             Some(ResourceCommand::AgentLs {
                 machine: Some("studio".to_string()),
             })
         );
-        assert_eq!(parse(&["agent", "ls", "-m", "studio"]), None);
-        assert_eq!(parse(&["agent", "get", "general"]), None);
+        assert_eq!(parse("agent", &["ls", "-m", "studio"]), None);
+        assert_eq!(parse("agent", &["get", "general"]), None);
 
-        assert_eq!(parse(&["plugin", "ls"]), Some(ResourceCommand::PluginLs));
-        assert_eq!(parse(&["plugin", "ls", "--all"]), None);
+        assert_eq!(parse("plugin", &["ls"]), Some(ResourceCommand::PluginLs));
+        assert_eq!(parse("plugin", &["ls", "--all"]), None);
 
         assert_eq!(
-            parse(&["worktree", "ls"]),
+            parse("worktree", &["ls"]),
             Some(ResourceCommand::WorktreeLs {
                 project: None,
                 machine: None,
             })
         );
         assert_eq!(
-            parse(&["worktree", "ls", "--machine", "mini", "--project=."]),
+            parse("worktree", &["ls", "--machine", "mini", "--project=."]),
             Some(ResourceCommand::WorktreeLs {
                 project: Some(".".to_string()),
                 machine: Some("mini".to_string()),
             })
         );
         assert_eq!(
-            parse(&["worktree", "ls", "--project", "prj_12345678"]),
+            parse("worktree", &["ls", "--project", "prj_12345678"]),
             Some(ResourceCommand::WorktreeLs {
                 project: Some("prj_12345678".to_string()),
                 machine: None,
             })
         );
-        assert_eq!(parse(&["worktree", "ls", "-p", "."]), None);
-        assert_eq!(parse(&["worktree", "ls", "extra"]), None);
+        assert_eq!(parse("worktree", &["ls", "-p", "."]), None);
+        assert_eq!(parse("worktree", &["ls", "extra"]), None);
     }
 
     #[test]
@@ -392,7 +347,7 @@ mod tests {
     }
 
     #[test]
-    fn transform_harness_and_agent_lists_match_typescript_json() {
+    fn transform_harness_agent_and_plugin_lists_match_typescript_json() {
         let raw_harnesses: Value = serde_json::from_str(
             r#"[
                 {"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"sonnet","name":"Sonnet","default":false},{"provider":null,"model":"opus","name":"Opus","default":true}],"version":"2.1.0","minVersion":"2.0.0","update":["claude","update"]},
@@ -407,13 +362,13 @@ mod tests {
         );
 
         let raw_agents: Value = serde_json::from_str(
-            r#"{"agents":[{"id":"general","description":"Does work","plugin":null,"harness":"claude","system":"SECRET PROMPT"}],"invalid":[{"id":"bad","source":"/x","error":"boom","plugin":null}]}"#,
+            r#"{"agents":[{"id":"general","description":"Does work","plugin":"builtin","harness":"claude","provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"SECRET PROMPT"}],"invalid":[{"id":null,"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"id":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}]}"#,
         )
         .expect("parse agents");
         let transformed_agents = transform_agent_list(raw_agents).expect("transform agents");
         assert_eq!(
             serde_json::to_string(&transformed_agents).expect("serialize"),
-            r#"{"agents":[{"id":"general","description":"Does work","plugin":null,"harness":"claude"}],"invalid":[{"id":"bad","source":"/x","error":"boom","plugin":null}]}"#
+            r#"{"agents":[{"id":"general","description":"Does work","plugin":"builtin","harness":"claude"}],"invalid":[{"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"id":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}]}"#
         );
 
         let raw_plugins: Value = serde_json::from_str(

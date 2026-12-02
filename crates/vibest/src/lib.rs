@@ -13,10 +13,7 @@ use std::process::{Command, ExitCode};
 
 use vibest_connect::ConnectError;
 
-use crate::commands::ReadCommand;
-use crate::commands::attention::AttentionCommand;
-use crate::commands::resources::ResourceCommand;
-use crate::commands::task::TaskCommand;
+use crate::commands::Command as NativeCommand;
 use crate::rpc::DispatchOutcome;
 
 pub const VERSION: &str = env!("VIBEST_VERSION");
@@ -26,10 +23,7 @@ pub enum Route {
     Version,
     HarnessHook(Vec<String>),
     Connect,
-    ReadCommand(ReadCommand),
-    Task(TaskCommand),
-    Attention(AttentionCommand),
-    Resource(ResourceCommand),
+    Command(NativeCommand),
     ExecCli,
 }
 
@@ -114,19 +108,7 @@ pub fn classify(args: &[OsString]) -> Route {
     }
 
     if let Some(command) = commands::parse(&str_args) {
-        return Route::ReadCommand(command);
-    }
-
-    if let Some(command) = commands::task::parse(&str_args) {
-        return Route::Task(command);
-    }
-
-    if let Some(command) = commands::attention::parse(&str_args) {
-        return Route::Attention(command);
-    }
-
-    if let Some(command) = commands::resources::parse(&str_args) {
-        return Route::Resource(command);
+        return Route::Command(command);
     }
 
     Route::ExecCli
@@ -215,13 +197,6 @@ fn exec_command(mut command: Command, target: &Path) -> ExitCode {
     ExitCode::from(code)
 }
 
-fn finish(outcome: DispatchOutcome, args: &[OsString]) -> ExitCode {
-    match outcome {
-        DispatchOutcome::Exit(code) => code,
-        DispatchOutcome::FallbackToBun => exec_cli(args),
-    }
-}
-
 pub fn run(args: &[OsString]) -> ExitCode {
     match classify(args) {
         Route::Version => {
@@ -237,10 +212,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Route::ReadCommand(command) => finish(commands::run(&command), args),
-        Route::Task(command) => finish(commands::task::run(&command), args),
-        Route::Attention(command) => finish(commands::attention::run(&command), args),
-        Route::Resource(command) => finish(commands::resources::run(&command), args),
+        Route::Command(command) => match commands::run(&command) {
+            DispatchOutcome::Exit(code) => code,
+            DispatchOutcome::FallbackToBun => exec_cli(args),
+        },
         Route::ExecCli => exec_cli(args),
     }
 }
@@ -310,22 +285,22 @@ mod tests {
 
         assert_eq!(
             classify(&os_args(&["ls"])),
-            Route::ReadCommand(ReadCommand::Ls { all: false })
+            Route::Command(NativeCommand::Ls { all: false })
         );
         assert_eq!(
             classify(&os_args(&["ls", "-a"])),
-            Route::ReadCommand(ReadCommand::Ls { all: true })
+            Route::Command(NativeCommand::Ls { all: true })
         );
         assert_eq!(
             classify(&os_args(&["result", "ses_1", "--machine", "mini"])),
-            Route::ReadCommand(ReadCommand::Result {
+            Route::Command(NativeCommand::Result {
                 id: "ses_1".to_string(),
                 machine: Some("mini".to_string()),
             })
         );
         assert_eq!(
             classify(&os_args(&["peek", "ses_1", "-n", "25"])),
-            Route::ReadCommand(ReadCommand::Peek {
+            Route::Command(NativeCommand::Peek {
                 id: "ses_1".to_string(),
                 machine: None,
                 lines: Some(25),
@@ -333,15 +308,33 @@ mod tests {
         );
         assert_eq!(
             classify(&os_args(&["project", "ls"])),
-            Route::ReadCommand(ReadCommand::ProjectLs { all: false })
+            Route::Command(NativeCommand::ProjectLs { all: false })
         );
         assert_eq!(
             classify(&os_args(&["project", "ls", "--all"])),
-            Route::ReadCommand(ReadCommand::ProjectLs { all: true })
+            Route::Command(NativeCommand::ProjectLs { all: true })
         );
         assert_eq!(
             classify(&os_args(&["project", "get"])),
-            Route::ReadCommand(ReadCommand::ProjectGet)
+            Route::Command(NativeCommand::ProjectGet)
+        );
+        assert_eq!(
+            classify(&os_args(&["task", "ls"])),
+            Route::Command(NativeCommand::Task(commands::task::TaskCommand::Ls {
+                status: None
+            }))
+        );
+        assert_eq!(
+            classify(&os_args(&["attention", "ls"])),
+            Route::Command(NativeCommand::Attention(
+                commands::attention::AttentionCommand::Ls { all: false }
+            ))
+        );
+        assert_eq!(
+            classify(&os_args(&["plugin", "ls"])),
+            Route::Command(NativeCommand::Resource(
+                commands::resources::ResourceCommand::PluginLs
+            ))
         );
 
         for passthrough in [

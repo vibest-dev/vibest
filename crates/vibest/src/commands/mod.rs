@@ -6,12 +6,14 @@ pub mod resources;
 pub mod result;
 pub mod task;
 
+use vibest_sock::encode_uri_component;
+
 use crate::rpc::DispatchOutcome;
 
 const MAX_SAFE_INT: i64 = (1i64 << 53) - 1;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReadCommand {
+pub enum Command {
     Ls {
         all: bool,
     },
@@ -28,6 +30,9 @@ pub enum ReadCommand {
         all: bool,
     },
     ProjectGet,
+    Task(task::TaskCommand),
+    Attention(attention::AttentionCommand),
+    Resource(resources::ResourceCommand),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,24 +48,32 @@ pub(crate) enum OptionMatch<'a> {
     Invalid,
 }
 
-pub fn parse(args: &[&str]) -> Option<ReadCommand> {
+pub fn parse(args: &[&str]) -> Option<Command> {
     let (&first, rest) = args.split_first()?;
     match first {
         "ls" => ls::parse(rest),
         "result" => result::parse(rest),
         "peek" => peek::parse(rest),
         "project" => project::parse(rest),
+        "task" => task::parse(rest).map(Command::Task),
+        "attention" => attention::parse(rest).map(Command::Attention),
+        "harness" | "agent" | "plugin" | "worktree" => {
+            resources::parse(first, rest).map(Command::Resource)
+        }
         _ => None,
     }
 }
 
-pub fn run(command: &ReadCommand) -> DispatchOutcome {
+pub fn run(command: &Command) -> DispatchOutcome {
     match command {
-        ReadCommand::Ls { all } => ls::run(*all),
-        ReadCommand::Result { id, machine } => result::run(id, machine.as_deref()),
-        ReadCommand::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
-        ReadCommand::ProjectLs { all } => project::run_ls(*all),
-        ReadCommand::ProjectGet => project::run_get(),
+        Command::Ls { all } => ls::run(*all),
+        Command::Result { id, machine } => result::run(id, machine.as_deref()),
+        Command::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
+        Command::ProjectLs { all } => project::run_ls(*all),
+        Command::ProjectGet => project::run_get(),
+        Command::Task(cmd) => task::run(cmd),
+        Command::Attention(cmd) => attention::run(cmd),
+        Command::Resource(cmd) => resources::run(cmd),
     }
 }
 
@@ -113,6 +126,68 @@ pub(crate) fn match_option_value<'a>(
     OptionMatch::NoMatch
 }
 
+pub(crate) fn take_option_once(
+    args: &[&str],
+    index: &mut usize,
+    long: &str,
+    short: Option<&str>,
+    slot: &mut Option<String>,
+) -> Option<bool> {
+    match match_option_value(args, index, long, short) {
+        OptionMatch::Matched(value) => {
+            if slot.is_some() {
+                return None;
+            }
+            *slot = Some(value.to_string());
+            Some(true)
+        }
+        OptionMatch::Invalid => None,
+        OptionMatch::NoMatch => Some(false),
+    }
+}
+
+pub(crate) fn take_option_many(
+    args: &[&str],
+    index: &mut usize,
+    long: &str,
+    slot: &mut Vec<String>,
+) -> Option<bool> {
+    match match_option_value(args, index, long, None) {
+        OptionMatch::Matched(value) => {
+            slot.push(value.to_string());
+            Some(true)
+        }
+        OptionMatch::Invalid => None,
+        OptionMatch::NoMatch => Some(false),
+    }
+}
+
+pub(crate) fn parse_single_option(args: &[&str], long: &str) -> Option<Option<String>> {
+    let mut value = None;
+    let mut index = 0;
+    while index < args.len() {
+        if !take_option_once(args, &mut index, long, None, &mut value)? {
+            return None;
+        }
+    }
+    Some(value)
+}
+
+pub(crate) fn build_query(base: &str, params: &[(&str, Option<&str>)]) -> String {
+    let mut route = base.to_string();
+    let mut sep = '?';
+    for (key, value) in params {
+        if let Some(val) = value {
+            route.push(sep);
+            route.push_str(key);
+            route.push('=');
+            route.push_str(&encode_uri_component(val));
+            sep = '&';
+        }
+    }
+    route
+}
+
 pub fn parse_session_args(args: &[&str], allow_lines: bool) -> Option<SessionArgs> {
     let mut id: Option<String> = None;
     let mut machine: Option<String> = None;
@@ -128,16 +203,8 @@ pub fn parse_session_args(args: &[&str], allow_lines: bool) -> Option<SessionArg
                 index += 1;
                 continue;
             }
-            match match_option_value(args, &mut index, "--machine", None) {
-                OptionMatch::Matched(value) => {
-                    if machine.is_some() {
-                        return None;
-                    }
-                    machine = Some(value.to_string());
-                    continue;
-                }
-                OptionMatch::Invalid => return None,
-                OptionMatch::NoMatch => {}
+            if take_option_once(args, &mut index, "--machine", None, &mut machine)? {
+                continue;
             }
             if allow_lines {
                 match match_option_value(args, &mut index, "--lines", Some("-n")) {
