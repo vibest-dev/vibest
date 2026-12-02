@@ -13,7 +13,7 @@ pub struct CallerContext {
     pub process: Option<String>,
 }
 
-fn non_empty_env(name: &str) -> Option<String> {
+pub(crate) fn non_empty_env(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.is_empty())
 }
 

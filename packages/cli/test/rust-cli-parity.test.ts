@@ -38,6 +38,7 @@ interface ParityCase {
   readonly cwd?: "repo" | "outside"
   readonly env?: Readonly<Record<string, string>>
   readonly stdin?: string
+  readonly normalizeStdout?: (stdout: string) => string
 }
 
 type ParityInput = ReadonlyArray<string> | ParityCase
@@ -45,6 +46,7 @@ type ParityInput = ReadonlyArray<string> | ParityCase
 interface ParityEnvironment {
   readonly repo: string
   readonly outside: string
+  readonly stoppedHome: string
   readonly baseEnv: Readonly<Record<string, string>>
 }
 
@@ -176,13 +178,28 @@ const ParityFixtureLive = Layer.effect(
     )
 
     const vibestHome = path.join(root, "h")
+    const stoppedHome = path.join(root, "h-stopped")
     const repo = path.join(root, "repo")
     const archivedRepo = path.join(root, "archived-repo")
     const outside = path.join(root, "plain dir")
     const agentsDir = path.join(vibestHome, "agents")
     const socketPath = path.join(vibestHome, "vibest.sock")
 
-    for (const sub of ["h", "u", "tmp", "r", "c", "s", "k", "d", "repo", "archived-repo", "plain dir", "h/agents"]) {
+    for (const sub of [
+      "h",
+      "h-stopped",
+      "u",
+      "tmp",
+      "r",
+      "c",
+      "s",
+      "k",
+      "d",
+      "repo",
+      "archived-repo",
+      "plain dir",
+      "h/agents",
+    ]) {
       fs.mkdirSync(path.join(root, sub), { recursive: true, mode: 0o700 })
     }
 
@@ -220,7 +237,7 @@ const ParityFixtureLive = Layer.effect(
     runSyncChecked(CLI_BIN, ["project", "add", "."], archivedRepo, baseEnv)
     runSyncChecked(CLI_BIN, ["project", "archive", "."], archivedRepo, baseEnv)
 
-    return { repo, outside, baseEnv }
+    return { repo, outside, stoppedHome, baseEnv }
   }),
 ).pipe(Layer.provide(Platform.services))
 
@@ -242,6 +259,13 @@ function normalizeVolatileJson(output: string): string {
     .replace(/"removed":"(aut)_[^"]+"/g, '"removed":"<$1>"')
     .replace(/"number":\d+/g, '"number":<n>')
     .replace(/"(createdAt|updatedAt|resolvedAt|nextDueAt)":\d+/g, '"$1":<ts>')
+}
+
+function normalizeStatusLoad(output: string): string {
+  return output
+    .replace(/("load":\{"sampledAt":)\d+/, "$1<ts>")
+    .replace(/("cpu":\{"count":\d+,"utilization":)(?:null|-?\d+(?:\.\d+)?)/, "$1<pct>")
+    .replace(/("memory":\{"total":\d+,"available":)\d+/, "$1<bytes>")
 }
 
 function assertParityCases(inputs: ReadonlyArray<ParityInput>, lockNative = true) {
@@ -273,9 +297,13 @@ function assertParityCases(inputs: ReadonlyArray<ParityInput>, lockNative = true
 
           if (lockNative) assert.notInclude(rustResult.stderr, FORBIDDEN_FALLBACK)
 
+          const normalize = testCase.normalizeStdout
+          const actualRust = normalize ? { ...rustResult, stdout: normalize(rustResult.stdout) } : rustResult
+          const actualCli = normalize ? { ...cliResult, stdout: normalize(cliResult.stdout) } : cliResult
+
           assert.deepStrictEqual(
-            rustResult,
-            cliResult,
+            actualRust,
+            actualCli,
             `parity mismatch for ${testCase.label ?? testCase.args.join(" ")}`,
           )
         }),
@@ -726,10 +754,62 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
     )
 
     it.effect(
+      "matches byte-for-byte on skill ls, skill get, and status (running and stopped daemon) natively without fallback",
+      () =>
+        Effect.gen(function* () {
+          const fixture = yield* ParityFixture
+
+          yield* assertParityCases([
+            ["skill", "ls"],
+            { args: ["skill", "ls"], cwd: "outside", label: "skill ls outside repo" },
+            ["skill", "get", "core"],
+            ["skill", "get", "delegate"],
+            ["skill", "get", "mcp"],
+            ["skill", "get", "pipeline"],
+            ["skill", "get", "nonexistent"],
+            ["skill", "get", "../core"],
+            ["skill", "get", ""],
+            { args: ["status"], normalizeStdout: normalizeStatusLoad },
+            { args: ["status"], cwd: "outside", label: "status outside repo", normalizeStdout: normalizeStatusLoad },
+            {
+              args: ["status"],
+              env: { VIBEST_SESSION_ID: "ses_parity123" },
+              label: "status inside session",
+              normalizeStdout: normalizeStatusLoad,
+            },
+            {
+              args: ["status"],
+              env: { VIBEST_HOME: fixture.stoppedHome },
+              label: "status stopped daemon",
+            },
+          ])
+
+          const stopped = yield* runBinary(RUST_BIN, ["status"], {
+            cwd: fixture.repo,
+            env: envFor(fixture, { VIBEST_HOME: fixture.stoppedHome }, true),
+          })
+
+          const running = yield* runBinary(RUST_BIN, ["status"], {
+            cwd: fixture.repo,
+            env: envFor(fixture, undefined, true),
+          })
+
+          assert.strictEqual(
+            (JSON.parse(stopped.stdout) as { daemon: { status: string } }).daemon.status,
+            "not running",
+          )
+          assert.strictEqual((JSON.parse(running.stdout) as { daemon: { status: string } }).daemon.status, "running")
+        }),
+      TIMEOUT,
+    )
+
+    it.effect(
       "matches byte-for-byte on intentional Bun fallback edge cases",
       () =>
         assertParityCases(
           [
+            ["skill", "path"],
+            ["skill", "path", "core"],
             { args: ["attention", "reply", "att_missing", "-"], stdin: "hello\n", label: "attention reply stdin" },
             ["send", "", "hi"],
             ["result", "--machine", "", "ses_1"],

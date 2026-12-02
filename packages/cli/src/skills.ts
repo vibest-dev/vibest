@@ -5,7 +5,7 @@ export class UnknownSkill extends Schema.TaggedError<UnknownSkill>()("UnknownSki
 
 const PLAIN_NAME = /^[a-z0-9][a-z0-9_-]*$/i
 
-const SOURCE_SKILLS = ["..", "..", "skills"]
+const SOURCE_SKILLS = ["..", "..", "..", "skills"]
 
 export const skillsRoot = Effect.gen(function* () {
   const layout = yield* Layout

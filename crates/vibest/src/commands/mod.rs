@@ -10,6 +10,8 @@ pub mod resources;
 pub mod result;
 pub mod session_actions;
 pub mod session_links;
+pub mod skill;
+pub mod status;
 pub mod task;
 
 use std::path::Path;
@@ -68,6 +70,8 @@ pub enum Command {
     Task(task::TaskCommand),
     Attention(attention::AttentionCommand),
     Resource(resources::ResourceCommand),
+    Skill(skill::SkillCommand),
+    Status,
 }
 
 pub fn from_parsed(parsed: &ParsedCommand) -> Option<Command> {
@@ -101,6 +105,8 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         [group @ ("harness" | "agent" | "plugin" | "worktree"), "ls"] => {
             resources::from_values(group, values).map(Command::Resource)
         }
+        ["skill", sub] => skill::from_values(sub, values).map(Command::Skill),
+        ["status"] => Some(Command::Status),
         _ => None,
     }
 }
@@ -138,6 +144,8 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Task(cmd) => task::run(cmd),
         Command::Attention(cmd) => attention::run(cmd),
         Command::Resource(cmd) => resources::run(cmd),
+        Command::Skill(cmd) => skill::run(cmd),
+        Command::Status => status::run(),
     }
 }
 
@@ -160,7 +168,7 @@ pub(crate) fn strip_null_fields(obj: &mut Map<String, Value>, keys: &[&str]) {
     }
 }
 
-pub(crate) fn probe_ping_capability(socket: &Path, capability: &str) -> Option<bool> {
+pub(crate) fn probe_ping(socket: &Path) -> Option<Map<String, Value>> {
     let response = get(socket, "/api/daemon/ping", &[], PING_TIMEOUT).ok()?;
     if !response.is_success() {
         return None;
@@ -168,6 +176,12 @@ pub(crate) fn probe_ping_capability(socket: &Path, capability: &str) -> Option<b
     let Value::Object(obj) = serde_json::from_slice::<Value>(&response.body).ok()? else {
         return None;
     };
+    obj.get("version").and_then(Value::as_str)?;
+    Some(obj)
+}
+
+pub(crate) fn probe_ping_capability(socket: &Path, capability: &str) -> Option<bool> {
+    let obj = probe_ping(socket)?;
     if obj.get("protocol").and_then(Value::as_u64) != Some(u64::from(PROTOCOL)) {
         return None;
     }
