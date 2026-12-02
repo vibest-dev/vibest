@@ -532,6 +532,64 @@ mod tests {
             classify(&os_args(&["status"])),
             Route::Command(Command::Status)
         );
+        assert_eq!(
+            classify(&os_args(&[])),
+            Route::Command(Command::Default(
+                commands::default::DefaultCommand::default()
+            ))
+        );
+        assert_eq!(
+            classify(&os_args(&[
+                "--new",
+                "-d",
+                "--harness",
+                "claude",
+                "--provider",
+                "anthropic",
+                "--model",
+                "opus",
+                "--agent",
+                "general",
+                "--session",
+                "main",
+                "--runtime",
+                "hc",
+            ])),
+            Route::Command(Command::Default(commands::default::DefaultCommand {
+                fresh: true,
+                harness: Some("claude".to_string()),
+                provider: Some("anthropic".to_string()),
+                model: Some("opus".to_string()),
+                agent: Some("general".to_string()),
+                session: Some("main".to_string()),
+                detach: true,
+                runtime: Some("hc".to_string()),
+            }))
+        );
+        assert_eq!(
+            classify(&os_args(&["onboard"])),
+            Route::Command(Command::Onboard)
+        );
+        assert_eq!(
+            classify(&os_args(&["harness", "setup"])),
+            Route::Command(Command::HarnessSetup { harness: None })
+        );
+        assert_eq!(
+            classify(&os_args(&["harness", "setup", "agy"])),
+            Route::Command(Command::HarnessSetup {
+                harness: Some("agy".to_string()),
+            })
+        );
+        assert_eq!(
+            classify(&os_args(&["harness", "update"])),
+            Route::Command(Command::HarnessUpdate { harness: None })
+        );
+        assert_eq!(
+            classify(&os_args(&["harness", "update", "claude"])),
+            Route::Command(Command::HarnessUpdate {
+                harness: Some("claude".to_string()),
+            })
+        );
 
         for help_case in [
             &["-h"][..],
@@ -617,8 +675,7 @@ mod tests {
         );
 
         for passthrough in [
-            &[][..],
-            &["--wizard"],
+            &["--wizard"][..],
             &["--completions", "zsh", "--wizard"],
             &["--log-level", "debug"],
             &["--log-level=debug"],

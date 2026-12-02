@@ -1,9 +1,12 @@
 pub mod attention;
 pub mod automation;
+pub mod default;
 pub mod event;
+pub mod harness_setup;
 pub mod ls;
 pub mod machine;
 pub mod mcp;
+pub mod onboard;
 pub mod peek;
 pub mod project;
 pub mod resources;
@@ -72,6 +75,14 @@ pub enum Command {
     Resource(resources::ResourceCommand),
     Skill(skill::SkillCommand),
     Status,
+    Default(default::DefaultCommand),
+    Onboard,
+    HarnessSetup {
+        harness: Option<String>,
+    },
+    HarnessUpdate {
+        harness: Option<String>,
+    },
 }
 
 pub fn from_parsed(parsed: &ParsedCommand) -> Option<Command> {
@@ -82,6 +93,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
     let names = parsed.subcommand_names();
     let values = &parsed.values;
     match names.as_slice() {
+        [] => Some(Command::Default(default::from_values(values))),
         ["ls"] => Some(Command::Ls {
             all: values.flag_bool("all"),
         }),
@@ -107,6 +119,13 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         }
         ["skill", sub] => skill::from_values(sub, values).map(Command::Skill),
         ["status"] => Some(Command::Status),
+        ["onboard"] => Some(Command::Onboard),
+        ["harness", "setup"] => Some(Command::HarnessSetup {
+            harness: values.arg_string("harness"),
+        }),
+        ["harness", "update"] => Some(Command::HarnessUpdate {
+            harness: values.arg_string("harness"),
+        }),
         _ => None,
     }
 }
@@ -146,6 +165,10 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Resource(cmd) => resources::run(cmd),
         Command::Skill(cmd) => skill::run(cmd),
         Command::Status => status::run(),
+        Command::Default(cmd) => default::run(cmd),
+        Command::Onboard => onboard::run(),
+        Command::HarnessSetup { harness } => harness_setup::run_setup(harness.as_deref()),
+        Command::HarnessUpdate { harness } => harness_setup::run_update(harness.as_deref()),
     }
 }
 
