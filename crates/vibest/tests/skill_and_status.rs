@@ -1,6 +1,8 @@
 mod common;
 
 use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
 
 use common::{
     TempDir, base_command, forbid_cli_script, spawn_one_shot_server, spawn_scripted_server,
@@ -8,24 +10,54 @@ use common::{
 };
 use serde_json::Value;
 
+struct TestEnv {
+    _dir: TempDir,
+    home: PathBuf,
+    workdir: PathBuf,
+    sentinel: PathBuf,
+    stub: PathBuf,
+}
+
+impl TestEnv {
+    fn setup(label: &str) -> Self {
+        let dir = TempDir::new(label);
+        let home = dir.0.join("home");
+        let workdir = dir.0.join("workdir");
+        let sentinel = dir.0.join("cli-was-invoked");
+        let stub = dir.0.join("stub-cli");
+        fs::create_dir_all(&home).expect("mkdir home");
+        fs::create_dir_all(&workdir).expect("mkdir workdir");
+        write_executable(&stub, &forbid_cli_script(&sentinel));
+        Self {
+            _dir: dir,
+            home,
+            workdir,
+            sentinel,
+            stub,
+        }
+    }
+
+    fn cmd(&self) -> Command {
+        base_command(&self.home, &self.stub, &self.workdir)
+    }
+
+    fn sock(&self) -> PathBuf {
+        self.home.join("vibest.sock")
+    }
+}
+
 #[test]
 fn skill_ls_and_get_execute_natively_without_execing_cli_or_daemon() {
-    let dir = TempDir::new("skill-native");
-    let home = dir.0.join("home");
-    let workdir = dir.0.join("workdir");
-    let sentinel = dir.0.join("cli-was-invoked");
-    let stub = dir.0.join("stub-cli");
-    fs::create_dir_all(&home).expect("mkdir home");
-    fs::create_dir_all(&workdir).expect("mkdir workdir");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    let env = TestEnv::setup("skill-native");
 
-    let ls_out = base_command(&home, &stub, &workdir)
+    let ls_out = env
+        .cmd()
         .args(["skill", "ls"])
         .output()
         .expect("run vibest skill ls");
     assert!(ls_out.status.success(), "skill ls failed: {:?}", ls_out);
     assert!(ls_out.stderr.is_empty());
-    assert!(!sentinel.exists());
+    assert!(!env.sentinel.exists());
     let listed: Vec<Value> = serde_json::from_slice(&ls_out.stdout).expect("parse skill ls json");
     let names: Vec<&str> = listed
         .iter()
@@ -33,7 +65,8 @@ fn skill_ls_and_get_execute_natively_without_execing_cli_or_daemon() {
         .collect();
     assert_eq!(names, vec!["core", "delegate", "mcp", "pipeline"]);
 
-    let core_out = base_command(&home, &stub, &workdir)
+    let core_out = env
+        .cmd()
         .args(["skill", "get", "core"])
         .output()
         .expect("run vibest skill get core");
@@ -49,7 +82,8 @@ fn skill_ls_and_get_execute_natively_without_execing_cli_or_daemon() {
     assert!(!core_stdout.ends_with("\n\n"));
 
     for bad in ["nonexistent", "../core", ""] {
-        let out = base_command(&home, &stub, &workdir)
+        let out = env
+            .cmd()
             .args(["skill", "get", bad])
             .output()
             .expect("run vibest skill get bad");
@@ -63,55 +97,40 @@ fn skill_ls_and_get_execute_natively_without_execing_cli_or_daemon() {
             )
         );
     }
-    assert!(!sentinel.exists());
-    assert!(!home.join("vibestd.pid").exists());
+    assert!(!env.sentinel.exists());
+    assert!(!env.home.join("vibestd.pid").exists());
 }
 
 #[test]
 fn status_reports_not_running_natively_without_starting_daemon() {
-    let dir = TempDir::new("status-stopped");
-    let home = dir.0.join("home");
-    let workdir = dir.0.join("workdir");
-    let sentinel = dir.0.join("cli-was-invoked");
-    let stub = dir.0.join("stub-cli");
-    fs::create_dir_all(&home).expect("mkdir home");
-    fs::create_dir_all(&workdir).expect("mkdir workdir");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    let env = TestEnv::setup("status-stopped");
 
-    let out = base_command(&home, &stub, &workdir)
+    let out = env
+        .cmd()
         .arg("status")
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
         .expect("run vibest status");
     assert!(out.status.success(), "status failed: {:?}", out);
     assert!(out.stderr.is_empty());
-    assert!(!sentinel.exists());
+    assert!(!env.sentinel.exists());
 
     let parsed: Value = serde_json::from_slice(&out.stdout).expect("parse status json");
     assert_eq!(parsed["client"]["version"], vibest::VERSION);
     assert_eq!(parsed["daemon"]["status"], "not running");
     assert_eq!(
         parsed["daemon"]["socket"],
-        home.join("vibest.sock").to_string_lossy().as_ref()
+        env.sock().to_string_lossy().as_ref()
     );
     assert!(parsed["runtimes"].is_null());
 }
 
 #[test]
 fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
-    let dir = TempDir::new("status-running");
-    let home = dir.0.join("home");
-    let workdir = dir.0.join("workdir");
-    let sentinel = dir.0.join("cli-was-invoked");
-    let stub = dir.0.join("stub-cli");
-    fs::create_dir_all(&home).expect("mkdir home");
-    fs::create_dir_all(&workdir).expect("mkdir workdir");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
-
-    let sock = home.join("vibest.sock");
-    let pid_file = home.join("vibestd.pid");
+    let env = TestEnv::setup("status-running");
+    let sock = env.sock();
     fs::write(
-        &pid_file,
+        env.home.join("vibestd.pid"),
         format!(
             r#"{{"pid":4242,"version":"{}","socket":"{}","startedAt":1700000000000}}"#,
             vibest::VERSION,
@@ -132,7 +151,8 @@ fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
         vec![Some(("200 OK", ping_body)), Some(("200 OK", load_body))],
     );
 
-    let out = base_command(&home, &stub, &workdir)
+    let out = env
+        .cmd()
         .arg("status")
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
@@ -140,7 +160,7 @@ fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
     let requests = server.join().expect("join server");
 
     assert!(out.status.success(), "status failed: {:?}", out);
-    assert!(!sentinel.exists());
+    assert!(!env.sentinel.exists());
     assert_eq!(requests.len(), 2);
     assert_eq!(requests[0].route, "/api/daemon/ping");
     assert_eq!(requests[1].route, "/api/machine/load");
@@ -167,23 +187,15 @@ fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
 
 #[test]
 fn status_omits_load_when_capability_absent_and_suppresses_notice_in_session() {
-    let dir = TempDir::new("status-no-load");
-    let home = dir.0.join("home");
-    let workdir = dir.0.join("workdir");
-    let sentinel = dir.0.join("cli-was-invoked");
-    let stub = dir.0.join("stub-cli");
-    fs::create_dir_all(&home).expect("mkdir home");
-    fs::create_dir_all(&workdir).expect("mkdir workdir");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
-
-    let sock = home.join("vibest.sock");
+    let env = TestEnv::setup("status-no-load");
     let server = spawn_one_shot_server(
-        &sock,
+        &env.sock(),
         "200 OK",
         r#"{"protocol":20,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
     );
 
-    let out = base_command(&home, &stub, &workdir)
+    let out = env
+        .cmd()
         .arg("status")
         .env("VIBEST_SESSION_ID", "ses_test")
         .env_remove("VIBEST_NO_UPDATE_CHECK")
@@ -194,11 +206,41 @@ fn status_omits_load_when_capability_absent_and_suppresses_notice_in_session() {
     assert!(out.status.success(), "status failed: {:?}", out);
     assert_eq!(captured.route, "/api/daemon/ping");
     assert!(out.stderr.is_empty());
-    assert!(!sentinel.exists());
+    assert!(!env.sentinel.exists());
 
     let parsed: Value = serde_json::from_slice(&out.stdout).expect("parse status json");
     assert_eq!(parsed["daemon"]["status"], "running");
     assert_eq!(parsed["daemon"]["sameVersion"], false);
     assert!(parsed["daemon"]["recordedPid"].is_null());
     assert!(parsed["daemon"].get("load").is_none());
+}
+
+#[test]
+fn status_empty_suppression_env_vars_do_not_suppress_update_notice() {
+    let env = TestEnv::setup("status-empty-env");
+    let server = spawn_one_shot_server(
+        &env.sock(),
+        "200 OK",
+        r#"{"protocol":20,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
+    );
+
+    let out = env
+        .cmd()
+        .arg("status")
+        .env("VIBEST_SESSION_ID", "")
+        .env("VIBEST_NO_UPDATE_CHECK", "")
+        .output()
+        .expect("run vibest status with empty env vars");
+    let captured = server.join().expect("join server");
+
+    assert!(out.status.success(), "status failed: {:?}", out);
+    assert_eq!(captured.route, "/api/daemon/ping");
+    assert!(!env.sentinel.exists());
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        format!(
+            "vibest 99.0.0 is available (current: {}); update with: vibest update\n",
+            vibest::VERSION
+        )
+    );
 }

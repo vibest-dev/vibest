@@ -5,25 +5,21 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 use vibest_sock::{VibestHeaders, get, socket_path_in, vibest_home};
 
+use crate::caller::{agent_session_from_env, non_empty_env};
 use crate::rpc::{DispatchOutcome, write_json_line, write_stderr_line};
 
-const PING_TIMEOUT: Duration = Duration::from_secs(1);
 const LOAD_TIMEOUT: Duration = Duration::from_secs(1);
 
-fn parse_digits(bytes: &[u8], start: usize) -> Option<(u64, usize)> {
-    let mut end = start;
-    while end < bytes.len() && bytes[end].is_ascii_digit() {
-        end += 1;
-    }
-    if end == start {
+fn take_u64(input: &str) -> Option<(u64, &str)> {
+    let len = input.bytes().take_while(u8::is_ascii_digit).count();
+    if len == 0 {
         return None;
     }
-    let text = std::str::from_utf8(&bytes[start..end]).ok()?;
-    let value = text.parse::<u64>().ok()?;
-    Some((value, end))
+    let value = input[..len].parse::<u64>().ok()?;
+    Some((value, &input[len..]))
 }
 
 fn is_prerelease_byte(b: u8) -> bool {
@@ -31,40 +27,32 @@ fn is_prerelease_byte(b: u8) -> bool {
 }
 
 fn parse_semver(input: &str) -> Option<(u64, u64, u64, Option<&str>)> {
-    let bytes = input.as_bytes();
-    for start in 0..bytes.len() {
-        if !bytes[start].is_ascii_digit() {
+    for (idx, ch) in input.char_indices() {
+        if !ch.is_ascii_digit() {
             continue;
         }
-        let Some((major, pos)) = parse_digits(bytes, start) else {
+        let Some((major, rest)) = take_u64(&input[idx..]) else {
             continue;
         };
-        if bytes.get(pos) != Some(&b'.') {
-            continue;
-        }
-        let Some((minor, pos)) = parse_digits(bytes, pos + 1) else {
+        let Some(rest) = rest.strip_prefix('.') else {
             continue;
         };
-        if bytes.get(pos) != Some(&b'.') {
-            continue;
-        }
-        let Some((patch, pos)) = parse_digits(bytes, pos + 1) else {
+        let Some((minor, rest)) = take_u64(rest) else {
             continue;
         };
-        let prerelease = if bytes.get(pos) == Some(&b'-') {
-            let pre_start = pos + 1;
-            let mut pre_end = pre_start;
-            while pre_end < bytes.len() && is_prerelease_byte(bytes[pre_end]) {
-                pre_end += 1;
-            }
-            if pre_end > pre_start {
-                std::str::from_utf8(&bytes[pre_start..pre_end]).ok()
-            } else {
-                None
-            }
-        } else {
-            None
+        let Some(rest) = rest.strip_prefix('.') else {
+            continue;
         };
+        let Some((patch, rest)) = take_u64(rest) else {
+            continue;
+        };
+        let prerelease = rest.strip_prefix('-').and_then(|after_dash| {
+            let len = after_dash
+                .bytes()
+                .take_while(|b| is_prerelease_byte(*b))
+                .count();
+            (len > 0).then_some(&after_dash[..len])
+        });
         return Some((major, minor, patch, prerelease));
     }
     None
@@ -99,23 +87,26 @@ fn compare_prerelease(left: Option<&str>, right: Option<&str>) -> Ordering {
         (None, Some(_)) => Ordering::Greater,
         (Some(_), None) => Ordering::Less,
         (Some(a), Some(b)) => {
-            if a == b {
-                return Ordering::Equal;
-            }
-            let left_parts: Vec<&str> = a.split('.').collect();
-            let right_parts: Vec<&str> = b.split('.').collect();
-            for (l, r) in left_parts.iter().zip(right_parts.iter()) {
-                let order = compare_identifiers(l, r);
-                if order != Ordering::Equal {
-                    return order;
+            let mut left_parts = a.split('.');
+            let mut right_parts = b.split('.');
+            loop {
+                match (left_parts.next(), right_parts.next()) {
+                    (Some(l), Some(r)) => {
+                        let order = compare_identifiers(l, r);
+                        if order != Ordering::Equal {
+                            return order;
+                        }
+                    }
+                    (Some(_), None) => return Ordering::Greater,
+                    (None, Some(_)) => return Ordering::Less,
+                    (None, None) => return Ordering::Equal,
                 }
             }
-            left_parts.len().cmp(&right_parts.len())
         }
     }
 }
 
-pub fn compare_versions(left: &str, right: &str) -> Ordering {
+fn compare_versions(left: &str, right: &str) -> Ordering {
     let (Some(a), Some(b)) = (parse_semver(left), parse_semver(right)) else {
         return Ordering::Equal;
     };
@@ -125,7 +116,7 @@ pub fn compare_versions(left: &str, right: &str) -> Ordering {
         .then_with(|| compare_prerelease(a.3, b.3))
 }
 
-pub fn update_notice_line(
+fn update_notice_line(
     ping: Option<&Map<String, Value>>,
     current_version: &str,
     suppress_session: bool,
@@ -149,7 +140,7 @@ pub fn update_notice_line(
     }
 }
 
-pub fn read_recorded_pid(path: &Path) -> Option<Value> {
+fn read_recorded_pid(path: &Path) -> Option<Value> {
     let text = fs::read_to_string(path).ok()?;
     let Value::Object(obj) = serde_json::from_str::<Value>(&text).ok()? else {
         return None;
@@ -163,18 +154,6 @@ pub fn read_recorded_pid(path: &Path) -> Option<Value> {
         return None;
     }
     Some(pid.clone())
-}
-
-fn probe_ping(socket: &Path) -> Option<Map<String, Value>> {
-    let response = get(socket, "/api/daemon/ping", &[], PING_TIMEOUT).ok()?;
-    if !response.is_success() {
-        return None;
-    }
-    let Value::Object(obj) = serde_json::from_slice::<Value>(&response.body).ok()? else {
-        return None;
-    };
-    obj.get("version").and_then(Value::as_str)?;
-    Some(obj)
 }
 
 fn fetch_load(socket: &Path, cwd: &str) -> Option<Value> {
@@ -215,93 +194,57 @@ fn build_status_value(
     recorded_pid: Option<Value>,
     load: Option<Value>,
 ) -> Value {
-    let mut client = Map::with_capacity(2);
-    client.insert("version".to_string(), Value::String(version.to_string()));
-    client.insert("command".to_string(), Value::Array(command));
-
     let socket_str = socket.to_string_lossy().into_owned();
     let (daemon, runtimes) = match ping {
-        None => {
-            let mut obj = Map::with_capacity(2);
-            obj.insert(
-                "status".to_string(),
-                Value::String("not running".to_string()),
-            );
-            obj.insert("socket".to_string(), Value::String(socket_str));
-            (Value::Object(obj), Value::Null)
-        }
+        None => (
+            json!({ "status": "not running", "socket": socket_str }),
+            Value::Null,
+        ),
         Some(ping_obj) => {
+            let field = |key: &str| ping_obj.get(key).cloned().unwrap_or(Value::Null);
             let ping_version = ping_obj
                 .get("version")
                 .and_then(Value::as_str)
-                .unwrap_or("")
-                .to_string();
-            let mut obj = Map::with_capacity(13);
-            obj.insert("status".to_string(), Value::String("running".to_string()));
-            obj.insert(
-                "pid".to_string(),
-                ping_obj.get("pid").cloned().unwrap_or(Value::Null),
-            );
-            obj.insert(
-                "instance".to_string(),
-                ping_obj.get("instance").cloned().unwrap_or(Value::Null),
-            );
-            obj.insert(
-                "command".to_string(),
-                ping_obj.get("command").cloned().unwrap_or(Value::Null),
-            );
-            obj.insert(
-                "startedAt".to_string(),
-                ping_obj.get("startedAt").cloned().unwrap_or(Value::Null),
-            );
-            obj.insert("version".to_string(), Value::String(ping_version.clone()));
-            obj.insert(
-                "sameVersion".to_string(),
-                Value::Bool(ping_version == version),
-            );
-            obj.insert(
-                "protocol".to_string(),
-                ping_obj.get("protocol").cloned().unwrap_or(Value::Null),
-            );
-            obj.insert(
-                "machineKind".to_string(),
-                ping_obj.get("machineKind").cloned().unwrap_or(Value::Null),
-            );
-            obj.insert(
-                "update".to_string(),
-                ping_obj.get("update").cloned().unwrap_or(Value::Null),
-            );
-            obj.insert("socket".to_string(), Value::String(socket_str));
-            obj.insert(
-                "recordedPid".to_string(),
-                recorded_pid.unwrap_or(Value::Null),
-            );
-            if let Some(load_value) = load {
+                .unwrap_or("");
+            let mut daemon = json!({
+                "status": "running",
+                "pid": field("pid"),
+                "instance": field("instance"),
+                "command": field("command"),
+                "startedAt": field("startedAt"),
+                "version": ping_version,
+                "sameVersion": ping_version == version,
+                "protocol": field("protocol"),
+                "machineKind": field("machineKind"),
+                "update": field("update"),
+                "socket": socket_str,
+                "recordedPid": recorded_pid.unwrap_or(Value::Null),
+            });
+            if let (Some(obj), Some(load_value)) = (daemon.as_object_mut(), load) {
                 obj.insert("load".to_string(), load_value);
             }
-            let runtimes = ping_obj.get("runtimes").cloned().unwrap_or(Value::Null);
-            (Value::Object(obj), runtimes)
+            (daemon, field("runtimes"))
         }
     };
 
-    let mut root = Map::with_capacity(3);
-    root.insert("client".to_string(), Value::Object(client));
-    root.insert("daemon".to_string(), daemon);
-    root.insert("runtimes".to_string(), runtimes);
-    Value::Object(root)
+    json!({
+        "client": { "version": version, "command": command },
+        "daemon": daemon,
+        "runtimes": runtimes,
+    })
 }
 
 pub fn run() -> DispatchOutcome {
     let home = vibest_home();
     let socket = socket_path_in(&home);
     let recorded_pid = read_recorded_pid(&home.join("vibestd.pid"));
-    let ping = probe_ping(&socket);
+    let ping = super::probe_ping(&socket);
 
     if let Some(notice) = update_notice_line(
         ping.as_ref(),
         crate::VERSION,
-        env::var_os("VIBEST_SESSION_ID").is_some(),
-        env::var_os("VIBEST_NO_UPDATE_CHECK").is_some(),
+        agent_session_from_env().is_some(),
+        non_empty_env("VIBEST_NO_UPDATE_CHECK").is_some(),
     ) {
         write_stderr_line(&notice);
     }
@@ -342,7 +285,6 @@ pub fn run() -> DispatchOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn compare_versions_matches_typescript_semver_semantics() {

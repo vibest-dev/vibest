@@ -38,6 +38,7 @@ interface ParityCase {
   readonly cwd?: "repo" | "outside"
   readonly env?: Readonly<Record<string, string>>
   readonly stdin?: string
+  readonly normalizeStdout?: (stdout: string) => string
 }
 
 type ParityInput = ReadonlyArray<string> | ParityCase
@@ -260,6 +261,13 @@ function normalizeVolatileJson(output: string): string {
     .replace(/"(createdAt|updatedAt|resolvedAt|nextDueAt)":\d+/g, '"$1":<ts>')
 }
 
+function normalizeStatusLoad(output: string): string {
+  return output
+    .replace(/("load":\{"sampledAt":)\d+/, "$1<ts>")
+    .replace(/("cpu":\{"count":\d+,"utilization":)(?:null|-?\d+(?:\.\d+)?)/, "$1<pct>")
+    .replace(/("memory":\{"total":\d+,"available":)\d+/, "$1<bytes>")
+}
+
 function assertParityCases(inputs: ReadonlyArray<ParityInput>, lockNative = true) {
   return Effect.gen(function* () {
     const fixture = yield* ParityFixture
@@ -289,9 +297,13 @@ function assertParityCases(inputs: ReadonlyArray<ParityInput>, lockNative = true
 
           if (lockNative) assert.notInclude(rustResult.stderr, FORBIDDEN_FALLBACK)
 
+          const normalize = testCase.normalizeStdout
+          const actualRust = normalize ? { ...rustResult, stdout: normalize(rustResult.stdout) } : rustResult
+          const actualCli = normalize ? { ...cliResult, stdout: normalize(cliResult.stdout) } : cliResult
+
           assert.deepStrictEqual(
-            rustResult,
-            cliResult,
+            actualRust,
+            actualCli,
             `parity mismatch for ${testCase.label ?? testCase.args.join(" ")}`,
           )
         }),
@@ -757,9 +769,14 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
             ["skill", "get", "nonexistent"],
             ["skill", "get", "../core"],
             ["skill", "get", ""],
-            ["status"],
-            { args: ["status"], cwd: "outside", label: "status outside repo" },
-            { args: ["status"], env: { VIBEST_SESSION_ID: "ses_parity123" }, label: "status inside session" },
+            { args: ["status"], normalizeStdout: normalizeStatusLoad },
+            { args: ["status"], cwd: "outside", label: "status outside repo", normalizeStdout: normalizeStatusLoad },
+            {
+              args: ["status"],
+              env: { VIBEST_SESSION_ID: "ses_parity123" },
+              label: "status inside session",
+              normalizeStdout: normalizeStatusLoad,
+            },
             {
               args: ["status"],
               env: { VIBEST_HOME: fixture.stoppedHome },

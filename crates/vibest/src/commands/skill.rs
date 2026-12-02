@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use serde_json::{Map, Value};
+use serde_json::{Value, json};
 
 use crate::parse::Values;
 use crate::rpc::{DispatchOutcome, write_json_line, write_stderr_line, write_stdout_line};
@@ -32,30 +32,23 @@ fn is_plain_name(name: &str) -> bool {
         && bytes.all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-pub fn list_skills_json() -> Value {
-    let items = BUILTIN_SKILLS
-        .iter()
-        .map(|skill| {
-            let mut obj = Map::with_capacity(2);
-            obj.insert("name".to_string(), Value::String(skill.name.to_string()));
-            obj.insert(
-                "description".to_string(),
-                Value::String(skill.description.to_string()),
-            );
-            Value::Object(obj)
-        })
-        .collect();
-    Value::Array(items)
+fn list_skills_json() -> Value {
+    Value::Array(
+        BUILTIN_SKILLS
+            .iter()
+            .map(|skill| json!({ "name": skill.name, "description": skill.description }))
+            .collect(),
+    )
 }
 
-pub fn find_skill(name: &str) -> Option<&'static BuiltinSkill> {
+fn find_skill(name: &str) -> Option<&'static BuiltinSkill> {
     if !is_plain_name(name) {
         return None;
     }
     BUILTIN_SKILLS.iter().find(|skill| skill.name == name)
 }
 
-pub fn unknown_skill_error(name: &str) -> String {
+fn unknown_skill_error(name: &str) -> String {
     let quoted = serde_json::to_string(name).unwrap_or_else(|_| format!("\"{name}\""));
     let known = BUILTIN_SKILLS
         .iter()

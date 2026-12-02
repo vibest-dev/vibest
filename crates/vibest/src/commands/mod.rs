@@ -168,7 +168,7 @@ pub(crate) fn strip_null_fields(obj: &mut Map<String, Value>, keys: &[&str]) {
     }
 }
 
-pub(crate) fn probe_ping_capability(socket: &Path, capability: &str) -> Option<bool> {
+pub(crate) fn probe_ping(socket: &Path) -> Option<Map<String, Value>> {
     let response = get(socket, "/api/daemon/ping", &[], PING_TIMEOUT).ok()?;
     if !response.is_success() {
         return None;
@@ -176,6 +176,12 @@ pub(crate) fn probe_ping_capability(socket: &Path, capability: &str) -> Option<b
     let Value::Object(obj) = serde_json::from_slice::<Value>(&response.body).ok()? else {
         return None;
     };
+    obj.get("version").and_then(Value::as_str)?;
+    Some(obj)
+}
+
+pub(crate) fn probe_ping_capability(socket: &Path, capability: &str) -> Option<bool> {
+    let obj = probe_ping(socket)?;
     if obj.get("protocol").and_then(Value::as_u64) != Some(u64::from(PROTOCOL)) {
         return None;
     }
