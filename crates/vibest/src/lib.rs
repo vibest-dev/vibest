@@ -433,6 +433,48 @@ mod tests {
             Route::Command(Command::ProjectGet)
         );
         assert!(matches!(
+            classify(&os_args(&["project", "create", "/tmp/c", "--from", "/a"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Create { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["project", "clone", "https://example.com/r.git"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Clone { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["project", "add"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Add { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["project", "move", "/old"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Move { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["project", "archive", "--force"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Archive { force: true, .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["project", "unarchive", "prj_12345678"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Unarchive { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["project", "search", "needle"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Search { .. }
+            ))
+        ));
+        assert!(matches!(
             classify(&os_args(&["send", "ses_1", "--", "hi"])),
             Route::Command(Command::Send { .. })
         ));
@@ -486,6 +528,32 @@ mod tests {
             Route::Command(Command::Automation(_))
         ));
         assert!(matches!(
+            classify(&os_args(&[
+                "automation",
+                "create",
+                "job",
+                "--every",
+                "5m",
+                "--prompt",
+                "hi"
+            ])),
+            Route::Command(Command::Automation(
+                commands::automation::AutomationCommand::Create(_)
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["automation", "get", "aut_1"])),
+            Route::Command(Command::Automation(
+                commands::automation::AutomationCommand::Get { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["automation", "run-now", "aut_1"])),
+            Route::Command(Command::Automation(
+                commands::automation::AutomationCommand::RunNow { .. }
+            ))
+        ));
+        assert!(matches!(
             classify(&os_args(&["automation", "rm", "aut_1"])),
             Route::Command(Command::Automation(_))
         ));
@@ -494,8 +562,50 @@ mod tests {
             Route::Command(Command::Mcp(_))
         ));
         assert!(matches!(
+            classify(&os_args(&["mcp", "add", "fs", "--", "npx", "srv"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::Add { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "search", "issue"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::Search { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "read", "fs", "skill://a"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::Read { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "call", "fs.read"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::Call { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "exec", "return 1;"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::Exec { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "auth", "start", "gh"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::AuthStart { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "auth", "complete", "gh", "code"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::AuthComplete { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "auth", "set-token", "gh", "tok"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::AuthSetToken { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "auth", "logout", "gh"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::AuthLogout { .. }))
+        ));
+        assert!(matches!(
             classify(&os_args(&["mcp", "rm", "fs"])),
             Route::Command(Command::Mcp(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["machine", "add", "mini", "user@host"])),
+            Route::Command(Command::Machine(
+                commands::machine::MachineCommand::Add { .. }
+            ))
         ));
         assert!(matches!(
             classify(&os_args(&["machine", "ls"])),

@@ -1,3 +1,4 @@
+pub mod api_bridge;
 pub mod attention;
 pub mod automation;
 pub mod event;
@@ -44,6 +45,7 @@ pub enum Command {
         all: bool,
     },
     ProjectGet,
+    Project(project::ProjectCommand),
     Send {
         id: String,
         machine: Option<String>,
@@ -91,6 +93,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
             all: values.flag_bool("all"),
         }),
         ["project", "get"] => Some(Command::ProjectGet),
+        ["project", sub] => project::from_values(sub, values).map(Command::Project),
         ["send"] => session_actions::send_from_values(values),
         ["interrupt"] => session_actions::interrupt_from_values(values),
         ["stop"] => session_actions::stop_from_values(values),
@@ -99,6 +102,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["event", sub] => event::from_values(sub, values).map(Command::EventLs),
         ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
         ["mcp", sub] => mcp::from_values(sub, values).map(Command::Mcp),
+        ["mcp", "auth", sub] => mcp::from_auth_values(sub, values).map(Command::Mcp),
         ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
         ["task", sub] => task::from_values(sub, values).map(Command::Task),
         ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
@@ -122,6 +126,7 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
         Command::ProjectLs { all } => project::run_ls(*all),
         Command::ProjectGet => project::run_get(),
+        Command::Project(cmd) => project::run(cmd),
         Command::Send {
             id,
             machine,

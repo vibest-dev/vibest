@@ -91,6 +91,13 @@ impl Values {
             _ => None,
         }
     }
+
+    pub fn arg_list(&self, name: &str) -> Vec<String> {
+        match self.args.get(name) {
+            Some(ParsedValue::List(items)) => items.clone(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
