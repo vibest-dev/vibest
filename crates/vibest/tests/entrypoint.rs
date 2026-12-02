@@ -556,7 +556,7 @@ fn missing_vibest_cli_exits_127_with_clear_error() {
     let missing = dir.0.join("missing-vibest-cli");
 
     let out = Command::new(BIN)
-        .args(["daemon", "restart"])
+        .args(["daemon", "import-check"])
         .env("VIBEST_CLI_EXEC", &missing)
         .output()
         .expect("run vibest");
