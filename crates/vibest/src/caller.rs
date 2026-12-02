@@ -1,7 +1,11 @@
 use std::env;
+use std::process::ExitCode;
 
 use serde_json::{Map, Value};
+use vibest_api::CallerHeaders;
 use vibest_sock::VibestHeaders;
+
+use crate::rpc::{DispatchOutcome, write_stderr_line};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallerContext {
@@ -49,6 +53,20 @@ impl CallerContext {
         }
         .to_headers()
     }
+
+    pub fn to_api_headers(&self) -> CallerHeaders {
+        match &self.session_id {
+            Some(session_id) => CallerHeaders {
+                repository: Some(self.repository_root.clone()),
+                harness: self.harness.clone(),
+                cwd: Some(self.repository_root.clone()),
+                runtime: self.runtime.clone(),
+                process: self.process.clone(),
+                ..CallerHeaders::session(session_id.clone(), self.project_id.clone())
+            },
+            None => CallerHeaders::cli(self.repository_root.clone()),
+        }
+    }
 }
 
 pub fn user_only_refusal(command: &str, session_id: &str) -> String {
@@ -67,6 +85,16 @@ pub fn check_user_only(command: &str) -> Result<(), String> {
         return Err(user_only_refusal(command, &session_id));
     }
     Ok(())
+}
+
+pub fn require_user(command: &str) -> Option<DispatchOutcome> {
+    match check_user_only(command) {
+        Ok(()) => None,
+        Err(refusal) => {
+            write_stderr_line(&refusal);
+            Some(DispatchOutcome::Exit(ExitCode::FAILURE))
+        }
+    }
 }
 
 pub fn titled(value: Value) -> Option<Value> {

@@ -3,13 +3,13 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use vibest_sock::encode_uri_component;
 
-use crate::commands::{Command, build_query, non_empty_machine, non_empty_session_id};
+use crate::commands::{Command, build_query, non_empty_id, non_empty_machine};
 use crate::parse::Values;
 use crate::rpc::{DispatchOutcome, execute_get_json, write_stderr_line, write_stdout_line};
 
 pub fn from_values(values: &Values) -> Option<Command> {
     Some(Command::Peek {
-        id: non_empty_session_id(values)?,
+        id: non_empty_id(values)?,
         machine: non_empty_machine(values)?,
         lines: values.flag_int("lines"),
     })

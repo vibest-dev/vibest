@@ -1,14 +1,14 @@
 use std::process::ExitCode;
 
+use futures_util::StreamExt;
 use serde_json::Value;
-use vibest_sock::{Method, socket_path_in, vibest_home};
+use vibest_api_types::{EventSubscribeQuery, EventSubscribeQueryFollow, capabilities, endpoints};
 
 use crate::caller::{CallerContext, check_user_only};
-use crate::commands::{build_query, probe_ping_capability};
 use crate::parse::Values;
 use crate::rpc::{
-    DEFAULT_TIMEOUT, DispatchOutcome, FallbackPolicy, RpcOutcome, request_at, write_json_line,
-    write_stderr_line,
+    DispatchOutcome, block_on, connect_api_async, dispatch_api_error, dispatch_connect_error,
+    ping_has_capability, write_stderr_line,
 };
 
 const NO_EVENTS_HERE: &str =
@@ -32,68 +32,66 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<EventLsCommand> 
     })
 }
 
-fn split_sse_lines(input: &str) -> Vec<&str> {
-    let text = input.strip_prefix('\u{feff}').unwrap_or(input);
-    let bytes = text.as_bytes();
-    let mut lines = Vec::new();
-    let mut start = 0;
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\r' => {
-                lines.push(&text[start..i]);
-                i += if bytes.get(i + 1) == Some(&b'\n') {
-                    2
-                } else {
-                    1
-                };
-                start = i;
-            }
-            b'\n' => {
-                lines.push(&text[start..i]);
-                i += 1;
-                start = i;
-            }
-            _ => i += 1,
-        }
+async fn execute_event_ls_async(
+    caller: &CallerContext,
+    command: &EventLsCommand,
+) -> DispatchOutcome {
+    let (client, ping) = match connect_api_async(caller).await {
+        Ok(pair) => pair,
+        Err(error) => return dispatch_connect_error(error),
+    };
+    if !ping_has_capability(&ping, capabilities::EVENTS) {
+        write_stderr_line(NO_EVENTS_HERE);
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     }
-    if start < bytes.len() {
-        lines.push(&text[start..]);
-    }
-    lines
-}
 
-pub fn parse_sse_json_events(body: &[u8]) -> Option<Vec<Value>> {
-    let text = std::str::from_utf8(body).ok()?;
-    let mut events = Vec::new();
-    let mut data_lines: Vec<&str> = Vec::new();
+    let query = EventSubscribeQuery {
+        session: command.session.clone(),
+        after: command.after.map(|seq| seq.to_string()),
+        follow: Some(if command.follow {
+            EventSubscribeQueryFollow::True
+        } else {
+            EventSubscribeQueryFollow::False
+        }),
+    };
 
-    for line in split_sse_lines(text) {
-        if line.is_empty() {
-            if !data_lines.is_empty() {
-                let joined = data_lines.join("\n");
-                data_lines.clear();
-                let parsed: Value = serde_json::from_str(&joined).ok()?;
-                if !parsed.is_object() {
-                    return None;
-                }
-                events.push(parsed);
+    let mut stream = match client
+        .get_sse_query::<_, Value>(endpoints::EVENT_SUBSCRIBE.path, &query)
+        .await
+    {
+        Ok(stream) => stream,
+        Err(error) => return dispatch_api_error(error),
+    };
+
+    let ctrl_c = tokio::signal::ctrl_c();
+    tokio::pin!(ctrl_c);
+
+    loop {
+        let next = tokio::select! {
+            _ = &mut ctrl_c => {
+                return DispatchOutcome::Exit(ExitCode::from(130));
             }
-            continue;
-        }
-        if line.starts_with(':') {
-            continue;
-        }
-        let (field, raw_value) = match line.split_once(':') {
-            Some((name, value)) => (name, value.strip_prefix(' ').unwrap_or(value)),
-            None => (line, ""),
+            item = stream.next() => item,
         };
-        if field == "data" {
-            data_lines.push(raw_value);
+        match next {
+            None => return DispatchOutcome::Exit(ExitCode::SUCCESS),
+            Some(Ok(event)) => {
+                let Ok(encoded) = serde_json::to_string(&event) else {
+                    write_stderr_line("InvalidResponse: failed to encode event");
+                    return DispatchOutcome::Exit(ExitCode::FAILURE);
+                };
+                match crate::write_stdout_line_pipe_aware(&encoded) {
+                    Ok(true) => {}
+                    Ok(false) => return DispatchOutcome::Exit(ExitCode::SUCCESS),
+                    Err(error) => {
+                        write_stderr_line(&format!("IoError: {error}"));
+                        return DispatchOutcome::Exit(ExitCode::FAILURE);
+                    }
+                }
+            }
+            Some(Err(error)) => return dispatch_api_error(error),
         }
     }
-
-    Some(events)
 }
 
 pub fn run(command: &EventLsCommand) -> DispatchOutcome {
@@ -101,57 +99,13 @@ pub fn run(command: &EventLsCommand) -> DispatchOutcome {
         write_stderr_line(&refusal);
         return DispatchOutcome::Exit(ExitCode::FAILURE);
     }
-    if command.follow || command.after.is_some_and(|seq| seq < 0) {
+    if command.after.is_some_and(|seq| seq < 0) {
         return DispatchOutcome::FallbackToBun;
     }
     let Some(caller) = CallerContext::from_env() else {
         return DispatchOutcome::FallbackToBun;
     };
-    let socket = socket_path_in(&vibest_home());
-    let Some(serves_events) = probe_ping_capability(&socket, "events") else {
-        return DispatchOutcome::FallbackToBun;
-    };
-    if !serves_events {
-        write_stderr_line(NO_EVENTS_HERE);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
-    }
-
-    let after_str = command.after.map(|seq| seq.to_string());
-    let route = build_query(
-        "/api/event",
-        &[
-            ("session", command.session.as_deref()),
-            ("after", after_str.as_deref()),
-            ("follow", Some("false")),
-        ],
-    );
-    let headers = caller.to_headers();
-    match request_at(
-        &socket,
-        Method::Get,
-        &headers,
-        &route,
-        None,
-        DEFAULT_TIMEOUT,
-        FallbackPolicy::Read,
-    ) {
-        RpcOutcome::Success(response) => {
-            let Some(events) = parse_sse_json_events(&response.body) else {
-                return DispatchOutcome::FallbackToBun;
-            };
-            for event in &events {
-                if write_json_line(event).is_none() {
-                    return DispatchOutcome::FallbackToBun;
-                }
-            }
-            DispatchOutcome::Exit(ExitCode::SUCCESS)
-        }
-        RpcOutcome::ApiFailure { stderr_line } => {
-            write_stderr_line(&stderr_line);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
-        }
-        RpcOutcome::FallbackToBun => DispatchOutcome::FallbackToBun,
-    }
+    block_on(execute_event_ls_async(&caller, command))
 }
 
 #[cfg(test)]
@@ -197,25 +151,5 @@ mod tests {
         );
         assert_eq!(parse(&["ls", "extra"]), None);
         assert_eq!(parse(&["ls", "--after", "abc"]), None);
-    }
-
-    #[test]
-    fn parse_sse_json_events_handles_keepalive_crlf_and_multiline_data() {
-        let stream = concat!(
-            "\u{feff}: keepalive\r\n\r\n",
-            "event: message\r\n",
-            "data: {\"id\":\"evt_1\",\"type\":\"project.added\",\"created\":1,\"durable\":{\"aggregateId\":\"prj_1\",\"seq\":1,\"version\":1},\"data\":{}}\r\n",
-            "\r\n",
-            "data: {\"id\":\"evt_2\",\n",
-            "data: \"type\":\"session.created\",\"created\":2,\"durable\":{\"aggregateId\":\"ses_1\",\"seq\":1,\"version\":1},\"data\":{}}\n",
-            "\n",
-        );
-        let parsed = parse_sse_json_events(stream.as_bytes()).expect("parse sse");
-        assert_eq!(parsed.len(), 2);
-        assert_eq!(parsed[0]["id"], "evt_1");
-        assert_eq!(parsed[1]["id"], "evt_2");
-        assert_eq!(parse_sse_json_events(b"").expect("empty").len(), 0);
-        assert!(parse_sse_json_events(b"data: not-json\n\n").is_none());
-        assert!(parse_sse_json_events(b"data: [1,2]\n\n").is_none());
     }
 }

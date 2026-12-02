@@ -1,13 +1,13 @@
 use vibest_sock::encode_uri_component;
 
 use crate::caller::titled;
-use crate::commands::{Command, build_query, non_empty_machine, non_empty_session_id};
+use crate::commands::{Command, build_query, non_empty_id, non_empty_machine};
 use crate::parse::Values;
 use crate::rpc::{DispatchOutcome, execute_get_json_line};
 
 pub fn from_values(values: &Values) -> Option<Command> {
     Some(Command::Result {
-        id: non_empty_session_id(values)?,
+        id: non_empty_id(values)?,
         machine: non_empty_machine(values)?,
     })
 }

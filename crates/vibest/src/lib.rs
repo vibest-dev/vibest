@@ -10,7 +10,6 @@ pub mod spec;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::fs;
 use std::io::{self, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -45,7 +44,7 @@ pub enum Route {
 #[derive(Debug)]
 pub enum CliExecError {
     CurrentExe(io::Error),
-    NotFound { searched: Vec<PathBuf> },
+    NotFound { message: String },
     ExecFailed { path: PathBuf, source: io::Error },
 }
 
@@ -55,17 +54,7 @@ impl fmt::Display for CliExecError {
             Self::CurrentExe(error) => {
                 write!(f, "vibest: could not locate current executable: {error}")
             }
-            Self::NotFound { searched } => {
-                let paths = searched
-                    .iter()
-                    .map(|path| path.display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                write!(
-                    f,
-                    "vibest: could not find vibest-cli (searched: {paths}); reinstall vibest or run pnpm build"
-                )
-            }
+            Self::NotFound { message } => write!(f, "vibest: {message}"),
             Self::ExecFailed { path, source } => {
                 write!(f, "vibest: failed to exec {}: {source}", path.display())
             }
@@ -133,41 +122,15 @@ pub fn classify(args: &[OsString]) -> Route {
 }
 
 pub fn canonical_current_exe() -> Result<PathBuf, CliExecError> {
-    let raw = env::current_exe().map_err(CliExecError::CurrentExe)?;
-    Ok(fs::canonicalize(&raw).unwrap_or(raw))
+    vibest_api::daemon::canonical_current_exe().map_err(CliExecError::CurrentExe)
 }
 
 pub fn resolve_cli_exec_from(
     self_exe: &Path,
     override_exec: Option<&OsStr>,
 ) -> Result<PathBuf, CliExecError> {
-    if let Some(explicit) = override_exec.filter(|value| !value.is_empty()) {
-        let candidate = PathBuf::from(explicit);
-        if candidate.is_file() {
-            return Ok(candidate);
-        }
-        return Err(CliExecError::NotFound {
-            searched: vec![candidate],
-        });
-    }
-
-    let mut searched = Vec::with_capacity(2);
-    if let Some(exe_dir) = self_exe.parent() {
-        if let Some(pkg_root) = exe_dir.parent() {
-            let packaged = pkg_root.join("libexec").join("vibest-cli");
-            if packaged.is_file() {
-                return Ok(packaged);
-            }
-            searched.push(packaged);
-        }
-        let sibling = exe_dir.join("vibest-cli");
-        if sibling.is_file() {
-            return Ok(sibling);
-        }
-        searched.push(sibling);
-    }
-
-    Err(CliExecError::NotFound { searched })
+    vibest_api::daemon::resolve_cli_exec_from(self_exe, override_exec)
+        .map_err(|message| CliExecError::NotFound { message })
 }
 
 fn build_cli_command(args: &[OsString]) -> Result<(ProcessCommand, PathBuf), CliExecError> {
@@ -213,16 +176,21 @@ pub fn write_stdout(text: &str) -> io::Result<()> {
     }
 }
 
-pub fn write_stdout_line(text: &str) -> io::Result<()> {
+pub fn write_stdout_line_pipe_aware(text: &str) -> io::Result<bool> {
     let mut stdout = io::stdout().lock();
     match stdout
         .write_all(text.as_bytes())
         .and_then(|()| stdout.write_all(b"\n"))
         .and_then(|()| stdout.flush())
     {
-        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
-        result => result,
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(false),
+        Err(error) => Err(error),
     }
+}
+
+pub fn write_stdout_line(text: &str) {
+    let _ = write_stdout_line_pipe_aware(text);
 }
 
 pub fn write_stderr(text: &str) {
@@ -301,17 +269,17 @@ pub fn run(args: &[OsString]) -> ExitCode {
             ExitCode::SUCCESS
         }
         Route::Help(path) => {
-            let _ = write_stdout_line(&help::render(&path, help::should_color()));
+            write_stdout_line(&help::render(&path, help::should_color()));
             ExitCode::SUCCESS
         }
         Route::Completions(shell) => {
-            let _ = write_stdout_line(&completions::render(shell));
+            write_stdout_line(&completions::render(shell));
             ExitCode::SUCCESS
         }
         Route::Usage { path, errors } => {
             let colors = help::should_color();
             let stderr_colors = help::should_color_stderr();
-            let _ = write_stdout_line(&help::render(&path, colors));
+            write_stdout_line(&help::render(&path, colors));
             write_stderr(&help::render_error_output(&errors, colors, stderr_colors));
             ExitCode::from(2)
         }
@@ -338,6 +306,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct TempDir(PathBuf);
@@ -423,16 +392,70 @@ mod tests {
         );
         assert_eq!(
             classify(&os_args(&["project", "ls"])),
-            Route::Command(Command::ProjectLs { all: false })
+            Route::Command(Command::Project(commands::project::ProjectCommand::Ls {
+                all: false
+            }))
         );
         assert_eq!(
             classify(&os_args(&["project", "ls", "--all"])),
-            Route::Command(Command::ProjectLs { all: true })
+            Route::Command(Command::Project(commands::project::ProjectCommand::Ls {
+                all: true
+            }))
         );
         assert_eq!(
             classify(&os_args(&["project", "get"])),
-            Route::Command(Command::ProjectGet)
+            Route::Command(Command::Project(commands::project::ProjectCommand::Get))
         );
+        assert!(matches!(
+            classify(&os_args(&["project", "create", "/tmp/c", "--from", "/a"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Create { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["project", "clone", "https://example.com/r.git"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Clone { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["project", "add"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Add { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["project", "move", "/old"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Move { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["project", "archive", "--force"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Archive { force: true, .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["project", "unarchive", "prj_12345678"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Unarchive { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["project", "search", "needle"])),
+            Route::Command(Command::Project(
+                commands::project::ProjectCommand::Search { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["run", "fix it"])),
+            Route::Command(Command::Run(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["run", "claude", "fix it"])),
+            Route::Command(Command::Run(_))
+        ));
         assert!(matches!(
             classify(&os_args(&["send", "ses_1", "--", "hi"])),
             Route::Command(Command::Send { .. })
@@ -480,11 +503,71 @@ mod tests {
         ));
         assert!(matches!(
             classify(&os_args(&["event", "ls"])),
-            Route::Command(Command::EventLs(_))
+            Route::Command(Command::EventLs(commands::event::EventLsCommand {
+                follow: false,
+                ..
+            }))
         ));
+        assert!(matches!(
+            classify(&os_args(&["event", "ls", "--follow"])),
+            Route::Command(Command::EventLs(commands::event::EventLsCommand {
+                follow: true,
+                ..
+            }))
+        ));
+        assert_eq!(
+            classify(&os_args(&["agent", "get", "general"])),
+            Route::Command(Command::Catalog(
+                commands::catalog::CatalogCommand::AgentGet {
+                    id: "general".to_string(),
+                    machine: None,
+                }
+            ))
+        );
+        assert_eq!(
+            classify(&os_args(&["harness", "models", "claude"])),
+            Route::Command(Command::Catalog(
+                commands::catalog::CatalogCommand::HarnessModels {
+                    harness: Some("claude".to_string()),
+                    provider: None,
+                }
+            ))
+        );
+        assert_eq!(
+            classify(&os_args(&["harness", "usage"])),
+            Route::Command(Command::Catalog(
+                commands::catalog::CatalogCommand::HarnessUsage
+            ))
+        );
         assert!(matches!(
             classify(&os_args(&["automation", "ls"])),
             Route::Command(Command::Automation(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&[
+                "automation",
+                "create",
+                "job",
+                "--every",
+                "5m",
+                "--prompt",
+                "hi"
+            ])),
+            Route::Command(Command::Automation(
+                commands::automation::AutomationCommand::Create(_)
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["automation", "get", "aut_1"])),
+            Route::Command(Command::Automation(
+                commands::automation::AutomationCommand::Get { .. }
+            ))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["automation", "run-now", "aut_1"])),
+            Route::Command(Command::Automation(
+                commands::automation::AutomationCommand::RunNow { .. }
+            ))
         ));
         assert!(matches!(
             classify(&os_args(&["automation", "rm", "aut_1"])),
@@ -495,8 +578,50 @@ mod tests {
             Route::Command(Command::Mcp(_))
         ));
         assert!(matches!(
+            classify(&os_args(&["mcp", "add", "fs", "--", "npx", "srv"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::Add(_)))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "search", "issue"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::Search { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "read", "fs", "skill://a"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::Read { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "call", "fs.read"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::Call { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "exec", "return 1;"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::Exec { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "auth", "start", "gh"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::AuthStart { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "auth", "complete", "gh", "code"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::AuthComplete { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "auth", "set-token", "gh", "tok"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::AuthSetToken { .. }))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "auth", "logout", "gh"])),
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::AuthLogout { .. }))
+        ));
+        assert!(matches!(
             classify(&os_args(&["mcp", "rm", "fs"])),
             Route::Command(Command::Mcp(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["machine", "add", "mini", "user@host"])),
+            Route::Command(Command::Machine(
+                commands::machine::MachineCommand::Add { .. }
+            ))
         ));
         assert!(matches!(
             classify(&os_args(&["machine", "ls"])),
@@ -589,6 +714,50 @@ mod tests {
             Route::Command(Command::HarnessUpdate {
                 harness: Some("claude".to_string()),
             })
+        );
+        assert_eq!(
+            classify(&os_args(&["daemon"])),
+            Route::Command(Command::Daemon(commands::daemon::DaemonCommand::Start))
+        );
+        assert_eq!(
+            classify(&os_args(&["daemon", "restart"])),
+            Route::Command(Command::Daemon(commands::daemon::DaemonCommand::Restart))
+        );
+        assert_eq!(
+            classify(&os_args(&["doctor"])),
+            Route::Command(Command::Doctor)
+        );
+        assert_eq!(
+            classify(&os_args(&["update"])),
+            Route::Command(Command::Update(commands::update::UpdateCommand {
+                beta: false,
+                stable: false,
+                yes: false,
+                restart_agents_after: None,
+            }))
+        );
+        assert_eq!(
+            classify(&os_args(&["upgrade", "--beta", "--yes"])),
+            Route::Command(Command::Update(commands::update::UpdateCommand {
+                beta: true,
+                stable: false,
+                yes: true,
+                restart_agents_after: None,
+            }))
+        );
+        assert_eq!(
+            classify(&os_args(&[
+                "update",
+                "--stable",
+                "--restart-agents-after",
+                "42"
+            ])),
+            Route::Command(Command::Update(commands::update::UpdateCommand {
+                beta: false,
+                stable: true,
+                yes: false,
+                restart_agents_after: Some(42),
+            }))
         );
 
         for help_case in [
@@ -684,6 +853,9 @@ mod tests {
             &["harness", "hook", "-h"],
             &["harness", "hook", "/api/hook/ready", "--wizard"],
             &["ls", "--log-level", "debug"],
+            &["daemon", "--foreground"],
+            &["daemon", "--foreground", "--import"],
+            &["daemon", "import-check"],
         ] {
             assert_eq!(
                 classify(&os_args(passthrough)),
