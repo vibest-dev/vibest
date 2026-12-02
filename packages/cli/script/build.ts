@@ -361,22 +361,18 @@ export const buildBinaries = async (
       try {
         const sockPath = path.join(pgoHome, "vibest.sock")
         const deadline = Date.now() + 15_000
-        let exitedEarly: number | undefined
 
-        while (Date.now() < deadline && !fs.existsSync(sockPath)) {
-          if (fgProc.exitCode !== null) {
-            exitedEarly = fgProc.exitCode
-            break
-          }
-
-          Bun.sleepSync(50)
+        while (Date.now() < deadline && !fs.existsSync(sockPath) && fgProc.exitCode === null) {
+          await Bun.sleep(50)
         }
 
-        if (exitedEarly !== undefined) {
+        if (fgProc.exitCode !== null) {
           const stderr = await new Response(fgProc.stderr).text()
-          process.stderr.write(`PGO probe \`vibestd daemon --foreground\` exited early (${exitedEarly}):\n${stderr}`)
+          process.stderr.write(
+            `PGO probe \`vibestd daemon --foreground\` exited early (${fgProc.exitCode}):\n${stderr}`,
+          )
 
-          return exitedEarly === 0 ? 1 : exitedEarly
+          return fgProc.exitCode === 0 ? 1 : fgProc.exitCode
         }
 
         if (!fs.existsSync(sockPath)) {

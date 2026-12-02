@@ -125,12 +125,6 @@ export class HttpServerLayer extends Context.Service<HttpServerLayer, Layer.Laye
 
 export const httpServerLayer = LayerNode.unbound(HttpServerLayer)
 
-export const httpServer = LayerNode.make({
-  service: HttpServer.HttpServer,
-  layer: Layer.unwrap(Effect.map(HttpServerLayer, (layer) => layer)),
-  deps: [httpServerLayer],
-})
-
 export const handlerDeps = [
   services,
   Agents.node,
@@ -183,14 +177,11 @@ export const handlerDeps = [
 ] as const
 
 export const makeNode = <E = never>(beforeListen?: LayerNode.Graph<never, E>) => {
-  const server =
-    beforeListen === undefined
-      ? httpServer
-      : LayerNode.make({
-          service: HttpServer.HttpServer,
-          layer: Layer.unwrap(Effect.map(HttpServerLayer, (layer) => layer)),
-          deps: [httpServerLayer, beforeListen],
-        })
+  const server = LayerNode.make({
+    service: HttpServer.HttpServer,
+    layer: Layer.unwrap(Effect.map(HttpServerLayer, (layer) => layer)),
+    deps: beforeListen ? [httpServerLayer, beforeListen] : [httpServerLayer],
+  })
 
   return LayerNode.make({
     name: "vibest/HttpServer",
