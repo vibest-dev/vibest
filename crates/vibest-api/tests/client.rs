@@ -384,6 +384,37 @@ data: {"id":"evt_1","type":"project.added","created":100,"durable":{"aggregateId
 }
 
 #[tokio::test]
+async fn without_timeout_waits_for_slow_response_beyond_short_timeout() {
+    let dir = TempDir::new("without-timeout");
+    let sock = socket_path_in(&dir.0);
+    let listener = UnixListener::bind(&sock).expect("bind unix listener");
+
+    let server = tokio::spawn(async move {
+        for _ in 0..2 {
+            let (mut stream, _) = listener.accept().await.expect("accept");
+            let _ = read_http_request(&mut stream).await;
+            tokio::time::sleep(Duration::from_millis(120)).await;
+            write_json_response(&mut stream, "200 OK", r#"{"ok":true}"#).await;
+        }
+    });
+
+    let short = Client::unix(&sock)
+        .expect("client")
+        .with_timeout(Duration::from_millis(35));
+    let timed_out = short.get_json::<Value>("/api/slow").await.unwrap_err();
+    assert!(timed_out.is_timeout());
+
+    let unlimited = short.without_timeout();
+    let ok: Value = unlimited
+        .get_json("/api/slow")
+        .await
+        .expect("without_timeout succeeds");
+    assert_eq!(ok, json!({"ok": true}));
+
+    server.await.expect("server join");
+}
+
+#[tokio::test]
 async fn sse_header_wait_timeout_sets_is_timeout() {
     let dir = TempDir::new("sse-timeout");
     let sock = socket_path_in(&dir.0);

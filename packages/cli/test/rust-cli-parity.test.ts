@@ -44,6 +44,7 @@ interface ParityCase {
 type ParityInput = ReadonlyArray<string> | ParityCase
 
 interface ParityEnvironment {
+  readonly root: string
   readonly repo: string
   readonly outside: string
   readonly stoppedHome: string
@@ -237,7 +238,7 @@ const ParityFixtureLive = Layer.effect(
     runSyncChecked(CLI_BIN, ["project", "add", "."], archivedRepo, baseEnv)
     runSyncChecked(CLI_BIN, ["project", "archive", "."], archivedRepo, baseEnv)
 
-    return { repo, outside, stoppedHome, baseEnv }
+    return { root, repo, outside, stoppedHome, baseEnv }
   }),
 ).pipe(Layer.provide(Platform.services))
 
@@ -829,6 +830,141 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
           assert.strictEqual(stoppedCore.stderr, "")
           assert.strictEqual(stoppedCore.stdout.trim(), path.join(stoppedRoot.stdout.trim(), "core"))
           assert.isTrue(fs.existsSync(path.join(stoppedCore.stdout.trim(), "SKILL.md")))
+        }),
+      TIMEOUT,
+    )
+
+    it.effect(
+      "matches byte-for-byte on Wave 5.1a run, event ls --follow, agent get, harness models, and harness usage natively without fallback",
+      () =>
+        Effect.gen(function* () {
+          const fixture = yield* ParityFixture
+          const agentEnv = { VIBEST_SESSION_ID: "ses_parity123" }
+          const nativeEnv = envFor(fixture, undefined, true)
+
+          yield* assertParityCases([
+            ["agent", "get", "general"],
+            ["agent", "get", "custom"],
+            ["agent", "get", "broken"],
+            ["agent", "get", "nonexistent"],
+            ["agent", "get", "general", "--machine", "unknown"],
+            ["harness", "models"],
+            ["harness", "models", "claude"],
+            ["harness", "models", "--harness", "claude"],
+            ["harness", "models", "nonexistent"],
+            ["harness", "models", "claude", "--provider", "nonexistent"],
+            ["harness", "usage"],
+            ["run", "hello"],
+            { args: ["run", "   "], env: agentEnv, label: "run empty prompt" },
+            { args: ["run", "-"], env: agentEnv, stdin: "  \n", label: "run empty stdin" },
+            { args: ["run", "--file", ".", "hello"], env: agentEnv, label: "run dir attachment" },
+            { args: ["run", "claude"], env: agentEnv, label: "run harness without prompt" },
+            { args: ["run", "claude", "hello"], env: agentEnv, label: "run unknown session caller" },
+            { args: ["run", "hello"], env: { ...agentEnv, VIBEST_HOME: fixture.stoppedHome }, label: "run stopped" },
+            { args: ["event", "ls", "--follow"], env: agentEnv, label: "event ls --follow forbidden" },
+            ["event", "ls", "--follow", "--session", "ses_missing"],
+          ])
+
+          const followOut = yield* Effect.promise(
+            () =>
+              new Promise<{
+                readonly lines: ReadonlyArray<string>
+                readonly code: number | null
+                readonly stderr: string
+              }>((resolve, reject) => {
+                const child = childProcess.spawn(RUST_BIN, ["event", "ls", "--follow"], {
+                  cwd: fixture.repo,
+                  env: nativeEnv,
+                  stdio: ["ignore", "pipe", "pipe"],
+                })
+
+                const lines: Array<string> = []
+                const stderrChunks: Array<Buffer> = []
+                let buffer = ""
+                let triggered = false
+                let signaled = false
+
+                child.stderr?.on("data", (chunk: Buffer) => stderrChunks.push(chunk))
+                child.on("error", reject)
+                child.on("close", (code) => {
+                  resolve({ lines, code, stderr: Buffer.concat(stderrChunks).toString("utf8") })
+                })
+                child.stdout?.on("data", (chunk: Buffer) => {
+                  buffer += chunk.toString("utf8")
+                  let nl = buffer.indexOf("\n")
+
+                  while (nl !== -1) {
+                    const line = buffer.slice(0, nl)
+                    buffer = buffer.slice(nl + 1)
+
+                    if (line.length > 0) lines.push(line)
+
+                    if (!triggered && lines.length >= 1) {
+                      triggered = true
+                      runSyncChecked(RUST_BIN, ["task", "create", "Follow live event"], fixture.repo, nativeEnv)
+                    }
+
+                    if (!signaled && line.includes("Follow live event")) {
+                      signaled = true
+                      child.kill("SIGINT")
+                    }
+
+                    nl = buffer.indexOf("\n")
+                  }
+                })
+              }),
+          )
+
+          assert.strictEqual(followOut.code, 130, `follow stderr: ${followOut.stderr}`)
+          assert.strictEqual(followOut.stderr, "")
+          assert.isTrue(followOut.lines.some((line) => line.includes("Follow live event")))
+        }),
+      TIMEOUT,
+    )
+
+    it.effect(
+      "auto-starts vibestd natively in Rust via ensure_daemon when stopped",
+      () =>
+        Effect.gen(function* () {
+          const fixture = yield* ParityFixture
+          const autoHome = path.join(fixture.root, "h-autostart")
+          fs.mkdirSync(autoHome, { recursive: true, mode: 0o700 })
+          const autoEnv = { ...fixture.baseEnv, VIBEST_HOME: autoHome }
+          const pidFile = path.join(autoHome, "vibestd.pid")
+
+          yield* Effect.ensuring(
+            Effect.gen(function* () {
+              const lsOut = yield* runBinary(RUST_BIN, ["harness", "usage"], {
+                cwd: fixture.repo,
+                env: autoEnv,
+              })
+
+              assert.strictEqual(lsOut.code, 0, `autostart stderr: ${lsOut.stderr}`)
+              assert.strictEqual(lsOut.stderr, "")
+              assert.isTrue(Array.isArray(JSON.parse(lsOut.stdout)))
+
+              const statusOut = yield* runBinary(RUST_BIN, ["status"], {
+                cwd: fixture.repo,
+                env: { ...autoEnv, VIBEST_CLI_EXEC: FORBIDDEN_FALLBACK },
+              })
+
+              assert.strictEqual(statusOut.code, 0, statusOut.stderr)
+              assert.strictEqual(
+                (JSON.parse(statusOut.stdout) as { readonly daemon: { readonly status: string } }).daemon.status,
+                "running",
+              )
+            }),
+            Effect.sync(() => {
+              if (!fs.existsSync(pidFile)) return
+              const parsed = JSON.parse(fs.readFileSync(pidFile, "utf8")) as { readonly pid?: number }
+
+              if (parsed.pid !== undefined) {
+                try {
+                  process.kill(parsed.pid, "SIGTERM")
+                } catch {}
+              }
+            }),
+          )
         }),
       TIMEOUT,
     )

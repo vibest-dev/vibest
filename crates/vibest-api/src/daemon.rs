@@ -239,13 +239,8 @@ fn extract_tagged_log_line(log_path: &Path, log_at: usize) -> Option<String> {
     last_tagged
 }
 
-pub async fn ensure_daemon(options: &DaemonOptions) -> Result<PingResult, ApiError> {
+pub async fn start_daemon(options: &DaemonOptions) -> Result<PingResult, ApiError> {
     let client = Client::unix(&options.socket_path)?;
-
-    if let Ok(ping) = client.ping().await {
-        return Ok(ping);
-    }
-
     let log_at = fs::metadata(&options.log_path)
         .map(|meta| meta.len() as usize)
         .unwrap_or(0);
@@ -281,4 +276,14 @@ pub async fn ensure_daemon(options: &DaemonOptions) -> Result<PingResult, ApiErr
     });
 
     Err(unavailable(&options.socket_path, message))
+}
+
+pub async fn ensure_daemon(options: &DaemonOptions) -> Result<PingResult, ApiError> {
+    let client = Client::unix(&options.socket_path)?;
+
+    if let Ok(ping) = client.ping().await {
+        return Ok(ping);
+    }
+
+    start_daemon(options).await
 }

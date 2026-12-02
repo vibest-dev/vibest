@@ -10,7 +10,6 @@ pub mod spec;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
-use std::fs;
 use std::io::{self, Write};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
@@ -45,7 +44,7 @@ pub enum Route {
 #[derive(Debug)]
 pub enum CliExecError {
     CurrentExe(io::Error),
-    NotFound { searched: Vec<PathBuf> },
+    NotFound { message: String },
     ExecFailed { path: PathBuf, source: io::Error },
 }
 
@@ -55,17 +54,7 @@ impl fmt::Display for CliExecError {
             Self::CurrentExe(error) => {
                 write!(f, "vibest: could not locate current executable: {error}")
             }
-            Self::NotFound { searched } => {
-                let paths = searched
-                    .iter()
-                    .map(|path| path.display().to_string())
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                write!(
-                    f,
-                    "vibest: could not find vibest-cli (searched: {paths}); reinstall vibest or run pnpm build"
-                )
-            }
+            Self::NotFound { message } => write!(f, "vibest: {message}"),
             Self::ExecFailed { path, source } => {
                 write!(f, "vibest: failed to exec {}: {source}", path.display())
             }
@@ -133,41 +122,15 @@ pub fn classify(args: &[OsString]) -> Route {
 }
 
 pub fn canonical_current_exe() -> Result<PathBuf, CliExecError> {
-    let raw = env::current_exe().map_err(CliExecError::CurrentExe)?;
-    Ok(fs::canonicalize(&raw).unwrap_or(raw))
+    vibest_api::daemon::canonical_current_exe().map_err(CliExecError::CurrentExe)
 }
 
 pub fn resolve_cli_exec_from(
     self_exe: &Path,
     override_exec: Option<&OsStr>,
 ) -> Result<PathBuf, CliExecError> {
-    if let Some(explicit) = override_exec.filter(|value| !value.is_empty()) {
-        let candidate = PathBuf::from(explicit);
-        if candidate.is_file() {
-            return Ok(candidate);
-        }
-        return Err(CliExecError::NotFound {
-            searched: vec![candidate],
-        });
-    }
-
-    let mut searched = Vec::with_capacity(2);
-    if let Some(exe_dir) = self_exe.parent() {
-        if let Some(pkg_root) = exe_dir.parent() {
-            let packaged = pkg_root.join("libexec").join("vibest-cli");
-            if packaged.is_file() {
-                return Ok(packaged);
-            }
-            searched.push(packaged);
-        }
-        let sibling = exe_dir.join("vibest-cli");
-        if sibling.is_file() {
-            return Ok(sibling);
-        }
-        searched.push(sibling);
-    }
-
-    Err(CliExecError::NotFound { searched })
+    vibest_api::daemon::resolve_cli_exec_from(self_exe, override_exec)
+        .map_err(|message| CliExecError::NotFound { message })
 }
 
 fn build_cli_command(args: &[OsString]) -> Result<(ProcessCommand, PathBuf), CliExecError> {
@@ -213,16 +176,21 @@ pub fn write_stdout(text: &str) -> io::Result<()> {
     }
 }
 
-pub fn write_stdout_line(text: &str) -> io::Result<()> {
+pub fn write_stdout_line_pipe_aware(text: &str) -> io::Result<bool> {
     let mut stdout = io::stdout().lock();
     match stdout
         .write_all(text.as_bytes())
         .and_then(|()| stdout.write_all(b"\n"))
         .and_then(|()| stdout.flush())
     {
-        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
-        result => result,
+        Ok(()) => Ok(true),
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(false),
+        Err(error) => Err(error),
     }
+}
+
+pub fn write_stdout_line(text: &str) {
+    let _ = write_stdout_line_pipe_aware(text);
 }
 
 pub fn write_stderr(text: &str) {
@@ -301,17 +269,17 @@ pub fn run(args: &[OsString]) -> ExitCode {
             ExitCode::SUCCESS
         }
         Route::Help(path) => {
-            let _ = write_stdout_line(&help::render(&path, help::should_color()));
+            write_stdout_line(&help::render(&path, help::should_color()));
             ExitCode::SUCCESS
         }
         Route::Completions(shell) => {
-            let _ = write_stdout_line(&completions::render(shell));
+            write_stdout_line(&completions::render(shell));
             ExitCode::SUCCESS
         }
         Route::Usage { path, errors } => {
             let colors = help::should_color();
             let stderr_colors = help::should_color_stderr();
-            let _ = write_stdout_line(&help::render(&path, colors));
+            write_stdout_line(&help::render(&path, colors));
             write_stderr(&help::render_error_output(&errors, colors, stderr_colors));
             ExitCode::from(2)
         }
@@ -338,6 +306,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct TempDir(PathBuf);
@@ -434,6 +403,14 @@ mod tests {
             Route::Command(Command::ProjectGet)
         );
         assert!(matches!(
+            classify(&os_args(&["run", "fix it"])),
+            Route::Command(Command::Run(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["run", "claude", "fix it"])),
+            Route::Command(Command::Run(_))
+        ));
+        assert!(matches!(
             classify(&os_args(&["send", "ses_1", "--", "hi"])),
             Route::Command(Command::Send { .. })
         ));
@@ -480,8 +457,42 @@ mod tests {
         ));
         assert!(matches!(
             classify(&os_args(&["event", "ls"])),
-            Route::Command(Command::EventLs(_))
+            Route::Command(Command::EventLs(commands::event::EventLsCommand {
+                follow: false,
+                ..
+            }))
         ));
+        assert!(matches!(
+            classify(&os_args(&["event", "ls", "--follow"])),
+            Route::Command(Command::EventLs(commands::event::EventLsCommand {
+                follow: true,
+                ..
+            }))
+        ));
+        assert_eq!(
+            classify(&os_args(&["agent", "get", "general"])),
+            Route::Command(Command::Catalog(
+                commands::catalog::CatalogCommand::AgentGet {
+                    id: "general".to_string(),
+                    machine: None,
+                }
+            ))
+        );
+        assert_eq!(
+            classify(&os_args(&["harness", "models", "claude"])),
+            Route::Command(Command::Catalog(
+                commands::catalog::CatalogCommand::HarnessModels {
+                    harness: Some("claude".to_string()),
+                    provider: None,
+                }
+            ))
+        );
+        assert_eq!(
+            classify(&os_args(&["harness", "usage"])),
+            Route::Command(Command::Catalog(
+                commands::catalog::CatalogCommand::HarnessUsage
+            ))
+        );
         assert!(matches!(
             classify(&os_args(&["automation", "ls"])),
             Route::Command(Command::Automation(_))

@@ -267,31 +267,43 @@ fn project_ls_and_get_enforce_user_only_and_format_json_and_errors() {
 }
 
 #[test]
-fn unreachable_daemon_falls_back_seamlessly_to_bun_cli() {
+fn unreachable_daemon_reports_daemon_unavailable_for_agent_and_failed_autostart_for_cli() {
     let dir = TempDir::new("unreachable");
+    let sentinel = dir.0.join("cli-invoked");
     let stub = dir.0.join("stub-cli");
-    write_executable(&stub, stub_cli_script());
+    write_executable(&stub, &forbid_cli_script(&sentinel));
 
-    for argv in [
-        &["ls"][..],
-        &["ls", "-a"][..],
-        &["result", "ses_1"][..],
-        &["peek", "ses_1", "-n", "10"][..],
-        &["project", "ls"][..],
-        &["project", "get"][..],
-    ] {
-        let out = base_command(&dir.0, &stub, &dir.0)
-            .args(argv)
-            .output()
-            .expect("run fallback");
-        assert!(out.status.success(), "{argv:?} failed: {:?}", out);
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let lines: Vec<&str> = stdout.lines().collect();
-        assert_eq!(lines[0], format!("ARGC:{}", argv.len()));
-        for (idx, expected) in argv.iter().enumerate() {
-            assert_eq!(lines[1 + idx], format!("ARG:{expected}"));
-        }
-    }
+    let agent_out = base_command(&dir.0, &stub, &dir.0)
+        .args(["ls"])
+        .env("VIBEST_SESSION_ID", "ses_caller")
+        .output()
+        .expect("run ls as agent with stopped daemon");
+    assert_eq!(agent_out.status.code(), Some(1));
+    assert!(
+        !sentinel.exists(),
+        "agent caller must not auto-start daemon"
+    );
+    assert!(agent_out.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&agent_out.stderr)
+            .starts_with("DaemonUnavailable: vibestd is unreachable on ")
+    );
+
+    let fail_stub = dir.0.join("failing-daemon");
+    write_executable(
+        &fail_stub,
+        "#!/bin/sh\necho 'MigrationFailed: schema mismatch' >&2\nexit 1\n",
+    );
+    let cli_out = base_command(&dir.0, &fail_stub, &dir.0)
+        .args(["ls"])
+        .output()
+        .expect("run ls with failing daemon autostart");
+    assert_eq!(cli_out.status.code(), Some(1));
+    assert!(cli_out.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&cli_out.stderr),
+        "DaemonUnavailable: MigrationFailed: schema mismatch\n"
+    );
 }
 
 #[test]

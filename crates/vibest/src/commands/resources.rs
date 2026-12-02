@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::commands::{build_query, non_empty_machine, strip_null_fields};
+use crate::commands::{build_query, non_empty_machine, resolve_lexical_path, strip_null_fields};
 use crate::parse::Values;
 use crate::rpc::{DispatchOutcome, execute_get_json_line, expect_object};
 
@@ -50,28 +50,6 @@ fn is_project_prefix(value: &str) -> bool {
     (8..=26).contains(&rest.len()) && rest.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
-fn resolve_relative_path(cwd: &Path, raw: &str) -> Option<String> {
-    let cwd_str = cwd.to_str()?;
-    let mut parts: Vec<&str> = cwd_str
-        .split('/')
-        .filter(|segment| !segment.is_empty() && *segment != ".")
-        .collect();
-    for segment in raw.split('/') {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            other => parts.push(other),
-        }
-    }
-    if parts.is_empty() {
-        Some("/".to_string())
-    } else {
-        Some(format!("/{}", parts.join("/")))
-    }
-}
-
 fn resolve_worktree_project(
     cwd: &Path,
     raw: Option<&str>,
@@ -83,7 +61,7 @@ fn resolve_worktree_project(
     if machine.is_some() || is_project_prefix(value) || value.starts_with('/') {
         return Some(Some(value.to_string()));
     }
-    Some(Some(resolve_relative_path(cwd, value)?))
+    Some(Some(resolve_lexical_path(cwd, value).to_str()?.to_string()))
 }
 
 fn take_optional_str(obj: &mut Map<String, Value>, key: &str) -> Option<Value> {

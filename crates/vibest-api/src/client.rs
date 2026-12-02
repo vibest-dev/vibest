@@ -24,7 +24,7 @@ pub struct Client {
     http: reqwest::Client,
     base_url: Url,
     headers: CallerHeaders,
-    timeout: Duration,
+    timeout: Option<Duration>,
 }
 
 impl Client {
@@ -45,7 +45,7 @@ impl Client {
             http,
             base_url,
             headers,
-            timeout: DEFAULT_TIMEOUT,
+            timeout: Some(DEFAULT_TIMEOUT),
         })
     }
 
@@ -57,7 +57,13 @@ impl Client {
 
     pub fn with_timeout(&self, timeout: Duration) -> Self {
         let mut cloned = self.clone();
-        cloned.timeout = timeout;
+        cloned.timeout = Some(timeout);
+        cloned
+    }
+
+    pub fn without_timeout(&self) -> Self {
+        let mut cloned = self.clone();
+        cloned.timeout = None;
         cloned
     }
 
@@ -146,7 +152,7 @@ impl Client {
     pub async fn get_json<Res: DeserializeOwned>(&self, path: &str) -> Result<Res, ApiError> {
         let url = self.build_url(path, &[])?;
         let response = self
-            .send_raw(Method::GET, url, None, Some(self.timeout), None)
+            .send_raw(Method::GET, url, None, self.timeout, None)
             .await?;
         decode_json_response(path, response).await
     }
@@ -158,7 +164,7 @@ impl Client {
     ) -> Result<Res, ApiError> {
         let url = self.build_url_with_query(path, query)?;
         let response = self
-            .send_raw(Method::GET, url, None, Some(self.timeout), None)
+            .send_raw(Method::GET, url, None, self.timeout, None)
             .await?;
         decode_json_response(path, response).await
     }
@@ -171,7 +177,7 @@ impl Client {
         let url = self.build_url(path, &[])?;
         let payload = encode_json_body(path, body)?;
         let response = self
-            .send_raw(Method::POST, url, Some(payload), Some(self.timeout), None)
+            .send_raw(Method::POST, url, Some(payload), self.timeout, None)
             .await?;
         decode_json_response(path, response).await
     }
@@ -182,7 +188,7 @@ impl Client {
     ) -> Result<Res, ApiError> {
         let url = self.build_url(path, &[])?;
         let response = self
-            .send_raw(Method::POST, url, None, Some(self.timeout), None)
+            .send_raw(Method::POST, url, None, self.timeout, None)
             .await?;
         decode_json_response(path, response).await
     }
@@ -194,7 +200,7 @@ impl Client {
     ) -> Result<(), ApiError> {
         let url = self.build_url(path, &[])?;
         let payload = encode_json_body(path, body)?;
-        self.send_raw(Method::POST, url, Some(payload), Some(self.timeout), None)
+        self.send_raw(Method::POST, url, Some(payload), self.timeout, None)
             .await?;
         Ok(())
     }
@@ -207,7 +213,7 @@ impl Client {
         let url = self.build_url(path, &[])?;
         let payload = encode_json_body(path, body)?;
         let response = self
-            .send_raw(Method::PATCH, url, Some(payload), Some(self.timeout), None)
+            .send_raw(Method::PATCH, url, Some(payload), self.timeout, None)
             .await?;
         decode_json_response(path, response).await
     }
@@ -215,14 +221,14 @@ impl Client {
     pub async fn delete_json<Res: DeserializeOwned>(&self, path: &str) -> Result<Res, ApiError> {
         let url = self.build_url(path, &[])?;
         let response = self
-            .send_raw(Method::DELETE, url, None, Some(self.timeout), None)
+            .send_raw(Method::DELETE, url, None, self.timeout, None)
             .await?;
         decode_json_response(path, response).await
     }
 
     pub async fn delete_no_content(&self, path: &str) -> Result<(), ApiError> {
         let url = self.build_url(path, &[])?;
-        self.send_raw(Method::DELETE, url, None, Some(self.timeout), None)
+        self.send_raw(Method::DELETE, url, None, self.timeout, None)
             .await?;
         Ok(())
     }
@@ -258,11 +264,12 @@ impl Client {
         body: Option<Vec<u8>>,
     ) -> Result<SseStream<T>, ApiError> {
         let send_fut = self.send_raw(method, url, body, None, Some("text/event-stream"));
-        let response = tokio::time::timeout(self.timeout, send_fut)
-            .await
-            .map_err(|_| {
+        let response = match self.timeout {
+            Some(limit) => tokio::time::timeout(limit, send_fut).await.map_err(|_| {
                 ApiError::Timeout("timed out waiting for SSE response headers".to_string())
-            })??;
+            })??,
+            None => send_fut.await?,
+        };
         Ok(SseStream::from_response(response))
     }
 }
