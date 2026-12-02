@@ -324,29 +324,43 @@ fn protocol_mismatch_426_and_409_fall_back_seamlessly_to_bun_cli() {
 }
 
 #[test]
-fn help_and_unknown_flags_fall_back_without_touching_socket() {
+fn help_renders_natively_and_unknown_flags_fall_back_without_touching_socket() {
     let dir = TempDir::new("flags");
     let stub = dir.0.join("stub-cli");
     write_executable(&stub, stub_cli_script());
 
-    let cases: &[&[&str]] = &[
+    let help_cases: &[&[&str]] = &[
         &["ls", "--help"],
         &["ls", "-h"],
+        &["result", "--help"],
+        &["peek", "--help"],
+        &["project", "ls", "-h"],
+        &["project", "get", "--help"],
+    ];
+
+    for argv in help_cases {
+        let out = base_command(&dir.0, &stub, &dir.0)
+            .args(*argv)
+            .output()
+            .expect("run native help");
+        assert!(out.status.success(), "{argv:?} failed: {:?}", out);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(stdout.contains("USAGE\n  vibest"), "{argv:?}: {stdout}");
+        assert!(out.stderr.is_empty());
+    }
+
+    let fallback_cases: &[&[&str]] = &[
         &["ls", "--bogus"],
         &["ls", "--log-level", "debug"],
-        &["result", "--help"],
         &["result", "-m", "mini", "ses_1"],
         &["result"],
-        &["peek", "--help"],
         &["peek", "ses_1", "-n", "notanint"],
         &["peek", "ses_1", "-n", "9007199254740992"],
-        &["project", "ls", "-h"],
         &["project", "ls", "-a"],
-        &["project", "get", "--help"],
         &["project", "get", "prj_extra"],
     ];
 
-    for argv in cases {
+    for argv in fallback_cases {
         let out = base_command(&dir.0, &stub, &dir.0)
             .args(*argv)
             .output()

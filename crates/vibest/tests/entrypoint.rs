@@ -66,6 +66,34 @@ fn version_flags_print_exact_version_without_execing_cli() {
 }
 
 #[test]
+fn help_flags_render_natively_without_execing_cli() {
+    let dir = TempDir::new("help-native");
+    let missing_cli = dir.0.join("does-not-exist");
+
+    for argv in [
+        &["--help"][..],
+        &["-h"],
+        &["ls", "--help"],
+        &["task", "update", "-h"],
+        &["upgrade", "--help"],
+        &["mcp", "rm", "--help"],
+        &["connect", "--help"],
+        &["herdr", "startup", "-h"],
+    ] {
+        let out = Command::new(BIN)
+            .args(argv)
+            .env("VIBEST_CLI_EXEC", &missing_cli)
+            .output()
+            .expect("run vibest help");
+
+        assert!(out.status.success(), "{argv:?} failed: {:?}", out);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        assert!(stdout.contains("USAGE\n  vibest"), "{argv:?}: {stdout}");
+        assert!(out.stderr.is_empty());
+    }
+}
+
+#[test]
 fn passthrough_flags_and_commands_exec_cli_with_exact_argv_and_vibest_cli() {
     let dir = TempDir::new("passthrough");
     let stub = dir.0.join("stub-cli");
@@ -73,15 +101,18 @@ fn passthrough_flags_and_commands_exec_cli_with_exact_argv_and_vibest_cli() {
     let expected_cli = canonical_bin();
 
     let cases: &[&[&str]] = &[
-        &["-h"],
-        &["--help"],
         &["--wizard"],
         &["--completions", "zsh"],
         &["--completions=fish"],
+        &["--log-level", "debug"],
         &["harness", "hook", "--help"],
         &["harness", "hook", "-h"],
-        &["connect", "--help"],
-        &["connect", "-h"],
+        &["nonexistent", "--help"],
+        &["skill", "list", "--help"],
+        &["--help", "--help"],
+        &["-h", "-h"],
+        &["ls", "-h", "--help"],
+        &["--new", "True", "ls", "--help"],
         &["unknown-cmd", "--foo", "bar baz"],
         &["--unknown-flag"],
     ];
@@ -105,7 +136,7 @@ fn passthrough_flags_and_commands_exec_cli_with_exact_argv_and_vibest_cli() {
     }
 
     let preserved = Command::new(BIN)
-        .arg("--help")
+        .arg("--wizard")
         .env("VIBEST_CLI", "/custom/bin/vibest")
         .env("VIBEST_CLI_EXEC", &stub)
         .output()

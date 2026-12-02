@@ -1,6 +1,8 @@
 pub mod caller;
 pub mod commands;
+pub mod help;
 pub mod rpc;
+pub mod spec;
 
 use std::env;
 use std::ffi::{OsStr, OsString};
@@ -16,12 +18,14 @@ use vibest_connect::ConnectError;
 
 use crate::commands::Command;
 use crate::rpc::DispatchOutcome;
+use crate::spec::CommandSpec;
 
 pub const VERSION: &str = env!("VIBEST_VERSION");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Route {
     Version,
+    Help(Vec<&'static CommandSpec>),
     HarnessHook(Vec<String>),
     Connect,
     Command(Command),
@@ -72,22 +76,25 @@ pub fn version_line() -> String {
     format!("vibest v{VERSION}\n")
 }
 
-fn is_passthrough_flag(arg: &OsStr) -> bool {
-    let Some(text) = arg.to_str() else {
+fn is_short_help_cluster(text: &str) -> bool {
+    let Some(rest) = text.strip_prefix('-') else {
         return false;
     };
+    !rest.starts_with('-') && rest.len() > 1 && rest.contains('h')
+}
+
+fn is_passthrough_flag(text: &str) -> bool {
     matches!(
         text,
-        "-h" | "--help" | "--wizard" | "--completions" | "--log-level"
+        "--wizard" | "--completions" | "--log-level" | "--no-help"
     ) || text.starts_with("--completions=")
         || text.starts_with("--log-level=")
+        || text.starts_with("--help=")
+        || text.starts_with("-h=")
+        || is_short_help_cluster(text)
 }
 
 pub fn classify(args: &[OsString]) -> Route {
-    if args.iter().any(|arg| is_passthrough_flag(arg)) {
-        return Route::ExecCli;
-    }
-
     let Some(str_args) = args
         .iter()
         .map(|arg| arg.to_str())
@@ -95,6 +102,22 @@ pub fn classify(args: &[OsString]) -> Route {
     else {
         return Route::ExecCli;
     };
+
+    let before_dd = match str_args.iter().position(|&arg| arg == "--") {
+        Some(idx) => &str_args[..idx],
+        None => &str_args,
+    };
+
+    if before_dd.iter().any(|&arg| is_passthrough_flag(arg)) {
+        return Route::ExecCli;
+    }
+
+    if before_dd.iter().any(|&arg| arg == "-h" || arg == "--help") {
+        return match help::resolve(before_dd) {
+            Some(path) => Route::Help(path),
+            None => Route::ExecCli,
+        };
+    }
 
     if str_args.len() == 1 {
         match str_args[0] {
@@ -243,6 +266,14 @@ pub fn run(args: &[OsString]) -> ExitCode {
     match classify(args) {
         Route::Version => {
             let _ = io::stdout().write_all(version_line().as_bytes());
+            ExitCode::SUCCESS
+        }
+        Route::Help(path) => {
+            let _ = writeln!(
+                io::stdout(),
+                "{}",
+                help::render(&path, help::should_color())
+            );
             ExitCode::SUCCESS
         }
         Route::HarnessHook(tail) => ExitCode::from(vibest_harness_hook::run_from_stdio(&tail)),
@@ -401,32 +432,61 @@ mod tests {
             ))
         );
 
+        for help_case in [
+            &["-h"][..],
+            &["--help"],
+            &["connect", "--help"],
+            &["connect", "-h"],
+            &["ls", "--help"],
+            &["ls", "-h"],
+            &["project", "ls", "--help"],
+            &["task", "update", "-h"],
+            &["upgrade", "--help"],
+            &["mcp", "rm", "--help"],
+            &["herdr", "startup", "--help"],
+        ] {
+            assert!(
+                matches!(classify(&os_args(help_case)), Route::Help(_)),
+                "expected Route::Help for {help_case:?}"
+            );
+        }
+
+        assert_eq!(
+            classify(&os_args(&["send", "ses_1", "--", "--help"])),
+            Route::Command(Command::Send {
+                id: "ses_1".to_string(),
+                machine: None,
+                message: "--help".to_string(),
+            })
+        );
+
         for passthrough in [
             &[][..],
-            &["-h"],
-            &["--help"],
             &["--wizard"],
             &["--completions", "zsh"],
             &["--completions=fish"],
             &["--log-level", "debug"],
             &["--log-level=debug"],
             &["--version", "--extra"],
-            &["connect", "--help"],
-            &["connect", "-h"],
             &["connect", "--extra"],
             &["harness", "hook", "--help"],
             &["harness", "hook", "-h"],
             &["harness", "hook", "/api/hook/ready", "--wizard"],
-            &["ls", "--help"],
-            &["ls", "-h"],
+            &["nonexistent", "--help"],
+            &["skill", "list", "--help"],
+            &["--help", "--help"],
+            &["-h", "-h"],
+            &["ls", "-h", "--help"],
+            &["--new", "True", "ls", "--help"],
             &["ls", "--unknown"],
+            &["ls", "--unknown", "--help"],
+            &["ls", "-ah"],
             &["ls", "--log-level", "debug"],
             &["result"],
             &["result", "-m", "mini", "ses_1"],
             &["peek"],
             &["peek", "ses_1", "-n", "bad"],
             &["project", "ls", "-a"],
-            &["project", "ls", "--help"],
             &["project", "get", "extra"],
             &["status"],
             &["--unknown-flag"],
