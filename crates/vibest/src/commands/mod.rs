@@ -3,11 +3,14 @@ pub mod attention;
 pub mod automation;
 pub mod catalog;
 pub mod daemon;
+pub mod default;
 pub mod doctor;
 pub mod event;
+pub mod harness_setup;
 pub mod ls;
 pub mod machine;
 pub mod mcp;
+pub mod onboard;
 pub mod peek;
 pub mod project;
 pub mod resources;
@@ -78,6 +81,14 @@ pub enum Command {
     Catalog(catalog::CatalogCommand),
     Skill(skill::SkillCommand),
     Status,
+    Default(default::DefaultCommand),
+    Onboard,
+    HarnessSetup {
+        harness: Option<String>,
+    },
+    HarnessUpdate {
+        harness: Option<String>,
+    },
     Daemon(daemon::DaemonCommand),
     Doctor,
     Update(update::UpdateCommand),
@@ -91,6 +102,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
     let names = parsed.subcommand_names();
     let values = &parsed.values;
     match names.as_slice() {
+        [] => Some(Command::Default(default::from_values(values))),
         ["ls"] => Some(Command::Ls {
             all: values.flag_bool("all"),
         }),
@@ -119,6 +131,13 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         }
         ["skill", sub] => skill::from_values(sub, values).map(Command::Skill),
         ["status"] => Some(Command::Status),
+        ["onboard"] => Some(Command::Onboard),
+        ["harness", "setup"] => Some(Command::HarnessSetup {
+            harness: values.arg_string("harness"),
+        }),
+        ["harness", "update"] => Some(Command::HarnessUpdate {
+            harness: values.arg_string("harness"),
+        }),
         ["daemon"] => daemon::from_values(None, values).map(Command::Daemon),
         ["daemon", sub] => daemon::from_values(Some(sub), values).map(Command::Daemon),
         ["doctor"] => Some(Command::Doctor),
@@ -163,6 +182,10 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Catalog(cmd) => catalog::run(cmd),
         Command::Skill(cmd) => skill::run(cmd),
         Command::Status => status::run(),
+        Command::Default(cmd) => default::run(cmd),
+        Command::Onboard => onboard::run(),
+        Command::HarnessSetup { harness } => harness_setup::run_setup(harness.as_deref()),
+        Command::HarnessUpdate { harness } => harness_setup::run_update(harness.as_deref()),
         Command::Daemon(cmd) => daemon::run(cmd),
         Command::Doctor => doctor::run(),
         Command::Update(cmd) => update::run(cmd),

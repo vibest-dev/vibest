@@ -178,5 +178,32 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
         }),
       TIMEOUT,
     )
+
+    it.effect(
+      "matches byte-for-byte on Wave 5.2b default, onboard, harness setup, and harness update natively without fallback",
+      () =>
+        assertParityCases([
+          { args: [], label: "default non-interactive in repo" },
+          { args: [], cwd: "outside", label: "default outside repo" },
+          { args: [], env: { VIBEST_SESSION_ID: "ses_parity123" }, label: "default inside session" },
+          { args: ["onboard"], label: "onboard non-interactive" },
+          { args: ["onboard"], env: { VIBEST_SESSION_ID: "ses_parity123" }, label: "onboard inside session" },
+          { args: ["harness", "setup"], label: "harness setup" },
+          { args: ["harness", "setup", "nonexistent"], label: "harness setup unknown" },
+          {
+            args: ["harness", "setup"],
+            env: { VIBEST_SESSION_ID: "ses_parity123" },
+            label: "harness setup inside session",
+          },
+          { args: ["harness", "update"], label: "harness update non-interactive" },
+          { args: ["harness", "update", "nonexistent"], label: "harness update unknown" },
+          {
+            args: ["harness", "update"],
+            env: { VIBEST_SESSION_ID: "ses_parity123" },
+            label: "harness update inside session",
+          },
+        ]),
+      TIMEOUT,
+    )
   },
 )

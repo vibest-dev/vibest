@@ -1,8 +1,117 @@
 use std::fmt::Write as _;
 use std::io::{self, BufRead, IsTerminal, Write};
+use std::os::fd::{AsRawFd, RawFd};
+use std::time::{Duration, Instant};
+
+use crate::rpc::{write_stderr_line, write_stdout_line};
+
+pub const DEFAULT_PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
+
+pub trait Ui {
+    fn is_interactive(&self) -> bool;
+    fn ask_choice(&mut self, prompt: &str, choices: &[String]) -> Option<usize>;
+    fn ask_confirm(&mut self, prompt: &str, default_yes: bool) -> bool;
+    fn write_stdout(&mut self, line: &str);
+    fn write_stderr(&mut self, line: &str);
+}
+
+pub struct TerminalUi;
+
+impl Ui for TerminalUi {
+    fn is_interactive(&self) -> bool {
+        is_interactive()
+    }
+
+    fn ask_choice(&mut self, prompt: &str, choices: &[String]) -> Option<usize> {
+        ask_choice(prompt, choices)
+    }
+
+    fn ask_confirm(&mut self, prompt: &str, default_yes: bool) -> bool {
+        ask_confirm(prompt, default_yes)
+    }
+
+    fn write_stdout(&mut self, line: &str) {
+        write_stdout_line(line);
+    }
+
+    fn write_stderr(&mut self, line: &str) {
+        write_stderr_line(line);
+    }
+}
 
 pub fn is_interactive() -> bool {
     io::stdin().is_terminal() && io::stdout().is_terminal()
+}
+
+fn poll_readable(fd: RawFd, deadline: Instant) -> io::Result<bool> {
+    loop {
+        let now = Instant::now();
+        if now >= deadline {
+            return Ok(false);
+        }
+        let remaining_ms = deadline
+            .saturating_duration_since(now)
+            .as_millis()
+            .min(i32::MAX as u128) as i32;
+        let mut fds = libc::pollfd {
+            fd,
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        let ready = unsafe { libc::poll(&mut fds, 1, remaining_ms.max(1)) };
+        if ready > 0 {
+            return Ok(true);
+        }
+        if ready == 0 {
+            return Ok(false);
+        }
+        let err = io::Error::last_os_error();
+        if err.kind() != io::ErrorKind::Interrupted {
+            return Err(err);
+        }
+    }
+}
+
+pub fn read_line_fd_timeout(fd: RawFd, timeout: Duration) -> Option<String> {
+    let deadline = Instant::now() + timeout;
+    let mut bytes = Vec::new();
+    let mut byte = [0u8; 1];
+    loop {
+        if !poll_readable(fd, deadline).ok()? {
+            return None;
+        }
+        let read = unsafe { libc::read(fd, byte.as_mut_ptr().cast(), 1) };
+        if read < 0 {
+            let err = io::Error::last_os_error();
+            if err.kind() == io::ErrorKind::Interrupted {
+                continue;
+            }
+            return None;
+        }
+        if read == 0 {
+            if bytes.is_empty() {
+                return None;
+            }
+            break;
+        }
+        if byte[0] == b'\n' {
+            break;
+        }
+        bytes.push(byte[0]);
+    }
+    if bytes.last() == Some(&b'\r') {
+        bytes.pop();
+    }
+    String::from_utf8(bytes).ok()
+}
+
+pub fn ask_line_timeout(prompt: &str, timeout: Duration) -> Option<String> {
+    let mut stdout = io::stdout().lock();
+    let _ = stdout
+        .write_all(prompt.as_bytes())
+        .and_then(|()| stdout.flush());
+    drop(stdout);
+    read_line_fd_timeout(io::stdin().as_raw_fd(), timeout)
 }
 
 pub fn ask_line_with(
@@ -28,9 +137,7 @@ pub fn ask_line_with(
 }
 
 pub fn ask_line(prompt: &str) -> Option<String> {
-    let mut stdin = io::stdin().lock();
-    let mut stdout = io::stdout().lock();
-    ask_line_with(prompt, &mut stdin, &mut stdout)
+    ask_line_timeout(prompt, DEFAULT_PROMPT_TIMEOUT)
 }
 
 fn format_choice_prompt<S: AsRef<str>>(prompt: &str, choices: &[S]) -> String {
@@ -72,10 +179,36 @@ pub fn ask_choice_with<S: AsRef<str>>(
     }
 }
 
+pub fn ask_choice_timeout<S: AsRef<str>>(
+    prompt: &str,
+    choices: &[S],
+    timeout: Duration,
+) -> Option<usize> {
+    if choices.is_empty() {
+        return None;
+    }
+    let full_prompt = format_choice_prompt(prompt, choices);
+    loop {
+        let line = ask_line_timeout(&full_prompt, timeout)?;
+        if let Some(picked) = parse_choice_index(line.trim(), choices.len()) {
+            return Some(picked);
+        }
+    }
+}
+
 pub fn ask_choice<S: AsRef<str>>(prompt: &str, choices: &[S]) -> Option<usize> {
-    let mut stdin = io::stdin().lock();
-    let mut stdout = io::stdout().lock();
-    ask_choice_with(prompt, choices, &mut stdin, &mut stdout)
+    ask_choice_timeout(prompt, choices, DEFAULT_PROMPT_TIMEOUT)
+}
+
+fn parse_confirm_answer(line: Option<String>, default_yes: bool) -> bool {
+    let Some(line) = line else {
+        return false;
+    };
+    let answer = line.trim();
+    if answer.is_empty() {
+        return default_yes;
+    }
+    answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes")
 }
 
 pub fn ask_confirm_with(
@@ -86,20 +219,17 @@ pub fn ask_confirm_with(
 ) -> bool {
     let suffix = if default_yes { "[Y/n]" } else { "[y/N]" };
     let full_prompt = format!("{prompt} {suffix}: ");
-    let Some(line) = ask_line_with(&full_prompt, reader, writer) else {
-        return false;
-    };
-    let answer = line.trim();
-    if answer.is_empty() {
-        return default_yes;
-    }
-    answer.eq_ignore_ascii_case("y") || answer.eq_ignore_ascii_case("yes")
+    parse_confirm_answer(ask_line_with(&full_prompt, reader, writer), default_yes)
+}
+
+pub fn ask_confirm_timeout(prompt: &str, default_yes: bool, timeout: Duration) -> bool {
+    let suffix = if default_yes { "[Y/n]" } else { "[y/N]" };
+    let full_prompt = format!("{prompt} {suffix}: ");
+    parse_confirm_answer(ask_line_timeout(&full_prompt, timeout), default_yes)
 }
 
 pub fn ask_confirm(prompt: &str, default_yes: bool) -> bool {
-    let mut stdin = io::stdin().lock();
-    let mut stdout = io::stdout().lock();
-    ask_confirm_with(prompt, default_yes, &mut stdin, &mut stdout)
+    ask_confirm_timeout(prompt, default_yes, DEFAULT_PROMPT_TIMEOUT)
 }
 
 pub fn line_diff(before: &str, after: &str) -> Vec<String> {
@@ -281,5 +411,32 @@ mod tests {
         );
         assert_eq!(line_diff("a\n\n", "a\n"), vec![" a", "-"]);
         assert_eq!(line_diff("a\n", ""), vec!["+", "-a"]);
+    }
+
+    #[test]
+    fn read_line_fd_timeout_returns_none_on_timeout_and_preserves_pasted_lines() {
+        use std::os::unix::net::UnixStream;
+
+        let (reader, mut writer) = UnixStream::pair().expect("unix stream pair");
+        assert_eq!(
+            read_line_fd_timeout(reader.as_raw_fd(), Duration::from_millis(30)),
+            None
+        );
+
+        writer.write_all(b"1\r\ny\n").expect("write pasted lines");
+        assert_eq!(
+            read_line_fd_timeout(reader.as_raw_fd(), Duration::from_secs(1)),
+            Some("1".to_string())
+        );
+        assert_eq!(
+            read_line_fd_timeout(reader.as_raw_fd(), Duration::from_secs(1)),
+            Some("y".to_string())
+        );
+
+        drop(writer);
+        assert_eq!(
+            read_line_fd_timeout(reader.as_raw_fd(), Duration::from_secs(1)),
+            None
+        );
     }
 }
