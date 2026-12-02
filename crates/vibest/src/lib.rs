@@ -7,13 +7,15 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
 use std::io::{self, Write};
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, ExitStatus, Stdio};
+use std::thread;
 
 use vibest_connect::ConnectError;
 
 use crate::commands::ReadCommand;
+use crate::commands::session_actions::{self, SessionAction};
 use crate::rpc::DispatchOutcome;
 
 pub const VERSION: &str = env!("VIBEST_VERSION");
@@ -24,6 +26,7 @@ pub enum Route {
     HarnessHook(Vec<String>),
     Connect,
     ReadCommand(ReadCommand),
+    SessionAction(SessionAction),
     ExecCli,
 }
 
@@ -111,6 +114,10 @@ pub fn classify(args: &[OsString]) -> Route {
         return Route::ReadCommand(command);
     }
 
+    if let Some(action) = session_actions::parse(&str_args) {
+        return Route::SessionAction(action);
+    }
+
     Route::ExecCli
 }
 
@@ -152,40 +159,104 @@ pub fn resolve_cli_exec_from(
     Err(CliExecError::NotFound { searched })
 }
 
-pub fn exec_cli(args: &[OsString]) -> ExitCode {
-    let self_exe = match canonical_current_exe() {
-        Ok(path) => path,
-        Err(error) => {
-            let _ = writeln!(io::stderr(), "{error}");
-            return ExitCode::from(127);
-        }
-    };
-
+fn build_cli_command(args: &[OsString]) -> Result<(Command, PathBuf), CliExecError> {
+    let self_exe = canonical_current_exe()?;
     let override_exec = env::var_os("VIBEST_CLI_EXEC");
-    let target = match resolve_cli_exec_from(&self_exe, override_exec.as_deref()) {
-        Ok(path) => path,
-        Err(error) => {
-            let _ = writeln!(io::stderr(), "{error}");
-            return ExitCode::from(127);
-        }
-    };
+    let target = resolve_cli_exec_from(&self_exe, override_exec.as_deref())?;
 
     let mut command = Command::new(&target);
     command.args(args);
     if env::var_os("VIBEST_CLI").is_none_or(|value| value.is_empty()) {
         command.env("VIBEST_CLI", &self_exe);
     }
+    Ok((command, target))
+}
+
+fn exit_code_from_io_error(error: &io::Error) -> u8 {
+    if error.kind() == io::ErrorKind::NotFound {
+        127
+    } else {
+        126
+    }
+}
+
+fn exit_code_from_status(status: ExitStatus) -> ExitCode {
+    if let Some(code) = status.code() {
+        return ExitCode::from(code as u8);
+    }
+    if let Some(signal) = status.signal() {
+        return ExitCode::from((128 + signal) as u8);
+    }
+    ExitCode::FAILURE
+}
+
+pub fn exec_cli(args: &[OsString]) -> ExitCode {
+    let (command, target) = match build_cli_command(args) {
+        Ok(pair) => pair,
+        Err(error) => {
+            let _ = writeln!(io::stderr(), "{error}");
+            return ExitCode::from(127);
+        }
+    };
 
     exec_command(command, &target)
 }
 
+pub fn exec_cli_with_stdin(args: &[OsString], stdin_bytes: Vec<u8>) -> ExitCode {
+    let (mut command, target) = match build_cli_command(args) {
+        Ok(pair) => pair,
+        Err(error) => {
+            let _ = writeln!(io::stderr(), "{error}");
+            return ExitCode::from(127);
+        }
+    };
+
+    command.stdin(Stdio::piped());
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            let code = exit_code_from_io_error(&error);
+            let _ = writeln!(
+                io::stderr(),
+                "{}",
+                CliExecError::ExecFailed {
+                    path: target,
+                    source: error,
+                }
+            );
+            return ExitCode::from(code);
+        }
+    };
+
+    let writer = child.stdin.take().map(|mut stdin| {
+        thread::spawn(move || {
+            let _ = stdin.write_all(&stdin_bytes);
+        })
+    });
+    let status = child.wait();
+    if let Some(handle) = writer {
+        let _ = handle.join();
+    }
+
+    match status {
+        Ok(exit) => exit_code_from_status(exit),
+        Err(error) => {
+            let _ = writeln!(
+                io::stderr(),
+                "{}",
+                CliExecError::ExecFailed {
+                    path: target,
+                    source: error,
+                }
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn exec_command(mut command: Command, target: &Path) -> ExitCode {
     let error = command.exec();
-    let code = if error.kind() == io::ErrorKind::NotFound {
-        127
-    } else {
-        126
-    };
+    let code = exit_code_from_io_error(&error);
     let _ = writeln!(
         io::stderr(),
         "{}",
@@ -195,6 +266,16 @@ fn exec_command(mut command: Command, target: &Path) -> ExitCode {
         }
     );
     ExitCode::from(code)
+}
+
+fn dispatch_outcome(args: &[OsString], outcome: DispatchOutcome) -> ExitCode {
+    match outcome {
+        DispatchOutcome::Exit(code) => code,
+        DispatchOutcome::FallbackToBun => exec_cli(args),
+        DispatchOutcome::FallbackToBunWithStdin(stdin_bytes) => {
+            exec_cli_with_stdin(args, stdin_bytes)
+        }
+    }
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {
@@ -212,10 +293,8 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Route::ReadCommand(command) => match commands::run(&command) {
-            DispatchOutcome::Exit(code) => code,
-            DispatchOutcome::FallbackToBun => exec_cli(args),
-        },
+        Route::ReadCommand(command) => dispatch_outcome(args, commands::run(&command)),
+        Route::SessionAction(action) => dispatch_outcome(args, session_actions::run(&action)),
         Route::ExecCli => exec_cli(args),
     }
 }
@@ -318,6 +397,25 @@ mod tests {
             classify(&os_args(&["project", "get"])),
             Route::ReadCommand(ReadCommand::ProjectGet)
         );
+        assert!(matches!(
+            classify(&os_args(&["send", "ses_1", "--", "hi"])),
+            Route::SessionAction(SessionAction::Send { .. })
+        ));
+        assert!(matches!(
+            classify(&os_args(&["interrupt", "ses_1"])),
+            Route::SessionAction(SessionAction::Interrupt { .. })
+        ));
+        assert!(matches!(
+            classify(&os_args(&["stop", "ses_1"])),
+            Route::SessionAction(SessionAction::Stop { .. })
+        ));
+        assert!(matches!(
+            classify(&os_args(&["archive", "ses_1", "--keep-worktree"])),
+            Route::SessionAction(SessionAction::Archive {
+                keep_worktree: true,
+                ..
+            })
+        ));
 
         for passthrough in [
             &[][..],

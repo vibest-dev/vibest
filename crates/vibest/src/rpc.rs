@@ -4,7 +4,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use vibest_sock::{RequestError, Response, get, socket_path_in, vibest_home};
+use vibest_sock::{
+    Method, RequestError, Response, get, request, set_header, socket_path_in, vibest_home,
+};
 
 use crate::caller::CallerContext;
 
@@ -14,6 +16,7 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
 pub enum DispatchOutcome {
     Exit(ExitCode),
     FallbackToBun,
+    FallbackToBunWithStdin(Vec<u8>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,6 +78,12 @@ pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String
                 format!("machines: {}", machines.join(", "))
             };
             Some(format!("UnknownMachine: unknown machine {quoted}; {known}"))
+        }
+        "DaemonStopping" => {
+            let method = obj.get("method")?.as_str()?;
+            Some(format!(
+                "DaemonStopping: vibestd is stopping to be replaced; {method} was not run and nothing was recorded. Run it again once vibestd is back (vibest status)"
+            ))
         }
         _ => {
             let message = obj.get("message")?.as_str()?;
@@ -164,6 +173,143 @@ where
     F: FnOnce(Value) -> Option<Value>,
 {
     execute_get_json(route, |value| write_json_line(&transform(value)?))
+}
+
+pub fn classify_mutating_response(response: Response) -> RpcOutcome {
+    if response.is_success() {
+        return RpcOutcome::Success(response);
+    }
+    if response.status == 426 {
+        return RpcOutcome::FallbackToBun;
+    }
+    if let Ok(Value::Object(obj)) = serde_json::from_slice::<Value>(&response.body) {
+        if let Some(tag) = obj.get("_tag").and_then(Value::as_str) {
+            if response.status == 409 && tag == "ProtocolRejected" {
+                return RpcOutcome::FallbackToBun;
+            }
+            let stderr_line = format_tagged_error(tag, &obj).unwrap_or_else(|| tag.to_string());
+            return RpcOutcome::ApiFailure { stderr_line };
+        }
+        if let Some(message) = obj
+            .get("message")
+            .and_then(Value::as_str)
+            .filter(|message| !message.is_empty())
+        {
+            return RpcOutcome::ApiFailure {
+                stderr_line: format!("HTTP {}: {message}", response.status),
+            };
+        }
+    }
+    let body_text = String::from_utf8_lossy(&response.body);
+    let trimmed = body_text.trim();
+    let stderr_line = if trimmed.is_empty() {
+        format!("HTTP {}", response.status)
+    } else {
+        format!("HTTP {}: {trimmed}", response.status)
+    };
+    RpcOutcome::ApiFailure { stderr_line }
+}
+
+pub fn mutate_at(
+    socket_path: &Path,
+    method: Method,
+    headers: &[(String, String)],
+    route: &str,
+    body: Option<&[u8]>,
+    timeout: Duration,
+) -> RpcOutcome {
+    let mut request_headers = headers.to_vec();
+    let payload = match body {
+        Some(bytes) => {
+            set_header(
+                &mut request_headers,
+                "content-type".to_string(),
+                "application/json".to_string(),
+            );
+            bytes
+        }
+        None => &[],
+    };
+    match request(
+        socket_path,
+        method,
+        route,
+        &request_headers,
+        payload,
+        timeout,
+    ) {
+        Ok(response) => classify_mutating_response(response),
+        Err(RequestError::Unreachable { .. }) => RpcOutcome::FallbackToBun,
+        Err(RequestError::Timeout) => RpcOutcome::ApiFailure {
+            stderr_line: "Timeout: request timed out".to_string(),
+        },
+        Err(RequestError::Io { code, message }) => RpcOutcome::ApiFailure {
+            stderr_line: format!("{code}: {message}"),
+        },
+        Err(RequestError::InvalidResponse(detail)) => RpcOutcome::ApiFailure {
+            stderr_line: format!("InvalidResponse: {detail}"),
+        },
+    }
+}
+
+pub fn post_json(route: &str, body: Option<&Value>) -> RpcOutcome {
+    let Some(caller) = CallerContext::from_env() else {
+        return RpcOutcome::FallbackToBun;
+    };
+    let encoded = match body {
+        Some(value) => match serde_json::to_vec(value) {
+            Ok(bytes) => Some(bytes),
+            Err(_) => return RpcOutcome::FallbackToBun,
+        },
+        None => None,
+    };
+    let socket = socket_path_in(&vibest_home());
+    let headers = caller.to_headers();
+    mutate_at(
+        &socket,
+        Method::Post,
+        &headers,
+        route,
+        encoded.as_deref(),
+        DEFAULT_TIMEOUT,
+    )
+}
+
+pub fn execute_mutating_json<F>(route: &str, body: Option<&Value>, handle: F) -> DispatchOutcome
+where
+    F: FnOnce(Value) -> Option<()>,
+{
+    match post_json(route, body) {
+        RpcOutcome::Success(response) => {
+            let Ok(value) = serde_json::from_slice::<Value>(&response.body) else {
+                write_stderr_line("InvalidResponse: malformed JSON response");
+                return DispatchOutcome::Exit(ExitCode::FAILURE);
+            };
+            match handle(value) {
+                Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+                None => {
+                    write_stderr_line("InvalidResponse: unexpected response payload");
+                    DispatchOutcome::Exit(ExitCode::FAILURE)
+                }
+            }
+        }
+        RpcOutcome::ApiFailure { stderr_line } => {
+            write_stderr_line(&stderr_line);
+            DispatchOutcome::Exit(ExitCode::FAILURE)
+        }
+        RpcOutcome::FallbackToBun => DispatchOutcome::FallbackToBun,
+    }
+}
+
+pub fn execute_mutating_json_line<F>(
+    route: &str,
+    body: Option<&Value>,
+    transform: F,
+) -> DispatchOutcome
+where
+    F: FnOnce(Value) -> Option<Value>,
+{
+    execute_mutating_json(route, body, |value| write_json_line(&transform(value)?))
 }
 
 #[cfg(test)]
@@ -259,6 +405,63 @@ mod tests {
         assert_eq!(
             classify_response(response(400, r#"{"_tag":"FutureError","code":123}"#)),
             RpcOutcome::FallbackToBun
+        );
+    }
+
+    #[test]
+    fn classify_mutating_response_falls_back_only_on_426_and_409_protocol_rejected() {
+        assert_eq!(
+            classify_mutating_response(response(426, r#"{"message":"upgrade"}"#)),
+            RpcOutcome::FallbackToBun
+        );
+        assert_eq!(
+            classify_mutating_response(response(
+                409,
+                r#"{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"mismatch","action":"vibest update","method":"session.send","callerProtocol":"20"}"#,
+            )),
+            RpcOutcome::FallbackToBun
+        );
+        assert_eq!(
+            classify_mutating_response(response(
+                503,
+                r#"{"_tag":"DaemonStopping","method":"session.send"}"#,
+            )),
+            RpcOutcome::ApiFailure {
+                stderr_line: "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest status)".to_string(),
+            }
+        );
+        assert_eq!(
+            classify_mutating_response(response(
+                403,
+                r#"{"_tag":"Forbidden","method":"session.archive","message":"not allowed"}"#,
+            )),
+            RpcOutcome::ApiFailure {
+                stderr_line: "Forbidden: not allowed".to_string(),
+            }
+        );
+        assert_eq!(
+            classify_mutating_response(response(400, r#"{"_tag":"FutureError","code":123}"#)),
+            RpcOutcome::ApiFailure {
+                stderr_line: "FutureError".to_string(),
+            }
+        );
+        assert_eq!(
+            classify_mutating_response(response(500, r#"{"message":"internal boom"}"#)),
+            RpcOutcome::ApiFailure {
+                stderr_line: "HTTP 500: internal boom".to_string(),
+            }
+        );
+        assert_eq!(
+            classify_mutating_response(response(502, "bad gateway\n")),
+            RpcOutcome::ApiFailure {
+                stderr_line: "HTTP 502: bad gateway".to_string(),
+            }
+        );
+        assert_eq!(
+            classify_mutating_response(response(500, "")),
+            RpcOutcome::ApiFailure {
+                stderr_line: "HTTP 500".to_string(),
+            }
         );
     }
 }

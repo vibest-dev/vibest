@@ -2,6 +2,7 @@ pub mod ls;
 pub mod peek;
 pub mod project;
 pub mod result;
+pub mod session_actions;
 
 use crate::rpc::DispatchOutcome;
 
@@ -34,7 +35,7 @@ pub struct SessionArgs {
     pub lines: Option<i64>,
 }
 
-enum OptionMatch<'a> {
+pub(crate) enum OptionMatch<'a> {
     NoMatch,
     Matched(&'a str),
     Invalid,
@@ -68,7 +69,7 @@ fn parse_non_negative_int(text: &str) -> Option<i64> {
     text.parse::<i64>().ok().filter(|&n| n <= MAX_SAFE_INT)
 }
 
-fn match_option_value<'a>(
+pub(crate) fn match_option_value<'a>(
     args: &'a [&'a str],
     index: &mut usize,
     long: &str,
