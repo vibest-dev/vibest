@@ -46,6 +46,7 @@ interface RawParam {
 interface RawConfig {
   readonly flags: ReadonlyArray<Param.Any>
   readonly arguments: ReadonlyArray<Param.Any>
+  readonly orderedParams: ReadonlyArray<Param.Any>
 }
 
 interface RawCommand {
@@ -95,6 +96,11 @@ interface DumpedArg {
   readonly default?: boolean | string | number
 }
 
+interface DumpedParamRef {
+  readonly kind: string
+  readonly name: string
+}
+
 interface DumpedCommand {
   readonly name: string
   readonly alias: string | null
@@ -104,6 +110,7 @@ interface DumpedCommand {
   readonly hidden: boolean
   readonly arguments: ReadonlyArray<DumpedArg>
   readonly flags: ReadonlyArray<DumpedFlag>
+  readonly paramOrder: ReadonlyArray<DumpedParamRef>
   readonly commands: ReadonlyArray<DumpedCommand>
 }
 
@@ -205,6 +212,12 @@ function dumpArg(param: RawParam): DumpedArg {
   }
 }
 
+function dumpParamOrder(param: RawParam): DumpedParamRef {
+  const info = walkParam(param)
+
+  return { kind: info.single.kind, name: info.single.name }
+}
+
 function dumpRawCommand(command: RawCommand, group: string | null): DumpedCommand {
   const children: Array<DumpedCommand> = []
 
@@ -223,6 +236,7 @@ function dumpRawCommand(command: RawCommand, group: string | null): DumpedComman
     hidden: command.unlisted ?? false,
     arguments: command.config.arguments.map((arg) => dumpArg(asRawParam(arg))),
     flags: command.config.flags.map((flag) => dumpFlag(asRawParam(flag))),
+    paramOrder: command.config.orderedParams.map((param) => dumpParamOrder(asRawParam(param))),
     commands: children,
   }
 }
@@ -247,6 +261,7 @@ function dumpSpecNode(node: Spec.Any, extraAfter?: string, extras: ReadonlyArray
     hidden: raw.unlisted ?? false,
     arguments: raw.config.arguments.map((arg) => dumpArg(asRawParam(arg))),
     flags: raw.config.flags.map((flag) => dumpFlag(asRawParam(flag))),
+    paramOrder: raw.config.orderedParams.map((param) => dumpParamOrder(asRawParam(param))),
     commands: [...before, ...injected, ...after],
   }
 }

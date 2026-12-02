@@ -140,6 +140,96 @@ fn completions_flags_render_natively_without_execing_cli() {
 }
 
 #[test]
+fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
+    let dir = TempDir::new("usage-native");
+    let missing_cli = dir.0.join("does-not-exist");
+
+    for (argv, expected_usage, expected_stderr) in [
+        (
+            &["skill", "list"][..],
+            "  vibest skill <subcommand> [flags]",
+            "\nERROR\n  Unknown subcommand \"list\" for \"vibest skill\"\n\n  Did you mean this?\n    ls\n",
+        ),
+        (
+            &["ls", "--al"],
+            "  vibest ls [flags]",
+            "\nERROR\n  Unrecognized flag: --al in command vibest ls\n\n  Did you mean this?\n    --all\n    -a\n",
+        ),
+        (
+            &["--help", "--help"],
+            "  vibest <subcommand> [flags]",
+            "\nERROR\n  Invalid value for flag --help: \"2 occurrences\". Expected: at most 1 value\n",
+        ),
+        (
+            &["peek", "-n", "abc"],
+            "  vibest peek [flags] <id>",
+            "\nERROR\n  Missing required argument: id\n",
+        ),
+        (
+            &["--completions"],
+            "  vibest <subcommand> [flags]",
+            "\nERROR\n  Missing value for flag --completions. Expected: bash | zsh | fish | powershell | sh | pwsh\n",
+        ),
+    ] {
+        let out = Command::new(BIN)
+            .args(argv)
+            .env("VIBEST_CLI_EXEC", &missing_cli)
+            .env_remove("NO_COLOR")
+            .env_remove("FORCE_COLOR")
+            .output()
+            .expect("run vibest usage error");
+
+        assert_eq!(out.status.code(), Some(2), "{argv:?}: {:?}", out);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stdout.contains(expected_usage), "{argv:?} stdout: {stdout}");
+        assert_eq!(stderr, expected_stderr, "{argv:?} stderr mismatch");
+    }
+}
+
+#[test]
+fn closed_stdout_pipe_exits_cleanly_without_panic() {
+    let dir = TempDir::new("broken-pipe");
+    let missing_cli = dir.0.join("does-not-exist");
+
+    for argv in [&["--help"][..], &["--completions", "fish"]] {
+        let mut child = Command::new(BIN)
+            .args(argv)
+            .env("VIBEST_CLI_EXEC", &missing_cli)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn vibest");
+
+        let mut stdout = child.stdout.take().expect("stdout");
+        let mut head = [0u8; 16];
+        stdout.read_exact(&mut head).expect("read first 16 bytes");
+        drop(stdout);
+
+        let mut stderr = Vec::new();
+        child
+            .stderr
+            .take()
+            .expect("stderr")
+            .read_to_end(&mut stderr)
+            .expect("read stderr");
+        let status = child.wait().expect("wait vibest");
+
+        assert_eq!(
+            status.code(),
+            Some(0),
+            "{argv:?} exited non-zero: {status:?}, stderr={}",
+            String::from_utf8_lossy(&stderr)
+        );
+        assert!(
+            stderr.is_empty(),
+            "{argv:?} wrote stderr on closed pipe: {}",
+            String::from_utf8_lossy(&stderr)
+        );
+    }
+}
+
+#[test]
 fn passthrough_flags_and_commands_exec_cli_with_exact_argv_and_vibest_cli() {
     let dir = TempDir::new("passthrough");
     let stub = dir.0.join("stub-cli");
@@ -148,23 +238,13 @@ fn passthrough_flags_and_commands_exec_cli_with_exact_argv_and_vibest_cli() {
 
     let cases: &[&[&str]] = &[
         &["--wizard"],
-        &["--completions"],
-        &["--completions", "tcsh"],
-        &["--completions", "zsh", "--completions", "bash"],
-        &["--completions", "zsh", "--help"],
         &["--completions", "zsh", "--wizard"],
-        &["--completions", "zsh", "--unknown"],
         &["--log-level", "debug"],
+        &["--version", "--extra"],
         &["harness", "hook", "--help"],
         &["harness", "hook", "-h"],
-        &["nonexistent", "--help"],
-        &["skill", "list", "--help"],
-        &["--help", "--help"],
-        &["-h", "-h"],
-        &["ls", "-h", "--help"],
-        &["--new", "True", "ls", "--help"],
-        &["unknown-cmd", "--foo", "bar baz"],
-        &["--unknown-flag"],
+        &["status"],
+        &["daemon", "restart"],
     ];
 
     for argv in cases {
@@ -401,7 +481,7 @@ fn symlinked_bin_resolves_packaged_libexec_vibest_cli() {
     symlink(&pkg_bin, &usr_link).expect("symlink vibest");
 
     let out = Command::new(&usr_link)
-        .args(["status", "--json"])
+        .args(["--log-level", "debug", "status"])
         .env_remove("VIBEST_CLI")
         .env_remove("VIBEST_CLI_EXEC")
         .output()
@@ -412,9 +492,10 @@ fn symlinked_bin_resolves_packaged_libexec_vibest_cli() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     let lines: Vec<&str> = stdout.lines().collect();
     assert_eq!(lines[0], format!("CLI:{}", expected_cli.display()));
-    assert_eq!(lines[1], "ARGC:2");
-    assert_eq!(lines[2], "ARG:status");
-    assert_eq!(lines[3], "ARG:--json");
+    assert_eq!(lines[1], "ARGC:3");
+    assert_eq!(lines[2], "ARG:--log-level");
+    assert_eq!(lines[3], "ARG:debug");
+    assert_eq!(lines[4], "ARG:status");
 }
 
 #[test]
@@ -432,15 +513,24 @@ fn exec_cli_preserves_canonical_bin_path_as_argv0_in_packaged_layout() {
     symlink("/bin/sh", &pkg_libexec).expect("symlink /bin/sh as libexec/vibest-cli");
     symlink(&pkg_bin, &usr_link).expect("symlink vibest");
 
-    let out = Command::new(&usr_link)
-        .args([
-            "-c",
-            "printf 'ARG0:%s\\nPS:%s\\n' \"$0\" \"$(ps -p $$ -o command=)\"",
-        ])
+    let mut child = Command::new(&usr_link)
         .env_remove("VIBEST_CLI")
         .env_remove("VIBEST_CLI_EXEC")
-        .output()
-        .expect("run symlinked vibest against native binary");
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn symlinked vibest against native binary");
+
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(b"printf 'ARG0:%s\\nPS:%s\\n' \"$0\" \"$(ps -p $$ -o command=)\"\n")
+        .expect("write shell script");
+    let out = child
+        .wait_with_output()
+        .expect("wait symlinked vibest against native binary");
 
     assert!(out.status.success(), "argv0 run failed: {:?}", out);
     let expected_bin = fs::canonicalize(&pkg_bin).expect("canonical pkg_bin");

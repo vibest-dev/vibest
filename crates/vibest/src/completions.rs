@@ -53,8 +53,8 @@ fn descriptor(spec: &'static CommandSpec, name: &'static str) -> Descriptor {
     Descriptor {
         name,
         description: spec.summary.unwrap_or(spec.description),
-        flags: spec.flags.iter().filter(|flag| !flag.hidden).collect(),
-        arguments: spec.args.iter().collect(),
+        flags: spec.flags().filter(|flag| !flag.hidden).collect(),
+        arguments: spec.args().collect(),
         subcommands,
     }
 }

@@ -349,9 +349,8 @@ fn help_renders_natively_and_unknown_flags_fall_back_without_touching_socket() {
         assert!(out.stderr.is_empty());
     }
 
-    let fallback_cases: &[&[&str]] = &[
+    let usage_cases: &[&[&str]] = &[
         &["ls", "--bogus"],
-        &["ls", "--log-level", "debug"],
         &["result", "-m", "mini", "ses_1"],
         &["result"],
         &["peek", "ses_1", "-n", "notanint"],
@@ -359,6 +358,18 @@ fn help_renders_natively_and_unknown_flags_fall_back_without_touching_socket() {
         &["project", "ls", "-a"],
         &["project", "get", "prj_extra"],
     ];
+
+    for argv in usage_cases {
+        let out = base_command(&dir.0, &stub, &dir.0)
+            .args(*argv)
+            .output()
+            .expect("run native usage error");
+        assert_eq!(out.status.code(), Some(2), "{argv:?}: {:?}", out);
+        assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE\n  vibest"));
+        assert!(String::from_utf8_lossy(&out.stderr).starts_with("\nERROR\n"));
+    }
+
+    let fallback_cases: &[&[&str]] = &[&["ls", "--log-level", "debug"]];
 
     for argv in fallback_cases {
         let out = base_command(&dir.0, &stub, &dir.0)
