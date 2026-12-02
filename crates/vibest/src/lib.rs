@@ -118,7 +118,7 @@ pub fn classify(args: &[OsString]) -> Route {
             {
                 return Route::Completions(shell);
             }
-            match commands::from_parsed(&parsed) {
+            match commands::from_parsed_with_args(&parsed, &str_args) {
                 Some(command) => Route::Command(command),
                 None => Route::ExecCli,
             }
@@ -424,6 +424,42 @@ mod tests {
                 commands::resources::ResourceCommand::PluginLs
             ))
         );
+        assert!(matches!(
+            classify(&os_args(&["session", "link", "ses_1", "ses_2"])),
+            Route::Command(Command::SessionLink(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["session", "unlink", "ses_1", "ses_2"])),
+            Route::Command(Command::SessionLink(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["event", "ls"])),
+            Route::Command(Command::EventLs(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["automation", "ls"])),
+            Route::Command(Command::Automation(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["automation", "rm", "aut_1"])),
+            Route::Command(Command::Automation(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "ls"])),
+            Route::Command(Command::Mcp(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["mcp", "rm", "fs"])),
+            Route::Command(Command::Mcp(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["machine", "ls"])),
+            Route::Command(Command::Machine(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["machine", "rm", "mini"])),
+            Route::Command(Command::Machine(_))
+        ));
 
         for help_case in [
             &["-h"][..],

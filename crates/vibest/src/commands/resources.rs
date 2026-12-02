@@ -3,7 +3,7 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::commands::{build_query, non_empty_machine};
+use crate::commands::{build_query, non_empty_machine, strip_null_fields};
 use crate::parse::Values;
 use crate::rpc::{DispatchOutcome, execute_get_json_line, expect_object};
 
@@ -84,14 +84,6 @@ fn resolve_worktree_project(
         return Some(Some(value.to_string()));
     }
     Some(Some(resolve_relative_path(cwd, value)?))
-}
-
-fn strip_null_fields(obj: &mut Map<String, Value>, keys: &[&str]) {
-    for &key in keys {
-        if obj.get(key).is_some_and(Value::is_null) {
-            obj.shift_remove(key);
-        }
-    }
 }
 
 fn take_optional_str(obj: &mut Map<String, Value>, key: &str) -> Option<Value> {
