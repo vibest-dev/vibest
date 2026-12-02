@@ -1,13 +1,13 @@
 use serde_json::Value;
 
 use crate::caller::titled;
-use crate::commands::ReadCommand;
+use crate::commands::Command;
 use crate::rpc::{DispatchOutcome, execute_get_json_line};
 
-pub fn parse(args: &[&str]) -> Option<ReadCommand> {
+pub fn parse(args: &[&str]) -> Option<Command> {
     match args {
-        [] => Some(ReadCommand::Ls { all: false }),
-        ["-a"] | ["--all"] => Some(ReadCommand::Ls { all: true }),
+        [] => Some(Command::Ls { all: false }),
+        ["-a"] | ["--all"] => Some(Command::Ls { all: true }),
         _ => None,
     }
 }
@@ -37,9 +37,9 @@ mod tests {
 
     #[test]
     fn parse_ls_accepts_default_and_all_flags_only() {
-        assert_eq!(parse(&[]), Some(ReadCommand::Ls { all: false }));
-        assert_eq!(parse(&["-a"]), Some(ReadCommand::Ls { all: true }));
-        assert_eq!(parse(&["--all"]), Some(ReadCommand::Ls { all: true }));
+        assert_eq!(parse(&[]), Some(Command::Ls { all: false }));
+        assert_eq!(parse(&["-a"]), Some(Command::Ls { all: true }));
+        assert_eq!(parse(&["--all"]), Some(Command::Ls { all: true }));
         assert_eq!(parse(&["-a", "--all"]), None);
         assert_eq!(parse(&["--all=true"]), None);
         assert_eq!(parse(&["extra"]), None);

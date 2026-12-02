@@ -7,13 +7,14 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs;
 use std::io::{self, Write};
-use std::os::unix::process::CommandExt;
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command as ProcessCommand, ExitCode, ExitStatus, Stdio};
+use std::thread;
 
 use vibest_connect::ConnectError;
 
-use crate::commands::ReadCommand;
+use crate::commands::Command;
 use crate::rpc::DispatchOutcome;
 
 pub const VERSION: &str = env!("VIBEST_VERSION");
@@ -23,7 +24,7 @@ pub enum Route {
     Version,
     HarnessHook(Vec<String>),
     Connect,
-    ReadCommand(ReadCommand),
+    Command(Command),
     ExecCli,
 }
 
@@ -108,7 +109,7 @@ pub fn classify(args: &[OsString]) -> Route {
     }
 
     if let Some(command) = commands::parse(&str_args) {
-        return Route::ReadCommand(command);
+        return Route::Command(command);
     }
 
     Route::ExecCli
@@ -152,50 +153,90 @@ pub fn resolve_cli_exec_from(
     Err(CliExecError::NotFound { searched })
 }
 
-pub fn exec_cli(args: &[OsString]) -> ExitCode {
-    let self_exe = match canonical_current_exe() {
-        Ok(path) => path,
-        Err(error) => {
-            let _ = writeln!(io::stderr(), "{error}");
-            return ExitCode::from(127);
-        }
-    };
-
+fn build_cli_command(args: &[OsString]) -> Result<(ProcessCommand, PathBuf), CliExecError> {
+    let self_exe = canonical_current_exe()?;
     let override_exec = env::var_os("VIBEST_CLI_EXEC");
-    let target = match resolve_cli_exec_from(&self_exe, override_exec.as_deref()) {
-        Ok(path) => path,
-        Err(error) => {
-            let _ = writeln!(io::stderr(), "{error}");
-            return ExitCode::from(127);
-        }
-    };
+    let target = resolve_cli_exec_from(&self_exe, override_exec.as_deref())?;
 
-    let mut command = Command::new(&target);
+    let mut command = ProcessCommand::new(&target);
     command.arg0(&self_exe);
     command.args(args);
     if env::var_os("VIBEST_CLI").is_none_or(|value| value.is_empty()) {
         command.env("VIBEST_CLI", &self_exe);
     }
-
-    exec_command(command, &target)
+    Ok((command, target))
 }
 
-fn exec_command(mut command: Command, target: &Path) -> ExitCode {
-    let error = command.exec();
-    let code = if error.kind() == io::ErrorKind::NotFound {
+fn exit_code_from_io_error(error: &io::Error) -> u8 {
+    if error.kind() == io::ErrorKind::NotFound {
         127
     } else {
         126
-    };
-    let _ = writeln!(
-        io::stderr(),
-        "{}",
-        CliExecError::ExecFailed {
-            path: target.to_path_buf(),
-            source: error,
-        }
-    );
+    }
+}
+
+fn exit_code_from_status(status: ExitStatus) -> ExitCode {
+    if let Some(code) = status.code() {
+        return ExitCode::from(code as u8);
+    }
+    if let Some(signal) = status.signal() {
+        return ExitCode::from((128 + signal) as u8);
+    }
+    ExitCode::FAILURE
+}
+
+fn report_exec_error(error: CliExecError, code: u8) -> ExitCode {
+    let _ = writeln!(io::stderr(), "{error}");
     ExitCode::from(code)
+}
+
+fn report_spawn_error(target: PathBuf, error: io::Error) -> ExitCode {
+    let code = exit_code_from_io_error(&error);
+    report_exec_error(
+        CliExecError::ExecFailed {
+            path: target,
+            source: error,
+        },
+        code,
+    )
+}
+
+fn exec_cli_inner(args: &[OsString], stdin_bytes: Option<Vec<u8>>) -> ExitCode {
+    let (mut command, target) = match build_cli_command(args) {
+        Ok(pair) => pair,
+        Err(error) => return report_exec_error(error, 127),
+    };
+    let Some(bytes) = stdin_bytes else {
+        let error = command.exec();
+        return report_spawn_error(target, error);
+    };
+
+    command.stdin(Stdio::piped());
+    let mut child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => return report_spawn_error(target, error),
+    };
+    let writer = child.stdin.take().map(|mut stdin| {
+        thread::spawn(move || {
+            let _ = stdin.write_all(&bytes);
+        })
+    });
+    let status = child.wait();
+    if let Some(handle) = writer {
+        let _ = handle.join();
+    }
+    match status {
+        Ok(exit) => exit_code_from_status(exit),
+        Err(error) => report_spawn_error(target, error),
+    }
+}
+
+pub fn exec_cli(args: &[OsString]) -> ExitCode {
+    exec_cli_inner(args, None)
+}
+
+pub fn exec_cli_with_stdin(args: &[OsString], stdin_bytes: Vec<u8>) -> ExitCode {
+    exec_cli_inner(args, Some(stdin_bytes))
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {
@@ -213,9 +254,12 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Route::ReadCommand(command) => match commands::run(&command) {
+        Route::Command(command) => match commands::run(&command) {
             DispatchOutcome::Exit(code) => code,
             DispatchOutcome::FallbackToBun => exec_cli(args),
+            DispatchOutcome::FallbackToBunWithStdin(stdin_bytes) => {
+                exec_cli_with_stdin(args, stdin_bytes)
+            }
         },
         Route::ExecCli => exec_cli(args),
     }
@@ -286,22 +330,22 @@ mod tests {
 
         assert_eq!(
             classify(&os_args(&["ls"])),
-            Route::ReadCommand(ReadCommand::Ls { all: false })
+            Route::Command(Command::Ls { all: false })
         );
         assert_eq!(
             classify(&os_args(&["ls", "-a"])),
-            Route::ReadCommand(ReadCommand::Ls { all: true })
+            Route::Command(Command::Ls { all: true })
         );
         assert_eq!(
             classify(&os_args(&["result", "ses_1", "--machine", "mini"])),
-            Route::ReadCommand(ReadCommand::Result {
+            Route::Command(Command::Result {
                 id: "ses_1".to_string(),
                 machine: Some("mini".to_string()),
             })
         );
         assert_eq!(
             classify(&os_args(&["peek", "ses_1", "-n", "25"])),
-            Route::ReadCommand(ReadCommand::Peek {
+            Route::Command(Command::Peek {
                 id: "ses_1".to_string(),
                 machine: None,
                 lines: Some(25),
@@ -309,16 +353,35 @@ mod tests {
         );
         assert_eq!(
             classify(&os_args(&["project", "ls"])),
-            Route::ReadCommand(ReadCommand::ProjectLs { all: false })
+            Route::Command(Command::ProjectLs { all: false })
         );
         assert_eq!(
             classify(&os_args(&["project", "ls", "--all"])),
-            Route::ReadCommand(ReadCommand::ProjectLs { all: true })
+            Route::Command(Command::ProjectLs { all: true })
         );
         assert_eq!(
             classify(&os_args(&["project", "get"])),
-            Route::ReadCommand(ReadCommand::ProjectGet)
+            Route::Command(Command::ProjectGet)
         );
+        assert!(matches!(
+            classify(&os_args(&["send", "ses_1", "--", "hi"])),
+            Route::Command(Command::Send { .. })
+        ));
+        assert!(matches!(
+            classify(&os_args(&["interrupt", "ses_1"])),
+            Route::Command(Command::Interrupt { .. })
+        ));
+        assert!(matches!(
+            classify(&os_args(&["stop", "ses_1"])),
+            Route::Command(Command::Stop { .. })
+        ));
+        assert!(matches!(
+            classify(&os_args(&["archive", "ses_1", "--keep-worktree"])),
+            Route::Command(Command::Archive {
+                keep_worktree: true,
+                ..
+            })
+        ));
 
         for passthrough in [
             &[][..],

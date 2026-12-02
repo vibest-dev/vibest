@@ -1,12 +1,12 @@
 use vibest_sock::encode_uri_component;
 
 use crate::caller::titled;
-use crate::commands::{ReadCommand, parse_session_args};
+use crate::commands::{Command, SessionArgSpec, parse_session_args};
 use crate::rpc::{DispatchOutcome, execute_get_json_line};
 
-pub fn parse(args: &[&str]) -> Option<ReadCommand> {
-    let parsed = parse_session_args(args, false)?;
-    Some(ReadCommand::Result {
+pub fn parse(args: &[&str]) -> Option<Command> {
+    let parsed = parse_session_args(args, SessionArgSpec::default())?;
+    Some(Command::Result {
         id: parsed.id,
         machine: parsed.machine,
     })
@@ -36,28 +36,28 @@ mod tests {
     fn parse_result_handles_positional_machine_and_double_dash() {
         assert_eq!(
             parse(&["ses_123"]),
-            Some(ReadCommand::Result {
+            Some(Command::Result {
                 id: "ses_123".to_string(),
                 machine: None,
             })
         );
         assert_eq!(
             parse(&["--machine", "mini", "ses_123"]),
-            Some(ReadCommand::Result {
+            Some(Command::Result {
                 id: "ses_123".to_string(),
                 machine: Some("mini".to_string()),
             })
         );
         assert_eq!(
             parse(&["ses_123", "--machine=mini"]),
-            Some(ReadCommand::Result {
+            Some(Command::Result {
                 id: "ses_123".to_string(),
                 machine: Some("mini".to_string()),
             })
         );
         assert_eq!(
             parse(&["--", "-weird"]),
-            Some(ReadCommand::Result {
+            Some(Command::Result {
                 id: "-weird".to_string(),
                 machine: None,
             })
