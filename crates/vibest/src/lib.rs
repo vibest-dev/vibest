@@ -1,3 +1,7 @@
+pub mod caller;
+pub mod commands;
+pub mod rpc;
+
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
@@ -9,6 +13,9 @@ use std::process::{Command, ExitCode};
 
 use vibest_connect::ConnectError;
 
+use crate::commands::ReadCommand;
+use crate::rpc::DispatchOutcome;
+
 pub const VERSION: &str = env!("VIBEST_VERSION");
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,6 +23,7 @@ pub enum Route {
     Version,
     HarnessHook(Vec<String>),
     Connect,
+    ReadCommand(ReadCommand),
     ExecCli,
 }
 
@@ -67,8 +75,11 @@ fn is_passthrough_flag(arg: &OsStr) -> bool {
     let Some(text) = arg.to_str() else {
         return false;
     };
-    matches!(text, "-h" | "--help" | "--wizard" | "--completions")
-        || text.starts_with("--completions=")
+    matches!(
+        text,
+        "-h" | "--help" | "--wizard" | "--completions" | "--log-level"
+    ) || text.starts_with("--completions=")
+        || text.starts_with("--log-level=")
 }
 
 pub fn classify(args: &[OsString]) -> Route {
@@ -76,26 +87,28 @@ pub fn classify(args: &[OsString]) -> Route {
         return Route::ExecCli;
     }
 
-    if args.len() == 1 {
-        if let Some(arg) = args[0].to_str() {
-            match arg {
-                "--version" | "-v" => return Route::Version,
-                "connect" => return Route::Connect,
-                _ => {}
-            }
-        }
+    let Some(str_args) = args
+        .iter()
+        .map(|arg| arg.to_str())
+        .collect::<Option<Vec<&str>>>()
+    else {
         return Route::ExecCli;
+    };
+
+    if str_args.len() == 1 {
+        match str_args[0] {
+            "--version" | "-v" => return Route::Version,
+            "connect" => return Route::Connect,
+            _ => {}
+        }
     }
 
-    if args.len() >= 2
-        && args[0].to_str() == Some("harness")
-        && args[1].to_str() == Some("hook")
-        && let Some(tail) = args[2..]
-            .iter()
-            .map(|arg| arg.to_str().map(str::to_owned))
-            .collect::<Option<Vec<_>>>()
-    {
-        return Route::HarnessHook(tail);
+    if str_args.len() >= 2 && str_args[0] == "harness" && str_args[1] == "hook" {
+        return Route::HarnessHook(str_args[2..].iter().map(|s| (*s).to_owned()).collect());
+    }
+
+    if let Some(command) = commands::parse(&str_args) {
+        return Route::ReadCommand(command);
     }
 
     Route::ExecCli
@@ -199,6 +212,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Route::ReadCommand(command) => match commands::run(&command) {
+            DispatchOutcome::Exit(code) => code,
+            DispatchOutcome::FallbackToBun => exec_cli(args),
+        },
         Route::ExecCli => exec_cli(args),
     }
 }
@@ -266,6 +283,42 @@ mod tests {
             ])
         );
 
+        assert_eq!(
+            classify(&os_args(&["ls"])),
+            Route::ReadCommand(ReadCommand::Ls { all: false })
+        );
+        assert_eq!(
+            classify(&os_args(&["ls", "-a"])),
+            Route::ReadCommand(ReadCommand::Ls { all: true })
+        );
+        assert_eq!(
+            classify(&os_args(&["result", "ses_1", "--machine", "mini"])),
+            Route::ReadCommand(ReadCommand::Result {
+                id: "ses_1".to_string(),
+                machine: Some("mini".to_string()),
+            })
+        );
+        assert_eq!(
+            classify(&os_args(&["peek", "ses_1", "-n", "25"])),
+            Route::ReadCommand(ReadCommand::Peek {
+                id: "ses_1".to_string(),
+                machine: None,
+                lines: Some(25),
+            })
+        );
+        assert_eq!(
+            classify(&os_args(&["project", "ls"])),
+            Route::ReadCommand(ReadCommand::ProjectLs { all: false })
+        );
+        assert_eq!(
+            classify(&os_args(&["project", "ls", "--all"])),
+            Route::ReadCommand(ReadCommand::ProjectLs { all: true })
+        );
+        assert_eq!(
+            classify(&os_args(&["project", "get"])),
+            Route::ReadCommand(ReadCommand::ProjectGet)
+        );
+
         for passthrough in [
             &[][..],
             &["-h"],
@@ -273,6 +326,8 @@ mod tests {
             &["--wizard"],
             &["--completions", "zsh"],
             &["--completions=fish"],
+            &["--log-level", "debug"],
+            &["--log-level=debug"],
             &["--version", "--extra"],
             &["connect", "--help"],
             &["connect", "-h"],
@@ -280,7 +335,17 @@ mod tests {
             &["harness", "hook", "--help"],
             &["harness", "hook", "-h"],
             &["harness", "hook", "/api/hook/ready", "--wizard"],
-            &["ls"],
+            &["ls", "--help"],
+            &["ls", "-h"],
+            &["ls", "--unknown"],
+            &["ls", "--log-level", "debug"],
+            &["result"],
+            &["result", "-m", "mini", "ses_1"],
+            &["peek"],
+            &["peek", "ses_1", "-n", "bad"],
+            &["project", "ls", "-a"],
+            &["project", "ls", "--help"],
+            &["project", "get", "extra"],
             &["status"],
             &["--unknown-flag"],
         ] {
