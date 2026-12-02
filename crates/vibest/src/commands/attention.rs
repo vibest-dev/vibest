@@ -3,7 +3,7 @@ use std::process::ExitCode;
 use serde_json::{Map, Value, json};
 use vibest_sock::{Method, encode_uri_component};
 
-use crate::commands::{parse_single_positional, take_option_once};
+use crate::parse::Values;
 use crate::rpc::{
     DispatchOutcome, execute_get_json_line, execute_mutating_json_line, expect_array,
     expect_object, write_stderr_line,
@@ -36,124 +36,30 @@ fn is_js_blank(text: &str) -> bool {
         .all(|ch| ch.is_whitespace() || ch == '\u{feff}')
 }
 
-fn parse_ls(args: &[&str]) -> Option<AttentionCommand> {
-    match args {
-        [] => Some(AttentionCommand::Ls { all: false }),
-        ["--all"] => Some(AttentionCommand::Ls { all: true }),
-        _ => None,
-    }
-}
-
-fn parse_get(args: &[&str]) -> Option<AttentionCommand> {
-    Some(AttentionCommand::Get {
-        id: parse_single_positional(args)?,
-    })
-}
-
-fn parse_open(args: &[&str]) -> Option<AttentionCommand> {
-    let mut summary = None;
-    let mut task = None;
-    let mut after_double_dash = false;
-    let mut index = 0;
-
-    while index < args.len() {
-        let arg = args[index];
-        if !after_double_dash {
-            if arg == "--" {
-                after_double_dash = true;
-                index += 1;
-                continue;
-            }
-            if take_option_once(args, &mut index, "--task", None, &mut task)? {
-                continue;
-            }
-            if arg.starts_with('-') {
-                return None;
-            }
-        }
-        if summary.is_some() {
-            return None;
-        }
-        summary = Some(arg.to_string());
-        index += 1;
-    }
-
-    Some(AttentionCommand::Open {
-        summary: summary?,
-        task,
-    })
-}
-
-fn parse_reply(args: &[&str]) -> Option<AttentionCommand> {
-    let mut positionals = Vec::with_capacity(2);
-    let mut after_double_dash = false;
-
-    for &arg in args {
-        if !after_double_dash {
-            if arg == "--" {
-                after_double_dash = true;
-                continue;
-            }
-            if arg.starts_with('-') {
-                return None;
-            }
-        }
-        if positionals.len() >= 2 {
-            return None;
-        }
-        positionals.push(arg.to_string());
-    }
-
-    if positionals.len() != 2 {
-        return None;
-    }
-    let message = positionals.pop()?;
-    if message == "-" {
-        return None;
-    }
-    let id = positionals.pop()?;
-    Some(AttentionCommand::Reply { id, message })
-}
-
-fn parse_resolve(args: &[&str]) -> Option<AttentionCommand> {
-    let mut id = None;
-    let mut all = false;
-    let mut after_double_dash = false;
-
-    for &arg in args {
-        if !after_double_dash {
-            if arg == "--" {
-                after_double_dash = true;
-                continue;
-            }
-            if arg == "--all" {
-                if all {
-                    return None;
-                }
-                all = true;
-                continue;
-            }
-            if arg.starts_with('-') {
-                return None;
-            }
-        }
-        if id.is_some() {
-            return None;
-        }
-        id = Some(arg.to_string());
-    }
-
-    Some(AttentionCommand::Resolve { id, all })
-}
-
-pub fn parse(args: &[&str]) -> Option<AttentionCommand> {
-    let (&subcommand, tail) = args.split_first()?;
+pub fn from_values(subcommand: &str, values: &Values) -> Option<AttentionCommand> {
     match subcommand {
-        "ls" => parse_ls(tail),
-        "get" => parse_get(tail),
-        "open" => parse_open(tail),
-        "reply" => parse_reply(tail),
-        "resolve" => parse_resolve(tail),
+        "ls" => Some(AttentionCommand::Ls {
+            all: values.flag_bool("all"),
+        }),
+        "get" => Some(AttentionCommand::Get {
+            id: values.arg_string("id")?,
+        }),
+        "open" => Some(AttentionCommand::Open {
+            summary: values.arg_string("summary")?,
+            task: values.flag_string("task"),
+        }),
+        "reply" => {
+            let id = values.arg_string("id")?;
+            let message = values.arg_string("message")?;
+            if message == "-" {
+                return None;
+            }
+            Some(AttentionCommand::Reply { id, message })
+        }
+        "resolve" => Some(AttentionCommand::Resolve {
+            id: values.arg_string("id"),
+            all: values.flag_bool("all"),
+        }),
         _ => None,
     }
 }
@@ -220,6 +126,17 @@ pub fn run(command: &AttentionCommand) -> DispatchOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::Command;
+
+    fn parse(tail: &[&str]) -> Option<AttentionCommand> {
+        let mut argv = Vec::with_capacity(tail.len() + 1);
+        argv.push("attention");
+        argv.extend_from_slice(tail);
+        match crate::commands::parse(&argv)? {
+            Command::Attention(cmd) => Some(cmd),
+            _ => None,
+        }
+    }
 
     #[test]
     fn parse_attention_subcommands_and_guardrails() {

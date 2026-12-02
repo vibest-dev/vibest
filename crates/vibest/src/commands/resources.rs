@@ -3,7 +3,8 @@ use std::path::Path;
 
 use serde_json::{Map, Value};
 
-use crate::commands::{build_query, parse_single_option, take_option_once};
+use crate::commands::{build_query, non_empty_machine};
+use crate::parse::Values;
 use crate::rpc::{DispatchOutcome, execute_get_json_line, expect_object};
 
 const AGENT_OPTIONAL_FIELDS: [&str; 5] = ["harness", "provider", "model", "mcpServers", "warnings"];
@@ -25,35 +26,19 @@ pub enum ResourceCommand {
     },
 }
 
-fn parse_worktree_ls(args: &[&str]) -> Option<ResourceCommand> {
-    let mut project = None;
-    let mut machine = None;
-    let mut index = 0;
-
-    while index < args.len() {
-        if !(take_option_once(args, &mut index, "--project", None, &mut project)?
-            || take_option_once(args, &mut index, "--machine", None, &mut machine)?)
-        {
-            return None;
-        }
-    }
-
-    Some(ResourceCommand::WorktreeLs { project, machine })
-}
-
-pub fn parse(group: &str, args: &[&str]) -> Option<ResourceCommand> {
-    let ["ls", tail @ ..] = args else {
-        return None;
-    };
+pub fn from_values(group: &str, values: &Values) -> Option<ResourceCommand> {
     match group {
         "harness" => Some(ResourceCommand::HarnessLs {
-            machine: parse_single_option(tail, "--machine")?,
+            machine: non_empty_machine(values)?,
         }),
         "agent" => Some(ResourceCommand::AgentLs {
-            machine: parse_single_option(tail, "--machine")?,
+            machine: non_empty_machine(values)?,
         }),
-        "plugin" if tail.is_empty() => Some(ResourceCommand::PluginLs),
-        "worktree" => parse_worktree_ls(tail),
+        "plugin" => Some(ResourceCommand::PluginLs),
+        "worktree" => Some(ResourceCommand::WorktreeLs {
+            project: values.flag_string("project"),
+            machine: non_empty_machine(values)?,
+        }),
         _ => None,
     }
 }
@@ -252,6 +237,17 @@ pub fn run(command: &ResourceCommand) -> DispatchOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::Command;
+
+    fn parse(group: &str, tail: &[&str]) -> Option<ResourceCommand> {
+        let mut argv = Vec::with_capacity(tail.len() + 1);
+        argv.push(group);
+        argv.extend_from_slice(tail);
+        match crate::commands::parse(&argv)? {
+            Command::Resource(cmd) => Some(cmd),
+            _ => None,
+        }
+    }
 
     #[test]
     fn parse_resource_list_commands_and_guardrails() {

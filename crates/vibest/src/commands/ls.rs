@@ -1,16 +1,7 @@
 use serde_json::Value;
 
 use crate::caller::titled;
-use crate::commands::Command;
 use crate::rpc::{DispatchOutcome, execute_get_json_line};
-
-pub fn parse(args: &[&str]) -> Option<Command> {
-    match args {
-        [] => Some(Command::Ls { all: false }),
-        ["-a"] | ["--all"] => Some(Command::Ls { all: true }),
-        _ => None,
-    }
-}
 
 pub fn transform_response(mut value: Value) -> Option<Value> {
     let Value::Object(ref mut map) = value else {
@@ -34,16 +25,26 @@ pub fn run(all: bool) -> DispatchOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::{Command, parse};
 
     #[test]
-    fn parse_ls_accepts_default_and_all_flags_only() {
-        assert_eq!(parse(&[]), Some(Command::Ls { all: false }));
-        assert_eq!(parse(&["-a"]), Some(Command::Ls { all: true }));
-        assert_eq!(parse(&["--all"]), Some(Command::Ls { all: true }));
-        assert_eq!(parse(&["-a", "--all"]), None);
-        assert_eq!(parse(&["--all=true"]), None);
-        assert_eq!(parse(&["extra"]), None);
-        assert_eq!(parse(&["--unknown"]), None);
+    fn parse_ls_supports_boolean_forms_and_rejects_invalid_args() {
+        assert_eq!(parse(&["ls"]), Some(Command::Ls { all: false }));
+        assert_eq!(parse(&["ls", "-a"]), Some(Command::Ls { all: true }));
+        assert_eq!(parse(&["ls", "--all"]), Some(Command::Ls { all: true }));
+        assert_eq!(
+            parse(&["ls", "--all=true"]),
+            Some(Command::Ls { all: true })
+        );
+        assert_eq!(
+            parse(&["ls", "--all=false"]),
+            Some(Command::Ls { all: false })
+        );
+        assert_eq!(parse(&["ls", "--no-all"]), Some(Command::Ls { all: false }));
+        assert_eq!(parse(&["ls", "-a", "--all"]), None);
+        assert_eq!(parse(&["ls", "--all=True"]), None);
+        assert_eq!(parse(&["ls", "extra"]), None);
+        assert_eq!(parse(&["ls", "--unknown"]), None);
     }
 
     #[test]

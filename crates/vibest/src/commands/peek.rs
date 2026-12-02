@@ -3,21 +3,15 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use vibest_sock::encode_uri_component;
 
-use crate::commands::{Command, SessionArgSpec, build_query, parse_session_args};
+use crate::commands::{Command, build_query, non_empty_machine, non_empty_session_id};
+use crate::parse::Values;
 use crate::rpc::{DispatchOutcome, execute_get_json, write_stderr_line, write_stdout_line};
 
-pub fn parse(args: &[&str]) -> Option<Command> {
-    let parsed = parse_session_args(
-        args,
-        SessionArgSpec {
-            allow_lines: true,
-            ..Default::default()
-        },
-    )?;
+pub fn from_values(values: &Values) -> Option<Command> {
     Some(Command::Peek {
-        id: parsed.id,
-        machine: parsed.machine,
-        lines: parsed.lines,
+        id: non_empty_session_id(values)?,
+        machine: non_empty_machine(values)?,
+        lines: values.flag_int("lines"),
     })
 }
 
@@ -83,11 +77,12 @@ pub fn run(id: &str, machine: Option<&str>, lines: Option<i64>) -> DispatchOutco
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::parse;
 
     #[test]
     fn parse_peek_accepts_machine_and_lines_variants() {
         assert_eq!(
-            parse(&["ses_1"]),
+            parse(&["peek", "ses_1"]),
             Some(Command::Peek {
                 id: "ses_1".to_string(),
                 machine: None,
@@ -95,7 +90,7 @@ mod tests {
             })
         );
         assert_eq!(
-            parse(&["-n", "50", "--machine", "mini", "ses_1"]),
+            parse(&["peek", "-n", "50", "--machine", "mini", "ses_1"]),
             Some(Command::Peek {
                 id: "ses_1".to_string(),
                 machine: Some("mini".to_string()),
@@ -103,7 +98,7 @@ mod tests {
             })
         );
         assert_eq!(
-            parse(&["ses_1", "--lines=12", "--machine=box"]),
+            parse(&["peek", "ses_1", "--lines=12", "--machine=box"]),
             Some(Command::Peek {
                 id: "ses_1".to_string(),
                 machine: Some("box".to_string()),
@@ -111,7 +106,7 @@ mod tests {
             })
         );
         assert_eq!(
-            parse(&["ses_1", "-n=0"]),
+            parse(&["peek", "ses_1", "-n=0"]),
             Some(Command::Peek {
                 id: "ses_1".to_string(),
                 machine: None,
@@ -119,20 +114,27 @@ mod tests {
             })
         );
         assert_eq!(
-            parse(&["ses_1", "-n", "9007199254740991"]),
+            parse(&["peek", "ses_1", "-n", "-5"]),
+            Some(Command::Peek {
+                id: "ses_1".to_string(),
+                machine: None,
+                lines: Some(-5),
+            })
+        );
+        assert_eq!(
+            parse(&["peek", "ses_1", "-n", "9007199254740991"]),
             Some(Command::Peek {
                 id: "ses_1".to_string(),
                 machine: None,
                 lines: Some(9_007_199_254_740_991),
             })
         );
-        assert_eq!(parse(&["ses_1", "-n", "9007199254740992"]), None);
-        assert_eq!(parse(&[]), None);
-        assert_eq!(parse(&["ses_1", "-n"]), None);
-        assert_eq!(parse(&["ses_1", "-m", "mini"]), None);
-        assert_eq!(parse(&["ses_1", "-n", "abc"]), None);
-        assert_eq!(parse(&["ses_1", "-n", "-5"]), None);
-        assert_eq!(parse(&["ses_1", "-n", "10", "--lines", "20"]), None);
+        assert_eq!(parse(&["peek", "ses_1", "-n", "9007199254740992"]), None);
+        assert_eq!(parse(&["peek"]), None);
+        assert_eq!(parse(&["peek", "ses_1", "-n"]), None);
+        assert_eq!(parse(&["peek", "ses_1", "-m", "mini"]), None);
+        assert_eq!(parse(&["peek", "ses_1", "-n", "abc"]), None);
+        assert_eq!(parse(&["peek", "ses_1", "-n", "10", "--lines", "20"]), None);
     }
 
     #[test]

@@ -1,6 +1,7 @@
 use std::env;
 use std::io::{self, IsTerminal};
 
+use crate::parse::is_boolean_literal;
 use crate::spec::{BUILTINS, CommandSpec, FlagSpec, ROOT_HELP_FOOTER, ROOT_SPEC, ValueKind};
 
 #[derive(Clone, Copy)]
@@ -34,13 +35,6 @@ impl Style {
 
 pub fn should_color() -> bool {
     io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
-}
-
-fn is_boolean_literal(text: &str) -> bool {
-    matches!(
-        text,
-        "true" | "false" | "yes" | "no" | "on" | "off" | "1" | "0" | "y" | "n"
-    )
 }
 
 fn consume_flag_value(flag: &FlagSpec, args: &[&str], index: &mut usize) -> bool {

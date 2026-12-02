@@ -1,6 +1,8 @@
 pub mod caller;
 pub mod commands;
+pub mod completions;
 pub mod help;
+pub mod parse;
 pub mod rpc;
 pub mod spec;
 
@@ -17,6 +19,8 @@ use std::thread;
 use vibest_connect::ConnectError;
 
 use crate::commands::Command;
+use crate::completions::Shell;
+use crate::parse::ParseOutcome;
 use crate::rpc::DispatchOutcome;
 use crate::spec::CommandSpec;
 
@@ -26,6 +30,7 @@ pub const VERSION: &str = env!("VIBEST_VERSION");
 pub enum Route {
     Version,
     Help(Vec<&'static CommandSpec>),
+    Completions(Shell),
     HarnessHook(Vec<String>),
     Connect,
     Command(Command),
@@ -84,14 +89,16 @@ fn is_short_help_cluster(text: &str) -> bool {
 }
 
 fn is_passthrough_flag(text: &str) -> bool {
-    matches!(
-        text,
-        "--wizard" | "--completions" | "--log-level" | "--no-help"
-    ) || text.starts_with("--completions=")
+    matches!(text, "--wizard" | "--log-level" | "--no-help")
         || text.starts_with("--log-level=")
         || text.starts_with("--help=")
         || text.starts_with("-h=")
         || is_short_help_cluster(text)
+}
+
+fn has_completions_flag(args: &[&str]) -> bool {
+    args.iter()
+        .any(|&arg| arg == "--completions" || arg.starts_with("--completions="))
 }
 
 pub fn classify(args: &[OsString]) -> Route {
@@ -112,7 +119,14 @@ pub fn classify(args: &[OsString]) -> Route {
         return Route::ExecCli;
     }
 
-    if before_dd.iter().any(|&arg| arg == "-h" || arg == "--help") {
+    let wants_help = before_dd.iter().any(|&arg| arg == "-h" || arg == "--help");
+    let wants_completions = has_completions_flag(before_dd);
+
+    if wants_help && wants_completions {
+        return Route::ExecCli;
+    }
+
+    if wants_help {
         return match help::resolve(before_dd) {
             Some(path) => Route::Help(path),
             None => Route::ExecCli,
@@ -127,15 +141,32 @@ pub fn classify(args: &[OsString]) -> Route {
         }
     }
 
-    if str_args.len() >= 2 && str_args[0] == "harness" && str_args[1] == "hook" {
+    if !wants_completions
+        && str_args.len() >= 2
+        && str_args[0] == "harness"
+        && str_args[1] == "hook"
+    {
         return Route::HarnessHook(str_args[2..].iter().map(|s| (*s).to_owned()).collect());
     }
 
-    if let Some(command) = commands::parse(&str_args) {
-        return Route::Command(command);
+    match parse::parse(&str_args) {
+        ParseOutcome::Completions(shell) => Route::Completions(shell),
+        ParseOutcome::Command(parsed) => {
+            if parsed.subcommand_names().as_slice() == ["completion"]
+                && let Some(shell) = parsed
+                    .values
+                    .arg_string("shell")
+                    .and_then(|value| Shell::parse(&value))
+            {
+                return Route::Completions(shell);
+            }
+            match commands::from_parsed(&parsed) {
+                Some(command) => Route::Command(command),
+                None => Route::ExecCli,
+            }
+        }
+        ParseOutcome::Fallback => Route::ExecCli,
     }
-
-    Route::ExecCli
 }
 
 pub fn canonical_current_exe() -> Result<PathBuf, CliExecError> {
@@ -274,6 +305,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 "{}",
                 help::render(&path, help::should_color())
             );
+            ExitCode::SUCCESS
+        }
+        Route::Completions(shell) => {
+            let _ = writeln!(io::stdout(), "{}", completions::render(shell));
             ExitCode::SUCCESS
         }
         Route::HarnessHook(tail) => ExitCode::from(vibest_harness_hook::run_from_stdio(&tail)),
@@ -451,6 +486,25 @@ mod tests {
             );
         }
 
+        for (comp_case, shell) in [
+            (&["--completions", "bash"][..], Shell::Bash),
+            (&["--completions", "zsh"], Shell::Zsh),
+            (&["--completions", "fish"], Shell::Fish),
+            (&["--completions", "powershell"], Shell::Powershell),
+            (&["--completions", "sh"], Shell::Sh),
+            (&["--completions", "pwsh"], Shell::Pwsh),
+            (&["--completions=fish"], Shell::Fish),
+            (&["completion", "zsh"], Shell::Zsh),
+            (&["completion", "bash"], Shell::Bash),
+            (&["completion", "fish"], Shell::Fish),
+        ] {
+            assert_eq!(
+                classify(&os_args(comp_case)),
+                Route::Completions(shell),
+                "expected Route::Completions for {comp_case:?}"
+            );
+        }
+
         assert_eq!(
             classify(&os_args(&["send", "ses_1", "--", "--help"])),
             Route::Command(Command::Send {
@@ -463,8 +517,15 @@ mod tests {
         for passthrough in [
             &[][..],
             &["--wizard"],
-            &["--completions", "zsh"],
-            &["--completions=fish"],
+            &["--completions"],
+            &["--completions", "tcsh"],
+            &["--completions=tcsh"],
+            &["--completions", "zsh", "--completions", "bash"],
+            &["--completions", "zsh", "--help"],
+            &["--completions", "zsh", "--wizard"],
+            &["--completions", "zsh", "--unknown"],
+            &["completion", "tcsh"],
+            &["completion", "powershell"],
             &["--log-level", "debug"],
             &["--log-level=debug"],
             &["--version", "--extra"],

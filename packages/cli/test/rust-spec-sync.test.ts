@@ -432,4 +432,66 @@ describe("Rust CLI spec lockstep and --help parity", () => {
       }),
     TIMEOUT,
   )
+
+  it.effect(
+    "matches packages/cli/dist/vibest-cli byte-for-byte for --completions across all 6 shells and invalid/edge fallbacks",
+    () =>
+      Effect.gen(function* () {
+        const rustBin = path.join(CLI_DIR, "dist/vibest")
+        const cliBin = path.join(CLI_DIR, "dist/vibest-cli")
+        assert.isTrue(fs.existsSync(rustBin), `missing ${rustBin}; run pnpm build first`)
+        assert.isTrue(fs.existsSync(cliBin), `missing ${cliBin}; run pnpm build first`)
+
+        const shells = ["bash", "zsh", "fish", "powershell", "sh", "pwsh"] as const
+
+        yield* Effect.forEach(
+          shells,
+          (shell) =>
+            Effect.gen(function* () {
+              const separateArgs = ["--completions", shell]
+              const inlineArgs = [`--completions=${shell}`]
+
+              const [rustSeparate, cliSeparate, rustInline] = yield* Effect.all(
+                [runBinary(rustBin, separateArgs), runBinary(cliBin, separateArgs), runBinary(rustBin, inlineArgs)],
+                { concurrency: 3 },
+              )
+
+              assert.strictEqual(rustSeparate.code, 0, `--completions ${shell} rust exit`)
+              assert.strictEqual(cliSeparate.code, 0, `--completions ${shell} cli exit`)
+              assert.strictEqual(rustInline.code, 0, `--completions=${shell} rust exit`)
+              assert.strictEqual(rustSeparate.stderr, "", `--completions ${shell} rust stderr`)
+              assert.strictEqual(rustSeparate.stdout, cliSeparate.stdout, `--completions ${shell} stdout mismatch`)
+              assert.strictEqual(rustInline.stdout, cliSeparate.stdout, `--completions=${shell} stdout mismatch`)
+            }),
+          { concurrency: 6 },
+        )
+
+        const edgeCases: ReadonlyArray<ReadonlyArray<string>> = [
+          ["--completions"],
+          ["--completions", "tcsh"],
+          ["--completions=tcsh"],
+          ["--completions", "zsh", "--completions", "bash"],
+          ["--completions", "zsh", "--help"],
+          ["--completions", "zsh", "--unknown"],
+          ["completion", "bash"],
+          ["completion", "zsh"],
+          ["completion", "fish"],
+          ["completion", "tcsh"],
+        ]
+
+        yield* Effect.forEach(
+          edgeCases,
+          (argv) =>
+            Effect.gen(function* () {
+              const [rustResult, cliResult] = yield* Effect.all([runBinary(rustBin, argv), runBinary(cliBin, argv)], {
+                concurrency: 2,
+              })
+
+              assert.deepStrictEqual(rustResult, cliResult, `mismatch for ${argv.join(" ")}`)
+            }),
+          { concurrency: 4 },
+        )
+      }),
+    TIMEOUT,
+  )
 })
