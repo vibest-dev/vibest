@@ -155,8 +155,28 @@ export const run = (host: Host, replacements: Replacements, options: { readonly 
     const releases = new LayerNode.Releases()
     yield* ShutdownDeadline.install(host, releases, shutdown)
 
-    const context = yield* Layer.build(
-      LayerNode.compile(daemon, {
+    const daemonInfoWritten = LayerNode.make({
+      name: "vibest/DaemonInfoWritten",
+      layer: Layer.effectDiscard(
+        Effect.gen(function* () {
+          const ui = yield* Ui.Service
+
+          const info: DaemonInfo = {
+            ...identity,
+            version: app.version,
+            socket: layout.socket,
+            ...(Option.isSome(ui) && { http: ui.value }),
+          }
+
+          yield* acquired.write(Schema.encodeSync(DaemonInfoJson)(info)).pipe(Effect.orDie)
+          yield* fs.remove(`${layout.home}/vibestd.lock`, { force: true }).pipe(Effect.ignore)
+        }),
+      ),
+      deps: [Ui.node],
+    })
+
+    yield* Layer.build(
+      LayerNode.compile(daemon(daemonInfoWritten), {
         releases,
         replacements: [
           ...replacements,
@@ -167,18 +187,7 @@ export const run = (host: Host, replacements: Replacements, options: { readonly 
       }),
     )
 
-    const ui = yield* Effect.provide(Ui.Service, context)
     yield* fs.chmod(layout.socket, 0o600)
-
-    const info: DaemonInfo = {
-      ...identity,
-      version: app.version,
-      socket: layout.socket,
-      ...(Option.isSome(ui) && { http: ui.value }),
-    }
-
-    yield* acquired.write(Schema.encodeSync(DaemonInfoJson)(info)).pipe(Effect.orDie)
-    yield* fs.remove(`${layout.home}/vibestd.lock`, { force: true }).pipe(Effect.ignore)
     yield* Effect.log(`vibestd listening on ${layout.socket}`)
     yield* Deferred.await(shutdown)
     yield* Effect.sleep(STOP_REPLY_GRACE)

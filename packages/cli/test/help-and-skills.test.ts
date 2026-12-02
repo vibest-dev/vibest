@@ -107,7 +107,14 @@ describe("vibest skill without vibestd", () => {
     () =>
       Effect.gen(function* () {
         const path = yield* Path.Path
-        const [root, core] = yield* Effect.all([vibest(["skill", "path"]), vibest(["skill", "path", "core"])])
+        const home = yield* tempDirectory("vibest-help-")
+        const env = { HOME: home, VIBEST_HOME: path.join(home, "vibest") }
+
+        const [root, core] = yield* Effect.all([
+          runVibest(home, env, ["skill", "path"]),
+          runVibest(home, env, ["skill", "path", "core"]),
+        ])
+
         assert.deepStrictEqual([root.code, core.code], [0, 0])
         assert.strictEqual(core.stdout.trim(), path.join(root.stdout.trim(), "core"))
       }).pipe(Effect.provide(Platform.services)),

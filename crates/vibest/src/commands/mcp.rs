@@ -1,3 +1,4 @@
+use std::process::ExitCode;
 mod auth;
 mod ls;
 mod ops;
@@ -7,7 +8,7 @@ use vibest_sock::{Method, encode_uri_component};
 
 use crate::commands::{execute_mutating_void, strip_null_fields};
 use crate::parse::Values;
-use crate::rpc::{DispatchOutcome, write_json_line};
+use crate::rpc::write_json_line;
 
 pub use self::ops::McpAddOptions;
 
@@ -178,7 +179,7 @@ fn transform_tool_list(mut value: Value) -> Option<Value> {
     Some(value)
 }
 
-pub fn run(command: &McpCommand) -> DispatchOutcome {
+pub fn run(command: &McpCommand) -> ExitCode {
     match command {
         McpCommand::Ls {
             server,

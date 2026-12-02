@@ -1,3 +1,4 @@
+use std::process::ExitCode;
 mod config;
 mod daemon;
 mod runtime;
@@ -10,7 +11,6 @@ use vibest_api_types::{HarnessListResponse, endpoints};
 use crate::ask::{TerminalUi, Ui};
 use crate::caller::non_empty_env;
 use crate::commands::harness_setup::setup_harnesses;
-use crate::rpc::DispatchOutcome;
 
 pub use self::config::{save_setting_in, saved_setting_in, strip_jsonc};
 pub use self::daemon::{
@@ -233,7 +233,7 @@ pub async fn run_onboard_with(
     Ok(())
 }
 
-pub fn run() -> DispatchOutcome {
+pub fn run() -> ExitCode {
     run_user_command("onboard", |client, _, _| async move {
         let env_cfg = OnboardEnv::from_env();
         let mut ui = TerminalUi;

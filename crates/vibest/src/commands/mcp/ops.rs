@@ -15,7 +15,7 @@ use crate::commands::api_bridge::{
 };
 use crate::commands::mcp::{transform_server_info, transform_tool_list};
 use crate::commands::strip_null_fields;
-use crate::rpc::{DispatchOutcome, write_stderr_line};
+use crate::rpc::write_stderr_line;
 
 const READ_RESULT_OPTIONAL_FIELDS: [&str; 2] = ["truncated", "outputFile"];
 const RESOURCE_CONTENT_OPTIONAL_FIELDS: [&str; 3] = ["mimeType", "text", "blob"];
@@ -37,9 +37,9 @@ pub struct McpAddOptions {
     pub idle_timeout: Option<i64>,
 }
 
-fn config_error(message: impl std::fmt::Display) -> DispatchOutcome {
+fn config_error(message: impl std::fmt::Display) -> ExitCode {
     write_stderr_line(&format!("McpConfigError: {message}"));
-    DispatchOutcome::Exit(ExitCode::FAILURE)
+    ExitCode::FAILURE
 }
 
 fn parse_exposure(raw: &str) -> Result<McpExposureMode, ()> {
@@ -103,16 +103,16 @@ fn build_add_payload(
     })
 }
 
-pub fn run_add(opts: &McpAddOptions) -> DispatchOutcome {
+pub fn run_add(opts: &McpAddOptions) -> ExitCode {
     let Ok(parsed_exposure) = opts.exposure.as_deref().map(parse_exposure).transpose() else {
-        return DispatchOutcome::FallbackToBun;
+        return config_error("Invalid --exposure value");
     };
     let payload = match build_add_payload(opts, parsed_exposure) {
         Ok(payload) => payload,
         Err(message) => return config_error(message),
     };
     if opts.server.is_empty() || matches!(opts.url.as_deref(), Some("")) {
-        return DispatchOutcome::FallbackToBun;
+        return config_error("Server name and URL must not be empty");
     }
     let route = format!("/api/mcp/{}", encode_uri_component(&opts.server));
     run_vibest(|client, _| async move {
@@ -121,9 +121,10 @@ pub fn run_add(opts: &McpAddOptions) -> DispatchOutcome {
     })
 }
 
-pub fn run_search(query: &str) -> DispatchOutcome {
+pub fn run_search(query: &str) -> ExitCode {
     let Some(directory) = current_directory() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
     };
     let params = McpSearchQuery {
         q: query.to_string(),
@@ -148,12 +149,13 @@ fn transform_read_result(mut value: Value) -> Option<Value> {
     Some(value)
 }
 
-pub fn run_read(server: &str, uri: &str) -> DispatchOutcome {
+pub fn run_read(server: &str, uri: &str) -> ExitCode {
     if server.is_empty() {
-        return DispatchOutcome::FallbackToBun;
+        return config_error("Server name must not be empty");
     }
     let Some(directory) = current_directory() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
     };
     let route = format!("/api/mcp/{}/resources/read", encode_uri_component(server));
     let payload = McpReadRequest {
@@ -205,11 +207,7 @@ fn transform_call_result(mut value: Value) -> Option<Value> {
     Some(value)
 }
 
-pub fn run_call(
-    raw_server: &str,
-    raw_tool: Option<&str>,
-    raw_json: Option<&str>,
-) -> DispatchOutcome {
+pub fn run_call(raw_server: &str, raw_tool: Option<&str>, raw_json: Option<&str>) -> ExitCode {
     let (server, tool, json_text) = match parse_call_target(raw_server, raw_tool, raw_json) {
         Ok(target) => target,
         Err(message) => return config_error(message),
@@ -222,10 +220,11 @@ pub fn run_call(
         None => None,
     };
     if server.is_empty() {
-        return DispatchOutcome::FallbackToBun;
+        return config_error("Server name must not be empty");
     }
     let Some(directory) = current_directory() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
     };
     let route = format!(
         "/api/mcp/{}/tools/{}/call",
@@ -259,11 +258,12 @@ pub fn run_exec(
     raw_input: Option<&str>,
     servers: &[String],
     timeout: Option<i64>,
-) -> DispatchOutcome {
+) -> ExitCode {
     let code = match file_path {
         Some(path_arg) => {
             let Some(resolved) = resolve_from_cwd(path_arg) else {
-                return DispatchOutcome::FallbackToBun;
+                write_stderr_line("IoError: could not determine current directory");
+                return ExitCode::FAILURE;
             };
             match fs::read_to_string(&resolved) {
                 Ok(content) => Some(content),
@@ -293,11 +293,14 @@ pub fn run_exec(
     if let Some(ms) = timeout
         && !(1..=MAX_CODEMODE_TIMEOUT_MS).contains(&ms)
     {
-        return DispatchOutcome::FallbackToBun;
+        return config_error(format!(
+            "--timeout must be between 1 and {MAX_CODEMODE_TIMEOUT_MS}"
+        ));
     }
 
     let Some(directory) = current_directory() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
     };
     let payload = CodeModeExecuteRequest {
         code: code_body,

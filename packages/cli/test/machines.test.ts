@@ -38,9 +38,6 @@ import { TestClock } from "effect/testing"
 
 import * as Platform from "#platform"
 
-import { teardown } from "../src/cli.ts"
-import { pipeStdio } from "../src/connect.ts"
-
 type Stack = Context.Context<Layer.Success<ReturnType<typeof served>>>
 
 const stack = (net: Net) =>
@@ -126,21 +123,6 @@ describe("the remote caller", () => {
       assert.strictEqual(hello.id, self.id)
       assert.deepStrictEqual(yield* remotes, [])
     }).pipe(Effect.scoped, Effect.provide(served())),
-  )
-
-  it.effect("vibest connect exits 1 when this machine's socket does not answer", () =>
-    Effect.gen(function* () {
-      const home = yield* tempDirectory("vibest-connect-")
-
-      const exit = yield* Effect.exit(
-        pipeStdio(`${home}/missing.sock`, { stdin: stream.Readable.from([]), stdout: new stream.PassThrough() }),
-      )
-
-      assert.strictEqual(failureTag(exit), "ConnectFailed")
-      let code: number | undefined
-      teardown(exit, (c) => (code = c))
-      assert.strictEqual(code, 1)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.live("vibest connect is the user's: an agent is refused", () =>

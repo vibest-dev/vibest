@@ -59,7 +59,7 @@ it("bin/vibest omits trailing @ in install hint when cli version is missing", ()
   }
 })
 
-it("bin/vibest self-heals via symlink so the platform binary resolves sibling libexec/vibest-cli on every run", () => {
+it("bin/vibest self-heals via symlink so the platform binary resolves sibling libexec/vibestd on every run", () => {
   const { root, cliBin } = setupMockInstall(
     '{"name":"@vibest/cli","version":"0.0.9"}',
     `{"name":"@vibest/cli-${target}","version":"0.0.9"}`,
@@ -68,12 +68,12 @@ it("bin/vibest self-heals via symlink so the platform binary resolves sibling li
   try {
     const platDir = path.join(root, "node_modules", "@vibest", `cli-${target}`)
     const platBin = path.join(platDir, "bin", "vibest")
-    const platLibexec = path.join(platDir, "libexec", "vibest-cli")
+    const platLibexec = path.join(platDir, "libexec", "vibestd")
     fs.mkdirSync(path.dirname(platLibexec), { recursive: true })
     fs.writeFileSync(platLibexec, "#!/bin/sh\necho LIBEXEC_OK:$*\n", { mode: 0o755 })
     fs.writeFileSync(
       platBin,
-      '#!/bin/sh\np="$0"\nwhile [ -L "$p" ]; do d=$(cd "$(dirname "$p")" && pwd); l=$(readlink "$p"); case "$l" in /*) p="$l" ;; *) p="$d/$l" ;; esac; done\nd=$(cd "$(dirname "$p")/.." && pwd)\nexec "$d/libexec/vibest-cli" "$@"\n',
+      '#!/bin/sh\np="$0"\nwhile [ -L "$p" ]; do d=$(cd "$(dirname "$p")" && pwd); l=$(readlink "$p"); case "$l" in /*) p="$l" ;; *) p="$d/$l" ;; esac; done\nd=$(cd "$(dirname "$p")/.." && pwd)\nexec "$d/libexec/vibestd" "$@"\n',
       { mode: 0o755 },
     )
 
@@ -99,7 +99,7 @@ it("bin/vibest resolves strict pnpm directory-symlink layouts using physical pat
     const storeCliBin = path.join(storeCliDir, "bin", "vibest")
     const storePlatDir = path.join(storeNodeModules, "@vibest", `cli-${target}`)
     const storePlatBin = path.join(storePlatDir, "bin", "vibest")
-    const storePlatLibexec = path.join(storePlatDir, "libexec", "vibest-cli")
+    const storePlatLibexec = path.join(storePlatDir, "libexec", "vibestd")
 
     fs.mkdirSync(path.dirname(storeCliBin), { recursive: true })
     fs.mkdirSync(path.dirname(storePlatBin), { recursive: true })
@@ -111,7 +111,7 @@ it("bin/vibest resolves strict pnpm directory-symlink layouts using physical pat
     fs.writeFileSync(storePlatLibexec, "#!/bin/sh\necho PNPM_LIBEXEC_OK:$*\n", { mode: 0o755 })
     fs.writeFileSync(
       storePlatBin,
-      '#!/bin/sh\np="$0"\nwhile [ -L "$p" ]; do d=$(cd "$(dirname "$p")" && pwd -P); l=$(readlink "$p"); case "$l" in /*) p="$l" ;; *) p="$d/$l" ;; esac; done\nd=$(cd "$(dirname "$p")/.." && pwd -P)\nexec "$d/libexec/vibest-cli" "$@"\n',
+      '#!/bin/sh\np="$0"\nwhile [ -L "$p" ]; do d=$(cd "$(dirname "$p")" && pwd -P); l=$(readlink "$p"); case "$l" in /*) p="$l" ;; *) p="$d/$l" ;; esac; done\nd=$(cd "$(dirname "$p")/.." && pwd -P)\nexec "$d/libexec/vibestd" "$@"\n',
       { mode: 0o755 },
     )
 

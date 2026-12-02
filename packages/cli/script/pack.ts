@@ -52,7 +52,7 @@ try {
   if (archivesDir) fs.mkdirSync(archivesDir, { recursive: true })
 
   const jobs = targets.map((t) => ({
-    outfile: path.join(stage, `cli-${t.id}`, "libexec", "vibest-cli"),
+    outfile: path.join(stage, `cli-${t.id}`, "libexec", "vibestd"),
     target: t.bunTarget,
   }))
 
@@ -64,7 +64,7 @@ try {
 
   for (const t of targets) {
     const pkgDir = path.join(stage, `cli-${t.id}`)
-    const cliPath = path.join(pkgDir, "libexec", "vibest-cli")
+    const cliPath = path.join(pkgDir, "libexec", "vibestd")
     const binPath = path.join(pkgDir, "bin", "vibest")
     fs.chmodSync(cliPath, 0o755)
 

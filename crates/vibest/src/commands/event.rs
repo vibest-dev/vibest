@@ -7,8 +7,8 @@ use vibest_api_types::{EventSubscribeQuery, EventSubscribeQueryFollow, capabilit
 use crate::caller::{CallerContext, check_user_only};
 use crate::parse::Values;
 use crate::rpc::{
-    DispatchOutcome, block_on, connect_api_async, dispatch_api_error, dispatch_connect_error,
-    ping_has_capability, write_stderr_line,
+    block_on, connect_api_async, dispatch_api_error, dispatch_connect_error, ping_has_capability,
+    write_stderr_line,
 };
 
 const NO_EVENTS_HERE: &str =
@@ -32,17 +32,14 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<EventLsCommand> 
     })
 }
 
-async fn execute_event_ls_async(
-    caller: &CallerContext,
-    command: &EventLsCommand,
-) -> DispatchOutcome {
+async fn execute_event_ls_async(caller: &CallerContext, command: &EventLsCommand) -> ExitCode {
     let (client, ping) = match connect_api_async(caller).await {
         Ok(pair) => pair,
         Err(error) => return dispatch_connect_error(error),
     };
     if !ping_has_capability(&ping, capabilities::EVENTS) {
         write_stderr_line(NO_EVENTS_HERE);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     }
 
     let query = EventSubscribeQuery {
@@ -69,23 +66,23 @@ async fn execute_event_ls_async(
     loop {
         let next = tokio::select! {
             _ = &mut ctrl_c => {
-                return DispatchOutcome::Exit(ExitCode::from(130));
+                return ExitCode::from(130);
             }
             item = stream.next() => item,
         };
         match next {
-            None => return DispatchOutcome::Exit(ExitCode::SUCCESS),
+            None => return ExitCode::SUCCESS,
             Some(Ok(event)) => {
                 let Ok(encoded) = serde_json::to_string(&event) else {
                     write_stderr_line("InvalidResponse: failed to encode event");
-                    return DispatchOutcome::Exit(ExitCode::FAILURE);
+                    return ExitCode::FAILURE;
                 };
                 match crate::write_stdout_line_pipe_aware(&encoded) {
                     Ok(true) => {}
-                    Ok(false) => return DispatchOutcome::Exit(ExitCode::SUCCESS),
+                    Ok(false) => return ExitCode::SUCCESS,
                     Err(error) => {
                         write_stderr_line(&format!("IoError: {error}"));
-                        return DispatchOutcome::Exit(ExitCode::FAILURE);
+                        return ExitCode::FAILURE;
                     }
                 }
             }
@@ -94,16 +91,18 @@ async fn execute_event_ls_async(
     }
 }
 
-pub fn run(command: &EventLsCommand) -> DispatchOutcome {
+pub fn run(command: &EventLsCommand) -> ExitCode {
     if let Err(refusal) = check_user_only("event ls") {
         write_stderr_line(&refusal);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     }
     if command.after.is_some_and(|seq| seq < 0) {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("InvalidInput: --after must be a non-negative integer");
+        return ExitCode::FAILURE;
     }
     let Some(caller) = CallerContext::from_env() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
     };
     block_on(execute_event_ls_async(&caller, command))
 }

@@ -11,17 +11,15 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::io::{self, Write};
-use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command as ProcessCommand, ExitCode, ExitStatus, Stdio};
-use std::thread;
+use std::process::{Command as ProcessCommand, ExitCode};
 
 use vibest_connect::ConnectError;
 
 use crate::commands::Command;
 use crate::completions::Shell;
 use crate::parse::{ParseOutcome, UsageError};
-use crate::rpc::DispatchOutcome;
 use crate::spec::CommandSpec;
 
 pub const VERSION: &str = env!("VIBEST_VERSION");
@@ -35,20 +33,21 @@ pub enum Route {
         path: Vec<&'static CommandSpec>,
         errors: Vec<UsageError>,
     },
+    InvalidArgs(String),
     HarnessHook(Vec<String>),
     Connect,
     Command(Command),
-    ExecCli,
+    ExecDaemon,
 }
 
 #[derive(Debug)]
-pub enum CliExecError {
+pub enum DaemonExecError {
     CurrentExe(io::Error),
     NotFound { message: String },
     ExecFailed { path: PathBuf, source: io::Error },
 }
 
-impl fmt::Display for CliExecError {
+impl fmt::Display for DaemonExecError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::CurrentExe(error) => {
@@ -62,7 +61,7 @@ impl fmt::Display for CliExecError {
     }
 }
 
-impl std::error::Error for CliExecError {
+impl std::error::Error for DaemonExecError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::CurrentExe(error) | Self::ExecFailed { source: error, .. } => Some(error),
@@ -81,7 +80,7 @@ pub fn classify(args: &[OsString]) -> Route {
         .map(|arg| arg.to_str())
         .collect::<Option<Vec<&str>>>()
     else {
-        return Route::ExecCli;
+        return Route::InvalidArgs("vibest: arguments must be valid UTF-8".to_string());
     };
 
     if str_args.len() == 1 {
@@ -92,51 +91,61 @@ pub fn classify(args: &[OsString]) -> Route {
         }
     }
 
-    if str_args.len() >= 2 && str_args[0] == "harness" && str_args[1] == "hook" {
-        if parse::has_builtin_flag(&str_args[2..]) {
-            return Route::ExecCli;
-        }
+    if str_args.len() >= 2
+        && str_args[0] == "harness"
+        && str_args[1] == "hook"
+        && !parse::has_builtin_flag(&str_args[2..])
+    {
         return Route::HarnessHook(str_args[2..].iter().map(|s| (*s).to_owned()).collect());
     }
 
     match parse::parse(&str_args) {
         ParseOutcome::Help(path) => Route::Help(path),
+        ParseOutcome::Version => Route::Version,
         ParseOutcome::Completions(shell) => Route::Completions(shell),
         ParseOutcome::Usage { path, errors } => Route::Usage { path, errors },
         ParseOutcome::Command(parsed) => {
-            if parsed.subcommand_names().as_slice() == ["completion"]
-                && let Some(shell) = parsed
-                    .values
-                    .arg_string("shell")
-                    .and_then(|value| Shell::parse(&value))
-            {
-                return Route::Completions(shell);
+            let names = parsed.subcommand_names();
+            match names.as_slice() {
+                ["completion"] => {
+                    if let Some(shell) = parsed
+                        .values
+                        .arg_string("shell")
+                        .and_then(|value| Shell::parse(&value))
+                    {
+                        return Route::Completions(shell);
+                    }
+                    return Route::InvalidArgs("vibest: unknown shell for completion".to_string());
+                }
+                ["connect"] => return Route::Connect,
+                ["daemon"] if parsed.values.flag_bool("foreground") => return Route::ExecDaemon,
+                ["daemon", "import-check"] => return Route::ExecDaemon,
+                _ => {}
             }
             match commands::from_parsed_with_args(&parsed, &str_args) {
                 Some(command) => Route::Command(command),
-                None => Route::ExecCli,
+                None => Route::InvalidArgs("vibest: invalid command arguments".to_string()),
             }
         }
-        ParseOutcome::Fallback => Route::ExecCli,
     }
 }
 
-pub fn canonical_current_exe() -> Result<PathBuf, CliExecError> {
-    vibest_api::daemon::canonical_current_exe().map_err(CliExecError::CurrentExe)
+pub fn canonical_current_exe() -> Result<PathBuf, DaemonExecError> {
+    vibest_api::daemon::canonical_current_exe().map_err(DaemonExecError::CurrentExe)
 }
 
-pub fn resolve_cli_exec_from(
+pub fn resolve_daemon_exec_from(
     self_exe: &Path,
     override_exec: Option<&OsStr>,
-) -> Result<PathBuf, CliExecError> {
-    vibest_api::daemon::resolve_cli_exec_from(self_exe, override_exec)
-        .map_err(|message| CliExecError::NotFound { message })
+) -> Result<PathBuf, DaemonExecError> {
+    vibest_api::daemon::resolve_daemon_exec_from(self_exe, override_exec)
+        .map_err(|message| DaemonExecError::NotFound { message })
 }
 
-fn build_cli_command(args: &[OsString]) -> Result<(ProcessCommand, PathBuf), CliExecError> {
+fn build_daemon_command(args: &[OsString]) -> Result<(ProcessCommand, PathBuf), DaemonExecError> {
     let self_exe = canonical_current_exe()?;
-    let override_exec = env::var_os("VIBEST_CLI_EXEC");
-    let target = resolve_cli_exec_from(&self_exe, override_exec.as_deref())?;
+    let override_exec = vibest_api::daemon_exec_override();
+    let target = resolve_daemon_exec_from(&self_exe, override_exec.as_deref())?;
 
     let mut command = ProcessCommand::new(&target);
     command.arg0(&self_exe);
@@ -153,16 +162,6 @@ fn exit_code_from_io_error(error: &io::Error) -> u8 {
     } else {
         126
     }
-}
-
-fn exit_code_from_status(status: ExitStatus) -> ExitCode {
-    if let Some(code) = status.code() {
-        return ExitCode::from(code as u8);
-    }
-    if let Some(signal) = status.signal() {
-        return ExitCode::from((128 + signal) as u8);
-    }
-    ExitCode::FAILURE
 }
 
 pub fn write_stdout(text: &str) -> io::Result<()> {
@@ -208,7 +207,7 @@ pub fn write_stderr_line(text: &str) {
         .and_then(|()| stderr.flush());
 }
 
-fn report_exec_error(error: CliExecError, code: u8) -> ExitCode {
+fn report_exec_error(error: DaemonExecError, code: u8) -> ExitCode {
     write_stderr_line(&error.to_string());
     ExitCode::from(code)
 }
@@ -216,7 +215,7 @@ fn report_exec_error(error: CliExecError, code: u8) -> ExitCode {
 fn report_spawn_error(target: PathBuf, error: io::Error) -> ExitCode {
     let code = exit_code_from_io_error(&error);
     report_exec_error(
-        CliExecError::ExecFailed {
+        DaemonExecError::ExecFailed {
             path: target,
             source: error,
         },
@@ -224,42 +223,40 @@ fn report_spawn_error(target: PathBuf, error: io::Error) -> ExitCode {
     )
 }
 
-fn exec_cli_inner(args: &[OsString], stdin_bytes: Option<Vec<u8>>) -> ExitCode {
-    let (mut command, target) = match build_cli_command(args) {
+pub fn exec_daemon(args: &[OsString]) -> ExitCode {
+    let (mut command, target) = match build_daemon_command(args) {
         Ok(pair) => pair,
         Err(error) => return report_exec_error(error, 127),
     };
-    let Some(bytes) = stdin_bytes else {
-        let error = command.exec();
-        return report_spawn_error(target, error);
-    };
-
-    command.stdin(Stdio::piped());
-    let mut child = match command.spawn() {
-        Ok(child) => child,
-        Err(error) => return report_spawn_error(target, error),
-    };
-    let writer = child.stdin.take().map(|mut stdin| {
-        thread::spawn(move || {
-            let _ = stdin.write_all(&bytes);
-        })
-    });
-    let status = child.wait();
-    if let Some(handle) = writer {
-        let _ = handle.join();
-    }
-    match status {
-        Ok(exit) => exit_code_from_status(exit),
-        Err(error) => report_spawn_error(target, error),
-    }
+    let error = command.exec();
+    report_spawn_error(target, error)
 }
 
-pub fn exec_cli(args: &[OsString]) -> ExitCode {
-    exec_cli_inner(args, None)
-}
-
-pub fn exec_cli_with_stdin(args: &[OsString], stdin_bytes: Vec<u8>) -> ExitCode {
-    exec_cli_inner(args, Some(stdin_bytes))
+fn run_connect() -> ExitCode {
+    match vibest_connect::run_from_stdio() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(ConnectError::DaemonUnavailable(_)) => {
+            let started = rpc::block_on(async {
+                let options = vibest_api::DaemonOptions::from_env()?;
+                vibest_api::ensure_daemon(&options).await
+            });
+            if let Err(error) = started {
+                write_stderr_line(&error.to_string());
+                return ExitCode::FAILURE;
+            }
+            match vibest_connect::run_from_stdio() {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    write_stderr_line(&error.to_string());
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Err(error) => {
+            write_stderr_line(&error.to_string());
+            ExitCode::FAILURE
+        }
+    }
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {
@@ -283,23 +280,14 @@ pub fn run(args: &[OsString]) -> ExitCode {
             write_stderr(&help::render_error_output(&errors, colors, stderr_colors));
             ExitCode::from(2)
         }
+        Route::InvalidArgs(message) => {
+            write_stderr_line(&message);
+            ExitCode::from(2)
+        }
         Route::HarnessHook(tail) => ExitCode::from(vibest_harness_hook::run_from_stdio(&tail)),
-        Route::Connect => match vibest_connect::run_from_stdio() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(ConnectError::DaemonUnavailable(_)) => exec_cli(args),
-            Err(error) => {
-                write_stderr_line(&error.to_string());
-                ExitCode::FAILURE
-            }
-        },
-        Route::Command(command) => match commands::run(&command) {
-            DispatchOutcome::Exit(code) => code,
-            DispatchOutcome::FallbackToBun => exec_cli(args),
-            DispatchOutcome::FallbackToBunWithStdin(stdin_bytes) => {
-                exec_cli_with_stdin(args, stdin_bytes)
-            }
-        },
-        Route::ExecCli => exec_cli(args),
+        Route::Connect => run_connect(),
+        Route::Command(command) => commands::run(&command),
+        Route::ExecDaemon => exec_daemon(args),
     }
 }
 
@@ -843,30 +831,43 @@ mod tests {
             })
         );
 
-        for passthrough in [
-            &["--wizard"][..],
-            &["--completions", "zsh", "--wizard"],
-            &["--log-level", "debug"],
-            &["--log-level=debug"],
-            &["--version", "--extra"],
-            &["harness", "hook", "--help"],
-            &["harness", "hook", "-h"],
-            &["harness", "hook", "/api/hook/ready", "--wizard"],
-            &["ls", "--log-level", "debug"],
-            &["daemon", "--foreground"],
+        for daemon_exec in [
+            &["daemon", "--foreground"][..],
             &["daemon", "--foreground", "--import"],
             &["daemon", "import-check"],
+            &["daemon", "--foreground", "--log-level", "debug"],
         ] {
             assert_eq!(
-                classify(&os_args(passthrough)),
-                Route::ExecCli,
-                "expected ExecCli for {passthrough:?}"
+                classify(&os_args(daemon_exec)),
+                Route::ExecDaemon,
+                "expected ExecDaemon for {daemon_exec:?}"
             );
         }
+
+        assert_eq!(
+            classify(&os_args(&["--version", "--extra"])),
+            Route::Version
+        );
+        assert!(matches!(
+            classify(&os_args(&["--log-level", "debug"])),
+            Route::Command(Command::Default(_))
+        ));
+        assert!(matches!(
+            classify(&os_args(&["ls", "--log-level", "debug"])),
+            Route::Command(Command::Ls { all: false })
+        ));
+        assert!(matches!(
+            classify(&os_args(&["harness", "hook", "--help"])),
+            Route::Help(_)
+        ));
+        assert!(matches!(
+            classify(&os_args(&["--wizard"])),
+            Route::Usage { .. }
+        ));
     }
 
     #[test]
-    fn resolve_cli_exec_follows_search_order() {
+    fn resolve_daemon_exec_follows_search_order() {
         let dir = TempDir::new("resolve");
         let bin_dir = dir.0.join("bin");
         let libexec_dir = dir.0.join("libexec");
@@ -874,32 +875,32 @@ mod tests {
         fs::create_dir_all(&libexec_dir).expect("mkdir libexec");
 
         let self_exe = bin_dir.join("vibest");
-        let packaged = libexec_dir.join("vibest-cli");
-        let sibling = bin_dir.join("vibest-cli");
-        let explicit = dir.0.join("custom-cli");
+        let packaged = libexec_dir.join("vibestd");
+        let sibling = bin_dir.join("vibestd");
+        let explicit = dir.0.join("custom-daemon");
         fs::write(&self_exe, b"bin").expect("write bin");
         fs::write(&sibling, b"sibling").expect("write sibling");
         fs::write(&explicit, b"explicit").expect("write explicit");
 
         assert_eq!(
-            resolve_cli_exec_from(&self_exe, Some(explicit.as_os_str())).expect("explicit"),
+            resolve_daemon_exec_from(&self_exe, Some(explicit.as_os_str())).expect("explicit"),
             explicit
         );
         assert_eq!(
-            resolve_cli_exec_from(&self_exe, None).expect("sibling fallback"),
+            resolve_daemon_exec_from(&self_exe, None).expect("sibling fallback"),
             sibling
         );
 
         fs::write(&packaged, b"packaged").expect("write packaged");
         assert_eq!(
-            resolve_cli_exec_from(&self_exe, None).expect("packaged preferred"),
+            resolve_daemon_exec_from(&self_exe, None).expect("packaged preferred"),
             packaged
         );
 
-        let missing = dir.0.join("missing-cli");
+        let missing = dir.0.join("missing-daemon");
         assert!(matches!(
-            resolve_cli_exec_from(&self_exe, Some(missing.as_os_str())),
-            Err(CliExecError::NotFound { .. })
+            resolve_daemon_exec_from(&self_exe, Some(missing.as_os_str())),
+            Err(DaemonExecError::NotFound { .. })
         ));
     }
 }

@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use vibest_sock::{VibestHeaders, get, socket_path_in, vibest_home};
 
 use crate::caller::{agent_session_from_env, non_empty_env};
-use crate::rpc::{DispatchOutcome, write_json_line, write_stderr_line};
+use crate::rpc::{write_json_line, write_stderr_line};
 
 const LOAD_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -234,7 +234,7 @@ fn build_status_value(
     })
 }
 
-pub fn run() -> DispatchOutcome {
+pub fn run() -> ExitCode {
     let home = vibest_home();
     let socket = socket_path_in(&home);
     let recorded_pid = read_recorded_pid(&home.join("vibestd.pid"));
@@ -274,10 +274,10 @@ pub fn run() -> DispatchOutcome {
         load,
     );
     match write_json_line(&output) {
-        Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+        Some(()) => ExitCode::SUCCESS,
         None => {
             write_stderr_line("InvalidResponse: failed to encode output");
-            DispatchOutcome::Exit(ExitCode::FAILURE)
+            ExitCode::FAILURE
         }
     }
 }

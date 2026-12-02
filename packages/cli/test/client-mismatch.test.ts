@@ -1,7 +1,7 @@
 import http from "node:http"
 
 import { assert, describe } from "@effect/vitest"
-import { Claim, incompatibleDaemon } from "@vibest/client/client"
+import { Claim, incompatibleDaemon, makeClient } from "@vibest/client/client"
 import { SessionStore } from "@vibest/core/session/store"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -9,8 +9,9 @@ import { makeRepository, tempDirectory, until } from "@vibest/testkit/fakes"
 import { asCli, asEntry, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, type Schema } from "effect"
 
-import { withVibest } from "../src/client.ts"
 import { VERSION } from "../src/version.ts"
+
+const { withVibest } = makeClient({ version: VERSION })
 
 describe("vibest.sock legacy and edge cases", () => {
   test(

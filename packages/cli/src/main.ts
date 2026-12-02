@@ -1,11 +1,4 @@
 #!/usr/bin/env bun
-const [group, command] = process.argv.slice(2)
+import { runDaemonMain } from "./daemon.ts"
 
-if (group === "harness" && command === "hook") {
-  const { hook } = await import("./hook.ts")
-  process.exitCode = await hook(process.argv.slice(4))
-} else {
-  await import("./cli-main.ts")
-}
-
-export {}
+runDaemonMain(process.argv.slice(2))

@@ -18,7 +18,7 @@ pub use self::format::{
 };
 use crate::VERSION;
 use crate::commands::daemon::{block_on, ping_pid, ping_protocol};
-use crate::rpc::{DispatchOutcome, write_stderr_line, write_stdout_line};
+use crate::rpc::{write_stderr_line, write_stdout_line};
 
 const DOCTOR_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -383,6 +383,6 @@ async fn run_async() -> ExitCode {
     ExitCode::SUCCESS
 }
 
-pub fn run() -> DispatchOutcome {
-    DispatchOutcome::Exit(block_on(run_async()))
+pub fn run() -> ExitCode {
+    block_on(run_async())
 }

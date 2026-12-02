@@ -1,11 +1,12 @@
 use std::env;
 use std::path::Path;
+use std::process::ExitCode;
 
 use serde_json::{Map, Value};
 
 use crate::commands::{build_query, non_empty_machine, resolve_lexical_path, strip_null_fields};
 use crate::parse::Values;
-use crate::rpc::{DispatchOutcome, execute_get_json_line, expect_object};
+use crate::rpc::{execute_get_json_line, expect_object, write_stderr_line};
 
 const AGENT_OPTIONAL_FIELDS: [&str; 5] = ["harness", "provider", "model", "mcpServers", "warnings"];
 const INVALID_AGENT_OPTIONAL_FIELDS: [&str; 1] = ["id"];
@@ -172,7 +173,7 @@ fn transform_plugin_list(value: Value) -> Option<Value> {
     Some(Value::Array(out))
 }
 
-pub fn run(command: &ResourceCommand) -> DispatchOutcome {
+pub fn run(command: &ResourceCommand) -> ExitCode {
     match command {
         ResourceCommand::HarnessLs { machine } => {
             let route = build_query("/api/harness", &[("machine", machine.as_deref())]);
@@ -185,12 +186,14 @@ pub fn run(command: &ResourceCommand) -> DispatchOutcome {
         ResourceCommand::PluginLs => execute_get_json_line("/api/plugin", transform_plugin_list),
         ResourceCommand::WorktreeLs { project, machine } => {
             let Ok(cwd) = env::current_dir() else {
-                return DispatchOutcome::FallbackToBun;
+                write_stderr_line("IoError: could not determine current directory");
+                return ExitCode::FAILURE;
             };
             let Some(resolved) =
                 resolve_worktree_project(&cwd, project.as_deref(), machine.as_deref())
             else {
-                return DispatchOutcome::FallbackToBun;
+                write_stderr_line("InvalidInput: invalid project path");
+                return ExitCode::FAILURE;
             };
             let route = build_query(
                 "/api/worktree",

@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
+use std::process::ExitCode;
 
 use serde_json::Value;
 use vibest_sock::encode_uri_component;
 
 use crate::commands::{Command, build_query, non_empty_id, non_empty_machine};
 use crate::parse::Values;
-use crate::rpc::{DispatchOutcome, execute_get_json, write_stderr_line, write_stdout_line};
+use crate::rpc::{execute_get_json, write_stderr_line, write_stdout_line};
 
 pub fn from_values(values: &Values) -> Option<Command> {
     Some(Command::Peek {
@@ -69,7 +70,7 @@ fn write_peek_output(value: Value) -> Option<()> {
     Some(())
 }
 
-pub fn run(id: &str, machine: Option<&str>, lines: Option<i64>) -> DispatchOutcome {
+pub fn run(id: &str, machine: Option<&str>, lines: Option<i64>) -> ExitCode {
     let route = build_route(id, machine, lines);
     execute_get_json(&route, write_peek_output)
 }

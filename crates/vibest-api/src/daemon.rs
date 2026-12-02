@@ -30,7 +30,11 @@ pub fn canonical_current_exe() -> io::Result<PathBuf> {
     Ok(fs::canonicalize(&raw).unwrap_or(raw))
 }
 
-pub fn resolve_cli_exec_from(
+pub fn daemon_exec_override() -> Option<OsString> {
+    env::var_os("VIBEST_DAEMON_EXEC").filter(|value| !value.is_empty())
+}
+
+pub fn resolve_daemon_exec_from(
     self_exe: &Path,
     override_exec: Option<&OsStr>,
 ) -> Result<PathBuf, String> {
@@ -40,7 +44,7 @@ pub fn resolve_cli_exec_from(
             return Ok(candidate);
         }
         return Err(format!(
-            "could not find vibest-cli (searched: {})",
+            "could not find vibestd (searched: {})",
             candidate.display()
         ));
     }
@@ -48,13 +52,13 @@ pub fn resolve_cli_exec_from(
     let mut searched = Vec::with_capacity(2);
     if let Some(exe_dir) = self_exe.parent() {
         if let Some(pkg_root) = exe_dir.parent() {
-            let packaged = pkg_root.join("libexec").join("vibest-cli");
+            let packaged = pkg_root.join("libexec").join("vibestd");
             if packaged.is_file() {
                 return Ok(packaged);
             }
             searched.push(packaged);
         }
-        let sibling = exe_dir.join("vibest-cli");
+        let sibling = exe_dir.join("vibestd");
         if sibling.is_file() {
             return Ok(sibling);
         }
@@ -67,7 +71,7 @@ pub fn resolve_cli_exec_from(
         .collect::<Vec<_>>()
         .join(", ");
     Err(format!(
-        "could not find vibest-cli (searched: {paths}); reinstall vibest or run pnpm build"
+        "could not find vibestd (searched: {paths}); reinstall vibest or run pnpm build"
     ))
 }
 
@@ -95,8 +99,8 @@ impl DaemonOptions {
                 format!("could not locate current executable: {error}"),
             )
         })?;
-        let override_exec = env::var_os("VIBEST_CLI_EXEC");
-        let program = resolve_cli_exec_from(&self_exe, override_exec.as_deref())
+        let override_exec = daemon_exec_override();
+        let program = resolve_daemon_exec_from(&self_exe, override_exec.as_deref())
             .map_err(|message| unavailable(&socket_path, message))?;
 
         let mut extra_env = Vec::new();

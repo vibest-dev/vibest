@@ -12,7 +12,7 @@ use crate::caller::agent_session_from_env;
 use crate::commands::api_bridge::{
     current_directory, resolve_from_cwd, run_vibest, write_transformed_json,
 };
-use crate::rpc::{DispatchOutcome, expect_object, write_stderr_line};
+use crate::rpc::{expect_object, write_stderr_line};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AutomationCreateOptions {
@@ -33,9 +33,9 @@ pub struct AutomationCreateOptions {
     pub agent: Option<String>,
 }
 
-fn invalid_error(message: impl std::fmt::Display) -> DispatchOutcome {
+fn invalid_error(message: impl std::fmt::Display) -> ExitCode {
     write_stderr_line(&format!("AutomationInvalidError: {message}"));
-    DispatchOutcome::Exit(ExitCode::FAILURE)
+    ExitCode::FAILURE
 }
 
 fn parse_json_flag(raw: &str, flag_name: &str) -> Result<Value, String> {
@@ -186,9 +186,10 @@ fn passes_create_wire_schema(payload: &AutomationCreateInput) -> bool {
     }
 }
 
-pub fn run_create(opts: &AutomationCreateOptions) -> DispatchOutcome {
+pub fn run_create(opts: &AutomationCreateOptions) -> ExitCode {
     let Some(directory) = current_directory() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
     };
     let resolved_code_file = opts.code_file.as_deref().map(|path_arg| {
         let resolved = resolve_from_cwd(path_arg).unwrap_or_else(|| path_arg.to_string());
@@ -204,7 +205,7 @@ pub fn run_create(opts: &AutomationCreateOptions) -> DispatchOutcome {
         Err(message) => return invalid_error(message),
     };
     if !passes_create_wire_schema(&payload) {
-        return DispatchOutcome::FallbackToBun;
+        return invalid_error("Invalid automation configuration");
     }
     run_vibest(|client, _| async move {
         let value: Value = client

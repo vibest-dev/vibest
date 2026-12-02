@@ -26,9 +26,7 @@ describe("@vibest/harness-cursor", () => {
   }
 
   const sockPath = path.join(dir, "vibest.sock")
-  const cli = path.join(dir, "vibest-cli")
-  const main = path.join(import.meta.dirname, "../../cli/src/main.ts")
-  fs.writeFileSync(cli, `#!/bin/sh\nexec "${process.execPath}" "${main}" "$@"\n`, { mode: 0o755 })
+  const cli = path.join(import.meta.dirname, "../../cli/dist/vibest")
   const recorded: Array<Recorded> = []
 
   let responder: (req: Recorded) => { readonly status: number; readonly body?: string } = () => ({

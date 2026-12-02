@@ -7,7 +7,7 @@ use std::process::Output;
 use std::thread;
 
 use common::{
-    CapturedRequest, TempDir, base_command, forbid_cli_script, read_http_request,
+    CapturedRequest, TempDir, base_command, forbid_cli_script, read_http_request, run_with_stdin,
     spawn_one_shot_server, stub_cli_script, write_executable,
 };
 
@@ -235,6 +235,44 @@ fn attention_ls_get_open_reply_resolve_and_empty_reply_guard() {
 }
 
 #[test]
+fn attention_reply_reads_stdin_and_rejects_blank_stdin() {
+    let h = ResourceHarness::new("attention-stdin", false);
+    let item = r#"{"id":"att_1","projectId":"prj_1","summary":"Need decision","status":"answered","createdAt":1,"updatedAt":2}"#;
+
+    let sock = h.dir.0.join("vibest.sock");
+    let _ = fs::remove_file(&sock);
+    let server = spawn_one_shot_server(&sock, "200 OK", item);
+    let mut cmd = base_command(&h.dir.0, &h.stub, &h.dir.0);
+    cmd.args(["attention", "reply", "att_1", "-"]);
+    let out = run_with_stdin(&mut cmd, b"Approved from stdin");
+    let req = server.join().expect("join server");
+
+    assert!(out.status.success(), "stdin reply failed: {out:?}");
+    assert_eq!(
+        (req.method.as_str(), req.route.as_str()),
+        ("POST", "/api/attention/att_1/reply")
+    );
+    assert_eq!(req.body, r#"{"message":"Approved from stdin"}"#);
+    assert_eq!(
+        req.headers.get("content-type").map(String::as_str),
+        Some("application/json")
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{item}\n"));
+    assert!(!h.sentinel.exists());
+
+    let mut blank_cmd = base_command(&h.dir.0, &h.stub, &h.dir.0);
+    blank_cmd.args(["attention", "reply", "att_1", "-"]);
+    let blank = run_with_stdin(&mut blank_cmd, b"   \n\t");
+    assert_eq!(blank.status.code(), Some(1));
+    assert!(blank.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&blank.stderr),
+        "EmptyInput: the message is empty\n"
+    );
+    assert!(!h.sentinel.exists());
+}
+
+#[test]
 fn resource_lists_harness_agent_plugin_worktree_match_queries_and_transforms() {
     let h = ResourceHarness::new("resources", false);
     let harness_raw = r#"[{"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"opus","name":"Opus","default":true}],"version":"2.0.1","minVersion":"2.0.0"},{"harness":"pi","binary":"pi","problem":"missing","models":[]}]"#;
@@ -313,7 +351,7 @@ fn resource_lists_harness_agent_plugin_worktree_match_queries_and_transforms() {
 }
 
 #[test]
-fn mutating_commands_never_fall_back_on_4xx_5xx_or_disconnect_and_only_fallback_on_426_409() {
+fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() {
     let h = ResourceHarness::new("mutating-err", false);
     check_err(
         &h,
@@ -388,26 +426,34 @@ fn mutating_commands_never_fall_back_on_4xx_5xx_or_disconnect_and_only_fallback_
     assert!(!h.sentinel.exists(), "must not retry on mid-request reset");
     assert!(!dropped.stderr.is_empty());
 
-    let fb = ResourceHarness::new("mutating-fallback", true);
-    for (status, body) in [
-        ("426 Upgrade Required", r#"{"message":"upgrade"}"#),
+    for (status, body, expected_version) in [
+        (
+            "426 Upgrade Required",
+            r#"{"message":"upgrade"}"#,
+            "unknown",
+        ),
         (
             "409 Conflict",
             r#"{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest update","method":"task.create","callerProtocol":"20"}"#,
+            "9.0.0",
         ),
     ] {
-        let (out, _) = fb.mock(&["task", "create", "hello"], status, body);
-        assert!(out.status.success(), "{status} failed: {out:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&out.stdout),
-            "ARGC:3\nARG:task\nARG:create\nARG:hello\n"
+        let (out, _) = h.mock(&["task", "create", "hello"], status, body);
+        assert_eq!(out.status.code(), Some(1), "{status}: {out:?}");
+        assert!(out.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.starts_with("IncompatibleDaemon: "),
+            "stderr={stderr}"
         );
+        assert!(stderr.contains(expected_version), "stderr={stderr}");
+        assert!(!h.sentinel.exists());
     }
 }
 
 #[test]
-fn unreachable_daemon_and_passthrough_flags_fall_back_to_bun() {
-    let h = ResourceHarness::new("fallback", true);
+fn usage_errors_and_unreachable_agent_are_handled_natively() {
+    let h = ResourceHarness::new("usage-and-agent", false);
     let usage_commands = [
         "task ls --status bogus",
         "task create --bogus title",
@@ -428,22 +474,7 @@ fn unreachable_daemon_and_passthrough_flags_fall_back_to_bun() {
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {out:?}");
         assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE\n  vibest"));
         assert!(String::from_utf8_lossy(&out.stderr).starts_with("\nERROR\n"));
-    }
-
-    let commands = ["task update 1 --log-level debug", "attention reply att_1 -"];
-    for cmd in commands {
-        let argv: Vec<&str> = cmd.split(' ').collect();
-        let out = base_command(&h.dir.0, &h.stub, &h.dir.0)
-            .args(&argv)
-            .output()
-            .expect("run passthrough");
-        assert!(out.status.success(), "{argv:?} failed: {out:?}");
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let lines: Vec<&str> = stdout.lines().collect();
-        assert_eq!(lines[0], format!("ARGC:{}", argv.len()));
-        for (idx, expected) in argv.iter().enumerate() {
-            assert_eq!(lines[1 + idx], format!("ARG:{expected}"));
-        }
+        assert!(!h.sentinel.exists());
     }
 
     let agent_stopped = base_command(&h.dir.0, &h.stub, &h.dir.0)
@@ -456,4 +487,5 @@ fn unreachable_daemon_and_passthrough_flags_fall_back_to_bun() {
         String::from_utf8_lossy(&agent_stopped.stderr)
             .starts_with("DaemonUnavailable: vibestd is unreachable on ")
     );
+    assert!(!h.sentinel.exists());
 }

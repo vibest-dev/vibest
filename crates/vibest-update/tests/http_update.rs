@@ -93,19 +93,12 @@ fn build_release_tar_gz(version: &str, import_check_ok: bool) -> Vec<u8> {
     let vibest_script = format!(
         "#!/bin/sh\nif [ \"${{1:-}}\" = \"--version\" ]; then echo 'vibest v{version}'; exit 0; fi\nif [ \"${{1:-}}\" = \"daemon\" ] && [ \"${{2:-}}\" = \"import-check\" ]; then {import_body}; fi\necho 'ok'\n"
     );
-    let libexec_cli = format!("#!/bin/sh\necho 'cli-{version}'\n");
     let libexec_daemon = format!("#!/bin/sh\necho 'daemon-{version}'\n");
 
     let encoder = GzEncoder::new(Vec::new(), Compression::default());
     let mut builder = Builder::new(encoder);
 
     append_file(&mut builder, "bin/vibest", vibest_script.as_bytes(), 0o755);
-    append_file(
-        &mut builder,
-        "libexec/vibest-cli",
-        libexec_cli.as_bytes(),
-        0o755,
-    );
     append_file(
         &mut builder,
         "libexec/vibestd",
@@ -185,7 +178,6 @@ async fn end_to_end_download_verify_extract_import_check_and_install() {
     let stage_dir = temp.path().join("stage");
     let extracted = extract_tar_gz(&archive_path, &stage_dir).unwrap();
     assert!(extracted.contains(&PathBuf::from("bin/vibest")));
-    assert!(extracted.contains(&PathBuf::from("libexec/vibest-cli")));
     assert!(extracted.contains(&PathBuf::from("libexec/vibestd")));
 
     let staged_bin = vec![stage_dir.join("bin/vibest").to_string_lossy().into_owned()];
@@ -221,8 +213,8 @@ async fn end_to_end_download_verify_extract_import_check_and_install() {
         fs::read_to_string(share_dir.join("bin")).unwrap().trim(),
         bin_dir.to_string_lossy()
     );
-    assert!(installed.version_dir.join("libexec/vibest-cli").is_file());
-    let mode = fs::metadata(installed.version_dir.join("libexec/vibest-cli"))
+    assert!(installed.version_dir.join("libexec/vibestd").is_file());
+    let mode = fs::metadata(installed.version_dir.join("libexec/vibestd"))
         .unwrap()
         .permissions()
         .mode();

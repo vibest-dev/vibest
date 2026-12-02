@@ -25,9 +25,7 @@ describe("@vibest/harness-agy", () => {
     fs.writeFileSync(path.join(dir, name), text)
   }
 
-  const cli = path.join(dir, "vibest-cli")
-  const main = path.join(import.meta.dirname, "../../cli/src/main.ts")
-  fs.writeFileSync(cli, `#!/bin/sh\nexec "${process.execPath}" "${main}" "$@"\n`, { mode: 0o755 })
+  const cli = path.join(import.meta.dirname, "../../cli/dist/vibest")
   const root = path.join(dir, PLUGIN)
   const sockPath = path.join(dir, "vibest.sock")
   const recorded: Array<Recorded> = []

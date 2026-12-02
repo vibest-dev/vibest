@@ -198,7 +198,7 @@ it("install.sh installs over an existing identical version directory a harness w
   assert.deepInclude(r, { runs: "vibest v9.9.9", current: "9.9.9\n" })
 })
 
-it("install.sh unpacks both bin/vibest and libexec/vibest-cli and runs through the installed symlink", () => {
+it("install.sh unpacks both bin/vibest and libexec/vibestd and runs through the installed symlink", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-install-libexec-"))
   const share = path.join(root, "share")
   const bin = path.join(root, "bin")
@@ -206,10 +206,10 @@ it("install.sh unpacks both bin/vibest and libexec/vibest-cli and runs through t
   const release = path.join(root, "release")
   fs.mkdirSync(path.join(pkg, "bin"), { recursive: true })
   fs.mkdirSync(path.join(pkg, "libexec"), { recursive: true })
-  fs.writeFileSync(path.join(pkg, "libexec", "vibest-cli"), "#!/bin/sh\necho LIBEXEC:$*\n", { mode: 0o755 })
+  fs.writeFileSync(path.join(pkg, "libexec", "vibestd"), "#!/bin/sh\necho LIBEXEC:$*\n", { mode: 0o755 })
   fs.writeFileSync(
     path.join(pkg, "bin", "vibest"),
-    '#!/bin/sh\nif [ "${1:-}" = "--version" ]; then echo "vibest v9.9.9"; exit 0; fi\np="$0"\nwhile [ -L "$p" ]; do d=$(cd "$(dirname "$p")" && pwd); l=$(readlink "$p"); case "$l" in /*) p="$l" ;; *) p="$d/$l" ;; esac; done\nd=$(cd "$(dirname "$p")/.." && pwd)\nexec "$d/libexec/vibest-cli" "$@"\n',
+    '#!/bin/sh\nif [ "${1:-}" = "--version" ]; then echo "vibest v9.9.9"; exit 0; fi\np="$0"\nwhile [ -L "$p" ]; do d=$(cd "$(dirname "$p")" && pwd); l=$(readlink "$p"); case "$l" in /*) p="$l" ;; *) p="$d/$l" ;; esac; done\nd=$(cd "$(dirname "$p")/.." && pwd)\nexec "$d/libexec/vibestd" "$@"\n',
     { mode: 0o755 },
   )
   fs.mkdirSync(release)
@@ -222,7 +222,7 @@ it("install.sh unpacks both bin/vibest and libexec/vibest-cli and runs through t
     })
 
     assert.strictEqual(out.status, 0, out.stderr)
-    assert.isTrue(fs.existsSync(path.join(share, "versions", "9.9.9", "libexec", "vibest-cli")))
+    assert.isTrue(fs.existsSync(path.join(share, "versions", "9.9.9", "libexec", "vibestd")))
 
     const ran = childProcess.spawnSync(path.join(bin, "vibest"), ["status"], { encoding: "utf8" })
     assert.strictEqual(ran.status, 0, ran.stderr)

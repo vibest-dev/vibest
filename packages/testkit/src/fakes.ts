@@ -101,6 +101,10 @@ export const withStdin = (input: string, command: string, args: ReadonlyArray<st
 export const PATH_WITHOUT_HARNESS_CLIS = "/usr/bin:/bin"
 
 const mainTs = `${import.meta.dirname}/../../cli/src/main.ts`
+const vibestBin = `${import.meta.dirname}/../../cli/dist/vibest`
+
+const isDaemonEntry = (args: ReadonlyArray<string>) =>
+  args[0] === "daemon" && (args.includes("--foreground") || args[1] === "import-check")
 
 export const noteRecorded = (daemonInfo: string) =>
   Effect.gen(function* () {
@@ -120,9 +124,14 @@ export const noteRecorded = (daemonInfo: string) =>
 export const runVibest = (cwd: string, env: Record<string, string>, args: ReadonlyArray<string>, stdin = "") =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const daemonEntry = isDaemonEntry(args)
+
+    const command = daemonEntry
+      ? yield* withStdin(stdin, process.execPath, [mainTs, ...args])
+      : yield* withStdin(stdin, vibestBin, args)
 
     const handle = yield* spawner.spawn(
-      ChildProcess.make("sh", yield* withStdin(stdin, process.execPath, [mainTs, ...args]), {
+      ChildProcess.make("sh", command, {
         cwd,
         env: {
           PATH: PATH_WITHOUT_HARNESS_CLIS,
@@ -135,7 +144,7 @@ export const runVibest = (cwd: string, env: Record<string, string>, args: Readon
       }),
     )
 
-    if (args[0] === "daemon") note(Number(handle.pid), mainTs)
+    if (daemonEntry) note(Number(handle.pid), mainTs)
     const text = (s: Stream.Stream<Uint8Array, unknown>) => Stream.mkString(Stream.decodeText(s))
 
     const [stdout, stderr, code] = yield* Effect.all([text(handle.stdout), text(handle.stderr), handle.exitCode], {

@@ -18,8 +18,8 @@ use crate::caller::{CallerContext, agent_session_from_env};
 use crate::commands::{is_js_whitespace, non_empty_machine, read_text_input, resolve_lexical_path};
 use crate::parse::Values;
 use crate::rpc::{
-    DispatchOutcome, RequestedFailure, block_on, ping_has_capability, with_requested_async,
-    write_serialized_json, write_stderr_line,
+    RequestedFailure, block_on, ping_has_capability, with_requested_async, write_serialized_json,
+    write_stderr_line,
 };
 
 pub const FILE_CAP: u64 = 10 * 1024 * 1024;
@@ -234,37 +234,39 @@ async fn attempt_spawn(
         .map_err(RequestedFailure::Api)
 }
 
-pub fn run(command: &RunCommand) -> DispatchOutcome {
+pub fn run(command: &RunCommand) -> ExitCode {
     if agent_session_from_env().is_none() {
         write_stderr_line(NO_CALLING_SESSION);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     }
 
-    let input = match read_text_input(&command.prompt, "prompt") {
-        Ok(input) => input,
+    let prompt = match read_text_input(&command.prompt, "prompt") {
+        Ok(prompt) => prompt,
         Err(outcome) => return outcome,
     };
 
     let Ok(cwd) = env::current_dir() else {
-        return input.fallback();
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
     };
 
     let attachments = match read_attachments(&cwd, &command.files) {
         Ok(files) => files,
         Err(message) => {
             write_stderr_line(&message);
-            return DispatchOutcome::Exit(ExitCode::FAILURE);
+            return ExitCode::FAILURE;
         }
     };
 
     let Some(caller) = CallerContext::from_env() else {
-        return input.fallback();
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
     };
 
     let caller_env: BTreeMap<String, String> = env::vars().collect();
-    let outcome = block_on(async {
+    block_on(async {
         match with_requested_async(&caller, |client, ping, request_id| {
-            let prompt = input.text.as_str();
+            let prompt = prompt.as_str();
             let attachments = attachments.as_slice();
             let caller_env = &caller_env;
             async move {
@@ -285,8 +287,7 @@ pub fn run(command: &RunCommand) -> DispatchOutcome {
             Ok(spawned) => write_serialized_json(&spawn_output(&spawned)),
             Err(outcome) => outcome,
         }
-    });
-    input.into_outcome(outcome)
+    })
 }
 
 #[cfg(test)]

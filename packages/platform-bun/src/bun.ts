@@ -589,7 +589,7 @@ export const daemon: Host = {
 }
 
 const resolveCompiledSelf = (execPath: string): string => {
-  if (path.basename(execPath) !== "vibest-cli") return execPath
+  if (path.basename(execPath) !== "vibestd") return execPath
   const dir = path.dirname(execPath)
   const packaged = path.basename(dir) === "libexec" ? path.resolve(dir, "..", "bin", "vibest") : undefined
 
@@ -607,8 +607,3 @@ export const selfCommand: ReadonlyArray<string> =
     : [process.execPath, process.argv[1]]
 
 export { ConnectFailed, servePipe, type PipeStdio } from "./pipe-server.ts"
-
-export const exec = (file: string, args: ReadonlyArray<string>, env: Record<string, string>) => {
-  const { VIBEST_EXECUTION: _, ...inherited } = process.env
-  process.execve!(Bun.which(file) ?? file, [file, ...args], { ...inherited, ...env })
-}

@@ -32,7 +32,7 @@ use serde_json::{Map, Value};
 use vibest_sock::{Method, encode_uri_component, get};
 
 use crate::parse::{ParsedCommand, Values, parse_command};
-use crate::rpc::{DispatchOutcome, FallbackPolicy, RpcOutcome, request_json, write_stderr_line};
+use crate::rpc::{RpcOutcome, request_json, write_stderr_line};
 
 const PING_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -150,7 +150,7 @@ pub fn parse(args: &[&str]) -> Option<Command> {
     from_parsed_with_args(&parse_command(args)?, args)
 }
 
-pub fn run(command: &Command) -> DispatchOutcome {
+pub fn run(command: &Command) -> ExitCode {
     match command {
         Command::Ls { all } => ls::run(*all),
         Command::Result { id, machine } => result::run(id, machine.as_deref()),
@@ -192,26 +192,6 @@ pub fn run(command: &Command) -> DispatchOutcome {
     }
 }
 
-pub(crate) struct TextInput {
-    pub text: String,
-    pub raw_stdin: Option<Vec<u8>>,
-}
-
-impl TextInput {
-    pub fn into_outcome(self, outcome: DispatchOutcome) -> DispatchOutcome {
-        match (outcome, self.raw_stdin) {
-            (DispatchOutcome::FallbackToBun, Some(bytes)) => {
-                DispatchOutcome::FallbackToBunWithStdin(bytes)
-            }
-            (other, _) => other,
-        }
-    }
-
-    pub fn fallback(self) -> DispatchOutcome {
-        self.into_outcome(DispatchOutcome::FallbackToBun)
-    }
-}
-
 pub(crate) fn is_js_whitespace(ch: char) -> bool {
     ch.is_whitespace() || ch == '\u{FEFF}'
 }
@@ -220,22 +200,22 @@ pub(crate) fn is_empty_input(text: &str) -> bool {
     text.trim_matches(is_js_whitespace).is_empty()
 }
 
-pub(crate) fn read_text_input(raw: &str, what: &str) -> Result<TextInput, DispatchOutcome> {
-    let (text, raw_stdin) = if raw == "-" {
+pub(crate) fn read_text_input(raw: &str, what: &str) -> Result<String, ExitCode> {
+    let text = if raw == "-" {
         let mut bytes = Vec::new();
         if let Err(error) = io::stdin().read_to_end(&mut bytes) {
             write_stderr_line(&format!("InputError: {error}"));
-            return Err(DispatchOutcome::Exit(ExitCode::FAILURE));
+            return Err(ExitCode::FAILURE);
         }
-        (String::from_utf8_lossy(&bytes).into_owned(), Some(bytes))
+        String::from_utf8_lossy(&bytes).into_owned()
     } else {
-        (raw.to_string(), None)
+        raw.to_string()
     };
     if is_empty_input(&text) {
         write_stderr_line(&format!("EmptyInput: the {what} is empty"));
-        return Err(DispatchOutcome::Exit(ExitCode::FAILURE));
+        return Err(ExitCode::FAILURE);
     }
-    Ok(TextInput { text, raw_stdin })
+    Ok(text)
 }
 
 pub(crate) fn resolve_lexical_path(cwd: &Path, raw: &str) -> PathBuf {
@@ -290,27 +270,22 @@ pub(crate) fn probe_ping(socket: &Path) -> Option<Map<String, Value>> {
     Some(obj)
 }
 
-pub(crate) fn execute_mutating_void<F>(
-    method: Method,
-    route: &str,
-    on_success: F,
-) -> DispatchOutcome
+pub(crate) fn execute_mutating_void<F>(method: Method, route: &str, on_success: F) -> ExitCode
 where
     F: FnOnce() -> Option<()>,
 {
-    match request_json(method, route, None, FallbackPolicy::Mutating) {
+    match request_json(method, route, None) {
         RpcOutcome::Success(_) => match on_success() {
-            Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+            Some(()) => ExitCode::SUCCESS,
             None => {
                 write_stderr_line("InvalidResponse: failed to encode output");
-                DispatchOutcome::Exit(ExitCode::FAILURE)
+                ExitCode::FAILURE
             }
         },
         RpcOutcome::ApiFailure { stderr_line } => {
             write_stderr_line(&stderr_line);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
+            ExitCode::FAILURE
         }
-        RpcOutcome::FallbackToBun => DispatchOutcome::FallbackToBun,
     }
 }
 

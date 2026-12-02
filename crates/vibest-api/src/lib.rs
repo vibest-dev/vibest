@@ -7,7 +7,8 @@ pub mod sse;
 pub use client::{Client, DEFAULT_CONNECT_TIMEOUT, DEFAULT_TIMEOUT, PING_TIMEOUT};
 pub use daemon::{
     DAEMON_POLL_INTERVAL, DAEMON_START_TIMEOUT, DaemonOptions, SHUTDOWN_DEADLINE, SHUTDOWN_FLUSH,
-    canonical_current_exe, ensure_daemon, resolve_cli_exec_from, start_daemon,
+    canonical_current_exe, daemon_exec_override, ensure_daemon, resolve_daemon_exec_from,
+    start_daemon,
 };
 pub use error::{ApiError, TaggedError, format_tagged_error_message};
 pub use headers::CallerHeaders;

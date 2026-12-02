@@ -1,3 +1,5 @@
+use std::process::ExitCode;
+
 use serde::Serialize;
 use serde_json::{Map, Value};
 use vibest_api_types::{SessionSendRequest, SessionSendResponse};
@@ -7,8 +9,8 @@ use crate::caller::CallerContext;
 use crate::commands::{Command, non_empty_id, non_empty_machine, read_text_input};
 use crate::parse::Values;
 use crate::rpc::{
-    DispatchOutcome, RequestedFailure, block_on, execute_post_json_line, with_requested_async,
-    write_serialized_json,
+    RequestedFailure, block_on, execute_post_json_line, with_requested_async,
+    write_serialized_json, write_stderr_line,
 };
 
 pub fn send_from_values(values: &Values) -> Option<Command> {
@@ -77,23 +79,24 @@ fn send_output(sent: &SessionSendResponse) -> SendOutput<'_> {
     }
 }
 
-pub fn run_send(id: &str, machine: Option<&str>, raw_message: &str) -> DispatchOutcome {
-    let input = match read_text_input(raw_message, "message") {
-        Ok(input) => input,
+pub fn run_send(id: &str, machine: Option<&str>, raw_message: &str) -> ExitCode {
+    let message = match read_text_input(raw_message, "message") {
+        Ok(message) => message,
         Err(outcome) => return outcome,
     };
 
     let Some(caller) = CallerContext::from_env() else {
-        return input.fallback();
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
     };
 
     let route = build_action_route(id, "send", None);
-    let outcome = block_on(async {
+    block_on(async {
         match with_requested_async(&caller, |client, _ping, request| {
             let route = route.as_str();
             let payload = SessionSendRequest {
                 machine: machine.map(str::to_owned),
-                message: input.text.clone(),
+                message: message.clone(),
                 request,
                 from: None,
             };
@@ -109,21 +112,20 @@ pub fn run_send(id: &str, machine: Option<&str>, raw_message: &str) -> DispatchO
             Ok(sent) => write_serialized_json(&send_output(&sent)),
             Err(outcome) => outcome,
         }
-    });
-    input.into_outcome(outcome)
+    })
 }
 
-pub fn run_interrupt(id: &str, machine: Option<&str>) -> DispatchOutcome {
+pub fn run_interrupt(id: &str, machine: Option<&str>) -> ExitCode {
     let route = build_action_route(id, "interrupt", machine);
     execute_post_json_line(&route, None, Some)
 }
 
-pub fn run_stop(id: &str, machine: Option<&str>) -> DispatchOutcome {
+pub fn run_stop(id: &str, machine: Option<&str>) -> ExitCode {
     let route = build_action_route(id, "stop", machine);
     execute_post_json_line(&route, None, Some)
 }
 
-pub fn run_archive(id: &str, machine: Option<&str>, keep_worktree: bool) -> DispatchOutcome {
+pub fn run_archive(id: &str, machine: Option<&str>, keep_worktree: bool) -> ExitCode {
     let route = build_action_route(id, "archive", None);
     let payload = build_archive_payload(machine, keep_worktree);
     execute_post_json_line(&route, Some(&payload), Some)

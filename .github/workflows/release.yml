@@ -330,7 +330,7 @@ jobs:
             vibest-linux-x64.tar.gz)
           test "$(LC_ALL=C ls "$out")" = "$expected"
           check=$(mktemp -d) && tar -xzf "$out/vibest-linux-x64.tar.gz" -C "$check"
-          test -x "$check/libexec/vibest-cli"
+          test -x "$check/libexec/vibestd"
           test "$("$check/bin/vibest" --version)" = "vibest v$VERSION"
           "$check/bin/vibest" --help >/dev/null
           cp packages/cli/install.sh "$out/install.sh"
@@ -526,7 +526,7 @@ jobs:
           cd "$RUNNER_TEMP/darwin"
           test "$(ls github)" = vibest-darwin-arm64.tar.gz
           check=$(mktemp -d) && tar -xzf github/vibest-darwin-arm64.tar.gz -C "$check"
-          test -x "$check/libexec/vibest-cli"
+          test -x "$check/libexec/vibestd"
           test "$("$check/bin/vibest" --version)" = "vibest v$VERSION"
           "$check/bin/vibest" --help >/dev/null
           shasum -a 256 github/vibest-darwin-arm64.tar.gz > SHA256SUMS-darwin

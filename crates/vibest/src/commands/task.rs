@@ -1,11 +1,10 @@
 use serde_json::{Map, Value};
+use std::process::ExitCode;
 use vibest_sock::{Method, encode_uri_component};
 
 use crate::commands::build_query;
 use crate::parse::Values;
-use crate::rpc::{
-    DispatchOutcome, execute_get_json_line, execute_mutating_json_line, expect_array, expect_object,
-};
+use crate::rpc::{execute_get_json_line, execute_mutating_json_line, expect_array, expect_object};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TaskCommand {
@@ -101,7 +100,7 @@ fn build_update_payload(
     Value::Object(obj)
 }
 
-pub fn run(command: &TaskCommand) -> DispatchOutcome {
+pub fn run(command: &TaskCommand) -> ExitCode {
     match command {
         TaskCommand::Ls { status } => {
             let route = build_query("/api/task", &[("status", status.as_deref())]);

@@ -144,7 +144,7 @@ pub fn base_command(vibest_home: &Path, stub: &Path, workdir: &Path) -> Command 
     let mut cmd = Command::new(BIN);
     cmd.current_dir(workdir)
         .env("VIBEST_HOME", vibest_home)
-        .env("VIBEST_CLI_EXEC", stub)
+        .env("VIBEST_DAEMON_EXEC", stub)
         .env_remove("VIBEST_SESSION_ID")
         .env_remove("VIBEST_PROJECT_ID")
         .env_remove("VIBEST_HARNESS")

@@ -1,13 +1,10 @@
-use std::process::ExitCode;
-
 use serde_json::{Map, Value, json};
+use std::process::ExitCode;
 use vibest_sock::{Method, encode_uri_component};
 
+use crate::commands::read_text_input;
 use crate::parse::Values;
-use crate::rpc::{
-    DispatchOutcome, execute_get_json_line, execute_mutating_json_line, expect_array,
-    expect_object, write_stderr_line,
-};
+use crate::rpc::{execute_get_json_line, execute_mutating_json_line, expect_array, expect_object};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AttentionCommand {
@@ -31,11 +28,6 @@ pub enum AttentionCommand {
     },
 }
 
-fn is_js_blank(text: &str) -> bool {
-    text.chars()
-        .all(|ch| ch.is_whitespace() || ch == '\u{feff}')
-}
-
 pub fn from_values(subcommand: &str, values: &Values) -> Option<AttentionCommand> {
     match subcommand {
         "ls" => Some(AttentionCommand::Ls {
@@ -48,14 +40,10 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<AttentionCommand
             summary: values.arg_string("summary")?,
             task: values.flag_string("task"),
         }),
-        "reply" => {
-            let id = values.arg_string("id")?;
-            let message = values.arg_string("message")?;
-            if message == "-" {
-                return None;
-            }
-            Some(AttentionCommand::Reply { id, message })
-        }
+        "reply" => Some(AttentionCommand::Reply {
+            id: values.arg_string("id")?,
+            message: values.arg_string("message")?,
+        }),
         "resolve" => Some(AttentionCommand::Resolve {
             id: values.arg_string("id"),
             all: values.flag_bool("all"),
@@ -84,7 +72,7 @@ fn build_resolve_payload(id: Option<&str>, all: bool) -> Value {
     Value::Object(obj)
 }
 
-pub fn run(command: &AttentionCommand) -> DispatchOutcome {
+pub fn run(command: &AttentionCommand) -> ExitCode {
     match command {
         AttentionCommand::Ls { all } => {
             let route = if *all {
@@ -103,12 +91,12 @@ pub fn run(command: &AttentionCommand) -> DispatchOutcome {
             execute_mutating_json_line(Method::Post, "/api/attention", &payload, expect_object)
         }
         AttentionCommand::Reply { id, message } => {
-            if is_js_blank(message) {
-                write_stderr_line("EmptyInput: the message is empty");
-                return DispatchOutcome::Exit(ExitCode::FAILURE);
-            }
+            let text = match read_text_input(message, "message") {
+                Ok(text) => text,
+                Err(outcome) => return outcome,
+            };
             let route = format!("/api/attention/{}/reply", encode_uri_component(id));
-            let payload = json!({ "message": message });
+            let payload = json!({ "message": text });
             execute_mutating_json_line(Method::Post, &route, &payload, expect_object)
         }
         AttentionCommand::Resolve { id, all } => {
@@ -187,8 +175,20 @@ mod tests {
                 message: "-yes".to_string(),
             })
         );
-        assert_eq!(parse(&["reply", "att_1", "-"]), None);
-        assert_eq!(parse(&["reply", "att_1", "--", "-"]), None);
+        assert_eq!(
+            parse(&["reply", "att_1", "-"]),
+            Some(AttentionCommand::Reply {
+                id: "att_1".to_string(),
+                message: "-".to_string(),
+            })
+        );
+        assert_eq!(
+            parse(&["reply", "att_1", "--", "-"]),
+            Some(AttentionCommand::Reply {
+                id: "att_1".to_string(),
+                message: "-".to_string(),
+            })
+        );
         assert_eq!(parse(&["reply", "att_1"]), None);
         assert_eq!(parse(&["reply", "att_1", "a", "b"]), None);
 

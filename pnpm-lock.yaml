@@ -258,42 +258,24 @@ importers:
 
   packages/cli:
     devDependencies:
-      '@effect/platform-bun':
-        specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)
-      '@effect/sql-sqlite-bun':
-        specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)
       '@vibest/client':
         specifier: workspace:*
         version: link:../client
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
-      '@vibest/herdr-sdk':
-        specifier: workspace:*
-        version: link:../herdr-sdk
       '@vibest/platform-bun':
         specifier: workspace:*
         version: link:../platform-bun
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
-      '@vibest/plugin-builtins':
-        specifier: workspace:*
-        version: link:../plugin-builtins
-      '@vibest/plugin-harnesses':
-        specifier: workspace:*
-        version: link:../plugin-harnesses
       '@vibest/protocol':
         specifier: workspace:*
         version: link:../protocol
       '@vibest/runtime-herdr':
         specifier: workspace:*
         version: link:../runtime-herdr
-      '@vibest/runtime-herdr-core':
-        specifier: workspace:*
-        version: link:../runtime-herdr-core
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema

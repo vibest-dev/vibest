@@ -13,9 +13,9 @@ use crate::commands::api_bridge::run_vibest;
 use crate::commands::{build_query, strip_null_fields};
 use crate::parse::Values;
 use crate::rpc::{
-    DEFAULT_TIMEOUT, DispatchOutcome, FallbackPolicy, RpcOutcome, dispatch_connect_error,
-    ensure_daemon_for_caller, execute_json, format_tagged_error_message, ping_has_capability,
-    request_at, write_json_line, write_stderr_line, write_stdout_line,
+    DEFAULT_TIMEOUT, RpcOutcome, dispatch_connect_error, ensure_daemon_for_caller, execute_json,
+    format_tagged_error_message, ping_has_capability, protocol_rejection_message, request_at,
+    write_json_line, write_stderr_line, write_stdout_line,
 };
 
 const NO_LOAD_HERE: &str = "this vibestd cannot read machine load; run vibest daemon restart";
@@ -82,39 +82,42 @@ fn transform_machine_info(mut value: Value) -> Option<Map<String, Value>> {
 enum LoadResult {
     Load(Value),
     LoadError(String),
-    FallbackToBun,
+    Fatal(String),
 }
 
-fn classify_load_response(response: Response) -> LoadResult {
+fn classify_load_response(response: Response, socket: &Path) -> LoadResult {
     if response.is_success() {
         return match serde_json::from_slice::<Value>(&response.body) {
             Ok(value) if value.is_object() => LoadResult::Load(value),
-            _ => LoadResult::FallbackToBun,
+            _ => LoadResult::LoadError("malformed load response".to_string()),
         };
     }
-    if response.status == 426 {
-        return LoadResult::FallbackToBun;
+    let parsed = serde_json::from_slice::<Value>(&response.body)
+        .ok()
+        .and_then(|value| match value {
+            Value::Object(obj) => Some(obj),
+            _ => None,
+        });
+    if let Some(stderr_line) = protocol_rejection_message(response.status, parsed.as_ref(), socket)
+    {
+        return LoadResult::Fatal(stderr_line);
     }
-    let Ok(Value::Object(obj)) = serde_json::from_slice::<Value>(&response.body) else {
-        return LoadResult::FallbackToBun;
-    };
-    let Some(tag) = obj.get("_tag").and_then(Value::as_str) else {
-        return LoadResult::FallbackToBun;
-    };
-    if response.status == 409 && tag == "ProtocolRejected" {
-        return LoadResult::FallbackToBun;
+    if let Some(ref obj) = parsed
+        && let Some(tag) = obj.get("_tag").and_then(Value::as_str)
+    {
+        return match format_tagged_error_message(tag, obj) {
+            Some(message) => LoadResult::LoadError(message),
+            None => LoadResult::LoadError(tag.to_string()),
+        };
     }
-    match format_tagged_error_message(tag, &obj) {
-        Some(message) => LoadResult::LoadError(message),
-        None => LoadResult::FallbackToBun,
-    }
+    LoadResult::LoadError(format!("HTTP {}", response.status))
 }
 
 fn fetch_machine_load(socket: &Path, headers: &[(String, String)], name: &str) -> LoadResult {
     let route = build_query("/api/machine/load", &[("machine", Some(name))]);
     match request(socket, Method::Get, &route, headers, &[], DEFAULT_TIMEOUT) {
-        Ok(response) => classify_load_response(response),
-        Err(_) => LoadResult::FallbackToBun,
+        Ok(response) => classify_load_response(response, socket),
+        Err(error) => LoadResult::LoadError(error.to_string()),
     }
 }
 
@@ -123,7 +126,7 @@ fn enrich_machines(
     headers: &[(String, String)],
     reads_load: bool,
     machines: Vec<Map<String, Value>>,
-) -> Option<Value> {
+) -> Result<Value, String> {
     if !reads_load {
         let out = machines
             .into_iter()
@@ -135,21 +138,26 @@ fn enrich_machines(
                 Value::Object(machine)
             })
             .collect();
-        return Some(Value::Array(out));
+        return Ok(Value::Array(out));
     }
 
     if machines.is_empty() {
-        return Some(Value::Array(Vec::new()));
+        return Ok(Value::Array(Vec::new()));
     }
 
     let load_results: Vec<LoadResult> = if machines.len() == 1 {
-        let name = machines[0].get("name")?.as_str()?;
+        let Some(name) = machines[0].get("name").and_then(Value::as_str) else {
+            return Err("InvalidResponse: machine entry missing name".to_string());
+        };
         vec![fetch_machine_load(socket, headers, name)]
     } else {
-        let names: Vec<&str> = machines
+        let Some(names): Option<Vec<&str>> = machines
             .iter()
             .map(|machine| machine.get("name").and_then(Value::as_str))
-            .collect::<Option<_>>()?;
+            .collect()
+        else {
+            return Err("InvalidResponse: machine entry missing name".to_string());
+        };
         thread::scope(|scope| {
             let handles: Vec<_> = names
                 .into_iter()
@@ -157,7 +165,11 @@ fn enrich_machines(
                 .collect();
             handles
                 .into_iter()
-                .map(|handle| handle.join().unwrap_or(LoadResult::FallbackToBun))
+                .map(|handle| {
+                    handle
+                        .join()
+                        .unwrap_or_else(|_| LoadResult::LoadError("load worker failed".to_string()))
+                })
                 .collect()
         })
     };
@@ -171,19 +183,20 @@ fn enrich_machines(
             LoadResult::LoadError(message) => {
                 machine.insert("loadError".to_string(), Value::String(message));
             }
-            LoadResult::FallbackToBun => return None,
+            LoadResult::Fatal(stderr_line) => return Err(stderr_line),
         }
         out.push(Value::Object(machine));
     }
-    Some(Value::Array(out))
+    Ok(Value::Array(out))
 }
 
-fn run_ls() -> DispatchOutcome {
+fn run_ls() -> ExitCode {
     if let Some(outcome) = require_user("machine ls") {
         return outcome;
     }
     let Some(caller) = CallerContext::from_env() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
     };
     let socket = socket_path_in(&vibest_home());
     let ping = match ensure_daemon_for_caller(&socket, false) {
@@ -199,35 +212,42 @@ fn run_ls() -> DispatchOutcome {
         "/api/machine",
         None,
         DEFAULT_TIMEOUT,
-        FallbackPolicy::Read,
     );
     let machines = match list_outcome {
         RpcOutcome::Success(response) => {
             let Ok(Value::Array(items)) = serde_json::from_slice::<Value>(&response.body) else {
-                return DispatchOutcome::FallbackToBun;
+                write_stderr_line("InvalidResponse: malformed machine list");
+                return ExitCode::FAILURE;
             };
             let Some(parsed) = items
                 .into_iter()
                 .map(transform_machine_info)
                 .collect::<Option<Vec<_>>>()
             else {
-                return DispatchOutcome::FallbackToBun;
+                write_stderr_line("InvalidResponse: unexpected machine payload");
+                return ExitCode::FAILURE;
             };
             parsed
         }
         RpcOutcome::ApiFailure { stderr_line } => {
             write_stderr_line(&stderr_line);
-            return DispatchOutcome::Exit(ExitCode::FAILURE);
+            return ExitCode::FAILURE;
         }
-        RpcOutcome::FallbackToBun => return DispatchOutcome::FallbackToBun,
     };
 
-    let Some(enriched) = enrich_machines(&socket, &headers, reads_load, machines) else {
-        return DispatchOutcome::FallbackToBun;
+    let enriched = match enrich_machines(&socket, &headers, reads_load, machines) {
+        Ok(value) => value,
+        Err(stderr_line) => {
+            write_stderr_line(&stderr_line);
+            return ExitCode::FAILURE;
+        }
     };
     match write_json_line(&enriched) {
-        Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
-        None => DispatchOutcome::FallbackToBun,
+        Some(()) => ExitCode::SUCCESS,
+        None => {
+            write_stderr_line("InvalidResponse: failed to encode output");
+            ExitCode::FAILURE
+        }
     }
 }
 
@@ -247,21 +267,18 @@ fn format_remove_response(name: &str, mut value: Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
-fn run_remove(name: &str) -> DispatchOutcome {
+fn run_remove(name: &str) -> ExitCode {
     if let Some(outcome) = require_user("machine remove") {
         return outcome;
     }
     if name.is_empty() {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("InvalidInput: machine name must not be empty");
+        return ExitCode::FAILURE;
     }
     let route = format!("/api/machine/{}", encode_uri_component(name));
-    execute_json(
-        Method::Delete,
-        &route,
-        None,
-        FallbackPolicy::Mutating,
-        |value| write_json_line(&format_remove_response(name, value)?),
-    )
+    execute_json(Method::Delete, &route, None, |value| {
+        write_json_line(&format_remove_response(name, value)?)
+    })
 }
 
 fn format_machine_added_line(added: &MachineAddResponse) -> String {
@@ -284,12 +301,13 @@ fn format_machine_note_line(note: &MachineAddResponseNotesItem) -> String {
     format!("note{plugin}: {}{fix}", note.message)
 }
 
-fn run_add(name: &str, target: &str) -> DispatchOutcome {
+fn run_add(name: &str, target: &str) -> ExitCode {
     if let Some(outcome) = require_user("machine add") {
         return outcome;
     }
     if name.is_empty() {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("InvalidInput: machine name must not be empty");
+        return ExitCode::FAILURE;
     }
     let payload = MachineAddRequest {
         name: name.to_string(),
@@ -307,7 +325,7 @@ fn run_add(name: &str, target: &str) -> DispatchOutcome {
     })
 }
 
-pub fn run(command: &MachineCommand) -> DispatchOutcome {
+pub fn run(command: &MachineCommand) -> ExitCode {
     match command {
         MachineCommand::Add { name, target } => run_add(name, target),
         MachineCommand::Ls => run_ls(),

@@ -11,8 +11,8 @@ use crate::caller::CallerContext;
 use crate::commands::{non_empty_machine, strip_null_fields};
 use crate::parse::Values;
 use crate::rpc::{
-    DispatchOutcome, block_on, connect_api_async, dispatch_api_error, dispatch_connect_error,
-    ping_has_capability, write_json_line, write_serialized_json, write_stderr_line,
+    block_on, connect_api_async, dispatch_api_error, dispatch_connect_error, ping_has_capability,
+    write_json_line, write_serialized_json, write_stderr_line,
 };
 
 const NO_AGENTS_HERE: &str =
@@ -154,18 +154,14 @@ fn transform_subscriptions(mut value: Value) -> Option<Value> {
     Some(value)
 }
 
-async fn run_agent_get_async(
-    caller: &CallerContext,
-    id: &str,
-    machine: Option<&str>,
-) -> DispatchOutcome {
+async fn run_agent_get_async(caller: &CallerContext, id: &str, machine: Option<&str>) -> ExitCode {
     let (client, ping) = match connect_api_async(caller).await {
         Ok(pair) => pair,
         Err(error) => return dispatch_connect_error(error),
     };
     if !ping_has_capability(&ping, capabilities::AGENTS) {
         write_stderr_line(NO_AGENTS_HERE);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+        return ExitCode::FAILURE;
     }
 
     let query = AgentListQuery {
@@ -184,14 +180,14 @@ async fn run_agent_get_async(
     }
 
     write_stderr_line(&format_unknown_agent_error(id, &listing));
-    DispatchOutcome::Exit(ExitCode::FAILURE)
+    ExitCode::FAILURE
 }
 
 async fn run_harness_models_async(
     caller: &CallerContext,
     harness: Option<&str>,
     provider: Option<&str>,
-) -> DispatchOutcome {
+) -> ExitCode {
     let (client, _ping) = match connect_api_async(caller).await {
         Ok(pair) => pair,
         Err(error) => return dispatch_connect_error(error),
@@ -213,12 +209,12 @@ async fn run_harness_models_async(
         Ok(output) => write_serialized_json(&output),
         Err(message) => {
             write_stderr_line(&message);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
+            ExitCode::FAILURE
         }
     }
 }
 
-async fn run_harness_usage_async(caller: &CallerContext) -> DispatchOutcome {
+async fn run_harness_usage_async(caller: &CallerContext) -> ExitCode {
     let (client, _ping) = match connect_api_async(caller).await {
         Ok(pair) => pair,
         Err(error) => return dispatch_connect_error(error),
@@ -230,17 +226,22 @@ async fn run_harness_usage_async(caller: &CallerContext) -> DispatchOutcome {
     };
 
     let Some(transformed) = transform_subscriptions(raw) else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("InvalidResponse: unexpected response payload");
+        return ExitCode::FAILURE;
     };
     match write_json_line(&transformed) {
-        Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
-        None => DispatchOutcome::FallbackToBun,
+        Some(()) => ExitCode::SUCCESS,
+        None => {
+            write_stderr_line("InvalidResponse: failed to encode output");
+            ExitCode::FAILURE
+        }
     }
 }
 
-pub fn run(command: &CatalogCommand) -> DispatchOutcome {
+pub fn run(command: &CatalogCommand) -> ExitCode {
     let Some(caller) = CallerContext::from_env() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
     };
     match command {
         CatalogCommand::AgentGet { id, machine } => {

@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use vibest_sock::vibest_home;
 
 use crate::parse::Values;
-use crate::rpc::{DispatchOutcome, write_json_line, write_stderr_line, write_stdout_line};
+use crate::rpc::{write_json_line, write_stderr_line, write_stdout_line};
 
 include!(concat!(env!("OUT_DIR"), "/builtin_skills.rs"));
 
@@ -213,33 +213,33 @@ pub fn resolve_skill_path(home: &Path, name: Option<&str>) -> Result<PathBuf, St
     })
 }
 
-pub fn run(cmd: &SkillCommand) -> DispatchOutcome {
+pub fn run(cmd: &SkillCommand) -> ExitCode {
     match cmd {
         SkillCommand::Ls => match write_json_line(&list_skills_json()) {
-            Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+            Some(()) => ExitCode::SUCCESS,
             None => {
                 write_stderr_line("InvalidResponse: failed to encode output");
-                DispatchOutcome::Exit(ExitCode::FAILURE)
+                ExitCode::FAILURE
             }
         },
         SkillCommand::Get { name } => match find_skill(name) {
             Some(skill) => {
                 write_stdout_line(skill.body.trim_end());
-                DispatchOutcome::Exit(ExitCode::SUCCESS)
+                ExitCode::SUCCESS
             }
             None => {
                 write_stderr_line(&unknown_skill_error(name));
-                DispatchOutcome::Exit(ExitCode::FAILURE)
+                ExitCode::FAILURE
             }
         },
         SkillCommand::Path { name } => match resolve_skill_path(&vibest_home(), name.as_deref()) {
             Ok(path) => {
                 write_stdout_line(&path.to_string_lossy());
-                DispatchOutcome::Exit(ExitCode::SUCCESS)
+                ExitCode::SUCCESS
             }
             Err(message) => {
                 write_stderr_line(&message);
-                DispatchOutcome::Exit(ExitCode::FAILURE)
+                ExitCode::FAILURE
             }
         },
     }

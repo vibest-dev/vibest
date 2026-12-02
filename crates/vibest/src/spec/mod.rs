@@ -3,8 +3,6 @@ mod sessions;
 mod system;
 mod tools;
 
-use serde_json::{Value, json};
-
 pub(super) const TEXT_DESC: &str =
     "The text, or - to read it from stdin. Put -- before it when it starts with -";
 
@@ -81,16 +79,6 @@ impl ValueKind {
             Self::Int => "integer",
             Self::Choice(_) => "choice",
             Self::KeyValue => "key=value",
-        }
-    }
-
-    pub const fn tag(self) -> &'static str {
-        match self {
-            Self::Boolean => "Boolean",
-            Self::String => "String",
-            Self::Int => "Int",
-            Self::Choice(_) => "Choice",
-            Self::KeyValue => "KeyValuePair",
         }
     }
 
@@ -357,7 +345,6 @@ const LOG_LEVEL_CHOICES: &[&str] = &[
 pub const BUILTINS: &[FlagSpec] = &[
     FlagSpec::boolean("help", "Show help information").aliases(&["h"]),
     FlagSpec::boolean("version", "Show version information").aliases(&["v"]),
-    FlagSpec::boolean("wizard", "Start wizard mode for a command"),
     FlagSpec::new(
         "completions",
         "Print shell completion script",
@@ -411,83 +398,3 @@ pub const ROOT_SPEC: CommandSpec = CommandSpec::new(
 )
 .params(sessions::ENTRY_PARAMS)
 .commands(ROOT_COMMANDS);
-
-fn serialize_bounds(count: Count, value: &mut Value) {
-    if let Count::Repeated { min, max, .. } = count {
-        if let Some(min) = min {
-            value["min"] = min.into();
-        }
-        if let Some(max) = max {
-            value["max"] = max.into();
-        }
-    }
-}
-
-fn serialize_default(count: Count, value: &mut Value) {
-    if let Count::Default(default) = count {
-        value["default"] = match default {
-            DefaultValue::Bool(flag) => flag.into(),
-            DefaultValue::Text(text) => text.into(),
-        };
-    }
-}
-
-fn serialize_flag(flag: &FlagSpec) -> Value {
-    let mut value = json!({
-        "name": flag.name,
-        "aliases": flag.aliases,
-        "type": flag.metavar.unwrap_or(flag.kind.tag()),
-        "choices": flag.kind.choices(),
-        "description": flag.description,
-        "hidden": flag.hidden,
-        "optional": flag.is_optional(),
-        "repeated": flag.is_repeated(),
-    });
-    serialize_bounds(flag.count, &mut value);
-    serialize_default(flag.count, &mut value);
-    value
-}
-
-fn serialize_arg(arg: &ArgSpec) -> Value {
-    let mut value = json!({
-        "name": arg.name,
-        "type": arg.metavar.unwrap_or(arg.kind.tag()),
-        "choices": arg.kind.choices(),
-        "description": arg.description,
-        "required": arg.is_required(),
-        "variadic": arg.is_variadic(),
-    });
-    serialize_bounds(arg.count, &mut value);
-    serialize_default(arg.count, &mut value);
-    value
-}
-
-fn serialize_param_order(param: &ParamSpec) -> Value {
-    match param {
-        ParamSpec::Arg(arg) => json!({ "kind": "argument", "name": arg.name }),
-        ParamSpec::Flag(flag) => json!({ "kind": "flag", "name": flag.name }),
-    }
-}
-
-fn serialize_command(spec: &CommandSpec) -> Value {
-    json!({
-        "name": spec.name,
-        "alias": spec.alias,
-        "group": spec.group,
-        "summary": spec.summary,
-        "description": spec.description,
-        "hidden": spec.hidden,
-        "arguments": spec.args().map(serialize_arg).collect::<Vec<_>>(),
-        "flags": spec.flags().map(serialize_flag).collect::<Vec<_>>(),
-        "paramOrder": spec.params.iter().map(serialize_param_order).collect::<Vec<_>>(),
-        "commands": spec.commands.iter().map(serialize_command).collect::<Vec<_>>(),
-    })
-}
-
-pub fn dump_json() -> Value {
-    json!({
-        "rootFooter": ROOT_HELP_FOOTER,
-        "builtins": BUILTINS.iter().map(serialize_flag).collect::<Vec<_>>(),
-        "root": serialize_command(&ROOT_SPEC),
-    })
-}

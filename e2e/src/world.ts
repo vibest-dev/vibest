@@ -34,7 +34,7 @@ const target = () => {
     return {
       binary: path.join(modules, ".bin/vibest"),
       compiled: path.join(pkg, "bin/vibest"),
-      compiledCli: path.join(pkg, "libexec/vibest-cli"),
+      compiledCli: path.join(pkg, "libexec/vibestd"),
       harnesses: path.join(install, "e2e-harnesses"),
     }
   }
@@ -49,7 +49,7 @@ const target = () => {
     return {
       binary: path.join(install, "bin/vibest"),
       compiled: path.join(version, "bin/vibest"),
-      compiledCli: path.join(version, "libexec/vibest-cli"),
+      compiledCli: path.join(version, "libexec/vibestd"),
       harnesses: path.join(install, "e2e-harnesses"),
     }
   }
@@ -59,7 +59,7 @@ const target = () => {
   return {
     binary: compiled,
     compiled,
-    compiledCli: path.join(checkout, "packages/cli/dist/vibest-cli"),
+    compiledCli: path.join(checkout, "packages/cli/dist/vibestd"),
     harnesses: path.join(checkout, "packages/cli/harnesses"),
   }
 }
@@ -68,7 +68,7 @@ export const { binary, compiled, compiledCli, harnesses } = target()
 
 export const copyCompiled = async (root: string) => {
   const bin = path.join(root, "bin", "vibest")
-  const cli = path.join(root, "libexec", "vibest-cli")
+  const cli = path.join(root, "libexec", "vibestd")
   await fsPromises.mkdir(path.dirname(bin), { recursive: true })
   await fsPromises.mkdir(path.dirname(cli), { recursive: true })
   await fsPromises.copyFile(compiled, bin)
