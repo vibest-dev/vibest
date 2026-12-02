@@ -11,7 +11,8 @@
   "scripts": {
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.script.json && tsrs --noEmit --fast -p test/tsconfig.json",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/protocol",
-    "contract": "bun script/contract.ts"
+    "contract": "bun script/contract.ts",
+    "gen:rust": "bun script/gen-rust.ts"
   },
   "dependencies": {
     "@vibest/schema": "workspace:*",
