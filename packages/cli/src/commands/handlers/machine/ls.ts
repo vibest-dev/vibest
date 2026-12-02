@@ -7,8 +7,8 @@ import { Commands } from "../../commands.ts"
 
 const NO_LOAD_HERE = "this vibestd cannot read machine load; run vibest daemon restart"
 
-export default Runtime.handler(Commands.commands.machine.commands.list, () =>
-  userOnly("machine list").pipe(
+export default Runtime.handler(Commands.commands.machine.commands.ls, () =>
+  userOnly("machine ls").pipe(
     Effect.andThen(
       vibest((client) =>
         Effect.gen(function* () {

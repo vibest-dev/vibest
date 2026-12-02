@@ -8,13 +8,12 @@ working.
 ## MCP1. Configuring and listing MCP servers (Scheme A CLI)
 
 `vibest mcp add` writes a local or remote MCP server definition to `~/.vibest/mcp.json`; `vibest mcp remove <server>`
-(alias `rm`) deletes the server and stops its connection. Progressive discovery lives under `vibest mcp list` (alias
-`ls`):
+(alias `rm`) deletes the server and stops its connection. Progressive discovery lives under `vibest mcp ls`:
 
-- `vibest mcp list`: lists configured servers with type, status, cached tool count, and supported capabilities.
-- `vibest mcp list <server>`: inspects `<server>` (tools with compact `renderTsShape` signatures, SEP-2640 skills, and SEP-3415 events).
-- `vibest mcp list <server> --skills` / `--events`: filters to only skills or only events.
-- `vibest mcp list <server> <tool>`: shows full metadata, compact TypeScript signature, and `inputSchema` for `<tool>`.
+- `vibest mcp ls`: lists configured servers with type, status, cached tool count, and supported capabilities.
+- `vibest mcp ls <server>`: inspects `<server>` (tools with compact `renderTsShape` signatures, SEP-2640 skills, and SEP-3415 events).
+- `vibest mcp ls <server> --skills` / `--events`: filters to only skills or only events.
+- `vibest mcp ls <server> <tool>`: shows full metadata, compact TypeScript signature, and `inputSchema` for `<tool>`.
 
 `vibest mcp search <query>` searches cached tools across configured servers; `vibest mcp read <server> <uri>` reads a
 `skill://` or standard MCP resource URI; `vibest mcp call` accepts both `<server> <tool> [json]` and `<server.tool> [json]`.
@@ -69,7 +68,7 @@ connect, on `notifications/tools/list_changed`, and once automatically when `cal
 
 ## MCP7. SEP-2640 Skills over MCP and resource reading with scratchpad overflow guard
 
-Servers advertising `io.modelcontextprotocol/skills` expose `skills/list` (`vibest mcp list <server> --skills`,
+Servers advertising `io.modelcontextprotocol/skills` expose `skills/list` (`vibest mcp ls <server> --skills`,
 paginated up to 20 pages) returning progressive skill frontmatter (`uri`, `frontmatter`, `resources` with optional
 `digest` and `size`). `vibest mcp read <server> <uri>` invokes `resources/read` and, whenever a `skill://` resource
 carries a `sha256:<64-hex>` digest in `skills/list`, verifies the SHA-256 hash of the returned content using
@@ -79,6 +78,6 @@ guard output size (default 32 KiB): oversized results are written to `$VIBEST_SC
 
 ## MCP8. SEP-3415 MCP Events
 
-Servers advertising `io.modelcontextprotocol/events` expose `events/list` (`vibest mcp list <server> --events`) and
+Servers advertising `io.modelcontextprotocol/events` expose `events/list` (`vibest mcp ls <server> --events`) and
 `events/stream` routed by `_meta["io.modelcontextprotocol/subscriptionId"]`, with a 60-second heartbeat silence timeout,
 `active.truncated` cursor gap detection, and pool stream pinning (an extra `RcMap` reference on the pooled slot) while subscribed.

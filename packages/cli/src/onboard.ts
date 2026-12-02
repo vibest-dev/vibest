@@ -409,7 +409,7 @@ export const updateHarnesses = <E>(client: Pick<Client<E>, "server.harness">, on
     const named = only === undefined ? undefined : rows.find((row) => row.harness === only)
 
     if (only !== undefined && named === undefined)
-      return yield* new LaunchFailed({ message: `no harness named ${only}; see vibest harness list` })
+      return yield* new LaunchFailed({ message: `no harness named ${only}; see vibest harness ls` })
     const targets = named === undefined ? rows.filter(outdated) : [named]
 
     for (const row of targets) yield* offerUpdate(row, list)

@@ -56,13 +56,12 @@ describe("vibest --help", () => {
 
 describe("vibest skill without vibestd", () => {
   it.effect(
-    "list and ls print every built-in skill as JSON",
+    "ls prints every built-in skill as JSON",
     () =>
       Effect.gen(function* () {
-        const [list, ls] = yield* Effect.all([vibest(["skill", "list"]), vibest(["skill", "ls"])])
-        assert.strictEqual(list.code, 0)
-        assert.strictEqual(ls.stdout, list.stdout)
-        const skills = JSON.parse(list.stdout) as ReadonlyArray<{ name: string; description: string }>
+        const ls = yield* vibest(["skill", "ls"])
+        assert.strictEqual(ls.code, 0)
+        const skills = JSON.parse(ls.stdout) as ReadonlyArray<{ name: string; description: string }>
         assert.deepStrictEqual(
           skills.map((skill) => skill.name),
           ["core", "delegate", "mcp", "pipeline"],

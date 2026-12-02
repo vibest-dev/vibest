@@ -5,4 +5,4 @@ import { Runtime } from "../../../framework/runtime.ts"
 import { listSkills } from "../../../skills.ts"
 import { Commands } from "../../commands.ts"
 
-export default Runtime.handler(Commands.commands.skill.commands.list, () => Effect.flatMap(listSkills, json))
+export default Runtime.handler(Commands.commands.skill.commands.ls, () => Effect.flatMap(listSkills, json))

@@ -65,7 +65,7 @@ const startWithHungPlugin = async (w: World) => {
   await fs.writeFile(file, hungTeardownPlugin)
   await w.daemon()
   await until("the hung-teardown plugin active", async () =>
-    (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"])).some(
+    (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
       (p) => p.id === "hung-teardown" && p.status === "active",
     ),
   )
@@ -230,7 +230,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D10",
     title:
-      "vibest event list prints a session's facts, or all facts, as JSON lines in order, --follow prints later facts once each, and an unknown session fails with NoSuchSession",
+      "vibest event ls prints a session's facts, or all facts, as JSON lines in order, --follow prints later facts once each, and an unknown session fails with NoSuchSession",
     run: async (w) => {
       const p = await piProject(w, "d10")
       let follower: ReturnType<typeof Bun.spawn> | undefined
@@ -240,7 +240,7 @@ const checks: ReadonlyArray<Check> = [
         const sub = await p.runSub("d10")
         await until("the subagent's execution ended", () => p.idle(sub), 60_000)
         await expectReplied(w, sub)
-        const events = (...args: Array<string>) => w.vibest(["event", "list", ...args], { cwd: p.repo, env: p.env })
+        const events = (...args: Array<string>) => w.vibest(["event", "ls", ...args], { cwd: p.repo, env: p.env })
         const own = printed((await events("--session", sub)).stdout)
         const recorded = factsOf(w, sub)
         expect(
@@ -291,7 +291,7 @@ const checks: ReadonlyArray<Check> = [
           `--after=-1 exited ${negative.code}: ${negative.stdout}${negative.stderr}`,
         )
 
-        follower = Bun.spawn([binary, "event", "list", "--session", sub, "--after", String(cut), "--follow"], {
+        follower = Bun.spawn([binary, "event", "ls", "--session", sub, "--after", String(cut), "--follow"], {
           cwd: p.repo,
           env: w.env(p.env),
           stdin: "ignore",

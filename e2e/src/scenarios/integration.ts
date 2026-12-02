@@ -334,9 +334,9 @@ const checks: ReadonlyArray<Check> = [
         expect(!/^ {2}(connect|herdr)\b/m.test(help.stdout), `connect or herdr listed:\n${help.stdout}`)
         expect(help.stdout.includes("vibest skill get core"), help.stdout)
 
-        const [list, ls] = [await vibest("skill", "list"), await vibest("skill", "ls")]
-        expect(list.code === 0 && ls.stdout === list.stdout, `skill list/ls: ${list.stderr}${ls.stderr}`)
-        const names = (JSON.parse(list.stdout) as Array<{ name: string }>).map((skill) => skill.name)
+        const ls = await vibest("skill", "ls")
+        expect(ls.code === 0, `skill ls: ${ls.stderr}`)
+        const names = (JSON.parse(ls.stdout) as Array<{ name: string }>).map((skill) => skill.name)
         expect(names.join() === "core,delegate,mcp,pipeline", `skills: ${names.join()}`)
 
         const core = await vibest("skill", "get", "core")

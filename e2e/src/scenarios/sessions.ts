@@ -566,7 +566,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.mkdir(path.dirname(pluginFile), { recursive: true })
         await fs.writeFile(pluginFile, filesPlugin(seenFile))
         await until("the see-files plugin active", async () =>
-          (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"])).some(
+          (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
             (plugin) => plugin.id === "see-files" && plugin.status === "active",
           ),
         )
@@ -631,7 +631,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S58",
     title:
-      "vibest worktree list shows each worktree vibest made, grouped by project: a live session's worktree with that session live, an archived session's dirty worktree with the changed-file count and that session archived, a clean worktree kept with --keep-worktree, commits on no branch as unsaved, and each repository of a project of several repositories",
+      "vibest worktree ls shows each worktree vibest made, grouped by project: a live session's worktree with that session live, an archived session's dirty worktree with the changed-file count and that session archived, a clean worktree kept with --keep-worktree, commits on no branch as unsaved, and each repository of a project of several repositories",
     run: async (w) => {
       const p = await piProject(w, "s58")
       const multi = `${w.herdrSession}-s58m`
@@ -742,7 +742,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(path.join(path.dirname(bucket), ".DS_Store"), "")
         await fs.writeFile(path.join(bucket, ".DS_Store"), "")
         await fs.symlink("dead", path.join(bucket, "dead"))
-        const listed = await w.json<Listed>(["worktree", "list"], { cwd: p.repo, env: p.env })
+        const listed = await w.json<Listed>(["worktree", "ls"], { cwd: p.repo, env: p.env })
 
         const expectTree = (id: string, title: string, sessionState: string, repo: (repository: Repo) => boolean) => {
           const found = find(listed, id)
@@ -818,7 +818,7 @@ const checks: ReadonlyArray<Check> = [
         expect(await same(bothTree.project.directory, combo), bothTree.project.directory)
         expect(await same(liveTree.project.directory, p.repo), liveTree.project.directory)
 
-        const only = await w.json<Listed>(["worktree", "list", "--project", liveTree.project.id], {
+        const only = await w.json<Listed>(["worktree", "ls", "--project", liveTree.project.id], {
           cwd: p.repo,
           env: p.env,
         })
@@ -828,19 +828,19 @@ const checks: ReadonlyArray<Check> = [
           JSON.stringify(only.projects),
         )
         expect(!JSON.stringify(only).includes(both), "--project included the other project")
-        const byFolder = await w.json<Listed>(["worktree", "list", "--project", p.repo], { cwd: p.repo, env: p.env })
+        const byFolder = await w.json<Listed>(["worktree", "ls", "--project", p.repo], { cwd: p.repo, env: p.env })
         expect(
           byFolder.projects.length === 1 && byFolder.projects[0]!.id === liveTree.project.id,
           JSON.stringify(byFolder),
         )
 
-        const missing = await w.vibest(["worktree", "list", "--project", "no-such-project"], {
+        const missing = await w.vibest(["worktree", "ls", "--project", "no-such-project"], {
           cwd: p.repo,
           env: p.env,
         })
 
         expect(missing.code !== 0 && missing.stderr.includes("no project"), missing.stderr)
-        const fromAgent = await w.okViaEntry(["worktree", "list"], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
+        const fromAgent = await w.okViaEntry(["worktree", "ls"], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
         expect(fromAgent.includes(live.id), "an agent cannot list worktrees")
 
         const index = await git(w, kept.worktree, "rev-parse", "--path-format=absolute", "--git-path", "index")
@@ -848,7 +848,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(index, "bad")
 
         try {
-          const unreadable = await w.json<Listed>(["worktree", "list"], { cwd: p.repo, env: p.env })
+          const unreadable = await w.json<Listed>(["worktree", "ls"], { cwd: p.repo, env: p.env })
           const keptRepos = find(unreadable, kept.id)?.worktree.repositories ?? []
           expect(
             keptRepos.length === 1 && keptRepos[0]!.state === "unknown",

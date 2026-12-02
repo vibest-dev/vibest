@@ -98,7 +98,7 @@ model: gpt-6.2-astra
 You are a reviewer. Read the diff of the branch you are given against main …
 ```
 
-A saved file is listed by `vibest agent list` within a few seconds, without restarting vibestd, and removing it
+A saved file is listed by `vibest agent ls` within a few seconds, without restarting vibestd, and removing it
 removes the agent. `vibest run --agent <id>` starts a session with that file's prompt, and the session facts of every
 new session list the agents it can start (`<id> (<description>)`, the first 20). `vibest agent get <id>` prints one
 definition with its whole prompt. A session takes an edited file at its next process start, never mid-conversation.
@@ -107,7 +107,7 @@ definition with its whole prompt. A session takes an edited file at its next pro
 
 A file that breaks a rule (a bad file name, an unknown or repeated key, no or a blank description, an empty prompt,
 `provider` or `model` without `harness`, `name` unlike the file name) registers nothing and is reported, never dropped:
-under `invalid` in `vibest agent list` with its path and error, in `vibest doctor` with the fix, and by
+under `invalid` in `vibest agent ls` with its path and error, in `vibest doctor` with the fix, and by
 `vibest run --agent <id>`, which is refused with that error. An invalid file whose id is a builtin's (`general.md`)
 does not fall back to the builtin: starts of that agent, a plain `vibest run` included, are refused with the file's error
 until it is fixed or removed. A file that still names `extends` is that case: `extends` is an unknown key, so the old
@@ -175,7 +175,7 @@ directly with `vibest send`.
 
 ## S58. Listing worktrees
 
-`vibest worktree list` prints JSON, grouped by project, of the worktrees vibest made for this machine's projects:
+`vibest worktree ls` prints JSON, grouped by project, of the worktrees vibest made for this machine's projects:
 directories under its worktrees root that belong to the project. Each worktree has its path, and for each repository in
 it (one, or one folder per repository in a project of several) that repository's folder, its branch or detached commit,
 and its state computed then with git: dirty with the number of changed files, unsaved (commits on no branch, lost if
@@ -203,7 +203,7 @@ since then and nothing waits for it, and answers whether it stopped it.
 An agent file may declare `mcpServers` as an inline or block YAML list of centrally configured MCP server names (omitted
 inherits all enabled servers; `[]` or an empty block disables all external MCP servers). Claude Code inline server
 config objects and unconfigured or disabled server names never invalidate the agent or block `vibest run --agent <id>`:
-named inline entries extract the server name and surface non-blocking `warnings` in `vibest agent list` and
+named inline entries extract the server name and surface non-blocking `warnings` in `vibest agent ls` and
 `vibest agent get <id>`. For a session of a scoped agent, `vibestd` filters `Session facts`, `mcp.list`, `mcp.tools`,
 `mcp.search`, and `codemode.declarations` to the allowlist, refuses disallowed servers with `Forbidden` before waking or
 connecting them across MCP, CodeMode, and Automation creation, and enforces the same allowlist during background

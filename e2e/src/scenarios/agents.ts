@@ -65,7 +65,7 @@ const writeAgent = async (w: World, name: string, text: string) => {
   return file
 }
 
-const listing = (w: World) => w.json<Listed>(["agent", "list"])
+const listing = (w: World) => w.json<Listed>(["agent", "ls"])
 
 const listed = (w: World, what: string, ok: (l: Listed) => boolean) =>
   until(what, async () => ok(await listing(w)), 20_000)
@@ -207,7 +207,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S60",
     title:
-      "a file in ~/.vibest/agents defines an agent on its own: vibest agent list shows it without restarting vibestd, vibest run --agent starts it with that file's prompt and not a builtin's, every new session's facts list it, and removing the file removes it",
+      "a file in ~/.vibest/agents defines an agent on its own: vibest agent ls shows it without restarting vibestd, vibest run --agent starts it with that file's prompt and not a builtin's, every new session's facts list it, and removing the file removes it",
     run: async (w) => {
       needs("pi", "herdr")
       const { model } = await withEntry(w, "file")
@@ -418,7 +418,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S65",
     title:
-      "a home plugin registers an agent read from a Claude Code style .claude/agents/<name>.md file: vibest agent list names the plugin and vibest run --agent starts it with the file's prompt",
+      "a home plugin registers an agent read from a Claude Code style .claude/agents/<name>.md file: vibest agent ls names the plugin and vibest run --agent starts it with the file's prompt",
     run: async (w) => {
       needs("pi", "herdr")
       const { model } = await withEntry(w, "claudefmt")
@@ -550,8 +550,8 @@ rl.on("line", (line) => {
         const projectId = path.basename((await w.json<{ directory: string }>(["project", "get"])).directory)
         const sessionEnv = { VIBEST_SESSION_ID: id, VIBEST_PROJECT_ID: projectId }
 
-        const mcpListed = await w.vibest(["mcp", "list"], { env: sessionEnv })
-        expect(mcpListed.code === 0, `scoped mcp list: ${mcpListed.code} ${mcpListed.stderr}${mcpListed.stdout}`)
+        const mcpListed = await w.vibest(["mcp", "ls"], { env: sessionEnv })
+        expect(mcpListed.code === 0, `scoped mcp ls: ${mcpListed.code} ${mcpListed.stderr}${mcpListed.stdout}`)
         const visibleNames = (JSON.parse(mcpListed.stdout) as Array<{ name: string }>).map((s) => s.name)
         expect(JSON.stringify(visibleNames) === JSON.stringify(["alpha"]), `visible servers: ${mcpListed.stdout}`)
 

@@ -53,7 +53,7 @@ describe("@vibest/eval zero-hint real user stories", () => {
               type: "toolCall",
               id: "call_1",
               name: "bash",
-              arguments: { command: "cat /tmp/skills/mcp/SKILL.md && vibest mcp list && vibest mcp exec 'return 1'" },
+              arguments: { command: "cat /tmp/skills/mcp/SKILL.md && vibest mcp ls && vibest mcp exec 'return 1'" },
             },
           ],
         },

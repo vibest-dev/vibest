@@ -812,7 +812,7 @@ const s4SilentProbeMonitor: StorySpec = {
     }
   },
   grade: async (ctx) => {
-    const listRes = await ctx.runVibest(["automation", "list"])
+    const listRes = await ctx.runVibest(["automation", "ls"])
 
     const preInbox = await ctx.runShell(ctx.worldRoot, [
       "sqlite3",

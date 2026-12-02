@@ -57,10 +57,10 @@ run (tools/verify/README.md).
 | Daemon        | `vibest status` auto-start, `daemon restart`, the lock against a second daemon, `update` replacement with agents working (they keep running)        |
 | Protocol      | an old protocol header is refused; caller roles (`VIBEST_AGENT`, `VIBEST_SESSION_ID`) are checked                                                   |
 | Project store | `project get` and `search`; agents write and read the project folder with file tools, another project refused                                       |
-| Plugins       | `plugin list` lists a routing plugin; edit it on disk and see the reload; a refusing plugin blocks `run`                                            |
+| Plugins       | `plugin ls` lists a routing plugin; edit it on disk and see the reload; a refusing plugin blocks `run`                                              |
 | Integrations  | each harness loads vibest's plugin from the built `harnesses/` (`pi -e`, `--plugin-dir`) beside the user's own; `doctor` without `VIBEST_HARNESSES` |
 | Guard         | a real agent of each harness is refused herdr and another project's folder (I3, I9, I5)                                                             |
-| Models        | `harness models`, `harness list`, `harness models <each>`                                                                                           |
+| Models        | `harness models`, `harness ls`, `harness models <each>`                                                                                             |
 
 **L2, real harness, fake model by default.** One matrix row per harness (Claude, Pi, Cursor); a real model only for the
 login smoke (I5). Prompts are deterministic:

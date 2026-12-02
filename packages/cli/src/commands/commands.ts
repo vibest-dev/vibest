@@ -55,7 +55,7 @@ export const entryFlags = {
   ),
   agent: Flag.String("agent").pipe(
     Flag.withDescription(
-      "The agent definition a new entry conversation runs as (default coordinator; see vibest agent list). A conversation keeps the agent it started with: naming another needs --new",
+      "The agent definition a new entry conversation runs as (default coordinator; see vibest agent ls). A conversation keeps the agent it started with: naming another needs --new",
     ),
     Flag.optional,
   ),
@@ -316,8 +316,7 @@ const event = Spec.make("event", {
   summary: "The event log vibestd records",
   description: "The event log vibestd records",
   commands: [
-    Spec.make("list", {
-      alias: "ls",
+    Spec.make("ls", {
       description:
         "Print the event log as JSON lines, for one session (--session) or all of them. --follow keeps printing new ones. Only the user runs this",
       params: {
@@ -343,8 +342,7 @@ const harness = Spec.make("harness", {
   summary: "Harnesses: list, models, usage limits, setup and update",
   description: "The harnesses vibest runs",
   commands: [
-    Spec.make("list", {
-      alias: "ls",
+    Spec.make("ls", {
       description:
         "Each harness: its binary, whether vibest can start it, the model it runs by default (null: the harness chooses) and, when it cannot start, why. --machine lists another machine's. This is the whole machine. A repository's own harness settings can change the default model in that project; vibest does not read them",
       params: {
@@ -394,8 +392,7 @@ const agent = Spec.make("agent", {
   description:
     "The agent definitions sessions run as: the builtin ones, one per file in ~/.vibest/agents (<id>.md) and those plugins add",
   commands: [
-    Spec.make("list", {
-      alias: "ls",
+    Spec.make("ls", {
       description:
         "Each agent definition with its description, the plugin that added it and the harness, provider and model it starts on when a run names none; invalid lists each definition file that failed to load and why",
       params: { machine: agentMachine },
@@ -412,8 +409,7 @@ const plugin = Spec.make("plugin", {
   summary: "The plugins vibestd loaded",
   description: "Plugins loaded from ~/.vibest/plugins and vibest.json",
   commands: [
-    Spec.make("list", {
-      alias: "ls",
+    Spec.make("ls", {
       description: "Plugins loaded from ~/.vibest/plugins and vibest.json, with hook counts since vibestd started",
     }),
   ],
@@ -479,8 +475,7 @@ const worktree = Spec.make("worktree", {
   summary: "The worktrees vibest made for sessions",
   description: "Worktrees vibest made for projects on this machine",
   commands: [
-    Spec.make("list", {
-      alias: "ls",
+    Spec.make("ls", {
       description:
         "The worktrees vibest made, grouped by project, as JSON. Each has its path, and for every repository in it (one, or one folder each in a project of several) that repository's folder, its branch or detached commit, and its state computed now with git: dirty with the number of changed files, unsaved (commits on no branch, lost if the worktree is removed), or clean. Sessions whose recorded directory is that worktree are listed with their id, title, and whether they are live or archived. --project limits the list to one project. --machine asks another machine, which answers for its own projects",
       params: {
@@ -489,7 +484,7 @@ const worktree = Spec.make("worktree", {
           Flag.optional,
         ),
         machine: Flag.String("machine").pipe(
-          Flag.withDescription("Ask another machine (vibest machine list); it lists its own worktrees"),
+          Flag.withDescription("Ask another machine (vibest machine ls); it lists its own worktrees"),
           Flag.optional,
         ),
       },
@@ -512,8 +507,7 @@ const machine = Spec.make("machine", {
         ),
       },
     }),
-    Spec.make("list", {
-      alias: "ls",
+    Spec.make("ls", {
       description:
         "The machines this vibestd connects to: connection, runtimes, whether this machine shows their terminals, and their load (cores, CPU in use, memory, working executions; loadError when it cannot be read). JSON",
     }),
@@ -531,8 +525,7 @@ const mcp = Spec.make("mcp", {
   summary: "MCP servers, tools, resources and CodeMode",
   description: "Manage MCP servers, tools, SEP-2640 skills, SEP-3415 events, resources, and OAuth credentials",
   commands: [
-    Spec.make("list", {
-      alias: "ls",
+    Spec.make("ls", {
       description: "List MCP servers, inspect a server (tools/skills/events), or describe one tool",
       params: {
         server: Argument.String("server").pipe(Argument.withDescription("Optional server name"), Argument.optional),
@@ -746,8 +739,7 @@ const automation = Spec.make("automation", {
         ),
       },
     }),
-    Spec.make("list", {
-      alias: "ls",
+    Spec.make("ls", {
       description: "List automations as JSON",
       params: {
         status: Flag.Literals("status", Automation.Status.literals).pipe(
@@ -823,8 +815,7 @@ const task = Spec.make("task", {
         removeArtifact: repeated("remove-artifact", "Remove an artifact. Repeat for each"),
       },
     }),
-    Spec.make("list", {
-      alias: "ls",
+    Spec.make("ls", {
       description: "This project's tasks, by number",
       params: { status: taskStatus("Only tasks with this status") },
     }),
@@ -872,8 +863,7 @@ const attention = Spec.make("attention", {
         ),
       },
     }),
-    Spec.make("list", {
-      alias: "ls",
+    Spec.make("ls", {
       description: "This project's open items, the most recently changed first",
       params: {
         all: Flag.Boolean("all").pipe(Flag.withDescription("Resolved items too"), Flag.withDefault(false)),
@@ -887,7 +877,7 @@ const attention = Spec.make("attention", {
 })
 
 const skillName = Argument.String("name").pipe(
-  Argument.withDescription("A built-in skill, as vibest skill list names it"),
+  Argument.withDescription("A built-in skill, as vibest skill ls names it"),
 )
 
 const skill = Spec.make("skill", {
@@ -896,8 +886,7 @@ const skill = Spec.make("skill", {
   description:
     "The skills built into this vibest, the same version as the CLI: how agents use vibest. Works without vibestd and outside a repository",
   commands: [
-    Spec.make("list", {
-      alias: "ls",
+    Spec.make("ls", {
       description: "Each built-in skill with its description, as JSON",
     }),
     Spec.make("get", {

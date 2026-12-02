@@ -5,7 +5,7 @@ import { json, vibest } from "../../../caller.ts"
 import { Runtime } from "../../../framework/runtime.ts"
 import { Commands } from "../../commands.ts"
 
-export default Runtime.handler(Commands.commands.mcp.commands.list, (o) =>
+export default Runtime.handler(Commands.commands.mcp.commands.ls, (o) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
     const directory = path.resolve(".")

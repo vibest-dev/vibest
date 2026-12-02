@@ -38,17 +38,17 @@ const Handlers = Runtime.handlers(Commands, {
     unlink: () => import("./commands/handlers/session/unlink.ts"),
   },
   event: {
-    list: () => import("./commands/handlers/event/list.ts"),
+    ls: () => import("./commands/handlers/event/ls.ts"),
   },
   harness: {
-    list: () => import("./commands/handlers/harness/list.ts"),
+    ls: () => import("./commands/handlers/harness/ls.ts"),
     models: () => import("./commands/handlers/harness/models.ts"),
     usage: () => import("./commands/handlers/harness/usage.ts"),
     setup: () => import("./commands/handlers/harness/setup.ts"),
     update: () => import("./commands/handlers/harness/update.ts"),
   },
   agent: {
-    list: () => import("./commands/handlers/agent/list.ts"),
+    ls: () => import("./commands/handlers/agent/ls.ts"),
     get: () => import("./commands/handlers/agent/get.ts"),
   },
   project: {
@@ -58,18 +58,18 @@ const Handlers = Runtime.handlers(Commands, {
     move: () => import("./commands/handlers/project/move.ts"),
     archive: () => import("./commands/handlers/project/archive.ts"),
     unarchive: () => import("./commands/handlers/project/unarchive.ts"),
-    list: () => import("./commands/handlers/project/list.ts"),
+    ls: () => import("./commands/handlers/project/ls.ts"),
     get: () => import("./commands/handlers/project/get.ts"),
     search: () => import("./commands/handlers/project/search.ts"),
   },
   worktree: {
-    list: () => import("./commands/handlers/worktree/list.ts"),
+    ls: () => import("./commands/handlers/worktree/ls.ts"),
   },
   plugin: {
-    list: () => import("./commands/handlers/plugin/list.ts"),
+    ls: () => import("./commands/handlers/plugin/ls.ts"),
   },
   mcp: {
-    list: () => import("./commands/handlers/mcp/list.ts"),
+    ls: () => import("./commands/handlers/mcp/ls.ts"),
     add: () => import("./commands/handlers/mcp/add.ts"),
     remove: () => import("./commands/handlers/mcp/remove.ts"),
     search: () => import("./commands/handlers/mcp/search.ts"),
@@ -85,7 +85,7 @@ const Handlers = Runtime.handlers(Commands, {
   },
   automation: {
     create: () => import("./commands/handlers/automation/create.ts"),
-    list: () => import("./commands/handlers/automation/list.ts"),
+    ls: () => import("./commands/handlers/automation/ls.ts"),
     get: () => import("./commands/handlers/automation/get.ts"),
     pause: () => import("./commands/handlers/automation/pause.ts"),
     resume: () => import("./commands/handlers/automation/resume.ts"),
@@ -95,14 +95,14 @@ const Handlers = Runtime.handlers(Commands, {
   task: {
     create: () => import("./commands/handlers/task/create.ts"),
     update: () => import("./commands/handlers/task/update.ts"),
-    list: () => import("./commands/handlers/task/list.ts"),
+    ls: () => import("./commands/handlers/task/ls.ts"),
     get: () => import("./commands/handlers/task/get.ts"),
   },
   attention: {
     open: () => import("./commands/handlers/attention/open.ts"),
     reply: () => import("./commands/handlers/attention/reply.ts"),
     resolve: () => import("./commands/handlers/attention/resolve.ts"),
-    list: () => import("./commands/handlers/attention/list.ts"),
+    ls: () => import("./commands/handlers/attention/ls.ts"),
     get: () => import("./commands/handlers/attention/get.ts"),
   },
   onboard: () => import("./commands/handlers/onboard.ts"),
@@ -111,13 +111,13 @@ const Handlers = Runtime.handlers(Commands, {
   update: () => import("./commands/handlers/update.ts"),
   connect: () => import("./commands/handlers/connect.ts"),
   skill: {
-    list: () => import("./commands/handlers/skill/list.ts"),
+    ls: () => import("./commands/handlers/skill/ls.ts"),
     get: () => import("./commands/handlers/skill/get.ts"),
     path: () => import("./commands/handlers/skill/path.ts"),
   },
   machine: {
     add: () => import("./commands/handlers/machine/add.ts"),
-    list: () => import("./commands/handlers/machine/ls.ts"),
+    ls: () => import("./commands/handlers/machine/ls.ts"),
     remove: () => import("./commands/handlers/machine/rm.ts"),
   },
 })

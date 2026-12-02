@@ -6,9 +6,9 @@ import { withVibest } from "../../../client.ts"
 import { Runtime } from "../../../framework/runtime.ts"
 import { Commands } from "../../commands.ts"
 
-export default Runtime.handler(Commands.commands.event.commands.list, (o) =>
+export default Runtime.handler(Commands.commands.event.commands.ls, (o) =>
   Effect.gen(function* () {
-    yield* userOnly("event list")
+    yield* userOnly("event ls")
     const c = yield* caller
     yield* withVibest(c.claim, (client, ping) =>
       Effect.gen(function* () {
