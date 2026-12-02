@@ -1,3 +1,4 @@
+pub mod api_bridge;
 pub mod attention;
 pub mod automation;
 pub mod catalog;
@@ -43,10 +44,7 @@ pub enum Command {
         machine: Option<String>,
         lines: Option<i64>,
     },
-    ProjectLs {
-        all: bool,
-    },
-    ProjectGet,
+    Project(project::ProjectCommand),
     Run(Box<run::RunCommand>),
     Send {
         id: String,
@@ -92,10 +90,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         }),
         ["result"] => result::from_values(values),
         ["peek"] => peek::from_values(values),
-        ["project", "ls"] => Some(Command::ProjectLs {
-            all: values.flag_bool("all"),
-        }),
-        ["project", "get"] => Some(Command::ProjectGet),
+        ["project", sub] => project::from_values(sub, values).map(Command::Project),
         ["run"] => run::from_values(values).map(|cmd| Command::Run(Box::new(cmd))),
         ["send"] => session_actions::send_from_values(values),
         ["interrupt"] => session_actions::interrupt_from_values(values),
@@ -105,6 +100,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["event", sub] => event::from_values(sub, values).map(Command::EventLs),
         ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
         ["mcp", sub] => mcp::from_values(sub, values).map(Command::Mcp),
+        ["mcp", "auth", sub] => mcp::from_auth_values(sub, values).map(Command::Mcp),
         ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
         ["task", sub] => task::from_values(sub, values).map(Command::Task),
         ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
@@ -130,8 +126,7 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Ls { all } => ls::run(*all),
         Command::Result { id, machine } => result::run(id, machine.as_deref()),
         Command::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
-        Command::ProjectLs { all } => project::run_ls(*all),
-        Command::ProjectGet => project::run_get(),
+        Command::Project(cmd) => project::run(cmd),
         Command::Run(cmd) => run::run(cmd),
         Command::Send {
             id,
@@ -228,7 +223,7 @@ pub(crate) fn resolve_lexical_path(cwd: &Path, raw: &str) -> PathBuf {
     out
 }
 
-pub(crate) fn non_empty_session_id(values: &Values) -> Option<String> {
+pub(crate) fn non_empty_id(values: &Values) -> Option<String> {
     values.arg_string("id").filter(|id| !id.is_empty())
 }
 

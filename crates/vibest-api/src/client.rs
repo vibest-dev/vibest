@@ -205,6 +205,19 @@ impl Client {
         Ok(())
     }
 
+    pub async fn put_json<Req: Serialize, Res: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &Req,
+    ) -> Result<Res, ApiError> {
+        let url = self.build_url(path, &[])?;
+        let payload = encode_json_body(path, body)?;
+        let response = self
+            .send_raw(Method::PUT, url, Some(payload), self.timeout, None)
+            .await?;
+        decode_json_response(path, response).await
+    }
+
     pub async fn patch_json<Req: Serialize, Res: DeserializeOwned>(
         &self,
         path: &str,

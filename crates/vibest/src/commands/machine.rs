@@ -3,16 +3,19 @@ use std::process::ExitCode;
 use std::thread;
 
 use serde_json::{Map, Value};
-use vibest_api_types::capabilities;
+use vibest_api_types::{
+    MachineAddRequest, MachineAddResponse, MachineAddResponseNotesItem, capabilities, endpoints,
+};
 use vibest_sock::{Method, Response, encode_uri_component, request, socket_path_in, vibest_home};
 
-use crate::caller::{CallerContext, check_user_only};
+use crate::caller::{CallerContext, require_user};
+use crate::commands::api_bridge::run_vibest;
 use crate::commands::{build_query, strip_null_fields};
 use crate::parse::Values;
 use crate::rpc::{
     DEFAULT_TIMEOUT, DispatchOutcome, FallbackPolicy, RpcOutcome, dispatch_connect_error,
     ensure_daemon_for_caller, execute_json, format_tagged_error_message, ping_has_capability,
-    request_at, write_json_line, write_stderr_line,
+    request_at, write_json_line, write_stderr_line, write_stdout_line,
 };
 
 const NO_LOAD_HERE: &str = "this vibestd cannot read machine load; run vibest daemon restart";
@@ -31,12 +34,17 @@ const MACHINE_NOTE_OPTIONAL_FIELDS: [&str; 2] = ["plugin", "fix"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MachineCommand {
+    Add { name: String, target: String },
     Ls,
     Remove { name: String },
 }
 
 pub fn from_values(subcommand: &str, values: &Values) -> Option<MachineCommand> {
     match subcommand {
+        "add" => Some(MachineCommand::Add {
+            name: values.arg_string("name")?,
+            target: values.arg_string("target")?,
+        }),
         "ls" => Some(MachineCommand::Ls),
         "remove" => Some(MachineCommand::Remove {
             name: values.arg_string("name")?,
@@ -171,9 +179,8 @@ fn enrich_machines(
 }
 
 fn run_ls() -> DispatchOutcome {
-    if let Err(refusal) = check_user_only("machine ls") {
-        write_stderr_line(&refusal);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+    if let Some(outcome) = require_user("machine ls") {
+        return outcome;
     }
     let Some(caller) = CallerContext::from_env() else {
         return DispatchOutcome::FallbackToBun;
@@ -241,9 +248,8 @@ fn format_remove_response(name: &str, mut value: Value) -> Option<Value> {
 }
 
 fn run_remove(name: &str) -> DispatchOutcome {
-    if let Err(refusal) = check_user_only("machine remove") {
-        write_stderr_line(&refusal);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+    if let Some(outcome) = require_user("machine remove") {
+        return outcome;
     }
     if name.is_empty() {
         return DispatchOutcome::FallbackToBun;
@@ -258,8 +264,52 @@ fn run_remove(name: &str) -> DispatchOutcome {
     )
 }
 
+fn format_machine_added_line(added: &MachineAddResponse) -> String {
+    let prefix: String = added.id.chars().take(8).collect();
+    format!(
+        "added {}: vibestd {} ({prefix}), vibest {}; connected",
+        added.name, added.vibestd, added.version
+    )
+}
+
+fn format_machine_note_line(note: &MachineAddResponseNotesItem) -> String {
+    let plugin = match note.plugin.as_deref() {
+        Some(name) => format!(" ({name})"),
+        None => String::new(),
+    };
+    let fix = match note.fix.as_deref() {
+        Some(text) => format!("; fix: {text}"),
+        None => String::new(),
+    };
+    format!("note{plugin}: {}{fix}", note.message)
+}
+
+fn run_add(name: &str, target: &str) -> DispatchOutcome {
+    if let Some(outcome) = require_user("machine add") {
+        return outcome;
+    }
+    if name.is_empty() {
+        return DispatchOutcome::FallbackToBun;
+    }
+    let payload = MachineAddRequest {
+        name: name.to_string(),
+        target: target.to_string(),
+    };
+    run_vibest(|client, _| async move {
+        let added: MachineAddResponse = client
+            .post_json(endpoints::MACHINE_ADD.path, &payload)
+            .await?;
+        write_stdout_line(&format_machine_added_line(&added));
+        for note in &added.notes {
+            write_stdout_line(&format_machine_note_line(note));
+        }
+        Ok(ExitCode::SUCCESS)
+    })
+}
+
 pub fn run(command: &MachineCommand) -> DispatchOutcome {
     match command {
+        MachineCommand::Add { name, target } => run_add(name, target),
         MachineCommand::Ls => run_ls(),
         MachineCommand::Remove { name } => run_remove(name),
     }
@@ -297,7 +347,48 @@ mod tests {
             })
         );
         assert_eq!(parse(&["rm"]), None);
-        assert_eq!(parse(&["add", "mini", "user@host"]), None);
+        assert_eq!(
+            parse(&["add", "mini", "user@host"]),
+            Some(MachineCommand::Add {
+                name: "mini".to_string(),
+                target: "user@host".to_string(),
+            })
+        );
+    }
+
+    #[test]
+    fn format_machine_add_output_and_notes_match_typescript() {
+        let added = MachineAddResponse {
+            name: "mini".to_string(),
+            id: "123456789abcdef0".to_string(),
+            vibestd: "0.2.0".to_string(),
+            version: "0.2.0".to_string(),
+            kind: None,
+            notes: vec![
+                MachineAddResponseNotesItem {
+                    plugin: None,
+                    message: "using ssh config".to_string(),
+                    fix: None,
+                },
+                MachineAddResponseNotesItem {
+                    plugin: Some("vibest.hc".to_string()),
+                    message: "hc outdated".to_string(),
+                    fix: Some("upgrade hc".to_string()),
+                },
+            ],
+        };
+        assert_eq!(
+            format_machine_added_line(&added),
+            "added mini: vibestd 0.2.0 (12345678), vibest 0.2.0; connected"
+        );
+        assert_eq!(
+            format_machine_note_line(&added.notes[0]),
+            "note: using ssh config"
+        );
+        assert_eq!(
+            format_machine_note_line(&added.notes[1]),
+            "note (vibest.hc): hc outdated; fix: upgrade hc"
+        );
     }
 
     #[test]

@@ -1,15 +1,15 @@
-use std::process::ExitCode;
+mod auth;
+mod ls;
+mod ops;
 
-use serde_json::{Map, Value, json};
-use vibest_sock::{Method, encode_uri_component, socket_path_in, vibest_home};
+use serde_json::{Value, json};
+use vibest_sock::{Method, encode_uri_component};
 
-use crate::caller::CallerContext;
-use crate::commands::{build_query, execute_mutating_void, strip_null_fields};
+use crate::commands::{execute_mutating_void, strip_null_fields};
 use crate::parse::Values;
-use crate::rpc::{
-    DEFAULT_TIMEOUT, DispatchOutcome, FallbackPolicy, RpcOutcome, execute_get_json,
-    execute_get_json_line, request_at, write_json_line, write_stderr_line, write_stdout_line,
-};
+use crate::rpc::{DispatchOutcome, write_json_line};
+
+pub use self::ops::McpAddOptions;
 
 const SERVER_INFO_OPTIONAL_FIELDS: [&str; 8] = [
     "title",
@@ -38,7 +38,44 @@ pub enum McpCommand {
         skills: bool,
         types: bool,
     },
+    Add(Box<McpAddOptions>),
     Remove {
+        server: String,
+    },
+    Search {
+        query: String,
+    },
+    Read {
+        server: String,
+        uri: String,
+    },
+    Call {
+        server: String,
+        tool: Option<String>,
+        json: Option<String>,
+    },
+    Exec {
+        code: Option<String>,
+        file: Option<String>,
+        input: Option<String>,
+        servers: Vec<String>,
+        timeout: Option<i64>,
+    },
+    AuthStart {
+        server: String,
+    },
+    AuthComplete {
+        server: String,
+        redirect: String,
+        state: Option<String>,
+    },
+    AuthSetToken {
+        server: String,
+        token: String,
+        refresh_token: Option<String>,
+        scope: Option<String>,
+    },
+    AuthLogout {
         server: String,
     },
 }
@@ -52,11 +89,72 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<McpCommand> {
             skills: values.flag_bool("skills"),
             types: values.flag_bool("types"),
         }),
+        "add" => Some(McpCommand::Add(Box::new(McpAddOptions {
+            server: values.arg_string("server")?,
+            args: values.arg_list("command"),
+            url: values.flag_string("url"),
+            command: values.flag_list("command"),
+            cwd: values.flag_string("cwd"),
+            exposure: values.flag_string("exposure"),
+            bearer_token: values.flag_string("bearer-token"),
+            idle_timeout: values.flag_int("idle-timeout"),
+        }))),
         "remove" => Some(McpCommand::Remove {
             server: values.arg_string("server").filter(|s| !s.is_empty())?,
         }),
+        "search" => Some(McpCommand::Search {
+            query: values.arg_string("query")?,
+        }),
+        "read" => Some(McpCommand::Read {
+            server: values.arg_string("server")?,
+            uri: values.arg_string("uri")?,
+        }),
+        "call" => Some(McpCommand::Call {
+            server: values.arg_string("server")?,
+            tool: values.arg_string("tool"),
+            json: values.arg_string("json"),
+        }),
+        "exec" => Some(McpCommand::Exec {
+            code: values.arg_string("code"),
+            file: values.flag_string("file"),
+            input: values.flag_string("input"),
+            servers: values.flag_list("server"),
+            timeout: values.flag_int("timeout"),
+        }),
         _ => None,
     }
+}
+
+pub fn from_auth_values(subcommand: &str, values: &Values) -> Option<McpCommand> {
+    match subcommand {
+        "start" => Some(McpCommand::AuthStart {
+            server: values.arg_string("server")?,
+        }),
+        "complete" => Some(McpCommand::AuthComplete {
+            server: values.arg_string("server")?,
+            redirect: values.arg_string("redirect-url-or-code")?,
+            state: values.flag_string("state"),
+        }),
+        "set-token" => Some(McpCommand::AuthSetToken {
+            server: values.arg_string("server")?,
+            token: values.arg_string("token")?,
+            refresh_token: values.flag_string("refresh-token"),
+            scope: values.flag_string("scope"),
+        }),
+        "logout" => Some(McpCommand::AuthLogout {
+            server: values.arg_string("server")?,
+        }),
+        _ => None,
+    }
+}
+
+fn transform_server_info(mut value: Value) -> Option<Value> {
+    let obj = value.as_object_mut()?;
+    strip_null_fields(obj, &SERVER_INFO_OPTIONAL_FIELDS);
+    if let Some(status) = obj.get_mut("status").and_then(Value::as_object_mut) {
+        strip_null_fields(status, &SERVER_STATUS_OPTIONAL_FIELDS);
+    }
+    Some(value)
 }
 
 fn transform_server_list(mut value: Value) -> Option<Value> {
@@ -71,12 +169,6 @@ fn transform_server_list(mut value: Value) -> Option<Value> {
     Some(value)
 }
 
-fn transform_tool_info(mut value: Value) -> Option<Value> {
-    let obj = value.as_object_mut()?;
-    strip_null_fields(obj, &TOOL_INFO_OPTIONAL_FIELDS);
-    Some(value)
-}
-
 fn transform_tool_list(mut value: Value) -> Option<Value> {
     let items = value.as_array_mut()?;
     for item in items {
@@ -84,199 +176,6 @@ fn transform_tool_list(mut value: Value) -> Option<Value> {
         strip_null_fields(obj, &TOOL_INFO_OPTIONAL_FIELDS);
     }
     Some(value)
-}
-
-fn transform_event_list(mut value: Value) -> Option<Value> {
-    let items = value.as_array_mut()?;
-    for item in items {
-        let obj = item.as_object_mut()?;
-        strip_null_fields(obj, &EVENT_TYPE_OPTIONAL_FIELDS);
-    }
-    Some(value)
-}
-
-fn transform_skill_list(mut value: Value) -> Option<Value> {
-    let items = value.as_array_mut()?;
-    for item in items {
-        let obj = item.as_object_mut()?;
-        if let Some(frontmatter) = obj.get_mut("frontmatter").and_then(Value::as_object_mut) {
-            strip_null_fields(frontmatter, &SKILL_FRONTMATTER_OPTIONAL_FIELDS);
-        }
-        if let Some(resources) = obj.get_mut("resources").and_then(Value::as_array_mut) {
-            for res in resources {
-                let res_obj = res.as_object_mut()?;
-                strip_null_fields(res_obj, &SKILL_RESOURCE_OPTIONAL_FIELDS);
-            }
-        }
-    }
-    Some(value)
-}
-
-fn optional_array_get<F>(
-    socket: &std::path::Path,
-    headers: &[(String, String)],
-    route: &str,
-    transform: F,
-) -> Result<Value, DispatchOutcome>
-where
-    F: FnOnce(Value) -> Option<Value>,
-{
-    match request_at(
-        socket,
-        Method::Get,
-        headers,
-        route,
-        None,
-        DEFAULT_TIMEOUT,
-        FallbackPolicy::Read,
-    ) {
-        RpcOutcome::Success(response) => serde_json::from_slice::<Value>(&response.body)
-            .ok()
-            .and_then(transform)
-            .ok_or(DispatchOutcome::FallbackToBun),
-        RpcOutcome::ApiFailure { .. } => Ok(Value::Array(Vec::new())),
-        RpcOutcome::FallbackToBun => Err(DispatchOutcome::FallbackToBun),
-    }
-}
-
-fn run_ls(
-    server: Option<&str>,
-    tool: Option<&str>,
-    events: bool,
-    skills: bool,
-    types: bool,
-) -> DispatchOutcome {
-    let filter_count = usize::from(events) + usize::from(skills) + usize::from(types);
-    if filter_count > 1 {
-        write_stderr_line("McpConfigError: Specify at most one of --events, --skills, or --types");
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
-    }
-    if types && tool.is_some() {
-        write_stderr_line("McpConfigError: --types cannot be combined with a <tool> argument");
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
-    }
-    if server.is_none() && !types && (events || skills) {
-        write_stderr_line("McpConfigError: --events and --skills require a <server> argument");
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
-    }
-    if matches!(server, Some("")) || matches!(tool, Some("")) {
-        return DispatchOutcome::FallbackToBun;
-    }
-
-    let Some(caller) = CallerContext::from_env() else {
-        return DispatchOutcome::FallbackToBun;
-    };
-    let directory = caller.repository_root.as_str();
-
-    if types {
-        let route = build_query(
-            "/api/codemode/declarations",
-            &[("directory", Some(directory)), ("server", server)],
-        );
-        return execute_get_json(&route, |value| {
-            let declarations = value.as_object()?.get("declarations")?.as_str()?;
-            write_stdout_line(declarations);
-            Some(())
-        });
-    }
-
-    let Some(server_name) = server else {
-        let route = build_query("/api/mcp", &[("directory", Some(directory))]);
-        return execute_get_json_line(&route, transform_server_list);
-    };
-
-    let encoded_server = encode_uri_component(server_name);
-
-    if let Some(tool_name) = tool {
-        let route = build_query(
-            &format!(
-                "/api/mcp/{encoded_server}/tools/{}",
-                encode_uri_component(tool_name)
-            ),
-            &[("directory", Some(directory))],
-        );
-        return execute_get_json_line(&route, transform_tool_info);
-    }
-
-    if events {
-        let route = build_query(
-            &format!("/api/mcp/{encoded_server}/events"),
-            &[("directory", Some(directory))],
-        );
-        return execute_get_json_line(&route, transform_event_list);
-    }
-
-    if skills {
-        let route = build_query(
-            &format!("/api/mcp/{encoded_server}/skills"),
-            &[("directory", Some(directory))],
-        );
-        return execute_get_json_line(&route, transform_skill_list);
-    }
-
-    let socket = socket_path_in(&vibest_home());
-    let headers = caller.to_headers();
-    let tools_route = build_query(
-        "/api/mcp/tools",
-        &[
-            ("server", Some(server_name)),
-            ("directory", Some(directory)),
-        ],
-    );
-    let tools = match request_at(
-        &socket,
-        Method::Get,
-        &headers,
-        &tools_route,
-        None,
-        DEFAULT_TIMEOUT,
-        FallbackPolicy::Read,
-    ) {
-        RpcOutcome::Success(response) => {
-            let Some(parsed) = serde_json::from_slice::<Value>(&response.body)
-                .ok()
-                .and_then(transform_tool_list)
-            else {
-                return DispatchOutcome::FallbackToBun;
-            };
-            parsed
-        }
-        RpcOutcome::ApiFailure { stderr_line } => {
-            write_stderr_line(&stderr_line);
-            return DispatchOutcome::Exit(ExitCode::FAILURE);
-        }
-        RpcOutcome::FallbackToBun => return DispatchOutcome::FallbackToBun,
-    };
-
-    let skills_route = build_query(
-        &format!("/api/mcp/{encoded_server}/skills"),
-        &[("directory", Some(directory))],
-    );
-    let skill_items =
-        match optional_array_get(&socket, &headers, &skills_route, transform_skill_list) {
-            Ok(value) => value,
-            Err(outcome) => return outcome,
-        };
-
-    let events_route = build_query(
-        &format!("/api/mcp/{encoded_server}/events"),
-        &[("directory", Some(directory))],
-    );
-    let event_items =
-        match optional_array_get(&socket, &headers, &events_route, transform_event_list) {
-            Ok(value) => value,
-            Err(outcome) => return outcome,
-        };
-
-    let mut out = Map::with_capacity(4);
-    out.insert("server".to_string(), Value::String(server_name.to_string()));
-    out.insert("tools".to_string(), tools);
-    out.insert("skills".to_string(), skill_items);
-    out.insert("events".to_string(), event_items);
-    match write_json_line(&Value::Object(out)) {
-        Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
-        None => DispatchOutcome::FallbackToBun,
-    }
 }
 
 pub fn run(command: &McpCommand) -> DispatchOutcome {
@@ -287,13 +186,45 @@ pub fn run(command: &McpCommand) -> DispatchOutcome {
             events,
             skills,
             types,
-        } => run_ls(server.as_deref(), tool.as_deref(), *events, *skills, *types),
+        } => ls::run_ls(server.as_deref(), tool.as_deref(), *events, *skills, *types),
+        McpCommand::Add(opts) => ops::run_add(opts),
         McpCommand::Remove { server } => {
             let route = format!("/api/mcp/{}", encode_uri_component(server));
             execute_mutating_void(Method::Delete, &route, || {
                 write_json_line(&json!({ "removed": server }))
             })
         }
+        McpCommand::Search { query } => ops::run_search(query),
+        McpCommand::Read { server, uri } => ops::run_read(server, uri),
+        McpCommand::Call { server, tool, json } => {
+            ops::run_call(server, tool.as_deref(), json.as_deref())
+        }
+        McpCommand::Exec {
+            code,
+            file,
+            input,
+            servers,
+            timeout,
+        } => ops::run_exec(
+            code.as_deref(),
+            file.as_deref(),
+            input.as_deref(),
+            servers,
+            *timeout,
+        ),
+        McpCommand::AuthStart { server } => auth::run_start(server),
+        McpCommand::AuthComplete {
+            server,
+            redirect,
+            state,
+        } => auth::run_complete(server, redirect, state.as_deref()),
+        McpCommand::AuthSetToken {
+            server,
+            token,
+            refresh_token,
+            scope,
+        } => auth::run_set_token(server, token, refresh_token.as_deref(), scope.as_deref()),
+        McpCommand::AuthLogout { server } => auth::run_logout(server),
     }
 }
 
@@ -313,7 +244,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_mcp_ls_and_remove_variants() {
+    fn parse_mcp_subcommands() {
         assert_eq!(
             parse(&["ls"]),
             Some(McpCommand::Ls {
@@ -335,24 +266,50 @@ mod tests {
             })
         );
         assert_eq!(
-            parse(&["ls", "github", "--events"]),
-            Some(McpCommand::Ls {
-                server: Some("github".to_string()),
-                tool: None,
-                events: true,
-                skills: false,
-                types: false,
-            })
+            parse(&[
+                "add",
+                "fs",
+                "--cwd",
+                "/work",
+                "--exposure",
+                "router",
+                "--idle-timeout",
+                "5000",
+                "--",
+                "npx",
+                "-y",
+                "@pkg"
+            ]),
+            Some(McpCommand::Add(Box::new(McpAddOptions {
+                server: "fs".to_string(),
+                args: vec!["npx".to_string(), "-y".to_string(), "@pkg".to_string()],
+                url: None,
+                command: Vec::new(),
+                cwd: Some("/work".to_string()),
+                exposure: Some("router".to_string()),
+                bearer_token: None,
+                idle_timeout: Some(5000),
+            })))
         );
         assert_eq!(
-            parse(&["ls", "--types"]),
-            Some(McpCommand::Ls {
-                server: None,
-                tool: None,
-                events: false,
-                skills: false,
-                types: true,
-            })
+            parse(&[
+                "add",
+                "remote",
+                "--url",
+                "https://mcp.example.com",
+                "--bearer-token",
+                "tok_1"
+            ]),
+            Some(McpCommand::Add(Box::new(McpAddOptions {
+                server: "remote".to_string(),
+                args: Vec::new(),
+                url: Some("https://mcp.example.com".to_string()),
+                command: Vec::new(),
+                cwd: None,
+                exposure: None,
+                bearer_token: Some("tok_1".to_string()),
+                idle_timeout: None,
+            })))
         );
         assert_eq!(
             parse(&["rm", "github"]),
@@ -361,51 +318,85 @@ mod tests {
             })
         );
         assert_eq!(
-            parse(&["remove", "github"]),
-            Some(McpCommand::Remove {
+            parse(&["search", "issue"]),
+            Some(McpCommand::Search {
+                query: "issue".to_string(),
+            })
+        );
+        assert_eq!(
+            parse(&["read", "github", "skill://github/guide"]),
+            Some(McpCommand::Read {
                 server: "github".to_string(),
+                uri: "skill://github/guide".to_string(),
+            })
+        );
+        assert_eq!(
+            parse(&["call", "github.list_issues", "{\"state\":\"open\"}"]),
+            Some(McpCommand::Call {
+                server: "github.list_issues".to_string(),
+                tool: Some("{\"state\":\"open\"}".to_string()),
+                json: None,
+            })
+        );
+        assert_eq!(
+            parse(&[
+                "exec",
+                "return 1;",
+                "--input",
+                "{\"a\":1}",
+                "--server",
+                "fs",
+                "--server",
+                "gh",
+                "--timeout",
+                "5000"
+            ]),
+            Some(McpCommand::Exec {
+                code: Some("return 1;".to_string()),
+                file: None,
+                input: Some("{\"a\":1}".to_string()),
+                servers: vec!["fs".to_string(), "gh".to_string()],
+                timeout: Some(5000),
+            })
+        );
+        assert_eq!(
+            parse(&["auth", "start", "gh"]),
+            Some(McpCommand::AuthStart {
+                server: "gh".to_string(),
+            })
+        );
+        assert_eq!(
+            parse(&["auth", "complete", "gh", "code_1", "--state", "st_1"]),
+            Some(McpCommand::AuthComplete {
+                server: "gh".to_string(),
+                redirect: "code_1".to_string(),
+                state: Some("st_1".to_string()),
+            })
+        );
+        assert_eq!(
+            parse(&[
+                "auth",
+                "set-token",
+                "gh",
+                "tok_1",
+                "--refresh-token",
+                "ref_1",
+                "--scope",
+                "read"
+            ]),
+            Some(McpCommand::AuthSetToken {
+                server: "gh".to_string(),
+                token: "tok_1".to_string(),
+                refresh_token: Some("ref_1".to_string()),
+                scope: Some("read".to_string()),
+            })
+        );
+        assert_eq!(
+            parse(&["auth", "logout", "gh"]),
+            Some(McpCommand::AuthLogout {
+                server: "gh".to_string(),
             })
         );
         assert_eq!(parse(&["rm", ""]), None);
-        assert_eq!(parse(&["add", "github"]), None);
-    }
-
-    #[test]
-    fn strip_optional_null_fields_across_mcp_payloads() {
-        let servers: Value = serde_json::from_str(
-            r#"[{"name":"fs","type":"local","exposure":"skill","status":{"status":"needs_auth","error":"login","requiredScope":null},"title":null,"instructions":null,"toolCount":1,"capabilities":null,"pooled":null,"codemode":true,"disabled":null,"url":null,"command":["npx"]}]"#,
-        )
-        .expect("parse servers");
-        assert_eq!(
-            serde_json::to_string(&transform_server_list(servers).expect("servers")).expect("json"),
-            r#"[{"name":"fs","type":"local","exposure":"skill","status":{"status":"needs_auth","error":"login"},"toolCount":1,"codemode":true,"command":["npx"]}]"#
-        );
-
-        let tool: Value = serde_json::from_str(
-            r#"{"server":"fs","name":"read","title":null,"description":"Read","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}"#,
-        )
-        .expect("parse tool");
-        assert_eq!(
-            serde_json::to_string(&transform_tool_info(tool).expect("tool")).expect("json"),
-            r#"{"server":"fs","name":"read","description":"Read","signature":"read()","inputSchema":{}}"#
-        );
-
-        let events: Value = serde_json::from_str(
-            r#"[{"name":"push","description":null,"delivery":["sse"],"inputSchema":null,"payloadSchema":null}]"#,
-        )
-        .expect("parse events");
-        assert_eq!(
-            serde_json::to_string(&transform_event_list(events).expect("events")).expect("json"),
-            r#"[{"name":"push","delivery":["sse"]}]"#
-        );
-
-        let skills: Value = serde_json::from_str(
-            r#"[{"uri":"skill://a","frontmatter":{"name":"a","description":null},"resources":[{"uri":"skill://a/r","digest":null,"size":42}]}]"#,
-        )
-        .expect("parse skills");
-        assert_eq!(
-            serde_json::to_string(&transform_skill_list(skills).expect("skills")).expect("json"),
-            r#"[{"uri":"skill://a","frontmatter":{"name":"a"},"resources":[{"uri":"skill://a/r","size":42}]}]"#
-        );
     }
 }

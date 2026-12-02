@@ -564,3 +564,77 @@ fn missing_vibest_cli_exits_127_with_clear_error() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("could not find vibest-cli"));
 }
+
+#[test]
+fn wave_5_1b_commands_handle_local_checks_natively_without_execing_cli() {
+    let dir = TempDir::new("wave-5-1b-native");
+    let missing = dir.0.join("does-not-exist");
+
+    for (argv, extra_env, expected_prefix) in [
+        (
+            &["project", "create", "/tmp/c", "--from", "/a"][..],
+            Some(("VIBEST_SESSION_ID", "ses_agent1")),
+            "Forbidden: an agent may not run vibest project create;",
+        ),
+        (
+            &["project", "add"][..],
+            Some(("VIBEST_SESSION_ID", "ses_agent1")),
+            "Forbidden: an agent may not run vibest project add;",
+        ),
+        (
+            &["project", "move", "/old"][..],
+            Some(("VIBEST_SESSION_ID", "ses_agent1")),
+            "Forbidden: an agent may not run vibest project move;",
+        ),
+        (
+            &["project", "archive"][..],
+            Some(("VIBEST_SESSION_ID", "ses_agent1")),
+            "Forbidden: an agent may not run vibest project archive;",
+        ),
+        (
+            &["project", "unarchive", "prj_12345678"][..],
+            Some(("VIBEST_SESSION_ID", "ses_agent1")),
+            "Forbidden: an agent may not run vibest project unarchive;",
+        ),
+        (
+            &["machine", "add", "mini", "user@host"][..],
+            Some(("VIBEST_SESSION_ID", "ses_agent1")),
+            "Forbidden: an agent may not run vibest machine add;",
+        ),
+        (
+            &["mcp", "add", "srv"][..],
+            None,
+            "McpConfigError: Provide either --url or a local command",
+        ),
+        (
+            &["mcp", "call", "srv"][..],
+            None,
+            "McpConfigError: Specify <server> <tool> [json] or <server.tool> [json]",
+        ),
+        (
+            &["mcp", "exec"][..],
+            None,
+            "McpConfigError: Provide JavaScript code or --file <script.js>",
+        ),
+        (
+            &["automation", "create", "job"][..],
+            None,
+            "AutomationInvalidError: Specify exactly one trigger:",
+        ),
+    ] {
+        let mut cmd = Command::new(BIN);
+        cmd.args(argv)
+            .env("VIBEST_CLI_EXEC", &missing)
+            .env_remove("VIBEST_SESSION_ID");
+        if let Some((k, v)) = extra_env {
+            cmd.env(k, v);
+        }
+        let out = cmd.output().expect("run native wave 5.1b command");
+        assert_eq!(out.status.code(), Some(1), "argv={argv:?}, out={out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.starts_with(expected_prefix),
+            "argv={argv:?}, expected prefix {expected_prefix:?}, got {stderr:?}"
+        );
+    }
+}

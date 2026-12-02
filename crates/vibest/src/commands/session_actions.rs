@@ -4,7 +4,7 @@ use vibest_api_types::{SessionSendRequest, SessionSendResponse};
 use vibest_sock::encode_uri_component;
 
 use crate::caller::CallerContext;
-use crate::commands::{Command, non_empty_machine, non_empty_session_id, read_text_input};
+use crate::commands::{Command, non_empty_id, non_empty_machine, read_text_input};
 use crate::parse::Values;
 use crate::rpc::{
     DispatchOutcome, RequestedFailure, block_on, execute_post_json_line, with_requested_async,
@@ -13,7 +13,7 @@ use crate::rpc::{
 
 pub fn send_from_values(values: &Values) -> Option<Command> {
     Some(Command::Send {
-        id: non_empty_session_id(values)?,
+        id: non_empty_id(values)?,
         machine: non_empty_machine(values)?,
         message: values.arg_string("message")?,
     })
@@ -21,21 +21,21 @@ pub fn send_from_values(values: &Values) -> Option<Command> {
 
 pub fn interrupt_from_values(values: &Values) -> Option<Command> {
     Some(Command::Interrupt {
-        id: non_empty_session_id(values)?,
+        id: non_empty_id(values)?,
         machine: non_empty_machine(values)?,
     })
 }
 
 pub fn stop_from_values(values: &Values) -> Option<Command> {
     Some(Command::Stop {
-        id: non_empty_session_id(values)?,
+        id: non_empty_id(values)?,
         machine: non_empty_machine(values)?,
     })
 }
 
 pub fn archive_from_values(values: &Values) -> Option<Command> {
     Some(Command::Archive {
-        id: non_empty_session_id(values)?,
+        id: non_empty_id(values)?,
         machine: non_empty_machine(values)?,
         keep_worktree: values.flag_bool("keep-worktree"),
     })
