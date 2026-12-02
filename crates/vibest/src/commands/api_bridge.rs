@@ -10,13 +10,15 @@ use vibest_api::{
 };
 use vibest_api_types::{PROTOCOL, PingResult};
 
-use crate::rpc::{DispatchOutcome, write_stderr_line, write_stdout_line};
+use crate::rpc::{
+    DispatchOutcome, dispatch_api_error, format_incompatible_daemon, write_stderr_line,
+    write_stdout_line,
+};
 
 #[derive(Debug)]
 pub enum BridgeError {
     Api(ApiError),
     Custom(String),
-    FallbackToBun,
 }
 
 impl From<ApiError> for BridgeError {
@@ -90,7 +92,8 @@ where
     Fut: Future<Output = Result<ExitCode, BridgeError>>,
 {
     let Some(headers) = CallerHeaders::from_env() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     let allow_start = headers.session_id.is_none();
     run_vibest_with_headers(headers, allow_start, action)
@@ -105,11 +108,15 @@ where
     F: FnOnce(Client, PingResult) -> Fut,
     Fut: Future<Output = Result<ExitCode, BridgeError>>,
 {
-    let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+    let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-    else {
-        return DispatchOutcome::FallbackToBun;
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            write_stderr_line(&format!("RuntimeError: {error}"));
+            return DispatchOutcome::Exit(ExitCode::FAILURE);
+        }
     };
 
     let result = runtime.block_on(async move {
@@ -134,7 +141,9 @@ where
         };
 
         if ping.protocol != Some(f64::from(PROTOCOL)) {
-            return Err(BridgeError::FallbackToBun);
+            return Err(BridgeError::Custom(format_incompatible_daemon(
+                &socket, &ping, None,
+            )));
         }
 
         let client = probe.with_headers(headers);
@@ -143,19 +152,11 @@ where
 
     match result {
         Ok(code) => DispatchOutcome::Exit(code),
-        Err(BridgeError::FallbackToBun) => DispatchOutcome::FallbackToBun,
         Err(BridgeError::Custom(message)) => {
             write_stderr_line(&message);
             DispatchOutcome::Exit(ExitCode::FAILURE)
         }
-        Err(BridgeError::Api(error)) => {
-            if error.is_protocol_rejected() {
-                DispatchOutcome::FallbackToBun
-            } else {
-                write_stderr_line(&error.to_string());
-                DispatchOutcome::Exit(ExitCode::FAILURE)
-            }
-        }
+        Err(BridgeError::Api(error)) => dispatch_api_error(error),
     }
 }
 

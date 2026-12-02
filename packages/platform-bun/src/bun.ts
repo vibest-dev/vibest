@@ -589,7 +589,7 @@ export const daemon: Host = {
 }
 
 const resolveCompiledSelf = (execPath: string): string => {
-  if (path.basename(execPath) !== "vibest-cli") return execPath
+  if (path.basename(execPath) !== "vibestd") return execPath
   const dir = path.dirname(execPath)
   const packaged = path.basename(dir) === "libexec" ? path.resolve(dir, "..", "bin", "vibest") : undefined
 

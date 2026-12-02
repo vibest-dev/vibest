@@ -105,14 +105,14 @@ fn build_add_payload(
 
 pub fn run_add(opts: &McpAddOptions) -> DispatchOutcome {
     let Ok(parsed_exposure) = opts.exposure.as_deref().map(parse_exposure).transpose() else {
-        return DispatchOutcome::FallbackToBun;
+        return config_error("Invalid --exposure value");
     };
     let payload = match build_add_payload(opts, parsed_exposure) {
         Ok(payload) => payload,
         Err(message) => return config_error(message),
     };
     if opts.server.is_empty() || matches!(opts.url.as_deref(), Some("")) {
-        return DispatchOutcome::FallbackToBun;
+        return config_error("Server name and URL must not be empty");
     }
     let route = format!("/api/mcp/{}", encode_uri_component(&opts.server));
     run_vibest(|client, _| async move {
@@ -123,7 +123,8 @@ pub fn run_add(opts: &McpAddOptions) -> DispatchOutcome {
 
 pub fn run_search(query: &str) -> DispatchOutcome {
     let Some(directory) = current_directory() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     let params = McpSearchQuery {
         q: query.to_string(),
@@ -150,10 +151,11 @@ fn transform_read_result(mut value: Value) -> Option<Value> {
 
 pub fn run_read(server: &str, uri: &str) -> DispatchOutcome {
     if server.is_empty() {
-        return DispatchOutcome::FallbackToBun;
+        return config_error("Server name must not be empty");
     }
     let Some(directory) = current_directory() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     let route = format!("/api/mcp/{}/resources/read", encode_uri_component(server));
     let payload = McpReadRequest {
@@ -222,10 +224,11 @@ pub fn run_call(
         None => None,
     };
     if server.is_empty() {
-        return DispatchOutcome::FallbackToBun;
+        return config_error("Server name must not be empty");
     }
     let Some(directory) = current_directory() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     let route = format!(
         "/api/mcp/{}/tools/{}/call",
@@ -263,7 +266,8 @@ pub fn run_exec(
     let code = match file_path {
         Some(path_arg) => {
             let Some(resolved) = resolve_from_cwd(path_arg) else {
-                return DispatchOutcome::FallbackToBun;
+                write_stderr_line("IoError: could not determine current directory");
+                return DispatchOutcome::Exit(ExitCode::FAILURE);
             };
             match fs::read_to_string(&resolved) {
                 Ok(content) => Some(content),
@@ -293,11 +297,14 @@ pub fn run_exec(
     if let Some(ms) = timeout
         && !(1..=MAX_CODEMODE_TIMEOUT_MS).contains(&ms)
     {
-        return DispatchOutcome::FallbackToBun;
+        return config_error(format!(
+            "--timeout must be between 1 and {MAX_CODEMODE_TIMEOUT_MS}"
+        ));
     }
 
     let Some(directory) = current_directory() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     let payload = CodeModeExecuteRequest {
         code: code_body,

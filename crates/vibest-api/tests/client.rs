@@ -12,7 +12,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use vibest_api::{
     ApiError, CallerHeaders, Client, DaemonOptions, EFFECT_STREAM_FAILURE_EVENT, ensure_daemon,
-    resolve_cli_exec_from, socket_path_in,
+    resolve_daemon_exec_from, socket_path_in,
 };
 use vibest_api_types::{
     DaemonStopRequest, DaemonStopResponse, EventSubscribeQuery, EventSubscribeQueryFollow,
@@ -599,19 +599,19 @@ fn resolve_cli_exec_prefers_override_then_libexec_then_sibling() {
     fs::create_dir_all(&libexec_dir).unwrap();
 
     let self_exe = bin_dir.join("vibest");
-    let packaged = libexec_dir.join("vibest-cli");
-    let sibling = bin_dir.join("vibest-cli");
-    let explicit = dir.0.join("override-cli");
+    let packaged = libexec_dir.join("vibestd");
+    let sibling = bin_dir.join("vibestd");
+    let explicit = dir.0.join("override-daemon");
     fs::write(&self_exe, "").unwrap();
     fs::write(&sibling, "").unwrap();
     fs::write(&explicit, "").unwrap();
 
     assert_eq!(
-        resolve_cli_exec_from(&self_exe, Some(explicit.as_os_str())).unwrap(),
+        resolve_daemon_exec_from(&self_exe, Some(explicit.as_os_str())).unwrap(),
         explicit
     );
-    assert_eq!(resolve_cli_exec_from(&self_exe, None).unwrap(), sibling);
+    assert_eq!(resolve_daemon_exec_from(&self_exe, None).unwrap(), sibling);
 
     fs::write(&packaged, "").unwrap();
-    assert_eq!(resolve_cli_exec_from(&self_exe, None).unwrap(), packaged);
+    assert_eq!(resolve_daemon_exec_from(&self_exe, None).unwrap(), packaged);
 }

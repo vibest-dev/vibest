@@ -4,8 +4,7 @@ use std::fs;
 
 use common::{
     TempDir, base_command, forbid_cli_script, is_uuid_v4, ping_body, run_with_stdin,
-    spawn_one_shot_server, spawn_scripted_server, stub_cli_script, stub_cli_stdin_script,
-    write_executable,
+    spawn_one_shot_server, spawn_scripted_server, write_executable,
 };
 use serde_json::Value;
 
@@ -201,34 +200,23 @@ fn send_stdin_reads_message_rejects_empty_and_handles_large_and_early_exit_fallb
 
     let _ = fs::remove_file(&sock);
     let large_payload = vec![b'x'; 192 * 1024];
-    let stdin_stub = dir.0.join("stub-stdin-cli");
-    write_executable(&stdin_stub, stub_cli_stdin_script());
     let mismatch_ping =
         r#"{"protocol":999,"version":"9.0.0","capabilities":{"requests":true}}"#.to_string();
-    let server = spawn_scripted_server(&sock, vec![Some(("200 OK", mismatch_ping.clone()))]);
-    let fallback_out = run_with_stdin(
-        base_command(&dir.0, &stdin_stub, &dir.0).args(["send", "ses_1", "-"]),
+    let server = spawn_scripted_server(&sock, vec![Some(("200 OK", mismatch_ping))]);
+    let mismatch_out = run_with_stdin(
+        base_command(&dir.0, &stub, &dir.0).args(["send", "ses_1", "-"]),
         &large_payload,
     );
     let _ = server.join().expect("join mismatch server");
-    assert!(fallback_out.status.success(), "failed: {:?}", fallback_out);
-    let prefix = b"ARGC:3\nARG:send\nARG:ses_1\nARG:-\nSTDIN:";
-    assert!(fallback_out.stdout.starts_with(prefix));
-    assert_eq!(
-        &fallback_out.stdout[prefix.len()..],
-        large_payload.as_slice()
+    assert_eq!(mismatch_out.status.code(), Some(1), "{mismatch_out:?}");
+    assert!(mismatch_out.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&mismatch_out.stderr);
+    assert!(
+        stderr.starts_with("IncompatibleDaemon: "),
+        "stderr={stderr}"
     );
-
-    let _ = fs::remove_file(&sock);
-    let early_stub = dir.0.join("stub-early-exit");
-    write_executable(&early_stub, "#!/bin/sh\nexit 42\n");
-    let server = spawn_scripted_server(&sock, vec![Some(("200 OK", mismatch_ping))]);
-    let early_out = run_with_stdin(
-        base_command(&dir.0, &early_stub, &dir.0).args(["send", "ses_1", "-"]),
-        &large_payload,
-    );
-    let _ = server.join().expect("join early mismatch server");
-    assert_eq!(early_out.status.code(), Some(42));
+    assert!(stderr.contains("protocol 999"), "stderr={stderr}");
+    assert!(!sentinel.exists());
 }
 
 #[test]
@@ -424,10 +412,11 @@ fn mutating_errors_and_action_drops_never_retry_or_fallback_to_bun() {
 }
 
 #[test]
-fn unreachable_protocol_mismatch_and_invalid_flags_fallback_before_mutation() {
-    let dir = TempDir::new("pre-mutation-fallback");
+fn protocol_mismatch_and_invalid_flags_are_handled_natively_before_mutation() {
+    let dir = TempDir::new("pre-mutation-errors");
+    let sentinel = dir.0.join("cli-invoked");
     let stub = dir.0.join("stub-cli");
-    write_executable(&stub, stub_cli_script());
+    write_executable(&stub, &forbid_cli_script(&sentinel));
 
     let usage_cases: &[&[&str]] = &[
         &["send", "ses_1"],
@@ -443,28 +432,16 @@ fn unreachable_protocol_mismatch_and_invalid_flags_fallback_before_mutation() {
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {:?}", out);
         assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE\n  vibest"));
         assert!(String::from_utf8_lossy(&out.stderr).starts_with("\nERROR\n"));
-    }
-
-    let cases: &[&[&str]] = &[&["archive", "ses_1", "--log-level", "debug"]];
-
-    for argv in cases {
-        let out = base_command(&dir.0, &stub, &dir.0)
-            .args(*argv)
-            .output()
-            .expect("run fallback");
-        assert!(out.status.success(), "{argv:?} failed: {:?}", out);
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let lines: Vec<&str> = stdout.lines().collect();
-        assert_eq!(lines[0], format!("ARGC:{}", argv.len()));
-        for (idx, expected) in argv.iter().enumerate() {
-            assert_eq!(lines[1 + idx], format!("ARG:{expected}"));
-        }
+        assert!(!sentinel.exists());
     }
 
     for (args, steps) in [
         (
             &["stop", "ses_1"][..],
-            vec![Some(("426 Upgrade Required", r#"{"message":"upgrade"}"#.to_string()))],
+            vec![Some((
+                "426 Upgrade Required",
+                r#"{"message":"upgrade"}"#.to_string(),
+            ))],
         ),
         (
             &["stop", "ses_1"][..],
@@ -483,19 +460,21 @@ fn unreachable_protocol_mismatch_and_invalid_flags_fallback_before_mutation() {
     ] {
         let mismatch_dir = TempDir::new("protocol-mismatch");
         let sock = mismatch_dir.0.join("vibest.sock");
+        let mismatch_sentinel = mismatch_dir.0.join("cli-invoked");
         let mismatch_stub = mismatch_dir.0.join("stub-cli");
-        write_executable(&mismatch_stub, stub_cli_script());
+        write_executable(&mismatch_stub, &forbid_cli_script(&mismatch_sentinel));
 
         let server = spawn_scripted_server(&sock, steps);
         let out = base_command(&mismatch_dir.0, &mismatch_stub, &mismatch_dir.0)
             .args(args)
             .output()
-            .expect("run mismatch fallback");
+            .expect("run mismatch");
         let _ = server.join().expect("join server");
 
-        assert!(out.status.success(), "{args:?} failed: {:?}", out);
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let lines: Vec<&str> = stdout.lines().collect();
-        assert_eq!(lines[0], format!("ARGC:{}", args.len()));
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {:?}", out);
+        assert!(out.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.starts_with("IncompatibleDaemon: "), "stderr={stderr}");
+        assert!(!mismatch_sentinel.exists());
     }
 }

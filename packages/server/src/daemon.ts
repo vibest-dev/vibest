@@ -10,10 +10,12 @@ import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Deferred, Duration, Effect, FileSystem, Layer, Option, Schedule, type Scope, Schema } from "effect"
+import { HttpServer } from "effect/http"
 
-import { daemon } from "./app.ts"
 import { DaemonHandlers } from "./handlers/daemon.ts"
 import { Observability } from "./observability.ts"
+import * as Server from "./server.ts"
+import { services } from "./services.ts"
 import * as ShutdownDeadline from "./shutdown-deadline.ts"
 import type { ShutdownHost } from "./shutdown-deadline.ts"
 import * as Ui from "./ui.ts"
@@ -155,8 +157,42 @@ export const run = (host: Host, replacements: Replacements, options: { readonly 
     const releases = new LayerNode.Releases()
     yield* ShutdownDeadline.install(host, releases, shutdown)
 
-    const context = yield* Layer.build(
-      LayerNode.compile(daemon, {
+    const daemonInfoWritten = LayerNode.make({
+      name: "vibest/DaemonInfoWritten",
+      layer: Layer.effectDiscard(
+        Effect.gen(function* () {
+          const ui = yield* Ui.Service
+
+          const info: DaemonInfo = {
+            ...identity,
+            version: app.version,
+            socket: layout.socket,
+            ...(Option.isSome(ui) && { http: ui.value }),
+          }
+
+          yield* acquired.write(Schema.encodeSync(DaemonInfoJson)(info)).pipe(Effect.orDie)
+          yield* fs.remove(`${layout.home}/vibestd.lock`, { force: true }).pipe(Effect.ignore)
+        }),
+      ),
+      deps: [Ui.node],
+    })
+
+    const httpServerAfterPid = LayerNode.make({
+      service: HttpServer.HttpServer,
+      layer: Layer.unwrap(Effect.map(Server.HttpServerLayer, (layer) => layer)),
+      deps: [Server.httpServerLayer, daemonInfoWritten],
+    })
+
+    const daemonServer = LayerNode.make({
+      name: "vibest/DaemonHttpServer",
+      layer: Server.unixServerLayer,
+      deps: [...Server.handlerDeps, httpServerAfterPid],
+    })
+
+    const daemonGraph = LayerNode.group([Identity.node, services, daemonServer, Ui.node])
+
+    yield* Layer.build(
+      LayerNode.compile(daemonGraph, {
         releases,
         replacements: [
           ...replacements,
@@ -167,18 +203,7 @@ export const run = (host: Host, replacements: Replacements, options: { readonly 
       }),
     )
 
-    const ui = yield* Effect.provide(Ui.Service, context)
     yield* fs.chmod(layout.socket, 0o600)
-
-    const info: DaemonInfo = {
-      ...identity,
-      version: app.version,
-      socket: layout.socket,
-      ...(Option.isSome(ui) && { http: ui.value }),
-    }
-
-    yield* acquired.write(Schema.encodeSync(DaemonInfoJson)(info)).pipe(Effect.orDie)
-    yield* fs.remove(`${layout.home}/vibestd.lock`, { force: true }).pipe(Effect.ignore)
     yield* Effect.log(`vibestd listening on ${layout.socket}`)
     yield* Deferred.await(shutdown)
     yield* Effect.sleep(STOP_REPLY_GRACE)

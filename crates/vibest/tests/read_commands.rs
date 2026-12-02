@@ -307,12 +307,17 @@ fn unreachable_daemon_reports_daemon_unavailable_for_agent_and_failed_autostart_
 }
 
 #[test]
-fn protocol_mismatch_426_and_409_fall_back_seamlessly_to_bun_cli() {
-    for (status_line, body) in [
-        ("426 Upgrade Required", r#"{"message":"upgrade"}"#),
+fn protocol_mismatch_426_and_409_report_incompatible_daemon_natively() {
+    for (status_line, body, expected_version) in [
+        (
+            "426 Upgrade Required",
+            r#"{"message":"upgrade"}"#,
+            "unknown",
+        ),
         (
             "409 Conflict",
             r#"{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest update","method":"session.list","callerProtocol":"20"}"#,
+            "9.0.0",
         ),
     ] {
         let dir = TempDir::new("mismatch");
@@ -324,19 +329,29 @@ fn protocol_mismatch_426_and_409_fall_back_seamlessly_to_bun_cli() {
         let out = base_command(&dir.0, &stub, &dir.0)
             .args(["ls", "-a"])
             .output()
-            .expect("run mismatch fallback");
+            .expect("run mismatch");
         let _ = server.join().expect("join server");
 
-        assert!(out.status.success(), "{status_line} failed: {:?}", out);
-        assert_eq!(
-            String::from_utf8_lossy(&out.stdout),
-            "ARGC:2\nARG:ls\nARG:-a\n"
+        assert_eq!(out.status.code(), Some(1), "{status_line}: {:?}", out);
+        assert!(out.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.starts_with("IncompatibleDaemon: "),
+            "{status_line} stderr={stderr}"
+        );
+        assert!(
+            stderr.contains(expected_version),
+            "{status_line} stderr={stderr}"
+        );
+        assert!(
+            stderr.contains("vibest update"),
+            "{status_line} stderr={stderr}"
         );
     }
 }
 
 #[test]
-fn help_renders_natively_and_unknown_flags_fall_back_without_touching_socket() {
+fn help_and_usage_errors_render_natively_without_touching_socket() {
     let dir = TempDir::new("flags");
     let stub = dir.0.join("stub-cli");
     write_executable(&stub, stub_cli_script());
@@ -363,6 +378,7 @@ fn help_renders_natively_and_unknown_flags_fall_back_without_touching_socket() {
 
     let usage_cases: &[&[&str]] = &[
         &["ls", "--bogus"],
+        &["ls", "--log-level", "bogus"],
         &["result", "-m", "mini", "ses_1"],
         &["result"],
         &["peek", "ses_1", "-n", "notanint"],
@@ -379,21 +395,5 @@ fn help_renders_natively_and_unknown_flags_fall_back_without_touching_socket() {
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {:?}", out);
         assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE\n  vibest"));
         assert!(String::from_utf8_lossy(&out.stderr).starts_with("\nERROR\n"));
-    }
-
-    let fallback_cases: &[&[&str]] = &[&["ls", "--log-level", "debug"]];
-
-    for argv in fallback_cases {
-        let out = base_command(&dir.0, &stub, &dir.0)
-            .args(*argv)
-            .output()
-            .expect("run passthrough");
-        assert!(out.status.success(), "{argv:?} failed: {:?}", out);
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let lines: Vec<&str> = stdout.lines().collect();
-        assert_eq!(lines[0], format!("ARGC:{}", argv.len()));
-        for (idx, expected) in argv.iter().enumerate() {
-            assert_eq!(lines[1 + idx], format!("ARG:{expected}"));
-        }
     }
 }

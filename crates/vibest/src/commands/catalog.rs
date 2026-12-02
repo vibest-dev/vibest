@@ -230,17 +230,22 @@ async fn run_harness_usage_async(caller: &CallerContext) -> DispatchOutcome {
     };
 
     let Some(transformed) = transform_subscriptions(raw) else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("InvalidResponse: unexpected response payload");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     match write_json_line(&transformed) {
         Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
-        None => DispatchOutcome::FallbackToBun,
+        None => {
+            write_stderr_line("InvalidResponse: failed to encode output");
+            DispatchOutcome::Exit(ExitCode::FAILURE)
+        }
     }
 }
 
 pub fn run(command: &CatalogCommand) -> DispatchOutcome {
     let Some(caller) = CallerContext::from_env() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     match command {
         CatalogCommand::AgentGet { id, machine } => {

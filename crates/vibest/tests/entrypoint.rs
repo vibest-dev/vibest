@@ -1,11 +1,12 @@
-use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::fs::{self, File};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
+use std::time::Duration;
 
 const BIN: &str = env!("CARGO_BIN_EXE_vibest");
 
@@ -32,10 +33,49 @@ fn write_executable(path: &Path, content: &str) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("create parent dirs");
     }
-    fs::write(path, content).expect("write script");
-    let mut perms = fs::metadata(path).expect("stat script").permissions();
+    let tmp = path.with_extension("tmp");
+    {
+        let mut file = File::create(&tmp).expect("create temp script");
+        file.write_all(content.as_bytes()).expect("write script");
+        file.sync_all().expect("sync script");
+    }
+    let mut perms = fs::metadata(&tmp).expect("stat script").permissions();
     perms.set_mode(0o755);
-    fs::set_permissions(path, perms).expect("chmod script");
+    fs::set_permissions(&tmp, perms).expect("chmod script");
+    fs::rename(&tmp, path).expect("rename script");
+}
+
+fn install_binary(src: &Path, dest: &Path) {
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).expect("create binary parent dirs");
+    }
+    if fs::hard_link(src, dest).is_ok() {
+        return;
+    }
+    let tmp = dest.with_extension("tmp");
+    fs::copy(src, &tmp).expect("copy vibest binary");
+    if let Ok(file) = File::open(&tmp) {
+        let _ = file.sync_all();
+    }
+    let mut perms = fs::metadata(&tmp)
+        .expect("stat copied binary")
+        .permissions();
+    perms.set_mode(0o755);
+    fs::set_permissions(&tmp, perms).expect("chmod copied binary");
+    fs::rename(&tmp, dest).expect("rename copied binary");
+}
+
+fn run_output(command: &mut Command) -> Output {
+    for attempt in 0..10 {
+        match command.output() {
+            Ok(out) => return out,
+            Err(error) if error.kind() == io::ErrorKind::ExecutableFileBusy && attempt < 9 => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            Err(error) => panic!("failed to run command: {error}"),
+        }
+    }
+    unreachable!()
 }
 
 fn stub_cli_script() -> &'static str {
@@ -228,31 +268,25 @@ fn closed_stdout_pipe_exits_cleanly_without_panic() {
 }
 
 #[test]
-fn passthrough_flags_and_commands_exec_cli_with_exact_argv_and_vibest_cli() {
-    let dir = TempDir::new("passthrough");
-    let stub = dir.0.join("stub-cli");
+fn daemon_commands_exec_vibestd_with_exact_argv_and_vibest_cli() {
+    let dir = TempDir::new("daemon-exec");
+    let stub = dir.0.join("stub-daemon");
     write_executable(&stub, stub_cli_script());
     let expected_cli = canonical_bin();
 
     let cases: &[&[&str]] = &[
-        &["--wizard"],
-        &["--completions", "zsh", "--wizard"],
-        &["--log-level", "debug"],
-        &["--version", "--extra"],
-        &["harness", "hook", "--help"],
-        &["harness", "hook", "-h"],
         &["daemon", "--foreground"],
         &["daemon", "--foreground", "--import"],
         &["daemon", "import-check"],
     ];
 
     for argv in cases {
-        let out = Command::new(BIN)
-            .args(*argv)
-            .env_remove("VIBEST_CLI")
-            .env("VIBEST_CLI_EXEC", &stub)
-            .output()
-            .expect("run vibest");
+        let out = run_output(
+            Command::new(BIN)
+                .args(*argv)
+                .env_remove("VIBEST_CLI")
+                .env("VIBEST_DAEMON_EXEC", &stub),
+        );
 
         assert!(out.status.success(), "{argv:?} failed: {:?}", out);
         let stdout = String::from_utf8_lossy(&out.stdout);
@@ -264,12 +298,12 @@ fn passthrough_flags_and_commands_exec_cli_with_exact_argv_and_vibest_cli() {
         }
     }
 
-    let preserved = Command::new(BIN)
-        .arg("--wizard")
-        .env("VIBEST_CLI", "/custom/bin/vibest")
-        .env("VIBEST_CLI_EXEC", &stub)
-        .output()
-        .expect("run vibest with preset VIBEST_CLI");
+    let preserved = run_output(
+        Command::new(BIN)
+            .args(["daemon", "import-check"])
+            .env("VIBEST_CLI", "/custom/bin/vibest")
+            .env("VIBEST_CLI_EXEC", &stub),
+    );
     assert!(preserved.status.success());
     let stdout = String::from_utf8_lossy(&preserved.stdout);
     assert_eq!(stdout.lines().next(), Some("CLI:/custom/bin/vibest"));
@@ -348,10 +382,7 @@ fn harness_hook_fast_path_hits_unix_socket_without_execing_cli() {
     let (request_line, harness_header, body) = server.join().expect("join server");
 
     assert!(out.status.success(), "hook failed: {:?}", out);
-    assert!(
-        !sentinel.exists(),
-        "vibest-cli should not have been invoked"
-    );
+    assert!(!sentinel.exists(), "vibestd should not have been invoked");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "{\"ok\":123}");
     assert_eq!(request_line.trim(), "POST /api/hook/test HTTP/1.1");
     assert_eq!(harness_header.as_deref(), Some("claude"));
@@ -412,34 +443,41 @@ fn connect_fast_path_speaks_vbhttp01_directly_without_execing_cli() {
     server.join().expect("join server");
 
     assert!(status.success(), "connect failed: {:?}", status);
-    assert!(
-        !sentinel.exists(),
-        "vibest-cli should not have been invoked"
-    );
+    assert!(!sentinel.exists(), "vibestd should not have been invoked");
     assert_eq!(received, expected);
 }
 
 #[test]
-fn connect_falls_back_to_cli_on_daemon_unavailable_with_clean_stdout() {
-    let dir = TempDir::new("connect-fallback");
-    let stub = dir.0.join("stub-cli");
-    write_executable(&stub, stub_cli_script());
+fn connect_autostarts_daemon_on_unavailable_and_reports_failure_with_clean_stdout() {
+    let dir = TempDir::new("connect-autostart");
+    let record = dir.0.join("daemon-started");
+    let stub = dir.0.join("stub-daemon");
+    write_executable(
+        &stub,
+        &format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" > '{}'\necho 'BootFailed: mock daemon declined to bind'\nexit 1\n",
+            record.display()
+        ),
+    );
 
-    let out = Command::new(BIN)
-        .arg("connect")
-        .env("VIBEST_HOME", &dir.0)
-        .env_remove("VIBEST_SESSION_ID")
-        .env_remove("VIBEST_CLI")
-        .env("VIBEST_CLI_EXEC", &stub)
-        .output()
-        .expect("run vibest connect fallback");
+    let out = run_output(
+        Command::new(BIN)
+            .arg("connect")
+            .env("VIBEST_HOME", &dir.0)
+            .env_remove("VIBEST_SESSION_ID")
+            .env_remove("VIBEST_CLI")
+            .env("VIBEST_DAEMON_EXEC", &stub),
+    );
 
-    assert!(out.status.success(), "fallback failed: {:?}", out);
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines[0], format!("CLI:{}", canonical_bin().display()));
-    assert_eq!(lines[1], "ARGC:1");
-    assert_eq!(lines[2], "ARG:connect");
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    let recorded = fs::read_to_string(&record).expect("daemon should have been spawned");
+    assert_eq!(recorded.trim(), "daemon --foreground");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("BootFailed: mock daemon declined to bind"),
+        "stderr={stderr}"
+    );
 }
 
 #[test]
@@ -467,60 +505,59 @@ fn connect_refuses_agent_session_without_execing_cli() {
 }
 
 #[test]
-fn symlinked_bin_resolves_packaged_libexec_vibest_cli() {
+fn symlinked_bin_resolves_packaged_libexec_vibestd() {
     let dir = TempDir::new("symlink");
     let pkg_bin = dir.0.join("pkg").join("bin").join("vibest");
-    let pkg_libexec = dir.0.join("pkg").join("libexec").join("vibest-cli");
+    let pkg_libexec = dir.0.join("pkg").join("libexec").join("vibestd");
     let usr_link = dir.0.join("usr-bin").join("vibest");
 
-    fs::create_dir_all(pkg_bin.parent().expect("pkg bin parent")).expect("mkdir pkg/bin");
     fs::create_dir_all(usr_link.parent().expect("usr-bin parent")).expect("mkdir usr-bin");
-    fs::copy(BIN, &pkg_bin).expect("copy vibest binary");
+    install_binary(Path::new(BIN), &pkg_bin);
     write_executable(&pkg_libexec, stub_cli_script());
     symlink(&pkg_bin, &usr_link).expect("symlink vibest");
 
-    let out = Command::new(&usr_link)
-        .args(["--log-level", "debug", "status"])
-        .env_remove("VIBEST_CLI")
-        .env_remove("VIBEST_CLI_EXEC")
-        .output()
-        .expect("run symlinked vibest");
+    let out = run_output(
+        Command::new(&usr_link)
+            .args(["daemon", "import-check"])
+            .env_remove("VIBEST_CLI")
+            .env_remove("VIBEST_CLI_EXEC")
+            .env_remove("VIBEST_DAEMON_EXEC"),
+    );
 
     assert!(out.status.success(), "symlink run failed: {:?}", out);
     let expected_cli = fs::canonicalize(&pkg_bin).expect("canonical pkg_bin");
     let stdout = String::from_utf8_lossy(&out.stdout);
     let lines: Vec<&str> = stdout.lines().collect();
     assert_eq!(lines[0], format!("CLI:{}", expected_cli.display()));
-    assert_eq!(lines[1], "ARGC:3");
-    assert_eq!(lines[2], "ARG:--log-level");
-    assert_eq!(lines[3], "ARG:debug");
-    assert_eq!(lines[4], "ARG:status");
+    assert_eq!(lines[1], "ARGC:2");
+    assert_eq!(lines[2], "ARG:daemon");
+    assert_eq!(lines[3], "ARG:import-check");
 }
 
 #[test]
-fn exec_cli_preserves_canonical_bin_path_as_argv0_in_packaged_layout() {
+fn exec_daemon_preserves_canonical_bin_path_as_argv0_in_packaged_layout() {
     let dir = TempDir::new("argv0");
     let pkg_bin = dir.0.join("pkg").join("bin").join("vibest");
-    let pkg_libexec = dir.0.join("pkg").join("libexec").join("vibest-cli");
+    let pkg_libexec = dir.0.join("pkg").join("libexec").join("vibestd");
     let usr_link = dir.0.join("usr-bin").join("vibest");
     let script = dir.0.join("daemon");
 
-    fs::create_dir_all(pkg_bin.parent().expect("pkg bin parent")).expect("mkdir pkg/bin");
     fs::create_dir_all(pkg_libexec.parent().expect("pkg libexec parent"))
         .expect("mkdir pkg/libexec");
     fs::create_dir_all(usr_link.parent().expect("usr-bin parent")).expect("mkdir usr-bin");
-    fs::copy(BIN, &pkg_bin).expect("copy vibest binary");
-    symlink("/bin/sh", &pkg_libexec).expect("symlink /bin/sh as libexec/vibest-cli");
+    install_binary(Path::new(BIN), &pkg_bin);
+    symlink("/bin/sh", &pkg_libexec).expect("symlink /bin/sh as libexec/vibestd");
     symlink(&pkg_bin, &usr_link).expect("symlink vibest");
     fs::write(&script, "printf 'PS:%s\\n' \"$(ps -p $$ -o command=)\"\n").expect("write script");
 
-    let out = Command::new(&usr_link)
-        .args(["daemon", "--foreground"])
-        .current_dir(&dir.0)
-        .env_remove("VIBEST_CLI")
-        .env_remove("VIBEST_CLI_EXEC")
-        .output()
-        .expect("run symlinked vibest against native binary");
+    let out = run_output(
+        Command::new(&usr_link)
+            .args(["daemon", "--foreground"])
+            .current_dir(&dir.0)
+            .env_remove("VIBEST_CLI")
+            .env_remove("VIBEST_CLI_EXEC")
+            .env_remove("VIBEST_DAEMON_EXEC"),
+    );
 
     assert!(out.status.success(), "argv0 run failed: {:?}", out);
     let expected_bin = fs::canonicalize(&pkg_bin).expect("canonical pkg_bin");
@@ -531,26 +568,26 @@ fn exec_cli_preserves_canonical_bin_path_as_argv0_in_packaged_layout() {
         "expected ps command to start with canonical bin/vibest path, got: {stdout}"
     );
     assert!(
-        !ps_line.contains("libexec/vibest-cli"),
-        "ps command leaked internal libexec/vibest-cli path: {stdout}"
+        !ps_line.contains("libexec/vibestd"),
+        "ps command leaked internal libexec/vibestd path: {stdout}"
     );
 }
 
 #[test]
-fn missing_vibest_cli_exits_127_with_clear_error() {
+fn missing_vibestd_exits_127_with_clear_error() {
     let dir = TempDir::new("missing");
-    let missing = dir.0.join("missing-vibest-cli");
+    let missing = dir.0.join("missing-vibestd");
 
-    let out = Command::new(BIN)
-        .args(["daemon", "import-check"])
-        .env("VIBEST_CLI_EXEC", &missing)
-        .output()
-        .expect("run vibest");
+    let out = run_output(
+        Command::new(BIN)
+            .args(["daemon", "import-check"])
+            .env("VIBEST_DAEMON_EXEC", &missing),
+    );
 
     assert_eq!(out.status.code(), Some(127));
     assert!(out.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("could not find vibest-cli"));
+    assert!(stderr.contains("could not find vibestd"));
 }
 
 #[test]

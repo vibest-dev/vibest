@@ -11,8 +11,8 @@ use crate::commands::mcp::{
 };
 use crate::commands::{build_query, strip_null_fields};
 use crate::rpc::{
-    DEFAULT_TIMEOUT, DispatchOutcome, FallbackPolicy, RpcOutcome, execute_get_json,
-    execute_get_json_line, request_at, write_json_line, write_stderr_line, write_stdout_line,
+    DEFAULT_TIMEOUT, DispatchOutcome, RpcOutcome, execute_get_json, execute_get_json_line,
+    request_at, write_json_line, write_stderr_line, write_stdout_line,
 };
 
 fn transform_tool_info(mut value: Value) -> Option<Value> {
@@ -56,21 +56,15 @@ fn optional_array_get<F>(
 where
     F: FnOnce(Value) -> Option<Value>,
 {
-    match request_at(
-        socket,
-        Method::Get,
-        headers,
-        route,
-        None,
-        DEFAULT_TIMEOUT,
-        FallbackPolicy::Read,
-    ) {
+    match request_at(socket, Method::Get, headers, route, None, DEFAULT_TIMEOUT) {
         RpcOutcome::Success(response) => serde_json::from_slice::<Value>(&response.body)
             .ok()
             .and_then(transform)
-            .ok_or(DispatchOutcome::FallbackToBun),
+            .ok_or_else(|| {
+                write_stderr_line("InvalidResponse: unexpected response payload");
+                DispatchOutcome::Exit(ExitCode::FAILURE)
+            }),
         RpcOutcome::ApiFailure { .. } => Ok(Value::Array(Vec::new())),
-        RpcOutcome::FallbackToBun => Err(DispatchOutcome::FallbackToBun),
     }
 }
 
@@ -95,11 +89,13 @@ pub fn run_ls(
         return DispatchOutcome::Exit(ExitCode::FAILURE);
     }
     if matches!(server, Some("")) || matches!(tool, Some("")) {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("McpConfigError: server and tool names must not be empty");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     }
 
     let Some(caller) = CallerContext::from_env() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     let directory = caller.repository_root.as_str();
 
@@ -165,14 +161,14 @@ pub fn run_ls(
         &tools_route,
         None,
         DEFAULT_TIMEOUT,
-        FallbackPolicy::Read,
     ) {
         RpcOutcome::Success(response) => {
             let Some(parsed) = serde_json::from_slice::<Value>(&response.body)
                 .ok()
                 .and_then(transform_tool_list)
             else {
-                return DispatchOutcome::FallbackToBun;
+                write_stderr_line("InvalidResponse: unexpected tool list payload");
+                return DispatchOutcome::Exit(ExitCode::FAILURE);
             };
             parsed
         }
@@ -180,7 +176,6 @@ pub fn run_ls(
             write_stderr_line(&stderr_line);
             return DispatchOutcome::Exit(ExitCode::FAILURE);
         }
-        RpcOutcome::FallbackToBun => return DispatchOutcome::FallbackToBun,
     };
 
     let skills_route = build_query(
@@ -210,7 +205,10 @@ pub fn run_ls(
     out.insert("events".to_string(), event_items);
     match write_json_line(&Value::Object(out)) {
         Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
-        None => DispatchOutcome::FallbackToBun,
+        None => {
+            write_stderr_line("InvalidResponse: failed to encode output");
+            DispatchOutcome::Exit(ExitCode::FAILURE)
+        }
     }
 }
 

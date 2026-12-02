@@ -133,8 +133,6 @@
       "files": [
         "packages/util/src/layer-node-erased.ts",
         "packages/schema/src/event-fact.ts",
-        "packages/cli/src/framework/spec-erased.ts",
-        "packages/cli/src/framework/runtime-erased.ts",
         "packages/herdr-sdk/src/herdr-result.ts"
       ],
       "rules": {

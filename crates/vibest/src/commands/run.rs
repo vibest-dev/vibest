@@ -240,13 +240,14 @@ pub fn run(command: &RunCommand) -> DispatchOutcome {
         return DispatchOutcome::Exit(ExitCode::FAILURE);
     }
 
-    let input = match read_text_input(&command.prompt, "prompt") {
-        Ok(input) => input,
+    let prompt = match read_text_input(&command.prompt, "prompt") {
+        Ok(prompt) => prompt,
         Err(outcome) => return outcome,
     };
 
     let Ok(cwd) = env::current_dir() else {
-        return input.fallback();
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
 
     let attachments = match read_attachments(&cwd, &command.files) {
@@ -258,13 +259,14 @@ pub fn run(command: &RunCommand) -> DispatchOutcome {
     };
 
     let Some(caller) = CallerContext::from_env() else {
-        return input.fallback();
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
 
     let caller_env: BTreeMap<String, String> = env::vars().collect();
-    let outcome = block_on(async {
+    block_on(async {
         match with_requested_async(&caller, |client, ping, request_id| {
-            let prompt = input.text.as_str();
+            let prompt = prompt.as_str();
             let attachments = attachments.as_slice();
             let caller_env = &caller_env;
             async move {
@@ -285,8 +287,7 @@ pub fn run(command: &RunCommand) -> DispatchOutcome {
             Ok(spawned) => write_serialized_json(&spawn_output(&spawned)),
             Err(outcome) => outcome,
         }
-    });
-    input.into_outcome(outcome)
+    })
 }
 
 #[cfg(test)]

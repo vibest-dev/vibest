@@ -148,7 +148,8 @@ pub fn run(command: &SessionLinkCommand) -> DispatchOutcome {
         return DispatchOutcome::Exit(ExitCode::FAILURE);
     }
     let Some(payload) = build_spec(command) else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("EmptyInput: session id and machine must not be empty");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     let route = match command.kind {
         SessionLinkKind::Link => "/api/session/link",

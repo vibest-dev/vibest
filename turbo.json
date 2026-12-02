@@ -49,6 +49,22 @@
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "outputs": []
     },
+    "@vibest/server#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
+    "@vibest/harness-agy#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
+    "@vibest/harness-cursor#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
+    "@vibest/harness-grok#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
     "//#e2e": {
       "dependsOn": ["@vibest/cli#build"],
       "inputs": ["e2e/src/**"],

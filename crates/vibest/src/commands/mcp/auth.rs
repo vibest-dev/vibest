@@ -1,10 +1,12 @@
+use std::process::ExitCode;
+
 use serde_json::{Value, json};
 use vibest_api::encode_uri_component;
 use vibest_api_types::{McpAuthCompleteRequest, McpAuthSetTokenRequest};
 
 use crate::commands::api_bridge::{run_vibest, write_json_line, write_transformed_json};
 use crate::commands::strip_null_fields;
-use crate::rpc::DispatchOutcome;
+use crate::rpc::{DispatchOutcome, write_stderr_line};
 
 const AUTH_START_OPTIONAL_FIELDS: [&str; 1] = ["callbackUrl"];
 const AUTH_COMPLETE_OPTIONAL_FIELDS: [&str; 2] = ["scope", "expiresAt"];
@@ -19,9 +21,14 @@ fn transform_auth_complete(mut value: Value) -> Option<Value> {
     Some(value)
 }
 
+fn empty_server_error() -> DispatchOutcome {
+    write_stderr_line("McpConfigError: server name must not be empty");
+    DispatchOutcome::Exit(ExitCode::FAILURE)
+}
+
 pub fn run_start(server: &str) -> DispatchOutcome {
     if server.is_empty() {
-        return DispatchOutcome::FallbackToBun;
+        return empty_server_error();
     }
     let route = format!("/api/mcp/{}/auth/start", encode_uri_component(server));
     run_vibest(|client, _| async move {
@@ -32,7 +39,7 @@ pub fn run_start(server: &str) -> DispatchOutcome {
 
 pub fn run_complete(server: &str, redirect: &str, state: Option<&str>) -> DispatchOutcome {
     if server.is_empty() {
-        return DispatchOutcome::FallbackToBun;
+        return empty_server_error();
     }
     let route = format!("/api/mcp/{}/auth/complete", encode_uri_component(server));
     let payload = McpAuthCompleteRequest {
@@ -52,7 +59,7 @@ pub fn run_set_token(
     scope: Option<&str>,
 ) -> DispatchOutcome {
     if server.is_empty() {
-        return DispatchOutcome::FallbackToBun;
+        return empty_server_error();
     }
     let route = format!("/api/mcp/{}/auth/token", encode_uri_component(server));
     let payload = McpAuthSetTokenRequest {
@@ -69,7 +76,7 @@ pub fn run_set_token(
 
 pub fn run_logout(server: &str) -> DispatchOutcome {
     if server.is_empty() {
-        return DispatchOutcome::FallbackToBun;
+        return empty_server_error();
     }
     let route = format!("/api/mcp/{}/auth", encode_uri_component(server));
     let logged_out = server.to_string();

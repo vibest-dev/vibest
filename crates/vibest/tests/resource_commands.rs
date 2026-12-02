@@ -313,7 +313,7 @@ fn resource_lists_harness_agent_plugin_worktree_match_queries_and_transforms() {
 }
 
 #[test]
-fn mutating_commands_never_fall_back_on_4xx_5xx_or_disconnect_and_only_fallback_on_426_409() {
+fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() {
     let h = ResourceHarness::new("mutating-err", false);
     check_err(
         &h,
@@ -388,26 +388,34 @@ fn mutating_commands_never_fall_back_on_4xx_5xx_or_disconnect_and_only_fallback_
     assert!(!h.sentinel.exists(), "must not retry on mid-request reset");
     assert!(!dropped.stderr.is_empty());
 
-    let fb = ResourceHarness::new("mutating-fallback", true);
-    for (status, body) in [
-        ("426 Upgrade Required", r#"{"message":"upgrade"}"#),
+    for (status, body, expected_version) in [
+        (
+            "426 Upgrade Required",
+            r#"{"message":"upgrade"}"#,
+            "unknown",
+        ),
         (
             "409 Conflict",
             r#"{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest update","method":"task.create","callerProtocol":"20"}"#,
+            "9.0.0",
         ),
     ] {
-        let (out, _) = fb.mock(&["task", "create", "hello"], status, body);
-        assert!(out.status.success(), "{status} failed: {out:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&out.stdout),
-            "ARGC:3\nARG:task\nARG:create\nARG:hello\n"
+        let (out, _) = h.mock(&["task", "create", "hello"], status, body);
+        assert_eq!(out.status.code(), Some(1), "{status}: {out:?}");
+        assert!(out.stdout.is_empty());
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.starts_with("IncompatibleDaemon: "),
+            "stderr={stderr}"
         );
+        assert!(stderr.contains(expected_version), "stderr={stderr}");
+        assert!(!h.sentinel.exists());
     }
 }
 
 #[test]
-fn unreachable_daemon_and_passthrough_flags_fall_back_to_bun() {
-    let h = ResourceHarness::new("fallback", true);
+fn usage_errors_and_unreachable_agent_are_handled_natively() {
+    let h = ResourceHarness::new("usage-and-agent", false);
     let usage_commands = [
         "task ls --status bogus",
         "task create --bogus title",
@@ -428,22 +436,7 @@ fn unreachable_daemon_and_passthrough_flags_fall_back_to_bun() {
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {out:?}");
         assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE\n  vibest"));
         assert!(String::from_utf8_lossy(&out.stderr).starts_with("\nERROR\n"));
-    }
-
-    let commands = ["task update 1 --log-level debug", "attention reply att_1 -"];
-    for cmd in commands {
-        let argv: Vec<&str> = cmd.split(' ').collect();
-        let out = base_command(&h.dir.0, &h.stub, &h.dir.0)
-            .args(&argv)
-            .output()
-            .expect("run passthrough");
-        assert!(out.status.success(), "{argv:?} failed: {out:?}");
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let lines: Vec<&str> = stdout.lines().collect();
-        assert_eq!(lines[0], format!("ARGC:{}", argv.len()));
-        for (idx, expected) in argv.iter().enumerate() {
-            assert_eq!(lines[1 + idx], format!("ARG:{expected}"));
-        }
+        assert!(!h.sentinel.exists());
     }
 
     let agent_stopped = base_command(&h.dir.0, &h.stub, &h.dir.0)
@@ -456,4 +449,5 @@ fn unreachable_daemon_and_passthrough_flags_fall_back_to_bun() {
         String::from_utf8_lossy(&agent_stopped.stderr)
             .starts_with("DaemonUnavailable: vibestd is unreachable on ")
     );
+    assert!(!h.sentinel.exists());
 }

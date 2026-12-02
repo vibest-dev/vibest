@@ -1,3 +1,4 @@
+use std::process::ExitCode;
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -163,7 +164,10 @@ fn run_clone(url: &str, machine: Option<&str>, dir: Option<&str>) -> DispatchOut
     let directory = match (dir, machine) {
         (Some(raw), None) => match resolve_from_cwd(raw) {
             Some(resolved) => Some(resolved),
-            None => return DispatchOutcome::FallbackToBun,
+            None => {
+                write_stderr_line("IoError: could not determine current directory");
+                return DispatchOutcome::Exit(ExitCode::FAILURE);
+            }
         },
         (Some(raw), Some(_)) => Some(raw.to_string()),
         (None, _) => None,
@@ -221,7 +225,8 @@ fn run_add(directory: &str) -> DispatchOutcome {
         return outcome;
     }
     let Some(repository_root) = resolve_from_cwd(directory) else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     let headers = CallerHeaders::cli(repository_root);
     let payload = ProjectOpenRequest {
@@ -241,7 +246,8 @@ fn run_move(old_directory: &str) -> DispatchOutcome {
         return outcome;
     }
     let Some(from) = resolve_from_cwd(old_directory) else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     let payload = ProjectMoveRequest {
         from,
@@ -268,7 +274,8 @@ fn run_archive(raw_project: &str, force: bool) -> DispatchOutcome {
         raw_project.to_string()
     } else {
         let Some(resolved) = resolve_from_cwd(raw_project) else {
-            return DispatchOutcome::FallbackToBun;
+            write_stderr_line("IoError: could not determine current directory");
+            return DispatchOutcome::Exit(ExitCode::FAILURE);
         };
         resolved
     };
@@ -306,7 +313,8 @@ fn run_unarchive(project: &str) -> DispatchOutcome {
 
 fn run_search(query: &str, kind: Option<&str>) -> DispatchOutcome {
     let Ok(parsed_kind) = kind.map(parse_search_kind).transpose() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("InvalidInput: invalid --kind value");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     let params = ProjectSearchQuery {
         query: query.to_string(),

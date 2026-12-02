@@ -302,7 +302,7 @@ fn parses_aliases_booleans_choices_ints_repeated_and_double_dash() {
 }
 
 #[test]
-fn parses_completions_and_intentional_fallbacks() {
+fn parses_completions_version_and_log_level() {
     for (input, expected) in [
         (&["--completions", "bash"][..], Shell::Bash),
         (&["--completions", "zsh"], Shell::Zsh),
@@ -317,17 +317,14 @@ fn parses_completions_and_intentional_fallbacks() {
         assert_eq!(parse(input), ParseOutcome::Completions(expected));
     }
 
-    for fallback in [
-        &["--wizard"][..],
-        &["--completions", "zsh", "--wizard"],
-        &["--log-level", "debug"],
-        &["ls", "--log-level", "debug"],
-        &["--version", "--extra"],
-    ] {
-        assert_eq!(
-            parse(fallback),
-            ParseOutcome::Fallback,
-            "expected fallback for {fallback:?}"
-        );
-    }
+    assert_eq!(parse(&["--version", "--extra"]), ParseOutcome::Version);
+    assert!(matches!(parse(&["--wizard"]), ParseOutcome::Usage { .. }));
+    assert!(matches!(
+        parse(&["--log-level", "debug"]),
+        ParseOutcome::Command(_)
+    ));
+    assert!(matches!(
+        parse(&["ls", "--log-level", "debug"]),
+        ParseOutcome::Command(_)
+    ));
 }

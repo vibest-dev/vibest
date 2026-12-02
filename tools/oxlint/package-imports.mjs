@@ -51,7 +51,7 @@ const allowed = {
 }
 
 const handoff = {
-  file: "/packages/cli/src/commands/handlers/daemon/default.ts",
+  file: "/packages/cli/src/daemon.ts",
   source: "@vibest/server/server",
   name: "HANDOFF_ENV",
 }

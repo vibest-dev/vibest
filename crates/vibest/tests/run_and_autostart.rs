@@ -15,7 +15,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use common::{
     BIN, TempDir, base_command, forbid_cli_script, is_uuid_v4, read_http_request, run_with_stdin,
-    spawn_scripted_server, stub_cli_stdin_script, write_executable,
+    spawn_scripted_server, write_executable,
 };
 use serde_json::{Value, json};
 use vibest::commands::run::{FILE_CAP, read_attachments};
@@ -262,8 +262,6 @@ fn run_spawns_with_full_payload_base64_attachments_uuid_and_drop_retry() {
     assert_eq!(first_body["callerEnv"]["VIBEST_SESSION_ID"], "ses_parent");
 
     let _ = fs::remove_file(&sock);
-    let stdin_stub = dir.0.join("stdin-stub");
-    write_executable(&stdin_stub, stub_cli_stdin_script());
     let mismatch_server = spawn_scripted_server(
         &sock,
         vec![Some((
@@ -271,19 +269,22 @@ fn run_spawns_with_full_payload_base64_attachments_uuid_and_drop_retry() {
             r#"{"protocol":999,"version":"9.0.0"}"#.to_string(),
         ))],
     );
-    let fallback = run_with_stdin(
-        base_command(&dir.0, &stdin_stub, &dir.0)
+    let mismatch = run_with_stdin(
+        base_command(&dir.0, &stub, &dir.0)
             .args(["run", "-"])
             .env("VIBEST_SESSION_ID", "ses_parent"),
         b"preserved stdin",
     );
     let _ = mismatch_server.join().expect("join mismatch");
-    assert!(fallback.status.success());
+    assert_eq!(mismatch.status.code(), Some(1));
+    assert!(mismatch.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&mismatch.stderr);
     assert!(
-        String::from_utf8_lossy(&fallback.stdout).ends_with("STDIN:preserved stdin"),
-        "stdout={}",
-        String::from_utf8_lossy(&fallback.stdout)
+        stderr.starts_with("IncompatibleDaemon: "),
+        "stderr={stderr}"
     );
+    assert!(stderr.contains("protocol 999"), "stderr={stderr}");
+    assert!(!sentinel.exists());
 }
 
 #[test]
@@ -291,7 +292,7 @@ fn ensure_daemon_auto_starts_natively_for_cli_never_for_agent_or_status() {
     let dir = TempDir::new("autostart");
     let pid_file = dir.0.join("mock-daemon.pid");
     let args_file = dir.0.join("mock-daemon.args");
-    let daemon_script = dir.0.join("mock-vibest-cli");
+    let daemon_script = dir.0.join("mock-vibestd");
 
     write_executable(
         &daemon_script,

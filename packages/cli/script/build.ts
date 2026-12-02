@@ -70,17 +70,7 @@ export const buildRustEntrypoint = (outfile: string, target?: PlatformTarget): n
   return 0
 }
 
-const PGO_STEPS: ReadonlyArray<{ readonly name: string; readonly args: ReadonlyArray<string> }> = [
-  { name: "version", args: ["--version"] },
-  { name: "help", args: ["--help"] },
-  { name: "daemon", args: ["daemon"] },
-  { name: "status", args: ["status"] },
-  { name: "ls", args: ["ls"] },
-  { name: "plugins", args: ["plugin", "ls"] },
-  { name: "import-check", args: ["daemon", "import-check"] },
-]
-
-const PGO_PRIORITY = ["version", "status", "ls", "plugins", "daemon", "import-check", "help"] as const
+const PGO_PRIORITY = ["foreground", "import-check"] as const
 
 const SIGNALS: ReadonlyArray<readonly [NodeJS.Signals, number]> = [
   ["SIGHUP", 1],
@@ -341,22 +331,64 @@ export const buildBinaries = async (
       if (probeExit !== 0) return probeExit
 
       const baseEnv = isolatedEnv(pgoHome)
+      const importOrderFile = path.join(tempDir, "order-import-check.txt")
 
-      for (const step of PGO_STEPS) {
-        const orderFile = path.join(tempDir, `order-${step.name}.txt`)
+      const importResult = await runProbe(probeBin, ["daemon", "import-check"], {
+        ...baseEnv,
+        BUN_BYTECODE_ORDER_OUT: importOrderFile,
+      })
 
-        const result = await runProbe(probeBin, step.args, {
-          ...baseEnv,
-          BUN_BYTECODE_ORDER_OUT: orderFile,
-        })
+      if (importResult.exitCode !== 0) {
+        process.stderr.write(
+          `PGO probe \`vibestd daemon import-check\` exited ${importResult.exitCode}:\n${importResult.stderr}`,
+        )
 
-        if (result.exitCode !== 0) {
-          process.stderr.write(
-            `PGO probe \`vibest ${step.args.join(" ")}\` exited ${result.exitCode}:\n${result.stderr}`,
-          )
+        return importResult.exitCode
+      }
 
-          return result.exitCode
+      const fgOrderFile = path.join(tempDir, "order-foreground.txt")
+
+      const fgProc = Bun.spawn([probeBin, "daemon", "--foreground"], {
+        cwd: tempDir,
+        env: { ...baseEnv, BUN_BYTECODE_ORDER_OUT: fgOrderFile },
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "pipe",
+      })
+
+      activeChild = fgProc
+
+      try {
+        const sockPath = path.join(pgoHome, "vibest.sock")
+        const deadline = Date.now() + 15_000
+        let exitedEarly: number | undefined
+
+        while (Date.now() < deadline && !fs.existsSync(sockPath)) {
+          if (fgProc.exitCode !== null) {
+            exitedEarly = fgProc.exitCode
+            break
+          }
+
+          Bun.sleepSync(50)
         }
+
+        if (exitedEarly !== undefined) {
+          const stderr = await new Response(fgProc.stderr).text()
+          process.stderr.write(`PGO probe \`vibestd daemon --foreground\` exited early (${exitedEarly}):\n${stderr}`)
+
+          return exitedEarly === 0 ? 1 : exitedEarly
+        }
+
+        fgProc.kill("SIGTERM")
+        const [exitCode, stderr] = await Promise.all([fgProc.exited, new Response(fgProc.stderr).text()])
+
+        if (exitCode !== 0 && exitCode !== 130) {
+          process.stderr.write(`PGO probe \`vibestd daemon --foreground\` exited ${exitCode}:\n${stderr}`)
+
+          return exitCode
+        }
+      } finally {
+        activeChild = undefined
       }
 
       stopTempDaemon(pgoHome)
@@ -405,7 +437,7 @@ if (import.meta.main) {
     : undefined
 
   if (positionals.length === 0) {
-    const cliCode = await buildBinaries([{ outfile: "dist/vibest-cli" }], {
+    const cliCode = await buildBinaries([{ outfile: "dist/vibestd" }], {
       noBytecode: values["no-bytecode"],
       harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "harnesses"),
       prebuiltHarnesses: prebuiltHarnesses !== undefined,

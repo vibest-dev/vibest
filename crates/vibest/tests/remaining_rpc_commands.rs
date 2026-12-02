@@ -235,10 +235,16 @@ fn event_ls_checks_user_only_capabilities_sse_parsing_and_follow_fallback() {
     assert!(lines[1].contains("\"evt_2\""));
     assert!(!h.sentinel.exists());
 
-    let passthrough = RpcHarness::new("event-neg", true);
-    let neg_out = passthrough.run_args(&["event", "ls", "--after", "-1"], &[]);
-    assert!(neg_out.status.success());
-    assert!(String::from_utf8_lossy(&neg_out.stdout).contains("ARG:-1"));
+    let neg = RpcHarness::new("event-neg", false);
+    let neg_out = neg.run_args(&["event", "ls", "--after", "-1"], &[]);
+    assert_eq!(neg_out.status.code(), Some(1));
+    assert!(neg_out.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&neg_out.stderr).contains("InvalidInput: --after"),
+        "stderr={}",
+        String::from_utf8_lossy(&neg_out.stderr)
+    );
+    assert!(!neg.sentinel.exists());
 }
 
 #[test]

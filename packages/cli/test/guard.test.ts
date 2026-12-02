@@ -1,34 +1,22 @@
 import http from "node:http"
 
 import { assert, describe, it } from "@effect/vitest"
-import { HttpConnector } from "@vibest/client/client"
-import { SocketConnector as VibestSocketConnector } from "@vibest/client/socket-connector"
 import { check } from "@vibest/core/agent/guard"
 import { Plugins } from "@vibest/core/plugin"
 import { Project } from "@vibest/core/project"
 import { SessionStore } from "@vibest/core/session/store"
-import { SocketConnector } from "@vibest/herdr-sdk"
 import { Plugin as PromisePlugin, ToolRefused as PromiseToolRefused } from "@vibest/plugin"
 import { Plugin, ToolRefused } from "@vibest/plugin/effect"
-import { Forbidden } from "@vibest/protocol/errors"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import { Layout, VibestCommand } from "@vibest/schema/layout"
-import type { Host } from "@vibest/server/daemon"
+import { Layout } from "@vibest/schema/layout"
 import * as Server from "@vibest/server/server"
-import { FakeGit, HARNESSES, makeRepository, testLayer } from "@vibest/testkit/fakes"
+import { HARNESSES, makeRepository, testLayer } from "@vibest/testkit/fakes"
 import { spawnWorking } from "@vibest/testkit/sessions-helpers"
-import { Cause, ConfigProvider, Effect, Exit, FileSystem, Layer, Option, Path, Queue, Stdio, Terminal } from "effect"
-import { Digest, SecureRandom } from "effect/crypto"
-import { FetchHttpClient } from "effect/http"
-import { ChildProcessSpawner } from "effect/process"
+import { ConfigProvider, Effect, Exit, Layer } from "effect"
 
 import * as Platform from "#platform"
 
 import { shellRefusal, splitCommand } from "../../plugin-builtins/src/guard.ts"
-import { Commands, entryFlags } from "../src/commands/commands.ts"
-import { Runtime as CliRuntime } from "../src/framework/runtime.ts"
-import { Spec } from "../src/framework/spec.ts"
-import { Host as CliHost } from "../src/host.ts"
 
 describe("vibest.guard shell rules", () => {
   it("allows normal commands and previously restricted commands by default", () => {
@@ -284,231 +272,6 @@ describe("Guard.check and tool.execute.before hooks", () => {
         Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/tmp" }))),
       )
     },
-  )
-})
-
-const EntryCommands = Spec.make("vibest", {
-  params: entryFlags,
-  commands: [Spec.make("daemon", { commands: [Commands.commands.daemon.commands.restart] })],
-})
-
-const untouchableHost = (onTouch: () => void): Host => {
-  const touch = () => {
-    onTouch()
-
-    return Effect.die("host")
-  }
-
-  return { lock: touch, checkDatabase: touch, trimLog: touch, onSignals: touch, exit: touch }
-}
-
-const entryHandlers = CliRuntime.handlers(EntryCommands, {
-  $: () => import("../src/commands/handlers/default.ts"),
-  daemon: { restart: () => import("../src/commands/handlers/daemon/restart.ts") },
-})
-
-describe("wizard entry", () => {
-  it.effect(
-    "a confirmed --wizard (Enter picks daemon, the first subcommand, then restart, its only child) reaches the handler, and a session stops at userOnly before spawn, exec or the daemon host",
-    () =>
-      Effect.gen(function* () {
-        const touched = { spawn: false, exec: false, host: false, socket: false }
-
-        const enter: Terminal.UserInput = {
-          input: Option.none(),
-          key: { name: "enter", ctrl: false, meta: false, shift: false },
-        }
-
-        const keys = yield* Queue.unbounded<Terminal.UserInput>()
-        const [pickDaemon, pickRestart, acceptRunDefaultYes] = [enter, enter, enter]
-        yield* Queue.offerAll(keys, [pickDaemon, pickRestart, acceptRunDefaultYes])
-
-        const terminal = Terminal.make({
-          columns: Effect.succeed(80),
-          rows: Effect.succeed(24),
-          size: Queue.unbounded(),
-          readInput: Effect.succeed(keys),
-          readLine: Effect.die("readline"),
-          display: () => Effect.void,
-        })
-
-        const host = untouchableHost(() => {
-          touched.host = true
-        })
-
-        const exit = yield* CliRuntime.run(EntryCommands, entryHandlers, {
-          version: "0.0.0-test",
-        }).pipe(
-          Effect.provideService(CliHost, {
-            daemon: host,
-            replacements: [],
-            exec: () => {
-              touched.exec = true
-            },
-            parseJsonc: JSON.parse,
-          }),
-          Effect.provideService(Terminal.Terminal, terminal),
-          Effect.provideService(
-            ChildProcessSpawner.ChildProcessSpawner,
-            ChildProcessSpawner.make(() => {
-              touched.spawn = true
-
-              return Effect.die("spawned")
-            }),
-          ),
-          Effect.provideService(SocketConnector, () => {
-            touched.socket = true
-
-            return Effect.die("socket")
-          }),
-          Effect.provideService(VibestSocketConnector.Service, () => {
-            touched.socket = true
-
-            return Effect.die("socket")
-          }),
-          Effect.provideService(HttpConnector.Service, () => {
-            touched.socket = true
-
-            return Effect.die("http") as never
-          }),
-          Effect.provide(Digest.layerWebCrypto),
-          Effect.provide(SecureRandom.layerWebCrypto),
-          Effect.provide(FileSystem.layerNoop({})),
-          Effect.provide(Stdio.layerTest({ args: Effect.succeed(["--wizard"]) })),
-          Effect.provideServiceEffect(Layout, Layout.make("/nonexistent/.vibest")),
-          Effect.provide(Path.layer),
-          Effect.provide(FetchHttpClient.layer),
-          Effect.provide(
-            ConfigProvider.layer(
-              ConfigProvider.fromUnknown({
-                VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd",
-                HOME: "/nonexistent",
-              }),
-            ),
-          ),
-          Effect.exit,
-        )
-
-        const error = Exit.isFailure(exit) ? Option.getOrUndefined(Cause.findErrorOption(exit.cause)) : undefined
-        assert.strictEqual(
-          error instanceof Forbidden,
-          true,
-          Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "wizard returned success",
-        )
-        assert.match(error instanceof Forbidden ? error.message : "", /an agent may not run vibest daemon restart/)
-        assert.include(
-          error instanceof Forbidden ? error.message : "",
-          "This shell carries agent session abcd1234-abcd-4abc-8abc-abcd1234abcd. If you are the user, run it as env -u VIBEST_SESSION_ID vibest daemon restart",
-        )
-        assert.deepStrictEqual(touched, { spawn: false, exec: false, host: false, socket: false })
-      }),
-    15_000,
-  )
-})
-
-describe("vibest --session inside herdr", () => {
-  it.effect(
-    "the parent-workspace pane refuses --session before any exec or herdr call",
-    () =>
-      Effect.gen(function* () {
-        const touched = { exec: false, host: false, socket: false }
-        const repo = yield* makeRepository.pipe(Effect.provide(FakeGit.layer), Effect.provide(Platform.services))
-        const back = process.cwd()
-        process.chdir(repo)
-
-        const host = untouchableHost(() => {
-          touched.host = true
-        })
-
-        const exit = yield* CliRuntime.run(EntryCommands, entryHandlers, {
-          version: "0.0.0-test",
-        }).pipe(
-          Effect.provide(Stdio.layerTest({ args: Effect.succeed(["--session", "other", "--in-parent", repo]) })),
-          Effect.provideService(CliHost, {
-            daemon: host,
-            replacements: [],
-            exec: () => {
-              touched.exec = true
-            },
-            parseJsonc: JSON.parse,
-          }),
-          Effect.provideService(SocketConnector, () => {
-            touched.socket = true
-
-            return Effect.die("herdr socket")
-          }),
-          Effect.provideService(VibestSocketConnector.Service, () => {
-            touched.socket = true
-
-            return Effect.die("socket")
-          }),
-          Effect.provideService(HttpConnector.Service, () => {
-            touched.socket = true
-
-            return Effect.die("http") as never
-          }),
-          Effect.provide(Platform.services),
-          Effect.provideServiceEffect(Layout, Layout.make("/nonexistent/.vibest")),
-          Effect.provide(Path.layer),
-          Effect.provideService(VibestCommand, ["/bin/vibest"]),
-          Effect.provide(
-            ConfigProvider.layer(
-              ConfigProvider.fromUnknown({
-                HERDR_PANE_ID: "w1:p1",
-                HERDR_SOCKET_PATH: "/h/ambient.sock",
-                HOME: "/nonexistent",
-              }),
-            ),
-          ),
-          Effect.exit,
-          Effect.ensuring(Effect.sync(() => process.chdir(back))),
-        )
-
-        assert.strictEqual(Exit.isFailure(exit), true, "vibest started the entry session")
-        assert.strictEqual(touched.exec, false)
-        assert.strictEqual(touched.host, false)
-      }),
-    15_000,
-  )
-
-  it.effect("below the root continues in this process and types no --env", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem
-      const repo = yield* makeRepository.pipe(Effect.provide(FakeGit.layer))
-      const sub = repo + "/sub"
-      yield* fs.makeDirectory(sub)
-      const back = process.cwd()
-      process.chdir(sub)
-      const secret = "probe-value-9f3c"
-      const herdr: Array<string> = []
-
-      const host = untouchableHost(() => undefined)
-
-      const exit = yield* CliRuntime.run(EntryCommands, entryHandlers, {
-        version: "0.0.0-test",
-      }).pipe(
-        Effect.provide(Stdio.layerTest({ args: Effect.succeed(["--harness", "pi", "--env", "MAIN_PROBE=" + secret]) })),
-        Effect.provideService(CliHost, { daemon: host, replacements: [], exec: () => {}, parseJsonc: JSON.parse }),
-        Effect.provideService(SocketConnector, () => {
-          herdr.push("connect")
-
-          return Effect.die("herdr")
-        }),
-        Effect.provideService(VibestSocketConnector.Service, () => Effect.die("socket")),
-        Effect.provide(Platform.services),
-        Effect.provideServiceEffect(Layout, Layout.make("/nonexistent/.vibest")),
-        Effect.provide(Path.layer),
-        Effect.provideService(VibestCommand, ["/bin/vibest"]),
-        Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: "/nonexistent" }))),
-        Effect.exit,
-        Effect.ensuring(Effect.sync(() => process.chdir(back))),
-      )
-
-      assert.deepStrictEqual(herdr, [])
-      const message = Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "started"
-      assert.notInclude(message, secret)
-      assert.strictEqual(Exit.isFailure(exit), true)
-    }).pipe(Effect.provide(Platform.services)),
   )
 })
 

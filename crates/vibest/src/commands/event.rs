@@ -100,10 +100,12 @@ pub fn run(command: &EventLsCommand) -> DispatchOutcome {
         return DispatchOutcome::Exit(ExitCode::FAILURE);
     }
     if command.after.is_some_and(|seq| seq < 0) {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("InvalidInput: --after must be a non-negative integer");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     }
     let Some(caller) = CallerContext::from_env() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     block_on(execute_event_ls_async(&caller, command))
 }

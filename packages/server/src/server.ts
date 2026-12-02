@@ -113,7 +113,9 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.merge(defectResponseLayer),
 )
 
-const unixServerLayer = HttpRouter.serve(apiRoutes).pipe(Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)))
+export const unixServerLayer = HttpRouter.serve(apiRoutes).pipe(
+  Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)),
+)
 
 export const layer = unixServerLayer.pipe(
   Layer.provide(Layer.merge(WatchFeed.layer.pipe(Layer.provideMerge(Listing.layer)), RemoteWatch.layer)),

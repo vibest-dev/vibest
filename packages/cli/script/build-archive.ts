@@ -17,7 +17,7 @@ if (!target) {
 const stage = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-archive-"))
 
 try {
-  const cliPath = path.join(stage, "libexec/vibest-cli")
+  const cliPath = path.join(stage, "libexec/vibestd")
   const binPath = path.join(stage, "bin/vibest")
   const exitCode = await buildBinaries([{ outfile: cliPath, target: target.bunTarget }])
 

@@ -109,7 +109,7 @@ for (const tgz of fs.readdirSync(packs).filter((f) => f.endsWith(".tgz"))) {
 
   if (manifest.name.startsWith("@vibest/cli-")) {
     has("bin/vibest", "entrypoint binary")
-    has("libexec/vibest-cli", "cli runtime binary")
+    has("libexec/vibestd", "daemon runtime binary")
   }
 
   if (manifest.name === "@vibest/plugin") {

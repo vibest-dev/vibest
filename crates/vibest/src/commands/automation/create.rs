@@ -188,7 +188,8 @@ fn passes_create_wire_schema(payload: &AutomationCreateInput) -> bool {
 
 pub fn run_create(opts: &AutomationCreateOptions) -> DispatchOutcome {
     let Some(directory) = current_directory() else {
-        return DispatchOutcome::FallbackToBun;
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
     let resolved_code_file = opts.code_file.as_deref().map(|path_arg| {
         let resolved = resolve_from_cwd(path_arg).unwrap_or_else(|| path_arg.to_string());
@@ -204,7 +205,7 @@ pub fn run_create(opts: &AutomationCreateOptions) -> DispatchOutcome {
         Err(message) => return invalid_error(message),
     };
     if !passes_create_wire_schema(&payload) {
-        return DispatchOutcome::FallbackToBun;
+        return invalid_error("Invalid automation configuration");
     }
     run_vibest(|client, _| async move {
         let value: Value = client

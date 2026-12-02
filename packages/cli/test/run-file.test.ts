@@ -9,7 +9,7 @@ import { Effect, FileSystem, Layer, Path } from "effect"
 
 import * as Platform from "#platform"
 
-import { FILE_CAP } from "../src/input.ts"
+const FILE_CAP = 10 * 1024 * 1024
 
 interface Seen {
   prompt: string

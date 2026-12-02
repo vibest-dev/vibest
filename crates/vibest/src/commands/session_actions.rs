@@ -1,3 +1,5 @@
+use std::process::ExitCode;
+
 use serde::Serialize;
 use serde_json::{Map, Value};
 use vibest_api_types::{SessionSendRequest, SessionSendResponse};
@@ -8,7 +10,7 @@ use crate::commands::{Command, non_empty_id, non_empty_machine, read_text_input}
 use crate::parse::Values;
 use crate::rpc::{
     DispatchOutcome, RequestedFailure, block_on, execute_post_json_line, with_requested_async,
-    write_serialized_json,
+    write_serialized_json, write_stderr_line,
 };
 
 pub fn send_from_values(values: &Values) -> Option<Command> {
@@ -78,22 +80,23 @@ fn send_output(sent: &SessionSendResponse) -> SendOutput<'_> {
 }
 
 pub fn run_send(id: &str, machine: Option<&str>, raw_message: &str) -> DispatchOutcome {
-    let input = match read_text_input(raw_message, "message") {
-        Ok(input) => input,
+    let message = match read_text_input(raw_message, "message") {
+        Ok(message) => message,
         Err(outcome) => return outcome,
     };
 
     let Some(caller) = CallerContext::from_env() else {
-        return input.fallback();
+        write_stderr_line("IoError: could not determine current directory");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
     };
 
     let route = build_action_route(id, "send", None);
-    let outcome = block_on(async {
+    block_on(async {
         match with_requested_async(&caller, |client, _ping, request| {
             let route = route.as_str();
             let payload = SessionSendRequest {
                 machine: machine.map(str::to_owned),
-                message: input.text.clone(),
+                message: message.clone(),
                 request,
                 from: None,
             };
@@ -109,8 +112,7 @@ pub fn run_send(id: &str, machine: Option<&str>, raw_message: &str) -> DispatchO
             Ok(sent) => write_serialized_json(&send_output(&sent)),
             Err(outcome) => outcome,
         }
-    });
-    input.into_outcome(outcome)
+    })
 }
 
 pub fn run_interrupt(id: &str, machine: Option<&str>) -> DispatchOutcome {
