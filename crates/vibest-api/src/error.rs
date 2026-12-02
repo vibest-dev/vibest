@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use serde_json::{Map, Value};
 
+const PROMPT_MAX_BYTES: usize = 1024 * 1024;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TaggedError {
     pub status: u16,
@@ -33,7 +35,7 @@ impl TaggedError {
     }
 
     pub fn is_protocol_rejected(&self) -> bool {
-        self.status == 409 && self.tag == "ProtocolRejected"
+        self.status == 426 || (self.status == 409 && self.tag == "ProtocolRejected")
     }
 }
 
@@ -123,6 +125,69 @@ pub fn format_tagged_error_message(tag: &str, obj: &Map<String, Value>) -> Optio
                 "vibestd instance {actual} answers, not {expected}; nothing was stopped"
             ))
         }
+        "SessionRefused" => {
+            let plugin = obj.get("plugin")?.as_str()?;
+            let reason = obj.get("reason")?.as_str()?;
+            Some(format!("refused by {plugin}: {reason}"))
+        }
+        "PluginsNotActive" => {
+            let plugins = string_array(obj, "plugins")?;
+            if plugins.is_empty() {
+                Some("plugins still loading".to_string())
+            } else {
+                Some(format!("plugins still loading: {}", plugins.join(", ")))
+            }
+        }
+        "NoCallingSession" => Some(
+            "vibest run is run by an agent in a session; to start working, run vibest in a terminal"
+                .to_string(),
+        ),
+        "UnknownAgent" => {
+            let agent = obj.get("agent")?.as_str()?;
+            if let Some(invalid) = obj.get("invalid").and_then(Value::as_str) {
+                return Some(format!("agent definition {agent} is invalid: {invalid}"));
+            }
+            let known_items = obj.get("known")?.as_array()?;
+            let mut formatted = Vec::with_capacity(known_items.len());
+            for entry in known_items {
+                let id = entry.get("id")?.as_str()?;
+                let description = entry.get("description")?.as_str()?;
+                formatted.push(format!("{id} ({description})"));
+            }
+            let registered = if formatted.is_empty() {
+                "none".to_string()
+            } else {
+                formatted.join("; ")
+            };
+            Some(format!(
+                "no agent definition {agent}; registered: {registered}"
+            ))
+        }
+        "NoHarnessChosen" => {
+            let runnable = string_array(obj, "runnable")?;
+            let note = if runnable.is_empty() {
+                String::new()
+            } else {
+                format!("; this machine can run: {}", runnable.join(", "))
+            };
+            Some(format!(
+                "no harness to inherit: name one, for example `vibest run claude -- <prompt>`{note}"
+            ))
+        }
+        "AlreadyAdded" => {
+            let machine = obj.get("machine")?.as_str()?;
+            let id = obj.get("id")?.as_str()?;
+            let prefix: String = id.chars().take(8).collect();
+            Some(format!(
+                "this is the vibestd already added as {machine} ({prefix}); use that name"
+            ))
+        }
+        "PromptTooLarge" => {
+            let bytes = obj.get("bytes")?.as_number()?;
+            Some(format!(
+                "the prompt is {bytes} bytes; another machine takes at most {PROMPT_MAX_BYTES} bytes (1 MiB)"
+            ))
+        }
         _ => {
             let message = obj.get("message")?.as_str()?;
             (!message.is_empty()).then(|| message.to_string())
@@ -133,6 +198,7 @@ pub fn format_tagged_error_message(tag: &str, obj: &Map<String, Value>) -> Optio
 #[derive(Debug)]
 pub enum ApiError {
     Http(reqwest::Error),
+    Timeout(String),
     Tagged(Box<TaggedError>),
     Status {
         status: u16,
@@ -221,6 +287,7 @@ impl ApiError {
     pub fn is_timeout(&self) -> bool {
         match self {
             Self::Http(error) => error.is_timeout(),
+            Self::Timeout(_) => true,
             _ => false,
         }
     }
@@ -230,6 +297,7 @@ impl fmt::Display for ApiError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Http(error) => write!(f, "HTTP transport error: {error}"),
+            Self::Timeout(detail) => write!(f, "Timeout: {detail}"),
             Self::Tagged(tagged) => write!(f, "{tagged}"),
             Self::Status { message, .. } => write!(f, "{message}"),
             Self::InvalidUrl(error) => write!(f, "invalid URL: {error}"),
@@ -289,5 +357,92 @@ impl From<url::ParseError> for ApiError {
 impl From<io::Error> for ApiError {
     fn from(error: io::Error) -> Self {
         Self::Io(error)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn http_426_with_tagged_body_is_protocol_rejected() {
+        let body = br#"{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"upgrade required","action":"vibest update","method":"session.list","callerProtocol":"20"}"#;
+        let err = ApiError::from_error_response(426, body);
+        assert!(matches!(err, ApiError::Tagged(_)));
+        assert_eq!(err.status(), Some(426));
+        assert!(err.is_protocol_rejected());
+
+        let other_tag =
+            ApiError::from_error_response(426, br#"{"_tag":"Upgrade","message":"old"}"#);
+        assert!(other_tag.is_protocol_rejected());
+
+        let plain_426 = ApiError::from_error_response(426, b"upgrade required");
+        assert!(plain_426.is_protocol_rejected());
+    }
+
+    #[test]
+    fn formats_all_seven_domain_tagged_errors() {
+        let cases = [
+            (
+                403,
+                r#"{"_tag":"SessionRefused","plugin":"vibest.guard","reason":"branch locked"}"#,
+                "SessionRefused: refused by vibest.guard: branch locked",
+            ),
+            (
+                503,
+                r#"{"_tag":"PluginsNotActive","plugins":[]}"#,
+                "PluginsNotActive: plugins still loading",
+            ),
+            (
+                503,
+                r#"{"_tag":"PluginsNotActive","plugins":["vibest.claude","vibest.pi"]}"#,
+                "PluginsNotActive: plugins still loading: vibest.claude, vibest.pi",
+            ),
+            (
+                422,
+                r#"{"_tag":"NoCallingSession"}"#,
+                "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal",
+            ),
+            (
+                404,
+                r#"{"_tag":"UnknownAgent","agent":"ops","known":[{"id":"general","description":"does work"},{"id":"reviewer","description":"reviews"}]}"#,
+                "UnknownAgent: no agent definition ops; registered: general (does work); reviewer (reviews)",
+            ),
+            (
+                404,
+                r#"{"_tag":"UnknownAgent","agent":"ops","known":[]}"#,
+                "UnknownAgent: no agent definition ops; registered: none",
+            ),
+            (
+                404,
+                r#"{"_tag":"UnknownAgent","agent":"ops","known":[],"invalid":"missing frontmatter"}"#,
+                "UnknownAgent: agent definition ops is invalid: missing frontmatter",
+            ),
+            (
+                422,
+                r#"{"_tag":"NoHarnessChosen","runnable":[]}"#,
+                "NoHarnessChosen: no harness to inherit: name one, for example `vibest run claude -- <prompt>`",
+            ),
+            (
+                422,
+                r#"{"_tag":"NoHarnessChosen","runnable":["claude","pi"]}"#,
+                "NoHarnessChosen: no harness to inherit: name one, for example `vibest run claude -- <prompt>`; this machine can run: claude, pi",
+            ),
+            (
+                409,
+                r#"{"_tag":"AlreadyAdded","machine":"mini","id":"123456789abcdef0"}"#,
+                "AlreadyAdded: this is the vibestd already added as mini (12345678); use that name",
+            ),
+            (
+                422,
+                r#"{"_tag":"PromptTooLarge","bytes":2000000}"#,
+                "PromptTooLarge: the prompt is 2000000 bytes; another machine takes at most 1048576 bytes (1 MiB)",
+            ),
+        ];
+
+        for (status, body, expected) in cases {
+            let err = ApiError::from_error_response(status, body.as_bytes());
+            assert_eq!(err.to_string(), expected);
+        }
     }
 }

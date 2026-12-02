@@ -148,9 +148,9 @@ async fn unix_socket_json_rpc_propagates_headers_and_preserves_key_order() {
         captured
     });
 
-    let caller = CallerHeaders::session("ses_123", Some("prj_456".to_string()))
-        .with_repository("/tmp/my repo")
-        .with_cwd("/tmp/my repo/中文");
+    let mut caller = CallerHeaders::session("ses_123", Some("prj_456".to_string()));
+    caller.repository = Some("/tmp/my repo".to_string());
+    caller.cwd = Some("/tmp/my repo/中文".to_string());
     let client = Client::unix_with_headers(&sock, caller).expect("build client");
 
     let ping: PingResult = client.ping().await.expect("ping");
@@ -170,7 +170,7 @@ async fn unix_socket_json_rpc_propagates_headers_and_preserves_key_order() {
     assert_eq!(stop.instance, "inst_a");
 
     let raw: Value = client
-        .get_value("/api/session/raw-order")
+        .get_json("/api/session/raw-order")
         .await
         .expect("get raw value");
     assert_eq!(
@@ -232,6 +232,10 @@ async fn structured_api_errors_decode_tagged_and_plain_responses() {
                 "409 Conflict",
                 r#"{"_tag":"DaemonBusy","blockers":[{"id":"ses_1","reason":"running"}]}"#,
             ),
+            (
+                "426 Upgrade Required",
+                r#"{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"upgrade required","action":"vibest update","method":"session.list","callerProtocol":"20"}"#,
+            ),
             ("500 Internal Server Error", r#"{"message":"boom"}"#),
         ];
 
@@ -244,29 +248,34 @@ async fn structured_api_errors_decode_tagged_and_plain_responses() {
 
     let client = Client::unix(&sock).expect("build client");
 
-    let err1 = client.get_value("/api/e1").await.unwrap_err();
+    let err1 = client.get_json::<Value>("/api/e1").await.unwrap_err();
     assert_eq!(err1.status(), Some(404));
     assert_eq!(err1.to_string(), "NoSuchSession: no session ses_missing");
     assert!(!err1.is_protocol_rejected());
 
-    let err2 = client.get_value("/api/e2").await.unwrap_err();
+    let err2 = client.get_json::<Value>("/api/e2").await.unwrap_err();
     assert_eq!(err2.status(), Some(409));
     assert_eq!(
         err2.to_string(),
         "AmbiguousSession: ses_a matches ses_a1, ses_a2; retry with more characters of the session id"
     );
 
-    let err3 = client.get_value("/api/e3").await.unwrap_err();
+    let err3 = client.get_json::<Value>("/api/e3").await.unwrap_err();
     assert!(err3.is_protocol_rejected());
     assert_eq!(err3.to_string(), "ProtocolRejected: mismatch");
 
-    let err4 = client.get_value("/api/e4").await.unwrap_err();
+    let err4 = client.get_json::<Value>("/api/e4").await.unwrap_err();
     assert_eq!(
         err4.to_string(),
         "DaemonBusy: vibestd was not stopped; still in use by:\n  ses_1: running"
     );
 
-    let err5 = client.get_value("/api/e5").await.unwrap_err();
+    let err_426 = client.get_json::<Value>("/api/e426").await.unwrap_err();
+    assert_eq!(err_426.status(), Some(426));
+    assert!(err_426.is_protocol_rejected());
+    assert_eq!(err_426.to_string(), "ProtocolRejected: upgrade required");
+
+    let err5 = client.get_json::<Value>("/api/e5").await.unwrap_err();
     assert_eq!(err5.status(), Some(500));
     assert_eq!(err5.to_string(), "boom");
 
@@ -345,7 +354,7 @@ data: {"id":"evt_1","type":"project.added","created":100,"durable":{"aggregateId
     assert_eq!(first.data, json!({"ok": true}));
 
     let second = stream
-        .next_event()
+        .next()
         .await
         .expect("second item")
         .expect("decode second");
@@ -353,7 +362,7 @@ data: {"id":"evt_1","type":"project.added","created":100,"durable":{"aggregateId
     assert_eq!(second.r#type, "session.created");
     assert_eq!(second.durable.seq, 2);
 
-    let third = stream.next_event().await.expect("third item");
+    let third = stream.next().await.expect("third item");
     let err = third.expect_err("stream failure event");
     assert_eq!(err.to_string(), "WatchLagged: consumer fell behind");
     assert!(matches!(
@@ -364,7 +373,7 @@ data: {"id":"evt_1","type":"project.added","created":100,"durable":{"aggregateId
         }
     ));
 
-    assert!(stream.next_event().await.is_none());
+    assert!(stream.next().await.is_none());
 
     let req = server.await.expect("server join");
     assert_eq!(req.target, "/api/event?session=ses_1&after=0&follow=true");
@@ -372,6 +381,34 @@ data: {"id":"evt_1","type":"project.added","created":100,"durable":{"aggregateId
         req.headers.get("accept").map(String::as_str),
         Some("text/event-stream")
     );
+}
+
+#[tokio::test]
+async fn sse_header_wait_timeout_sets_is_timeout() {
+    let dir = TempDir::new("sse-timeout");
+    let sock = socket_path_in(&dir.0);
+    let listener = UnixListener::bind(&sock).expect("bind unix listener");
+
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.expect("accept");
+        let _ = read_http_request(&mut stream).await;
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    });
+
+    let client = Client::unix(&sock)
+        .expect("client")
+        .with_timeout(Duration::from_millis(50));
+    let err = match client
+        .get_sse::<StoredEvent>(endpoints::EVENT_SUBSCRIBE.path)
+        .await
+    {
+        Ok(_) => panic!("expected SSE header timeout"),
+        Err(err) => err,
+    };
+    assert!(err.is_timeout());
+    assert!(matches!(err, ApiError::Timeout(_)));
+
+    server.await.expect("server join");
 }
 
 #[tokio::test]

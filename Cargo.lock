@@ -1341,6 +1341,7 @@ dependencies = [
  "tokio",
  "url",
  "vibest-api-types",
+ "vibest-sock",
 ]
 
 [[package]]

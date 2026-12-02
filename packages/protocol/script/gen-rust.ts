@@ -280,7 +280,6 @@ interface EmitterState {
   readonly components: ReadonlyMap<string, JsonSchemaNode>
   readonly declared: Set<string>
   readonly blocks: Array<string>
-  readonly typeCount: { value: number }
 }
 
 const resolveRef = (
@@ -432,7 +431,6 @@ const emitStringEnum = (state: EmitterState, name: string, values: ReadonlyArray
 
   lines.push("}")
   state.blocks.push(lines.join("\n"))
-  state.typeCount.value += 1
 }
 
 const emitDiscriminatedEnum = (state: EmitterState, name: string, union: DiscriminatedUnion): void => {
@@ -483,7 +481,6 @@ const emitDiscriminatedEnum = (state: EmitterState, name: string, union: Discrim
 
   lines.push("}")
   state.blocks.push(lines.join("\n"))
-  state.typeCount.value += 1
 }
 
 const untaggedVariantName = (branch: JsonSchemaNode, index: number): string => {
@@ -500,9 +497,7 @@ const untaggedVariantName = (branch: JsonSchemaNode, index: number): string => {
   if (branch.type === "object" && branch.properties !== undefined) {
     const keys = Object.keys(branch.properties)
 
-    if (keys.length === 1) return toPascalCase(keys[0]!)
-
-    if (keys.includes("projectId")) return "Done"
+    if (keys.length > 0) return toPascalCase(keys[0]!)
   }
 
   return `Variant${index + 1}`
@@ -535,7 +530,6 @@ const emitUntaggedEnum = (state: EmitterState, name: string, branches: ReadonlyA
 
   lines.push("}")
   state.blocks.push(lines.join("\n"))
-  state.typeCount.value += 1
 }
 
 const emitObjectStruct = (
@@ -548,7 +542,6 @@ const emitObjectStruct = (
 
   if (fieldLines.length === 0) {
     state.blocks.push(`#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\npub struct ${name} {}`)
-    state.typeCount.value += 1
 
     return
   }
@@ -561,7 +554,6 @@ const emitObjectStruct = (
   ]
 
   state.blocks.push(lines.join("\n"))
-  state.typeCount.value += 1
 }
 
 const emitNamedSchema = (state: EmitterState, name: string, rawNode: JsonSchemaNode): void => {
@@ -571,7 +563,6 @@ const emitNamedSchema = (state: EmitterState, name: string, rawNode: JsonSchemaN
   if (nullable) {
     const target = resolveTypeExpr(state, inner, `${name}Value`)
     state.blocks.push(`pub type ${name} = Option<${target}>;`)
-    state.typeCount.value += 1
 
     return
   }
@@ -579,7 +570,6 @@ const emitNamedSchema = (state: EmitterState, name: string, rawNode: JsonSchemaN
   if (inner.$ref !== undefined && inner.$ref.startsWith(COMPONENT_REF_PREFIX)) {
     const target = inner.$ref.slice(COMPONENT_REF_PREFIX.length)
     state.blocks.push(`pub type ${name} = ${target};`)
-    state.typeCount.value += 1
 
     return
   }
@@ -612,9 +602,8 @@ const emitNamedSchema = (state: EmitterState, name: string, rawNode: JsonSchemaN
     return
   }
 
-  const expr = resolveTypeExpr(state, inner, `${name}Item`)
+  const expr = resolveTypeExpr(state, inner, name)
   state.blocks.push(`pub type ${name} = ${expr};`)
-  state.typeCount.value += 1
 }
 
 const resolveTypeExpr = (state: EmitterState, rawNode: JsonSchemaNode, hintName: string): string => {
@@ -837,7 +826,6 @@ export const renderRust = (): string => {
     components: componentMap,
     declared: new Set(componentNames),
     blocks: [],
-    typeCount: { value: 0 },
   }
 
   for (const name of componentNames) {

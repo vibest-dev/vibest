@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use eventsource_stream::{Event, EventStreamError, Eventsource};
-use futures_util::{Stream, StreamExt};
+use futures_util::Stream;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -26,10 +26,6 @@ impl<T: DeserializeOwned> SseStream<T> {
             inner: Box::pin(stream),
             _marker: PhantomData,
         }
-    }
-
-    pub async fn next_event(&mut self) -> Option<Result<T, ApiError>> {
-        self.next().await
     }
 }
 

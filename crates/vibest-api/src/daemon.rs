@@ -8,6 +8,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use vibest_api_types::PingResult;
+use vibest_sock::{log_path_in, socket_path_in, vibest_home};
 
 use crate::client::Client;
 use crate::error::ApiError;
@@ -17,22 +18,11 @@ pub const SHUTDOWN_FLUSH: Duration = Duration::from_millis(1_500);
 pub const DAEMON_START_TIMEOUT: Duration = Duration::from_millis(21_500);
 pub const DAEMON_POLL_INTERVAL: Duration = Duration::from_millis(200);
 
-pub fn vibest_home() -> PathBuf {
-    match env::var_os("VIBEST_HOME") {
-        Some(value) if !value.is_empty() => PathBuf::from(value),
-        _ => {
-            let user_home = env::var_os("HOME").unwrap_or_default();
-            PathBuf::from(user_home).join(".vibest")
-        }
+fn unavailable(socket: &Path, message: impl Into<String>) -> ApiError {
+    ApiError::DaemonUnavailable {
+        socket: socket.to_path_buf(),
+        message: message.into(),
     }
-}
-
-pub fn socket_path_in(home: &Path) -> PathBuf {
-    home.join("vibest.sock")
-}
-
-pub fn log_path_in(home: &Path) -> PathBuf {
-    home.join("vibestd.log")
 }
 
 pub fn canonical_current_exe() -> io::Result<PathBuf> {
@@ -99,18 +89,15 @@ impl DaemonOptions {
         let home = vibest_home();
         let socket_path = socket_path_in(&home);
         let log_path = log_path_in(&home);
-        let self_exe = canonical_current_exe().map_err(|error| ApiError::DaemonUnavailable {
-            socket: socket_path.clone(),
-            message: format!("could not locate current executable: {error}"),
+        let self_exe = canonical_current_exe().map_err(|error| {
+            unavailable(
+                &socket_path,
+                format!("could not locate current executable: {error}"),
+            )
         })?;
         let override_exec = env::var_os("VIBEST_CLI_EXEC");
-        let program =
-            resolve_cli_exec_from(&self_exe, override_exec.as_deref()).map_err(|message| {
-                ApiError::DaemonUnavailable {
-                    socket: socket_path.clone(),
-                    message,
-                }
-            })?;
+        let program = resolve_cli_exec_from(&self_exe, override_exec.as_deref())
+            .map_err(|message| unavailable(&socket_path, message))?;
 
         let mut extra_env = Vec::new();
         if env::var_os("VIBEST_CLI").is_none_or(|value| value.is_empty()) {
@@ -157,18 +144,22 @@ impl DaemonOptions {
 }
 
 fn spawn_detached_daemon(options: &DaemonOptions) -> Result<Child, ApiError> {
-    fs::create_dir_all(&options.vibest_home).map_err(|error| ApiError::DaemonUnavailable {
-        socket: options.socket_path.clone(),
-        message: format!(
-            "failed to create {}: {error}",
-            options.vibest_home.display()
-        ),
+    fs::create_dir_all(&options.vibest_home).map_err(|error| {
+        unavailable(
+            &options.socket_path,
+            format!(
+                "failed to create {}: {error}",
+                options.vibest_home.display()
+            ),
+        )
     })?;
 
     if let Some(parent) = options.log_path.parent() {
-        fs::create_dir_all(parent).map_err(|error| ApiError::DaemonUnavailable {
-            socket: options.socket_path.clone(),
-            message: format!("failed to create {}: {error}", parent.display()),
+        fs::create_dir_all(parent).map_err(|error| {
+            unavailable(
+                &options.socket_path,
+                format!("failed to create {}: {error}", parent.display()),
+            )
         })?;
     }
 
@@ -176,16 +167,18 @@ fn spawn_detached_daemon(options: &DaemonOptions) -> Result<Child, ApiError> {
         .create(true)
         .append(true)
         .open(&options.log_path)
-        .map_err(|error| ApiError::DaemonUnavailable {
-            socket: options.socket_path.clone(),
-            message: format!("failed to open {}: {error}", options.log_path.display()),
+        .map_err(|error| {
+            unavailable(
+                &options.socket_path,
+                format!("failed to open {}: {error}", options.log_path.display()),
+            )
         })?;
-    let stderr_file = stdout_file
-        .try_clone()
-        .map_err(|error| ApiError::DaemonUnavailable {
-            socket: options.socket_path.clone(),
-            message: format!("failed to clone log handle: {error}"),
-        })?;
+    let stderr_file = stdout_file.try_clone().map_err(|error| {
+        unavailable(
+            &options.socket_path,
+            format!("failed to clone log handle: {error}"),
+        )
+    })?;
 
     let mut command = Command::new(&options.program);
     command
@@ -210,15 +203,15 @@ fn spawn_detached_daemon(options: &DaemonOptions) -> Result<Child, ApiError> {
         });
     }
 
-    command
-        .spawn()
-        .map_err(|error| ApiError::DaemonUnavailable {
-            socket: options.socket_path.clone(),
-            message: format!(
+    command.spawn().map_err(|error| {
+        unavailable(
+            &options.socket_path,
+            format!(
                 "vibestd was not started ({}): {error}",
                 options.program.display()
             ),
-        })
+        )
+    })
 }
 
 fn extract_tagged_log_line(log_path: &Path, log_at: usize) -> Option<String> {
@@ -287,8 +280,5 @@ pub async fn ensure_daemon(options: &DaemonOptions) -> Result<PingResult, ApiErr
         )
     });
 
-    Err(ApiError::DaemonUnavailable {
-        socket: options.socket_path.clone(),
-        message,
-    })
+    Err(unavailable(&options.socket_path, message))
 }

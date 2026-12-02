@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use reqwest::Method;
@@ -25,7 +25,6 @@ pub struct Client {
     base_url: Url,
     headers: CallerHeaders,
     timeout: Duration,
-    socket_path: Option<PathBuf>,
 }
 
 impl Client {
@@ -37,9 +36,8 @@ impl Client {
         socket_path: impl AsRef<Path>,
         headers: CallerHeaders,
     ) -> Result<Self, ApiError> {
-        let socket = socket_path.as_ref().to_path_buf();
         let http = reqwest::Client::builder()
-            .unix_socket(socket.clone())
+            .unix_socket(socket_path.as_ref().to_path_buf())
             .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
             .build()?;
         let base_url = Url::parse(UNIX_BASE_URL)?;
@@ -48,50 +46,23 @@ impl Client {
             base_url,
             headers,
             timeout: DEFAULT_TIMEOUT,
-            socket_path: Some(socket),
-        })
-    }
-
-    pub fn http(base_url: &str, headers: CallerHeaders) -> Result<Self, ApiError> {
-        let http = reqwest::Client::builder()
-            .connect_timeout(DEFAULT_CONNECT_TIMEOUT)
-            .build()?;
-        let base_url = Url::parse(base_url)?;
-        Ok(Self {
-            http,
-            base_url,
-            headers,
-            timeout: DEFAULT_TIMEOUT,
-            socket_path: None,
         })
     }
 
     pub fn with_headers(&self, headers: CallerHeaders) -> Self {
-        Self {
-            http: self.http.clone(),
-            base_url: self.base_url.clone(),
-            headers,
-            timeout: self.timeout,
-            socket_path: self.socket_path.clone(),
-        }
+        let mut cloned = self.clone();
+        cloned.headers = headers;
+        cloned
     }
 
     pub fn with_timeout(&self, timeout: Duration) -> Self {
-        Self {
-            http: self.http.clone(),
-            base_url: self.base_url.clone(),
-            headers: self.headers.clone(),
-            timeout,
-            socket_path: self.socket_path.clone(),
-        }
+        let mut cloned = self.clone();
+        cloned.timeout = timeout;
+        cloned
     }
 
     pub fn headers(&self) -> &CallerHeaders {
         &self.headers
-    }
-
-    pub fn socket_path(&self) -> Option<&Path> {
-        self.socket_path.as_deref()
     }
 
     pub fn build_url(&self, path: &str, query: &[(&str, &str)]) -> Result<Url, ApiError> {
@@ -120,9 +91,7 @@ impl Client {
                 match value {
                     Value::Null => {}
                     Value::String(text) => pairs.push((key, text)),
-                    Value::Bool(flag) => {
-                        pairs.push((key, if flag { "true" } else { "false" }.to_string()));
-                    }
+                    Value::Bool(flag) => pairs.push((key, flag.to_string())),
                     Value::Number(num) => pairs.push((key, num.to_string())),
                     other => pairs.push((key, other.to_string())),
                 }
@@ -258,32 +227,6 @@ impl Client {
         Ok(())
     }
 
-    pub async fn request_value(
-        &self,
-        method: Method,
-        path: &str,
-        query: &[(&str, &str)],
-        body: Option<&Value>,
-    ) -> Result<Value, ApiError> {
-        let url = self.build_url(path, query)?;
-        let payload = match body {
-            Some(value) => Some(encode_json_body(path, value)?),
-            None => None,
-        };
-        let response = self
-            .send_raw(method, url, payload, Some(self.timeout), None)
-            .await?;
-        decode_json_response(path, response).await
-    }
-
-    pub async fn get_value(&self, path: &str) -> Result<Value, ApiError> {
-        self.request_value(Method::GET, path, &[], None).await
-    }
-
-    pub async fn post_value(&self, path: &str, body: Option<&Value>) -> Result<Value, ApiError> {
-        self.request_value(Method::POST, path, &[], body).await
-    }
-
     pub async fn get_sse<T: DeserializeOwned>(&self, path: &str) -> Result<SseStream<T>, ApiError> {
         let url = self.build_url(path, &[])?;
         self.open_sse(Method::GET, url, None).await
@@ -318,7 +261,7 @@ impl Client {
         let response = tokio::time::timeout(self.timeout, send_fut)
             .await
             .map_err(|_| {
-                ApiError::SseProtocol("timed out waiting for SSE response headers".to_string())
+                ApiError::Timeout("timed out waiting for SSE response headers".to_string())
             })??;
         Ok(SseStream::from_response(response))
     }

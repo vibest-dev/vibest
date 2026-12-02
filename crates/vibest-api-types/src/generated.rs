@@ -2079,7 +2079,7 @@ pub struct AgentListResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct AgentOutdatedResponseItemItem {
+pub struct AgentOutdatedResponseItem {
     pub id: String,
     pub agent: String,
     pub harness: String,
@@ -2090,7 +2090,7 @@ pub struct AgentOutdatedResponseItemItem {
     pub blocked: Option<String>,
 }
 
-pub type AgentOutdatedResponse = Vec<AgentOutdatedResponseItemItem>;
+pub type AgentOutdatedResponse = Vec<AgentOutdatedResponseItem>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AgentRestartRequest {
@@ -2310,7 +2310,7 @@ pub struct HarnessListQuery {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct HarnessListResponseItemItemModelsItem {
+pub struct HarnessListResponseItemModelsItem {
     #[serde(default)]
     pub provider: Option<String>,
     pub model: String,
@@ -2319,12 +2319,12 @@ pub struct HarnessListResponseItemItemModelsItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct HarnessListResponseItemItem {
+pub struct HarnessListResponseItem {
     pub harness: String,
     pub binary: String,
     #[serde(default)]
     pub problem: Option<String>,
-    pub models: Vec<HarnessListResponseItemItemModelsItem>,
+    pub models: Vec<HarnessListResponseItemModelsItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     #[serde(rename = "minVersion")]
@@ -2334,7 +2334,7 @@ pub struct HarnessListResponseItemItem {
     pub update: Option<Vec<String>>,
 }
 
-pub type HarnessListResponse = Vec<HarnessListResponseItemItem>;
+pub type HarnessListResponse = Vec<HarnessListResponseItem>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HarnessSetupQuery {
@@ -2343,7 +2343,7 @@ pub struct HarnessSetupQuery {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct HarnessSetupResponseItemItem {
+pub struct HarnessSetupResponseItem {
     pub harness: String,
     pub description: String,
     pub file: String,
@@ -2352,7 +2352,7 @@ pub struct HarnessSetupResponseItemItem {
     pub after: String,
 }
 
-pub type HarnessSetupResponse = Vec<HarnessSetupResponseItemItem>;
+pub type HarnessSetupResponse = Vec<HarnessSetupResponseItem>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HarnessInstallRequest {
@@ -2421,7 +2421,7 @@ pub struct InboxTakeResponse {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum MachineListResponseItemItemState {
+pub enum MachineListResponseItemState {
     #[serde(rename = "connecting")]
     Connecting,
     #[serde(rename = "connected")]
@@ -2435,7 +2435,7 @@ pub enum MachineListResponseItemItemState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum MachineListResponseItemItemKind {
+pub enum MachineListResponseItemKind {
     #[serde(rename = "server")]
     Server,
     #[serde(rename = "cloud")]
@@ -2453,7 +2453,7 @@ pub enum MachineListResponseItemItemKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum MachineListResponseItemItemRuntimesItemStatus {
+pub enum MachineListResponseItemRuntimesItemStatus {
     #[serde(rename = "online")]
     Online,
     #[serde(rename = "offline")]
@@ -2463,7 +2463,7 @@ pub enum MachineListResponseItemItemRuntimesItemStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MachineListResponseItemItemRuntimesItemHere {
+pub struct MachineListResponseItemRuntimesItemHere {
     pub visible: bool,
     #[serde(rename = "as")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2473,16 +2473,16 @@ pub struct MachineListResponseItemItemRuntimesItemHere {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MachineListResponseItemItemRuntimesItem {
+pub struct MachineListResponseItemRuntimesItem {
     pub kind: String,
-    pub status: MachineListResponseItemItemRuntimesItemStatus,
+    pub status: MachineListResponseItemRuntimesItemStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
-    pub here: MachineListResponseItemItemRuntimesItemHere,
+    pub here: MachineListResponseItemRuntimesItemHere,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MachineListResponseItemItemNotesItem {
+pub struct MachineListResponseItemNotesItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
     pub message: String,
@@ -2492,11 +2492,11 @@ pub struct MachineListResponseItemItemNotesItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct MachineListResponseItemItem {
+pub struct MachineListResponseItem {
     pub name: String,
     pub target: String,
     pub id: String,
-    pub state: MachineListResponseItemItemState,
+    pub state: MachineListResponseItemState,
     pub since: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -2507,17 +2507,17 @@ pub struct MachineListResponseItemItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kind: Option<MachineListResponseItemItemKind>,
+    pub kind: Option<MachineListResponseItemKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub runtimes: Option<Vec<MachineListResponseItemItemRuntimesItem>>,
+    pub runtimes: Option<Vec<MachineListResponseItemRuntimesItem>>,
     #[serde(rename = "runtimesAt")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtimes_at: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notes: Option<Vec<MachineListResponseItemItemNotesItem>>,
+    pub notes: Option<Vec<MachineListResponseItemNotesItem>>,
 }
 
-pub type MachineListResponse = Vec<MachineListResponseItemItem>;
+pub type MachineListResponse = Vec<MachineListResponseItem>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MachineAddRequest {
@@ -2735,7 +2735,7 @@ pub struct McpCallRequest {
 pub type McpCallResponse = McpCallResult;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum PluginListResponseItemItemStatus {
+pub enum PluginListResponseItemStatus {
     #[serde(rename = "active")]
     Active,
     #[serde(rename = "failed")]
@@ -2743,13 +2743,13 @@ pub enum PluginListResponseItemItemStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct PluginListResponseItemItem {
+pub struct PluginListResponseItem {
     pub id: String,
     pub source: String,
     pub revision: String,
     #[serde(rename = "loadedAt")]
     pub loaded_at: f64,
-    pub status: PluginListResponseItemItemStatus,
+    pub status: PluginListResponseItemStatus,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
     pub calls: f64,
@@ -2763,7 +2763,7 @@ pub struct PluginListResponseItemItem {
     pub last_error: Option<String>,
 }
 
-pub type PluginListResponse = Vec<PluginListResponseItemItem>;
+pub type PluginListResponse = Vec<PluginListResponseItem>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectArchiveRequest {
@@ -2798,7 +2798,7 @@ pub struct ProjectCloneEventProgress {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ProjectCloneEventDone {
+pub struct ProjectCloneEventProjectId {
     #[serde(rename = "projectId")]
     pub project_id: String,
     pub directory: String,
@@ -2808,7 +2808,7 @@ pub struct ProjectCloneEventDone {
 #[serde(untagged)]
 pub enum ProjectCloneEvent {
     Progress(ProjectCloneEventProgress),
-    Done(ProjectCloneEventDone),
+    ProjectId(ProjectCloneEventProjectId),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2858,7 +2858,7 @@ pub struct ProjectListQuery {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ProjectListResponseItemItem {
+pub struct ProjectListResponseItem {
     pub id: String,
     pub directory: String,
     #[serde(rename = "archivedAt")]
@@ -2866,7 +2866,7 @@ pub struct ProjectListResponseItemItem {
     pub archived_at: Option<f64>,
 }
 
-pub type ProjectListResponse = Vec<ProjectListResponseItemItem>;
+pub type ProjectListResponse = Vec<ProjectListResponseItem>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectMoveRequest {
@@ -3174,7 +3174,7 @@ pub struct RuntimeDoctorRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RuntimeDoctorResponseItemItemChecksItem {
+pub struct RuntimeDoctorResponseItemChecksItem {
     pub ok: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub subject: Option<String>,
@@ -3184,16 +3184,16 @@ pub struct RuntimeDoctorResponseItemItemChecksItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RuntimeDoctorResponseItemItem {
+pub struct RuntimeDoctorResponseItem {
     pub kind: String,
     pub status: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     pub name: String,
-    pub checks: Vec<RuntimeDoctorResponseItemItemChecksItem>,
+    pub checks: Vec<RuntimeDoctorResponseItemChecksItem>,
 }
 
-pub type RuntimeDoctorResponse = Vec<RuntimeDoctorResponseItemItem>;
+pub type RuntimeDoctorResponse = Vec<RuntimeDoctorResponseItem>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SessionListQueryStopped {
@@ -4244,7 +4244,7 @@ pub struct SessionStopResponse {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum SubscriptionListResponseItemItemAccountKind {
+pub enum SubscriptionListResponseItemAccountKind {
     #[serde(rename = "subscription")]
     Subscription,
     #[serde(rename = "api-key")]
@@ -4254,8 +4254,8 @@ pub enum SubscriptionListResponseItemItemAccountKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SubscriptionListResponseItemItemAccount {
-    pub kind: SubscriptionListResponseItemItemAccountKind,
+pub struct SubscriptionListResponseItemAccount {
+    pub kind: SubscriptionListResponseItemAccountKind,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4263,7 +4263,7 @@ pub struct SubscriptionListResponseItemItemAccount {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum SubscriptionListResponseItemItemLimitsItemStatus {
+pub enum SubscriptionListResponseItemLimitsItemStatus {
     #[serde(rename = "available")]
     Available,
     #[serde(rename = "limited")]
@@ -4271,29 +4271,29 @@ pub enum SubscriptionListResponseItemItemLimitsItemStatus {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SubscriptionListResponseItemItemLimitsItem {
+pub struct SubscriptionListResponseItemLimitsItem {
     pub window: String,
     pub percent: f64,
-    pub status: SubscriptionListResponseItemItemLimitsItemStatus,
+    pub status: SubscriptionListResponseItemLimitsItemStatus,
     #[serde(rename = "resetTime")]
     #[serde(default)]
     pub reset_time: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SubscriptionListResponseItemItem {
+pub struct SubscriptionListResponseItem {
     pub harness: String,
     pub provider: String,
     pub machine: String,
-    pub account: SubscriptionListResponseItemItemAccount,
-    pub limits: Vec<SubscriptionListResponseItemItemLimitsItem>,
+    pub account: SubscriptionListResponseItemAccount,
+    pub limits: Vec<SubscriptionListResponseItemLimitsItem>,
     #[serde(rename = "updatedAt")]
     pub updated_at: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
 
-pub type SubscriptionListResponse = Vec<SubscriptionListResponseItemItem>;
+pub type SubscriptionListResponse = Vec<SubscriptionListResponseItem>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TaskListQuery {
