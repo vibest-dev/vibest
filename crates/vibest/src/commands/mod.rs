@@ -1,5 +1,7 @@
 pub mod attention;
 pub mod automation;
+pub mod daemon;
+pub mod doctor;
 pub mod event;
 pub mod ls;
 pub mod machine;
@@ -13,6 +15,7 @@ pub mod session_links;
 pub mod skill;
 pub mod status;
 pub mod task;
+pub mod update;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -72,6 +75,9 @@ pub enum Command {
     Resource(resources::ResourceCommand),
     Skill(skill::SkillCommand),
     Status,
+    Daemon(daemon::DaemonCommand),
+    Doctor,
+    Update(update::UpdateCommand),
 }
 
 pub fn from_parsed(parsed: &ParsedCommand) -> Option<Command> {
@@ -107,6 +113,10 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         }
         ["skill", sub] => skill::from_values(sub, values).map(Command::Skill),
         ["status"] => Some(Command::Status),
+        ["daemon"] => daemon::from_values(None, values).map(Command::Daemon),
+        ["daemon", sub] => daemon::from_values(Some(sub), values).map(Command::Daemon),
+        ["doctor"] => Some(Command::Doctor),
+        ["update"] => update::from_values(values).map(Command::Update),
         _ => None,
     }
 }
@@ -146,6 +156,9 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Resource(cmd) => resources::run(cmd),
         Command::Skill(cmd) => skill::run(cmd),
         Command::Status => status::run(),
+        Command::Daemon(cmd) => daemon::run(cmd),
+        Command::Doctor => doctor::run(),
+        Command::Update(cmd) => update::run(cmd),
     }
 }
 
