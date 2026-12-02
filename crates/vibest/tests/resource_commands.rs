@@ -2,12 +2,57 @@ mod common;
 
 use std::fs;
 use std::os::unix::net::UnixListener;
+use std::path::PathBuf;
+use std::process::Output;
 use std::thread;
 
-use common::{Harness, read_http_request};
+use common::{
+    CapturedRequest, TempDir, base_command, forbid_cli_script, read_http_request,
+    spawn_one_shot_server, stub_cli_script, write_executable,
+};
+
+struct ResourceHarness {
+    dir: TempDir,
+    stub: PathBuf,
+    sentinel: PathBuf,
+}
+
+impl ResourceHarness {
+    fn new(label: &str, passthrough: bool) -> Self {
+        let dir = TempDir::new(label);
+        let stub = dir.0.join("stub-cli");
+        let sentinel = dir.0.join("cli-invoked");
+        if passthrough {
+            write_executable(&stub, stub_cli_script());
+        } else {
+            write_executable(&stub, &forbid_cli_script(&sentinel));
+        }
+        Self {
+            dir,
+            stub,
+            sentinel,
+        }
+    }
+
+    fn mock(
+        &self,
+        args: &[&str],
+        status: &'static str,
+        body: &'static str,
+    ) -> (Output, CapturedRequest) {
+        let sock = self.dir.0.join("vibest.sock");
+        let _ = fs::remove_file(&sock);
+        let server = spawn_one_shot_server(&sock, status, body);
+        let out = base_command(&self.dir.0, &self.stub, &self.dir.0)
+            .args(args)
+            .output()
+            .expect("run vibest");
+        (out, server.join().expect("join server"))
+    }
+}
 
 fn check_ok(
-    h: &Harness,
+    h: &ResourceHarness,
     cmd: &str,
     method: &str,
     route: &str,
@@ -29,7 +74,13 @@ fn check_ok(
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-fn check_err(h: &Harness, args: &[&str], status: &'static str, body: &'static str, expected: &str) {
+fn check_err(
+    h: &ResourceHarness,
+    args: &[&str],
+    status: &'static str,
+    body: &'static str,
+    expected: &str,
+) {
     let (out, _) = h.mock(args, status, body);
     assert_eq!(out.status.code(), Some(1), "args={args:?} out={out:?}");
     assert!(!h.sentinel.exists(), "must not fall back for {args:?}");
@@ -39,7 +90,7 @@ fn check_err(h: &Harness, args: &[&str], status: &'static str, body: &'static st
 
 #[test]
 fn task_ls_get_create_update_match_http_contract_and_stdout() {
-    let h = Harness::new("res", "task", false);
+    let h = ResourceHarness::new("task", false);
     let list = r#"[{"id":"tsk_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}]"#;
     let item = r#"{"id":"tsk_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}"#;
 
@@ -88,7 +139,7 @@ fn task_ls_get_create_update_match_http_contract_and_stdout() {
 
 #[test]
 fn attention_ls_get_open_reply_resolve_and_empty_reply_guard() {
-    let h = Harness::new("res", "attention", false);
+    let h = ResourceHarness::new("attention", false);
     let item = r#"{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","taskId":"tsk_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}"#;
     let list = r#"[{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","taskId":"tsk_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}]"#;
 
@@ -170,8 +221,7 @@ fn attention_ls_get_open_reply_resolve_and_empty_reply_guard() {
         format!("{list}\n")
     );
 
-    let blank = h
-        .cmd()
+    let blank = base_command(&h.dir.0, &h.stub, &h.dir.0)
         .args(["attention", "reply", "att_1", "   "])
         .output()
         .expect("blank reply");
@@ -186,7 +236,7 @@ fn attention_ls_get_open_reply_resolve_and_empty_reply_guard() {
 
 #[test]
 fn resource_lists_harness_agent_plugin_worktree_match_queries_and_transforms() {
-    let h = Harness::new("res", "resources", false);
+    let h = ResourceHarness::new("resources", false);
     let harness_raw = r#"[{"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"opus","name":"Opus","default":true}],"version":"2.0.1","minVersion":"2.0.0"},{"harness":"pi","binary":"pi","problem":"missing","models":[]}]"#;
     assert_eq!(
         check_ok(
@@ -224,7 +274,7 @@ fn resource_lists_harness_agent_plugin_worktree_match_queries_and_transforms() {
         format!("{plugin_expected}\n")
     );
 
-    let canonical = fs::canonicalize(&h.dir).expect("canonical dir");
+    let canonical = fs::canonicalize(&h.dir.0).expect("canonical dir");
     let enc = vibest_sock::encode_uri_component(canonical.to_str().expect("utf8"));
     let wt_rel = format!("/api/worktree?project={enc}");
     assert_eq!(
@@ -264,7 +314,7 @@ fn resource_lists_harness_agent_plugin_worktree_match_queries_and_transforms() {
 
 #[test]
 fn mutating_commands_never_fall_back_on_4xx_5xx_or_disconnect_and_only_fallback_on_426_409() {
-    let h = Harness::new("res", "mutating-err", false);
+    let h = ResourceHarness::new("mutating-err", false);
     check_err(
         &h,
         &["task", "create", ""],
@@ -322,15 +372,14 @@ fn mutating_commands_never_fall_back_on_4xx_5xx_or_disconnect_and_only_fallback_
         "HTTP 400: plain bad request\n",
     );
 
-    let sock = h.dir.join("vibest.sock");
+    let sock = h.dir.0.join("vibest.sock");
     let _ = fs::remove_file(&sock);
     let listener = UnixListener::bind(&sock).expect("bind drop socket");
     let drop_server = thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("accept");
         let _ = read_http_request(&mut stream);
     });
-    let dropped = h
-        .cmd()
+    let dropped = base_command(&h.dir.0, &h.stub, &h.dir.0)
         .args(["task", "create", "no-retry-on-reset"])
         .output()
         .expect("reset test");
@@ -339,7 +388,7 @@ fn mutating_commands_never_fall_back_on_4xx_5xx_or_disconnect_and_only_fallback_
     assert!(!h.sentinel.exists(), "must not retry on mid-request reset");
     assert!(!dropped.stderr.is_empty());
 
-    let fb = Harness::new("res", "mutating-fallback", true);
+    let fb = ResourceHarness::new("mutating-fallback", true);
     for (status, body) in [
         ("426 Upgrade Required", r#"{"message":"upgrade"}"#),
         (
@@ -358,7 +407,7 @@ fn mutating_commands_never_fall_back_on_4xx_5xx_or_disconnect_and_only_fallback_
 
 #[test]
 fn unreachable_daemon_and_passthrough_flags_fall_back_to_bun() {
-    let h = Harness::new("res", "fallback", true);
+    let h = ResourceHarness::new("fallback", true);
     let commands = [
         "task ls",
         "task get 1",
@@ -391,6 +440,16 @@ fn unreachable_daemon_and_passthrough_flags_fall_back_to_bun() {
     ];
     for cmd in commands {
         let argv: Vec<&str> = cmd.split(' ').collect();
-        h.assert_passthrough(&argv);
+        let out = base_command(&h.dir.0, &h.stub, &h.dir.0)
+            .args(&argv)
+            .output()
+            .expect("run passthrough");
+        assert!(out.status.success(), "{argv:?} failed: {out:?}");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let lines: Vec<&str> = stdout.lines().collect();
+        assert_eq!(lines[0], format!("ARGC:{}", argv.len()));
+        for (idx, expected) in argv.iter().enumerate() {
+            assert_eq!(lines[1 + idx], format!("ARG:{expected}"));
+        }
     }
 }

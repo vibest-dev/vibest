@@ -4,6 +4,7 @@ pub mod peek;
 pub mod project;
 pub mod resources;
 pub mod result;
+pub mod session_actions;
 pub mod task;
 
 use vibest_sock::encode_uri_component;
@@ -30,9 +31,34 @@ pub enum Command {
         all: bool,
     },
     ProjectGet,
+    Send {
+        id: String,
+        machine: Option<String>,
+        message: String,
+    },
+    Interrupt {
+        id: String,
+        machine: Option<String>,
+    },
+    Stop {
+        id: String,
+        machine: Option<String>,
+    },
+    Archive {
+        id: String,
+        machine: Option<String>,
+        keep_worktree: bool,
+    },
     Task(task::TaskCommand),
     Attention(attention::AttentionCommand),
     Resource(resources::ResourceCommand),
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SessionArgSpec {
+    pub allow_lines: bool,
+    pub allow_keep_worktree: bool,
+    pub expect_message: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +66,8 @@ pub struct SessionArgs {
     pub id: String,
     pub machine: Option<String>,
     pub lines: Option<i64>,
+    pub keep_worktree: bool,
+    pub message: Option<String>,
 }
 
 pub(crate) enum OptionMatch<'a> {
@@ -55,6 +83,10 @@ pub fn parse(args: &[&str]) -> Option<Command> {
         "result" => result::parse(rest),
         "peek" => peek::parse(rest),
         "project" => project::parse(rest),
+        "send" => session_actions::parse_send(rest),
+        "interrupt" => session_actions::parse_interrupt(rest),
+        "stop" => session_actions::parse_stop(rest),
+        "archive" => session_actions::parse_archive(rest),
         "task" => task::parse(rest).map(Command::Task),
         "attention" => attention::parse(rest).map(Command::Attention),
         "harness" | "agent" | "plugin" | "worktree" => {
@@ -71,6 +103,20 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
         Command::ProjectLs { all } => project::run_ls(*all),
         Command::ProjectGet => project::run_get(),
+        Command::Send {
+            id,
+            machine,
+            message,
+        } => session_actions::run_send(id, machine.as_deref(), message),
+        Command::Interrupt { id, machine } => {
+            session_actions::run_interrupt(id, machine.as_deref())
+        }
+        Command::Stop { id, machine } => session_actions::run_stop(id, machine.as_deref()),
+        Command::Archive {
+            id,
+            machine,
+            keep_worktree,
+        } => session_actions::run_archive(id, machine.as_deref(), *keep_worktree),
         Command::Task(cmd) => task::run(cmd),
         Command::Attention(cmd) => attention::run(cmd),
         Command::Resource(cmd) => resources::run(cmd),
@@ -188,10 +234,13 @@ pub(crate) fn build_query(base: &str, params: &[(&str, Option<&str>)]) -> String
     route
 }
 
-pub fn parse_session_args(args: &[&str], allow_lines: bool) -> Option<SessionArgs> {
+pub fn parse_session_args(args: &[&str], spec: SessionArgSpec) -> Option<SessionArgs> {
     let mut id: Option<String> = None;
+    let mut message: Option<String> = None;
     let mut machine: Option<String> = None;
     let mut lines: Option<i64> = None;
+    let mut keep_worktree = false;
+    let mut saw_keep_worktree = false;
     let mut after_double_dash = false;
     let mut index = 0;
 
@@ -203,10 +252,19 @@ pub fn parse_session_args(args: &[&str], allow_lines: bool) -> Option<SessionArg
                 index += 1;
                 continue;
             }
+            if spec.allow_keep_worktree && arg == "--keep-worktree" {
+                if saw_keep_worktree {
+                    return None;
+                }
+                saw_keep_worktree = true;
+                keep_worktree = true;
+                index += 1;
+                continue;
+            }
             if take_option_once(args, &mut index, "--machine", None, &mut machine)? {
                 continue;
             }
-            if allow_lines {
+            if spec.allow_lines {
                 match match_option_value(args, &mut index, "--lines", Some("-n")) {
                     OptionMatch::Matched(value) => {
                         if lines.is_some() {
@@ -219,20 +277,30 @@ pub fn parse_session_args(args: &[&str], allow_lines: bool) -> Option<SessionArg
                     OptionMatch::NoMatch => {}
                 }
             }
-            if arg.starts_with('-') {
+            if arg.starts_with('-') && !(spec.expect_message && id.is_some() && arg == "-") {
                 return None;
             }
         }
-        if id.is_some() {
+        if id.is_none() {
+            id = Some(arg.to_string());
+        } else if spec.expect_message && message.is_none() {
+            message = Some(arg.to_string());
+        } else {
             return None;
         }
-        id = Some(arg.to_string());
         index += 1;
     }
 
+    let id = id.filter(|value| !value.is_empty())?;
+    if spec.expect_message && message.is_none() {
+        return None;
+    }
+
     Some(SessionArgs {
-        id: id?,
+        id,
         machine,
         lines,
+        keep_worktree,
+        message,
     })
 }

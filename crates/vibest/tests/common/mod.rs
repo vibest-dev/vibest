@@ -1,14 +1,35 @@
+#![allow(dead_code)]
+
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-const BIN: &str = env!("CARGO_BIN_EXE_vibest");
+pub const BIN: &str = env!("CARGO_BIN_EXE_vibest");
+
+pub struct TempDir(pub PathBuf);
+
+impl TempDir {
+    pub fn new(label: &str) -> Self {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let dir = PathBuf::from(format!("/tmp/vb-it-{}-{label}-{id}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp dir");
+        Self(dir)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
 
 pub struct CapturedRequest {
     pub method: String,
@@ -17,101 +38,7 @@ pub struct CapturedRequest {
     pub body: String,
 }
 
-pub struct Harness {
-    pub dir: PathBuf,
-    pub stub: PathBuf,
-    pub sentinel: PathBuf,
-}
-
-impl Harness {
-    pub fn new(prefix: &str, label: &str, passthrough: bool) -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = PathBuf::from(format!(
-            "/tmp/vb-{prefix}-{}-{label}-{id}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create temp dir");
-        let stub = dir.join("stub-cli");
-        let sentinel = dir.join("cli-invoked");
-        let script = if passthrough {
-            "#!/bin/sh\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\n"
-                .to_string()
-        } else {
-            format!("#!/bin/sh\ntouch '{}'\nexit 99\n", sentinel.display())
-        };
-        write_executable(&stub, &script);
-        Self {
-            dir,
-            stub,
-            sentinel,
-        }
-    }
-
-    pub fn cmd(&self) -> Command {
-        let mut cmd = Command::new(BIN);
-        cmd.current_dir(&self.dir)
-            .env("VIBEST_HOME", &self.dir)
-            .env("VIBEST_CLI_EXEC", &self.stub)
-            .env_remove("VIBEST_SESSION_ID")
-            .env_remove("VIBEST_PROJECT_ID")
-            .env_remove("VIBEST_HARNESS")
-            .env_remove("VIBEST_RUNTIME")
-            .env_remove("VIBEST_PROCESS");
-        cmd
-    }
-
-    pub fn spawn_server(
-        &self,
-        status: &'static str,
-        body: &'static str,
-    ) -> thread::JoinHandle<CapturedRequest> {
-        let sock = self.dir.join("vibest.sock");
-        let _ = fs::remove_file(&sock);
-        let listener = UnixListener::bind(&sock).expect("bind mock daemon socket");
-        thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("accept connection");
-            let req = read_http_request(&mut stream);
-            let resp = format!(
-                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-            stream.write_all(resp.as_bytes()).expect("write response");
-            req
-        })
-    }
-
-    pub fn mock(
-        &self,
-        args: &[&str],
-        status: &'static str,
-        body: &'static str,
-    ) -> (Output, CapturedRequest) {
-        let server = self.spawn_server(status, body);
-        let out = self.cmd().args(args).output().expect("run vibest");
-        (out, server.join().expect("join server"))
-    }
-
-    pub fn assert_passthrough(&self, argv: &[&str]) {
-        let out = self.cmd().args(argv).output().expect("run passthrough");
-        assert!(out.status.success(), "{argv:?} failed: {out:?}");
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        let lines: Vec<&str> = stdout.lines().collect();
-        assert_eq!(lines[0], format!("ARGC:{}", argv.len()));
-        for (idx, expected) in argv.iter().enumerate() {
-            assert_eq!(lines[1 + idx], format!("ARG:{expected}"));
-        }
-    }
-}
-
-impl Drop for Harness {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.dir);
-    }
-}
-
-fn write_executable(path: &Path, content: &str) {
+pub fn write_executable(path: &Path, content: &str) {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).expect("create parent dirs");
     }
@@ -121,7 +48,19 @@ fn write_executable(path: &Path, content: &str) {
     fs::set_permissions(path, perms).expect("chmod script");
 }
 
-pub fn read_http_request(stream: &mut UnixStream) -> CapturedRequest {
+pub fn stub_cli_script() -> &'static str {
+    "#!/bin/sh\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\n"
+}
+
+pub fn stub_cli_stdin_script() -> &'static str {
+    "#!/bin/sh\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\nprintf 'STDIN:'\ncat\n"
+}
+
+pub fn forbid_cli_script(sentinel: &Path) -> String {
+    format!("#!/bin/sh\ntouch '{}'\nexit 99\n", sentinel.display())
+}
+
+pub fn read_http_request(stream: &mut impl Read) -> CapturedRequest {
     let mut reader = BufReader::new(stream);
     let mut request_line = String::new();
     reader.read_line(&mut request_line).expect("request line");
@@ -130,7 +69,6 @@ pub fn read_http_request(stream: &mut UnixStream) -> CapturedRequest {
     let route = parts.next().unwrap_or("").to_string();
 
     let mut headers = BTreeMap::new();
-    let mut content_length = 0usize;
     loop {
         let mut line = String::new();
         reader.read_line(&mut line).expect("header line");
@@ -139,23 +77,119 @@ pub fn read_http_request(stream: &mut UnixStream) -> CapturedRequest {
             break;
         }
         if let Some((key, value)) = trimmed.split_once(':') {
-            let lower = key.trim().to_ascii_lowercase();
-            let val = value.trim().to_string();
-            if lower == "content-length" {
-                content_length = val.parse().unwrap_or(0);
-            }
-            headers.insert(lower, val);
+            headers.insert(key.trim().to_ascii_lowercase(), value.trim().to_string());
         }
     }
 
-    let mut raw_body = vec![0u8; content_length];
-    if content_length > 0 {
-        reader.read_exact(&mut raw_body).expect("read request body");
+    let content_len = headers
+        .get("content-length")
+        .and_then(|value| value.parse::<usize>().ok())
+        .unwrap_or(0);
+    let mut body_bytes = vec![0u8; content_len];
+    if content_len > 0 {
+        reader.read_exact(&mut body_bytes).expect("request body");
     }
+
     CapturedRequest {
         method,
         route,
         headers,
-        body: String::from_utf8(raw_body).expect("utf8 body"),
+        body: String::from_utf8_lossy(&body_bytes).into_owned(),
     }
+}
+
+pub fn write_json_response(stream: &mut impl Write, status_line: &str, body: &str) {
+    let response = format!(
+        "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream
+        .write_all(response.as_bytes())
+        .expect("write response");
+}
+
+pub fn spawn_one_shot_server(
+    socket_path: &Path,
+    status_line: &'static str,
+    body: &'static str,
+) -> thread::JoinHandle<CapturedRequest> {
+    let listener = UnixListener::bind(socket_path).expect("bind mock daemon socket");
+    thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept connection");
+        let captured = read_http_request(&mut stream);
+        write_json_response(&mut stream, status_line, body);
+        captured
+    })
+}
+
+pub fn spawn_scripted_server(
+    socket_path: &Path,
+    steps: Vec<Option<(&'static str, String)>>,
+) -> thread::JoinHandle<Vec<CapturedRequest>> {
+    let listener = UnixListener::bind(socket_path).expect("bind scripted daemon socket");
+    thread::spawn(move || {
+        let mut captured = Vec::with_capacity(steps.len());
+        for step in steps {
+            let (mut stream, _) = listener.accept().expect("accept connection");
+            captured.push(read_http_request(&mut stream));
+            if let Some((status_line, body)) = step {
+                write_json_response(&mut stream, status_line, &body);
+            }
+        }
+        captured
+    })
+}
+
+pub fn base_command(vibest_home: &Path, stub: &Path, workdir: &Path) -> Command {
+    let mut cmd = Command::new(BIN);
+    cmd.current_dir(workdir)
+        .env("VIBEST_HOME", vibest_home)
+        .env("VIBEST_CLI_EXEC", stub)
+        .env_remove("VIBEST_SESSION_ID")
+        .env_remove("VIBEST_PROJECT_ID")
+        .env_remove("VIBEST_HARNESS")
+        .env_remove("VIBEST_RUNTIME")
+        .env_remove("VIBEST_PROCESS");
+    cmd
+}
+
+pub fn run_with_stdin(cmd: &mut Command, payload: &[u8]) -> Output {
+    let mut child = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn command with stdin");
+    let bytes = payload.to_vec();
+    let writer = child.stdin.take().map(|mut stdin| {
+        thread::spawn(move || {
+            let _ = stdin.write_all(&bytes);
+        })
+    });
+    let out = child.wait_with_output().expect("wait command with stdin");
+    if let Some(handle) = writer {
+        handle.join().expect("join stdin writer");
+    }
+    out
+}
+
+pub fn ping_body(requests: bool) -> String {
+    format!(
+        r#"{{"protocol":{},"version":"0.0.1","capabilities":{{"requests":{requests}}}}}"#,
+        vibest_sock::PROTOCOL
+    )
+}
+
+pub fn is_uuid_v4(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    bytes.len() == 36
+        && bytes[8] == b'-'
+        && bytes[13] == b'-'
+        && bytes[14] == b'4'
+        && bytes[18] == b'-'
+        && matches!(bytes[19], b'8' | b'9' | b'a' | b'b')
+        && bytes[23] == b'-'
+        && bytes
+            .iter()
+            .all(|&b| b == b'-' || b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }

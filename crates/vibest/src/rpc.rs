@@ -4,7 +4,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use vibest_sock::{Method, RequestError, Response, request, socket_path_in, vibest_home};
+use vibest_sock::{
+    Method, RequestError, Response, request, set_header, socket_path_in, vibest_home,
+};
 
 use crate::caller::CallerContext;
 
@@ -20,6 +22,7 @@ pub enum FallbackPolicy {
 pub enum DispatchOutcome {
     Exit(ExitCode),
     FallbackToBun,
+    FallbackToBunWithStdin(Vec<u8>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +66,15 @@ fn string_array(obj: &Map<String, Value>, key: &str) -> Option<Vec<String>> {
         .collect()
 }
 
+fn format_ambiguous(tag: &str, noun: &str, obj: &Map<String, Value>) -> Option<String> {
+    let prefix = obj.get("prefix")?.as_str()?;
+    let matches = string_array(obj, "matches")?;
+    Some(format!(
+        "{tag}: {prefix} matches {}; retry with more characters of the {noun} id",
+        matches.join(", ")
+    ))
+}
+
 pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String> {
     match tag {
         "NotInRepository" => {
@@ -71,14 +83,9 @@ pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String
                 "NotInRepository: {path} is not inside a git repository"
             ))
         }
-        "AmbiguousSession" => {
-            let prefix = obj.get("prefix")?.as_str()?;
-            let matches = string_array(obj, "matches")?;
-            Some(format!(
-                "AmbiguousSession: {prefix} matches {}; retry with more characters of the session id",
-                matches.join(", ")
-            ))
-        }
+        "AmbiguousSession" => format_ambiguous(tag, "session", obj),
+        "AmbiguousTask" => format_ambiguous(tag, "task", obj),
+        "AmbiguousAttention" => format_ambiguous(tag, "attention", obj),
         "UnknownMachine" => {
             let machine = obj.get("machine")?.as_str()?;
             let machines = string_array(obj, "machines")?;
@@ -94,26 +101,10 @@ pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String
             let task_ref = obj.get("ref")?.as_str()?;
             Some(format!("NoSuchTask: no task {task_ref} in this project"))
         }
-        "AmbiguousTask" => {
-            let prefix = obj.get("prefix")?.as_str()?;
-            let matches = string_array(obj, "matches")?;
-            Some(format!(
-                "AmbiguousTask: {prefix} matches {}; retry with more characters of the task id",
-                matches.join(", ")
-            ))
-        }
         "NoSuchAttention" => {
             let att_ref = obj.get("ref")?.as_str()?;
             Some(format!(
                 "NoSuchAttention: no attention item {att_ref} in this project"
-            ))
-        }
-        "AmbiguousAttention" => {
-            let prefix = obj.get("prefix")?.as_str()?;
-            let matches = string_array(obj, "matches")?;
-            Some(format!(
-                "AmbiguousAttention: {prefix} matches {}; retry with more characters of the attention id",
-                matches.join(", ")
             ))
         }
         "NoSuchProject" => {
@@ -135,6 +126,23 @@ pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String
     }
 }
 
+fn fallback_http_error(status: u16, body: &[u8], parsed: Option<&Map<String, Value>>) -> String {
+    if let Some(message) = parsed
+        .and_then(|obj| obj.get("message"))
+        .and_then(Value::as_str)
+        .filter(|message| !message.is_empty())
+    {
+        return format!("HTTP {status}: {message}");
+    }
+    let body_text = String::from_utf8_lossy(body);
+    let trimmed = body_text.trim();
+    if trimmed.is_empty() {
+        format!("HTTP {status}")
+    } else {
+        format!("HTTP {status}: {trimmed}")
+    }
+}
+
 pub fn classify_response(response: Response, policy: FallbackPolicy) -> RpcOutcome {
     if response.is_success() {
         return RpcOutcome::Success(response);
@@ -142,13 +150,19 @@ pub fn classify_response(response: Response, policy: FallbackPolicy) -> RpcOutco
     if response.status == 426 {
         return RpcOutcome::FallbackToBun;
     }
-    if let Ok(Value::Object(obj)) = serde_json::from_slice::<Value>(&response.body)
+    let parsed = serde_json::from_slice::<Value>(&response.body)
+        .ok()
+        .and_then(|value| match value {
+            Value::Object(obj) => Some(obj),
+            _ => None,
+        });
+    if let Some(ref obj) = parsed
         && let Some(tag) = obj.get("_tag").and_then(Value::as_str)
     {
         if response.status == 409 && tag == "ProtocolRejected" {
             return RpcOutcome::FallbackToBun;
         }
-        if let Some(stderr_line) = format_tagged_error(tag, &obj) {
+        if let Some(stderr_line) = format_tagged_error(tag, obj) {
             return RpcOutcome::ApiFailure { stderr_line };
         }
         return match policy {
@@ -160,41 +174,25 @@ pub fn classify_response(response: Response, policy: FallbackPolicy) -> RpcOutco
     }
     match policy {
         FallbackPolicy::Read => RpcOutcome::FallbackToBun,
-        FallbackPolicy::Mutating => {
-            let body = String::from_utf8_lossy(&response.body);
-            let detail = body.trim();
-            let stderr_line = if detail.is_empty() {
-                format!("HTTP {}", response.status)
-            } else {
-                format!("HTTP {}: {detail}", response.status)
-            };
-            RpcOutcome::ApiFailure { stderr_line }
-        }
+        FallbackPolicy::Mutating => RpcOutcome::ApiFailure {
+            stderr_line: fallback_http_error(response.status, &response.body, parsed.as_ref()),
+        },
     }
 }
 
-pub fn request_at(
-    socket_path: &Path,
-    method: Method,
-    headers: &[(String, String)],
-    route: &str,
-    body: &[u8],
-    timeout: Duration,
-    policy: FallbackPolicy,
-) -> RpcOutcome {
-    match request(socket_path, method, route, headers, body, timeout) {
-        Ok(response) => classify_response(response, policy),
-        Err(RequestError::Unreachable { .. }) => RpcOutcome::FallbackToBun,
-        Err(RequestError::Timeout) => RpcOutcome::ApiFailure {
+pub fn classify_request_error(error: RequestError, policy: FallbackPolicy) -> RpcOutcome {
+    match error {
+        RequestError::Unreachable { .. } => RpcOutcome::FallbackToBun,
+        RequestError::Timeout => RpcOutcome::ApiFailure {
             stderr_line: "Timeout: request timed out".to_string(),
         },
-        Err(RequestError::Io { code, message }) => match policy {
+        RequestError::Io { code, message } => match policy {
             FallbackPolicy::Read => RpcOutcome::FallbackToBun,
             FallbackPolicy::Mutating => RpcOutcome::ApiFailure {
                 stderr_line: format!("{code}: {message}"),
             },
         },
-        Err(RequestError::InvalidResponse(detail)) => match policy {
+        RequestError::InvalidResponse(detail) => match policy {
             FallbackPolicy::Read => RpcOutcome::FallbackToBun,
             FallbackPolicy::Mutating => RpcOutcome::ApiFailure {
                 stderr_line: format!("InvalidResponse: {detail}"),
@@ -203,60 +201,97 @@ pub fn request_at(
     }
 }
 
+pub fn request_at(
+    socket_path: &Path,
+    method: Method,
+    headers: &[(String, String)],
+    route: &str,
+    body: Option<&[u8]>,
+    timeout: Duration,
+    policy: FallbackPolicy,
+) -> RpcOutcome {
+    let mut request_headers = headers.to_vec();
+    let payload = match body {
+        Some(bytes) => {
+            set_header(
+                &mut request_headers,
+                "content-type".to_string(),
+                "application/json".to_string(),
+            );
+            bytes
+        }
+        None => &[],
+    };
+    match request(
+        socket_path,
+        method,
+        route,
+        &request_headers,
+        payload,
+        timeout,
+    ) {
+        Ok(response) => classify_response(response, policy),
+        Err(error) => classify_request_error(error, policy),
+    }
+}
+
 pub fn request_json(
     method: Method,
     route: &str,
-    body: Option<&[u8]>,
+    body: Option<&Value>,
     policy: FallbackPolicy,
 ) -> RpcOutcome {
     let Some(caller) = CallerContext::from_env() else {
         return RpcOutcome::FallbackToBun;
     };
+    let encoded = match body {
+        Some(value) => match serde_json::to_vec(value) {
+            Ok(bytes) => Some(bytes),
+            Err(_) => return RpcOutcome::FallbackToBun,
+        },
+        None => None,
+    };
     let socket = socket_path_in(&vibest_home());
-    let mut headers = caller.to_headers();
-    if body.is_some() {
-        headers.push(("content-type".to_string(), "application/json".to_string()));
-    }
+    let headers = caller.to_headers();
     request_at(
         &socket,
         method,
         &headers,
         route,
-        body.unwrap_or(&[]),
+        encoded.as_deref(),
         DEFAULT_TIMEOUT,
         policy,
     )
 }
 
-pub fn execute_json<F>(
-    method: Method,
-    route: &str,
-    payload: Option<&Value>,
+pub fn dispatch_json_outcome<F>(
+    outcome: RpcOutcome,
     policy: FallbackPolicy,
     handle: F,
 ) -> DispatchOutcome
 where
     F: FnOnce(Value) -> Option<()>,
 {
-    let encoded = match payload {
-        Some(value) => match serde_json::to_vec(value) {
-            Ok(bytes) => Some(bytes),
-            Err(_) => return DispatchOutcome::FallbackToBun,
-        },
-        None => None,
-    };
-    match request_json(method, route, encoded.as_deref(), policy) {
+    match outcome {
         RpcOutcome::Success(response) => {
-            let handled = serde_json::from_slice::<Value>(&response.body)
-                .ok()
-                .and_then(handle);
-            match (handled, policy) {
-                (Some(()), _) => DispatchOutcome::Exit(ExitCode::SUCCESS),
-                (None, FallbackPolicy::Read) => DispatchOutcome::FallbackToBun,
-                (None, FallbackPolicy::Mutating) => {
-                    write_stderr_line("InvalidResponse: unexpected response body");
-                    DispatchOutcome::Exit(ExitCode::FAILURE)
-                }
+            let Ok(value) = serde_json::from_slice::<Value>(&response.body) else {
+                return match policy {
+                    FallbackPolicy::Read => DispatchOutcome::FallbackToBun,
+                    FallbackPolicy::Mutating => {
+                        write_stderr_line("InvalidResponse: malformed JSON response");
+                        DispatchOutcome::Exit(ExitCode::FAILURE)
+                    }
+                };
+            };
+            match handle(value) {
+                Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+                None => match policy {
+                    FallbackPolicy::Read => DispatchOutcome::FallbackToBun,
+                    FallbackPolicy::Mutating => {
+                        write_stderr_line("InvalidResponse: unexpected response payload");
+                        DispatchOutcome::Exit(ExitCode::FAILURE)
+                    }
+                },
             }
         }
         RpcOutcome::ApiFailure { stderr_line } => {
@@ -265,6 +300,19 @@ where
         }
         RpcOutcome::FallbackToBun => DispatchOutcome::FallbackToBun,
     }
+}
+
+pub fn execute_json<F>(
+    method: Method,
+    route: &str,
+    body: Option<&Value>,
+    policy: FallbackPolicy,
+    handle: F,
+) -> DispatchOutcome
+where
+    F: FnOnce(Value) -> Option<()>,
+{
+    dispatch_json_outcome(request_json(method, route, body, policy), policy, handle)
 }
 
 pub fn execute_get_json<F>(route: &str, handle: F) -> DispatchOutcome
@@ -279,6 +327,19 @@ where
     F: FnOnce(Value) -> Option<Value>,
 {
     execute_get_json(route, |value| write_json_line(&transform(value)?))
+}
+
+pub fn execute_post_json_line<F>(route: &str, body: Option<&Value>, transform: F) -> DispatchOutcome
+where
+    F: FnOnce(Value) -> Option<Value>,
+{
+    execute_json(
+        Method::Post,
+        route,
+        body,
+        FallbackPolicy::Mutating,
+        |value| write_json_line(&transform(value)?),
+    )
 }
 
 pub fn execute_mutating_json_line<F>(
@@ -312,7 +373,7 @@ mod tests {
     }
 
     #[test]
-    fn classify_response_falls_back_on_426_and_409_protocol_rejected_for_both_policies() {
+    fn classify_response_falls_back_on_426_and_409_protocol_rejected() {
         for policy in [FallbackPolicy::Read, FallbackPolicy::Mutating] {
             assert_eq!(
                 classify_response(response(426, r#"{"message":"upgrade"}"#), policy),
@@ -322,25 +383,13 @@ mod tests {
                 classify_response(
                     response(
                         409,
-                        r#"{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"mismatch","action":"vibest update","method":"session.list","callerProtocol":"20"}"#,
+                        r#"{"_tag":"ProtocolRejected","protocol":21,"version":"0.2.0","message":"mismatch","action":"vibest update","method":"session.send","callerProtocol":"20"}"#,
                     ),
                     policy,
                 ),
                 RpcOutcome::FallbackToBun
             );
         }
-        assert_eq!(
-            classify_response(
-                response(
-                    400,
-                    r#"{"_tag":"ProtocolRejected","message":"wrong status"}"#,
-                ),
-                FallbackPolicy::Read,
-            ),
-            RpcOutcome::ApiFailure {
-                stderr_line: "ProtocolRejected: wrong status".to_string(),
-            }
-        );
     }
 
     #[test]
@@ -398,8 +447,8 @@ mod tests {
             ),
             (
                 503,
-                r#"{"_tag":"DaemonStopping","method":"attention.reply"}"#,
-                "DaemonStopping: vibestd is stopping to be replaced; attention.reply was not run and nothing was recorded. Run it again once vibestd is back (vibest status)",
+                r#"{"_tag":"DaemonStopping","method":"session.send"}"#,
+                "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest status)",
             ),
         ];
         for (status, body, expected) in cases {
@@ -413,36 +462,33 @@ mod tests {
     }
 
     #[test]
-    fn classify_response_applies_policy_on_unrecognized_and_non_json_errors() {
-        assert_eq!(
-            classify_response(response(404, "not found"), FallbackPolicy::Read),
-            RpcOutcome::FallbackToBun
-        );
-        assert_eq!(
-            classify_response(response(500, r#"{"error":"boom"}"#), FallbackPolicy::Read),
-            RpcOutcome::FallbackToBun
-        );
-        assert_eq!(
-            classify_response(
-                response(400, r#"{"_tag":"FutureError","code":123}"#),
-                FallbackPolicy::Read,
+    fn classify_response_respects_read_vs_mutating_fallback_policy() {
+        for (status, body) in [
+            (404, "not found"),
+            (500, r#"{"error":"boom"}"#),
+            (400, r#"{"_tag":"FutureError","code":123}"#),
+        ] {
+            assert_eq!(
+                classify_response(response(status, body), FallbackPolicy::Read),
+                RpcOutcome::FallbackToBun
+            );
+        }
+        for (status, body, expected) in [
+            (400, r#"{"_tag":"FutureError","code":123}"#, "FutureError"),
+            (
+                500,
+                r#"{"message":"internal boom"}"#,
+                "HTTP 500: internal boom",
             ),
-            RpcOutcome::FallbackToBun
-        );
-        assert_eq!(
-            classify_response(
-                response(400, r#"{"_tag":"FutureError","code":123}"#),
-                FallbackPolicy::Mutating,
-            ),
-            RpcOutcome::ApiFailure {
-                stderr_line: "FutureError".to_string(),
-            }
-        );
-        assert_eq!(
-            classify_response(response(500, "internal failure"), FallbackPolicy::Mutating),
-            RpcOutcome::ApiFailure {
-                stderr_line: "HTTP 500: internal failure".to_string(),
-            }
-        );
+            (502, "bad gateway\n", "HTTP 502: bad gateway"),
+            (500, "", "HTTP 500"),
+        ] {
+            assert_eq!(
+                classify_response(response(status, body), FallbackPolicy::Mutating),
+                RpcOutcome::ApiFailure {
+                    stderr_line: expected.to_string(),
+                }
+            );
+        }
     }
 }

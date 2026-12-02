@@ -3,11 +3,17 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use vibest_sock::encode_uri_component;
 
-use crate::commands::{Command, build_query, parse_session_args};
+use crate::commands::{Command, SessionArgSpec, build_query, parse_session_args};
 use crate::rpc::{DispatchOutcome, execute_get_json, write_stderr_line, write_stdout_line};
 
 pub fn parse(args: &[&str]) -> Option<Command> {
-    let parsed = parse_session_args(args, true)?;
+    let parsed = parse_session_args(
+        args,
+        SessionArgSpec {
+            allow_lines: true,
+            ..Default::default()
+        },
+    )?;
     Some(Command::Peek {
         id: parsed.id,
         machine: parsed.machine,

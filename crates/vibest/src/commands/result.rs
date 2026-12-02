@@ -1,11 +1,11 @@
 use vibest_sock::encode_uri_component;
 
 use crate::caller::titled;
-use crate::commands::{Command, build_query, parse_session_args};
+use crate::commands::{Command, SessionArgSpec, build_query, parse_session_args};
 use crate::rpc::{DispatchOutcome, execute_get_json_line};
 
 pub fn parse(args: &[&str]) -> Option<Command> {
-    let parsed = parse_session_args(args, false)?;
+    let parsed = parse_session_args(args, SessionArgSpec::default())?;
     Some(Command::Result {
         id: parsed.id,
         machine: parsed.machine,
