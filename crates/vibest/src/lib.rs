@@ -14,6 +14,9 @@ use std::process::{Command, ExitCode};
 use vibest_connect::ConnectError;
 
 use crate::commands::ReadCommand;
+use crate::commands::attention::AttentionCommand;
+use crate::commands::resources::ResourceCommand;
+use crate::commands::task::TaskCommand;
 use crate::rpc::DispatchOutcome;
 
 pub const VERSION: &str = env!("VIBEST_VERSION");
@@ -24,6 +27,9 @@ pub enum Route {
     HarnessHook(Vec<String>),
     Connect,
     ReadCommand(ReadCommand),
+    Task(TaskCommand),
+    Attention(AttentionCommand),
+    Resource(ResourceCommand),
     ExecCli,
 }
 
@@ -109,6 +115,18 @@ pub fn classify(args: &[OsString]) -> Route {
 
     if let Some(command) = commands::parse(&str_args) {
         return Route::ReadCommand(command);
+    }
+
+    if let Some(command) = commands::task::parse(&str_args) {
+        return Route::Task(command);
+    }
+
+    if let Some(command) = commands::attention::parse(&str_args) {
+        return Route::Attention(command);
+    }
+
+    if let Some(command) = commands::resources::parse(&str_args) {
+        return Route::Resource(command);
     }
 
     Route::ExecCli
@@ -197,6 +215,13 @@ fn exec_command(mut command: Command, target: &Path) -> ExitCode {
     ExitCode::from(code)
 }
 
+fn finish(outcome: DispatchOutcome, args: &[OsString]) -> ExitCode {
+    match outcome {
+        DispatchOutcome::Exit(code) => code,
+        DispatchOutcome::FallbackToBun => exec_cli(args),
+    }
+}
+
 pub fn run(args: &[OsString]) -> ExitCode {
     match classify(args) {
         Route::Version => {
@@ -212,10 +237,10 @@ pub fn run(args: &[OsString]) -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Route::ReadCommand(command) => match commands::run(&command) {
-            DispatchOutcome::Exit(code) => code,
-            DispatchOutcome::FallbackToBun => exec_cli(args),
-        },
+        Route::ReadCommand(command) => finish(commands::run(&command), args),
+        Route::Task(command) => finish(commands::task::run(&command), args),
+        Route::Attention(command) => finish(commands::attention::run(&command), args),
+        Route::Resource(command) => finish(commands::resources::run(&command), args),
         Route::ExecCli => exec_cli(args),
     }
 }

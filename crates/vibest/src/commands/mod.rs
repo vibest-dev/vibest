@@ -1,7 +1,10 @@
+pub mod attention;
 pub mod ls;
 pub mod peek;
 pub mod project;
+pub mod resources;
 pub mod result;
+pub mod task;
 
 use crate::rpc::DispatchOutcome;
 
@@ -34,7 +37,7 @@ pub struct SessionArgs {
     pub lines: Option<i64>,
 }
 
-enum OptionMatch<'a> {
+pub(crate) enum OptionMatch<'a> {
     NoMatch,
     Matched(&'a str),
     Invalid,
@@ -68,7 +71,15 @@ fn parse_non_negative_int(text: &str) -> Option<i64> {
     text.parse::<i64>().ok().filter(|&n| n <= MAX_SAFE_INT)
 }
 
-fn match_option_value<'a>(
+pub(crate) fn parse_single_positional(args: &[&str]) -> Option<String> {
+    match args {
+        [value] if !value.starts_with('-') => Some((*value).to_string()),
+        ["--", value] => Some((*value).to_string()),
+        _ => None,
+    }
+}
+
+pub(crate) fn match_option_value<'a>(
     args: &'a [&'a str],
     index: &mut usize,
     long: &str,
