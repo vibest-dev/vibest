@@ -1,3 +1,4 @@
+pub mod ask;
 pub mod caller;
 pub mod commands;
 pub mod completions;
@@ -527,6 +528,18 @@ mod tests {
             }))
         );
         assert_eq!(
+            classify(&os_args(&["skill", "path"])),
+            Route::Command(Command::Skill(commands::skill::SkillCommand::Path {
+                name: None,
+            }))
+        );
+        assert_eq!(
+            classify(&os_args(&["skill", "path", "core"])),
+            Route::Command(Command::Skill(commands::skill::SkillCommand::Path {
+                name: Some("core".to_string()),
+            }))
+        );
+        assert_eq!(
             classify(&os_args(&["status"])),
             Route::Command(Command::Status)
         );
@@ -581,6 +594,7 @@ mod tests {
             &["--completions", "tcsh"],
             &["--completions=tcsh"],
             &["--completions", "zsh", "--completions", "bash"],
+            &["completion"],
             &["completion", "tcsh"],
             &["completion", "powershell"],
             &["connect", "--extra"],
@@ -624,8 +638,6 @@ mod tests {
             &["harness", "hook", "-h"],
             &["harness", "hook", "/api/hook/ready", "--wizard"],
             &["ls", "--log-level", "debug"],
-            &["skill", "path"],
-            &["skill", "path", "core"],
         ] {
             assert_eq!(
                 classify(&os_args(passthrough)),

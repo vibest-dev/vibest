@@ -755,7 +755,7 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
     )
 
     it.effect(
-      "matches byte-for-byte on skill ls, skill get, and status (running and stopped daemon) natively without fallback",
+      "matches byte-for-byte on skill ls, skill get, skill path, completion, and status (running and stopped daemon) natively without fallback",
       () =>
         Effect.gen(function* () {
           const fixture = yield* ParityFixture
@@ -770,6 +770,19 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
             ["skill", "get", "nonexistent"],
             ["skill", "get", "../core"],
             ["skill", "get", ""],
+            ["skill", "path"],
+            { args: ["skill", "path"], cwd: "outside", label: "skill path outside repo" },
+            ["skill", "path", "core"],
+            ["skill", "path", "delegate"],
+            ["skill", "path", "mcp"],
+            ["skill", "path", "pipeline"],
+            ["skill", "path", "nonexistent"],
+            ["skill", "path", "../core"],
+            ["skill", "path", ""],
+            ["completion", "bash"],
+            ["completion", "zsh"],
+            ["completion", "fish"],
+            ["completion"],
             { args: ["status"], normalizeStdout: normalizeStatusLoad },
             { args: ["status"], cwd: "outside", label: "status outside repo", normalizeStdout: normalizeStatusLoad },
             {
@@ -800,6 +813,23 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
             "not running",
           )
           assert.strictEqual((JSON.parse(running.stdout) as { daemon: { status: string } }).daemon.status, "running")
+
+          const stoppedRoot = yield* runBinary(RUST_BIN, ["skill", "path"], {
+            cwd: fixture.outside,
+            env: envFor(fixture, { VIBEST_HOME: fixture.stoppedHome }, true),
+          })
+
+          const stoppedCore = yield* runBinary(RUST_BIN, ["skill", "path", "core"], {
+            cwd: fixture.outside,
+            env: envFor(fixture, { VIBEST_HOME: fixture.stoppedHome }, true),
+          })
+
+          assert.strictEqual(stoppedRoot.code, 0, stoppedRoot.stderr)
+          assert.strictEqual(stoppedCore.code, 0, stoppedCore.stderr)
+          assert.strictEqual(stoppedRoot.stderr, "")
+          assert.strictEqual(stoppedCore.stderr, "")
+          assert.strictEqual(stoppedCore.stdout.trim(), path.join(stoppedRoot.stdout.trim(), "core"))
+          assert.isTrue(fs.existsSync(path.join(stoppedCore.stdout.trim(), "SKILL.md")))
         }),
       TIMEOUT,
     )
@@ -809,6 +839,8 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
       () =>
         Effect.gen(function* () {
           const fixture = yield* ParityFixture
+          const agentEnv = { VIBEST_SESSION_ID: "ses_parity123" }
+          const nativeEnv = envFor(fixture, undefined, true)
 
           yield* assertParityCases([
             ["agent", "get", "general"],
@@ -823,38 +855,13 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
             ["harness", "models", "claude", "--provider", "nonexistent"],
             ["harness", "usage"],
             ["run", "hello"],
-            { args: ["run", "   "], env: { VIBEST_SESSION_ID: "ses_parity123" }, label: "run empty prompt" },
-            {
-              args: ["run", "-"],
-              env: { VIBEST_SESSION_ID: "ses_parity123" },
-              stdin: "  \n",
-              label: "run empty stdin",
-            },
-            {
-              args: ["run", "--file", ".", "hello"],
-              env: { VIBEST_SESSION_ID: "ses_parity123" },
-              label: "run dir attachment",
-            },
-            {
-              args: ["run", "claude"],
-              env: { VIBEST_SESSION_ID: "ses_parity123" },
-              label: "run harness without prompt",
-            },
-            {
-              args: ["run", "claude", "hello"],
-              env: { VIBEST_SESSION_ID: "ses_parity123" },
-              label: "run unknown session caller",
-            },
-            {
-              args: ["run", "hello"],
-              env: { VIBEST_SESSION_ID: "ses_parity123", VIBEST_HOME: fixture.stoppedHome },
-              label: "run stopped daemon",
-            },
-            {
-              args: ["event", "ls", "--follow"],
-              env: { VIBEST_SESSION_ID: "ses_parity123" },
-              label: "event ls --follow forbidden",
-            },
+            { args: ["run", "   "], env: agentEnv, label: "run empty prompt" },
+            { args: ["run", "-"], env: agentEnv, stdin: "  \n", label: "run empty stdin" },
+            { args: ["run", "--file", ".", "hello"], env: agentEnv, label: "run dir attachment" },
+            { args: ["run", "claude"], env: agentEnv, label: "run harness without prompt" },
+            { args: ["run", "claude", "hello"], env: agentEnv, label: "run unknown session caller" },
+            { args: ["run", "hello"], env: { ...agentEnv, VIBEST_HOME: fixture.stoppedHome }, label: "run stopped" },
+            { args: ["event", "ls", "--follow"], env: agentEnv, label: "event ls --follow forbidden" },
             ["event", "ls", "--follow", "--session", "ses_missing"],
           ])
 
@@ -867,7 +874,7 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
               }>((resolve, reject) => {
                 const child = childProcess.spawn(RUST_BIN, ["event", "ls", "--follow"], {
                   cwd: fixture.repo,
-                  env: envFor(fixture, undefined, true),
+                  env: nativeEnv,
                   stdio: ["ignore", "pipe", "pipe"],
                 })
 
@@ -880,11 +887,7 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
                 child.stderr?.on("data", (chunk: Buffer) => stderrChunks.push(chunk))
                 child.on("error", reject)
                 child.on("close", (code) => {
-                  resolve({
-                    lines,
-                    code,
-                    stderr: Buffer.concat(stderrChunks).toString("utf8"),
-                  })
+                  resolve({ lines, code, stderr: Buffer.concat(stderrChunks).toString("utf8") })
                 })
                 child.stdout?.on("data", (chunk: Buffer) => {
                   buffer += chunk.toString("utf8")
@@ -898,12 +901,7 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
 
                     if (!triggered && lines.length >= 1) {
                       triggered = true
-                      runSyncChecked(
-                        RUST_BIN,
-                        ["task", "create", "Follow live event"],
-                        fixture.repo,
-                        envFor(fixture, undefined, true),
-                      )
+                      runSyncChecked(RUST_BIN, ["task", "create", "Follow live event"], fixture.repo, nativeEnv)
                     }
 
                     if (!signaled && line.includes("Follow live event")) {
@@ -976,8 +974,6 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
       () =>
         assertParityCases(
           [
-            ["skill", "path"],
-            ["skill", "path", "core"],
             { args: ["attention", "reply", "att_missing", "-"], stdin: "hello\n", label: "attention reply stdin" },
             ["send", "", "hi"],
             ["result", "--machine", "", "ses_1"],
