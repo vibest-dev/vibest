@@ -108,11 +108,10 @@ fn find_materialized_asset_skills(home: &Path) -> Option<PathBuf> {
             continue;
         }
         let mtime = meta.modified().unwrap_or(UNIX_EPOCH);
-        let replace = match &best {
-            None => true,
-            Some((best_mtime, best_name, _)) => (mtime, &name) > (*best_mtime, best_name),
-        };
-        if replace {
+        if best
+            .as_ref()
+            .is_none_or(|(best_mtime, best_name, _)| (mtime, &name) > (*best_mtime, best_name))
+        {
             best = Some((mtime, name, skills_dir));
         }
     }
@@ -140,29 +139,54 @@ fn write_builtin_skills_dir(dir: &Path, tag: &str) -> io::Result<()> {
     fs::write(dir.join(READY_MARKER), format!("{tag}\n"))
 }
 
+fn is_valid_materialized_skills(dir: &Path) -> bool {
+    dir.join(READY_MARKER).is_file() && has_matching_builtin_skills(dir)
+}
+
+fn remove_path(path: &Path) {
+    let _ = fs::remove_dir_all(path).or_else(|_| fs::remove_file(path));
+}
+
 fn materialize_builtin_skills(home: &Path) -> io::Result<PathBuf> {
     let cache_root = home.join("cache").join("skills");
     let tag = format!("{}-{BUILTIN_SKILLS_HASH}", crate::VERSION);
     let target = cache_root.join(&tag);
-    let ready = target.join(READY_MARKER);
 
-    if ready.is_file() && has_matching_builtin_skills(&target) {
+    if is_valid_materialized_skills(&target) {
         return Ok(target);
     }
 
     fs::create_dir_all(&cache_root)?;
     let tmp = unique_tmp_dir(&cache_root, &tag);
     if let Err(error) = write_builtin_skills_dir(&tmp, &tag) {
-        let _ = fs::remove_dir_all(&tmp);
+        remove_path(&tmp);
         return Err(error);
     }
 
-    if let Err(error) = fs::rename(&tmp, &target) {
-        let _ = fs::remove_dir_all(&tmp);
-        if ready.is_file() && has_matching_builtin_skills(&target) {
+    if let Err(first_error) = fs::rename(&tmp, &target) {
+        if is_valid_materialized_skills(&target) {
+            remove_path(&tmp);
             return Ok(target);
         }
-        return Err(error);
+
+        let stale = unique_tmp_dir(&cache_root, &format!("stale-{tag}"));
+        let moved_aside = fs::rename(&target, &stale).is_ok();
+        let retry = fs::rename(&tmp, &target);
+        if moved_aside {
+            remove_path(&stale);
+        }
+
+        if let Err(retry_error) = retry {
+            remove_path(&tmp);
+            if is_valid_materialized_skills(&target) {
+                return Ok(target);
+            }
+            return Err(if moved_aside {
+                retry_error
+            } else {
+                first_error
+            });
+        }
     }
 
     Ok(target)
@@ -351,6 +375,59 @@ mod tests {
             expected.join("core")
         );
         assert!(!home.0.join("cache").join("skills").exists());
+    }
+
+    #[test]
+    fn resolve_skill_path_recovers_from_corrupted_or_incomplete_skill_cache() {
+        let tag = format!("{}-{BUILTIN_SKILLS_HASH}", crate::VERSION);
+
+        let missing_ready_home = TempDir::new("recover-missing-ready");
+        let missing_ready_target = missing_ready_home.0.join("cache").join("skills").join(&tag);
+        fs::create_dir_all(missing_ready_target.join("core")).expect("mkdir partial core");
+        fs::write(
+            missing_ready_target.join("core").join("SKILL.md"),
+            "partial",
+        )
+        .expect("write");
+
+        let recovered = resolve_skill_path(&missing_ready_home.0, None).expect("recover partial");
+        assert_eq!(recovered, missing_ready_target);
+        assert!(is_valid_materialized_skills(&recovered));
+
+        let corrupted_home = TempDir::new("recover-corrupted");
+        let corrupted_target = resolve_skill_path(&corrupted_home.0, None).expect("initial");
+        fs::write(corrupted_target.join("core").join("SKILL.md"), "corrupted").expect("corrupt");
+
+        let repaired = resolve_skill_path(&corrupted_home.0, Some("core")).expect("repair");
+        assert_eq!(repaired, corrupted_target.join("core"));
+        assert!(is_valid_materialized_skills(&corrupted_target));
+
+        let stray_file_home = TempDir::new("recover-stray-file");
+        let skills_cache = stray_file_home.0.join("cache").join("skills");
+        fs::create_dir_all(&skills_cache).expect("mkdir skills cache");
+        fs::write(skills_cache.join(&tag), "not a directory").expect("write stray file");
+
+        let replaced = resolve_skill_path(&stray_file_home.0, None).expect("replace stray file");
+        assert_eq!(replaced, skills_cache.join(&tag));
+        assert!(is_valid_materialized_skills(&replaced));
+
+        for dir in [
+            missing_ready_home.0.join("cache").join("skills"),
+            corrupted_home.0.join("cache").join("skills"),
+            skills_cache,
+        ] {
+            let entries: Vec<String> = fs::read_dir(&dir)
+                .expect("read skills cache")
+                .map(|entry| {
+                    entry
+                        .expect("entry")
+                        .file_name()
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .collect();
+            assert_eq!(entries, vec![tag.clone()]);
+        }
     }
 
     #[test]

@@ -115,6 +115,14 @@ pub fn classify(args: &[OsString]) -> Route {
         ParseOutcome::Completions(shell) => Route::Completions(shell),
         ParseOutcome::Usage { path, errors } => Route::Usage { path, errors },
         ParseOutcome::Command(parsed) => {
+            if parsed.subcommand_names().as_slice() == ["completion"]
+                && let Some(shell) = parsed
+                    .values
+                    .arg_string("shell")
+                    .and_then(|value| Shell::parse(&value))
+            {
+                return Route::Completions(shell);
+            }
             match commands::from_parsed_with_args(&parsed, &str_args) {
                 Some(command) => Route::Command(command),
                 None => Route::ExecCli,
@@ -520,16 +528,6 @@ mod tests {
                 name: Some("core".to_string()),
             }))
         );
-        for (shell_arg, shell) in [
-            ("bash", Shell::Bash),
-            ("zsh", Shell::Zsh),
-            ("fish", Shell::Fish),
-        ] {
-            assert_eq!(
-                classify(&os_args(&["completion", shell_arg])),
-                Route::Command(Command::Completion { shell })
-            );
-        }
         assert_eq!(
             classify(&os_args(&["status"])),
             Route::Command(Command::Status)
@@ -569,6 +567,9 @@ mod tests {
             (&["--completions", "pwsh"], Shell::Pwsh),
             (&["--completions=fish"], Shell::Fish),
             (&["--completions", "zsh", "--unknown"], Shell::Zsh),
+            (&["completion", "zsh"], Shell::Zsh),
+            (&["completion", "bash"], Shell::Bash),
+            (&["completion", "fish"], Shell::Fish),
         ] {
             assert_eq!(
                 classify(&os_args(comp_case)),

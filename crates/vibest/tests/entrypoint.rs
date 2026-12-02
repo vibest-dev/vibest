@@ -123,15 +123,6 @@ fn completions_flags_render_natively_without_execing_cli() {
             &["--completions=fish"],
             "###-begin-vibest-completions-###\n",
         ),
-        (
-            &["completion", "bash"],
-            "###-begin-vibest-completions-###\n",
-        ),
-        (&["completion", "zsh"], "#compdef vibest\n"),
-        (
-            &["completion", "fish"],
-            "###-begin-vibest-completions-###\n",
-        ),
     ] {
         let out = Command::new(BIN)
             .args(argv)

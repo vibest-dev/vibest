@@ -1,6 +1,5 @@
 pub mod attention;
 pub mod automation;
-pub mod completion;
 pub mod event;
 pub mod ls;
 pub mod machine;
@@ -22,7 +21,6 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 use vibest_sock::{Method, PROTOCOL, encode_uri_component, get};
 
-use crate::completions::Shell;
 use crate::parse::{ParsedCommand, Values, parse_command};
 use crate::rpc::{DispatchOutcome, FallbackPolicy, RpcOutcome, request_json, write_stderr_line};
 
@@ -73,9 +71,6 @@ pub enum Command {
     Attention(attention::AttentionCommand),
     Resource(resources::ResourceCommand),
     Skill(skill::SkillCommand),
-    Completion {
-        shell: Shell,
-    },
     Status,
 }
 
@@ -111,9 +106,6 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
             resources::from_values(group, values).map(Command::Resource)
         }
         ["skill", sub] => skill::from_values(sub, values).map(Command::Skill),
-        ["completion"] => {
-            completion::from_values(values).map(|shell| Command::Completion { shell })
-        }
         ["status"] => Some(Command::Status),
         _ => None,
     }
@@ -153,7 +145,6 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Attention(cmd) => attention::run(cmd),
         Command::Resource(cmd) => resources::run(cmd),
         Command::Skill(cmd) => skill::run(cmd),
-        Command::Completion { shell } => completion::run(*shell),
         Command::Status => status::run(),
     }
 }

@@ -45,7 +45,7 @@ fn format_choice_prompt<S: AsRef<str>>(prompt: &str, choices: &[S]) -> String {
 
 fn parse_choice_index(answer: &str, len: usize) -> Option<usize> {
     if answer.is_empty() {
-        return Some(0);
+        return (len > 0).then_some(0);
     }
     if !answer.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
@@ -103,20 +103,18 @@ pub fn ask_confirm(prompt: &str, default_yes: bool) -> bool {
 }
 
 pub fn line_diff(before: &str, after: &str) -> Vec<String> {
-    let a: Vec<&str> = if before.is_empty() {
-        Vec::new()
-    } else {
-        before
-            .strip_suffix('\n')
-            .unwrap_or(before)
+    fn split(text: &str) -> Vec<&str> {
+        text.strip_suffix('\n')
+            .unwrap_or(text)
             .split('\n')
             .collect()
+    }
+    let a = if before.is_empty() {
+        Vec::new()
+    } else {
+        split(before)
     };
-    let b: Vec<&str> = after
-        .strip_suffix('\n')
-        .unwrap_or(after)
-        .split('\n')
-        .collect();
+    let b = split(after);
 
     let rows = a.len() + 1;
     let cols = b.len() + 1;
