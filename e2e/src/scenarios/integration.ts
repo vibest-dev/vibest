@@ -337,7 +337,7 @@ const checks: ReadonlyArray<Check> = [
           expect(help.stdout.includes(heading), `--help lacks ${heading}:\n${help.stdout}`)
         expect(/^ {2}run +Start a session on a task and print its id$/m.test(help.stdout), help.stdout)
         expect(/^ {2}skill +Built-in skills/m.test(help.stdout), help.stdout)
-        expect(!/^ {2}(connect|herdr)\b/m.test(help.stdout), `connect or herdr listed:\n${help.stdout}`)
+        expect(!/^ {2}connect\b/m.test(help.stdout), `connect listed:\n${help.stdout}`)
         expect(help.stdout.includes("vibest skill get core"), help.stdout)
 
         const ls = await vibest("skill", "ls")
@@ -353,7 +353,7 @@ const checks: ReadonlyArray<Check> = [
 
         const dir = (await vibest("skill", "path", "core")).stdout.trim()
         expect(await Bun.file(path.join(dir, "SKILL.md")).exists(), `skill path core: ${dir}`)
-        expect(dir.startsWith(path.join(home, "cache", "assets")), `not the embedded skills: ${dir}`)
+        expect(dir.startsWith(path.join(home, "cache", "skills")), `not the embedded skills: ${dir}`)
 
         const traversal = await vibest("skill", "get", "../core")
         expect(

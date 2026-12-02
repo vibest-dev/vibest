@@ -2,6 +2,7 @@ use std::env;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value};
+use vibest_api::CallerHeaders;
 use vibest_sock::VibestHeaders;
 
 use crate::rpc::{DispatchOutcome, write_stderr_line};
@@ -51,6 +52,20 @@ impl CallerContext {
             repository: Some(self.repository_root.clone()),
         }
         .to_headers()
+    }
+
+    pub fn to_api_headers(&self) -> CallerHeaders {
+        match &self.session_id {
+            Some(session_id) => CallerHeaders {
+                repository: Some(self.repository_root.clone()),
+                harness: self.harness.clone(),
+                cwd: Some(self.repository_root.clone()),
+                runtime: self.runtime.clone(),
+                process: self.process.clone(),
+                ..CallerHeaders::session(session_id.clone(), self.project_id.clone())
+            },
+            None => CallerHeaders::cli(self.repository_root.clone()),
+        }
     }
 }
 
