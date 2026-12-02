@@ -238,9 +238,10 @@ function toParityCase(input: ParityInput): ParityCase {
 
 function normalizeVolatileJson(output: string): string {
   return output
-    .replace(/"id":"(tsk|att)_[^"]+"/g, '"id":"<$1>"')
+    .replace(/"id":"(tsk|att|aut)_[^"]+"/g, '"id":"<$1>"')
+    .replace(/"removed":"(aut)_[^"]+"/g, '"removed":"<$1>"')
     .replace(/"number":\d+/g, '"number":<n>')
-    .replace(/"(createdAt|updatedAt|resolvedAt)":\d+/g, '"$1":<ts>')
+    .replace(/"(createdAt|updatedAt|resolvedAt|nextDueAt)":\d+/g, '"$1":<ts>')
 }
 
 function assertParityCases(inputs: ReadonlyArray<ParityInput>, lockNative = true) {
@@ -548,6 +549,118 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
 
           assert.isTrue(parsed.agents.some((agent) => agent.id === "custom"))
           assert.isTrue(parsed.invalid.some((entry) => entry.id === "broken"))
+        }),
+      TIMEOUT,
+    )
+
+    it.effect(
+      "matches byte-for-byte on Wave 4.3b session link/unlink, event ls, automation, mcp, and machine commands natively without fallback",
+      () =>
+        Effect.gen(function* () {
+          const fixture = yield* ParityFixture
+          const cliEnv = envFor(fixture, undefined, false)
+
+          yield* assertParityCases([
+            ["session", "link", "--chain", "--to", "ses_2", "ses_1"],
+            ["session", "unlink", "--to-machine", "mini", "ses_1"],
+            ["session", "link", "ses_missing1", "ses_missing2"],
+            ["session", "unlink", "ses_missing1", "ses_missing2"],
+            ["session", "link", "--chain", "ses_missing1", "ses_missing2"],
+            ["session", "link", "--to", "ses_missing2", "ses_missing1"],
+            ["session", "link", "--machine", "unknown", "ses_missing1", "ses_missing2"],
+            ["session", "link", "--to", "ses_missing2", "--to-machine", "unknown", "ses_missing1"],
+            {
+              args: ["session", "link", "ses_missing1", "ses_missing2"],
+              cwd: "outside",
+              label: "session link outside",
+            },
+            ["event", "ls"],
+            { args: ["event", "ls"], env: { VIBEST_SESSION_ID: "ses_parity123" }, label: "event ls forbidden" },
+            ["event", "ls", "--after", "0"],
+            ["event", "ls", "--session", "ses_missing"],
+            ["event", "ls", "--session", "ses_missing", "--after", "1"],
+            ["mcp", "ls"],
+            ["mcp", "ls", "--types"],
+            ["mcp", "ls", "--events", "--skills"],
+            ["mcp", "ls", "--events", "--types"],
+            ["mcp", "ls", "srv", "tool", "--types"],
+            ["mcp", "ls", "--events"],
+            ["mcp", "ls", "--skills"],
+            ["mcp", "ls", "missing-server"],
+            ["mcp", "ls", "missing-server", "missing-tool"],
+            ["mcp", "ls", "missing-server", "--events"],
+            ["mcp", "ls", "missing-server", "--skills"],
+            ["mcp", "remove", "missing-server"],
+            ["mcp", "rm", "missing-server"],
+            {
+              args: ["mcp", "rm", "missing-server"],
+              env: { VIBEST_SESSION_ID: "ses_parity123" },
+              label: "mcp rm forbidden",
+            },
+            ["machine", "ls"],
+            { args: ["machine", "ls"], env: { VIBEST_SESSION_ID: "ses_parity123" }, label: "machine ls forbidden" },
+            ["machine", "remove", "missing-box"],
+            ["machine", "rm", "missing-box"],
+            {
+              args: ["machine", "rm", "missing-box"],
+              env: { VIBEST_SESSION_ID: "ses_parity123" },
+              label: "machine rm forbidden",
+            },
+          ])
+
+          const createAutoArgs = [
+            "automation",
+            "create",
+            "Parity job",
+            "--every",
+            "1 hour",
+            "--prompt",
+            "ping",
+            "--agent",
+            "general",
+          ]
+
+          const firstAuto = yield* runBinary(CLI_BIN, createAutoArgs, { cwd: fixture.repo, env: cliEnv })
+          const secondAuto = yield* runBinary(CLI_BIN, createAutoArgs, { cwd: fixture.repo, env: cliEnv })
+
+          assert.strictEqual(firstAuto.code, 0, firstAuto.stderr)
+          assert.strictEqual(secondAuto.code, 0, secondAuto.stderr)
+
+          const rustAuto = JSON.parse(firstAuto.stdout) as { readonly id: string }
+          const cliAuto = JSON.parse(secondAuto.stdout) as { readonly id: string }
+
+          yield* assertParityCases([
+            ["automation", "ls"],
+            ["automation", "ls", "--status", "active"],
+            ["automation", "ls", "--status", "paused"],
+            ["automation", "ls", "--session", "ses_none"],
+            ["automation", "pause", "aut_missing"],
+            ["automation", "resume", "aut_missing"],
+            ["automation", "remove", "aut_missing"],
+            ["automation", "rm", "aut_missing"],
+          ])
+
+          yield* assertMutatingPair(
+            ["automation", "pause", rustAuto.id],
+            ["automation", "pause", cliAuto.id],
+            "automation pause",
+          )
+
+          yield* assertParityCases([["automation", "ls", "--status", "paused"]])
+
+          yield* assertMutatingPair(
+            ["automation", "resume", rustAuto.id],
+            ["automation", "resume", cliAuto.id],
+            "automation resume",
+          )
+
+          yield* assertMutatingPair(
+            ["automation", "rm", rustAuto.id],
+            ["automation", "rm", cliAuto.id],
+            "automation rm",
+          )
+
+          yield* assertParityCases([["automation", "ls"]])
         }),
       TIMEOUT,
     )
