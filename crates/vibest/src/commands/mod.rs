@@ -9,7 +9,7 @@ use crate::rpc::DispatchOutcome;
 const MAX_SAFE_INT: i64 = (1i64 << 53) - 1;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReadCommand {
+pub enum Command {
     Ls {
         all: bool,
     },
@@ -26,6 +26,31 @@ pub enum ReadCommand {
         all: bool,
     },
     ProjectGet,
+    Send {
+        id: String,
+        machine: Option<String>,
+        message: String,
+    },
+    Interrupt {
+        id: String,
+        machine: Option<String>,
+    },
+    Stop {
+        id: String,
+        machine: Option<String>,
+    },
+    Archive {
+        id: String,
+        machine: Option<String>,
+        keep_worktree: bool,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SessionArgSpec {
+    pub allow_lines: bool,
+    pub allow_keep_worktree: bool,
+    pub expect_message: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,32 +58,52 @@ pub struct SessionArgs {
     pub id: String,
     pub machine: Option<String>,
     pub lines: Option<i64>,
+    pub keep_worktree: bool,
+    pub message: Option<String>,
 }
 
-pub(crate) enum OptionMatch<'a> {
+enum OptionMatch<'a> {
     NoMatch,
     Matched(&'a str),
     Invalid,
 }
 
-pub fn parse(args: &[&str]) -> Option<ReadCommand> {
+pub fn parse(args: &[&str]) -> Option<Command> {
     let (&first, rest) = args.split_first()?;
     match first {
         "ls" => ls::parse(rest),
         "result" => result::parse(rest),
         "peek" => peek::parse(rest),
         "project" => project::parse(rest),
+        "send" => session_actions::parse_send(rest),
+        "interrupt" => session_actions::parse_interrupt(rest),
+        "stop" => session_actions::parse_stop(rest),
+        "archive" => session_actions::parse_archive(rest),
         _ => None,
     }
 }
 
-pub fn run(command: &ReadCommand) -> DispatchOutcome {
+pub fn run(command: &Command) -> DispatchOutcome {
     match command {
-        ReadCommand::Ls { all } => ls::run(*all),
-        ReadCommand::Result { id, machine } => result::run(id, machine.as_deref()),
-        ReadCommand::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
-        ReadCommand::ProjectLs { all } => project::run_ls(*all),
-        ReadCommand::ProjectGet => project::run_get(),
+        Command::Ls { all } => ls::run(*all),
+        Command::Result { id, machine } => result::run(id, machine.as_deref()),
+        Command::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
+        Command::ProjectLs { all } => project::run_ls(*all),
+        Command::ProjectGet => project::run_get(),
+        Command::Send {
+            id,
+            machine,
+            message,
+        } => session_actions::run_send(id, machine.as_deref(), message),
+        Command::Interrupt { id, machine } => {
+            session_actions::run_interrupt(id, machine.as_deref())
+        }
+        Command::Stop { id, machine } => session_actions::run_stop(id, machine.as_deref()),
+        Command::Archive {
+            id,
+            machine,
+            keep_worktree,
+        } => session_actions::run_archive(id, machine.as_deref(), *keep_worktree),
     }
 }
 
@@ -69,7 +114,7 @@ fn parse_non_negative_int(text: &str) -> Option<i64> {
     text.parse::<i64>().ok().filter(|&n| n <= MAX_SAFE_INT)
 }
 
-pub(crate) fn match_option_value<'a>(
+fn match_option_value<'a>(
     args: &'a [&'a str],
     index: &mut usize,
     long: &str,
@@ -103,10 +148,13 @@ pub(crate) fn match_option_value<'a>(
     OptionMatch::NoMatch
 }
 
-pub fn parse_session_args(args: &[&str], allow_lines: bool) -> Option<SessionArgs> {
+pub fn parse_session_args(args: &[&str], spec: SessionArgSpec) -> Option<SessionArgs> {
     let mut id: Option<String> = None;
+    let mut message: Option<String> = None;
     let mut machine: Option<String> = None;
     let mut lines: Option<i64> = None;
+    let mut keep_worktree = false;
+    let mut saw_keep_worktree = false;
     let mut after_double_dash = false;
     let mut index = 0;
 
@@ -115,6 +163,15 @@ pub fn parse_session_args(args: &[&str], allow_lines: bool) -> Option<SessionArg
         if !after_double_dash {
             if arg == "--" {
                 after_double_dash = true;
+                index += 1;
+                continue;
+            }
+            if spec.allow_keep_worktree && arg == "--keep-worktree" {
+                if saw_keep_worktree {
+                    return None;
+                }
+                saw_keep_worktree = true;
+                keep_worktree = true;
                 index += 1;
                 continue;
             }
@@ -129,7 +186,7 @@ pub fn parse_session_args(args: &[&str], allow_lines: bool) -> Option<SessionArg
                 OptionMatch::Invalid => return None,
                 OptionMatch::NoMatch => {}
             }
-            if allow_lines {
+            if spec.allow_lines {
                 match match_option_value(args, &mut index, "--lines", Some("-n")) {
                     OptionMatch::Matched(value) => {
                         if lines.is_some() {
@@ -142,20 +199,30 @@ pub fn parse_session_args(args: &[&str], allow_lines: bool) -> Option<SessionArg
                     OptionMatch::NoMatch => {}
                 }
             }
-            if arg.starts_with('-') {
+            if arg.starts_with('-') && !(spec.expect_message && id.is_some() && arg == "-") {
                 return None;
             }
         }
-        if id.is_some() {
+        if id.is_none() {
+            id = Some(arg.to_string());
+        } else if spec.expect_message && message.is_none() {
+            message = Some(arg.to_string());
+        } else {
             return None;
         }
-        id = Some(arg.to_string());
         index += 1;
     }
 
+    let id = id.filter(|value| !value.is_empty())?;
+    if spec.expect_message && message.is_none() {
+        return None;
+    }
+
     Some(SessionArgs {
-        id: id?,
+        id,
         machine,
         lines,
+        keep_worktree,
+        message,
     })
 }

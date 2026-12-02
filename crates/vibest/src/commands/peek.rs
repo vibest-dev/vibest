@@ -3,12 +3,18 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 use vibest_sock::encode_uri_component;
 
-use crate::commands::{ReadCommand, parse_session_args};
+use crate::commands::{Command, SessionArgSpec, parse_session_args};
 use crate::rpc::{DispatchOutcome, execute_get_json, write_stderr_line, write_stdout_line};
 
-pub fn parse(args: &[&str]) -> Option<ReadCommand> {
-    let parsed = parse_session_args(args, true)?;
-    Some(ReadCommand::Peek {
+pub fn parse(args: &[&str]) -> Option<Command> {
+    let parsed = parse_session_args(
+        args,
+        SessionArgSpec {
+            allow_lines: true,
+            ..Default::default()
+        },
+    )?;
+    Some(Command::Peek {
         id: parsed.id,
         machine: parsed.machine,
         lines: parsed.lines,
@@ -92,7 +98,7 @@ mod tests {
     fn parse_peek_accepts_machine_and_lines_variants() {
         assert_eq!(
             parse(&["ses_1"]),
-            Some(ReadCommand::Peek {
+            Some(Command::Peek {
                 id: "ses_1".to_string(),
                 machine: None,
                 lines: None,
@@ -100,7 +106,7 @@ mod tests {
         );
         assert_eq!(
             parse(&["-n", "50", "--machine", "mini", "ses_1"]),
-            Some(ReadCommand::Peek {
+            Some(Command::Peek {
                 id: "ses_1".to_string(),
                 machine: Some("mini".to_string()),
                 lines: Some(50),
@@ -108,7 +114,7 @@ mod tests {
         );
         assert_eq!(
             parse(&["ses_1", "--lines=12", "--machine=box"]),
-            Some(ReadCommand::Peek {
+            Some(Command::Peek {
                 id: "ses_1".to_string(),
                 machine: Some("box".to_string()),
                 lines: Some(12),
@@ -116,7 +122,7 @@ mod tests {
         );
         assert_eq!(
             parse(&["ses_1", "-n=0"]),
-            Some(ReadCommand::Peek {
+            Some(Command::Peek {
                 id: "ses_1".to_string(),
                 machine: None,
                 lines: Some(0),
@@ -124,7 +130,7 @@ mod tests {
         );
         assert_eq!(
             parse(&["ses_1", "-n", "9007199254740991"]),
-            Some(ReadCommand::Peek {
+            Some(Command::Peek {
                 id: "ses_1".to_string(),
                 machine: None,
                 lines: Some(9_007_199_254_740_991),

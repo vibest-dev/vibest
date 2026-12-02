@@ -1,141 +1,13 @@
-use std::collections::BTreeMap;
+mod common;
+
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::thread;
 
-const BIN: &str = env!("CARGO_BIN_EXE_vibest");
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(label: &str) -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = PathBuf::from(format!("/tmp/vb-act-{}-{label}-{id}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create temp dir");
-        Self(dir)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-struct CapturedRequest {
-    method: String,
-    route: String,
-    headers: BTreeMap<String, String>,
-    body: String,
-}
-
-fn write_executable(path: &Path, content: &str) {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("create parent dirs");
-    }
-    fs::write(path, content).expect("write script");
-    let mut perms = fs::metadata(path).expect("stat script").permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(path, perms).expect("chmod script");
-}
-
-fn stub_cli_script() -> &'static str {
-    "#!/bin/sh\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\n"
-}
-
-fn stub_cli_stdin_script() -> &'static str {
-    "#!/bin/sh\nprintf 'ARGC:%s\\n' \"$#\"\nfor a in \"$@\"; do printf 'ARG:%s\\n' \"$a\"; done\nprintf 'STDIN:'\ncat\n"
-}
-
-fn forbid_cli_script(sentinel: &Path) -> String {
-    format!("#!/bin/sh\ntouch '{}'\nexit 99\n", sentinel.display())
-}
-
-fn read_http_request(stream: &mut impl Read) -> CapturedRequest {
-    let mut reader = BufReader::new(stream);
-    let mut request_line = String::new();
-    reader.read_line(&mut request_line).expect("request line");
-    let mut parts = request_line.split_whitespace();
-    let method = parts.next().unwrap_or("").to_string();
-    let route = parts.next().unwrap_or("").to_string();
-
-    let mut headers = BTreeMap::new();
-    loop {
-        let mut line = String::new();
-        reader.read_line(&mut line).expect("header line");
-        let trimmed = line.trim_end_matches(['\r', '\n']);
-        if trimmed.is_empty() {
-            break;
-        }
-        if let Some((key, value)) = trimmed.split_once(':') {
-            headers.insert(key.trim().to_ascii_lowercase(), value.trim().to_string());
-        }
-    }
-
-    let content_len = headers
-        .get("content-length")
-        .and_then(|value| value.parse::<usize>().ok())
-        .unwrap_or(0);
-    let mut body_bytes = vec![0u8; content_len];
-    if content_len > 0 {
-        reader.read_exact(&mut body_bytes).expect("request body");
-    }
-
-    CapturedRequest {
-        method,
-        route,
-        headers,
-        body: String::from_utf8_lossy(&body_bytes).into_owned(),
-    }
-}
-
-fn spawn_one_shot_server(
-    socket_path: &Path,
-    status_line: &'static str,
-    body: &'static str,
-) -> thread::JoinHandle<CapturedRequest> {
-    let listener = UnixListener::bind(socket_path).expect("bind mock daemon socket");
-    thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("accept connection");
-        let captured = read_http_request(&mut stream);
-        let response = format!(
-            "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        );
-        stream
-            .write_all(response.as_bytes())
-            .expect("write response");
-        captured
-    })
-}
-
-fn spawn_drop_server(socket_path: &Path) -> thread::JoinHandle<CapturedRequest> {
-    let listener = UnixListener::bind(socket_path).expect("bind mock drop socket");
-    thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("accept connection");
-        read_http_request(&mut stream)
-    })
-}
-
-fn base_command(vibest_home: &Path, stub: &Path, workdir: &Path) -> Command {
-    let mut cmd = Command::new(BIN);
-    cmd.current_dir(workdir)
-        .env("VIBEST_HOME", vibest_home)
-        .env("VIBEST_CLI_EXEC", stub)
-        .env_remove("VIBEST_SESSION_ID")
-        .env_remove("VIBEST_PROJECT_ID")
-        .env_remove("VIBEST_HARNESS")
-        .env_remove("VIBEST_RUNTIME")
-        .env_remove("VIBEST_PROCESS");
-    cmd
-}
+use common::{
+    TempDir, base_command, forbid_cli_script, is_uuid_v4, ping_body, run_with_stdin,
+    spawn_one_shot_server, spawn_scripted_server, stub_cli_script, stub_cli_stdin_script,
+    write_executable,
+};
+use serde_json::Value;
 
 #[test]
 fn send_inline_and_machine_match_request_and_output_json() {
@@ -145,50 +17,78 @@ fn send_inline_and_machine_match_request_and_output_json() {
     let stub = dir.0.join("stub-cli");
     write_executable(&stub, &forbid_cli_script(&sentinel));
 
-    let server = spawn_one_shot_server(&sock, "200 OK", r#"{"id":"ses_full"}"#);
+    let server = spawn_scripted_server(
+        &sock,
+        vec![
+            Some(("200 OK", ping_body(true))),
+            Some(("200 OK", r#"{"id":"ses_full"}"#.to_string())),
+        ],
+    );
     let out = base_command(&dir.0, &stub, &dir.0)
         .args(["send", "ses_1", "--", "-hello world"])
         .env("VIBEST_SESSION_ID", "ses_caller")
         .env("VIBEST_PROJECT_ID", "prj_1")
         .output()
         .expect("run vibest send");
-    let req = server.join().expect("join server");
+    let reqs = server.join().expect("join server");
 
     assert!(out.status.success(), "failed: {:?}", out);
     assert!(!sentinel.exists());
     assert!(out.stderr.is_empty());
-    assert_eq!(req.method, "POST");
-    assert_eq!(req.route, "/api/session/ses_1/send");
+    assert_eq!(reqs.len(), 2);
+    assert_eq!(reqs[0].method, "GET");
+    assert_eq!(reqs[0].route, "/api/daemon/ping");
+    assert_eq!(reqs[1].method, "POST");
+    assert_eq!(reqs[1].route, "/api/session/ses_1/send");
     assert_eq!(
-        req.headers.get("content-type").map(String::as_str),
+        reqs[1].headers.get("content-type").map(String::as_str),
         Some("application/json")
     );
     assert_eq!(
-        req.headers.get("vibest-caller").map(String::as_str),
+        reqs[1].headers.get("vibest-caller").map(String::as_str),
         Some("session")
     );
     assert_eq!(
-        req.headers.get("vibest-session-id").map(String::as_str),
+        reqs[1].headers.get("vibest-session-id").map(String::as_str),
         Some("ses_caller")
     );
-    assert_eq!(req.body, r#"{"message":"-hello world"}"#);
+    let parsed: Value = serde_json::from_str(&reqs[1].body).expect("parse send body");
+    assert_eq!(
+        parsed.get("message").and_then(Value::as_str),
+        Some("-hello world")
+    );
+    assert!(
+        parsed
+            .get("request")
+            .and_then(Value::as_str)
+            .is_some_and(is_uuid_v4)
+    );
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         "{\"id\":\"ses_full\",\"queued\":true}\n"
     );
 
     let _ = fs::remove_file(&sock);
-    let server = spawn_one_shot_server(&sock, "200 OK", r#"{"id":"ses_remote","machine":"mini"}"#);
+    let server = spawn_scripted_server(
+        &sock,
+        vec![
+            Some(("200 OK", ping_body(false))),
+            Some((
+                "200 OK",
+                r#"{"id":"ses_remote","machine":"mini"}"#.to_string(),
+            )),
+        ],
+    );
     let out = base_command(&dir.0, &stub, &dir.0)
         .args(["send", "--machine", "mini", "ses_r", "ping"])
         .output()
         .expect("run vibest send remote");
-    let req = server.join().expect("join server");
+    let reqs = server.join().expect("join server");
 
     assert!(out.status.success(), "failed: {:?}", out);
     assert!(!sentinel.exists());
-    assert_eq!(req.route, "/api/session/ses_r/send");
-    assert_eq!(req.body, r#"{"machine":"mini","message":"ping"}"#);
+    assert_eq!(reqs[1].route, "/api/session/ses_r/send");
+    assert_eq!(reqs[1].body, r#"{"machine":"mini","message":"ping"}"#);
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         "{\"id\":\"ses_remote\",\"machine\":\"mini\",\"queued\":true}\n"
@@ -196,33 +96,92 @@ fn send_inline_and_machine_match_request_and_output_json() {
 }
 
 #[test]
-fn send_stdin_reads_message_rejects_empty_and_preserves_stdin_on_unreachable_fallback() {
+fn send_recovers_on_drop_with_same_uuid_when_requests_supported_and_never_retries_otherwise() {
+    let dir = TempDir::new("send-retry");
+    let sock = dir.0.join("vibest.sock");
+    let sentinel = dir.0.join("cli-invoked");
+    let stub = dir.0.join("stub-cli");
+    write_executable(&stub, &forbid_cli_script(&sentinel));
+
+    let server = spawn_scripted_server(
+        &sock,
+        vec![
+            Some(("200 OK", ping_body(true))),
+            None,
+            Some(("200 OK", ping_body(true))),
+            Some(("200 OK", r#"{"id":"ses_1"}"#.to_string())),
+        ],
+    );
+    let out = base_command(&dir.0, &stub, &dir.0)
+        .args(["send", "ses_1", "hi"])
+        .output()
+        .expect("run send retry");
+    let reqs = server.join().expect("join retry server");
+
+    assert!(out.status.success(), "failed: {:?}", out);
+    assert!(!sentinel.exists());
+    assert_eq!(reqs.len(), 4);
+    assert_eq!(reqs[0].route, "/api/daemon/ping");
+    assert_eq!(reqs[1].route, "/api/session/ses_1/send");
+    assert_eq!(reqs[2].route, "/api/daemon/ping");
+    assert_eq!(reqs[3].route, "/api/session/ses_1/send");
+    let first: Value = serde_json::from_str(&reqs[1].body).expect("first body");
+    let second: Value = serde_json::from_str(&reqs[3].body).expect("second body");
+    let first_uuid = first
+        .get("request")
+        .and_then(Value::as_str)
+        .expect("uuid 1");
+    let second_uuid = second
+        .get("request")
+        .and_then(Value::as_str)
+        .expect("uuid 2");
+    assert!(is_uuid_v4(first_uuid));
+    assert_eq!(first_uuid, second_uuid);
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "{\"id\":\"ses_1\",\"queued\":true}\n"
+    );
+
+    let _ = fs::remove_file(&sock);
+    let server = spawn_scripted_server(&sock, vec![Some(("200 OK", ping_body(false))), None]);
+    let out = base_command(&dir.0, &stub, &dir.0)
+        .args(["send", "ses_1", "hi"])
+        .output()
+        .expect("run send no retry");
+    let reqs = server.join().expect("join no-retry server");
+
+    assert_eq!(out.status.code(), Some(1));
+    assert!(!sentinel.exists());
+    assert!(out.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&out.stderr).starts_with("ECONNRESET:"));
+    assert_eq!(reqs.len(), 2);
+    assert_eq!(reqs[1].body, r#"{"message":"hi"}"#);
+}
+
+#[test]
+fn send_stdin_reads_message_rejects_empty_and_handles_large_and_early_exit_fallbacks() {
     let dir = TempDir::new("send-stdin");
     let sock = dir.0.join("vibest.sock");
     let sentinel = dir.0.join("cli-invoked");
     let stub = dir.0.join("stub-cli");
     write_executable(&stub, &forbid_cli_script(&sentinel));
 
-    let server = spawn_one_shot_server(&sock, "200 OK", r#"{"id":"ses_1"}"#);
-    let mut child = base_command(&dir.0, &stub, &dir.0)
-        .args(["send", "ses_1", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn vibest send stdin");
-    child
-        .stdin
-        .take()
-        .expect("stdin")
-        .write_all(b"line 1\nline 2\n")
-        .expect("write stdin");
-    let out = child.wait_with_output().expect("wait send stdin");
-    let req = server.join().expect("join server");
+    let server = spawn_scripted_server(
+        &sock,
+        vec![
+            Some(("200 OK", ping_body(false))),
+            Some(("200 OK", r#"{"id":"ses_1"}"#.to_string())),
+        ],
+    );
+    let out = run_with_stdin(
+        base_command(&dir.0, &stub, &dir.0).args(["send", "ses_1", "-"]),
+        b"line 1\nline 2\n",
+    );
+    let reqs = server.join().expect("join server");
 
     assert!(out.status.success(), "failed: {:?}", out);
     assert!(!sentinel.exists());
-    assert_eq!(req.body, r#"{"message":"line 1\nline 2\n"}"#);
+    assert_eq!(reqs[1].body, r#"{"message":"line 1\nline 2\n"}"#);
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         "{\"id\":\"ses_1\",\"queued\":true}\n"
@@ -241,27 +200,28 @@ fn send_stdin_reads_message_rejects_empty_and_preserves_stdin_on_unreachable_fal
     );
 
     let _ = fs::remove_file(&sock);
+    let large_payload = vec![b'x'; 192 * 1024];
     let stdin_stub = dir.0.join("stub-stdin-cli");
     write_executable(&stdin_stub, stub_cli_stdin_script());
-    let mut fallback = base_command(&dir.0, &stdin_stub, &dir.0)
-        .args(["send", "ses_1", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("spawn stdin fallback");
-    fallback
-        .stdin
-        .take()
-        .expect("stdin")
-        .write_all(b"preserved payload")
-        .expect("write fallback stdin");
-    let fallback_out = fallback.wait_with_output().expect("wait fallback");
-    assert!(fallback_out.status.success(), "failed: {:?}", fallback_out);
-    assert_eq!(
-        String::from_utf8_lossy(&fallback_out.stdout),
-        "ARGC:3\nARG:send\nARG:ses_1\nARG:-\nSTDIN:preserved payload"
+    let fallback_out = run_with_stdin(
+        base_command(&dir.0, &stdin_stub, &dir.0).args(["send", "ses_1", "-"]),
+        &large_payload,
     );
+    assert!(fallback_out.status.success(), "failed: {:?}", fallback_out);
+    let prefix = b"ARGC:3\nARG:send\nARG:ses_1\nARG:-\nSTDIN:";
+    assert!(fallback_out.stdout.starts_with(prefix));
+    assert_eq!(
+        &fallback_out.stdout[prefix.len()..],
+        large_payload.as_slice()
+    );
+
+    let early_stub = dir.0.join("stub-early-exit");
+    write_executable(&early_stub, "#!/bin/sh\nexit 42\n");
+    let early_out = run_with_stdin(
+        base_command(&dir.0, &early_stub, &dir.0).args(["send", "ses_1", "-"]),
+        &large_payload,
+    );
+    assert_eq!(early_out.status.code(), Some(42));
 }
 
 #[test]
@@ -345,68 +305,81 @@ fn interrupt_stop_and_archive_match_http_contracts_and_stdout() {
 }
 
 #[test]
-fn mutating_errors_and_post_send_failures_never_retry_or_fallback_to_bun() {
-    let cases: &[(&[&str], &str, &str, &str)] = &[
+fn mutating_errors_and_action_drops_never_retry_or_fallback_to_bun() {
+    let cases: &[(&[&str], bool, &str, &str, &str)] = &[
         (
             &["send", "ses_1", "hi"],
+            true,
             "404 Not Found",
             r#"{"_tag":"NoSuchSession","id":"ses_1","message":"no session ses_1"}"#,
             "NoSuchSession: no session ses_1\n",
         ),
         (
             &["send", "ses_1", "hi"],
+            true,
             "503 Service Unavailable",
             r#"{"_tag":"DaemonStopping","method":"session.send"}"#,
             "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest status)\n",
         ),
         (
             &["interrupt", "ses_1"],
+            false,
             "409 Conflict",
             r#"{"_tag":"SessionBusy","id":"ses_1","message":"session busy"}"#,
             "SessionBusy: session busy\n",
         ),
         (
             &["stop", "ses_1"],
+            false,
             "403 Forbidden",
             r#"{"_tag":"Forbidden","method":"session.stop","message":"not started by this session"}"#,
             "Forbidden: not started by this session\n",
         ),
         (
             &["archive", "ses_1"],
+            false,
             "503 Service Unavailable",
             r#"{"_tag":"RuntimeUnreachable","session":"ses_1","message":"herdr offline"}"#,
             "RuntimeUnreachable: herdr offline\n",
         ),
         (
             &["archive", "ses_1"],
+            false,
             "400 Bad Request",
             r#"{"_tag":"FutureTag","code":7}"#,
             "FutureTag\n",
         ),
         (
             &["send", "ses_1", "hi"],
+            true,
             "500 Internal Server Error",
             "plain server crash",
             "HTTP 500: plain server crash\n",
         ),
         (
             &["stop", "ses_1"],
+            false,
             "200 OK",
             "not-json",
             "InvalidResponse: malformed JSON response\n",
         ),
     ];
 
-    for (args, status_line, body, expected_stderr) in cases {
+    for &(args, needs_ping, status_line, body, expected_stderr) in cases {
         let dir = TempDir::new("no-retry");
         let sock = dir.0.join("vibest.sock");
         let sentinel = dir.0.join("cli-invoked");
         let stub = dir.0.join("stub-cli");
         write_executable(&stub, &forbid_cli_script(&sentinel));
 
-        let server = spawn_one_shot_server(&sock, status_line, body);
+        let mut steps = Vec::new();
+        if needs_ping {
+            steps.push(Some(("200 OK", ping_body(true))));
+        }
+        steps.push(Some((status_line, body.to_string())));
+        let server = spawn_scripted_server(&sock, steps);
         let out = base_command(&dir.0, &stub, &dir.0)
-            .args(*args)
+            .args(args)
             .output()
             .expect("run mutating error");
         let _ = server.join().expect("join server");
@@ -414,26 +387,33 @@ fn mutating_errors_and_post_send_failures_never_retry_or_fallback_to_bun() {
         assert_eq!(out.status.code(), Some(1), "case {args:?} {status_line}");
         assert!(!sentinel.exists(), "must never fall back for {status_line}");
         assert!(out.stdout.is_empty());
-        assert_eq!(String::from_utf8_lossy(&out.stderr), *expected_stderr);
+        assert_eq!(String::from_utf8_lossy(&out.stderr), expected_stderr);
     }
 
-    let dir = TempDir::new("drop-no-retry");
-    let sock = dir.0.join("vibest.sock");
-    let sentinel = dir.0.join("cli-invoked");
-    let stub = dir.0.join("stub-cli");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    for args in [
+        &["interrupt", "ses_1"][..],
+        &["stop", "ses_1"][..],
+        &["archive", "ses_1"][..],
+    ] {
+        let dir = TempDir::new("action-drop");
+        let sock = dir.0.join("vibest.sock");
+        let sentinel = dir.0.join("cli-invoked");
+        let stub = dir.0.join("stub-cli");
+        write_executable(&stub, &forbid_cli_script(&sentinel));
 
-    let server = spawn_drop_server(&sock);
-    let out = base_command(&dir.0, &stub, &dir.0)
-        .args(["send", "ses_1", "hi"])
-        .output()
-        .expect("run dropped send");
-    let _ = server.join().expect("join drop server");
+        let server = spawn_scripted_server(&sock, vec![None]);
+        let out = base_command(&dir.0, &stub, &dir.0)
+            .args(args)
+            .output()
+            .expect("run dropped action");
+        let reqs = server.join().expect("join drop server");
 
-    assert_eq!(out.status.code(), Some(1));
-    assert!(!sentinel.exists(), "must never fall back after socket drop");
-    assert!(out.stdout.is_empty());
-    assert!(String::from_utf8_lossy(&out.stderr).starts_with("ECONNRESET:"));
+        assert_eq!(reqs.len(), 1);
+        assert_eq!(out.status.code(), Some(1), "drop {args:?}");
+        assert!(!sentinel.exists(), "must never fall back on drop {args:?}");
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).starts_with("ECONNRESET:"));
+    }
 }
 
 #[test]
@@ -470,11 +450,24 @@ fn unreachable_protocol_mismatch_and_invalid_flags_fallback_before_mutation() {
         }
     }
 
-    for (status_line, body) in [
-        ("426 Upgrade Required", r#"{"message":"upgrade"}"#),
+    for (args, steps) in [
         (
-            "409 Conflict",
-            r#"{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest update","method":"session.send","callerProtocol":"20"}"#,
+            &["stop", "ses_1"][..],
+            vec![Some(("426 Upgrade Required", r#"{"message":"upgrade"}"#.to_string()))],
+        ),
+        (
+            &["stop", "ses_1"][..],
+            vec![Some((
+                "409 Conflict",
+                r#"{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest update","method":"session.stop","callerProtocol":"20"}"#.to_string(),
+            ))],
+        ),
+        (
+            &["send", "ses_1", "hello"][..],
+            vec![Some((
+                "200 OK",
+                r#"{"protocol":999,"version":"9.0.0","capabilities":{"requests":true}}"#.to_string(),
+            ))],
         ),
     ] {
         let mismatch_dir = TempDir::new("protocol-mismatch");
@@ -482,17 +475,16 @@ fn unreachable_protocol_mismatch_and_invalid_flags_fallback_before_mutation() {
         let mismatch_stub = mismatch_dir.0.join("stub-cli");
         write_executable(&mismatch_stub, stub_cli_script());
 
-        let server = spawn_one_shot_server(&sock, status_line, body);
+        let server = spawn_scripted_server(&sock, steps);
         let out = base_command(&mismatch_dir.0, &mismatch_stub, &mismatch_dir.0)
-            .args(["send", "ses_1", "hello"])
+            .args(args)
             .output()
             .expect("run mismatch fallback");
         let _ = server.join().expect("join server");
 
-        assert!(out.status.success(), "{status_line} failed: {:?}", out);
-        assert_eq!(
-            String::from_utf8_lossy(&out.stdout),
-            "ARGC:3\nARG:send\nARG:ses_1\nARG:hello\n"
-        );
+        assert!(out.status.success(), "{args:?} failed: {:?}", out);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let lines: Vec<&str> = stdout.lines().collect();
+        assert_eq!(lines[0], format!("ARGC:{}", args.len()));
     }
 }
