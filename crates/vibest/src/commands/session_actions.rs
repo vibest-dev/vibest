@@ -12,7 +12,8 @@ use vibest_sock::{
 };
 
 use crate::caller::CallerContext;
-use crate::commands::{Command, SessionArgSpec, parse_session_args};
+use crate::commands::{Command, non_empty_machine, non_empty_session_id};
+use crate::parse::Values;
 use crate::rpc::{
     DEFAULT_TIMEOUT, DispatchOutcome, FallbackPolicy, RpcOutcome, classify_request_error,
     classify_response, dispatch_json_outcome, execute_post_json_line, write_json_line,
@@ -28,49 +29,33 @@ enum PingProbe {
     FallbackToBun,
 }
 
-pub fn parse_send(args: &[&str]) -> Option<Command> {
-    let parsed = parse_session_args(
-        args,
-        SessionArgSpec {
-            expect_message: true,
-            ..Default::default()
-        },
-    )?;
+pub fn send_from_values(values: &Values) -> Option<Command> {
     Some(Command::Send {
-        id: parsed.id,
-        machine: parsed.machine,
-        message: parsed.message?,
+        id: non_empty_session_id(values)?,
+        machine: non_empty_machine(values)?,
+        message: values.arg_string("message")?,
     })
 }
 
-pub fn parse_interrupt(args: &[&str]) -> Option<Command> {
-    let parsed = parse_session_args(args, SessionArgSpec::default())?;
+pub fn interrupt_from_values(values: &Values) -> Option<Command> {
     Some(Command::Interrupt {
-        id: parsed.id,
-        machine: parsed.machine,
+        id: non_empty_session_id(values)?,
+        machine: non_empty_machine(values)?,
     })
 }
 
-pub fn parse_stop(args: &[&str]) -> Option<Command> {
-    let parsed = parse_session_args(args, SessionArgSpec::default())?;
+pub fn stop_from_values(values: &Values) -> Option<Command> {
     Some(Command::Stop {
-        id: parsed.id,
-        machine: parsed.machine,
+        id: non_empty_session_id(values)?,
+        machine: non_empty_machine(values)?,
     })
 }
 
-pub fn parse_archive(args: &[&str]) -> Option<Command> {
-    let parsed = parse_session_args(
-        args,
-        SessionArgSpec {
-            allow_keep_worktree: true,
-            ..Default::default()
-        },
-    )?;
+pub fn archive_from_values(values: &Values) -> Option<Command> {
     Some(Command::Archive {
-        id: parsed.id,
-        machine: parsed.machine,
-        keep_worktree: parsed.keep_worktree,
+        id: non_empty_session_id(values)?,
+        machine: non_empty_machine(values)?,
+        keep_worktree: values.flag_bool("keep-worktree"),
     })
 }
 
@@ -324,12 +309,13 @@ pub fn run_archive(id: &str, machine: Option<&str>, keep_worktree: bool) -> Disp
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::parse;
     use serde_json::json;
 
     #[test]
     fn parse_send_handles_inline_stdin_machine_and_double_dash() {
         assert_eq!(
-            parse_send(&["ses_1", "hello"]),
+            parse(&["send", "ses_1", "hello"]),
             Some(Command::Send {
                 id: "ses_1".to_string(),
                 machine: None,
@@ -337,7 +323,7 @@ mod tests {
             })
         );
         assert_eq!(
-            parse_send(&["ses_1", "--", "-starts-with-dash"]),
+            parse(&["send", "ses_1", "--", "-starts-with-dash"]),
             Some(Command::Send {
                 id: "ses_1".to_string(),
                 machine: None,
@@ -345,7 +331,7 @@ mod tests {
             })
         );
         assert_eq!(
-            parse_send(&["--machine", "mini", "ses_1", "-"]),
+            parse(&["send", "--machine", "mini", "ses_1", "-"]),
             Some(Command::Send {
                 id: "ses_1".to_string(),
                 machine: Some("mini".to_string()),
@@ -353,7 +339,7 @@ mod tests {
             })
         );
         assert_eq!(
-            parse_send(&["ses_1", "--machine=box", "--", "-"]),
+            parse(&["send", "ses_1", "--machine=box", "--", "-"]),
             Some(Command::Send {
                 id: "ses_1".to_string(),
                 machine: Some("box".to_string()),
@@ -361,22 +347,21 @@ mod tests {
             })
         );
         assert_eq!(
-            parse_send(&["ses_1", ""]),
+            parse(&["send", "ses_1", ""]),
             Some(Command::Send {
                 id: "ses_1".to_string(),
                 machine: None,
                 message: String::new(),
             })
         );
-        assert_eq!(parse_send(&[]), None);
-        assert_eq!(parse_send(&["ses_1"]), None);
-        assert_eq!(parse_send(&["", "hi"]), None);
-        assert_eq!(parse_send(&["-", "hi"]), None);
-        assert_eq!(parse_send(&["ses_1", "a", "b"]), None);
-        assert_eq!(parse_send(&["ses_1", "--file", "a.txt", "hi"]), None);
-        assert_eq!(parse_send(&["-m", "mini", "ses_1", "hi"]), None);
+        assert_eq!(parse(&["send"]), None);
+        assert_eq!(parse(&["send", "ses_1"]), None);
+        assert_eq!(parse(&["send", "", "hi"]), None);
+        assert_eq!(parse(&["send", "ses_1", "a", "b"]), None);
+        assert_eq!(parse(&["send", "ses_1", "--file", "a.txt", "hi"]), None);
+        assert_eq!(parse(&["send", "-m", "mini", "ses_1", "hi"]), None);
         assert_eq!(
-            parse_send(&["--machine", "a", "--machine", "b", "ses_1", "hi"]),
+            parse(&["send", "--machine", "a", "--machine", "b", "ses_1", "hi"]),
             None
         );
     }
@@ -384,21 +369,21 @@ mod tests {
     #[test]
     fn parse_interrupt_stop_and_archive_match_flags_strictly() {
         assert_eq!(
-            parse_interrupt(&["ses_1", "--machine", "mini"]),
+            parse(&["interrupt", "ses_1", "--machine", "mini"]),
             Some(Command::Interrupt {
                 id: "ses_1".to_string(),
                 machine: Some("mini".to_string()),
             })
         );
         assert_eq!(
-            parse_stop(&["--machine=box", "ses_2"]),
+            parse(&["stop", "--machine=box", "ses_2"]),
             Some(Command::Stop {
                 id: "ses_2".to_string(),
                 machine: Some("box".to_string()),
             })
         );
         assert_eq!(
-            parse_archive(&["ses_3"]),
+            parse(&["archive", "ses_3"]),
             Some(Command::Archive {
                 id: "ses_3".to_string(),
                 machine: None,
@@ -406,21 +391,37 @@ mod tests {
             })
         );
         assert_eq!(
-            parse_archive(&["--keep-worktree", "--machine", "mini", "ses_3"]),
+            parse(&["archive", "--keep-worktree", "--machine", "mini", "ses_3"]),
             Some(Command::Archive {
                 id: "ses_3".to_string(),
                 machine: Some("mini".to_string()),
                 keep_worktree: true,
             })
         );
-        assert_eq!(parse_interrupt(&[]), None);
-        assert_eq!(parse_stop(&["ses_1", "extra"]), None);
-        assert_eq!(parse_archive(&["ses_1", "--keep-worktree=true"]), None);
         assert_eq!(
-            parse_archive(&["ses_1", "--keep-worktree", "--keep-worktree"]),
+            parse(&["archive", "ses_3", "--keep-worktree=true"]),
+            Some(Command::Archive {
+                id: "ses_3".to_string(),
+                machine: None,
+                keep_worktree: true,
+            })
+        );
+        assert_eq!(
+            parse(&["archive", "ses_3", "--no-keep-worktree"]),
+            Some(Command::Archive {
+                id: "ses_3".to_string(),
+                machine: None,
+                keep_worktree: false,
+            })
+        );
+        assert_eq!(parse(&["interrupt"]), None);
+        assert_eq!(parse(&["stop", "ses_1", "extra"]), None);
+        assert_eq!(parse(&["archive", "ses_1", "--keep-worktree=True"]), None);
+        assert_eq!(
+            parse(&["archive", "ses_1", "--keep-worktree", "--keep-worktree"]),
             None
         );
-        assert_eq!(parse_archive(&[""]), None);
+        assert_eq!(parse(&["archive", ""]), None);
     }
 
     #[test]

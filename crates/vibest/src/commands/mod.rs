@@ -9,9 +9,8 @@ pub mod task;
 
 use vibest_sock::encode_uri_component;
 
+use crate::parse::{ParsedCommand, Values, parse_command};
 use crate::rpc::DispatchOutcome;
-
-const MAX_SAFE_INT: i64 = (1i64 << 53) - 1;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -54,46 +53,34 @@ pub enum Command {
     Resource(resources::ResourceCommand),
 }
 
-#[derive(Debug, Clone, Copy, Default)]
-pub struct SessionArgSpec {
-    pub allow_lines: bool,
-    pub allow_keep_worktree: bool,
-    pub expect_message: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SessionArgs {
-    pub id: String,
-    pub machine: Option<String>,
-    pub lines: Option<i64>,
-    pub keep_worktree: bool,
-    pub message: Option<String>,
-}
-
-pub(crate) enum OptionMatch<'a> {
-    NoMatch,
-    Matched(&'a str),
-    Invalid,
-}
-
-pub fn parse(args: &[&str]) -> Option<Command> {
-    let (&first, rest) = args.split_first()?;
-    match first {
-        "ls" => ls::parse(rest),
-        "result" => result::parse(rest),
-        "peek" => peek::parse(rest),
-        "project" => project::parse(rest),
-        "send" => session_actions::parse_send(rest),
-        "interrupt" => session_actions::parse_interrupt(rest),
-        "stop" => session_actions::parse_stop(rest),
-        "archive" => session_actions::parse_archive(rest),
-        "task" => task::parse(rest).map(Command::Task),
-        "attention" => attention::parse(rest).map(Command::Attention),
-        "harness" | "agent" | "plugin" | "worktree" => {
-            resources::parse(first, rest).map(Command::Resource)
+pub fn from_parsed(parsed: &ParsedCommand) -> Option<Command> {
+    let names = parsed.subcommand_names();
+    let values = &parsed.values;
+    match names.as_slice() {
+        ["ls"] => Some(Command::Ls {
+            all: values.flag_bool("all"),
+        }),
+        ["result"] => result::from_values(values),
+        ["peek"] => peek::from_values(values),
+        ["project", "ls"] => Some(Command::ProjectLs {
+            all: values.flag_bool("all"),
+        }),
+        ["project", "get"] => Some(Command::ProjectGet),
+        ["send"] => session_actions::send_from_values(values),
+        ["interrupt"] => session_actions::interrupt_from_values(values),
+        ["stop"] => session_actions::stop_from_values(values),
+        ["archive"] => session_actions::archive_from_values(values),
+        ["task", sub] => task::from_values(sub, values).map(Command::Task),
+        ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
+        [group @ ("harness" | "agent" | "plugin" | "worktree"), "ls"] => {
+            resources::from_values(group, values).map(Command::Resource)
         }
         _ => None,
     }
+}
+
+pub fn parse(args: &[&str]) -> Option<Command> {
+    from_parsed(&parse_command(args)?)
 }
 
 pub fn run(command: &Command) -> DispatchOutcome {
@@ -123,100 +110,15 @@ pub fn run(command: &Command) -> DispatchOutcome {
     }
 }
 
-fn parse_non_negative_int(text: &str) -> Option<i64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse::<i64>().ok().filter(|&n| n <= MAX_SAFE_INT)
+pub(crate) fn non_empty_session_id(values: &Values) -> Option<String> {
+    values.arg_string("id").filter(|id| !id.is_empty())
 }
 
-pub(crate) fn parse_single_positional(args: &[&str]) -> Option<String> {
-    match args {
-        [value] if !value.starts_with('-') => Some((*value).to_string()),
-        ["--", value] => Some((*value).to_string()),
-        _ => None,
+pub(crate) fn non_empty_machine(values: &Values) -> Option<Option<String>> {
+    match values.flag_string("machine") {
+        Some(name) if name.is_empty() => None,
+        other => Some(other),
     }
-}
-
-pub(crate) fn match_option_value<'a>(
-    args: &'a [&'a str],
-    index: &mut usize,
-    long: &str,
-    short: Option<&str>,
-) -> OptionMatch<'a> {
-    let arg = args[*index];
-    let flags = [Some(long), short];
-    if flags.into_iter().flatten().any(|flag| arg == flag) {
-        let Some(next) = args.get(*index + 1) else {
-            return OptionMatch::Invalid;
-        };
-        if next.is_empty() || next.starts_with('-') {
-            return OptionMatch::Invalid;
-        }
-        *index += 2;
-        return OptionMatch::Matched(next);
-    }
-    for flag in flags.into_iter().flatten() {
-        if let Some(value) = arg
-            .strip_prefix(flag)
-            .and_then(|rest| rest.strip_prefix('='))
-        {
-            *index += 1;
-            return if value.is_empty() {
-                OptionMatch::Invalid
-            } else {
-                OptionMatch::Matched(value)
-            };
-        }
-    }
-    OptionMatch::NoMatch
-}
-
-pub(crate) fn take_option_once(
-    args: &[&str],
-    index: &mut usize,
-    long: &str,
-    short: Option<&str>,
-    slot: &mut Option<String>,
-) -> Option<bool> {
-    match match_option_value(args, index, long, short) {
-        OptionMatch::Matched(value) => {
-            if slot.is_some() {
-                return None;
-            }
-            *slot = Some(value.to_string());
-            Some(true)
-        }
-        OptionMatch::Invalid => None,
-        OptionMatch::NoMatch => Some(false),
-    }
-}
-
-pub(crate) fn take_option_many(
-    args: &[&str],
-    index: &mut usize,
-    long: &str,
-    slot: &mut Vec<String>,
-) -> Option<bool> {
-    match match_option_value(args, index, long, None) {
-        OptionMatch::Matched(value) => {
-            slot.push(value.to_string());
-            Some(true)
-        }
-        OptionMatch::Invalid => None,
-        OptionMatch::NoMatch => Some(false),
-    }
-}
-
-pub(crate) fn parse_single_option(args: &[&str], long: &str) -> Option<Option<String>> {
-    let mut value = None;
-    let mut index = 0;
-    while index < args.len() {
-        if !take_option_once(args, &mut index, long, None, &mut value)? {
-            return None;
-        }
-    }
-    Some(value)
 }
 
 pub(crate) fn build_query(base: &str, params: &[(&str, Option<&str>)]) -> String {
@@ -232,75 +134,4 @@ pub(crate) fn build_query(base: &str, params: &[(&str, Option<&str>)]) -> String
         }
     }
     route
-}
-
-pub fn parse_session_args(args: &[&str], spec: SessionArgSpec) -> Option<SessionArgs> {
-    let mut id: Option<String> = None;
-    let mut message: Option<String> = None;
-    let mut machine: Option<String> = None;
-    let mut lines: Option<i64> = None;
-    let mut keep_worktree = false;
-    let mut saw_keep_worktree = false;
-    let mut after_double_dash = false;
-    let mut index = 0;
-
-    while index < args.len() {
-        let arg = args[index];
-        if !after_double_dash {
-            if arg == "--" {
-                after_double_dash = true;
-                index += 1;
-                continue;
-            }
-            if spec.allow_keep_worktree && arg == "--keep-worktree" {
-                if saw_keep_worktree {
-                    return None;
-                }
-                saw_keep_worktree = true;
-                keep_worktree = true;
-                index += 1;
-                continue;
-            }
-            if take_option_once(args, &mut index, "--machine", None, &mut machine)? {
-                continue;
-            }
-            if spec.allow_lines {
-                match match_option_value(args, &mut index, "--lines", Some("-n")) {
-                    OptionMatch::Matched(value) => {
-                        if lines.is_some() {
-                            return None;
-                        }
-                        lines = Some(parse_non_negative_int(value)?);
-                        continue;
-                    }
-                    OptionMatch::Invalid => return None,
-                    OptionMatch::NoMatch => {}
-                }
-            }
-            if arg.starts_with('-') && !(spec.expect_message && id.is_some() && arg == "-") {
-                return None;
-            }
-        }
-        if id.is_none() {
-            id = Some(arg.to_string());
-        } else if spec.expect_message && message.is_none() {
-            message = Some(arg.to_string());
-        } else {
-            return None;
-        }
-        index += 1;
-    }
-
-    let id = id.filter(|value| !value.is_empty())?;
-    if spec.expect_message && message.is_none() {
-        return None;
-    }
-
-    Some(SessionArgs {
-        id,
-        machine,
-        lines,
-        keep_worktree,
-        message,
-    })
 }

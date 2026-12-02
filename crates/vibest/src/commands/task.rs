@@ -1,22 +1,11 @@
 use serde_json::{Map, Value};
 use vibest_sock::{Method, encode_uri_component};
 
-use crate::commands::{
-    build_query, parse_single_option, parse_single_positional, take_option_many, take_option_once,
-};
+use crate::commands::build_query;
+use crate::parse::Values;
 use crate::rpc::{
     DispatchOutcome, execute_get_json_line, execute_mutating_json_line, expect_array, expect_object,
 };
-
-const TASK_STATUSES: [&str; 7] = [
-    "backlog",
-    "todo",
-    "in_progress",
-    "in_review",
-    "blocked",
-    "done",
-    "canceled",
-];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TaskCommand {
@@ -43,123 +32,29 @@ pub enum TaskCommand {
     },
 }
 
-fn validate_status(status: Option<String>) -> Option<Option<String>> {
-    match status {
-        Some(value) if TASK_STATUSES.contains(&value.as_str()) => Some(Some(value)),
-        Some(_) => None,
-        None => Some(None),
-    }
-}
-
-fn parse_ls(args: &[&str]) -> Option<TaskCommand> {
-    let status = validate_status(parse_single_option(args, "--status")?)?;
-    Some(TaskCommand::Ls { status })
-}
-
-fn parse_get(args: &[&str]) -> Option<TaskCommand> {
-    Some(TaskCommand::Get {
-        task: parse_single_positional(args)?,
-    })
-}
-
-fn parse_create(args: &[&str]) -> Option<TaskCommand> {
-    let mut title = None;
-    let mut status = None;
-    let mut sessions = Vec::new();
-    let mut artifacts = Vec::new();
-    let mut after_double_dash = false;
-    let mut index = 0;
-
-    while index < args.len() {
-        let arg = args[index];
-        if !after_double_dash {
-            if arg == "--" {
-                after_double_dash = true;
-                index += 1;
-                continue;
-            }
-            if take_option_once(args, &mut index, "--status", None, &mut status)?
-                || take_option_many(args, &mut index, "--session", &mut sessions)?
-                || take_option_many(args, &mut index, "--artifact", &mut artifacts)?
-            {
-                continue;
-            }
-            if arg.starts_with('-') {
-                return None;
-            }
-        }
-        if title.is_some() {
-            return None;
-        }
-        title = Some(arg.to_string());
-        index += 1;
-    }
-
-    Some(TaskCommand::Create {
-        title: title?,
-        status: validate_status(status)?,
-        sessions,
-        artifacts,
-    })
-}
-
-fn parse_update(args: &[&str]) -> Option<TaskCommand> {
-    let mut task = None;
-    let mut title = None;
-    let mut status = None;
-    let mut add_sessions = Vec::new();
-    let mut remove_sessions = Vec::new();
-    let mut add_artifacts = Vec::new();
-    let mut remove_artifacts = Vec::new();
-    let mut after_double_dash = false;
-    let mut index = 0;
-
-    while index < args.len() {
-        let arg = args[index];
-        if !after_double_dash {
-            if arg == "--" {
-                after_double_dash = true;
-                index += 1;
-                continue;
-            }
-            if take_option_once(args, &mut index, "--title", None, &mut title)?
-                || take_option_once(args, &mut index, "--status", None, &mut status)?
-                || take_option_many(args, &mut index, "--add-session", &mut add_sessions)?
-                || take_option_many(args, &mut index, "--remove-session", &mut remove_sessions)?
-                || take_option_many(args, &mut index, "--add-artifact", &mut add_artifacts)?
-                || take_option_many(args, &mut index, "--remove-artifact", &mut remove_artifacts)?
-            {
-                continue;
-            }
-            if arg.starts_with('-') {
-                return None;
-            }
-        }
-        if task.is_some() {
-            return None;
-        }
-        task = Some(arg.to_string());
-        index += 1;
-    }
-
-    Some(TaskCommand::Update {
-        task: task?,
-        title,
-        status: validate_status(status)?,
-        add_sessions,
-        remove_sessions,
-        add_artifacts,
-        remove_artifacts,
-    })
-}
-
-pub fn parse(args: &[&str]) -> Option<TaskCommand> {
-    let (&subcommand, tail) = args.split_first()?;
+pub fn from_values(subcommand: &str, values: &Values) -> Option<TaskCommand> {
     match subcommand {
-        "ls" => parse_ls(tail),
-        "get" => parse_get(tail),
-        "create" => parse_create(tail),
-        "update" => parse_update(tail),
+        "ls" => Some(TaskCommand::Ls {
+            status: values.flag_string("status"),
+        }),
+        "get" => Some(TaskCommand::Get {
+            task: values.arg_string("task")?,
+        }),
+        "create" => Some(TaskCommand::Create {
+            title: values.arg_string("title")?,
+            status: values.flag_string("status"),
+            sessions: values.flag_list("session"),
+            artifacts: values.flag_list("artifact"),
+        }),
+        "update" => Some(TaskCommand::Update {
+            task: values.arg_string("task")?,
+            title: values.flag_string("title"),
+            status: values.flag_string("status"),
+            add_sessions: values.flag_list("add-session"),
+            remove_sessions: values.flag_list("remove-session"),
+            add_artifacts: values.flag_list("add-artifact"),
+            remove_artifacts: values.flag_list("remove-artifact"),
+        }),
         _ => None,
     }
 }
@@ -251,6 +146,17 @@ pub fn run(command: &TaskCommand) -> DispatchOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::Command;
+
+    fn parse(tail: &[&str]) -> Option<TaskCommand> {
+        let mut argv = Vec::with_capacity(tail.len() + 1);
+        argv.push("task");
+        argv.extend_from_slice(tail);
+        match crate::commands::parse(&argv)? {
+            Command::Task(cmd) => Some(cmd),
+            _ => None,
+        }
+    }
 
     #[test]
     fn parse_task_subcommands_and_guardrails() {

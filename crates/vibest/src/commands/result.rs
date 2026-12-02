@@ -1,14 +1,14 @@
 use vibest_sock::encode_uri_component;
 
 use crate::caller::titled;
-use crate::commands::{Command, SessionArgSpec, build_query, parse_session_args};
+use crate::commands::{Command, build_query, non_empty_machine, non_empty_session_id};
+use crate::parse::Values;
 use crate::rpc::{DispatchOutcome, execute_get_json_line};
 
-pub fn parse(args: &[&str]) -> Option<Command> {
-    let parsed = parse_session_args(args, SessionArgSpec::default())?;
+pub fn from_values(values: &Values) -> Option<Command> {
     Some(Command::Result {
-        id: parsed.id,
-        machine: parsed.machine,
+        id: non_empty_session_id(values)?,
+        machine: non_empty_machine(values)?,
     })
 }
 
@@ -27,43 +27,47 @@ pub fn run(id: &str, machine: Option<&str>) -> DispatchOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::parse;
 
     #[test]
     fn parse_result_handles_positional_machine_and_double_dash() {
         assert_eq!(
-            parse(&["ses_123"]),
+            parse(&["result", "ses_123"]),
             Some(Command::Result {
                 id: "ses_123".to_string(),
                 machine: None,
             })
         );
         assert_eq!(
-            parse(&["--machine", "mini", "ses_123"]),
+            parse(&["result", "--machine", "mini", "ses_123"]),
             Some(Command::Result {
                 id: "ses_123".to_string(),
                 machine: Some("mini".to_string()),
             })
         );
         assert_eq!(
-            parse(&["ses_123", "--machine=mini"]),
+            parse(&["result", "ses_123", "--machine=mini"]),
             Some(Command::Result {
                 id: "ses_123".to_string(),
                 machine: Some("mini".to_string()),
             })
         );
         assert_eq!(
-            parse(&["--", "-weird"]),
+            parse(&["result", "--", "-weird"]),
             Some(Command::Result {
                 id: "-weird".to_string(),
                 machine: None,
             })
         );
-        assert_eq!(parse(&[]), None);
-        assert_eq!(parse(&["-m", "mini", "ses_123"]), None);
-        assert_eq!(parse(&["ses_1", "ses_2"]), None);
-        assert_eq!(parse(&["ses_1", "--machine"]), None);
-        assert_eq!(parse(&["--machine=", "ses_1"]), None);
-        assert_eq!(parse(&["--machine", "a", "--machine", "b", "ses_1"]), None);
+        assert_eq!(parse(&["result"]), None);
+        assert_eq!(parse(&["result", "-m", "mini", "ses_123"]), None);
+        assert_eq!(parse(&["result", "ses_1", "ses_2"]), None);
+        assert_eq!(parse(&["result", "ses_1", "--machine"]), None);
+        assert_eq!(parse(&["result", "--machine=", "ses_1"]), None);
+        assert_eq!(
+            parse(&["result", "--machine", "a", "--machine", "b", "ses_1"]),
+            None
+        );
     }
 
     #[test]
