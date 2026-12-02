@@ -188,8 +188,8 @@ pub fn write_stdout_line_pipe_aware(text: &str) -> io::Result<bool> {
     }
 }
 
-pub fn write_stdout_line(text: &str) -> io::Result<()> {
-    write_stdout_line_pipe_aware(text).map(|_| ())
+pub fn write_stdout_line(text: &str) {
+    let _ = write_stdout_line_pipe_aware(text);
 }
 
 pub fn write_stderr(text: &str) {
@@ -268,17 +268,17 @@ pub fn run(args: &[OsString]) -> ExitCode {
             ExitCode::SUCCESS
         }
         Route::Help(path) => {
-            let _ = write_stdout_line(&help::render(&path, help::should_color()));
+            write_stdout_line(&help::render(&path, help::should_color()));
             ExitCode::SUCCESS
         }
         Route::Completions(shell) => {
-            let _ = write_stdout_line(&completions::render(shell));
+            write_stdout_line(&completions::render(shell));
             ExitCode::SUCCESS
         }
         Route::Usage { path, errors } => {
             let colors = help::should_color();
             let stderr_colors = help::should_color_stderr();
-            let _ = write_stdout_line(&help::render(&path, colors));
+            write_stdout_line(&help::render(&path, colors));
             write_stderr(&help::render_error_output(&errors, colors, stderr_colors));
             ExitCode::from(2)
         }

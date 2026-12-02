@@ -1,17 +1,27 @@
 mod common;
 
+use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write;
+use std::os::unix::net::UnixListener;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, ExitCode};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use common::{
-    BIN, TempDir, base_command, forbid_cli_script, is_uuid_v4, run_with_stdin,
+    BIN, TempDir, base_command, forbid_cli_script, is_uuid_v4, read_http_request, run_with_stdin,
     spawn_scripted_server, stub_cli_stdin_script, write_executable,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use vibest::commands::run::{FILE_CAP, read_attachments};
+use vibest::rpc::{DispatchOutcome, RequestedFailure, block_on, with_requested_on_client_async};
+use vibest_api::Client;
+use vibest_api_types::{PROTOCOL, PingResult, capabilities, endpoints};
 
 fn ping_with_caps(caps: &str) -> String {
     format!(
@@ -373,4 +383,66 @@ finally:
     {
         kill_pid(pid);
     }
+}
+
+#[test]
+fn requested_timeout_does_not_retry_session_spawn() {
+    let dir = TempDir::new("spawn-timeout-no-retry");
+    let sock = dir.0.join("vibest.sock");
+    let listener = UnixListener::bind(&sock).expect("bind unix socket");
+    listener
+        .set_nonblocking(false)
+        .expect("configure blocking listener");
+
+    let spawn_hits = Arc::new(AtomicUsize::new(0));
+    let hits_for_server = Arc::clone(&spawn_hits);
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("accept spawn");
+        let req = read_http_request(&mut stream);
+        assert_eq!(req.method, "POST");
+        assert_eq!(req.route, endpoints::SESSION_SPAWN.path);
+        hits_for_server.fetch_add(1, Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(120));
+        let _ = stream.write_all(
+            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
+        );
+        listener.set_nonblocking(true).expect("set nonblocking");
+        if let Ok((mut extra, _)) = listener.accept() {
+            let _ = read_http_request(&mut extra);
+            hits_for_server.fetch_add(1, Ordering::SeqCst);
+        }
+    });
+
+    let client = Client::unix(&sock)
+        .expect("client")
+        .with_timeout(Duration::from_millis(35));
+    let ping = PingResult {
+        protocol: Some(f64::from(PROTOCOL)),
+        version: "0.0.2-dev".to_string(),
+        machine_kind: None,
+        runtimes: None,
+        update: None,
+        pid: None,
+        instance: None,
+        command: None,
+        started_at: None,
+        capabilities: Some(BTreeMap::from([(capabilities::REQUESTS.to_string(), true)])),
+    };
+
+    let result: Result<Value, DispatchOutcome> = block_on(with_requested_on_client_async(
+        client,
+        ping,
+        |c, _, req_id| async move {
+            c.post_json(
+                endpoints::SESSION_SPAWN.path,
+                &json!({ "prompt": "slow", "request": req_id }),
+            )
+            .await
+            .map_err(RequestedFailure::Api)
+        },
+    ));
+
+    server.join().expect("join server");
+    assert!(matches!(result, Err(DispatchOutcome::Exit(code)) if code == ExitCode::FAILURE));
+    assert_eq!(spawn_hits.load(Ordering::SeqCst), 1);
 }

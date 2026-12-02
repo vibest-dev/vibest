@@ -1,15 +1,13 @@
 use std::collections::BTreeMap;
 use std::env;
 use std::fs;
-use std::io::{self, Read};
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use serde_json::{Map, Value};
-use uuid::Uuid;
-use vibest_api::{ApiError, Client};
+use serde::Serialize;
+use vibest_api::Client;
 use vibest_api_types::{
     HarnessListResponse, PingResult, SessionSpawnRequest, SessionSpawnRequestFilesItem,
     SessionSpawnRequestFromItem, SessionSpawnRequestToItem, SessionSpawnRequestWithItem,
@@ -17,12 +15,11 @@ use vibest_api_types::{
 };
 
 use crate::caller::{CallerContext, agent_session_from_env};
-use crate::commands::non_empty_machine;
+use crate::commands::{is_js_whitespace, non_empty_machine, read_text_input, resolve_lexical_path};
 use crate::parse::Values;
 use crate::rpc::{
-    DispatchOutcome, await_daemon_ping_async, block_on, connect_api_async, dispatch_api_error,
-    dispatch_connect_error, ping_has_capability, ping_matches_protocol, write_json_line,
-    write_stderr_line,
+    DispatchOutcome, RequestedFailure, block_on, ping_has_capability, with_requested_async,
+    write_serialized_json, write_stderr_line,
 };
 
 pub const FILE_CAP: u64 = 10 * 1024 * 1024;
@@ -103,37 +100,12 @@ pub fn from_values(values: &Values) -> Option<RunCommand> {
     })
 }
 
-fn is_js_whitespace(ch: char) -> bool {
-    ch.is_whitespace() || ch == '\u{FEFF}'
-}
-
-fn is_empty_prompt(text: &str) -> bool {
-    text.trim_matches(is_js_whitespace).is_empty()
-}
-
 fn is_single_word(text: &str) -> bool {
     !text.is_empty() && !text.chars().any(is_js_whitespace)
 }
 
-fn resolve_lexical_path(cwd: &Path, raw: &str) -> PathBuf {
-    let candidate = if Path::new(raw).is_absolute() {
-        PathBuf::from(raw)
-    } else {
-        cwd.join(raw)
-    };
-    let mut out = PathBuf::new();
-    for component in candidate.components() {
-        match component {
-            Component::Prefix(prefix) => out.push(prefix.as_os_str()),
-            Component::RootDir => out.push(component.as_os_str()),
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::Normal(part) => out.push(part),
-        }
-    }
-    out
+fn map_non_empty<T>(items: &[String], map: impl Fn(String) -> T) -> Option<Vec<T>> {
+    (!items.is_empty()).then(|| items.iter().cloned().map(map).collect())
 }
 
 pub fn read_attachments(
@@ -188,52 +160,34 @@ fn build_spawn_request(
         machine: command.machine.clone(),
         project: command.project.clone(),
         files: (!files.is_empty()).then(|| files.to_vec()),
-        from: (!command.from.is_empty()).then(|| {
-            command
-                .from
-                .iter()
-                .map(|id| SessionSpawnRequestFromItem {
-                    id: id.clone(),
-                    machine: None,
-                })
-                .collect()
+        from: map_non_empty(&command.from, |id| SessionSpawnRequestFromItem {
+            id,
+            machine: None,
         }),
-        to: (!command.to.is_empty()).then(|| {
-            command
-                .to
-                .iter()
-                .map(|id| SessionSpawnRequestToItem {
-                    id: id.clone(),
-                    machine: None,
-                })
-                .collect()
+        to: map_non_empty(&command.to, |id| SessionSpawnRequestToItem {
+            id,
+            machine: None,
         }),
-        with: (!command.with.is_empty()).then(|| {
-            command
-                .with
-                .iter()
-                .map(|id| SessionSpawnRequestWithItem {
-                    id: id.clone(),
-                    machine: None,
-                })
-                .collect()
+        with: map_non_empty(&command.with, |id| SessionSpawnRequestWithItem {
+            id,
+            machine: None,
         }),
         task: command.task.clone(),
     }
 }
 
-fn format_spawn_output(spawned: &SessionSpawnResponse) -> Value {
-    let mut out = Map::with_capacity(2);
-    out.insert("id".to_string(), Value::String(spawned.id.clone()));
-    if let Some(ref machine) = spawned.machine {
-        out.insert("machine".to_string(), Value::String(machine.clone()));
-    }
-    Value::Object(out)
+#[derive(Serialize)]
+struct SpawnOutput<'a> {
+    id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    machine: Option<&'a str>,
 }
 
-enum SpawnAttemptError {
-    Api(ApiError),
-    Validation(String),
+fn spawn_output(spawned: &SessionSpawnResponse) -> SpawnOutput<'_> {
+    SpawnOutput {
+        id: &spawned.id,
+        machine: spawned.machine.as_deref(),
+    }
 }
 
 async fn attempt_spawn(
@@ -244,29 +198,29 @@ async fn attempt_spawn(
     attachments: &[SessionSpawnRequestFilesItem],
     request_id: Option<String>,
     caller_env: &BTreeMap<String, String>,
-) -> Result<SessionSpawnResponse, SpawnAttemptError> {
+) -> Result<SessionSpawnResponse, RequestedFailure> {
     if command.runtime.is_some() && !ping_has_capability(ping, capabilities::SPAWN_RUNTIME) {
-        return Err(SpawnAttemptError::Validation(NO_SPAWN_RUNTIME.to_string()));
+        return Err(RequestedFailure::Validation(NO_SPAWN_RUNTIME.to_string()));
     }
     if command.project.is_some() && !ping_has_capability(ping, capabilities::REMOTE_SPAWN_PROJECT) {
-        return Err(SpawnAttemptError::Validation(
+        return Err(RequestedFailure::Validation(
             NO_REMOTE_SPAWN_PROJECT.to_string(),
         ));
     }
     if command.task.is_some() && !ping_has_capability(ping, capabilities::SPAWN_TASK) {
-        return Err(SpawnAttemptError::Validation(NO_SPAWN_TASK.to_string()));
+        return Err(RequestedFailure::Validation(NO_SPAWN_TASK.to_string()));
     }
     if !attachments.is_empty() && !ping_has_capability(ping, capabilities::SPAWN_FILES) {
-        return Err(SpawnAttemptError::Validation(NO_SPAWN_FILES.to_string()));
+        return Err(RequestedFailure::Validation(NO_SPAWN_FILES.to_string()));
     }
 
     if command.harness.is_none() && is_single_word(prompt) {
         let choices: HarnessListResponse = client
             .get_json(endpoints::HARNESS_LIST.path)
             .await
-            .map_err(SpawnAttemptError::Api)?;
+            .map_err(RequestedFailure::Api)?;
         if choices.iter().any(|choice| choice.harness == prompt) {
-            return Err(SpawnAttemptError::Validation(format!(
+            return Err(RequestedFailure::Validation(format!(
                 "EmptyInput: the prompt is missing: {prompt} is a harness; give the prompt after it"
             )));
         }
@@ -274,83 +228,10 @@ async fn attempt_spawn(
 
     let payload = build_spawn_request(command, prompt, attachments, request_id, caller_env.clone());
     client
+        .without_timeout()
         .post_json(endpoints::SESSION_SPAWN.path, &payload)
         .await
-        .map_err(SpawnAttemptError::Api)
-}
-
-async fn execute_run_async(
-    caller: &CallerContext,
-    command: &RunCommand,
-    prompt: &str,
-    attachments: &[SessionSpawnRequestFilesItem],
-) -> DispatchOutcome {
-    let (client, ping) = match connect_api_async(caller).await {
-        Ok(pair) => pair,
-        Err(error) => return dispatch_connect_error(error),
-    };
-
-    let request_id = Uuid::new_v4().to_string();
-    let caller_env: BTreeMap<String, String> = env::vars().collect();
-    let known = ping_has_capability(&ping, capabilities::REQUESTS);
-
-    let first = attempt_spawn(
-        &client,
-        &ping,
-        command,
-        prompt,
-        attachments,
-        known.then(|| request_id.clone()),
-        &caller_env,
-    )
-    .await;
-
-    let final_result = match first {
-        Ok(spawned) => Ok(spawned),
-        Err(SpawnAttemptError::Validation(message)) => Err(SpawnAttemptError::Validation(message)),
-        Err(SpawnAttemptError::Api(first_error))
-            if known && matches!(first_error, ApiError::Http(_)) =>
-        {
-            let Some(retry_ping) = await_daemon_ping_async(&client).await else {
-                return dispatch_api_error(first_error);
-            };
-            if !ping_matches_protocol(&retry_ping) {
-                return DispatchOutcome::FallbackToBun;
-            }
-            if !ping_has_capability(&retry_ping, capabilities::REQUESTS) {
-                return dispatch_api_error(first_error);
-            }
-            attempt_spawn(
-                &client,
-                &retry_ping,
-                command,
-                prompt,
-                attachments,
-                Some(request_id),
-                &caller_env,
-            )
-            .await
-        }
-        Err(other) => Err(other),
-    };
-
-    match final_result {
-        Ok(spawned) => {
-            let output = format_spawn_output(&spawned);
-            match write_json_line(&output) {
-                Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
-                None => {
-                    write_stderr_line("InvalidResponse: failed to encode output");
-                    DispatchOutcome::Exit(ExitCode::FAILURE)
-                }
-            }
-        }
-        Err(SpawnAttemptError::Validation(message)) => {
-            write_stderr_line(&message);
-            DispatchOutcome::Exit(ExitCode::FAILURE)
-        }
-        Err(SpawnAttemptError::Api(error)) => dispatch_api_error(error),
-    }
+        .map_err(RequestedFailure::Api)
 }
 
 pub fn run(command: &RunCommand) -> DispatchOutcome {
@@ -359,28 +240,13 @@ pub fn run(command: &RunCommand) -> DispatchOutcome {
         return DispatchOutcome::Exit(ExitCode::FAILURE);
     }
 
-    let (prompt, raw_stdin) = if command.prompt == "-" {
-        let mut bytes = Vec::new();
-        if let Err(error) = io::stdin().read_to_end(&mut bytes) {
-            write_stderr_line(&format!("InputError: {error}"));
-            return DispatchOutcome::Exit(ExitCode::FAILURE);
-        }
-        let decoded = String::from_utf8_lossy(&bytes).into_owned();
-        (decoded, Some(bytes))
-    } else {
-        (command.prompt.clone(), None)
+    let input = match read_text_input(&command.prompt, "prompt") {
+        Ok(input) => input,
+        Err(outcome) => return outcome,
     };
 
-    if is_empty_prompt(&prompt) {
-        write_stderr_line("EmptyInput: the prompt is empty");
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
-    }
-
     let Ok(cwd) = env::current_dir() else {
-        return match raw_stdin {
-            Some(bytes) => DispatchOutcome::FallbackToBunWithStdin(bytes),
-            None => DispatchOutcome::FallbackToBun,
-        };
+        return input.fallback();
     };
 
     let attachments = match read_attachments(&cwd, &command.files) {
@@ -392,19 +258,35 @@ pub fn run(command: &RunCommand) -> DispatchOutcome {
     };
 
     let Some(caller) = CallerContext::from_env() else {
-        return match raw_stdin {
-            Some(bytes) => DispatchOutcome::FallbackToBunWithStdin(bytes),
-            None => DispatchOutcome::FallbackToBun,
-        };
+        return input.fallback();
     };
 
-    let outcome = block_on(execute_run_async(&caller, command, &prompt, &attachments));
-    match (outcome, raw_stdin) {
-        (DispatchOutcome::FallbackToBun, Some(bytes)) => {
-            DispatchOutcome::FallbackToBunWithStdin(bytes)
+    let caller_env: BTreeMap<String, String> = env::vars().collect();
+    let outcome = block_on(async {
+        match with_requested_async(&caller, |client, ping, request_id| {
+            let prompt = input.text.as_str();
+            let attachments = attachments.as_slice();
+            let caller_env = &caller_env;
+            async move {
+                attempt_spawn(
+                    &client,
+                    &ping,
+                    command,
+                    prompt,
+                    attachments,
+                    request_id,
+                    caller_env,
+                )
+                .await
+            }
+        })
+        .await
+        {
+            Ok(spawned) => write_serialized_json(&spawn_output(&spawned)),
+            Err(outcome) => outcome,
         }
-        (other, _) => other,
-    }
+    });
+    input.into_outcome(outcome)
 }
 
 #[cfg(test)]
@@ -476,7 +358,7 @@ mod tests {
             notes: None,
         };
         assert_eq!(
-            serde_json::to_string(&format_spawn_output(&local)).expect("json"),
+            serde_json::to_string(&spawn_output(&local)).expect("json"),
             r#"{"id":"ses_1"}"#
         );
 
@@ -485,7 +367,7 @@ mod tests {
             ..local
         };
         assert_eq!(
-            serde_json::to_string(&format_spawn_output(&remote)).expect("json"),
+            serde_json::to_string(&spawn_output(&remote)).expect("json"),
             r#"{"id":"ses_1","machine":"mini"}"#
         );
     }

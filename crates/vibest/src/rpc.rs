@@ -3,17 +3,20 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use serde::Serialize;
 use serde_json::{Map, Value};
+use uuid::Uuid;
 pub use vibest_api::error::format_tagged_error_message;
 use vibest_api::{
-    ApiError, Client, DAEMON_POLL_INTERVAL, DAEMON_START_TIMEOUT, DaemonOptions, ensure_daemon,
+    ApiError, Client, DAEMON_POLL_INTERVAL, DAEMON_START_TIMEOUT, DaemonOptions, start_daemon,
 };
-use vibest_api_types::{PROTOCOL, PingResult};
+use vibest_api_types::{PROTOCOL, PingResult, capabilities};
 use vibest_sock::{
     Method, RequestError, Response, request, set_header, socket_path_in, vibest_home,
 };
 
 use crate::caller::CallerContext;
+pub use crate::{write_stderr_line, write_stdout_line};
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -43,6 +46,12 @@ pub enum DaemonConnectError {
     FallbackToBun,
 }
 
+#[derive(Debug)]
+pub enum RequestedFailure {
+    Api(ApiError),
+    Validation(String),
+}
+
 pub fn block_on<F: Future>(future: F) -> F::Output {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -51,18 +60,19 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
         .block_on(future)
 }
 
-pub fn write_stderr_line(message: &str) {
-    crate::write_stderr_line(message);
-}
-
-pub fn write_stdout_line(text: &str) {
-    let _ = crate::write_stdout_line(text);
-}
-
 pub fn write_json_line(value: &Value) -> Option<()> {
     let encoded = serde_json::to_string(value).ok()?;
     write_stdout_line(&encoded);
     Some(())
+}
+
+pub fn write_serialized_json<T: Serialize>(value: &T) -> DispatchOutcome {
+    let Ok(encoded) = serde_json::to_string(value) else {
+        write_stderr_line("InvalidResponse: failed to encode output");
+        return DispatchOutcome::Exit(ExitCode::FAILURE);
+    };
+    write_stdout_line(&encoded);
+    DispatchOutcome::Exit(ExitCode::SUCCESS)
 }
 
 pub fn expect_object(value: Value) -> Option<Value> {
@@ -113,7 +123,7 @@ pub async fn ensure_daemon_async(
 
     let options = DaemonOptions::from_env()
         .map_err(|error| DaemonConnectError::ApiFailure(error.to_string()))?;
-    let ping = ensure_daemon(&options)
+    let ping = start_daemon(&options)
         .await
         .map_err(|error| DaemonConnectError::ApiFailure(error.to_string()))?;
     if ping_matches_protocol(&ping) {
@@ -153,6 +163,62 @@ pub async fn await_daemon_ping_async(client: &Client) -> Option<PingResult> {
         let remaining = deadline.saturating_duration_since(now);
         tokio::time::sleep(DAEMON_POLL_INTERVAL.min(remaining)).await;
     }
+}
+
+pub async fn with_requested_on_client_async<T, F, Fut>(
+    client: Client,
+    ping: PingResult,
+    mut f: F,
+) -> Result<T, DispatchOutcome>
+where
+    F: FnMut(Client, PingResult, Option<String>) -> Fut,
+    Fut: Future<Output = Result<T, RequestedFailure>>,
+{
+    let request_id = Uuid::new_v4().to_string();
+    let known = ping_has_capability(&ping, capabilities::REQUESTS);
+
+    let first = f(client.clone(), ping, known.then(|| request_id.clone())).await;
+    let final_result = match first {
+        Ok(value) => Ok(value),
+        Err(RequestedFailure::Validation(message)) => Err(RequestedFailure::Validation(message)),
+        Err(RequestedFailure::Api(first_error))
+            if known && matches!(first_error, ApiError::Http(_)) && !first_error.is_timeout() =>
+        {
+            let Some(retry_ping) = await_daemon_ping_async(&client).await else {
+                return Err(dispatch_api_error(first_error));
+            };
+            if !ping_matches_protocol(&retry_ping) {
+                return Err(DispatchOutcome::FallbackToBun);
+            }
+            if !ping_has_capability(&retry_ping, capabilities::REQUESTS) {
+                return Err(dispatch_api_error(first_error));
+            }
+            f(client, retry_ping, Some(request_id)).await
+        }
+        Err(other) => Err(other),
+    };
+
+    final_result.map_err(|failure| match failure {
+        RequestedFailure::Validation(message) => {
+            write_stderr_line(&message);
+            DispatchOutcome::Exit(ExitCode::FAILURE)
+        }
+        RequestedFailure::Api(error) => dispatch_api_error(error),
+    })
+}
+
+pub async fn with_requested_async<T, F, Fut>(
+    caller: &CallerContext,
+    f: F,
+) -> Result<T, DispatchOutcome>
+where
+    F: FnMut(Client, PingResult, Option<String>) -> Fut,
+    Fut: Future<Output = Result<T, RequestedFailure>>,
+{
+    let (client, ping) = connect_api_async(caller)
+        .await
+        .map_err(dispatch_connect_error)?;
+    with_requested_on_client_async(client, ping, f).await
 }
 
 pub fn dispatch_connect_error(error: DaemonConnectError) -> DispatchOutcome {

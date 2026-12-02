@@ -12,7 +12,7 @@ use crate::commands::{non_empty_machine, strip_null_fields};
 use crate::parse::Values;
 use crate::rpc::{
     DispatchOutcome, block_on, connect_api_async, dispatch_api_error, dispatch_connect_error,
-    ping_has_capability, write_json_line, write_stderr_line, write_stdout_line,
+    ping_has_capability, write_json_line, write_serialized_json, write_stderr_line,
 };
 
 const NO_AGENTS_HERE: &str =
@@ -180,12 +180,7 @@ async fn run_agent_get_async(
     };
 
     if let Some(found) = listing.agents.iter().find(|agent| agent.id == id) {
-        let Ok(encoded) = serde_json::to_string(found) else {
-            write_stderr_line("InvalidResponse: failed to encode output");
-            return DispatchOutcome::Exit(ExitCode::FAILURE);
-        };
-        write_stdout_line(&encoded);
-        return DispatchOutcome::Exit(ExitCode::SUCCESS);
+        return write_serialized_json(found);
     }
 
     write_stderr_line(&format_unknown_agent_error(id, &listing));
@@ -215,14 +210,7 @@ async fn run_harness_models_async(
     };
 
     match build_models_output(&all, harness, provider) {
-        Ok(output) => {
-            let Ok(encoded) = serde_json::to_string(&output) else {
-                write_stderr_line("InvalidResponse: failed to encode output");
-                return DispatchOutcome::Exit(ExitCode::FAILURE);
-            };
-            write_stdout_line(&encoded);
-            DispatchOutcome::Exit(ExitCode::SUCCESS)
-        }
+        Ok(output) => write_serialized_json(&output),
         Err(message) => {
             write_stderr_line(&message);
             DispatchOutcome::Exit(ExitCode::FAILURE)

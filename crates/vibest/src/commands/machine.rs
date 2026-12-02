@@ -10,7 +10,7 @@ use crate::caller::{CallerContext, check_user_only};
 use crate::commands::{build_query, strip_null_fields};
 use crate::parse::Values;
 use crate::rpc::{
-    DEFAULT_TIMEOUT, DaemonConnectError, DispatchOutcome, FallbackPolicy, RpcOutcome,
+    DEFAULT_TIMEOUT, DispatchOutcome, FallbackPolicy, RpcOutcome, dispatch_connect_error,
     ensure_daemon_for_caller, execute_json, format_tagged_error_message, ping_has_capability,
     request_at, write_json_line, write_stderr_line,
 };
@@ -181,11 +181,7 @@ fn run_ls() -> DispatchOutcome {
     let socket = socket_path_in(&vibest_home());
     let ping = match ensure_daemon_for_caller(&socket, false) {
         Ok(ping) => ping,
-        Err(DaemonConnectError::ApiFailure(message)) => {
-            write_stderr_line(&message);
-            return DispatchOutcome::Exit(ExitCode::FAILURE);
-        }
-        Err(DaemonConnectError::FallbackToBun) => return DispatchOutcome::FallbackToBun,
+        Err(error) => return dispatch_connect_error(error),
     };
     let reads_load = ping_has_capability(&ping, capabilities::LOAD);
     let headers = caller.to_headers();
