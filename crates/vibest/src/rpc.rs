@@ -61,26 +61,24 @@ fn string_array(obj: &Map<String, Value>, key: &str) -> Option<Vec<String>> {
         .collect()
 }
 
-fn format_ambiguous(tag: &str, noun: &str, obj: &Map<String, Value>) -> Option<String> {
+fn format_ambiguous(noun: &str, obj: &Map<String, Value>) -> Option<String> {
     let prefix = obj.get("prefix")?.as_str()?;
     let matches = string_array(obj, "matches")?;
     Some(format!(
-        "{tag}: {prefix} matches {}; retry with more characters of the {noun} id",
+        "{prefix} matches {}; retry with more characters of the {noun} id",
         matches.join(", ")
     ))
 }
 
-pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String> {
+pub fn format_tagged_error_message(tag: &str, obj: &Map<String, Value>) -> Option<String> {
     match tag {
         "NotInRepository" => {
             let path = obj.get("path")?.as_str()?;
-            Some(format!(
-                "NotInRepository: {path} is not inside a git repository"
-            ))
+            Some(format!("{path} is not inside a git repository"))
         }
-        "AmbiguousSession" => format_ambiguous(tag, "session", obj),
-        "AmbiguousTask" => format_ambiguous(tag, "task", obj),
-        "AmbiguousAttention" => format_ambiguous(tag, "attention", obj),
+        "AmbiguousSession" => format_ambiguous("session", obj),
+        "AmbiguousTask" => format_ambiguous("task", obj),
+        "AmbiguousAttention" => format_ambiguous("attention", obj),
         "UnknownMachine" => {
             let machine = obj.get("machine")?.as_str()?;
             let machines = string_array(obj, "machines")?;
@@ -90,35 +88,36 @@ pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String
             } else {
                 format!("machines: {}", machines.join(", "))
             };
-            Some(format!("UnknownMachine: unknown machine {quoted}; {known}"))
+            Some(format!("unknown machine {quoted}; {known}"))
         }
         "NoSuchTask" => {
             let task_ref = obj.get("ref")?.as_str()?;
-            Some(format!("NoSuchTask: no task {task_ref} in this project"))
+            Some(format!("no task {task_ref} in this project"))
         }
         "NoSuchAttention" => {
             let att_ref = obj.get("ref")?.as_str()?;
-            Some(format!(
-                "NoSuchAttention: no attention item {att_ref} in this project"
-            ))
+            Some(format!("no attention item {att_ref} in this project"))
         }
         "NoSuchProject" => {
             let project = obj.get("project")?.as_str()?;
-            Some(format!(
-                "NoSuchProject: no project {project} on this machine"
-            ))
+            Some(format!("no project {project} on this machine"))
         }
         "DaemonStopping" => {
             let method = obj.get("method")?.as_str()?;
             Some(format!(
-                "DaemonStopping: vibestd is stopping to be replaced; {method} was not run and nothing was recorded. Run it again once vibestd is back (vibest status)"
+                "vibestd is stopping to be replaced; {method} was not run and nothing was recorded. Run it again once vibestd is back (vibest status)"
             ))
         }
         _ => {
             let message = obj.get("message")?.as_str()?;
-            (!message.is_empty()).then(|| format!("{tag}: {message}"))
+            (!message.is_empty()).then(|| message.to_string())
         }
     }
+}
+
+pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String> {
+    let message = format_tagged_error_message(tag, obj)?;
+    Some(format!("{tag}: {message}"))
 }
 
 fn fallback_http_error(status: u16, body: &[u8], parsed: Option<&Map<String, Value>>) -> String {

@@ -1,16 +1,28 @@
 pub mod attention;
+pub mod automation;
+pub mod event;
 pub mod ls;
+pub mod machine;
+pub mod mcp;
 pub mod peek;
 pub mod project;
 pub mod resources;
 pub mod result;
 pub mod session_actions;
+pub mod session_links;
 pub mod task;
 
-use vibest_sock::encode_uri_component;
+use std::path::Path;
+use std::process::ExitCode;
+use std::time::Duration;
+
+use serde_json::{Map, Value};
+use vibest_sock::{Method, PROTOCOL, encode_uri_component, get};
 
 use crate::parse::{ParsedCommand, Values, parse_command};
-use crate::rpc::DispatchOutcome;
+use crate::rpc::{DispatchOutcome, FallbackPolicy, RpcOutcome, request_json, write_stderr_line};
+
+const PING_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
@@ -48,12 +60,21 @@ pub enum Command {
         machine: Option<String>,
         keep_worktree: bool,
     },
+    SessionLink(session_links::SessionLinkCommand),
+    EventLs(event::EventLsCommand),
+    Automation(automation::AutomationCommand),
+    Mcp(mcp::McpCommand),
+    Machine(machine::MachineCommand),
     Task(task::TaskCommand),
     Attention(attention::AttentionCommand),
     Resource(resources::ResourceCommand),
 }
 
 pub fn from_parsed(parsed: &ParsedCommand) -> Option<Command> {
+    from_parsed_with_args(parsed, &[])
+}
+
+pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Command> {
     let names = parsed.subcommand_names();
     let values = &parsed.values;
     match names.as_slice() {
@@ -70,6 +91,11 @@ pub fn from_parsed(parsed: &ParsedCommand) -> Option<Command> {
         ["interrupt"] => session_actions::interrupt_from_values(values),
         ["stop"] => session_actions::stop_from_values(values),
         ["archive"] => session_actions::archive_from_values(values),
+        ["session", sub] => session_links::from_values(sub, values, args).map(Command::SessionLink),
+        ["event", sub] => event::from_values(sub, values).map(Command::EventLs),
+        ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
+        ["mcp", sub] => mcp::from_values(sub, values).map(Command::Mcp),
+        ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
         ["task", sub] => task::from_values(sub, values).map(Command::Task),
         ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
         [group @ ("harness" | "agent" | "plugin" | "worktree"), "ls"] => {
@@ -80,7 +106,7 @@ pub fn from_parsed(parsed: &ParsedCommand) -> Option<Command> {
 }
 
 pub fn parse(args: &[&str]) -> Option<Command> {
-    from_parsed(&parse_command(args)?)
+    from_parsed_with_args(&parse_command(args)?, args)
 }
 
 pub fn run(command: &Command) -> DispatchOutcome {
@@ -104,6 +130,11 @@ pub fn run(command: &Command) -> DispatchOutcome {
             machine,
             keep_worktree,
         } => session_actions::run_archive(id, machine.as_deref(), *keep_worktree),
+        Command::SessionLink(cmd) => session_links::run(cmd),
+        Command::EventLs(cmd) => event::run(cmd),
+        Command::Automation(cmd) => automation::run(cmd),
+        Command::Mcp(cmd) => mcp::run(cmd),
+        Command::Machine(cmd) => machine::run(cmd),
         Command::Task(cmd) => task::run(cmd),
         Command::Attention(cmd) => attention::run(cmd),
         Command::Resource(cmd) => resources::run(cmd),
@@ -118,6 +149,58 @@ pub(crate) fn non_empty_machine(values: &Values) -> Option<Option<String>> {
     match values.flag_string("machine") {
         Some(name) if name.is_empty() => None,
         other => Some(other),
+    }
+}
+
+pub(crate) fn strip_null_fields(obj: &mut Map<String, Value>, keys: &[&str]) {
+    for &key in keys {
+        if obj.get(key).is_some_and(Value::is_null) {
+            obj.shift_remove(key);
+        }
+    }
+}
+
+pub(crate) fn probe_ping_capability(socket: &Path, capability: &str) -> Option<bool> {
+    let response = get(socket, "/api/daemon/ping", &[], PING_TIMEOUT).ok()?;
+    if !response.is_success() {
+        return None;
+    }
+    let Value::Object(obj) = serde_json::from_slice::<Value>(&response.body).ok()? else {
+        return None;
+    };
+    if obj.get("protocol").and_then(Value::as_u64) != Some(u64::from(PROTOCOL)) {
+        return None;
+    }
+    Some(
+        obj.get("capabilities")
+            .and_then(Value::as_object)
+            .and_then(|caps| caps.get(capability))
+            .and_then(Value::as_bool)
+            .unwrap_or(false),
+    )
+}
+
+pub(crate) fn execute_mutating_void<F>(
+    method: Method,
+    route: &str,
+    on_success: F,
+) -> DispatchOutcome
+where
+    F: FnOnce() -> Option<()>,
+{
+    match request_json(method, route, None, FallbackPolicy::Mutating) {
+        RpcOutcome::Success(_) => match on_success() {
+            Some(()) => DispatchOutcome::Exit(ExitCode::SUCCESS),
+            None => {
+                write_stderr_line("InvalidResponse: failed to encode output");
+                DispatchOutcome::Exit(ExitCode::FAILURE)
+            }
+        },
+        RpcOutcome::ApiFailure { stderr_line } => {
+            write_stderr_line(&stderr_line);
+            DispatchOutcome::Exit(ExitCode::FAILURE)
+        }
+        RpcOutcome::FallbackToBun => DispatchOutcome::FallbackToBun,
     }
 }
 
