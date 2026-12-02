@@ -730,8 +730,6 @@ importers:
         specifier: workspace:*
         version: link:../runtime-herdr
 
-  packages/skills: {}
-
   packages/testkit:
     dependencies:
       '@effect/platform-bun':

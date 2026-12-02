@@ -183,7 +183,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `harness-agy`            | The vibest Antigravity CLI plugin (hooks posting to `vibest.sock`), registered once in `~/.gemini/config/plugins.json` by `vibest harness setup`.                                                                                            |
 | `harness-grok`           | The vibest Grok Build plugin (hooks posting to `vibest.sock`), loaded with `grok --no-leader --plugin-dir`.                                                                                                                                  |
 
-`packages/skills` (`@vibest/skills`) holds the builtin Agent Skills (`delegate`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
+Top-level `skills/` holds the builtin Agent Skills (`core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
 **Dependencies.** What each package's `src` may import of the workspace:
 
@@ -631,7 +631,7 @@ entry session's integration delivers it as new input     ← back in the main co
 ### 4.2 Skills
 
 A skill is a `SKILL.md` instruction document for an Agent. vibest has only builtin skills, `delegate` and
-`pipeline` in `packages/skills/`; it loads no skill directory of the user or of a Project. The build copies them into
+`pipeline` in `skills/`; it loads no skill directory of the user or of a Project. The build copies them into
 each harness's vibest plugin: Claude Code and Cursor load that plugin (`--plugin-dir`) in every Agent, and each skill's
 description says only the entry session uses it; Pi's vibest extension offers them (`resources_discover`) to the main
 Agent only. Skills the user installed in the CLI itself stay the CLI's own.
@@ -647,7 +647,7 @@ Agent only. Skills the user installed in the CLI itself stay the CLI's own.
 2. Name it: invoke the skill in the CLI (`/pipeline …`) or say "do it as a pipeline".
 3. Rules that must hold every time go in plugins (§4.3).
 
-**Adding a flow** (a committee, racing, an advisor) is a new builtin skill in `packages/skills/`. It needs no core
+**Adding a flow** (a committee, racing, an advisor) is a new builtin skill in `skills/`. It needs no core
 change, because every flow uses the same commands.
 
 ### 4.3 Rules (hook plugins)

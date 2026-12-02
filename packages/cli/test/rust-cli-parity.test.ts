@@ -45,6 +45,7 @@ type ParityInput = ReadonlyArray<string> | ParityCase
 interface ParityEnvironment {
   readonly repo: string
   readonly outside: string
+  readonly stoppedHome: string
   readonly baseEnv: Readonly<Record<string, string>>
 }
 
@@ -176,13 +177,28 @@ const ParityFixtureLive = Layer.effect(
     )
 
     const vibestHome = path.join(root, "h")
+    const stoppedHome = path.join(root, "h-stopped")
     const repo = path.join(root, "repo")
     const archivedRepo = path.join(root, "archived-repo")
     const outside = path.join(root, "plain dir")
     const agentsDir = path.join(vibestHome, "agents")
     const socketPath = path.join(vibestHome, "vibest.sock")
 
-    for (const sub of ["h", "u", "tmp", "r", "c", "s", "k", "d", "repo", "archived-repo", "plain dir", "h/agents"]) {
+    for (const sub of [
+      "h",
+      "h-stopped",
+      "u",
+      "tmp",
+      "r",
+      "c",
+      "s",
+      "k",
+      "d",
+      "repo",
+      "archived-repo",
+      "plain dir",
+      "h/agents",
+    ]) {
       fs.mkdirSync(path.join(root, sub), { recursive: true, mode: 0o700 })
     }
 
@@ -220,7 +236,7 @@ const ParityFixtureLive = Layer.effect(
     runSyncChecked(CLI_BIN, ["project", "add", "."], archivedRepo, baseEnv)
     runSyncChecked(CLI_BIN, ["project", "archive", "."], archivedRepo, baseEnv)
 
-    return { repo, outside, baseEnv }
+    return { repo, outside, stoppedHome, baseEnv }
   }),
 ).pipe(Layer.provide(Platform.services))
 
@@ -726,10 +742,57 @@ layer(ParityFixtureLive, { excludeTestServices: true, timeout: TIMEOUT })(
     )
 
     it.effect(
+      "matches byte-for-byte on skill ls, skill get, and status (running and stopped daemon) natively without fallback",
+      () =>
+        Effect.gen(function* () {
+          const fixture = yield* ParityFixture
+
+          yield* assertParityCases([
+            ["skill", "ls"],
+            { args: ["skill", "ls"], cwd: "outside", label: "skill ls outside repo" },
+            ["skill", "get", "core"],
+            ["skill", "get", "delegate"],
+            ["skill", "get", "mcp"],
+            ["skill", "get", "pipeline"],
+            ["skill", "get", "nonexistent"],
+            ["skill", "get", "../core"],
+            ["skill", "get", ""],
+            ["status"],
+            { args: ["status"], cwd: "outside", label: "status outside repo" },
+            { args: ["status"], env: { VIBEST_SESSION_ID: "ses_parity123" }, label: "status inside session" },
+            {
+              args: ["status"],
+              env: { VIBEST_HOME: fixture.stoppedHome },
+              label: "status stopped daemon",
+            },
+          ])
+
+          const stopped = yield* runBinary(RUST_BIN, ["status"], {
+            cwd: fixture.repo,
+            env: envFor(fixture, { VIBEST_HOME: fixture.stoppedHome }, true),
+          })
+
+          const running = yield* runBinary(RUST_BIN, ["status"], {
+            cwd: fixture.repo,
+            env: envFor(fixture, undefined, true),
+          })
+
+          assert.strictEqual(
+            (JSON.parse(stopped.stdout) as { daemon: { status: string } }).daemon.status,
+            "not running",
+          )
+          assert.strictEqual((JSON.parse(running.stdout) as { daemon: { status: string } }).daemon.status, "running")
+        }),
+      TIMEOUT,
+    )
+
+    it.effect(
       "matches byte-for-byte on intentional Bun fallback edge cases",
       () =>
         assertParityCases(
           [
+            ["skill", "path"],
+            ["skill", "path", "core"],
             { args: ["attention", "reply", "att_missing", "-"], stdin: "hello\n", label: "attention reply stdin" },
             ["send", "", "hi"],
             ["result", "--machine", "", "ses_1"],

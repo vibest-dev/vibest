@@ -1,0 +1,2 @@
+[env]
+VIBEST_SKILLS_DIR = { value = "skills", relative = true }

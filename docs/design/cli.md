@@ -170,7 +170,7 @@ mkdir -p ~/.config/fish/completions && vibest completion fish > ~/.config/fish/c
 | `vibest skill get <name>`  | A skill's `SKILL.md` as Markdown.                                                                                                                  | User or agent |
 | `vibest skill path [name]` | The directory the skills are in, or one skill's. The compiled binary materializes them under `<VIBEST_HOME>/cache/assets/<version>-<hash>/skills`. | User or agent |
 
-`packages/skills` is the one source. `core` is the overview that routes to `delegate`, `pipeline` and `mcp`; like them it
+`skills/` is the one source. `core` is the overview that routes to `delegate`, `pipeline` and `mcp`; like them it
 is also copied into each harness plugin, where only its description is in context until an agent reads it.
 
 ### herdr plugin

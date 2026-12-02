@@ -505,6 +505,20 @@ mod tests {
             classify(&os_args(&["machine", "rm", "mini"])),
             Route::Command(Command::Machine(_))
         ));
+        assert_eq!(
+            classify(&os_args(&["skill", "ls"])),
+            Route::Command(Command::Skill(commands::skill::SkillCommand::Ls))
+        );
+        assert_eq!(
+            classify(&os_args(&["skill", "get", "core"])),
+            Route::Command(Command::Skill(commands::skill::SkillCommand::Get {
+                name: "core".to_string(),
+            }))
+        );
+        assert_eq!(
+            classify(&os_args(&["status"])),
+            Route::Command(Command::Status)
+        );
 
         for help_case in [
             &["-h"][..],
@@ -600,7 +614,8 @@ mod tests {
             &["harness", "hook", "-h"],
             &["harness", "hook", "/api/hook/ready", "--wizard"],
             &["ls", "--log-level", "debug"],
-            &["status"],
+            &["skill", "path"],
+            &["skill", "path", "core"],
         ] {
             assert_eq!(
                 classify(&os_args(passthrough)),

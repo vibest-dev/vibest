@@ -243,7 +243,8 @@ fn passthrough_flags_and_commands_exec_cli_with_exact_argv_and_vibest_cli() {
         &["--version", "--extra"],
         &["harness", "hook", "--help"],
         &["harness", "hook", "-h"],
-        &["status"],
+        &["skill", "path"],
+        &["skill", "path", "core"],
         &["daemon", "restart"],
     ];
 
@@ -557,7 +558,7 @@ fn missing_vibest_cli_exits_127_with_clear_error() {
     let missing = dir.0.join("missing-vibest-cli");
 
     let out = Command::new(BIN)
-        .arg("status")
+        .args(["skill", "path"])
         .env("VIBEST_CLI_EXEC", &missing)
         .output()
         .expect("run vibest");
