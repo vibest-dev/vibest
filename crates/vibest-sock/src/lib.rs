@@ -67,7 +67,7 @@ pub fn header_value<'a>(headers: &'a [(String, String)], name: &str) -> Option<&
         .map(|(_, value)| value.as_str())
 }
 
-fn encode_uri_component(input: &str) -> String {
+pub fn encode_uri_component(input: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(input.len());
     for byte in input.bytes() {
@@ -92,21 +92,27 @@ pub struct VibestHeaders {
     pub caller: Option<String>,
     pub session_id: Option<String>,
     pub project_id: Option<String>,
+    pub harness: Option<String>,
+    pub runtime: Option<String>,
     pub process: Option<String>,
     pub cwd: Option<String>,
+    pub repository: Option<String>,
 }
 
 impl VibestHeaders {
     pub fn to_headers(&self) -> Vec<(String, String)> {
-        let mut headers = Vec::with_capacity(6);
+        let mut headers = Vec::with_capacity(9);
         headers.push(("vibest-protocol".to_string(), PROTOCOL.to_string()));
         let encoded_cwd = self.cwd.as_deref().map(encode_uri_component);
         for (name, value) in [
             ("vibest-caller", self.caller.as_deref()),
             ("vibest-session-id", self.session_id.as_deref()),
             ("vibest-project-id", self.project_id.as_deref()),
+            ("vibest-harness", self.harness.as_deref()),
+            ("vibest-runtime", self.runtime.as_deref()),
             ("vibest-process", self.process.as_deref()),
             ("vibest-cwd", encoded_cwd.as_deref()),
+            ("vibest-repository", self.repository.as_deref()),
         ] {
             if let Some(value) = value {
                 headers.push((name.to_string(), value.to_string()));
@@ -174,18 +180,27 @@ mod tests {
             caller: Some("session".to_string()),
             session_id: Some("ses_1".to_string()),
             project_id: Some("prj_2".to_string()),
+            harness: Some("pi".to_string()),
+            runtime: Some("hc".to_string()),
             process: Some("42".to_string()),
             cwd: Some("/tmp/my repo/100%/中文/a-_.!~*'()".to_string()),
+            repository: Some("/tmp/my repo".to_string()),
         };
         let headers = full.to_headers();
         assert_eq!(header_value(&headers, "vibest-protocol"), Some("20"));
         assert_eq!(header_value(&headers, "vibest-caller"), Some("session"));
         assert_eq!(header_value(&headers, "vibest-session-id"), Some("ses_1"));
         assert_eq!(header_value(&headers, "vibest-project-id"), Some("prj_2"));
+        assert_eq!(header_value(&headers, "vibest-harness"), Some("pi"));
+        assert_eq!(header_value(&headers, "vibest-runtime"), Some("hc"));
         assert_eq!(header_value(&headers, "vibest-process"), Some("42"));
         assert_eq!(
             header_value(&headers, "vibest-cwd"),
             Some("%2Ftmp%2Fmy%20repo%2F100%25%2F%E4%B8%AD%E6%96%87%2Fa-_.!~*'()")
+        );
+        assert_eq!(
+            header_value(&headers, "vibest-repository"),
+            Some("/tmp/my repo")
         );
 
         let minimal = VibestHeaders {
@@ -200,8 +215,11 @@ mod tests {
         assert_eq!(header_value(&minimal_headers, "vibest-caller"), Some("cli"));
         assert_eq!(header_value(&minimal_headers, "vibest-session-id"), None);
         assert_eq!(header_value(&minimal_headers, "vibest-project-id"), None);
+        assert_eq!(header_value(&minimal_headers, "vibest-harness"), None);
+        assert_eq!(header_value(&minimal_headers, "vibest-runtime"), None);
         assert_eq!(header_value(&minimal_headers, "vibest-process"), None);
         assert_eq!(header_value(&minimal_headers, "vibest-cwd"), None);
+        assert_eq!(header_value(&minimal_headers, "vibest-repository"), None);
     }
 
     #[test]
