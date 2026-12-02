@@ -9,6 +9,12 @@ pub(super) const TEXT_DESC: &str =
     "The text, or - to read it from stdin. Put -- before it when it starts with -";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParamSpec {
+    Arg(ArgSpec),
+    Flag(FlagSpec),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandSpec {
     pub name: &'static str,
     pub alias: Option<&'static str>,
@@ -16,8 +22,7 @@ pub struct CommandSpec {
     pub summary: Option<&'static str>,
     pub description: &'static str,
     pub hidden: bool,
-    pub args: &'static [ArgSpec],
-    pub flags: &'static [FlagSpec],
+    pub params: &'static [ParamSpec],
     pub commands: &'static [CommandSpec],
 }
 
@@ -238,8 +243,7 @@ impl CommandSpec {
             summary: None,
             description,
             hidden: false,
-            args: &[],
-            flags: &[],
+            params: &[],
             commands: &[],
         }
     }
@@ -272,35 +276,38 @@ impl CommandSpec {
         }
     }
 
-    pub const fn args(self, args: &'static [ArgSpec]) -> Self {
-        Self { args, ..self }
-    }
-
-    pub const fn flags(self, flags: &'static [FlagSpec]) -> Self {
-        Self { flags, ..self }
+    pub const fn params(self, params: &'static [ParamSpec]) -> Self {
+        Self { params, ..self }
     }
 
     pub const fn commands(self, commands: &'static [CommandSpec]) -> Self {
         Self { commands, ..self }
     }
 
+    pub fn args(&self) -> impl Iterator<Item = &'static ArgSpec> {
+        self.params.iter().filter_map(|param| match param {
+            ParamSpec::Arg(arg) => Some(arg),
+            ParamSpec::Flag(_) => None,
+        })
+    }
+
+    pub fn flags(&self) -> impl Iterator<Item = &'static FlagSpec> {
+        self.params.iter().filter_map(|param| match param {
+            ParamSpec::Flag(flag) => Some(flag),
+            ParamSpec::Arg(_) => None,
+        })
+    }
+
+    pub fn has_args(&self) -> bool {
+        self.params
+            .iter()
+            .any(|param| matches!(param, ParamSpec::Arg(_)))
+    }
+
     pub fn find_subcommand(&self, token: &str) -> Option<&'static CommandSpec> {
         self.commands
             .iter()
             .find(|sub| sub.name == token || sub.alias == Some(token))
-    }
-
-    pub fn find_flag(&self, name: &str) -> Option<&'static FlagSpec> {
-        self.flags
-            .iter()
-            .find(|flag| flag.name == name || flag.aliases.contains(&name))
-    }
-
-    pub fn find_negated_boolean(&self, name: &str) -> Option<&'static FlagSpec> {
-        let target = name.strip_prefix("no-")?;
-        self.flags
-            .iter()
-            .find(|flag| flag.is_boolean() && flag.name == target)
     }
 
     pub fn has_visible_subcommands(&self) -> bool {
@@ -403,7 +410,7 @@ pub const ROOT_SPEC: CommandSpec = CommandSpec::new(
     "vibest",
     "In a project directory, open its entry session in this terminal. --new starts a new conversation",
 )
-.flags(sessions::ENTRY_FLAGS)
+.params(sessions::ENTRY_PARAMS)
 .commands(ROOT_COMMANDS);
 
 fn serialize_bounds(count: Count, value: &mut Value) {
@@ -456,6 +463,13 @@ fn serialize_arg(arg: &ArgSpec) -> Value {
     value
 }
 
+fn serialize_param_order(param: &ParamSpec) -> Value {
+    match param {
+        ParamSpec::Arg(arg) => json!({ "kind": "argument", "name": arg.name }),
+        ParamSpec::Flag(flag) => json!({ "kind": "flag", "name": flag.name }),
+    }
+}
+
 fn serialize_command(spec: &CommandSpec) -> Value {
     json!({
         "name": spec.name,
@@ -464,8 +478,9 @@ fn serialize_command(spec: &CommandSpec) -> Value {
         "summary": spec.summary,
         "description": spec.description,
         "hidden": spec.hidden,
-        "arguments": spec.args.iter().map(serialize_arg).collect::<Vec<_>>(),
-        "flags": spec.flags.iter().map(serialize_flag).collect::<Vec<_>>(),
+        "arguments": spec.args().map(serialize_arg).collect::<Vec<_>>(),
+        "flags": spec.flags().map(serialize_flag).collect::<Vec<_>>(),
+        "paramOrder": spec.params.iter().map(serialize_param_order).collect::<Vec<_>>(),
         "commands": spec.commands.iter().map(serialize_command).collect::<Vec<_>>(),
     })
 }

@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 use vibest_sock::Method;
 
 use crate::commands::strip_null_fields;
-use crate::parse::{Values, is_boolean_literal};
+use crate::parse::{Values, parse_bool};
 use crate::rpc::{DispatchOutcome, execute_mutating_json_line, write_stderr_line};
 
 const SESSION_REF_OPTIONAL_FIELDS: [&str; 1] = ["machine"];
@@ -40,7 +40,10 @@ fn extract_positional_ids(args: &[&str]) -> Vec<String> {
                 index += 1;
             }
             "--chain" => {
-                if args.get(index).is_some_and(|next| is_boolean_literal(next)) {
+                if args
+                    .get(index)
+                    .is_some_and(|next| parse_bool(next).is_some())
+                {
                     index += 1;
                 }
             }

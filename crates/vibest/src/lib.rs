@@ -20,7 +20,7 @@ use vibest_connect::ConnectError;
 
 use crate::commands::Command;
 use crate::completions::Shell;
-use crate::parse::ParseOutcome;
+use crate::parse::{ParseOutcome, UsageError};
 use crate::rpc::DispatchOutcome;
 use crate::spec::CommandSpec;
 
@@ -31,6 +31,10 @@ pub enum Route {
     Version,
     Help(Vec<&'static CommandSpec>),
     Completions(Shell),
+    Usage {
+        path: Vec<&'static CommandSpec>,
+        errors: Vec<UsageError>,
+    },
     HarnessHook(Vec<String>),
     Connect,
     Command(Command),
@@ -98,17 +102,17 @@ pub fn classify(args: &[OsString]) -> Route {
         }
     }
 
-    if str_args.len() >= 2
-        && str_args[0] == "harness"
-        && str_args[1] == "hook"
-        && !parse::has_builtin_flag(&str_args[2..])
-    {
+    if str_args.len() >= 2 && str_args[0] == "harness" && str_args[1] == "hook" {
+        if parse::has_builtin_flag(&str_args[2..]) {
+            return Route::ExecCli;
+        }
         return Route::HarnessHook(str_args[2..].iter().map(|s| (*s).to_owned()).collect());
     }
 
     match parse::parse(&str_args) {
         ParseOutcome::Help(path) => Route::Help(path),
         ParseOutcome::Completions(shell) => Route::Completions(shell),
+        ParseOutcome::Usage { path, errors } => Route::Usage { path, errors },
         ParseOutcome::Command(parsed) => {
             if parsed.subcommand_names().as_slice() == ["completion"]
                 && let Some(shell) = parsed
@@ -197,8 +201,46 @@ fn exit_code_from_status(status: ExitStatus) -> ExitCode {
     ExitCode::FAILURE
 }
 
+pub fn write_stdout(text: &str) -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    match stdout
+        .write_all(text.as_bytes())
+        .and_then(|()| stdout.flush())
+    {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        result => result,
+    }
+}
+
+pub fn write_stdout_line(text: &str) -> io::Result<()> {
+    let mut stdout = io::stdout().lock();
+    match stdout
+        .write_all(text.as_bytes())
+        .and_then(|()| stdout.write_all(b"\n"))
+        .and_then(|()| stdout.flush())
+    {
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
+        result => result,
+    }
+}
+
+pub fn write_stderr(text: &str) {
+    let mut stderr = io::stderr().lock();
+    let _ = stderr
+        .write_all(text.as_bytes())
+        .and_then(|()| stderr.flush());
+}
+
+pub fn write_stderr_line(text: &str) {
+    let mut stderr = io::stderr().lock();
+    let _ = stderr
+        .write_all(text.as_bytes())
+        .and_then(|()| stderr.write_all(b"\n"))
+        .and_then(|()| stderr.flush());
+}
+
 fn report_exec_error(error: CliExecError, code: u8) -> ExitCode {
-    let _ = writeln!(io::stderr(), "{error}");
+    write_stderr_line(&error.to_string());
     ExitCode::from(code)
 }
 
@@ -254,27 +296,30 @@ pub fn exec_cli_with_stdin(args: &[OsString], stdin_bytes: Vec<u8>) -> ExitCode 
 pub fn run(args: &[OsString]) -> ExitCode {
     match classify(args) {
         Route::Version => {
-            let _ = io::stdout().write_all(version_line().as_bytes());
+            let _ = write_stdout(&version_line());
             ExitCode::SUCCESS
         }
         Route::Help(path) => {
-            let _ = writeln!(
-                io::stdout(),
-                "{}",
-                help::render(&path, help::should_color())
-            );
+            let _ = write_stdout_line(&help::render(&path, help::should_color()));
             ExitCode::SUCCESS
         }
         Route::Completions(shell) => {
-            let _ = writeln!(io::stdout(), "{}", completions::render(shell));
+            let _ = write_stdout_line(&completions::render(shell));
             ExitCode::SUCCESS
+        }
+        Route::Usage { path, errors } => {
+            let colors = help::should_color();
+            let stderr_colors = help::should_color_stderr();
+            let _ = write_stdout_line(&help::render(&path, colors));
+            write_stderr(&help::render_error_output(&errors, colors, stderr_colors));
+            ExitCode::from(2)
         }
         Route::HarnessHook(tail) => ExitCode::from(vibest_harness_hook::run_from_stdio(&tail)),
         Route::Connect => match vibest_connect::run_from_stdio() {
             Ok(()) => ExitCode::SUCCESS,
             Err(ConnectError::DaemonUnavailable(_)) => exec_cli(args),
             Err(error) => {
-                let _ = writeln!(io::stderr(), "{error}");
+                write_stderr_line(&error.to_string());
                 ExitCode::FAILURE
             }
         },
@@ -474,6 +519,12 @@ mod tests {
             &["upgrade", "--help"],
             &["mcp", "rm", "--help"],
             &["herdr", "startup", "--help"],
+            &["--completions", "zsh", "--help"],
+            &["nonexistent", "--help"],
+            &["skill", "list", "--help"],
+            &["--new", "True", "ls", "--help"],
+            &["ls", "--unknown", "--help"],
+            &["ls", "-xh"],
         ] {
             assert!(
                 matches!(classify(&os_args(help_case)), Route::Help(_)),
@@ -489,6 +540,7 @@ mod tests {
             (&["--completions", "sh"], Shell::Sh),
             (&["--completions", "pwsh"], Shell::Pwsh),
             (&["--completions=fish"], Shell::Fish),
+            (&["--completions", "zsh", "--unknown"], Shell::Zsh),
             (&["completion", "zsh"], Shell::Zsh),
             (&["completion", "bash"], Shell::Bash),
             (&["completion", "fish"], Shell::Fish),
@@ -497,6 +549,34 @@ mod tests {
                 classify(&os_args(comp_case)),
                 Route::Completions(shell),
                 "expected Route::Completions for {comp_case:?}"
+            );
+        }
+
+        for usage_case in [
+            &["--completions"][..],
+            &["--completions", "tcsh"],
+            &["--completions=tcsh"],
+            &["--completions", "zsh", "--completions", "bash"],
+            &["completion", "tcsh"],
+            &["completion", "powershell"],
+            &["connect", "--extra"],
+            &["--help", "--help"],
+            &["-h", "-h"],
+            &["ls", "-h", "--help"],
+            &["ls", "--unknown"],
+            &["result"],
+            &["result", "-m", "mini", "ses_1"],
+            &["peek"],
+            &["peek", "ses_1", "-n", "bad"],
+            &["peek", "ses_1", "-n=hello"],
+            &["project", "ls", "-a"],
+            &["project", "get", "extra"],
+            &["--unknown-flag"],
+            &["skill", "list"],
+        ] {
+            assert!(
+                matches!(classify(&os_args(usage_case)), Route::Usage { .. }),
+                "expected Route::Usage for {usage_case:?}"
             );
         }
 
@@ -512,41 +592,15 @@ mod tests {
         for passthrough in [
             &[][..],
             &["--wizard"],
-            &["--completions"],
-            &["--completions", "tcsh"],
-            &["--completions=tcsh"],
-            &["--completions", "zsh", "--completions", "bash"],
-            &["--completions", "zsh", "--help"],
             &["--completions", "zsh", "--wizard"],
-            &["--completions", "zsh", "--unknown"],
-            &["completion", "tcsh"],
-            &["completion", "powershell"],
             &["--log-level", "debug"],
             &["--log-level=debug"],
             &["--version", "--extra"],
-            &["connect", "--extra"],
             &["harness", "hook", "--help"],
             &["harness", "hook", "-h"],
             &["harness", "hook", "/api/hook/ready", "--wizard"],
-            &["nonexistent", "--help"],
-            &["skill", "list", "--help"],
-            &["--help", "--help"],
-            &["-h", "-h"],
-            &["ls", "-h", "--help"],
-            &["--new", "True", "ls", "--help"],
-            &["ls", "--unknown"],
-            &["ls", "--unknown", "--help"],
-            &["ls", "-xh"],
             &["ls", "--log-level", "debug"],
-            &["result"],
-            &["result", "-m", "mini", "ses_1"],
-            &["peek"],
-            &["peek", "ses_1", "-n", "bad"],
-            &["peek", "ses_1", "-n=hello"],
-            &["project", "ls", "-a"],
-            &["project", "get", "extra"],
             &["status"],
-            &["--unknown-flag"],
         ] {
             assert_eq!(
                 classify(&os_args(passthrough)),

@@ -1,4 +1,3 @@
-use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -33,15 +32,11 @@ pub enum RpcOutcome {
 }
 
 pub fn write_stderr_line(message: &str) {
-    let mut stderr = io::stderr().lock();
-    let _ = stderr.write_all(message.as_bytes());
-    let _ = stderr.write_all(b"\n");
+    crate::write_stderr_line(message);
 }
 
 pub fn write_stdout_line(text: &str) {
-    let mut stdout = io::stdout().lock();
-    let _ = stdout.write_all(text.as_bytes());
-    let _ = stdout.write_all(b"\n");
+    let _ = crate::write_stdout_line(text);
 }
 
 pub fn write_json_line(value: &Value) -> Option<()> {

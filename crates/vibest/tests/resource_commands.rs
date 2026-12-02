@@ -408,6 +408,28 @@ fn mutating_commands_never_fall_back_on_4xx_5xx_or_disconnect_and_only_fallback_
 #[test]
 fn unreachable_daemon_and_passthrough_flags_fall_back_to_bun() {
     let h = ResourceHarness::new("fallback", true);
+    let usage_commands = [
+        "task ls --status bogus",
+        "task create --bogus title",
+        "attention ls -a",
+        "attention resolve -a",
+        "harness ls -m mini",
+        "agent ls -m mini",
+        "plugin ls --all",
+        "worktree ls -p .",
+        "worktree ls --unknown",
+    ];
+    for cmd in usage_commands {
+        let argv: Vec<&str> = cmd.split(' ').collect();
+        let out = base_command(&h.dir.0, &h.stub, &h.dir.0)
+            .args(&argv)
+            .output()
+            .expect("run native usage error");
+        assert_eq!(out.status.code(), Some(2), "{argv:?}: {out:?}");
+        assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE\n  vibest"));
+        assert!(String::from_utf8_lossy(&out.stderr).starts_with("\nERROR\n"));
+    }
+
     let commands = [
         "task ls",
         "task get 1",
@@ -422,17 +444,8 @@ fn unreachable_daemon_and_passthrough_flags_fall_back_to_bun() {
         "agent ls",
         "plugin ls",
         "worktree ls",
-        "task ls --status bogus",
-        "task create --bogus title",
         "task update 1 --log-level debug",
-        "attention ls -a",
         "attention reply att_1 -",
-        "attention resolve -a",
-        "harness ls -m mini",
-        "agent ls -m mini",
-        "plugin ls --all",
-        "worktree ls -p .",
-        "worktree ls --unknown",
     ];
     for cmd in commands {
         let argv: Vec<&str> = cmd.split(' ').collect();

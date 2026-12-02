@@ -1,6 +1,8 @@
 use std::env;
+use std::ffi::OsStr;
 use std::io::{self, IsTerminal};
 
+use crate::parse::{UsageError, UsageErrorKind};
 use crate::spec::{BUILTINS, CommandSpec, FlagSpec, ROOT_HELP_FOOTER, ROOT_SPEC, ValueKind};
 
 #[derive(Clone, Copy)]
@@ -32,8 +34,74 @@ impl Style {
     }
 }
 
+fn is_forcing_color(value: Option<&OsStr>) -> bool {
+    value
+        .and_then(OsStr::to_str)
+        .is_some_and(|v| !v.is_empty() && v != "0" && !v.eq_ignore_ascii_case("false"))
+}
+
 pub fn should_color() -> bool {
     io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
+}
+
+pub fn should_color_stderr() -> bool {
+    is_forcing_color(env::var_os("FORCE_COLOR").as_deref())
+        || (env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
+            && io::stderr().is_terminal())
+}
+
+fn escape_controls(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '\0'..='\x08' | '\x0b' | '\x0c' | '\x0e'..='\x1f' | '\x7f' => {
+                out.push_str(&format!("\\x{:02x}", ch as u32));
+            }
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+pub fn render_errors(errors: &[UsageError], colors: bool) -> String {
+    if errors.is_empty() {
+        return String::new();
+    }
+    let (bold, red, reset) = if colors {
+        ("\x1b[1m", "\x1b[31m", "\x1b[0m")
+    } else {
+        ("", "", "")
+    };
+    if errors.len() == 1 {
+        return format!(
+            "\n{bold}{red}ERROR{reset}\n  {}{reset}",
+            escape_controls(&errors[0].message)
+        );
+    }
+
+    let mut kinds: Vec<UsageErrorKind> = Vec::new();
+    for error in errors {
+        if !kinds.contains(&error.kind) {
+            kinds.push(error.kind);
+        }
+    }
+    let mut lines = Vec::with_capacity(errors.len() + 1);
+    lines.push(format!("\n{bold}{red}ERRORS{reset}"));
+    for kind in kinds {
+        for error in errors.iter().filter(|error| error.kind == kind) {
+            lines.push(format!("  {}{reset}", escape_controls(&error.message)));
+        }
+    }
+    lines.join("\n")
+}
+
+pub fn render_error_output(errors: &[UsageError], colors: bool, stderr_colors: bool) -> String {
+    let section = render_errors(errors, colors);
+    if stderr_colors {
+        format!("\x1b[0m\x1b[31m{section}\x1b[0m\n")
+    } else {
+        format!("{section}\n")
+    }
 }
 
 fn flag_row(flag: &FlagSpec, style: Style) -> (String, String) {
@@ -141,7 +209,7 @@ pub fn render(path: &[&'static CommandSpec], colors: bool) -> String {
         usage.push_str(" <subcommand>");
     }
     usage.push_str(" [flags]");
-    for arg in spec.args {
+    for arg in spec.args() {
         let name = if arg.is_variadic() {
             format!("<{}...>", arg.name)
         } else {
@@ -161,8 +229,7 @@ pub fn render(path: &[&'static CommandSpec], colors: bool) -> String {
     sections.push(String::new());
 
     let arg_rows: Vec<(String, String)> = spec
-        .args
-        .iter()
+        .args()
         .map(|arg| {
             let name = if arg.is_variadic() {
                 format!("{}...", arg.name)
@@ -188,8 +255,7 @@ pub fn render(path: &[&'static CommandSpec], colors: bool) -> String {
     }
 
     let flag_rows: Vec<(String, String)> = spec
-        .flags
-        .iter()
+        .flags()
         .filter(|flag| !flag.hidden)
         .map(|flag| flag_row(flag, style))
         .collect();
@@ -275,5 +341,57 @@ mod tests {
         let ls_plain = render(&ls_path, false);
         assert!(ls_plain.contains("USAGE\n  vibest ls [flags]"));
         assert!(!ls_plain.contains("FOR AI AGENTS"));
+    }
+
+    #[test]
+    fn renders_single_and_grouped_errors_plain_and_colored() {
+        let single = [UsageError {
+            kind: UsageErrorKind::UnrecognizedOption,
+            message: "Unrecognized flag: --al in command vibest ls\n\n  Did you mean this?\n    --all\n    -a".to_string(),
+        }];
+        assert_eq!(
+            render_error_output(&single, false, false),
+            "\nERROR\n  Unrecognized flag: --al in command vibest ls\n\n  Did you mean this?\n    --all\n    -a\n"
+        );
+        assert_eq!(
+            render_error_output(&single, true, false),
+            "\n\x1b[1m\x1b[31mERROR\x1b[0m\n  Unrecognized flag: --al in command vibest ls\n\n  Did you mean this?\n    --all\n    -a\x1b[0m\n"
+        );
+        assert_eq!(
+            render_error_output(&single, false, true),
+            "\x1b[0m\x1b[31m\nERROR\n  Unrecognized flag: --al in command vibest ls\n\n  Did you mean this?\n    --all\n    -a\x1b[0m\n"
+        );
+        assert_eq!(
+            render_error_output(&single, true, true),
+            "\x1b[0m\x1b[31m\n\x1b[1m\x1b[31mERROR\x1b[0m\n  Unrecognized flag: --al in command vibest ls\n\n  Did you mean this?\n    --all\n    -a\x1b[0m\x1b[0m\n"
+        );
+
+        let multi = [
+            UsageError {
+                kind: UsageErrorKind::UnrecognizedOption,
+                message: "Unrecognized flag: --a in command vibest ls".to_string(),
+            },
+            UsageError {
+                kind: UsageErrorKind::InvalidValue,
+                message: "Missing value for flag --x. Expected: string".to_string(),
+            },
+            UsageError {
+                kind: UsageErrorKind::UnrecognizedOption,
+                message: "Unrecognized flag: --b in command vibest ls".to_string(),
+            },
+        ];
+        assert_eq!(
+            render_error_output(&multi, false, false),
+            "\nERRORS\n  Unrecognized flag: --a in command vibest ls\n  Unrecognized flag: --b in command vibest ls\n  Missing value for flag --x. Expected: string\n"
+        );
+
+        let control = [UsageError {
+            kind: UsageErrorKind::UnexpectedArgument,
+            message: "bad\x1b[31m\x00\t\n".to_string(),
+        }];
+        assert_eq!(
+            render_errors(&control, false),
+            "\nERROR\n  bad\\x1b[31m\\x00\t\n"
+        );
     }
 }
