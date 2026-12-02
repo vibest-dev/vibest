@@ -430,23 +430,7 @@ fn unreachable_daemon_and_passthrough_flags_fall_back_to_bun() {
         assert!(String::from_utf8_lossy(&out.stderr).starts_with("\nERROR\n"));
     }
 
-    let commands = [
-        "task ls",
-        "task get 1",
-        "task create Build",
-        "task update 1 --status done",
-        "attention ls",
-        "attention get att_1",
-        "attention open Decision",
-        "attention reply att_1 Approved",
-        "attention resolve --all",
-        "harness ls",
-        "agent ls",
-        "plugin ls",
-        "worktree ls",
-        "task update 1 --log-level debug",
-        "attention reply att_1 -",
-    ];
+    let commands = ["task update 1 --log-level debug", "attention reply att_1 -"];
     for cmd in commands {
         let argv: Vec<&str> = cmd.split(' ').collect();
         let out = base_command(&h.dir.0, &h.stub, &h.dir.0)
@@ -461,4 +445,15 @@ fn unreachable_daemon_and_passthrough_flags_fall_back_to_bun() {
             assert_eq!(lines[1 + idx], format!("ARG:{expected}"));
         }
     }
+
+    let agent_stopped = base_command(&h.dir.0, &h.stub, &h.dir.0)
+        .args(["task", "ls"])
+        .env("VIBEST_SESSION_ID", "ses_agent1")
+        .output()
+        .expect("run stopped agent task ls");
+    assert_eq!(agent_stopped.status.code(), Some(1));
+    assert!(
+        String::from_utf8_lossy(&agent_stopped.stderr)
+            .starts_with("DaemonUnavailable: vibestd is unreachable on ")
+    );
 }

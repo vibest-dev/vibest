@@ -1,5 +1,6 @@
 pub mod attention;
 pub mod automation;
+pub mod catalog;
 pub mod event;
 pub mod ls;
 pub mod machine;
@@ -8,6 +9,7 @@ pub mod peek;
 pub mod project;
 pub mod resources;
 pub mod result;
+pub mod run;
 pub mod session_actions;
 pub mod session_links;
 pub mod skill;
@@ -19,7 +21,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use vibest_sock::{Method, PROTOCOL, encode_uri_component, get};
+use vibest_sock::{Method, encode_uri_component, get};
 
 use crate::parse::{ParsedCommand, Values, parse_command};
 use crate::rpc::{DispatchOutcome, FallbackPolicy, RpcOutcome, request_json, write_stderr_line};
@@ -44,6 +46,7 @@ pub enum Command {
         all: bool,
     },
     ProjectGet,
+    Run(Box<run::RunCommand>),
     Send {
         id: String,
         machine: Option<String>,
@@ -70,6 +73,7 @@ pub enum Command {
     Task(task::TaskCommand),
     Attention(attention::AttentionCommand),
     Resource(resources::ResourceCommand),
+    Catalog(catalog::CatalogCommand),
     Skill(skill::SkillCommand),
     Status,
 }
@@ -91,6 +95,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
             all: values.flag_bool("all"),
         }),
         ["project", "get"] => Some(Command::ProjectGet),
+        ["run"] => run::from_values(values).map(|cmd| Command::Run(Box::new(cmd))),
         ["send"] => session_actions::send_from_values(values),
         ["interrupt"] => session_actions::interrupt_from_values(values),
         ["stop"] => session_actions::stop_from_values(values),
@@ -104,6 +109,10 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
         [group @ ("harness" | "agent" | "plugin" | "worktree"), "ls"] => {
             resources::from_values(group, values).map(Command::Resource)
+        }
+        ["agent", "get"] => catalog::from_values("agent", "get", values).map(Command::Catalog),
+        ["harness", sub @ ("models" | "usage")] => {
+            catalog::from_values("harness", sub, values).map(Command::Catalog)
         }
         ["skill", sub] => skill::from_values(sub, values).map(Command::Skill),
         ["status"] => Some(Command::Status),
@@ -122,6 +131,7 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
         Command::ProjectLs { all } => project::run_ls(*all),
         Command::ProjectGet => project::run_get(),
+        Command::Run(cmd) => run::run(cmd),
         Command::Send {
             id,
             machine,
@@ -144,6 +154,7 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Task(cmd) => task::run(cmd),
         Command::Attention(cmd) => attention::run(cmd),
         Command::Resource(cmd) => resources::run(cmd),
+        Command::Catalog(cmd) => catalog::run(cmd),
         Command::Skill(cmd) => skill::run(cmd),
         Command::Status => status::run(),
     }
@@ -178,20 +189,6 @@ pub(crate) fn probe_ping(socket: &Path) -> Option<Map<String, Value>> {
     };
     obj.get("version").and_then(Value::as_str)?;
     Some(obj)
-}
-
-pub(crate) fn probe_ping_capability(socket: &Path, capability: &str) -> Option<bool> {
-    let obj = probe_ping(socket)?;
-    if obj.get("protocol").and_then(Value::as_u64) != Some(u64::from(PROTOCOL)) {
-        return None;
-    }
-    Some(
-        obj.get("capabilities")
-            .and_then(Value::as_object)
-            .and_then(|caps| caps.get(capability))
-            .and_then(Value::as_bool)
-            .unwrap_or(false),
-    )
 }
 
 pub(crate) fn execute_mutating_void<F>(

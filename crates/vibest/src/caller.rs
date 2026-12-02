@@ -1,6 +1,7 @@
 use std::env;
 
 use serde_json::{Map, Value};
+use vibest_api::CallerHeaders;
 use vibest_sock::VibestHeaders;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +49,21 @@ impl CallerContext {
             repository: Some(self.repository_root.clone()),
         }
         .to_headers()
+    }
+
+    pub fn to_api_headers(&self) -> CallerHeaders {
+        let is_session = self.session_id.is_some();
+        CallerHeaders {
+            caller: Some(if is_session { "session" } else { "cli" }.to_string()),
+            session_id: self.session_id.clone(),
+            project_id: is_session.then(|| self.project_id.clone()).flatten(),
+            repository: Some(self.repository_root.clone()),
+            harness: is_session.then(|| self.harness.clone()).flatten(),
+            cwd: is_session.then(|| self.repository_root.clone()),
+            runtime: is_session.then(|| self.runtime.clone()).flatten(),
+            process: is_session.then(|| self.process.clone()).flatten(),
+            ..CallerHeaders::protocol_only()
+        }
     }
 }
 

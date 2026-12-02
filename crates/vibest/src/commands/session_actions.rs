@@ -1,4 +1,3 @@
-use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
 use std::process::ExitCode;
@@ -6,6 +5,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
+use uuid::Uuid;
+use vibest_api_types::capabilities;
 use vibest_sock::{
     Method, PROTOCOL, RequestError, encode_uri_component, get, request, set_header, socket_path_in,
     vibest_home,
@@ -15,9 +16,9 @@ use crate::caller::CallerContext;
 use crate::commands::{Command, non_empty_machine, non_empty_session_id};
 use crate::parse::Values;
 use crate::rpc::{
-    DEFAULT_TIMEOUT, DispatchOutcome, FallbackPolicy, RpcOutcome, classify_request_error,
-    classify_response, dispatch_json_outcome, execute_post_json_line, write_json_line,
-    write_stderr_line,
+    DEFAULT_TIMEOUT, DaemonConnectError, DispatchOutcome, FallbackPolicy, RpcOutcome,
+    classify_request_error, classify_response, dispatch_json_outcome, ensure_daemon_for_caller,
+    execute_post_json_line, ping_has_capability, write_json_line, write_stderr_line,
 };
 
 const PING_TIMEOUT: Duration = Duration::from_secs(1);
@@ -115,33 +116,8 @@ pub fn format_send_response(value: Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
-pub fn generate_uuid_v4() -> Option<String> {
-    let mut bytes = [0u8; 16];
-    File::open("/dev/urandom")
-        .ok()?
-        .read_exact(&mut bytes)
-        .ok()?;
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    Some(format!(
-        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
-        bytes[0],
-        bytes[1],
-        bytes[2],
-        bytes[3],
-        bytes[4],
-        bytes[5],
-        bytes[6],
-        bytes[7],
-        bytes[8],
-        bytes[9],
-        bytes[10],
-        bytes[11],
-        bytes[12],
-        bytes[13],
-        bytes[14],
-        bytes[15],
-    ))
+pub fn generate_uuid_v4() -> String {
+    Uuid::new_v4().to_string()
 }
 
 fn probe_ping(socket: &Path) -> PingProbe {
@@ -185,21 +161,20 @@ fn await_requests_daemon(socket: &Path, deadline: Instant) -> bool {
 fn send_with_idempotency(
     socket: &Path,
     headers: &[(String, String)],
+    is_agent: bool,
     id: &str,
     machine: Option<&str>,
     message: &str,
 ) -> RpcOutcome {
-    let PingProbe::Ready { requests } = probe_ping(socket) else {
-        return RpcOutcome::FallbackToBun;
+    let ping = match ensure_daemon_for_caller(socket, is_agent) {
+        Ok(ping) => ping,
+        Err(DaemonConnectError::ApiFailure(stderr_line)) => {
+            return RpcOutcome::ApiFailure { stderr_line };
+        }
+        Err(DaemonConnectError::FallbackToBun) => return RpcOutcome::FallbackToBun,
     };
-    let request_id = if requests {
-        let Some(uuid) = generate_uuid_v4() else {
-            return RpcOutcome::FallbackToBun;
-        };
-        Some(uuid)
-    } else {
-        None
-    };
+    let requests = ping_has_capability(&ping, capabilities::REQUESTS);
+    let request_id = requests.then(generate_uuid_v4);
 
     let route = build_action_route(id, "send", None);
     let payload = build_send_payload(machine, message, request_id.as_deref());
@@ -274,7 +249,14 @@ pub fn run_send(id: &str, machine: Option<&str>, raw_message: &str) -> DispatchO
         Some(caller) => {
             let socket = socket_path_in(&vibest_home());
             let headers = caller.to_headers();
-            let rpc = send_with_idempotency(&socket, &headers, id, machine, &message);
+            let rpc = send_with_idempotency(
+                &socket,
+                &headers,
+                caller.session_id.is_some(),
+                id,
+                machine,
+                &message,
+            );
             dispatch_json_outcome(rpc, FallbackPolicy::Mutating, |value| {
                 write_json_line(&format_send_response(value)?)
             })
@@ -457,7 +439,7 @@ mod tests {
         assert!(is_empty_input(" \t\r\n\u{FEFF} "));
         assert!(!is_empty_input("x"));
 
-        let uuid = generate_uuid_v4().expect("uuid");
+        let uuid = generate_uuid_v4();
         assert_eq!(uuid.len(), 36);
         let bytes = uuid.as_bytes();
         assert_eq!(bytes[8], b'-');

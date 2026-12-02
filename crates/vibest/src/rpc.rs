@@ -1,8 +1,14 @@
+use std::future::Future;
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Map, Value};
+pub use vibest_api::error::format_tagged_error_message;
+use vibest_api::{
+    ApiError, Client, DAEMON_POLL_INTERVAL, DAEMON_START_TIMEOUT, DaemonOptions, ensure_daemon,
+};
+use vibest_api_types::{PROTOCOL, PingResult};
 use vibest_sock::{
     Method, RequestError, Response, request, set_header, socket_path_in, vibest_home,
 };
@@ -31,6 +37,20 @@ pub enum RpcOutcome {
     FallbackToBun,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DaemonConnectError {
+    ApiFailure(String),
+    FallbackToBun,
+}
+
+pub fn block_on<F: Future>(future: F) -> F::Output {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("build tokio current-thread runtime")
+        .block_on(future)
+}
+
 pub fn write_stderr_line(message: &str) {
     crate::write_stderr_line(message);
 }
@@ -53,66 +73,104 @@ pub fn expect_array(value: Value) -> Option<Value> {
     value.is_array().then_some(value)
 }
 
-fn string_array(obj: &Map<String, Value>, key: &str) -> Option<Vec<String>> {
-    obj.get(key)?
-        .as_array()?
-        .iter()
-        .map(|item| item.as_str().map(str::to_owned))
-        .collect()
+pub fn daemon_unreachable_for_agent(socket: &Path) -> String {
+    format!(
+        "DaemonUnavailable: vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest daemon",
+        socket.display()
+    )
 }
 
-fn format_ambiguous(noun: &str, obj: &Map<String, Value>) -> Option<String> {
-    let prefix = obj.get("prefix")?.as_str()?;
-    let matches = string_array(obj, "matches")?;
-    Some(format!(
-        "{prefix} matches {}; retry with more characters of the {noun} id",
-        matches.join(", ")
-    ))
+pub fn ping_has_capability(ping: &PingResult, capability: &str) -> bool {
+    ping.capabilities
+        .as_ref()
+        .and_then(|caps| caps.get(capability))
+        .copied()
+        .unwrap_or(false)
 }
 
-pub fn format_tagged_error_message(tag: &str, obj: &Map<String, Value>) -> Option<String> {
-    match tag {
-        "NotInRepository" => {
-            let path = obj.get("path")?.as_str()?;
-            Some(format!("{path} is not inside a git repository"))
-        }
-        "AmbiguousSession" => format_ambiguous("session", obj),
-        "AmbiguousTask" => format_ambiguous("task", obj),
-        "AmbiguousAttention" => format_ambiguous("attention", obj),
-        "UnknownMachine" => {
-            let machine = obj.get("machine")?.as_str()?;
-            let machines = string_array(obj, "machines")?;
-            let quoted = serde_json::to_string(machine).ok()?;
-            let known = if machines.is_empty() {
-                "none is added (vibest machine add)".to_string()
-            } else {
-                format!("machines: {}", machines.join(", "))
-            };
-            Some(format!("unknown machine {quoted}; {known}"))
-        }
-        "NoSuchTask" => {
-            let task_ref = obj.get("ref")?.as_str()?;
-            Some(format!("no task {task_ref} in this project"))
-        }
-        "NoSuchAttention" => {
-            let att_ref = obj.get("ref")?.as_str()?;
-            Some(format!("no attention item {att_ref} in this project"))
-        }
-        "NoSuchProject" => {
-            let project = obj.get("project")?.as_str()?;
-            Some(format!("no project {project} on this machine"))
-        }
-        "DaemonStopping" => {
-            let method = obj.get("method")?.as_str()?;
-            Some(format!(
-                "vibestd is stopping to be replaced; {method} was not run and nothing was recorded. Run it again once vibestd is back (vibest status)"
-            ))
-        }
-        _ => {
-            let message = obj.get("message")?.as_str()?;
-            (!message.is_empty()).then(|| message.to_string())
-        }
+pub fn ping_matches_protocol(ping: &PingResult) -> bool {
+    ping.protocol == Some(f64::from(PROTOCOL))
+}
+
+pub async fn ensure_daemon_async(
+    socket: &Path,
+    is_agent: bool,
+) -> Result<PingResult, DaemonConnectError> {
+    let probe_client = Client::unix(socket).map_err(|_| DaemonConnectError::FallbackToBun)?;
+    if let Ok(ping) = probe_client.ping().await {
+        return if ping_matches_protocol(&ping) {
+            Ok(ping)
+        } else {
+            Err(DaemonConnectError::FallbackToBun)
+        };
     }
+
+    if is_agent {
+        return Err(DaemonConnectError::ApiFailure(
+            daemon_unreachable_for_agent(socket),
+        ));
+    }
+
+    let options = DaemonOptions::from_env()
+        .map_err(|error| DaemonConnectError::ApiFailure(error.to_string()))?;
+    let ping = ensure_daemon(&options)
+        .await
+        .map_err(|error| DaemonConnectError::ApiFailure(error.to_string()))?;
+    if ping_matches_protocol(&ping) {
+        Ok(ping)
+    } else {
+        Err(DaemonConnectError::FallbackToBun)
+    }
+}
+
+pub fn ensure_daemon_for_caller(
+    socket: &Path,
+    is_agent: bool,
+) -> Result<PingResult, DaemonConnectError> {
+    block_on(ensure_daemon_async(socket, is_agent))
+}
+
+pub async fn connect_api_async(
+    caller: &CallerContext,
+) -> Result<(Client, PingResult), DaemonConnectError> {
+    let socket = socket_path_in(&vibest_home());
+    let ping = ensure_daemon_async(&socket, caller.session_id.is_some()).await?;
+    let client = Client::unix_with_headers(&socket, caller.to_api_headers())
+        .map_err(|_| DaemonConnectError::FallbackToBun)?;
+    Ok((client, ping))
+}
+
+pub async fn await_daemon_ping_async(client: &Client) -> Option<PingResult> {
+    let deadline = Instant::now() + DAEMON_START_TIMEOUT;
+    loop {
+        if let Ok(ping) = client.ping().await {
+            return Some(ping);
+        }
+        let now = Instant::now();
+        if now >= deadline {
+            return None;
+        }
+        let remaining = deadline.saturating_duration_since(now);
+        tokio::time::sleep(DAEMON_POLL_INTERVAL.min(remaining)).await;
+    }
+}
+
+pub fn dispatch_connect_error(error: DaemonConnectError) -> DispatchOutcome {
+    match error {
+        DaemonConnectError::ApiFailure(message) => {
+            write_stderr_line(&message);
+            DispatchOutcome::Exit(ExitCode::FAILURE)
+        }
+        DaemonConnectError::FallbackToBun => DispatchOutcome::FallbackToBun,
+    }
+}
+
+pub fn dispatch_api_error(error: ApiError) -> DispatchOutcome {
+    if error.is_protocol_rejected() {
+        return DispatchOutcome::FallbackToBun;
+    }
+    write_stderr_line(&error.to_string());
+    DispatchOutcome::Exit(ExitCode::FAILURE)
 }
 
 pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String> {
@@ -195,15 +253,14 @@ pub fn classify_request_error(error: RequestError, policy: FallbackPolicy) -> Rp
     }
 }
 
-pub fn request_at(
+fn send_socket_request(
     socket_path: &Path,
     method: Method,
     headers: &[(String, String)],
     route: &str,
     body: Option<&[u8]>,
     timeout: Duration,
-    policy: FallbackPolicy,
-) -> RpcOutcome {
+) -> Result<Response, RequestError> {
     let mut request_headers = headers.to_vec();
     let payload = match body {
         Some(bytes) => {
@@ -216,14 +273,26 @@ pub fn request_at(
         }
         None => &[],
     };
-    match request(
+    request(
         socket_path,
         method,
         route,
         &request_headers,
         payload,
         timeout,
-    ) {
+    )
+}
+
+pub fn request_at(
+    socket_path: &Path,
+    method: Method,
+    headers: &[(String, String)],
+    route: &str,
+    body: Option<&[u8]>,
+    timeout: Duration,
+    policy: FallbackPolicy,
+) -> RpcOutcome {
+    match send_socket_request(socket_path, method, headers, route, body, timeout) {
         Ok(response) => classify_response(response, policy),
         Err(error) => classify_request_error(error, policy),
     }
@@ -247,15 +316,42 @@ pub fn request_json(
     };
     let socket = socket_path_in(&vibest_home());
     let headers = caller.to_headers();
-    request_at(
+    match send_socket_request(
         &socket,
         method,
         &headers,
         route,
         encoded.as_deref(),
         DEFAULT_TIMEOUT,
-        policy,
-    )
+    ) {
+        Ok(response) => classify_response(response, policy),
+        Err(RequestError::Unreachable { .. }) => {
+            match ensure_daemon_for_caller(&socket, caller.session_id.is_some()) {
+                Ok(_ping) => match send_socket_request(
+                    &socket,
+                    method,
+                    &headers,
+                    route,
+                    encoded.as_deref(),
+                    DEFAULT_TIMEOUT,
+                ) {
+                    Ok(response) => classify_response(response, policy),
+                    Err(RequestError::Unreachable { .. }) => RpcOutcome::ApiFailure {
+                        stderr_line: format!(
+                            "DaemonUnavailable: vibestd did not answer on {}",
+                            socket.display()
+                        ),
+                    },
+                    Err(error) => classify_request_error(error, policy),
+                },
+                Err(DaemonConnectError::ApiFailure(stderr_line)) => {
+                    RpcOutcome::ApiFailure { stderr_line }
+                }
+                Err(DaemonConnectError::FallbackToBun) => RpcOutcome::FallbackToBun,
+            }
+        }
+        Err(error) => classify_request_error(error, policy),
+    }
 }
 
 pub fn dispatch_json_outcome<F>(
@@ -443,6 +539,11 @@ mod tests {
                 503,
                 r#"{"_tag":"DaemonStopping","method":"session.send"}"#,
                 "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest status)",
+            ),
+            (
+                422,
+                r#"{"_tag":"NoCallingSession"}"#,
+                "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal",
             ),
         ];
         for (status, body, expected) in cases {

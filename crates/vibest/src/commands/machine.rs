@@ -3,14 +3,16 @@ use std::process::ExitCode;
 use std::thread;
 
 use serde_json::{Map, Value};
+use vibest_api_types::capabilities;
 use vibest_sock::{Method, Response, encode_uri_component, request, socket_path_in, vibest_home};
 
 use crate::caller::{CallerContext, check_user_only};
-use crate::commands::{build_query, probe_ping_capability, strip_null_fields};
+use crate::commands::{build_query, strip_null_fields};
 use crate::parse::Values;
 use crate::rpc::{
-    DEFAULT_TIMEOUT, DispatchOutcome, FallbackPolicy, RpcOutcome, execute_json,
-    format_tagged_error_message, request_at, write_json_line, write_stderr_line,
+    DEFAULT_TIMEOUT, DaemonConnectError, DispatchOutcome, FallbackPolicy, RpcOutcome,
+    ensure_daemon_for_caller, execute_json, format_tagged_error_message, ping_has_capability,
+    request_at, write_json_line, write_stderr_line,
 };
 
 const NO_LOAD_HERE: &str = "this vibestd cannot read machine load; run vibest daemon restart";
@@ -177,9 +179,15 @@ fn run_ls() -> DispatchOutcome {
         return DispatchOutcome::FallbackToBun;
     };
     let socket = socket_path_in(&vibest_home());
-    let Some(reads_load) = probe_ping_capability(&socket, "load") else {
-        return DispatchOutcome::FallbackToBun;
+    let ping = match ensure_daemon_for_caller(&socket, false) {
+        Ok(ping) => ping,
+        Err(DaemonConnectError::ApiFailure(message)) => {
+            write_stderr_line(&message);
+            return DispatchOutcome::Exit(ExitCode::FAILURE);
+        }
+        Err(DaemonConnectError::FallbackToBun) => return DispatchOutcome::FallbackToBun,
     };
+    let reads_load = ping_has_capability(&ping, capabilities::LOAD);
     let headers = caller.to_headers();
     let list_outcome = request_at(
         &socket,
