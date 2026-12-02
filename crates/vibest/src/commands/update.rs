@@ -8,13 +8,12 @@ use std::process::ExitCode;
 use vibest_api::{Client, socket_path_in, vibest_home};
 use vibest_update::{
     Channel, DownloadProgress, FindingMark, InstallMethod, ReleaseConfig, ResolvedRelease,
-    UpdateError, build_http_client, channel_of, compare_versions, detect_install_method,
-    detect_platform_target, download_and_verify, download_file, extra_vibests, extract_tar_gz,
-    format_megabytes, install_versioned_layout, resolve_latest, shell_quote, stage_command,
-    upgrade_command,
+    build_http_client, channel_of, compare_versions, detect_install_method, detect_platform_target,
+    download_with_optional_checksum, extra_vibests, extract_tar_gz, format_megabytes,
+    install_versioned_layout, resolve_latest, shell_quote, stage_command, upgrade_command,
 };
 
-pub use self::handoff::{DaemonPlan, DaemonPlanAction, daemon_plan};
+pub use self::handoff::{DaemonPlanAction, daemon_plan};
 use self::handoff::{handoff_daemon, replace_for_update};
 use self::support::{ProgressLine, TempUpdateDir, resolve_curl_bin_dir, run_captured, run_inherit};
 use crate::VERSION;
@@ -111,7 +110,7 @@ async fn stage_and_install(
                     }
                 }
             };
-            let downloaded = download_and_verify(
+            download_with_optional_checksum(
                 &http,
                 &info.archive_url,
                 &info.checksums_url,
@@ -119,30 +118,10 @@ async fn stage_and_install(
                 &archive_path,
                 &mut report_progress,
             )
-            .await;
-            let fetch_result = match downloaded {
-                Ok(_) => Ok(()),
-                Err(UpdateError::Http {
-                    ref url,
-                    ref message,
-                }) if url == &info.checksums_url
-                    && message == "no vibest release is published there yet" =>
-                {
-                    download_file(
-                        &http,
-                        &info.archive_url,
-                        &archive_path,
-                        &mut report_progress,
-                    )
-                    .await
-                    .map(|_| ())
-                }
-                Err(error) => Err(error),
-            };
-            fetch_result
-                .and_then(|()| extract_tar_gz(&archive_path, &stage_dir).map(|_| ()))
-                .err()
-                .map(|error| format!("it could not be fetched ({error})"))
+            .await
+            .and_then(|_| extract_tar_gz(&archive_path, &stage_dir).map(|_| ()))
+            .err()
+            .map(|error| format!("it could not be fetched ({error})"))
         }
     };
 
@@ -189,7 +168,7 @@ async fn stage_and_install(
     match method {
         InstallMethod::Curl { share_dir } => {
             let bin_dir = resolve_curl_bin_dir(share_dir);
-            install_versioned_layout(&stage_dir, &latest, share_dir, &bin_dir, true)
+            install_versioned_layout(&stage_dir, &latest, share_dir, &bin_dir, false)
                 .await
                 .map_err(|err| {
                     format!(
@@ -308,11 +287,11 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
 
     let running = client.ping().await.ok();
     let plan = daemon_plan(running.as_ref(), &target.version, &target.command);
-    if plan.action == DaemonPlanAction::None {
+    if plan == DaemonPlanAction::None {
         return Ok(());
     }
 
-    let daemon_failure = match plan.action {
+    let daemon_failure = match plan {
         DaemonPlanAction::Handoff => {
             progress.stage("Handing over vibestd…");
             let running_ping = running.as_ref().expect("running ping for handoff");

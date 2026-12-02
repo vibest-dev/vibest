@@ -8,7 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 serde_json = { version = "1", features = ["preserve_order"] }
-tokio = { version = "1", features = ["fs", "io-util", "process", "rt", "time"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "process", "rt", "time"] }
 vibest-api = { path = "../vibest-api" }
 vibest-api-types = { path = "../vibest-api-types" }
 vibest-connect = { path = "../vibest-connect" }

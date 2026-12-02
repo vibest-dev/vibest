@@ -8,16 +8,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use vibest_api::{
-    ApiError, DaemonOptions, canonical_current_exe, ensure_daemon, log_path_in, socket_path_in,
-};
+use vibest_api::{ApiError, DaemonOptions, ensure_daemon, log_path_in, socket_path_in};
 use vibest_api_types::PingResult;
 use vibest_update::{UpdateError, probe_binary_version, run_import_check, shell_quote};
 
 use crate::VERSION;
 use crate::caller::check_user_only;
 use crate::commands::daemon::replace::{
-    DaemonTarget, ReplaceOutcome, ReplaceTiming, left_message, replace_daemon,
+    DaemonTarget, ReplaceOutcome, left_message, replace_daemon,
 };
 use crate::commands::daemon::restart_agents::{RestartCaller, restart_agents};
 use crate::parse::Values;
@@ -109,7 +107,7 @@ fn run_restart() -> DispatchOutcome {
     };
 
     let result = block_on(async {
-        if let Err(err) = replace_daemon(&target, ReplaceTiming::default()).await {
+        if let Err(err) = replace_daemon(&target).await {
             if err.outcome == ReplaceOutcome::Declined {
                 write_stdout_line(&format!("{}.", left_message(ReplaceOutcome::Declined)));
                 return Ok(());
@@ -136,8 +134,7 @@ fn run_restart() -> DispatchOutcome {
 }
 
 pub(crate) fn self_command() -> Result<Vec<String>, String> {
-    let exe = canonical_current_exe()
-        .map_err(|error| format!("vibest: could not locate current executable: {error}"))?;
+    let exe = crate::canonical_current_exe().map_err(|error| error.to_string())?;
     Ok(vec![exe.to_string_lossy().into_owned()])
 }
 
@@ -227,7 +224,7 @@ pub(crate) fn daemon_options_for_target(
     target_command: &[String],
 ) -> Result<DaemonOptions, ApiError> {
     let socket = socket_path_in(home);
-    let self_exe = canonical_current_exe().ok();
+    let self_exe = crate::canonical_current_exe().ok();
     let is_self = target_command.len() == 1
         && self_exe
             .as_ref()

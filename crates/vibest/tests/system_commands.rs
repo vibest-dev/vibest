@@ -285,11 +285,11 @@ fn daemon_plan_and_yes_no_parser_match_typescript() {
     };
 
     assert_eq!(
-        daemon_plan(None, "2.0.0", &target_cmd).action,
+        daemon_plan(None, "2.0.0", &target_cmd),
         DaemonPlanAction::None
     );
     assert_eq!(
-        daemon_plan(Some(&ping), "2.0.0", &target_cmd).action,
+        daemon_plan(Some(&ping), "2.0.0", &target_cmd),
         DaemonPlanAction::Restart
     );
 
@@ -297,19 +297,19 @@ fn daemon_plan_and_yes_no_parser_match_typescript() {
     caps.insert("handoff".to_string(), true);
     ping.capabilities = Some(caps);
     assert_eq!(
-        daemon_plan(Some(&ping), "2.0.0", &target_cmd).action,
+        daemon_plan(Some(&ping), "2.0.0", &target_cmd),
         DaemonPlanAction::Handoff
     );
 
     ping.version = "2.0.0".to_string();
     assert_eq!(
-        daemon_plan(Some(&ping), "2.0.0", &target_cmd).action,
+        daemon_plan(Some(&ping), "2.0.0", &target_cmd),
         DaemonPlanAction::Handoff
     );
 
     ping.command = Some(target_cmd.clone());
     assert_eq!(
-        daemon_plan(Some(&ping), "2.0.0", &target_cmd).action,
+        daemon_plan(Some(&ping), "2.0.0", &target_cmd),
         DaemonPlanAction::Keep
     );
 

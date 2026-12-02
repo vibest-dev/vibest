@@ -17,6 +17,8 @@ use crate::rpc::write_stdout_line;
 
 const FIRST_VERSION_RESTARTABLE_WITH_AGENTS: &str = "0.0.1-beta.10";
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
+const STOP_REPLY_TIMEOUT: Duration = Duration::from_secs(55);
+const STOP_OBSERVE_TIMEOUT: Duration = Duration::from_secs(15);
 const OBSERVE_POLL_INTERVAL: Duration = Duration::from_millis(100);
 const START_POLL_INTERVAL: Duration = Duration::from_millis(200);
 
@@ -52,21 +54,6 @@ pub(crate) struct ReplaceFailed {
     pub message: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ReplaceTiming {
-    pub reply: Duration,
-    pub observe: Duration,
-}
-
-impl Default for ReplaceTiming {
-    fn default() -> Self {
-        Self {
-            reply: Duration::from_secs(55),
-            observe: Duration::from_secs(15),
-        }
-    }
-}
-
 pub(crate) fn left_message(outcome: ReplaceOutcome) -> &'static str {
     match outcome {
         ReplaceOutcome::Declined => {
@@ -96,10 +83,6 @@ fn format_duration(duration: Duration) -> String {
     }
 }
 
-fn is_refusal_tag(tag: &str) -> bool {
-    REFUSAL_TAGS.contains(&tag)
-}
-
 fn is_target_ping(ping: &PingResult, old: &PingResult, target: &DaemonTarget) -> bool {
     ping.instance.is_some()
         && ping.instance != old.instance
@@ -107,58 +90,44 @@ fn is_target_ping(ping: &PingResult, old: &PingResult, target: &DaemonTarget) ->
         && ping.command.as_deref() == Some(target.command.as_slice())
 }
 
-fn fail_replace(outcome: ReplaceOutcome, message: impl Into<String>) -> ReplaceFailed {
-    ReplaceFailed {
-        outcome,
-        message: message.into(),
-    }
-}
-
-pub(crate) async fn replace_daemon(
-    target: &DaemonTarget,
-    timing: ReplaceTiming,
-) -> Result<(), ReplaceFailed> {
+pub(crate) async fn replace_daemon(target: &DaemonTarget) -> Result<(), ReplaceFailed> {
     let home = vibest_home();
     let socket = socket_path_in(&home);
-    let client = Client::unix(&socket).map_err(|error| {
-        fail_replace(
-            ReplaceOutcome::Unchanged,
-            format!("could not create client for {}: {error}", socket.display()),
-        )
+    let client = Client::unix(&socket).map_err(|error| ReplaceFailed {
+        outcome: ReplaceOutcome::Unchanged,
+        message: format!("could not create client for {}: {error}", socket.display()),
     })?;
 
-    let old = client.ping().await.ok().ok_or_else(|| {
-        fail_replace(
-            ReplaceOutcome::Unchanged,
-            format!(
-                "no vibestd answers on {} (not running, or not reachable); nothing was stopped. To start one: vibest daemon",
-                socket.display()
-            ),
-        )
+    let old = client.ping().await.ok().ok_or_else(|| ReplaceFailed {
+        outcome: ReplaceOutcome::Unchanged,
+        message: format!(
+            "no vibestd answers on {} (not running, or not reachable); nothing was stopped. To start one: vibest daemon",
+            socket.display()
+        ),
     })?;
 
     let old_pid = ping_pid(&old);
     let Some(old_instance) = old.instance.clone().filter(|_| old.protocol.is_some()) else {
-        return Err(fail_replace(
-            ReplaceOutcome::Unchanged,
-            format!(
+        return Err(ReplaceFailed {
+            outcome: ReplaceOutcome::Unchanged,
+            message: format!(
                 "{} cannot be asked to stop by this vibest (it predates Daemon.Stop). {}",
                 described(&old),
                 stop_by_hand(&socket, old_pid)
             ),
-        ));
+        });
     };
 
     let reported = probe_version_display(&target.command).await;
     if reported != target.version {
-        return Err(fail_replace(
-            ReplaceOutcome::Unchanged,
-            format!(
+        return Err(ReplaceFailed {
+            outcome: ReplaceOutcome::Unchanged,
+            message: format!(
                 "`{} --version` reports {reported}, not {}; vibestd was not stopped",
                 quoted_argv(&target.command),
                 target.version
             ),
-        ));
+        });
     }
 
     if let Some(cannot) = import_check_error(&target.command, &home, &target.version).await {
@@ -167,21 +136,18 @@ pub(crate) async fn replace_daemon(
         } else {
             String::new()
         };
-        return Err(fail_replace(
-            ReplaceOutcome::Unchanged,
-            format!(
+        return Err(ReplaceFailed {
+            outcome: ReplaceOutcome::Unchanged,
+            message: format!(
                 "vibest {} ({}) cannot take over: {cannot}. {} was not stopped and keeps working.{extra}",
                 target.version,
                 quoted_argv(&target.command),
                 described(&old)
             ),
-        ));
+        });
     }
 
-    let same_path = old
-        .command
-        .as_deref()
-        .is_some_and(|cmd| quoted_argv(cmd) == quoted_argv(&target.command));
+    let same_path = old.command.as_deref() == Some(target.command.as_slice());
 
     if !same_path {
         let running_cmd = old
@@ -196,10 +162,10 @@ pub(crate) async fn replace_daemon(
     }
 
     if !is_interactive() {
-        return Err(fail_replace(
-            ReplaceOutcome::Unchanged,
-            "replacing vibestd needs a yes on a terminal; nothing was stopped",
-        ));
+        return Err(ReplaceFailed {
+            outcome: ReplaceOutcome::Unchanged,
+            message: "replacing vibestd needs a yes on a terminal; nothing was stopped".to_string(),
+        });
     }
 
     let quiet_only = old.version.is_empty()
@@ -225,28 +191,34 @@ pub(crate) async fn replace_daemon(
     };
 
     if !ask_yes_no(&question, PROMPT_TIMEOUT, false).await {
-        return Err(fail_replace(
-            ReplaceOutcome::Declined,
-            "not confirmed; nothing was stopped",
-        ));
+        return Err(ReplaceFailed {
+            outcome: ReplaceOutcome::Declined,
+            message: "not confirmed; nothing was stopped".to_string(),
+        });
     }
 
-    send_stop_request(&client, &old_instance, timing.reply).await?;
+    if let Some(note) = send_stop_request(&client, &old_instance, STOP_REPLY_TIMEOUT).await? {
+        write_stdout_line(&note);
+    }
 
-    let Some(after_ping) = wait_for_old_stop(&client, &old_instance, timing.observe).await else {
-        return Err(fail_replace(
-            ReplaceOutcome::Unknown,
-            format!(
+    let Some(after_ping) = wait_for_old_stop(&client, &old_instance, STOP_OBSERVE_TIMEOUT).await
+    else {
+        return Err(ReplaceFailed {
+            outcome: ReplaceOutcome::Unknown,
+            message: format!(
                 "vibestd instance {old_instance} still answers {} after its Stop was sent; it was not stopped, or is still stopping. Stop was not sent again and nothing else was done; see vibest status",
-                format_duration(timing.observe)
+                format_duration(STOP_OBSERVE_TIMEOUT)
             ),
-        ));
+        });
     };
 
     let started = after_ping.is_none();
     if started {
-        let options = daemon_options_for_target(&home, &target.command)
-            .map_err(|error| fail_replace(ReplaceOutcome::Unknown, error.to_string()))?;
+        let options =
+            daemon_options_for_target(&home, &target.command).map_err(|error| ReplaceFailed {
+                outcome: ReplaceOutcome::Unknown,
+                message: error.to_string(),
+            })?;
         if let Err(error) = ensure_daemon(&options).await {
             let detail = match error {
                 ApiError::DaemonUnavailable { message, .. } => message,
@@ -261,23 +233,23 @@ pub(crate) async fn replace_daemon(
                     home.display()
                 ),
             };
-            return Err(fail_replace(
-                ReplaceOutcome::Unknown,
-                format!(
+            return Err(ReplaceFailed {
+                outcome: ReplaceOutcome::Unknown,
+                message: format!(
                     "the old vibestd stopped answering, but the new one did not come up: {detail}. {hint}"
                 ),
-            ));
+            });
         }
     }
 
     let Some(now) = wait_for_new_daemon(&client, &old_instance, DAEMON_START_TIMEOUT).await else {
-        return Err(fail_replace(
-            ReplaceOutcome::Unknown,
-            format!(
+        return Err(ReplaceFailed {
+            outcome: ReplaceOutcome::Unknown,
+            message: format!(
                 "the old vibestd stopped answering, and nothing answers on {} now",
                 socket.display()
             ),
-        ));
+        });
     };
 
     if !is_target_ping(&now, &old, target) {
@@ -291,16 +263,16 @@ pub(crate) async fn replace_daemon(
         } else {
             " (vibest did not start it)"
         };
-        return Err(fail_replace(
-            ReplaceOutcome::Other,
-            format!(
+        return Err(ReplaceFailed {
+            outcome: ReplaceOutcome::Other,
+            message: format!(
                 "the old vibestd stopped answering{started_clause}; {}, instance {}, answers, not vibest {} ({}) as asked{not_started_clause}. vibest does nothing more",
                 described(&now),
                 now.instance.as_deref().unwrap_or("unknown"),
                 target.version,
                 quoted_argv(&target.command)
             ),
-        ));
+        });
     }
 
     let pid_text = ping_pid(&now)
@@ -315,11 +287,44 @@ pub(crate) async fn replace_daemon(
     Ok(())
 }
 
+fn classify_stop_reply(
+    result: Result<DaemonStopResponse, ApiError>,
+    reply_timeout: Duration,
+) -> Result<Option<String>, ReplaceFailed> {
+    match result {
+        Ok(_) => Ok(None),
+        Err(error) if error.is_timeout() => Ok(Some(format!(
+            "No reply to Stop within {}; watching vibestd instead.",
+            format_duration(reply_timeout)
+        ))),
+        Err(ApiError::Tagged(tagged)) if REFUSAL_TAGS.contains(&tagged.tag.as_str()) => {
+            Err(ReplaceFailed {
+                outcome: if tagged.tag == "DaemonBusy" {
+                    ReplaceOutcome::Busy
+                } else {
+                    ReplaceOutcome::Unchanged
+                },
+                message: tagged.message,
+            })
+        }
+        Err(error) => {
+            let tag = match &error {
+                ApiError::Tagged(tagged) => tagged.tag.as_str(),
+                ApiError::Http(_) | ApiError::Status { .. } => "HttpClientError",
+                _ => "defect",
+            };
+            Ok(Some(format!(
+                "The reply to Stop was lost or could not be read ({tag}); watching vibestd instead."
+            )))
+        }
+    }
+}
+
 async fn send_stop_request(
     client: &Client,
     old_instance: &str,
     reply_timeout: Duration,
-) -> Result<(), ReplaceFailed> {
+) -> Result<Option<String>, ReplaceFailed> {
     let cwd = env::current_dir()
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_else(|_| ".".to_string());
@@ -329,45 +334,10 @@ async fn send_stop_request(
     let stop_body = DaemonStopRequest {
         instance: old_instance.to_string(),
     };
-    let stop_result = tokio::time::timeout(
-        reply_timeout,
-        stop_client.post_json::<DaemonStopRequest, DaemonStopResponse>(
-            endpoints::DAEMON_STOP.path,
-            &stop_body,
-        ),
-    )
-    .await;
-
-    match stop_result {
-        Err(_) => {
-            write_stdout_line(&format!(
-                "No reply to Stop within {}; watching vibestd instead.",
-                format_duration(reply_timeout)
-            ));
-            Ok(())
-        }
-        Ok(Err(ApiError::Tagged(tagged))) if is_refusal_tag(&tagged.tag) => {
-            let outcome = if tagged.tag == "DaemonBusy" {
-                ReplaceOutcome::Busy
-            } else {
-                ReplaceOutcome::Unchanged
-            };
-            Err(fail_replace(outcome, tagged.message))
-        }
-        Ok(Err(error)) => {
-            let tag = match &error {
-                ApiError::Tagged(tagged) => tagged.tag.as_str(),
-                ApiError::Http(_) | ApiError::Status { .. } => "HttpClientError",
-                ApiError::Timeout(_) => "Timeout",
-                _ => "defect",
-            };
-            write_stdout_line(&format!(
-                "The reply to Stop was lost or could not be read ({tag}); watching vibestd instead."
-            ));
-            Ok(())
-        }
-        Ok(Ok(_)) => Ok(()),
-    }
+    let result = stop_client
+        .post_json::<DaemonStopRequest, DaemonStopResponse>(endpoints::DAEMON_STOP.path, &stop_body)
+        .await;
+    classify_stop_reply(result, reply_timeout)
 }
 
 async fn wait_for_old_stop(
@@ -411,5 +381,54 @@ async fn wait_for_new_daemon(
         }
         let remaining = deadline.saturating_duration_since(now);
         tokio::time::sleep(START_POLL_INTERVAL.min(remaining)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::net::UnixListener;
+    use std::path::PathBuf;
+    use std::thread;
+
+    use super::*;
+
+    #[test]
+    fn stop_reply_timeout_reports_no_reply_message_without_race() {
+        assert_eq!(
+            classify_stop_reply(
+                Err(ApiError::Timeout("request timed out".to_string())),
+                STOP_REPLY_TIMEOUT,
+            ),
+            Ok(Some(
+                "No reply to Stop within 55s; watching vibestd instead.".to_string()
+            ))
+        );
+
+        let socket = PathBuf::from(format!("/tmp/vb-stop-timeout-{}.sock", std::process::id()));
+        let _ = fs::remove_file(&socket);
+        let listener = UnixListener::bind(&socket).expect("bind stalled unix socket");
+        let server = thread::spawn(move || {
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            thread::sleep(Duration::from_millis(250));
+            drop(stream);
+        });
+
+        let note = crate::commands::daemon::block_on(async {
+            let client = Client::unix(&socket).expect("build unix client");
+            send_stop_request(&client, "inst_stalled", Duration::from_millis(50)).await
+        });
+
+        let _ = server.join();
+        let _ = fs::remove_file(&socket);
+
+        assert_eq!(
+            note,
+            Ok(Some(
+                "No reply to Stop within 50ms; watching vibestd instead.".to_string()
+            ))
+        );
     }
 }

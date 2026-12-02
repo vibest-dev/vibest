@@ -54,14 +54,7 @@ pub(crate) fn incompatible_daemon_message(
         ));
     }
 
-    let server_proto = daemon_protocol.unwrap_or(0);
-    let mismatch = if PROTOCOL > server_proto {
-        format!("vibestd is older ({daemon_ver}); run {MISMATCH_ACTION}")
-    } else {
-        format!(
-            "this agent runs vibest {client_version} (protocol {PROTOCOL}), vibestd runs {daemon_ver} (protocol {server_proto}); run {MISMATCH_ACTION} to restart this agent on it"
-        )
-    };
+    let mismatch = format!("vibestd is older ({daemon_ver}); run {MISMATCH_ACTION}");
     Some(format!(
         "IncompatibleDaemon: {mismatch}. {daemon_desc} on {} speaks {got}; {self_desc} speaks protocol {PROTOCOL}. If `vibest daemon restart` cannot replace it: {by_hand_tail}. A package-version difference alone does not require a restart.",
         socket.display()

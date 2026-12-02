@@ -8,7 +8,7 @@ use vibest_api_types::{
 };
 
 use crate::commands::daemon::replace::{
-    DaemonTarget, ReplaceOutcome, ReplaceTiming, left_message, replace_daemon,
+    DaemonTarget, ReplaceOutcome, left_message, replace_daemon,
 };
 use crate::commands::daemon::{ping_protocol, probe_version_display};
 use crate::rpc::{write_stderr_line, write_stdout_line};
@@ -24,32 +24,19 @@ pub enum DaemonPlanAction {
     Restart,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DaemonPlan {
-    pub action: DaemonPlanAction,
-    pub reason: String,
-}
-
 pub fn daemon_plan(
     ping: Option<&PingResult>,
     target_version: &str,
     target_command: &[String],
-) -> DaemonPlan {
+) -> DaemonPlanAction {
     let Some(info) = ping else {
-        return DaemonPlan {
-            action: DaemonPlanAction::None,
-            reason: "vibestd is not running; the next vibest command starts the new version"
-                .to_string(),
-        };
+        return DaemonPlanAction::None;
     };
     if ping_protocol(info) == Some(PROTOCOL)
         && info.version == target_version
         && info.command.as_deref() == Some(target_command)
     {
-        return DaemonPlan {
-            action: DaemonPlanAction::Keep,
-            reason: format!("vibestd {} already runs this vibest", info.version),
-        };
+        return DaemonPlanAction::Keep;
     }
     let can_handoff = info
         .capabilities
@@ -58,21 +45,9 @@ pub fn daemon_plan(
         .copied()
         == Some(true);
     if can_handoff {
-        DaemonPlan {
-            action: DaemonPlanAction::Handoff,
-            reason: format!(
-                "vibestd {} hands itself over to {target_version} (agents keep running)",
-                info.version
-            ),
-        }
+        DaemonPlanAction::Handoff
     } else {
-        DaemonPlan {
-            action: DaemonPlanAction::Restart,
-            reason: format!(
-                "vibestd {} cannot hand itself over, so it is stopped and {target_version} started",
-                info.version
-            ),
-        }
+        DaemonPlanAction::Restart
     }
 }
 
@@ -92,13 +67,13 @@ pub(crate) async fn handoff_daemon(
         ));
     }
 
-    let old_instance = old.instance.clone().unwrap_or_default();
+    let old_instance = old.instance.as_deref();
     let cwd = env::current_dir()
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or_else(|_| ".".to_string());
     let handoff_client = client.with_headers(CallerHeaders::cli(cwd));
     let payload = DaemonHandoffRequest {
-        instance: old_instance.clone(),
+        instance: old.instance.clone().unwrap_or_default(),
         command: target.command.clone(),
     };
     let reply = handoff_client
@@ -110,7 +85,7 @@ pub(crate) async fn handoff_daemon(
 
     if let Err(error) = reply {
         let still = client.ping().await.ok();
-        if still.as_ref().and_then(|p| p.instance.as_deref()) == Some(old_instance.as_str()) {
+        if still.as_ref().and_then(|p| p.instance.as_deref()) == old_instance {
             let detail = match error {
                 ApiError::Tagged(tagged) => tagged.message,
                 other => other.to_string(),
@@ -125,7 +100,7 @@ pub(crate) async fn handoff_daemon(
     let deadline = Instant::now() + HANDOFF_WATCH_TIMEOUT;
     loop {
         if let Ok(ping) = client.ping().await
-            && ping.instance.as_deref() != Some(old_instance.as_str())
+            && ping.instance.as_deref() != old_instance
             && ping.version == target.version
         {
             return Ok(());
@@ -154,7 +129,7 @@ pub(crate) async fn handoff_daemon(
 }
 
 pub(crate) async fn replace_for_update(target: &DaemonTarget) -> Result<(), String> {
-    match replace_daemon(target, ReplaceTiming::default()).await {
+    match replace_daemon(target).await {
         Ok(()) => Ok(()),
         Err(err) if err.outcome == ReplaceOutcome::Declined => {
             write_stdout_line(&format!(

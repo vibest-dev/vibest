@@ -37,14 +37,6 @@ fn format_pid_suffix(ping: &PingResult) -> String {
     }
 }
 
-fn format_opt_protocol(protocol: Option<f64>) -> String {
-    match protocol {
-        Some(value) if value.is_finite() && value.fract() == 0.0 => format!("{}", value as i64),
-        Some(value) => value.to_string(),
-        None => "undefined".to_string(),
-    }
-}
-
 fn format_number(value: f64) -> String {
     if value.is_finite() && value.fract() == 0.0 {
         format!("{}", value as i64)
@@ -66,26 +58,28 @@ async fn check_daemon(home: &Path, client: &Client) -> (Vec<Finding>, Option<Pin
 
     if ping.is_none() {
         let start_result = match DaemonOptions::from_env() {
-            Ok(options) => ensure_daemon(&options).await.map(|_| ()),
+            Ok(options) => ensure_daemon(&options).await,
             Err(error) => Err(error),
         };
-        ping = client.ping().await.ok();
-        if ping.is_none() {
-            let reason = match start_result {
-                Ok(()) => "no answer".to_string(),
-                Err(error) => start_error_message(error),
-            };
-            findings.push(Finding {
-                mark: FindingMark::Problem,
-                text: format!("not running and did not start: {reason}"),
-                fix: Some(format!("see {}/vibestd.log", home.display())),
-            });
-        } else {
-            findings.push(Finding {
-                mark: FindingMark::Note,
-                text: "was not running; started it".to_string(),
-                fix: None,
-            });
+        match start_result {
+            Ok(started) => {
+                ping = Some(started);
+                findings.push(Finding {
+                    mark: FindingMark::Note,
+                    text: "was not running; started it".to_string(),
+                    fix: None,
+                });
+            }
+            Err(error) => {
+                findings.push(Finding {
+                    mark: FindingMark::Problem,
+                    text: format!(
+                        "not running and did not start: {}",
+                        start_error_message(error)
+                    ),
+                    fix: Some(format!("see {}/vibestd.log", home.display())),
+                });
+            }
         }
     }
 
@@ -164,78 +158,68 @@ async fn check_harnesses(
     ping: Option<&PingResult>,
     talks: bool,
 ) -> (DoctorSection, Vec<String>, usize) {
-    if !talks {
+    let mut usable = Vec::new();
+    let mut width = 0usize;
+
+    let findings = if !talks {
         let why = match ping {
             None => "is not running".to_string(),
-            Some(info) => format!("speaks protocol {}", format_opt_protocol(info.protocol)),
+            Some(info) => format!(
+                "speaks protocol {}",
+                ping_protocol(info)
+                    .map(|proto| proto.to_string())
+                    .unwrap_or_else(|| "undefined".to_string())
+            ),
         };
-        return (
-            DoctorSection {
-                title: "Coding agents (the harnesses vibest starts)".to_string(),
-                findings: vec![harness_note(&why)],
-            },
-            Vec::new(),
-            0,
-        );
-    }
-
-    let listed = client
+        vec![harness_note(&why)]
+    } else if let Ok(rows) = client
         .get_json::<HarnessListResponse>(endpoints::HARNESS_LIST.path)
         .await
-        .ok();
-    let Some(rows) = listed else {
-        return (
-            DoctorSection {
-                title: "Coding agents (the harnesses vibest starts)".to_string(),
-                findings: vec![harness_note("did not answer")],
-            },
-            Vec::new(),
-            0,
-        );
-    };
-
-    let width = rows
-        .iter()
-        .map(|row| row.harness.chars().count())
-        .max()
-        .unwrap_or(0);
-    let usable = rows
-        .iter()
-        .filter(|row| row.problem.is_none())
-        .map(|row| row.harness.clone())
-        .collect();
-    let findings = rows
-        .iter()
-        .map(|row| match row.problem.as_deref() {
-            None => {
-                let default_model = row
-                    .models
-                    .iter()
-                    .find(|model| model.default)
-                    .map(|model| model.model.as_str())
-                    .unwrap_or("chosen by the harness");
-                Finding {
-                    mark: FindingMark::Ok,
-                    text: format!(
-                        "{:<width$}  {} models, default {default_model}",
-                        row.harness,
-                        row.models.len()
-                    ),
-                    fix: None,
+    {
+        width = rows
+            .iter()
+            .map(|row| row.harness.chars().count())
+            .max()
+            .unwrap_or(0);
+        usable = rows
+            .iter()
+            .filter(|row| row.problem.is_none())
+            .map(|row| row.harness.clone())
+            .collect();
+        rows.iter()
+            .map(|row| match row.problem.as_deref() {
+                None => {
+                    let default_model = row
+                        .models
+                        .iter()
+                        .find(|model| model.default)
+                        .map(|model| model.model.as_str())
+                        .unwrap_or("chosen by the harness");
+                    Finding {
+                        mark: FindingMark::Ok,
+                        text: format!(
+                            "{:<width$}  {} models, default {default_model}",
+                            row.harness,
+                            row.models.len()
+                        ),
+                        fix: None,
+                    }
                 }
-            }
-            Some(problem) => Finding {
-                mark: FindingMark::Problem,
-                text: format!(
-                    "{:<width$}  {}",
-                    row.harness,
-                    plain_harness_problem(&row.harness, problem)
-                ),
-                fix: is_outdated(row.version.as_deref(), row.min_version.as_deref())
-                    .then(|| format!("vibest harness update {}", row.harness)),
-            },
-        })
-        .collect();
+                Some(problem) => Finding {
+                    mark: FindingMark::Problem,
+                    text: format!(
+                        "{:<width$}  {}",
+                        row.harness,
+                        plain_harness_problem(&row.harness, problem)
+                    ),
+                    fix: is_outdated(row.version.as_deref(), row.min_version.as_deref())
+                        .then(|| format!("vibest harness update {}", row.harness)),
+                },
+            })
+            .collect()
+    } else {
+        vec![harness_note("did not answer")]
+    };
 
     (
         DoctorSection {
@@ -280,13 +264,46 @@ async fn run_async() -> ExitCode {
     sections.push(harness_section);
 
     if talks {
-        let runtimes = client
-            .post_json::<RuntimeDoctorRequest, RuntimeDoctorResponse>(
-                endpoints::RUNTIME_DOCTOR.path,
-                &RuntimeDoctorRequest { harnesses: usable },
-            )
-            .await
-            .ok();
+        let has_agents = ping
+            .as_ref()
+            .and_then(|info| info.capabilities.as_ref())
+            .and_then(|caps| caps.get(capabilities::AGENTS))
+            .copied()
+            == Some(true);
+
+        let (runtimes, concurrency, agents_listing, loaded) = tokio::join!(
+            async {
+                client
+                    .post_json::<RuntimeDoctorRequest, RuntimeDoctorResponse>(
+                        endpoints::RUNTIME_DOCTOR.path,
+                        &RuntimeDoctorRequest { harnesses: usable },
+                    )
+                    .await
+                    .ok()
+            },
+            async {
+                client
+                    .get_json::<DaemonConcurrencyResponse>(endpoints::DAEMON_CONCURRENCY.path)
+                    .await
+                    .ok()
+            },
+            async {
+                if has_agents {
+                    client
+                        .get_json::<AgentListResponse>(endpoints::AGENT_LIST.path)
+                        .await
+                        .ok()
+                } else {
+                    None
+                }
+            },
+            async {
+                client
+                    .get_json::<Vec<PluginListResponseItem>>(endpoints::PLUGIN_LIST.path)
+                    .await
+                    .ok()
+            },
+        );
 
         if runtimes.as_ref().is_none_or(Vec::is_empty) {
             sections.push(DoctorSection {
@@ -306,10 +323,7 @@ async fn run_async() -> ExitCode {
             sections.extend(runtime_sections(rows, width));
         }
 
-        if let Ok(concurrency) = client
-            .get_json::<DaemonConcurrencyResponse>(endpoints::DAEMON_CONCURRENCY.path)
-            .await
-        {
+        if let Some(concurrency) = concurrency {
             let mut findings = Vec::new();
             if let Some(max) = concurrency.max {
                 findings.push(Finding {
@@ -344,29 +358,11 @@ async fn run_async() -> ExitCode {
             }
         }
 
-        let has_agents = ping
-            .as_ref()
-            .and_then(|info| info.capabilities.as_ref())
-            .and_then(|caps| caps.get(capabilities::AGENTS))
-            .copied()
-            == Some(true);
-        let agents_listing = if has_agents {
-            client
-                .get_json::<AgentListResponse>(endpoints::AGENT_LIST.path)
-                .await
-                .ok()
-        } else {
-            None
-        };
         sections.push(DoctorSection {
             title: "Agent definitions".to_string(),
             findings: agent_definition_findings(has_agents, agents_listing.as_ref()),
         });
 
-        let loaded = client
-            .get_json::<Vec<PluginListResponseItem>>(endpoints::PLUGIN_LIST.path)
-            .await
-            .ok();
         sections.push(DoctorSection {
             title: "Plugins".to_string(),
             findings: plugin_findings(loaded.as_deref()),
