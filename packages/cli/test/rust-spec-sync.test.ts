@@ -413,6 +413,8 @@ describe("Rust CLI spec lockstep and --help parity", () => {
           ["--help", "--help"],
           ["-h", "-h"],
           ["ls", "-h", "--help"],
+          ["ls", "-ah"],
+          ["peek", "ses_1", "-n=hello"],
           ["--new", "True", "ls", "--help"],
           ["--new", "y", "ls", "--help"],
         ]

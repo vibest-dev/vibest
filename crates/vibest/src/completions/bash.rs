@@ -1,5 +1,5 @@
 use super::{
-    Descriptor, all_flag_forms, flag_forms_without_negation, is_repeatable, sanitize,
+    Descriptor, all_flag_forms, flag_forms_without_negation, func_name, is_repeatable, sanitize,
     takes_separate_value,
 };
 use crate::spec::{ArgSpec, FlagSpec, ValueKind};
@@ -57,16 +57,6 @@ fn render_function(
 ) {
     let mut path = parent.to_vec();
     path.push(command.name);
-    let func_name = |segments: &[&str]| {
-        format!(
-            "_{}",
-            segments
-                .iter()
-                .map(|segment| sanitize(segment))
-                .collect::<Vec<_>>()
-                .join("_")
-        )
-    };
 
     lines.push(format!("{}()", func_name(&path)));
     lines.push("{".into());

@@ -97,6 +97,17 @@ pub(super) fn sanitize(text: &str) -> String {
         .collect()
 }
 
+pub(super) fn func_name(segments: &[&str]) -> String {
+    format!(
+        "_{}",
+        segments
+            .iter()
+            .map(|segment| sanitize(segment))
+            .collect::<Vec<_>>()
+            .join("_")
+    )
+}
+
 pub(super) fn dash(alias: &str) -> String {
     match alias.chars().count() {
         1 => format!("-{alias}"),

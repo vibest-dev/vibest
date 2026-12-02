@@ -1,4 +1,6 @@
-use super::{Descriptor, all_flag_forms, dash, escape_choice, is_repeatable, negation, sanitize};
+use super::{
+    Descriptor, all_flag_forms, dash, escape_choice, func_name, is_repeatable, negation, sanitize,
+};
 use crate::spec::{ArgSpec, FlagSpec, ValueKind};
 
 fn escape_zsh(text: &str) -> String {
@@ -99,16 +101,6 @@ pub(super) fn render(program: &str, root: &Descriptor) -> String {
 fn render_function(command: &Descriptor, parent: &[&str], lines: &mut Vec<String>) {
     let mut path = parent.to_vec();
     path.push(command.name);
-    let func_name = |segments: &[&str]| {
-        format!(
-            "_{}",
-            segments
-                .iter()
-                .map(|segment| sanitize(segment))
-                .collect::<Vec<_>>()
-                .join("_")
-        )
-    };
 
     lines.push(format!("{}() {{", func_name(&path)));
     if !command.subcommands.is_empty() {

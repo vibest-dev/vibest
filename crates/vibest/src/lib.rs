@@ -81,26 +81,6 @@ pub fn version_line() -> String {
     format!("vibest v{VERSION}\n")
 }
 
-fn is_short_help_cluster(text: &str) -> bool {
-    let Some(rest) = text.strip_prefix('-') else {
-        return false;
-    };
-    !rest.starts_with('-') && rest.len() > 1 && rest.contains('h')
-}
-
-fn is_passthrough_flag(text: &str) -> bool {
-    matches!(text, "--wizard" | "--log-level" | "--no-help")
-        || text.starts_with("--log-level=")
-        || text.starts_with("--help=")
-        || text.starts_with("-h=")
-        || is_short_help_cluster(text)
-}
-
-fn has_completions_flag(args: &[&str]) -> bool {
-    args.iter()
-        .any(|&arg| arg == "--completions" || arg.starts_with("--completions="))
-}
-
 pub fn classify(args: &[OsString]) -> Route {
     let Some(str_args) = args
         .iter()
@@ -110,29 +90,6 @@ pub fn classify(args: &[OsString]) -> Route {
         return Route::ExecCli;
     };
 
-    let before_dd = match str_args.iter().position(|&arg| arg == "--") {
-        Some(idx) => &str_args[..idx],
-        None => &str_args,
-    };
-
-    if before_dd.iter().any(|&arg| is_passthrough_flag(arg)) {
-        return Route::ExecCli;
-    }
-
-    let wants_help = before_dd.iter().any(|&arg| arg == "-h" || arg == "--help");
-    let wants_completions = has_completions_flag(before_dd);
-
-    if wants_help && wants_completions {
-        return Route::ExecCli;
-    }
-
-    if wants_help {
-        return match help::resolve(before_dd) {
-            Some(path) => Route::Help(path),
-            None => Route::ExecCli,
-        };
-    }
-
     if str_args.len() == 1 {
         match str_args[0] {
             "--version" | "-v" => return Route::Version,
@@ -141,15 +98,16 @@ pub fn classify(args: &[OsString]) -> Route {
         }
     }
 
-    if !wants_completions
-        && str_args.len() >= 2
+    if str_args.len() >= 2
         && str_args[0] == "harness"
         && str_args[1] == "hook"
+        && !parse::has_builtin_flag(&str_args[2..])
     {
         return Route::HarnessHook(str_args[2..].iter().map(|s| (*s).to_owned()).collect());
     }
 
     match parse::parse(&str_args) {
+        ParseOutcome::Help(path) => Route::Help(path),
         ParseOutcome::Completions(shell) => Route::Completions(shell),
         ParseOutcome::Command(parsed) => {
             if parsed.subcommand_names().as_slice() == ["completion"]
@@ -474,6 +432,7 @@ mod tests {
             &["connect", "-h"],
             &["ls", "--help"],
             &["ls", "-h"],
+            &["ls", "-ah"],
             &["project", "ls", "--help"],
             &["task", "update", "-h"],
             &["upgrade", "--help"],
@@ -541,12 +500,13 @@ mod tests {
             &["--new", "True", "ls", "--help"],
             &["ls", "--unknown"],
             &["ls", "--unknown", "--help"],
-            &["ls", "-ah"],
+            &["ls", "-xh"],
             &["ls", "--log-level", "debug"],
             &["result"],
             &["result", "-m", "mini", "ses_1"],
             &["peek"],
             &["peek", "ses_1", "-n", "bad"],
+            &["peek", "ses_1", "-n=hello"],
             &["project", "ls", "-a"],
             &["project", "get", "extra"],
             &["status"],

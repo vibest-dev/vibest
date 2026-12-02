@@ -1,7 +1,6 @@
 use std::env;
 use std::io::{self, IsTerminal};
 
-use crate::parse::is_boolean_literal;
 use crate::spec::{BUILTINS, CommandSpec, FlagSpec, ROOT_HELP_FOOTER, ROOT_SPEC, ValueKind};
 
 #[derive(Clone, Copy)]
@@ -35,109 +34,6 @@ impl Style {
 
 pub fn should_color() -> bool {
     io::stdout().is_terminal() && env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
-}
-
-fn consume_flag_value(flag: &FlagSpec, args: &[&str], index: &mut usize) -> bool {
-    *index += 1;
-    if flag.is_boolean() {
-        if args
-            .get(*index)
-            .is_some_and(|next| is_boolean_literal(next))
-        {
-            *index += 1;
-        }
-        return true;
-    }
-    let Some(next) = args.get(*index) else {
-        return false;
-    };
-    if next.starts_with('-') && *next != "-" {
-        return false;
-    }
-    *index += 1;
-    true
-}
-
-fn consume_flag(current: &'static CommandSpec, args: &[&str], index: &mut usize) -> bool {
-    let arg = args[*index];
-    if let Some(rest) = arg.strip_prefix("--") {
-        if let Some((name, _)) = rest.split_once('=') {
-            if current.find_flag(name).is_some() {
-                *index += 1;
-                return true;
-            }
-            return false;
-        }
-        if let Some(flag) = current.find_flag(rest) {
-            return consume_flag_value(flag, args, index);
-        }
-        if current.find_negated_boolean(rest).is_some() {
-            *index += 1;
-            return !args
-                .get(*index)
-                .is_some_and(|next| is_boolean_literal(next));
-        }
-        return false;
-    }
-
-    if let Some(rest) = arg.strip_prefix('-') {
-        if let Some((short, _)) = rest.split_once('=') {
-            if short.len() == 1 && current.find_flag(short).is_some() {
-                *index += 1;
-                return true;
-            }
-            return false;
-        }
-        if rest.len() == 1
-            && let Some(flag) = current.find_flag(rest)
-        {
-            return consume_flag_value(flag, args, index);
-        }
-    }
-
-    false
-}
-
-pub fn resolve(before_dd: &[&str]) -> Option<Vec<&'static CommandSpec>> {
-    let mut current: &'static CommandSpec = &ROOT_SPEC;
-    let mut path = vec![current];
-    let mut saw_help = false;
-    let mut index = 0;
-
-    while index < before_dd.len() {
-        let arg = before_dd[index];
-        if arg == "--" {
-            break;
-        }
-        if arg == "-h" || arg == "--help" {
-            if saw_help
-                || before_dd
-                    .get(index + 1)
-                    .is_some_and(|next| is_boolean_literal(next))
-            {
-                return None;
-            }
-            saw_help = true;
-            index += 1;
-            continue;
-        }
-        if arg.starts_with('-') && arg != "-" {
-            if !consume_flag(current, before_dd, &mut index) {
-                return None;
-            }
-            continue;
-        }
-        if !current.commands.is_empty() {
-            let sub = current.find_subcommand(arg)?;
-            path.push(sub);
-            current = sub;
-            index += 1;
-            continue;
-        }
-        index += 1;
-    }
-
-    saw_help.then_some(path)
 }
 
 fn flag_row(flag: &FlagSpec, style: Style) -> (String, String) {
@@ -339,6 +235,7 @@ pub fn render(path: &[&'static CommandSpec], colors: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parse::{ParseOutcome, parse};
 
     fn strip_ansi(text: &str) -> String {
         let mut out = String::with_capacity(text.len());
@@ -358,85 +255,6 @@ mod tests {
         out
     }
 
-    fn path_names(args: &[&str]) -> Option<Vec<&'static str>> {
-        resolve(args).map(|path| path.into_iter().map(|spec| spec.name).collect())
-    }
-
-    #[test]
-    fn resolves_valid_help_paths_and_aliases() {
-        assert_eq!(path_names(&["--help"]), Some(vec!["vibest"]));
-        assert_eq!(path_names(&["-h"]), Some(vec!["vibest"]));
-        assert_eq!(path_names(&["ls", "--help"]), Some(vec!["vibest", "ls"]));
-        assert_eq!(path_names(&["--help", "ls"]), Some(vec!["vibest", "ls"]));
-        assert_eq!(
-            path_names(&["task", "update", "-h"]),
-            Some(vec!["vibest", "task", "update"])
-        );
-        assert_eq!(
-            path_names(&["upgrade", "--help"]),
-            Some(vec!["vibest", "update"])
-        );
-        assert_eq!(
-            path_names(&["mcp", "rm", "--help"]),
-            Some(vec!["vibest", "mcp", "remove"])
-        );
-        assert_eq!(
-            path_names(&["mcp", "auth", "start", "-h"]),
-            Some(vec!["vibest", "mcp", "auth", "start"])
-        );
-        assert_eq!(
-            path_names(&["connect", "--help"]),
-            Some(vec!["vibest", "connect"])
-        );
-        assert_eq!(
-            path_names(&["herdr", "startup", "--help"]),
-            Some(vec!["vibest", "herdr", "startup"])
-        );
-        assert_eq!(
-            path_names(&["--new", "ls", "--help"]),
-            Some(vec!["vibest", "ls"])
-        );
-        assert_eq!(
-            path_names(&["--new", "y", "ls", "--help"]),
-            Some(vec!["vibest", "ls"])
-        );
-        assert_eq!(
-            path_names(&["--new", "n", "ls", "--help"]),
-            Some(vec!["vibest", "ls"])
-        );
-        assert_eq!(
-            path_names(&["--harness", "ls", "--help"]),
-            Some(vec!["vibest"])
-        );
-        assert_eq!(
-            path_names(&["run", "claude", "--help"]),
-            Some(vec!["vibest", "run"])
-        );
-        assert_eq!(
-            path_names(&["ls", "--all", "--help"]),
-            Some(vec!["vibest", "ls"])
-        );
-    }
-
-    #[test]
-    fn rejects_unknown_paths_duplicate_help_double_dash_and_case_mismatched_booleans() {
-        assert_eq!(path_names(&["--help", "--help"]), None);
-        assert_eq!(path_names(&["-h", "-h"]), None);
-        assert_eq!(path_names(&["ls", "-h", "--help"]), None);
-        assert_eq!(path_names(&["--new", "True", "ls", "--help"]), None);
-        assert_eq!(path_names(&["--help", "y"]), None);
-        assert_eq!(path_names(&["--help", "n"]), None);
-        assert_eq!(path_names(&["--help", "false"]), None);
-        assert_eq!(path_names(&["nonexistent", "--help"]), None);
-        assert_eq!(path_names(&["skill", "list", "--help"]), None);
-        assert_eq!(path_names(&["harness", "hook", "--help"]), None);
-        assert_eq!(path_names(&["harness", "hook", "-h"]), None);
-        assert_eq!(path_names(&["send", "ses_1", "--", "--help"]), None);
-        assert_eq!(path_names(&["send", "ses_1", "--", "-h"]), None);
-        assert_eq!(path_names(&["ls", "--unknown", "--help"]), None);
-        assert_eq!(path_names(&["ls", "-ah"]), None);
-    }
-
     #[test]
     fn renders_root_and_subcommand_help_with_and_without_color() {
         let root_plain = render(&[&ROOT_SPEC], false);
@@ -451,7 +269,9 @@ mod tests {
         assert!(root_color.contains("\x1b[36mvibest <subcommand> [flags]\x1b[0m"));
         assert_eq!(strip_ansi(&root_color), root_plain);
 
-        let ls_path = resolve(&["ls", "--help"]).expect("ls help");
+        let ParseOutcome::Help(ls_path) = parse(&["ls", "--help"]) else {
+            panic!("expected Help for ls --help");
+        };
         let ls_plain = render(&ls_path, false);
         assert!(ls_plain.contains("USAGE\n  vibest ls [flags]"));
         assert!(!ls_plain.contains("FOR AI AGENTS"));

@@ -9,6 +9,7 @@ const MAX_SAFE_INT_F64: f64 = 9_007_199_254_740_991.0;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ParseOutcome {
+    Help(Vec<&'static CommandSpec>),
     Completions(Shell),
     Command(ParsedCommand),
     Fallback,
@@ -38,7 +39,6 @@ enum ParsedValue {
     Text(Option<String>),
     Int(Option<i64>),
     List(Vec<String>),
-    Pairs(Vec<(String, String)>),
 }
 
 impl Values {
@@ -70,24 +70,10 @@ impl Values {
         }
     }
 
-    pub fn flag_pairs(&self, name: &str) -> Vec<(String, String)> {
-        match self.flags.get(name) {
-            Some(ParsedValue::Pairs(items)) => items.clone(),
-            _ => Vec::new(),
-        }
-    }
-
     pub fn arg_string(&self, name: &str) -> Option<String> {
         match self.args.get(name) {
             Some(ParsedValue::Text(value)) => value.clone(),
             _ => None,
-        }
-    }
-
-    pub fn arg_list(&self, name: &str) -> Vec<String> {
-        match self.args.get(name) {
-            Some(ParsedValue::List(items)) => items.clone(),
-            _ => Vec::new(),
         }
     }
 }
@@ -138,18 +124,16 @@ fn digits(text: &str, allow_empty: bool) -> bool {
     (allow_empty || !text.is_empty()) && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-fn is_negative_number(text: &str) -> bool {
-    let Some(number) = text.strip_prefix('-') else {
-        return false;
-    };
-    let (mantissa, exponent) = match number.split_once(['e', 'E']) {
+fn is_decimal_number(unsigned: &str, allow_trailing_dot: bool) -> bool {
+    let (mantissa, exponent) = match unsigned.split_once(['e', 'E']) {
         Some((m, e)) => (m, Some(e)),
-        None => (number, None),
+        None => (unsigned, None),
     };
     let mantissa_ok = match mantissa.split_once('.') {
         Some((int_part, frac_part)) => {
-            digits(frac_part, true)
-                && (digits(int_part, false) || (int_part.is_empty() && !frac_part.is_empty()))
+            digits(int_part, true)
+                && digits(frac_part, allow_trailing_dot)
+                && (!int_part.is_empty() || !frac_part.is_empty())
         }
         None => digits(mantissa, false),
     };
@@ -160,21 +144,14 @@ fn is_negative_number(text: &str) -> bool {
     mantissa_ok && exponent_ok
 }
 
+fn is_negative_number(text: &str) -> bool {
+    text.strip_prefix('-')
+        .is_some_and(|unsigned| is_decimal_number(unsigned, true))
+}
+
 pub fn parse_int(text: &str) -> Option<i64> {
     let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
-    let (mantissa, exponent) = match unsigned.split_once(['e', 'E']) {
-        Some((m, e)) => (m, Some(e)),
-        None => (unsigned, None),
-    };
-    let mantissa_ok = match mantissa.split_once('.') {
-        Some((int_part, frac_part)) => digits(frac_part, false) && digits(int_part, true),
-        None => digits(mantissa, false),
-    };
-    let exponent_ok = exponent.is_none_or(|exp| {
-        let stripped = exp.strip_prefix(['+', '-']).unwrap_or(exp);
-        digits(stripped, false)
-    });
-    if !mantissa_ok || !exponent_ok {
+    if !is_decimal_number(unsigned, false) {
         return None;
     }
     let number: f64 = text.parse().ok()?;
@@ -254,6 +231,13 @@ fn resolve_flag(
         .map(|flag| (flag, false))
 }
 
+pub fn has_builtin_flag(args: &[&str]) -> bool {
+    let (tokens, _) = lex(args);
+    tokens
+        .iter()
+        .any(|token| resolve_flag(token, BUILTINS).is_some())
+}
+
 fn consume_flag_value(
     rest: &[Token<'_>],
     token: &Token<'_>,
@@ -320,6 +304,13 @@ fn consume_builtins<'a>(tokens: &[Token<'a>]) -> Option<(RawFlagMap, Vec<Token<'
         }
 
         if let Some((flag, negated)) = resolve_flag(token, BUILTINS) {
+            if flag.name == "help"
+                && (negated
+                    || token.inline().is_some()
+                    || matches!(tokens.get(index), Some(Token::Value(value)) if is_boolean_literal(value)))
+            {
+                return None;
+            }
             let (value, used) = consume_flag_value(&tokens[index..], token, flag, negated)?;
             index += used;
             builtins.entry(flag.name).or_default().push(value);
@@ -338,7 +329,11 @@ struct RawTree {
     args: Vec<String>,
 }
 
-fn parse_levels(mut tokens: Vec<Token<'_>>, trailing: &[&str]) -> Option<RawTree> {
+fn parse_levels(
+    mut tokens: Vec<Token<'_>>,
+    trailing: &[&str],
+    allow_parent_flags: bool,
+) -> Option<RawTree> {
     let mut path = vec![&ROOT_SPEC];
 
     loop {
@@ -355,7 +350,7 @@ fn parse_levels(mut tokens: Vec<Token<'_>>, trailing: &[&str]) -> Option<RawTree
                 Token::Value(value) => {
                     if awaiting_subcommand {
                         if let Some(sub) = spec.find_subcommand(value) {
-                            if !flags.is_empty() {
+                            if !allow_parent_flags && !flags.is_empty() {
                                 return None;
                             }
                             matched_sub = Some(sub);
@@ -390,52 +385,48 @@ fn parse_levels(mut tokens: Vec<Token<'_>>, trailing: &[&str]) -> Option<RawTree
     }
 }
 
-enum Scalar {
-    Bool(bool),
-    Text(String),
-    Int(i64),
-    Pair(String, String),
-}
-
-impl Scalar {
-    fn into_text(self) -> String {
-        match self {
-            Self::Text(text) => text,
-            Self::Bool(value) => value.to_string(),
-            Self::Int(value) => value.to_string(),
-            Self::Pair(key, value) => format!("{key}={value}"),
-        }
+fn validate_key_value(raw: &str) -> Option<String> {
+    let (key, value) = raw.split_once('=')?;
+    if key.is_empty() || value.is_empty() {
+        return None;
     }
+    Some(raw.to_string())
 }
 
-fn parse_scalar(kind: ValueKind, raw: &str) -> Option<Scalar> {
+fn parse_single(kind: ValueKind, raw: &str) -> Option<ParsedValue> {
     match kind {
-        ValueKind::Boolean => parse_bool(raw).map(Scalar::Bool),
-        ValueKind::String => Some(Scalar::Text(raw.to_string())),
-        ValueKind::Int => parse_int(raw).map(Scalar::Int),
+        ValueKind::Boolean => parse_bool(raw).map(|value| ParsedValue::Bool(Some(value))),
+        ValueKind::String => Some(ParsedValue::Text(Some(raw.to_string()))),
+        ValueKind::Int => parse_int(raw).map(|value| ParsedValue::Int(Some(value))),
         ValueKind::Choice(choices) => choices
             .contains(&raw)
-            .then(|| Scalar::Text(raw.to_string())),
-        ValueKind::KeyValue => {
-            let (key, value) = raw.split_once('=')?;
-            if key.is_empty() || value.is_empty() {
-                return None;
-            }
-            Some(Scalar::Pair(key.to_string(), value.to_string()))
-        }
+            .then(|| ParsedValue::Text(Some(raw.to_string()))),
+        ValueKind::KeyValue => validate_key_value(raw).map(|value| ParsedValue::Text(Some(value))),
     }
 }
 
-fn single_value(kind: ValueKind, parsed: Option<Scalar>) -> ParsedValue {
+fn parse_list_item(kind: ValueKind, raw: &str) -> Option<String> {
     match kind {
-        ValueKind::Boolean => {
-            ParsedValue::Bool(parsed.map(|val| matches!(val, Scalar::Bool(true))))
-        }
-        ValueKind::Int => ParsedValue::Int(parsed.and_then(|val| match val {
-            Scalar::Int(number) => Some(number),
-            _ => None,
-        })),
-        _ => ParsedValue::Text(parsed.map(Scalar::into_text)),
+        ValueKind::Boolean => parse_bool(raw).map(|value| value.to_string()),
+        ValueKind::String => Some(raw.to_string()),
+        ValueKind::Int => parse_int(raw).map(|value| value.to_string()),
+        ValueKind::Choice(choices) => choices.contains(&raw).then(|| raw.to_string()),
+        ValueKind::KeyValue => validate_key_value(raw),
+    }
+}
+
+fn empty_single(kind: ValueKind) -> ParsedValue {
+    match kind {
+        ValueKind::Boolean => ParsedValue::Bool(None),
+        ValueKind::Int => ParsedValue::Int(None),
+        ValueKind::String | ValueKind::Choice(_) | ValueKind::KeyValue => ParsedValue::Text(None),
+    }
+}
+
+fn default_single(default: DefaultValue) -> ParsedValue {
+    match default {
+        DefaultValue::Bool(value) => ParsedValue::Bool(Some(value)),
+        DefaultValue::Text(value) => ParsedValue::Text(Some(value.to_string())),
     }
 }
 
@@ -455,41 +446,22 @@ fn validate_flag(flag: &FlagSpec, raw_flags: &RawFlagMap) -> Option<ParsedValue>
             {
                 return None;
             }
-            let parsed: Vec<Scalar> = given
+            let parsed: Vec<String> = given
                 .iter()
-                .map(|raw| parse_scalar(flag.kind, raw))
+                .map(|raw| parse_list_item(flag.kind, raw))
                 .collect::<Option<Vec<_>>>()?;
-            match flag.kind {
-                ValueKind::KeyValue => Some(ParsedValue::Pairs(
-                    parsed
-                        .into_iter()
-                        .filter_map(|item| match item {
-                            Scalar::Pair(key, value) => Some((key, value)),
-                            _ => None,
-                        })
-                        .collect(),
-                )),
-                _ => Some(ParsedValue::List(
-                    parsed.into_iter().map(Scalar::into_text).collect(),
-                )),
-            }
+            Some(ParsedValue::List(parsed))
         }
-        count => {
-            let parsed = match given {
-                [] => match count {
-                    Count::Required => return None,
-                    Count::Optional => None,
-                    Count::Default(DefaultValue::Bool(value)) => Some(Scalar::Bool(value)),
-                    Count::Default(DefaultValue::Text(value)) => {
-                        Some(Scalar::Text(value.to_string()))
-                    }
-                    Count::Repeated { .. } => unreachable!(),
-                },
-                [raw] => Some(parse_scalar(flag.kind, raw)?),
-                _ => return None,
-            };
-            Some(single_value(flag.kind, parsed))
-        }
+        count => match given {
+            [] => match count {
+                Count::Required => None,
+                Count::Optional => Some(empty_single(flag.kind)),
+                Count::Default(default) => Some(default_single(default)),
+                Count::Repeated { .. } => unreachable!(),
+            },
+            [raw] => parse_single(flag.kind, raw),
+            _ => None,
+        },
     }
 }
 
@@ -505,27 +477,18 @@ fn validate_arg<'a>(arg: &ArgSpec, remaining: &'a [String]) -> Option<(ParsedVal
             }
             let parsed: Vec<String> = remaining[..count]
                 .iter()
-                .map(|raw| parse_scalar(arg.kind, raw).map(Scalar::into_text))
+                .map(|raw| parse_list_item(arg.kind, raw))
                 .collect::<Option<Vec<_>>>()?;
             Some((ParsedValue::List(parsed), &remaining[count..]))
         }
         count => match remaining.split_first() {
             None => match count {
                 Count::Required => None,
-                Count::Optional => Some((single_value(arg.kind, None), remaining)),
-                Count::Default(DefaultValue::Bool(value)) => {
-                    Some((single_value(arg.kind, Some(Scalar::Bool(value))), remaining))
-                }
-                Count::Default(DefaultValue::Text(value)) => Some((
-                    single_value(arg.kind, Some(Scalar::Text(value.to_string()))),
-                    remaining,
-                )),
+                Count::Optional => Some((empty_single(arg.kind), remaining)),
+                Count::Default(default) => Some((default_single(default), remaining)),
                 Count::Repeated { .. } => unreachable!(),
             },
-            Some((first, rest)) => {
-                let parsed = parse_scalar(arg.kind, first)?;
-                Some((single_value(arg.kind, Some(parsed)), rest))
-            }
+            Some((first, rest)) => Some((parse_single(arg.kind, first)?, rest)),
         },
     }
 }
@@ -564,30 +527,43 @@ pub fn parse(args: &[&str]) -> ParseOutcome {
     };
 
     let has_builtin = |name: &str| builtins.get(name).is_some_and(|list| !list.is_empty());
-    if has_builtin("help")
-        || has_builtin("version")
-        || has_builtin("wizard")
-        || has_builtin("log-level")
-    {
+    if has_builtin("version") || has_builtin("wizard") || has_builtin("log-level") {
         return ParseOutcome::Fallback;
     }
 
-    if let Some(comp_values) = builtins.get("completions")
-        && !comp_values.is_empty()
-    {
+    let wants_help = has_builtin("help");
+    let wants_completions = has_builtin("completions");
+    if wants_help && wants_completions {
+        return ParseOutcome::Fallback;
+    }
+
+    if wants_help {
+        if builtins.get("help").is_none_or(|list| list.len() != 1) {
+            return ParseOutcome::Fallback;
+        }
+        let Some(tree) = parse_levels(remainder, trailing, true) else {
+            return ParseOutcome::Fallback;
+        };
+        return ParseOutcome::Help(tree.path);
+    }
+
+    if wants_completions {
+        let Some(comp_values) = builtins.get("completions") else {
+            return ParseOutcome::Fallback;
+        };
         if comp_values.len() != 1 {
             return ParseOutcome::Fallback;
         }
         let Some(shell) = Shell::parse(&comp_values[0]) else {
             return ParseOutcome::Fallback;
         };
-        if parse_levels(remainder, trailing).is_none() {
+        if parse_levels(remainder, trailing, false).is_none() {
             return ParseOutcome::Fallback;
         }
         return ParseOutcome::Completions(shell);
     }
 
-    let Some(tree) = parse_levels(remainder, trailing) else {
+    let Some(tree) = parse_levels(remainder, trailing, false) else {
         return ParseOutcome::Fallback;
     };
     let Some(&leaf) = tree.path.last() else {
@@ -614,6 +590,13 @@ pub fn parse_command(args: &[&str]) -> Option<ParsedCommand> {
 mod tests {
     use super::*;
 
+    fn help_names(args: &[&str]) -> Option<Vec<&'static str>> {
+        match parse(args) {
+            ParseOutcome::Help(path) => Some(path.into_iter().map(|spec| spec.name).collect()),
+            _ => None,
+        }
+    }
+
     #[test]
     fn parses_boolean_literals_and_safe_integers() {
         for truthy in ["true", "yes", "on", "1", "y"] {
@@ -636,9 +619,103 @@ mod tests {
         assert_eq!(parse_int("9007199254740992"), None);
         assert_eq!(parse_int("-9007199254740992"), None);
         assert_eq!(parse_int("1.5"), None);
+        assert_eq!(parse_int("1."), None);
         assert_eq!(parse_int("abc"), None);
         assert_eq!(parse_int(""), None);
         assert_eq!(parse_int("0x10"), None);
+    }
+
+    #[test]
+    fn parses_help_paths_aliases_short_clusters_and_guardrails() {
+        assert_eq!(help_names(&["--help"]), Some(vec!["vibest"]));
+        assert_eq!(help_names(&["-h"]), Some(vec!["vibest"]));
+        assert_eq!(help_names(&["ls", "--help"]), Some(vec!["vibest", "ls"]));
+        assert_eq!(help_names(&["--help", "ls"]), Some(vec!["vibest", "ls"]));
+        assert_eq!(help_names(&["ls", "-ah"]), Some(vec!["vibest", "ls"]));
+        assert_eq!(
+            help_names(&["task", "update", "-h"]),
+            Some(vec!["vibest", "task", "update"])
+        );
+        assert_eq!(
+            help_names(&["upgrade", "--help"]),
+            Some(vec!["vibest", "update"])
+        );
+        assert_eq!(
+            help_names(&["mcp", "rm", "--help"]),
+            Some(vec!["vibest", "mcp", "remove"])
+        );
+        assert_eq!(
+            help_names(&["mcp", "auth", "start", "-h"]),
+            Some(vec!["vibest", "mcp", "auth", "start"])
+        );
+        assert_eq!(
+            help_names(&["connect", "--help"]),
+            Some(vec!["vibest", "connect"])
+        );
+        assert_eq!(
+            help_names(&["herdr", "startup", "--help"]),
+            Some(vec!["vibest", "herdr", "startup"])
+        );
+        assert_eq!(
+            help_names(&["--new", "ls", "--help"]),
+            Some(vec!["vibest", "ls"])
+        );
+        assert_eq!(
+            help_names(&["--new", "y", "ls", "--help"]),
+            Some(vec!["vibest", "ls"])
+        );
+        assert_eq!(
+            help_names(&["--new", "n", "ls", "--help"]),
+            Some(vec!["vibest", "ls"])
+        );
+        assert_eq!(
+            help_names(&["--harness", "ls", "--help"]),
+            Some(vec!["vibest"])
+        );
+        assert_eq!(
+            help_names(&["run", "claude", "--help"]),
+            Some(vec!["vibest", "run"])
+        );
+        assert_eq!(
+            help_names(&["ls", "--all", "--help"]),
+            Some(vec!["vibest", "ls"])
+        );
+
+        for non_help in [
+            &["--help", "--help"][..],
+            &["-h", "-h"],
+            &["ls", "-h", "--help"],
+            &["--new", "True", "ls", "--help"],
+            &["--help", "y"],
+            &["--help", "n"],
+            &["--help", "false"],
+            &["--help=true"],
+            &["-h=true"],
+            &["--no-help"],
+            &["nonexistent", "--help"],
+            &["skill", "list", "--help"],
+            &["harness", "hook", "--help"],
+            &["harness", "hook", "-h"],
+            &["ls", "--unknown", "--help"],
+            &["ls", "-xh"],
+            &["peek", "ses_1", "-n=hello"],
+            &["peek", "ses_1", "-n=h"],
+        ] {
+            assert_eq!(
+                parse(non_help),
+                ParseOutcome::Fallback,
+                "expected fallback for {non_help:?}"
+            );
+        }
+
+        assert!(matches!(
+            parse(&["send", "ses_1", "--", "--help"]),
+            ParseOutcome::Command(_)
+        ));
+        assert!(matches!(
+            parse(&["send", "ses_1", "--", "-h"]),
+            ParseOutcome::Command(_)
+        ));
     }
 
     #[test]
