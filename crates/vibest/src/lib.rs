@@ -158,6 +158,7 @@ pub fn exec_cli(args: &[OsString]) -> ExitCode {
     };
 
     let mut command = Command::new(&target);
+    command.arg0(&self_exe);
     command.args(args);
     if env::var_os("VIBEST_CLI").is_none_or(|value| value.is_empty()) {
         command.env("VIBEST_CLI", &self_exe);
