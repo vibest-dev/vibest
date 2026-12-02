@@ -253,6 +253,36 @@ where
     })
 }
 
+pub async fn fetch_optional_checksum(
+    client: &reqwest::Client,
+    checksum_url: &str,
+    asset_name: &str,
+) -> Result<Option<String>, UpdateError> {
+    let response = client
+        .get(checksum_url)
+        .timeout(DEFAULT_HTTP_TIMEOUT)
+        .send()
+        .await
+        .map_err(|err| UpdateError::Http {
+            url: checksum_url.to_string(),
+            message: err.to_string(),
+        })?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Ok(None);
+    }
+    if !response.status().is_success() {
+        return Err(UpdateError::Http {
+            url: checksum_url.to_string(),
+            message: format!("HTTP {}", response.status()),
+        });
+    }
+    let body = response.text().await.map_err(|err| UpdateError::Http {
+        url: checksum_url.to_string(),
+        message: err.to_string(),
+    })?;
+    find_expected_checksum(&body, asset_name, checksum_url).map(Some)
+}
+
 pub async fn download_and_verify<F>(
     client: &reqwest::Client,
     archive_url: &str,
@@ -267,6 +297,28 @@ where
     let expected = fetch_expected_checksum(client, checksum_url, asset_name).await?;
     let downloaded = download_file(client, archive_url, dest, on_progress).await?;
     if let Err(err) = verify_sha256(&downloaded.sha256, &expected, asset_name) {
+        let _ = tokio::fs::remove_file(dest).await;
+        return Err(err);
+    }
+    Ok(downloaded)
+}
+
+pub async fn download_with_optional_checksum<F>(
+    client: &reqwest::Client,
+    archive_url: &str,
+    checksum_url: &str,
+    asset_name: &str,
+    dest: &Path,
+    on_progress: F,
+) -> Result<DownloadedFile, UpdateError>
+where
+    F: FnMut(DownloadProgress),
+{
+    let expected = fetch_optional_checksum(client, checksum_url, asset_name).await?;
+    let downloaded = download_file(client, archive_url, dest, on_progress).await?;
+    if let Some(expected_hash) = expected
+        && let Err(err) = verify_sha256(&downloaded.sha256, &expected_hash, asset_name)
+    {
         let _ = tokio::fs::remove_file(dest).await;
         return Err(err);
     }

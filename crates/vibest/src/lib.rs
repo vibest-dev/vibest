@@ -657,6 +657,50 @@ mod tests {
             classify(&os_args(&["status"])),
             Route::Command(Command::Status)
         );
+        assert_eq!(
+            classify(&os_args(&["daemon"])),
+            Route::Command(Command::Daemon(commands::daemon::DaemonCommand::Start))
+        );
+        assert_eq!(
+            classify(&os_args(&["daemon", "restart"])),
+            Route::Command(Command::Daemon(commands::daemon::DaemonCommand::Restart))
+        );
+        assert_eq!(
+            classify(&os_args(&["doctor"])),
+            Route::Command(Command::Doctor)
+        );
+        assert_eq!(
+            classify(&os_args(&["update"])),
+            Route::Command(Command::Update(commands::update::UpdateCommand {
+                beta: false,
+                stable: false,
+                yes: false,
+                restart_agents_after: None,
+            }))
+        );
+        assert_eq!(
+            classify(&os_args(&["upgrade", "--beta", "--yes"])),
+            Route::Command(Command::Update(commands::update::UpdateCommand {
+                beta: true,
+                stable: false,
+                yes: true,
+                restart_agents_after: None,
+            }))
+        );
+        assert_eq!(
+            classify(&os_args(&[
+                "update",
+                "--stable",
+                "--restart-agents-after",
+                "42"
+            ])),
+            Route::Command(Command::Update(commands::update::UpdateCommand {
+                beta: false,
+                stable: true,
+                yes: false,
+                restart_agents_after: Some(42),
+            }))
+        );
 
         for help_case in [
             &["-h"][..],
@@ -752,6 +796,9 @@ mod tests {
             &["harness", "hook", "-h"],
             &["harness", "hook", "/api/hook/ready", "--wizard"],
             &["ls", "--log-level", "debug"],
+            &["daemon", "--foreground"],
+            &["daemon", "--foreground", "--import"],
+            &["daemon", "import-check"],
         ] {
             assert_eq!(
                 classify(&os_args(passthrough)),

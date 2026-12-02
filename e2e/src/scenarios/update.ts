@@ -356,19 +356,18 @@ const checks: ReadonlyArray<Check> = [
 
           if (url === "/version") return new Response("999.0.0\n")
 
-          if (url === "/install.sh")
-            return holdInstaller.armed
-              ? Promise.race([announced.promise, Bun.sleep(30_000).then(() => false)]).then((seen) => {
-                  holdInstaller.announcedFirst = seen
-
-                  return new Response(Bun.file(installSh))
-                })
-              : new Response(Bun.file(installSh))
+          if (url === "/install.sh") return new Response(Bun.file(installSh))
 
           if (url === `/${archive}`) {
             downloads++
 
-            return new Response(Bun.file(path.join(root, archive)))
+            return holdInstaller.armed
+              ? Promise.race([announced.promise, Bun.sleep(30_000).then(() => false)]).then((seen) => {
+                  holdInstaller.announcedFirst = seen
+
+                  return new Response(Bun.file(path.join(root, archive)))
+                })
+              : new Response(Bun.file(path.join(root, archive)))
           }
 
           return new Response("not found", { status: 404 })
