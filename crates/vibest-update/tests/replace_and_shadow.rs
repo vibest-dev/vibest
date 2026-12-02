@@ -1,58 +1,83 @@
+mod common;
+
+use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::path::PathBuf;
 use std::time::Duration;
 
+use common::{TempDir, write_executable};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use tar::{Builder, EntryType, Header};
 use vibest_update::{
-    FindingMark, UpdateError, atomic_swap_layout, atomic_swap_layout_with_check,
-    extra_vibests_in_path, extract_tar_gz, install_versioned_layout, probe_binary_version,
-    run_import_check,
+    FindingMark, UpdateError, extra_vibests_in_path, extract_tar_gz, install_versioned_layout,
+    probe_binary_version, update_notice_from_env,
 };
 
-static TEST_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
-
-struct TempDir {
-    path: PathBuf,
+struct EnvGuard {
+    saved: Vec<(&'static str, Option<OsString>)>,
 }
 
-impl TempDir {
-    fn new(prefix: &str) -> Self {
-        let seq = TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "vibest-update-replace-{prefix}-{}-{seq}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
-        Self { path }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
+impl EnvGuard {
+    fn set(vars: &[(&'static str, &str)]) -> Self {
+        let saved = vars
+            .iter()
+            .map(|(key, _)| (*key, std::env::var_os(key)))
+            .collect();
+        for (key, value) in vars {
+            unsafe {
+                std::env::set_var(key, value);
+            }
+        }
+        Self { saved }
     }
 }
 
-impl Drop for TempDir {
+impl Drop for EnvGuard {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
+        for (key, value) in &self.saved {
+            unsafe {
+                match value {
+                    Some(prev) => std::env::set_var(key, prev),
+                    None => std::env::remove_var(key),
+                }
+            }
+        }
     }
-}
-
-fn write_executable(path: &Path, content: &str) {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).unwrap();
-    }
-    fs::write(path, content).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
 #[test]
-fn extract_tar_gz_blocks_parent_traversal_and_escaping_symlinks() {
-    let temp = TempDir::new("traversal");
+fn extract_tar_gz_accepts_dot_root_dir_and_rejects_symlinks_hardlinks_and_traversal() {
+    let temp = TempDir::new("archive-security");
+
+    let dot_root_archive = temp.path().join("dot-root.tar.gz");
+    {
+        let file = fs::File::create(&dot_root_archive).unwrap();
+        let encoder = GzEncoder::new(file, Compression::default());
+        let mut builder = Builder::new(encoder);
+
+        let mut dir_header = Header::new_gnu();
+        dir_header.set_size(0);
+        dir_header.set_mode(0o755);
+        dir_header.set_entry_type(EntryType::Directory);
+        dir_header.set_cksum();
+        builder.append_data(&mut dir_header, ".", &[][..]).unwrap();
+
+        let mut file_header = Header::new_gnu();
+        file_header.set_size(5);
+        file_header.set_mode(0o755);
+        file_header.set_entry_type(EntryType::Regular);
+        file_header.set_cksum();
+        builder
+            .append_data(&mut file_header, "./bin/vibest", &b"hello"[..])
+            .unwrap();
+
+        builder.into_inner().unwrap().finish().unwrap();
+    }
+    let dot_dest = temp.path().join("dot-out");
+    let extracted = extract_tar_gz(&dot_root_archive, &dot_dest).unwrap();
+    assert_eq!(extracted, vec![PathBuf::from("bin/vibest")]);
+    assert_eq!(fs::read(dot_dest.join("bin/vibest")).unwrap(), b"hello");
 
     let traversal_archive = temp.path().join("traversal.tar.gz");
     {
@@ -69,123 +94,121 @@ fn extract_tar_gz_blocks_parent_traversal_and_escaping_symlinks() {
         builder.append(&header, &b"evil"[..]).unwrap();
         builder.into_inner().unwrap().finish().unwrap();
     }
-
-    let dest = temp.path().join("out");
-    let err = extract_tar_gz(&traversal_archive, &dest).unwrap_err();
+    let err = extract_tar_gz(&traversal_archive, &temp.path().join("out-traversal")).unwrap_err();
     assert!(matches!(err, UpdateError::UnsafeArchivePath(_)));
     assert!(!temp.path().join("escaped.txt").exists());
 
-    let symlink_archive = temp.path().join("symlink.tar.gz");
+    let chained_symlink_archive = temp.path().join("chained-symlink.tar.gz");
     {
-        let file = fs::File::create(&symlink_archive).unwrap();
+        let file = fs::File::create(&chained_symlink_archive).unwrap();
         let encoder = GzEncoder::new(file, Compression::default());
         let mut builder = Builder::new(encoder);
-        let mut header = Header::new_gnu();
-        header.set_size(0);
-        header.set_entry_type(EntryType::Symlink);
-        header.set_cksum();
+
+        let mut link1 = Header::new_gnu();
+        link1.set_size(0);
+        link1.set_entry_type(EntryType::Symlink);
+        link1.set_cksum();
+        builder.append_link(&mut link1, "a/link", "..").unwrap();
+
+        let mut link2 = Header::new_gnu();
+        link2.set_size(0);
+        link2.set_entry_type(EntryType::Symlink);
+        link2.set_cksum();
         builder
-            .append_link(&mut header, "bin/evil", "../../etc/passwd")
+            .append_link(&mut link2, "b/escape", "../a/link/..")
+            .unwrap();
+
+        builder.into_inner().unwrap().finish().unwrap();
+    }
+    let err =
+        extract_tar_gz(&chained_symlink_archive, &temp.path().join("out-symlink")).unwrap_err();
+    assert!(matches!(err, UpdateError::UnsafeArchivePath(_)));
+
+    let hardlink_archive = temp.path().join("hardlink.tar.gz");
+    {
+        let file = fs::File::create(&hardlink_archive).unwrap();
+        let encoder = GzEncoder::new(file, Compression::default());
+        let mut builder = Builder::new(encoder);
+        let mut link = Header::new_gnu();
+        link.set_size(0);
+        link.set_entry_type(EntryType::Link);
+        link.set_cksum();
+        builder
+            .append_link(&mut link, "bin/alias", "bin/vibest")
             .unwrap();
         builder.into_inner().unwrap().finish().unwrap();
     }
-
-    let dest2 = temp.path().join("out2");
-    let err2 = extract_tar_gz(&symlink_archive, &dest2).unwrap_err();
-    assert!(matches!(err2, UpdateError::UnsafeArchivePath(_)));
+    let err = extract_tar_gz(&hardlink_archive, &temp.path().join("out-hardlink")).unwrap_err();
+    assert!(matches!(err, UpdateError::UnsafeArchivePath(_)));
 }
 
 #[tokio::test]
-async fn atomic_swap_replaces_binaries_and_rolls_back_on_failed_verification() {
-    let temp = TempDir::new("atomic-swap");
-    let install_root = temp.path().join("install");
+async fn versioned_install_probes_before_move_and_rolls_back_non_symlink_bin_and_metadata() {
+    let temp = TempDir::new("versioned-rollback");
+    let share_dir = temp.path().join("share");
+    let bin_dir = temp.path().join("bin");
+    fs::create_dir_all(&share_dir).unwrap();
+    fs::create_dir_all(&bin_dir).unwrap();
+
+    let existing_regular_bin = bin_dir.join("vibest");
+    write_executable(&existing_regular_bin, "#!/bin/sh\necho 'vibest v0.1.0'\n");
+    fs::write(share_dir.join("current"), "0.1.0\n").unwrap();
+    fs::write(share_dir.join("bin"), "/previous/bin\n").unwrap();
+
+    let stage_bad_pre = temp.path().join("stage-bad-pre");
     write_executable(
-        &install_root.join("bin/vibest"),
-        "#!/bin/sh\necho 'vibest v0.1.0'\n",
+        &stage_bad_pre.join("bin/vibest"),
+        "#!/bin/sh\necho 'vibest v9.9.9'\n",
     );
-    write_executable(
-        &install_root.join("libexec/vibest-cli"),
-        "#!/bin/sh\necho 'old-cli'\n",
+    let pre_err = install_versioned_layout(&stage_bad_pre, "0.2.0", &share_dir, &bin_dir, true)
+        .await
+        .unwrap_err();
+    assert!(matches!(pre_err, UpdateError::VerificationFailed { .. }));
+    assert!(!share_dir.join("versions/0.2.0").exists());
+    assert_eq!(
+        fs::read_to_string(share_dir.join("current")).unwrap(),
+        "0.1.0\n"
+    );
+    assert_eq!(
+        fs::read_to_string(share_dir.join("bin")).unwrap(),
+        "/previous/bin\n"
     );
 
-    let bad_stage = temp.path().join("bad-stage");
+    let stage_bad_post = temp.path().join("stage-bad-post");
     write_executable(
-        &bad_stage.join("bin/vibest"),
-        "#!/bin/sh\nif [ \"${1:-}\" = \"daemon\" ]; then echo 'SchemaMismatch' >&2; exit 1; fi\necho 'vibest v0.2.0'\n",
+        &stage_bad_post.join("bin/vibest"),
+        "#!/bin/sh\nif [ -L \"$0\" ]; then echo 'vibest v9.9.9'; else echo 'vibest v0.2.0'; fi\n",
     );
-    write_executable(
-        &bad_stage.join("libexec/vibest-cli"),
-        "#!/bin/sh\necho 'new-cli'\n",
-    );
-    write_executable(
-        &bad_stage.join("libexec/vibestd"),
-        "#!/bin/sh\necho 'new-daemon'\n",
-    );
-
-    let vibest_home = temp.path().join("home");
-    let swap_err = atomic_swap_layout_with_check(&bad_stage, &install_root, |root| {
-        let bin = vec![root.join("bin/vibest").to_string_lossy().into_owned()];
-        let home = vibest_home.clone();
-        async move { run_import_check(&bin, &home, "0.2.0", Duration::from_secs(5)).await }
-    })
-    .await
-    .unwrap_err();
-
+    let post_err = install_versioned_layout(&stage_bad_post, "0.2.0", &share_dir, &bin_dir, true)
+        .await
+        .unwrap_err();
     assert!(matches!(
-        swap_err,
+        post_err,
         UpdateError::ReplaceFailed {
             rolled_back: true,
             ..
         }
     ));
+    assert!(!share_dir.join("versions/0.2.0").exists());
     assert!(
-        fs::read_to_string(install_root.join("bin/vibest"))
+        !fs::symlink_metadata(&existing_regular_bin)
+            .unwrap()
+            .file_type()
+            .is_symlink()
+    );
+    assert!(
+        fs::read_to_string(&existing_regular_bin)
             .unwrap()
             .contains("0.1.0")
     );
-    assert!(
-        fs::read_to_string(install_root.join("libexec/vibest-cli"))
-            .unwrap()
-            .contains("old-cli")
-    );
-    assert!(!install_root.join("libexec/vibestd").exists());
-
-    let good_stage = temp.path().join("good-stage");
-    write_executable(
-        &good_stage.join("bin/vibest"),
-        "#!/bin/sh\necho 'vibest v0.2.0'\n",
-    );
-    write_executable(
-        &good_stage.join("libexec/vibest-cli"),
-        "#!/bin/sh\necho 'new-cli'\n",
-    );
-    write_executable(
-        &good_stage.join("libexec/vibestd"),
-        "#!/bin/sh\necho 'new-daemon'\n",
-    );
-
-    let outcome = atomic_swap_layout(&good_stage, &install_root).unwrap();
     assert_eq!(
-        outcome.replaced,
-        vec![
-            PathBuf::from("bin/vibest"),
-            PathBuf::from("libexec/vibest-cli")
-        ]
+        fs::read_to_string(share_dir.join("current")).unwrap(),
+        "0.1.0\n"
     );
-    assert_eq!(outcome.created, vec![PathBuf::from("libexec/vibestd")]);
-    assert!(
-        fs::read_to_string(install_root.join("bin/vibest"))
-            .unwrap()
-            .contains("0.2.0")
+    assert_eq!(
+        fs::read_to_string(share_dir.join("bin")).unwrap(),
+        "/previous/bin\n"
     );
-    assert!(install_root.join("libexec/vibestd").is_file());
-}
-
-#[tokio::test]
-async fn versioned_install_rolls_back_on_bad_version_and_checks_existing_dirs() {
-    let temp = TempDir::new("versioned-rollback");
-    let share_dir = temp.path().join("share");
-    let bin_dir = temp.path().join("bin");
 
     let stage_v1 = temp.path().join("stage-v1");
     write_executable(
@@ -195,37 +218,6 @@ async fn versioned_install_rolls_back_on_bad_version_and_checks_existing_dirs() 
     install_versioned_layout(&stage_v1, "0.1.0", &share_dir, &bin_dir, true)
         .await
         .unwrap();
-
-    let stage_mismatched = temp.path().join("stage-mismatched");
-    write_executable(
-        &stage_mismatched.join("bin/vibest"),
-        "#!/bin/sh\necho 'vibest v9.9.9'\n",
-    );
-    let err = install_versioned_layout(&stage_mismatched, "0.2.0", &share_dir, &bin_dir, true)
-        .await
-        .unwrap_err();
-    assert!(matches!(
-        err,
-        UpdateError::ReplaceFailed {
-            rolled_back: true,
-            ..
-        }
-    ));
-    assert_eq!(
-        fs::read_to_string(share_dir.join("current"))
-            .unwrap()
-            .trim(),
-        "0.1.0"
-    );
-    assert_eq!(
-        probe_binary_version(
-            &[bin_dir.join("vibest").to_string_lossy().into_owned()],
-            Duration::from_secs(5)
-        )
-        .await
-        .unwrap(),
-        "0.1.0"
-    );
 
     fs::write(share_dir.join("versions/0.1.0/tsconfig.json"), "{}").unwrap();
     let stage_v1_again = temp.path().join("stage-v1-again");
@@ -253,11 +245,46 @@ async fn versioned_install_rolls_back_on_bad_version_and_checks_existing_dirs() 
 }
 
 #[tokio::test]
-async fn detects_shadowed_vibest_binaries_on_path() {
+async fn probe_binary_version_rejects_nonzero_exit_even_with_semver_stdout() {
+    let temp = TempDir::new("probe-nonzero");
+    let failing_bin = temp.path().join("vibest");
+    write_executable(
+        &failing_bin,
+        "#!/bin/sh\necho 'vibest v0.2.0'\necho 'boom' >&2\nexit 1\n",
+    );
+
+    let err = probe_binary_version(
+        &[failing_bin.to_string_lossy().into_owned()],
+        Duration::from_secs(5),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(err, UpdateError::ProbeFailed(ref msg) if msg == "boom"));
+}
+
+#[test]
+fn update_notice_from_env_treats_empty_env_vars_as_unset() {
+    let _empty = EnvGuard::set(&[("VIBEST_SESSION_ID", ""), ("VIBEST_NO_UPDATE_CHECK", "")]);
+    assert_eq!(
+        update_notice_from_env("0.1.0", Some("0.2.0")),
+        Some("vibest 0.2.0 is available (current: 0.1.0); update with: vibest update".to_string())
+    );
+
+    let _session = EnvGuard::set(&[("VIBEST_SESSION_ID", "ses_123")]);
+    assert_eq!(update_notice_from_env("0.1.0", Some("0.2.0")), None);
+
+    drop(_session);
+    let _disabled = EnvGuard::set(&[("VIBEST_NO_UPDATE_CHECK", "1")]);
+    assert_eq!(update_notice_from_env("0.1.0", Some("0.2.0")), None);
+}
+
+#[tokio::test]
+async fn detects_shadowed_and_unreadable_vibest_binaries_on_path() {
     let temp = TempDir::new("shadow");
     let first_dir = temp.path().join("first");
     let alias_dir = temp.path().join("alias");
     let second_dir = temp.path().join("second");
+    let unreadable_dir = temp.path().join("unreadable");
 
     write_executable(
         &first_dir.join("vibest"),
@@ -269,23 +296,28 @@ async fn detects_shadowed_vibest_binaries_on_path() {
         &second_dir.join("vibest"),
         "#!/bin/sh\necho 'vibest v0.1.0'\n",
     );
+    write_executable(
+        &unreadable_dir.join("vibest"),
+        "#!/bin/sh\necho 'not-a-version'\n",
+    );
 
     let dedup_path = format!("{}:{}", first_dir.display(), alias_dir.display());
     assert!(extra_vibests_in_path(&dedup_path).await.is_empty());
 
     let shadowed_path = format!(
-        "{}:{}:{}",
+        "{}:{}:{}:{}",
         first_dir.display(),
         alias_dir.display(),
-        second_dir.display()
+        second_dir.display(),
+        unreadable_dir.display()
     );
     let findings = extra_vibests_in_path(&shadowed_path).await;
-    assert_eq!(findings.len(), 2);
+    assert_eq!(findings.len(), 3);
     assert_eq!(findings[0].mark, FindingMark::Note);
     assert!(
         findings[0]
             .text
-            .contains("0.2.0 runs as vibest; 1 more on PATH")
+            .contains("0.2.0 runs as vibest; 2 more on PATH")
     );
     assert_eq!(findings[0].fix, None);
 
@@ -299,4 +331,12 @@ async fn detects_shadowed_vibest_binaries_on_path() {
         findings[1].fix,
         Some(format!("rm {}", second_dir.join("vibest").display()))
     );
+
+    assert_eq!(findings[2].mark, FindingMark::Problem);
+    assert!(
+        findings[2]
+            .text
+            .contains("unreadable (\"not-a-version\") is also on PATH, behind the first")
+    );
+    assert!(!findings[2].text.contains("the downloaded vibest reports"));
 }

@@ -1,11 +1,13 @@
+mod common;
+
 use std::collections::HashMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use common::TempDir;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use tar::{Builder, EntryType, Header};
@@ -13,39 +15,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use vibest_update::{
     Channel, DownloadProgress, InstallMethod, PackageManager, ReleaseConfig, UpdateError,
-    build_http_client, download_and_verify, extract_tar_gz, find_target, install_versioned_layout,
-    probe_binary_version, resolve_curl_release, resolve_latest, resolve_npm_latest,
-    run_import_check, sha256_bytes,
+    build_http_client, download_and_verify, download_file, extract_tar_gz, find_target,
+    install_versioned_layout, probe_binary_version, resolve_curl_release, resolve_latest,
+    resolve_npm_latest, run_import_check, sha256_bytes,
 };
-
-static TEST_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
-
-struct TempDir {
-    path: PathBuf,
-}
-
-impl TempDir {
-    fn new(prefix: &str) -> Self {
-        let seq = TEST_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "vibest-update-http-{prefix}-{}-{seq}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir_all(&path).unwrap();
-        Self { path }
-    }
-
-    fn path(&self) -> &Path {
-        &self.path
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.path);
-    }
-}
 
 async fn spawn_mock_server(routes: HashMap<String, (u16, String, Vec<u8>)>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -88,6 +61,23 @@ async fn spawn_mock_server(routes: HashMap<String, (u16, String, Vec<u8>)>) -> S
                 let _ = stream.write_all(&body).await;
                 let _ = stream.shutdown().await;
             });
+        }
+    });
+
+    format!("http://{addr}")
+}
+
+async fn spawn_truncated_body_server() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+
+    tokio::spawn(async move {
+        if let Ok((mut stream, _)) = listener.accept().await {
+            let mut buffer = [0u8; 1024];
+            let _ = stream.read(&mut buffer).await;
+            let header = "HTTP/1.1 200 OK\r\nContent-Length: 10000\r\nConnection: close\r\n\r\npartial-bytes";
+            let _ = stream.write_all(header.as_bytes()).await;
+            let _ = stream.shutdown().await;
         }
     });
 
@@ -240,7 +230,7 @@ async fn end_to_end_download_verify_extract_import_check_and_install() {
 }
 
 #[tokio::test]
-async fn rejects_corrupted_checksum_and_removes_corrupted_archive() {
+async fn rejects_corrupted_checksum_and_removes_partial_files_on_error() {
     let target = find_target("linux-x64").unwrap();
     let archive_bytes = build_release_tar_gz("0.3.0", true);
     let wrong_hash = "0".repeat(64);
@@ -274,13 +264,25 @@ async fn rejects_corrupted_checksum_and_removes_corrupted_archive() {
     )
     .await
     .unwrap_err();
-
     assert!(matches!(err, UpdateError::ChecksumMismatch { .. }));
     assert!(!dest.exists());
+
+    let truncated_url = spawn_truncated_body_server().await;
+    let partial_dest = temp.path().join("truncated.tar.gz");
+    let stream_err = download_file(
+        &client,
+        &format!("{truncated_url}/archive"),
+        &partial_dest,
+        |_| {},
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(stream_err, UpdateError::Http { .. }));
+    assert!(!partial_dest.exists());
 }
 
 #[tokio::test]
-async fn resolves_beta_atom_pinned_url_and_npm_dist_tags() {
+async fn resolves_beta_atom_pinned_url_npm_dist_tags_and_rejects_dev_checkout() {
     let target = find_target("linux-arm64-musl").unwrap();
     let atom = r#"
         <feed>
@@ -352,4 +354,15 @@ async fn resolves_beta_atom_pinned_url_and_npm_dist_tags() {
     .await
     .unwrap();
     assert_eq!(npm_beta.version(), "0.3.0-beta.10");
+
+    let dev_err = resolve_latest(
+        &client,
+        &InstallMethod::DevCheckout,
+        Channel::Stable,
+        &beta_config,
+        target,
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(dev_err, UpdateError::UnsupportedInstallMethod));
 }

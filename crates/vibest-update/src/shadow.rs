@@ -5,7 +5,8 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::replace::{probe_binary_version, remove_command};
+use crate::error::UpdateError;
+use crate::method::{probe_binary_version, remove_command};
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -56,10 +57,21 @@ pub async fn extra_vibests_in_path(path_env: &str) -> Vec<Finding> {
         return Vec::new();
     }
 
-    let mut findings = Vec::with_capacity(found.len());
-    for (index, entry) in found.iter().enumerate() {
+    let mut handles = Vec::with_capacity(found.len());
+    for entry in &found {
         let argv = vec![entry.link.to_string_lossy().into_owned()];
-        let version = match probe_binary_version(&argv, PROBE_TIMEOUT).await {
+        handles.push(tokio::spawn(async move {
+            match probe_binary_version(&argv, PROBE_TIMEOUT).await {
+                Ok(version) => version,
+                Err(UpdateError::ProbeFailed(reason)) => format!("unreadable ({reason})"),
+                Err(err) => format!("unreadable ({err})"),
+            }
+        }));
+    }
+
+    let mut findings = Vec::with_capacity(found.len());
+    for (index, (entry, handle)) in found.iter().zip(handles).enumerate() {
+        let version = match handle.await {
             Ok(version) => version,
             Err(err) => format!("unreadable ({err})"),
         };

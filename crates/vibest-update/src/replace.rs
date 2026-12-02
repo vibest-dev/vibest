@@ -1,19 +1,11 @@
 use std::fs::{self, Permissions};
-use std::future::Future;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use crate::error::UpdateError;
-
-pub use crate::method::{
-    InstallMethod, PackageManager, detect_install_method, owner_of, probe_binary_version,
-    remove_command, run_import_check, shell_quote, stage_command, upgrade_command,
-};
-pub use crate::shadow::{
-    Finding, FindingMark, PathVibest, extra_vibests, extra_vibests_in_path, find_vibests_on_path,
-};
+use crate::method::probe_binary_version;
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -25,10 +17,56 @@ pub struct InstalledLayout {
     pub previous_version: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SwapOutcome {
-    pub replaced: Vec<PathBuf>,
-    pub created: Vec<PathBuf>,
+enum PreviousBin {
+    None,
+    Symlink(PathBuf),
+    File(PathBuf),
+}
+
+struct InstallRollback {
+    bin_link: PathBuf,
+    previous_bin: PreviousBin,
+    current_file: PathBuf,
+    previous_version: Option<String>,
+    bin_record_file: PathBuf,
+    previous_bin_record: Option<String>,
+    created_version_dir: Option<PathBuf>,
+}
+
+impl InstallRollback {
+    fn rollback(&self, bin_replaced: bool) {
+        restore_record(&self.current_file, self.previous_version.as_deref());
+        restore_record(&self.bin_record_file, self.previous_bin_record.as_deref());
+        if bin_replaced {
+            match &self.previous_bin {
+                PreviousBin::None => {
+                    let _ = fs::remove_file(&self.bin_link);
+                }
+                PreviousBin::Symlink(target) => {
+                    let parent = self.bin_link.parent().unwrap_or_else(|| Path::new("."));
+                    let tmp = parent.join(unique_temp_name(".vibest.restore"));
+                    let _ = fs::remove_file(&tmp);
+                    if create_symlink(target, &tmp).is_ok() {
+                        let _ = fs::rename(&tmp, &self.bin_link);
+                    }
+                }
+                PreviousBin::File(backup) => {
+                    let _ = fs::rename(backup, &self.bin_link);
+                }
+            }
+        } else if let PreviousBin::File(backup) = &self.previous_bin {
+            let _ = fs::remove_file(backup);
+        }
+        if let Some(dir) = &self.created_version_dir {
+            let _ = fs::remove_dir_all(dir);
+        }
+    }
+
+    fn discard_backup(&self) {
+        if let PreviousBin::File(backup) = &self.previous_bin {
+            let _ = fs::remove_file(backup);
+        }
+    }
 }
 
 pub async fn install_versioned_layout(
@@ -51,36 +89,66 @@ pub async fn install_versioned_layout(
         )));
     }
 
+    if verify_version {
+        verify_binary_reports_version(&staged_bin, version).await?;
+    }
+
     let versions_dir = share_dir.join("versions");
     fs::create_dir_all(&versions_dir)?;
     fs::create_dir_all(bin_dir)?;
 
     let version_dir = versions_dir.join(version);
-    if version_dir.exists() {
+    let created_version_dir = if version_dir.exists() {
         verify_existing_version_matches(staged_dir, &version_dir, version)?;
+        false
     } else {
         move_directory_atomic(staged_dir, &version_dir, &versions_dir)?;
-    }
+        true
+    };
 
     let target_bin = version_dir.join("bin/vibest");
     let bin_link = bin_dir.join("vibest");
-    let tmp_link = bin_dir.join(unique_temp_name(".vibest.new"));
-    let _ = fs::remove_file(&tmp_link);
-    create_symlink(&target_bin, &tmp_link)?;
-
     let current_file = share_dir.join("current");
     let bin_record_file = share_dir.join("bin");
-    let previous_version = fs::read_to_string(&current_file)
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty());
-    let previous_link = fs::read_link(&bin_link).ok();
+
+    let previous_bin = match snapshot_existing_bin(&bin_link, bin_dir) {
+        Ok(snapshot) => snapshot,
+        Err(err) => {
+            if created_version_dir {
+                let _ = fs::remove_dir_all(&version_dir);
+            }
+            return Err(UpdateError::ReplaceFailed {
+                message: format!("could not back up {}: {err}", bin_link.display()),
+                rolled_back: true,
+            });
+        }
+    };
+
+    let state = InstallRollback {
+        bin_link: bin_link.clone(),
+        previous_bin,
+        current_file: current_file.clone(),
+        previous_version: read_trimmed_record(&current_file),
+        bin_record_file: bin_record_file.clone(),
+        previous_bin_record: read_trimmed_record(&bin_record_file),
+        created_version_dir: created_version_dir.then(|| version_dir.clone()),
+    };
+
+    let tmp_link = bin_dir.join(unique_temp_name(".vibest.new"));
+    let _ = fs::remove_file(&tmp_link);
+    if let Err(err) = create_symlink(&target_bin, &tmp_link) {
+        state.rollback(false);
+        return Err(UpdateError::ReplaceFailed {
+            message: format!("could not stage symlink {}: {err}", bin_link.display()),
+            rolled_back: true,
+        });
+    }
 
     if let Err(err) = write_text_atomic(&bin_record_file, &format!("{}\n", bin_dir.display()))
         .and_then(|()| write_text_atomic(&current_file, &format!("{version}\n")))
     {
         let _ = fs::remove_file(&tmp_link);
-        restore_current_record(&current_file, previous_version.as_deref());
+        state.rollback(false);
         return Err(UpdateError::ReplaceFailed {
             message: format!("could not update install metadata: {err}"),
             rolled_back: true,
@@ -89,213 +157,77 @@ pub async fn install_versioned_layout(
 
     if let Err(err) = fs::rename(&tmp_link, &bin_link) {
         let _ = fs::remove_file(&tmp_link);
-        restore_current_record(&current_file, previous_version.as_deref());
+        state.rollback(false);
         return Err(UpdateError::ReplaceFailed {
             message: format!("could not replace {}: {err}", bin_link.display()),
             rolled_back: true,
         });
     }
 
-    if verify_version {
-        let argv = vec![bin_link.to_string_lossy().into_owned()];
-        match probe_binary_version(&argv, Duration::from_secs(15)).await {
-            Ok(reported) if reported == version => {}
-            other => {
-                restore_current_record(&current_file, previous_version.as_deref());
-                restore_symlink(&bin_link, previous_link.as_deref());
-                let actual = match other {
-                    Ok(found) => found,
-                    Err(err) => err.to_string(),
-                };
-                return Err(UpdateError::ReplaceFailed {
-                    message: format!(
-                        "{} reported {actual} instead of {version}",
-                        bin_link.display()
-                    ),
-                    rolled_back: true,
-                });
-            }
-        }
+    if verify_version && let Err(err) = verify_binary_reports_version(&bin_link, version).await {
+        state.rollback(true);
+        return Err(UpdateError::ReplaceFailed {
+            message: format!("{} verification failed: {err}", bin_link.display()),
+            rolled_back: true,
+        });
     }
+
+    state.discard_backup();
 
     Ok(InstalledLayout {
         version: version.to_string(),
         version_dir,
         bin_link,
-        previous_version,
+        previous_version: state.previous_version,
     })
 }
 
-pub fn atomic_swap_layout(
-    staged_dir: &Path,
-    install_root: &Path,
-) -> Result<SwapOutcome, UpdateError> {
-    let entries = collect_layout_files(staged_dir)?;
-    let mut staged_ops = stage_prepared_swaps(staged_dir, install_root, &entries)?;
-
-    match commit_prepared_swaps(&mut staged_ops) {
-        Ok(outcome) => {
-            cleanup_backups(&staged_ops);
-            Ok(outcome)
-        }
-        Err(err) => {
-            rollback_prepared_swaps(&staged_ops);
-            Err(UpdateError::ReplaceFailed {
-                message: format!("failed swapping layout: {err}"),
-                rolled_back: true,
-            })
-        }
+async fn verify_binary_reports_version(bin: &Path, expected: &str) -> Result<(), UpdateError> {
+    let argv = vec![bin.to_string_lossy().into_owned()];
+    match probe_binary_version(&argv, Duration::from_secs(15)).await {
+        Ok(reported) if reported == expected => Ok(()),
+        Ok(reported) => Err(UpdateError::VerificationFailed {
+            expected: expected.to_string(),
+            actual: reported,
+        }),
+        Err(UpdateError::ProbeFailed(reason)) => Err(UpdateError::VerificationFailed {
+            expected: expected.to_string(),
+            actual: format!("unreadable ({reason})"),
+        }),
+        Err(err) => Err(err),
     }
 }
 
-pub async fn atomic_swap_layout_with_check<F, Fut>(
-    staged_dir: &Path,
-    install_root: &Path,
-    verify: F,
-) -> Result<SwapOutcome, UpdateError>
-where
-    F: FnOnce(&Path) -> Fut,
-    Fut: Future<Output = Result<(), UpdateError>>,
-{
-    let entries = collect_layout_files(staged_dir)?;
-    let mut staged_ops = stage_prepared_swaps(staged_dir, install_root, &entries)?;
-
-    let outcome = match commit_prepared_swaps(&mut staged_ops) {
-        Ok(outcome) => outcome,
-        Err(err) => {
-            rollback_prepared_swaps(&staged_ops);
-            return Err(UpdateError::ReplaceFailed {
-                message: format!("failed swapping layout: {err}"),
-                rolled_back: true,
-            });
-        }
+fn snapshot_existing_bin(bin_link: &Path, bin_dir: &Path) -> Result<PreviousBin, std::io::Error> {
+    let metadata = match fs::symlink_metadata(bin_link) {
+        Ok(metadata) => metadata,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(PreviousBin::None),
+        Err(err) => return Err(err),
     };
-
-    if let Err(err) = verify(install_root).await {
-        rollback_prepared_swaps(&staged_ops);
-        return Err(UpdateError::ReplaceFailed {
-            message: format!("post-swap verification failed: {err}"),
-            rolled_back: true,
-        });
+    if metadata.file_type().is_symlink() {
+        return Ok(PreviousBin::Symlink(fs::read_link(bin_link)?));
     }
-
-    cleanup_backups(&staged_ops);
-    Ok(outcome)
+    let backup = bin_dir.join(unique_temp_name(".vibest.bak"));
+    create_backup_file(bin_link, &backup)?;
+    Ok(PreviousBin::File(backup))
 }
 
-struct PreparedFileSwap {
-    relative: PathBuf,
-    destination: PathBuf,
-    staged_tmp: PathBuf,
-    backup_tmp: PathBuf,
-    had_existing: bool,
-    swapped: bool,
+fn read_trimmed_record(path: &Path) -> Option<String> {
+    fs::read_to_string(path)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
-fn stage_prepared_swaps(
-    staged_dir: &Path,
-    install_root: &Path,
-    entries: &[PathBuf],
-) -> Result<Vec<PreparedFileSwap>, UpdateError> {
-    let mut staged_ops: Vec<PreparedFileSwap> = Vec::with_capacity(entries.len());
-    for relative in entries {
-        let source = staged_dir.join(relative);
-        let destination = install_root.join(relative);
-        let Some(parent) = destination.parent() else {
-            continue;
-        };
-        if let Err(err) = fs::create_dir_all(parent) {
-            cleanup_staged_temps(&staged_ops);
-            return Err(UpdateError::ReplaceFailed {
-                message: format!("failed preparing {}: {err}", parent.display()),
-                rolled_back: true,
-            });
+fn restore_record(path: &Path, previous: Option<&str>) {
+    match previous {
+        Some(prev) => {
+            let _ = write_text_atomic(path, &format!("{prev}\n"));
         }
-        let staged_tmp = parent.join(unique_temp_name(".vibest-new"));
-        if let Err(err) = copy_with_permissions(&source, &staged_tmp) {
-            cleanup_staged_temps(&staged_ops);
-            return Err(UpdateError::ReplaceFailed {
-                message: format!("failed staging {}: {err}", relative.display()),
-                rolled_back: true,
-            });
-        }
-        let backup_tmp = parent.join(unique_temp_name(".vibest-bak"));
-        staged_ops.push(PreparedFileSwap {
-            relative: relative.clone(),
-            destination,
-            staged_tmp,
-            backup_tmp,
-            had_existing: false,
-            swapped: false,
-        });
-    }
-    Ok(staged_ops)
-}
-
-fn commit_prepared_swaps(ops: &mut [PreparedFileSwap]) -> Result<SwapOutcome, std::io::Error> {
-    let mut replaced = Vec::new();
-    let mut created = Vec::new();
-    for op in ops.iter_mut() {
-        if op.destination.exists() {
-            create_backup_file(&op.destination, &op.backup_tmp)?;
-            op.had_existing = true;
-        }
-        fs::rename(&op.staged_tmp, &op.destination)?;
-        op.swapped = true;
-        if op.had_existing {
-            replaced.push(op.relative.clone());
-        } else {
-            created.push(op.relative.clone());
+        None => {
+            let _ = fs::remove_file(path);
         }
     }
-    Ok(SwapOutcome { replaced, created })
-}
-
-fn rollback_prepared_swaps(ops: &[PreparedFileSwap]) {
-    for op in ops.iter().rev() {
-        let _ = fs::remove_file(&op.staged_tmp);
-        if op.swapped {
-            if op.had_existing {
-                let _ = fs::rename(&op.backup_tmp, &op.destination);
-            } else {
-                let _ = fs::remove_file(&op.destination);
-            }
-        } else if op.had_existing {
-            let _ = fs::remove_file(&op.backup_tmp);
-        }
-    }
-}
-
-fn cleanup_staged_temps(ops: &[PreparedFileSwap]) {
-    for op in ops {
-        let _ = fs::remove_file(&op.staged_tmp);
-    }
-}
-
-fn cleanup_backups(ops: &[PreparedFileSwap]) {
-    for op in ops {
-        if op.had_existing {
-            let _ = fs::remove_file(&op.backup_tmp);
-        }
-    }
-}
-
-fn collect_layout_files(staged_dir: &Path) -> Result<Vec<PathBuf>, UpdateError> {
-    let mut files = Vec::new();
-    for subdir in ["bin", "libexec"] {
-        let dir = staged_dir.join(subdir);
-        if dir.is_dir() {
-            collect_files_recursive(staged_dir, &dir, &mut files)?;
-        }
-    }
-    files.sort();
-    if !files.iter().any(|path| path == Path::new("bin/vibest")) {
-        return Err(UpdateError::Archive(format!(
-            "staged directory {} is missing bin/vibest",
-            staged_dir.display()
-        )));
-    }
-    Ok(files)
 }
 
 fn collect_files_recursive(
@@ -407,33 +339,6 @@ fn write_text_atomic(path: &Path, content: &str) -> Result<(), std::io::Error> {
         return Err(err);
     }
     Ok(())
-}
-
-fn restore_current_record(current_file: &Path, previous_version: Option<&str>) {
-    match previous_version {
-        Some(prev) => {
-            let _ = write_text_atomic(current_file, &format!("{prev}\n"));
-        }
-        None => {
-            let _ = fs::remove_file(current_file);
-        }
-    }
-}
-
-fn restore_symlink(bin_link: &Path, previous_target: Option<&Path>) {
-    match previous_target {
-        Some(target) => {
-            let parent = bin_link.parent().unwrap_or_else(|| Path::new("."));
-            let tmp = parent.join(unique_temp_name(".vibest.restore"));
-            let _ = fs::remove_file(&tmp);
-            if create_symlink(target, &tmp).is_ok() {
-                let _ = fs::rename(&tmp, bin_link);
-            }
-        }
-        None => {
-            let _ = fs::remove_file(bin_link);
-        }
-    }
 }
 
 #[cfg(unix)]

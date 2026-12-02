@@ -176,30 +176,30 @@ pub async fn probe_binary_version(
     timeout: Duration,
 ) -> Result<String, UpdateError> {
     let Some((program, rest)) = argv.split_first() else {
-        return Err(UpdateError::VerificationFailed {
-            expected: "version".to_string(),
-            actual: "empty command".to_string(),
-        });
+        return Err(UpdateError::ProbeFailed("empty command".to_string()));
     };
     let mut command = Command::new(program);
     command
         .args(rest)
         .arg("--version")
+        .kill_on_drop(true)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
 
     let output = tokio::time::timeout(timeout, command.output())
         .await
-        .map_err(|_| UpdateError::VerificationFailed {
-            expected: "version".to_string(),
-            actual: format!("no answer in {}s", timeout.as_secs()),
-        })??;
+        .map_err(|_| UpdateError::ProbeFailed(format!("no answer in {}s", timeout.as_secs())))?
+        .map_err(|err| UpdateError::ProbeFailed(err.to_string()))?;
+
+    if !output.status.success() {
+        return Err(UpdateError::ProbeFailed(command_failure_detail(&output)));
+    }
 
     let stdout = String::from_utf8_lossy(&output.stdout);
-    extract_version_from_output(&stdout).ok_or_else(|| UpdateError::VerificationFailed {
-        expected: "semver".to_string(),
-        actual: format!("{:?}", truncate_preview(stdout.trim(), 80)),
+    extract_version_from_output(&stdout).ok_or_else(|| {
+        let preview: String = stdout.trim().chars().take(80).collect();
+        UpdateError::ProbeFailed(format!("{preview:?}"))
     })
 }
 
@@ -222,6 +222,7 @@ pub async fn run_import_check(
         .current_dir("/")
         .env("VIBEST_HOME", vibest_home)
         .env_remove("VIBEST_SESSION_ID")
+        .kill_on_drop(true)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -236,19 +237,22 @@ pub async fn run_import_check(
     if output.status.success() {
         return Ok(());
     }
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    let detail = if !stderr.is_empty() {
-        stderr
-    } else if !stdout.is_empty() {
-        stdout
-    } else {
-        format!("exit {}", output.status.code().unwrap_or(1))
-    };
     Err(UpdateError::ImportCheckFailed {
         version: version.to_string(),
-        detail,
+        detail: command_failure_detail(&output),
     })
+}
+
+fn command_failure_detail(output: &std::process::Output) -> String {
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if !stderr.is_empty() {
+        return stderr;
+    }
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if !stdout.is_empty() {
+        return stdout;
+    }
+    format!("exit {}", output.status.code().unwrap_or(1))
 }
 
 fn is_npm_package_path(path: &str) -> bool {
@@ -269,10 +273,6 @@ fn extract_curl_share_dir(path: &str) -> Option<PathBuf> {
         return None;
     }
     Some(PathBuf::from(share))
-}
-
-fn truncate_preview(text: &str, max_chars: usize) -> String {
-    text.chars().take(max_chars).collect()
 }
 
 #[cfg(test)]

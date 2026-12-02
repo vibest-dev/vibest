@@ -6,8 +6,9 @@ use std::time::Duration;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
+use crate::download::get_ok;
 use crate::error::UpdateError;
-use crate::replace::InstallMethod;
+use crate::method::InstallMethod;
 use crate::target::PlatformTarget;
 
 pub const DEFAULT_GITHUB_RELEASES_URL: &str = "https://github.com/vibest-dev/vibest/releases";
@@ -81,7 +82,7 @@ impl ReleaseInfo {
         releases_base_url: String,
         target: &PlatformTarget,
     ) -> Self {
-        let base = trim_trailing_slashes(&releases_base_url).to_string();
+        let base = releases_base_url.trim_end_matches('/').to_string();
         let archive_name = target.archive_name();
         let archive_url = format!("{base}/{archive_name}");
         let checksums_url = format!("{base}/SHA256SUMS");
@@ -242,8 +243,8 @@ pub fn update_notice_from_env(
     current_version: &str,
     latest_version: Option<&str>,
 ) -> Option<String> {
-    let suppressed = env::var_os("VIBEST_SESSION_ID").is_some()
-        || env::var_os("VIBEST_NO_UPDATE_CHECK").is_some();
+    let suppressed =
+        has_non_empty_env("VIBEST_SESSION_ID") || has_non_empty_env("VIBEST_NO_UPDATE_CHECK");
     update_notice_message(current_version, latest_version, suppressed)
 }
 
@@ -258,7 +259,7 @@ pub async fn resolve_curl_release(
         .as_deref()
         .filter(|value| !value.is_empty())
     {
-        let base = trim_trailing_slashes(pinned);
+        let base = pinned.trim_end_matches('/');
         let url = format!("{base}/version");
         let text = fetch_text(client, &url, config.timeout).await?;
         let version = text.trim().to_string();
@@ -276,7 +277,7 @@ pub async fn resolve_curl_release(
         ));
     }
 
-    let root = trim_trailing_slashes(&config.releases_url);
+    let root = config.releases_url.trim_end_matches('/');
     let (url, versions) = match channel {
         Channel::Stable => {
             let url = format!("{root}/latest/download/version");
@@ -312,7 +313,7 @@ pub async fn resolve_npm_latest(
     channel: Channel,
     timeout: Duration,
 ) -> Result<String, UpdateError> {
-    let base = trim_trailing_slashes(registry_url);
+    let base = registry_url.trim_end_matches('/');
     let url = format!("{base}/-/package/@vibest/cli/dist-tags");
     let text = fetch_text(client, &url, timeout).await?;
     let tags: HashMap<String, String> =
@@ -346,11 +347,16 @@ pub async fn resolve_latest(
                     .await?;
             Ok(ResolvedRelease::Npm { version })
         }
-        InstallMethod::Curl { .. } | InstallMethod::DevCheckout => {
+        InstallMethod::Curl { .. } => {
             let info = resolve_curl_release(client, config, channel, target).await?;
             Ok(ResolvedRelease::Curl(info))
         }
+        InstallMethod::DevCheckout => Err(UpdateError::UnsupportedInstallMethod),
     }
+}
+
+fn has_non_empty_env(name: &str) -> bool {
+    env::var_os(name).is_some_and(|value| !value.is_empty())
 }
 
 fn select_newest_or_fail(
@@ -372,35 +378,11 @@ async fn fetch_text(
     url: &str,
     timeout: Duration,
 ) -> Result<String, UpdateError> {
-    let response = client
-        .get(url)
-        .timeout(timeout)
-        .send()
-        .await
-        .map_err(|err| UpdateError::Http {
-            url: url.to_string(),
-            message: err.to_string(),
-        })?;
-    if response.status() == reqwest::StatusCode::NOT_FOUND {
-        return Err(UpdateError::Http {
-            url: url.to_string(),
-            message: "no vibest release is published there yet".to_string(),
-        });
-    }
-    if !response.status().is_success() {
-        return Err(UpdateError::Http {
-            url: url.to_string(),
-            message: format!("HTTP {}", response.status()),
-        });
-    }
+    let response = get_ok(client, url, Some(timeout)).await?;
     response.text().await.map_err(|err| UpdateError::Http {
         url: url.to_string(),
         message: err.to_string(),
     })
-}
-
-fn trim_trailing_slashes(url: &str) -> &str {
-    url.trim_end_matches('/')
 }
 
 #[cfg(test)]

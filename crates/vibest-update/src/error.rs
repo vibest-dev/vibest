@@ -9,6 +9,7 @@ pub enum UpdateError {
         os: String,
         arch: String,
     },
+    UnsupportedInstallMethod,
     InvalidVersion(String),
     NoRelease {
         channel: Channel,
@@ -35,6 +36,7 @@ pub enum UpdateError {
         dir: PathBuf,
         version: String,
     },
+    ProbeFailed(String),
     VerificationFailed {
         expected: String,
         actual: String,
@@ -55,6 +57,12 @@ impl fmt::Display for UpdateError {
         match self {
             Self::UnsupportedPlatform { os, arch } => {
                 write!(f, "no vibest build for {os} {arch}")
+            }
+            Self::UnsupportedInstallMethod => {
+                write!(
+                    f,
+                    "this vibest was not installed by npm or install.sh; nothing to install"
+                )
             }
             Self::InvalidVersion(message) => write!(f, "{message}"),
             Self::NoRelease {
@@ -99,6 +107,7 @@ impl fmt::Display for UpdateError {
                 "{} differs from the {version} download; nothing was changed (remove it and install again)",
                 dir.display()
             ),
+            Self::ProbeFailed(detail) => write!(f, "{detail}"),
             Self::VerificationFailed { expected, actual } => {
                 write!(f, "the downloaded vibest reports {actual}, not {expected}")
             }

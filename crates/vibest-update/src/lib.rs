@@ -23,10 +23,7 @@ pub use release::{
     newest_in, parse_atom_tags, resolve_curl_release, resolve_latest, resolve_npm_latest,
     update_notice_from_env, update_notice_message,
 };
-pub use replace::{
-    InstalledLayout, SwapOutcome, atomic_swap_layout, atomic_swap_layout_with_check,
-    install_versioned_layout,
-};
+pub use replace::{InstalledLayout, install_versioned_layout};
 pub use shadow::{
     Finding, FindingMark, PathVibest, extra_vibests, extra_vibests_in_path, find_vibests_on_path,
 };

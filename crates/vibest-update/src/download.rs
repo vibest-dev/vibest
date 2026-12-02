@@ -4,12 +4,13 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use flate2::read::GzDecoder;
-use reqwest::header::{CONTENT_ENCODING, CONTENT_LENGTH, USER_AGENT};
+use reqwest::header::{CONTENT_ENCODING, CONTENT_LENGTH};
 use sha2::{Digest, Sha256};
 use tar::{Archive, EntryType};
 use tokio::io::AsyncWriteExt;
 
 use crate::error::UpdateError;
+use crate::release::DEFAULT_HTTP_TIMEOUT;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DownloadProgress {
@@ -27,13 +28,41 @@ pub struct DownloadedFile {
 pub fn build_http_client(timeout: Duration) -> Result<reqwest::Client, UpdateError> {
     reqwest::Client::builder()
         .connect_timeout(timeout)
-        .timeout(timeout)
+        .read_timeout(timeout)
         .user_agent(format!("vibest-update/{}", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|err| UpdateError::Http {
             url: String::new(),
             message: err.to_string(),
         })
+}
+
+pub(crate) async fn get_ok(
+    client: &reqwest::Client,
+    url: &str,
+    timeout: Option<Duration>,
+) -> Result<reqwest::Response, UpdateError> {
+    let mut request = client.get(url);
+    if let Some(limit) = timeout {
+        request = request.timeout(limit);
+    }
+    let response = request.send().await.map_err(|err| UpdateError::Http {
+        url: url.to_string(),
+        message: err.to_string(),
+    })?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(UpdateError::Http {
+            url: url.to_string(),
+            message: "no vibest release is published there yet".to_string(),
+        });
+    }
+    if !response.status().is_success() {
+        return Err(UpdateError::Http {
+            url: url.to_string(),
+            message: format!("HTTP {}", response.status()),
+        });
+    }
+    Ok(response)
 }
 
 pub fn format_megabytes(bytes: u64) -> String {
@@ -137,24 +166,7 @@ pub async fn fetch_expected_checksum(
     checksum_url: &str,
     asset_name: &str,
 ) -> Result<String, UpdateError> {
-    let response = client
-        .get(checksum_url)
-        .header(
-            USER_AGENT,
-            format!("vibest-update/{}", env!("CARGO_PKG_VERSION")),
-        )
-        .send()
-        .await
-        .map_err(|err| UpdateError::Http {
-            url: checksum_url.to_string(),
-            message: err.to_string(),
-        })?;
-    if !response.status().is_success() {
-        return Err(UpdateError::Http {
-            url: checksum_url.to_string(),
-            message: format!("HTTP {}", response.status()),
-        });
-    }
+    let response = get_ok(client, checksum_url, Some(DEFAULT_HTTP_TIMEOUT)).await?;
     let body = response.text().await.map_err(|err| UpdateError::Http {
         url: checksum_url.to_string(),
         message: err.to_string(),
@@ -171,20 +183,7 @@ pub async fn download_file<F>(
 where
     F: FnMut(DownloadProgress),
 {
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(|err| UpdateError::Http {
-            url: url.to_string(),
-            message: err.to_string(),
-        })?;
-    if !response.status().is_success() {
-        return Err(UpdateError::Http {
-            url: url.to_string(),
-            message: format!("HTTP {}", response.status()),
-        });
-    }
+    let mut response = get_ok(client, url, None).await?;
 
     let encoded = response
         .headers()
@@ -205,6 +204,25 @@ where
     if let Some(parent) = dest.parent() {
         tokio::fs::create_dir_all(parent).await?;
     }
+
+    let result =
+        stream_response_to_file(&mut response, url, dest, total_bytes, &mut on_progress).await;
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(dest).await;
+    }
+    result
+}
+
+async fn stream_response_to_file<F>(
+    response: &mut reqwest::Response,
+    url: &str,
+    dest: &Path,
+    total_bytes: Option<u64>,
+    on_progress: &mut F,
+) -> Result<DownloadedFile, UpdateError>
+where
+    F: FnMut(DownloadProgress),
+{
     let mut file = tokio::fs::File::create(dest).await?;
     let mut hasher = Sha256::new();
     let mut downloaded_bytes: u64 = 0;
@@ -271,23 +289,15 @@ pub fn extract_tar_gz(archive_path: &Path, dest_dir: &Path) -> Result<Vec<PathBu
             .path()
             .map_err(|err| UpdateError::Archive(err.to_string()))?
             .into_owned();
-        let clean_relative = validate_relative_entry_path(&entry_path)?;
-
         let entry_type = entry.header().entry_type();
-        match entry_type {
-            EntryType::Block | EntryType::Char | EntryType::Fifo => {
-                return Err(UpdateError::UnsafeArchivePath(entry_path));
-            }
-            EntryType::Symlink | EntryType::Link => {
-                let link_target = entry
-                    .link_name()
-                    .map_err(|err| UpdateError::Archive(err.to_string()))?
-                    .ok_or_else(|| UpdateError::UnsafeArchivePath(entry_path.clone()))?
-                    .into_owned();
-                validate_link_target(&clean_relative, &link_target)?;
-            }
-            _ => {}
+
+        if !matches!(entry_type, EntryType::Regular | EntryType::Directory) {
+            return Err(UpdateError::UnsafeArchivePath(entry_path));
         }
+
+        let Some(clean_relative) = validate_relative_entry_path(&entry_path, entry_type)? else {
+            continue;
+        };
 
         let unpacked = entry
             .unpack_in(dest_dir)
@@ -301,11 +311,15 @@ pub fn extract_tar_gz(archive_path: &Path, dest_dir: &Path) -> Result<Vec<PathBu
     Ok(extracted)
 }
 
-fn validate_relative_entry_path(path: &Path) -> Result<PathBuf, UpdateError> {
+fn validate_relative_entry_path(
+    path: &Path,
+    entry_type: EntryType,
+) -> Result<Option<PathBuf>, UpdateError> {
     let mut normalized = PathBuf::new();
+    let mut saw_cur_dir = false;
     for component in path.components() {
         match component {
-            Component::CurDir => {}
+            Component::CurDir => saw_cur_dir = true,
             Component::Normal(segment) => normalized.push(segment),
             Component::RootDir | Component::Prefix(_) | Component::ParentDir => {
                 return Err(UpdateError::UnsafeArchivePath(path.to_path_buf()));
@@ -313,35 +327,12 @@ fn validate_relative_entry_path(path: &Path) -> Result<PathBuf, UpdateError> {
         }
     }
     if normalized.as_os_str().is_empty() {
+        if saw_cur_dir && entry_type == EntryType::Directory {
+            return Ok(None);
+        }
         return Err(UpdateError::UnsafeArchivePath(path.to_path_buf()));
     }
-    Ok(normalized)
-}
-
-fn validate_link_target(entry_path: &Path, link_target: &Path) -> Result<(), UpdateError> {
-    if link_target.is_absolute() {
-        return Err(UpdateError::UnsafeArchivePath(link_target.to_path_buf()));
-    }
-    let mut depth: isize = entry_path
-        .parent()
-        .map(|parent| parent.components().count() as isize)
-        .unwrap_or(0);
-    for component in link_target.components() {
-        match component {
-            Component::CurDir => {}
-            Component::Normal(_) => depth += 1,
-            Component::ParentDir => {
-                depth -= 1;
-                if depth < 0 {
-                    return Err(UpdateError::UnsafeArchivePath(link_target.to_path_buf()));
-                }
-            }
-            Component::RootDir | Component::Prefix(_) => {
-                return Err(UpdateError::UnsafeArchivePath(link_target.to_path_buf()));
-            }
-        }
-    }
-    Ok(())
+    Ok(Some(normalized))
 }
 
 fn is_sha256_hex(value: &str) -> bool {
@@ -385,22 +376,28 @@ mod tests {
     }
 
     #[test]
-    fn validates_archive_paths_and_rejects_traversal() {
+    fn validates_archive_paths_allows_root_dot_dir_and_rejects_traversal() {
         assert_eq!(
-            validate_relative_entry_path(Path::new("./bin/vibest")).unwrap(),
-            PathBuf::from("bin/vibest")
+            validate_relative_entry_path(Path::new("."), EntryType::Directory).unwrap(),
+            None
         );
-        assert!(validate_relative_entry_path(Path::new("../escape")).is_err());
-        assert!(validate_relative_entry_path(Path::new("/etc/passwd")).is_err());
-        assert!(validate_relative_entry_path(Path::new("bin/../../escape")).is_err());
+        assert_eq!(
+            validate_relative_entry_path(Path::new("./"), EntryType::Directory).unwrap(),
+            None
+        );
+        assert!(validate_relative_entry_path(Path::new("."), EntryType::Regular).is_err());
+        assert_eq!(
+            validate_relative_entry_path(Path::new("./bin/vibest"), EntryType::Regular).unwrap(),
+            Some(PathBuf::from("bin/vibest"))
+        );
+        assert!(validate_relative_entry_path(Path::new("../escape"), EntryType::Regular).is_err());
         assert!(
-            validate_link_target(Path::new("bin/vibest"), Path::new("../libexec/vibest-cli"))
-                .is_ok()
+            validate_relative_entry_path(Path::new("/etc/passwd"), EntryType::Regular).is_err()
         );
         assert!(
-            validate_link_target(Path::new("bin/vibest"), Path::new("../../etc/passwd")).is_err()
+            validate_relative_entry_path(Path::new("bin/../../escape"), EntryType::Regular)
+                .is_err()
         );
-        assert!(validate_link_target(Path::new("bin/vibest"), Path::new("/etc/passwd")).is_err());
     }
 
     #[test]
