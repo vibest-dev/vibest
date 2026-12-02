@@ -41,10 +41,6 @@ pub enum Command {
         machine: Option<String>,
         lines: Option<i64>,
     },
-    ProjectLs {
-        all: bool,
-    },
-    ProjectGet,
     Project(project::ProjectCommand),
     Send {
         id: String,
@@ -89,10 +85,6 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         }),
         ["result"] => result::from_values(values),
         ["peek"] => peek::from_values(values),
-        ["project", "ls"] => Some(Command::ProjectLs {
-            all: values.flag_bool("all"),
-        }),
-        ["project", "get"] => Some(Command::ProjectGet),
         ["project", sub] => project::from_values(sub, values).map(Command::Project),
         ["send"] => session_actions::send_from_values(values),
         ["interrupt"] => session_actions::interrupt_from_values(values),
@@ -124,8 +116,6 @@ pub fn run(command: &Command) -> DispatchOutcome {
         Command::Ls { all } => ls::run(*all),
         Command::Result { id, machine } => result::run(id, machine.as_deref()),
         Command::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
-        Command::ProjectLs { all } => project::run_ls(*all),
-        Command::ProjectGet => project::run_get(),
         Command::Project(cmd) => project::run(cmd),
         Command::Send {
             id,
@@ -154,7 +144,7 @@ pub fn run(command: &Command) -> DispatchOutcome {
     }
 }
 
-pub(crate) fn non_empty_session_id(values: &Values) -> Option<String> {
+pub(crate) fn non_empty_id(values: &Values) -> Option<String> {
     values.arg_string("id").filter(|id| !id.is_empty())
 }
 

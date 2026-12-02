@@ -1,4 +1,3 @@
-use std::process::ExitCode;
 use std::time::Duration;
 
 use futures_util::StreamExt;
@@ -12,10 +11,10 @@ use vibest_api_types::{
     endpoints,
 };
 
-use crate::caller::check_user_only;
+use crate::caller::require_user;
 use crate::commands::api_bridge::{
     BridgeError, is_project_prefix, resolve_from_cwd, run_vibest, run_vibest_with_headers,
-    write_serializable_json_line, write_value_json_line,
+    write_json_line,
 };
 use crate::parse::Values;
 use crate::rpc::{
@@ -26,6 +25,10 @@ const CREATE_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProjectCommand {
+    Ls {
+        all: bool,
+    },
+    Get,
     Create {
         directory: String,
         from: Vec<String>,
@@ -56,6 +59,10 @@ pub enum ProjectCommand {
 
 pub fn from_values(subcommand: &str, values: &Values) -> Option<ProjectCommand> {
     match subcommand {
+        "ls" => Some(ProjectCommand::Ls {
+            all: values.flag_bool("all"),
+        }),
+        "get" => Some(ProjectCommand::Get),
         "create" => Some(ProjectCommand::Create {
             directory: values.arg_string("directory")?,
             from: values.flag_list("from"),
@@ -86,10 +93,9 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<ProjectCommand> 
     }
 }
 
-pub fn run_ls(all: bool) -> DispatchOutcome {
-    if let Err(refusal) = check_user_only("project ls") {
-        write_stderr_line(&refusal);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+fn run_ls(all: bool) -> DispatchOutcome {
+    if let Some(outcome) = require_user("project ls") {
+        return outcome;
     }
     let route = if all {
         "/api/project/list?all=true"
@@ -99,18 +105,8 @@ pub fn run_ls(all: bool) -> DispatchOutcome {
     execute_get_json_line(route, expect_array)
 }
 
-pub fn run_get() -> DispatchOutcome {
+fn run_get() -> DispatchOutcome {
     execute_get_json_line("/api/project/info", expect_object)
-}
-
-fn require_user(command: &str) -> Option<DispatchOutcome> {
-    match check_user_only(command) {
-        Ok(()) => None,
-        Err(refusal) => {
-            write_stderr_line(&refusal);
-            Some(DispatchOutcome::Exit(ExitCode::FAILURE))
-        }
-    }
 }
 
 fn format_clone_output(project_id: String, directory: String, machine: Option<&str>) -> Value {
@@ -123,12 +119,11 @@ fn format_clone_output(project_id: String, directory: String, machine: Option<&s
     Value::Object(out)
 }
 
-fn parse_search_kind(kind: Option<&str>) -> Option<Option<ProjectSearchQueryKind>> {
+fn parse_search_kind(kind: &str) -> Result<ProjectSearchQueryKind, ()> {
     match kind {
-        None => Some(None),
-        Some("memories") => Some(Some(ProjectSearchQueryKind::Memories)),
-        Some("artifacts") => Some(Some(ProjectSearchQueryKind::Artifacts)),
-        Some(_) => None,
+        "memories" => Ok(ProjectSearchQueryKind::Memories),
+        "artifacts" => Ok(ProjectSearchQueryKind::Artifacts),
+        _ => Err(()),
     }
 }
 
@@ -160,7 +155,7 @@ fn run_create(directory: &str, from: &[String]) -> DispatchOutcome {
                 folder.source
             ));
         }
-        write_serializable_json_line(&created)
+        write_json_line(&created)
     })
 }
 
@@ -212,7 +207,7 @@ fn run_clone(url: &str, machine: Option<&str>, dir: Option<&str>) -> DispatchOut
             Some(ProjectCloneStep::ProjectId(done)) => {
                 let output =
                     format_clone_output(done.project_id, done.directory, machine_owned.as_deref());
-                write_value_json_line(&output)
+                write_json_line(&output)
             }
             _ => Err(BridgeError::Custom(
                 "ProjectCloneFailed: the clone ended without a project".to_string(),
@@ -237,7 +232,7 @@ fn run_add(directory: &str) -> DispatchOutcome {
         let opened: ProjectOpenResponse = client
             .post_json(endpoints::PROJECT_OPEN.path, &payload)
             .await?;
-        write_serializable_json_line(&opened)
+        write_json_line(&opened)
     })
 }
 
@@ -261,7 +256,7 @@ fn run_move(old_directory: &str) -> DispatchOutcome {
                 "a worktree of yours still names the old place; to repair it, run: {command}"
             ));
         }
-        write_serializable_json_line(&moved)
+        write_json_line(&moved)
     })
 }
 
@@ -290,7 +285,7 @@ fn run_archive(raw_project: &str, force: bool) -> DispatchOutcome {
                 "kept {worktree}: it has changes; remove it yourself once you no longer need them"
             ));
         }
-        write_serializable_json_line(&archived)
+        write_json_line(&archived)
     })
 }
 
@@ -305,12 +300,12 @@ fn run_unarchive(project: &str) -> DispatchOutcome {
         let unarchived: ProjectUnarchiveResponse = client
             .post_json(endpoints::PROJECT_UNARCHIVE.path, &payload)
             .await?;
-        write_serializable_json_line(&unarchived)
+        write_json_line(&unarchived)
     })
 }
 
 fn run_search(query: &str, kind: Option<&str>) -> DispatchOutcome {
-    let Some(parsed_kind) = parse_search_kind(kind) else {
+    let Ok(parsed_kind) = kind.map(parse_search_kind).transpose() else {
         return DispatchOutcome::FallbackToBun;
     };
     let params = ProjectSearchQuery {
@@ -321,12 +316,14 @@ fn run_search(query: &str, kind: Option<&str>) -> DispatchOutcome {
         let hits: ProjectSearchResponse = client
             .get_json_query(endpoints::PROJECT_SEARCH.path, &params)
             .await?;
-        write_value_json_line(&json!({ "hits": hits }))
+        write_json_line(&json!({ "hits": hits }))
     })
 }
 
 pub fn run(command: &ProjectCommand) -> DispatchOutcome {
     match command {
+        ProjectCommand::Ls { all } => run_ls(*all),
+        ProjectCommand::Get => run_get(),
         ProjectCommand::Create { directory, from } => run_create(directory, from),
         ProjectCommand::Clone { url, machine, dir } => {
             run_clone(url, machine.as_deref(), dir.as_deref())
@@ -348,17 +345,20 @@ mod tests {
     fn parse_project_subcommands() {
         assert_eq!(
             parse(&["project", "ls"]),
-            Some(Command::ProjectLs { all: false })
+            Some(Command::Project(ProjectCommand::Ls { all: false }))
         );
         assert_eq!(
             parse(&["project", "ls", "--all"]),
-            Some(Command::ProjectLs { all: true })
+            Some(Command::Project(ProjectCommand::Ls { all: true }))
         );
         assert_eq!(
             parse(&["project", "ls", "--no-all"]),
-            Some(Command::ProjectLs { all: false })
+            Some(Command::Project(ProjectCommand::Ls { all: false }))
         );
-        assert_eq!(parse(&["project", "get"]), Some(Command::ProjectGet));
+        assert_eq!(
+            parse(&["project", "get"]),
+            Some(Command::Project(ProjectCommand::Get))
+        );
         assert_eq!(
             parse(&[
                 "project",

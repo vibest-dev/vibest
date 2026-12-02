@@ -422,15 +422,19 @@ mod tests {
         );
         assert_eq!(
             classify(&os_args(&["project", "ls"])),
-            Route::Command(Command::ProjectLs { all: false })
+            Route::Command(Command::Project(commands::project::ProjectCommand::Ls {
+                all: false
+            }))
         );
         assert_eq!(
             classify(&os_args(&["project", "ls", "--all"])),
-            Route::Command(Command::ProjectLs { all: true })
+            Route::Command(Command::Project(commands::project::ProjectCommand::Ls {
+                all: true
+            }))
         );
         assert_eq!(
             classify(&os_args(&["project", "get"])),
-            Route::Command(Command::ProjectGet)
+            Route::Command(Command::Project(commands::project::ProjectCommand::Get))
         );
         assert!(matches!(
             classify(&os_args(&["project", "create", "/tmp/c", "--from", "/a"])),
@@ -563,7 +567,7 @@ mod tests {
         ));
         assert!(matches!(
             classify(&os_args(&["mcp", "add", "fs", "--", "npx", "srv"])),
-            Route::Command(Command::Mcp(commands::mcp::McpCommand::Add { .. }))
+            Route::Command(Command::Mcp(commands::mcp::McpCommand::Add(_)))
         ));
         assert!(matches!(
             classify(&os_args(&["mcp", "search", "issue"])),

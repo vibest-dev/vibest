@@ -4,8 +4,8 @@ use serde_json::{Value, json};
 use vibest_api::encode_uri_component;
 use vibest_sock::Method;
 
-use crate::commands::api_bridge::{BridgeError, run_vibest, write_value_json_line};
-use crate::commands::{build_query, execute_mutating_void};
+use crate::commands::api_bridge::{run_vibest, write_transformed_json};
+use crate::commands::{build_query, execute_mutating_void, non_empty_id};
 use crate::parse::Values;
 use crate::rpc::{
     DispatchOutcome, execute_get_json_line, execute_post_json_line, expect_array, expect_object,
@@ -37,10 +37,6 @@ pub enum AutomationCommand {
     RunNow {
         id: String,
     },
-}
-
-fn non_empty_id(values: &Values) -> Option<String> {
-    values.arg_string("id").filter(|id| !id.is_empty())
 }
 
 pub fn from_values(subcommand: &str, values: &Values) -> Option<AutomationCommand> {
@@ -92,10 +88,7 @@ fn run_get(id: &str) -> DispatchOutcome {
     let route = format!("/api/automation/{}", encode_uri_component(id));
     run_vibest(|client, _| async move {
         let value: Value = client.get_json(&route).await?;
-        let obj = expect_object(value).ok_or_else(|| {
-            BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
-        })?;
-        write_value_json_line(&obj)
+        write_transformed_json(value, expect_object)
     })
 }
 
@@ -103,10 +96,7 @@ fn run_now(id: &str) -> DispatchOutcome {
     let route = format!("/api/automation/{}/run-now", encode_uri_component(id));
     run_vibest(|client, _| async move {
         let value: Value = client.post_empty_json(&route).await?;
-        let obj = expect_object(value).ok_or_else(|| {
-            BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
-        })?;
-        write_value_json_line(&obj)
+        write_transformed_json(value, expect_object)
     })
 }
 

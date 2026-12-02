@@ -67,18 +67,21 @@ pub fn is_project_prefix(value: &str) -> bool {
     (8..=26).contains(&rest.len()) && rest.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
-pub fn write_value_json_line(value: &Value) -> Result<ExitCode, BridgeError> {
+pub fn write_json_line<T: Serialize>(value: &T) -> Result<ExitCode, BridgeError> {
     let encoded = serde_json::to_string(value)
         .map_err(|error| BridgeError::Custom(format!("InvalidResponse: {error}")))?;
     write_stdout_line(&encoded);
     Ok(ExitCode::SUCCESS)
 }
 
-pub fn write_serializable_json_line<T: Serialize>(value: &T) -> Result<ExitCode, BridgeError> {
-    let encoded = serde_json::to_string(value)
-        .map_err(|error| BridgeError::Custom(format!("InvalidResponse: {error}")))?;
-    write_stdout_line(&encoded);
-    Ok(ExitCode::SUCCESS)
+pub fn write_transformed_json<F>(value: Value, transform: F) -> Result<ExitCode, BridgeError>
+where
+    F: FnOnce(Value) -> Option<Value>,
+{
+    let transformed = transform(value).ok_or_else(|| {
+        BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
+    })?;
+    write_json_line(&transformed)
 }
 
 pub fn run_vibest<F, Fut>(action: F) -> DispatchOutcome
@@ -134,7 +137,7 @@ where
             return Err(BridgeError::FallbackToBun);
         }
 
-        let client = Client::unix_with_headers(&socket, headers)?;
+        let client = probe.with_headers(headers);
         action(client, ping).await
     });
 

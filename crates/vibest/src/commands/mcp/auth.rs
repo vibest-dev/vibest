@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 use vibest_api::encode_uri_component;
 use vibest_api_types::{McpAuthCompleteRequest, McpAuthSetTokenRequest};
 
-use crate::commands::api_bridge::{BridgeError, run_vibest, write_value_json_line};
+use crate::commands::api_bridge::{run_vibest, write_json_line, write_transformed_json};
 use crate::commands::strip_null_fields;
 use crate::rpc::DispatchOutcome;
 
@@ -26,10 +26,7 @@ pub fn run_start(server: &str) -> DispatchOutcome {
     let route = format!("/api/mcp/{}/auth/start", encode_uri_component(server));
     run_vibest(|client, _| async move {
         let raw: Value = client.post_empty_json(&route).await?;
-        let transformed = transform_auth_start(raw).ok_or_else(|| {
-            BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
-        })?;
-        write_value_json_line(&transformed)
+        write_transformed_json(raw, transform_auth_start)
     })
 }
 
@@ -44,10 +41,7 @@ pub fn run_complete(server: &str, redirect: &str, state: Option<&str>) -> Dispat
     };
     run_vibest(|client, _| async move {
         let raw: Value = client.post_json(&route, &payload).await?;
-        let transformed = transform_auth_complete(raw).ok_or_else(|| {
-            BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
-        })?;
-        write_value_json_line(&transformed)
+        write_transformed_json(raw, transform_auth_complete)
     })
 }
 
@@ -69,10 +63,7 @@ pub fn run_set_token(
     };
     run_vibest(|client, _| async move {
         let raw: Value = client.post_json(&route, &payload).await?;
-        let transformed = transform_auth_complete(raw).ok_or_else(|| {
-            BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
-        })?;
-        write_value_json_line(&transformed)
+        write_transformed_json(raw, transform_auth_complete)
     })
 }
 
@@ -84,7 +75,7 @@ pub fn run_logout(server: &str) -> DispatchOutcome {
     let logged_out = server.to_string();
     run_vibest(|client, _| async move {
         client.delete_no_content(&route).await?;
-        write_value_json_line(&json!({ "loggedOut": logged_out }))
+        write_json_line(&json!({ "loggedOut": logged_out }))
     })
 }
 

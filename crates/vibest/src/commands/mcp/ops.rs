@@ -11,7 +11,7 @@ use vibest_api_types::{
 };
 
 use crate::commands::api_bridge::{
-    BridgeError, current_directory, resolve_from_cwd, run_vibest, write_value_json_line,
+    current_directory, resolve_from_cwd, run_vibest, write_transformed_json,
 };
 use crate::commands::mcp::{transform_server_info, transform_tool_list};
 use crate::commands::strip_null_fields;
@@ -25,44 +25,53 @@ const EXEC_RESULT_OPTIONAL_FIELDS: [&str; 2] = ["truncated", "outputFile"];
 const EXEC_ERROR_OPTIONAL_FIELDS: [&str; 2] = ["name", "stack"];
 const MAX_CODEMODE_TIMEOUT_MS: i64 = 300_000;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct McpAddOptions {
+    pub server: String,
+    pub args: Vec<String>,
+    pub url: Option<String>,
+    pub command: Vec<String>,
+    pub cwd: Option<String>,
+    pub exposure: Option<String>,
+    pub bearer_token: Option<String>,
+    pub idle_timeout: Option<i64>,
+}
+
 fn config_error(message: impl std::fmt::Display) -> DispatchOutcome {
     write_stderr_line(&format!("McpConfigError: {message}"));
     DispatchOutcome::Exit(ExitCode::FAILURE)
 }
 
-fn parse_exposure(raw: Option<&str>) -> Option<Option<McpExposureMode>> {
+fn parse_exposure(raw: &str) -> Result<McpExposureMode, ()> {
     match raw {
-        None => Some(None),
-        Some("skill") => Some(Some(McpExposureMode::Skill)),
-        Some("router") => Some(Some(McpExposureMode::Router)),
-        Some("direct") => Some(Some(McpExposureMode::Direct)),
-        Some(_) => None,
+        "skill" => Ok(McpExposureMode::Skill),
+        "router" => Ok(McpExposureMode::Router),
+        "direct" => Ok(McpExposureMode::Direct),
+        _ => Err(()),
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn build_add_payload(
-    args: &[String],
-    url: Option<&str>,
-    command: &[String],
-    cwd: Option<&str>,
+    opts: &McpAddOptions,
     exposure: Option<McpExposureMode>,
-    bearer_token: Option<&str>,
-    idle_timeout: Option<i64>,
 ) -> Result<McpServerConfig, &'static str> {
-    if !args.is_empty() && !command.is_empty() {
+    if !opts.args.is_empty() && !opts.command.is_empty() {
         return Err("Specify local command either after -- or with --command, not both");
     }
-    let local_command = if !args.is_empty() { args } else { command };
-    if url.is_some() && !local_command.is_empty() {
+    let local_command = if !opts.args.is_empty() {
+        opts.args.as_slice()
+    } else {
+        opts.command.as_slice()
+    };
+    if opts.url.is_some() && !local_command.is_empty() {
         return Err("Provide either --url or a local command, not both");
     }
-    let idle_timeout_ms = idle_timeout.map(|ms| ms as f64);
-    if let Some(remote_url) = url {
+    let idle_timeout_ms = opts.idle_timeout.map(|ms| ms as f64);
+    if let Some(ref remote_url) = opts.url {
         return Ok(McpServerConfig::Remote {
-            url: remote_url.to_string(),
+            url: remote_url.clone(),
             headers: None,
-            bearer_token: bearer_token.map(str::to_owned),
+            bearer_token: opts.bearer_token.clone(),
             oauth: None,
             disabled: None,
             exposure,
@@ -80,7 +89,7 @@ fn build_add_payload(
     }
     Ok(McpServerConfig::Local {
         command: local_command.to_vec(),
-        cwd: cwd.map(str::to_owned),
+        cwd: opts.cwd.clone(),
         environment: None,
         disabled: None,
         exposure,
@@ -94,42 +103,21 @@ fn build_add_payload(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-pub fn run_add(
-    server: &str,
-    args: &[String],
-    url: Option<&str>,
-    command: &[String],
-    cwd: Option<&str>,
-    exposure: Option<&str>,
-    bearer_token: Option<&str>,
-    idle_timeout: Option<i64>,
-) -> DispatchOutcome {
-    let Some(parsed_exposure) = parse_exposure(exposure) else {
+pub fn run_add(opts: &McpAddOptions) -> DispatchOutcome {
+    let Ok(parsed_exposure) = opts.exposure.as_deref().map(parse_exposure).transpose() else {
         return DispatchOutcome::FallbackToBun;
     };
-    let payload = match build_add_payload(
-        args,
-        url,
-        command,
-        cwd,
-        parsed_exposure,
-        bearer_token,
-        idle_timeout,
-    ) {
+    let payload = match build_add_payload(opts, parsed_exposure) {
         Ok(payload) => payload,
         Err(message) => return config_error(message),
     };
-    if server.is_empty() || matches!(url, Some("")) {
+    if opts.server.is_empty() || matches!(opts.url.as_deref(), Some("")) {
         return DispatchOutcome::FallbackToBun;
     }
-    let route = format!("/api/mcp/{}", encode_uri_component(server));
+    let route = format!("/api/mcp/{}", encode_uri_component(&opts.server));
     run_vibest(|client, _| async move {
         let raw: Value = client.put_json(&route, &payload).await?;
-        let transformed = transform_server_info(raw).ok_or_else(|| {
-            BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
-        })?;
-        write_value_json_line(&transformed)
+        write_transformed_json(raw, transform_server_info)
     })
 }
 
@@ -145,10 +133,7 @@ pub fn run_search(query: &str) -> DispatchOutcome {
         let raw: Value = client
             .get_json_query(endpoints::MCP_SEARCH.path, &params)
             .await?;
-        let transformed = transform_tool_list(raw).ok_or_else(|| {
-            BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
-        })?;
-        write_value_json_line(&transformed)
+        write_transformed_json(raw, transform_tool_list)
     })
 }
 
@@ -179,10 +164,7 @@ pub fn run_read(server: &str, uri: &str) -> DispatchOutcome {
     };
     run_vibest(|client, _| async move {
         let raw: Value = client.post_json(&route, &payload).await?;
-        let transformed = transform_read_result(raw).ok_or_else(|| {
-            BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
-        })?;
-        write_value_json_line(&transformed)
+        write_transformed_json(raw, transform_read_result)
     })
 }
 
@@ -239,7 +221,7 @@ pub fn run_call(
         },
         None => None,
     };
-    if server.is_empty() || tool.is_empty() {
+    if server.is_empty() {
         return DispatchOutcome::FallbackToBun;
     }
     let Some(directory) = current_directory() else {
@@ -258,10 +240,7 @@ pub fn run_call(
     };
     run_vibest(|client, _| async move {
         let raw: Value = client.post_json(&route, &payload).await?;
-        let transformed = transform_call_result(raw).ok_or_else(|| {
-            BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
-        })?;
-        write_value_json_line(&transformed)
+        write_transformed_json(raw, transform_call_result)
     })
 }
 
@@ -340,10 +319,7 @@ pub fn run_exec(
             .with_timeout(http_timeout)
             .post_json(endpoints::CODEMODE_EXECUTE.path, &payload)
             .await?;
-        let transformed = transform_exec_result(raw).ok_or_else(|| {
-            BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
-        })?;
-        write_value_json_line(&transformed)
+        write_transformed_json(raw, transform_exec_result)
     })
 }
 
@@ -353,45 +329,48 @@ mod tests {
 
     #[test]
     fn build_add_payload_validates_mutually_exclusive_inputs() {
+        let base = McpAddOptions {
+            server: "srv".to_string(),
+            args: Vec::new(),
+            url: None,
+            command: Vec::new(),
+            cwd: None,
+            exposure: None,
+            bearer_token: None,
+            idle_timeout: None,
+        };
+        let both_local = McpAddOptions {
+            args: vec!["npx".to_string()],
+            command: vec!["node".to_string()],
+            ..base.clone()
+        };
         assert_eq!(
-            build_add_payload(
-                &["npx".to_string()],
-                None,
-                &["node".to_string()],
-                None,
-                None,
-                None,
-                None
-            ),
+            build_add_payload(&both_local, None),
             Err("Specify local command either after -- or with --command, not both")
         );
+
+        let both_kinds = McpAddOptions {
+            args: vec!["npx".to_string()],
+            url: Some("https://example.com".to_string()),
+            ..base.clone()
+        };
         assert_eq!(
-            build_add_payload(
-                &["npx".to_string()],
-                Some("https://example.com"),
-                &[],
-                None,
-                None,
-                None,
-                None
-            ),
+            build_add_payload(&both_kinds, None),
             Err("Provide either --url or a local command, not both")
         );
         assert_eq!(
-            build_add_payload(&[], None, &[], None, None, None, None),
+            build_add_payload(&base, None),
             Err("Provide either --url or a local command (-- <cmd> <args...> or --command)")
         );
 
-        let remote = build_add_payload(
-            &[],
-            Some("https://mcp.example.com"),
-            &[],
-            None,
-            Some(McpExposureMode::Direct),
-            Some("secret"),
-            Some(1000),
-        )
-        .expect("remote config");
+        let remote_opts = McpAddOptions {
+            url: Some("https://mcp.example.com".to_string()),
+            bearer_token: Some("secret".to_string()),
+            idle_timeout: Some(1000),
+            ..base.clone()
+        };
+        let remote =
+            build_add_payload(&remote_opts, Some(McpExposureMode::Direct)).expect("remote config");
         let encoded = serde_json::to_value(&remote).expect("json");
         assert_eq!(encoded["type"], "remote");
         assert_eq!(encoded["url"], "https://mcp.example.com");
@@ -399,16 +378,13 @@ mod tests {
         assert_eq!(encoded["exposure"], "direct");
         assert_eq!(encoded["idleTimeoutMs"], 1000.0);
 
-        let local = build_add_payload(
-            &["npx".to_string(), "srv".to_string()],
-            None,
-            &[],
-            Some("/tmp"),
-            Some(McpExposureMode::Skill),
-            None,
-            None,
-        )
-        .expect("local config");
+        let local_opts = McpAddOptions {
+            args: vec!["npx".to_string(), "srv".to_string()],
+            cwd: Some("/tmp".to_string()),
+            ..base
+        };
+        let local =
+            build_add_payload(&local_opts, Some(McpExposureMode::Skill)).expect("local config");
         let encoded = serde_json::to_value(&local).expect("json");
         assert_eq!(encoded["type"], "local");
         assert_eq!(encoded["command"], serde_json::json!(["npx", "srv"]));

@@ -8,7 +8,7 @@ use vibest_api_types::{
 };
 use vibest_sock::{Method, Response, encode_uri_component, request, socket_path_in, vibest_home};
 
-use crate::caller::{CallerContext, check_user_only};
+use crate::caller::{CallerContext, require_user};
 use crate::commands::api_bridge::run_vibest;
 use crate::commands::{build_query, probe_ping_capability, strip_null_fields};
 use crate::parse::Values;
@@ -178,9 +178,8 @@ fn enrich_machines(
 }
 
 fn run_ls() -> DispatchOutcome {
-    if let Err(refusal) = check_user_only("machine ls") {
-        write_stderr_line(&refusal);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+    if let Some(outcome) = require_user("machine ls") {
+        return outcome;
     }
     let Some(caller) = CallerContext::from_env() else {
         return DispatchOutcome::FallbackToBun;
@@ -246,9 +245,8 @@ fn format_remove_response(name: &str, mut value: Value) -> Option<Value> {
 }
 
 fn run_remove(name: &str) -> DispatchOutcome {
-    if let Err(refusal) = check_user_only("machine remove") {
-        write_stderr_line(&refusal);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+    if let Some(outcome) = require_user("machine remove") {
+        return outcome;
     }
     if name.is_empty() {
         return DispatchOutcome::FallbackToBun;
@@ -284,9 +282,8 @@ fn format_machine_note_line(note: &MachineAddResponseNotesItem) -> String {
 }
 
 fn run_add(name: &str, target: &str) -> DispatchOutcome {
-    if let Err(refusal) = check_user_only("machine add") {
-        write_stderr_line(&refusal);
-        return DispatchOutcome::Exit(ExitCode::FAILURE);
+    if let Some(outcome) = require_user("machine add") {
+        return outcome;
     }
     if name.is_empty() {
         return DispatchOutcome::FallbackToBun;

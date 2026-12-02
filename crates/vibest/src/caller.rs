@@ -1,7 +1,10 @@
 use std::env;
+use std::process::ExitCode;
 
 use serde_json::{Map, Value};
 use vibest_sock::VibestHeaders;
+
+use crate::rpc::{DispatchOutcome, write_stderr_line};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallerContext {
@@ -67,6 +70,16 @@ pub fn check_user_only(command: &str) -> Result<(), String> {
         return Err(user_only_refusal(command, &session_id));
     }
     Ok(())
+}
+
+pub fn require_user(command: &str) -> Option<DispatchOutcome> {
+    match check_user_only(command) {
+        Ok(()) => None,
+        Err(refusal) => {
+            write_stderr_line(&refusal);
+            Some(DispatchOutcome::Exit(ExitCode::FAILURE))
+        }
+    }
 }
 
 pub fn titled(value: Value) -> Option<Value> {

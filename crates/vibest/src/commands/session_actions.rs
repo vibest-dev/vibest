@@ -12,7 +12,7 @@ use vibest_sock::{
 };
 
 use crate::caller::CallerContext;
-use crate::commands::{Command, non_empty_machine, non_empty_session_id};
+use crate::commands::{Command, non_empty_id, non_empty_machine};
 use crate::parse::Values;
 use crate::rpc::{
     DEFAULT_TIMEOUT, DispatchOutcome, FallbackPolicy, RpcOutcome, classify_request_error,
@@ -31,7 +31,7 @@ enum PingProbe {
 
 pub fn send_from_values(values: &Values) -> Option<Command> {
     Some(Command::Send {
-        id: non_empty_session_id(values)?,
+        id: non_empty_id(values)?,
         machine: non_empty_machine(values)?,
         message: values.arg_string("message")?,
     })
@@ -39,21 +39,21 @@ pub fn send_from_values(values: &Values) -> Option<Command> {
 
 pub fn interrupt_from_values(values: &Values) -> Option<Command> {
     Some(Command::Interrupt {
-        id: non_empty_session_id(values)?,
+        id: non_empty_id(values)?,
         machine: non_empty_machine(values)?,
     })
 }
 
 pub fn stop_from_values(values: &Values) -> Option<Command> {
     Some(Command::Stop {
-        id: non_empty_session_id(values)?,
+        id: non_empty_id(values)?,
         machine: non_empty_machine(values)?,
     })
 }
 
 pub fn archive_from_values(values: &Values) -> Option<Command> {
     Some(Command::Archive {
-        id: non_empty_session_id(values)?,
+        id: non_empty_id(values)?,
         machine: non_empty_machine(values)?,
         keep_worktree: values.flag_bool("keep-worktree"),
     })

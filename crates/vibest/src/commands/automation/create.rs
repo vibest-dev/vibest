@@ -10,7 +10,7 @@ use vibest_api_types::{
 
 use crate::caller::agent_session_from_env;
 use crate::commands::api_bridge::{
-    BridgeError, current_directory, resolve_from_cwd, run_vibest, write_value_json_line,
+    current_directory, resolve_from_cwd, run_vibest, write_transformed_json,
 };
 use crate::rpc::{DispatchOutcome, expect_object, write_stderr_line};
 
@@ -210,10 +210,7 @@ pub fn run_create(opts: &AutomationCreateOptions) -> DispatchOutcome {
         let value: Value = client
             .post_json(endpoints::AUTOMATION_CREATE.path, &payload)
             .await?;
-        let obj = expect_object(value).ok_or_else(|| {
-            BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
-        })?;
-        write_value_json_line(&obj)
+        write_transformed_json(value, expect_object)
     })
 }
 

@@ -9,6 +9,8 @@ use crate::commands::{execute_mutating_void, strip_null_fields};
 use crate::parse::Values;
 use crate::rpc::{DispatchOutcome, write_json_line};
 
+pub use self::ops::McpAddOptions;
+
 const SERVER_INFO_OPTIONAL_FIELDS: [&str; 8] = [
     "title",
     "instructions",
@@ -36,16 +38,7 @@ pub enum McpCommand {
         skills: bool,
         types: bool,
     },
-    Add {
-        server: String,
-        args: Vec<String>,
-        url: Option<String>,
-        command: Vec<String>,
-        cwd: Option<String>,
-        exposure: Option<String>,
-        bearer_token: Option<String>,
-        idle_timeout: Option<i64>,
-    },
+    Add(Box<McpAddOptions>),
     Remove {
         server: String,
     },
@@ -96,7 +89,7 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<McpCommand> {
             skills: values.flag_bool("skills"),
             types: values.flag_bool("types"),
         }),
-        "add" => Some(McpCommand::Add {
+        "add" => Some(McpCommand::Add(Box::new(McpAddOptions {
             server: values.arg_string("server")?,
             args: values.arg_list("command"),
             url: values.flag_string("url"),
@@ -105,7 +98,7 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<McpCommand> {
             exposure: values.flag_string("exposure"),
             bearer_token: values.flag_string("bearer-token"),
             idle_timeout: values.flag_int("idle-timeout"),
-        }),
+        }))),
         "remove" => Some(McpCommand::Remove {
             server: values.arg_string("server").filter(|s| !s.is_empty())?,
         }),
@@ -194,25 +187,7 @@ pub fn run(command: &McpCommand) -> DispatchOutcome {
             skills,
             types,
         } => ls::run_ls(server.as_deref(), tool.as_deref(), *events, *skills, *types),
-        McpCommand::Add {
-            server,
-            args,
-            url,
-            command,
-            cwd,
-            exposure,
-            bearer_token,
-            idle_timeout,
-        } => ops::run_add(
-            server,
-            args,
-            url.as_deref(),
-            command,
-            cwd.as_deref(),
-            exposure.as_deref(),
-            bearer_token.as_deref(),
-            *idle_timeout,
-        ),
+        McpCommand::Add(opts) => ops::run_add(opts),
         McpCommand::Remove { server } => {
             let route = format!("/api/mcp/{}", encode_uri_component(server));
             execute_mutating_void(Method::Delete, &route, || {
@@ -305,7 +280,7 @@ mod tests {
                 "-y",
                 "@pkg"
             ]),
-            Some(McpCommand::Add {
+            Some(McpCommand::Add(Box::new(McpAddOptions {
                 server: "fs".to_string(),
                 args: vec!["npx".to_string(), "-y".to_string(), "@pkg".to_string()],
                 url: None,
@@ -314,7 +289,7 @@ mod tests {
                 exposure: Some("router".to_string()),
                 bearer_token: None,
                 idle_timeout: Some(5000),
-            })
+            })))
         );
         assert_eq!(
             parse(&[
@@ -325,7 +300,7 @@ mod tests {
                 "--bearer-token",
                 "tok_1"
             ]),
-            Some(McpCommand::Add {
+            Some(McpCommand::Add(Box::new(McpAddOptions {
                 server: "remote".to_string(),
                 args: Vec::new(),
                 url: Some("https://mcp.example.com".to_string()),
@@ -334,7 +309,7 @@ mod tests {
                 exposure: None,
                 bearer_token: Some("tok_1".to_string()),
                 idle_timeout: None,
-            })
+            })))
         );
         assert_eq!(
             parse(&["rm", "github"]),
