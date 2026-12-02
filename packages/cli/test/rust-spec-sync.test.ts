@@ -3,13 +3,10 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
-import { commands as builtinCommands } from "@vibest/plugin-builtins"
 import { Effect, Exit, Option, Predicate } from "effect"
 import { type Command, GlobalFlag, type Param } from "effect/cli"
 
 import pkg from "../package.json" with { type: "json" }
-import { userOnly } from "../src/caller.ts"
-import { clients } from "../src/client.ts"
 import { Commands } from "../src/commands/commands.ts"
 import { type Spec } from "../src/framework/spec.ts"
 import { ROOT_HELP_FOOTER } from "../src/root-help.ts"
@@ -218,39 +215,8 @@ function dumpParamOrder(param: RawParam): DumpedParamRef {
   return { kind: info.single.kind, name: info.single.name }
 }
 
-function dumpRawCommand(command: RawCommand, group: string | null): DumpedCommand {
-  const children: Array<DumpedCommand> = []
-
-  for (const bucket of command.subcommands) {
-    for (const child of bucket.commands) {
-      children.push(dumpRawCommand(asRawCommand(child), bucket.group ?? null))
-    }
-  }
-
-  return {
-    name: command.name,
-    alias: command.alias ?? null,
-    group,
-    summary: command.shortDescription ?? null,
-    description: command.description ?? "",
-    hidden: command.unlisted ?? false,
-    arguments: command.config.arguments.map((arg) => dumpArg(asRawParam(arg))),
-    flags: command.config.flags.map((flag) => dumpFlag(asRawParam(flag))),
-    paramOrder: command.config.orderedParams.map((param) => dumpParamOrder(asRawParam(param))),
-    commands: children,
-  }
-}
-
-function dumpSpecNode(node: Spec.Any, extraAfter?: string, extras: ReadonlyArray<RawCommand> = []): DumpedCommand {
+function dumpSpecNode(node: Spec.Any): DumpedCommand {
   const raw = asRawCommand(node.spec)
-  const entries = Object.values(node.commands)
-
-  const insertAt =
-    extraAfter === undefined ? entries.length : entries.findIndex((child) => child.name === extraAfter) + 1
-
-  const before = entries.slice(0, insertAt).map((child) => dumpSpecNode(child))
-  const injected = extras.map((child) => dumpRawCommand(child, null))
-  const after = entries.slice(insertAt).map((child) => dumpSpecNode(child))
 
   return {
     name: node.name,
@@ -262,18 +228,17 @@ function dumpSpecNode(node: Spec.Any, extraAfter?: string, extras: ReadonlyArray
     arguments: raw.config.arguments.map((arg) => dumpArg(asRawParam(arg))),
     flags: raw.config.flags.map((flag) => dumpFlag(asRawParam(flag))),
     paramOrder: raw.config.orderedParams.map((param) => dumpParamOrder(asRawParam(param))),
-    commands: [...before, ...injected, ...after],
+    commands: Object.values(node.commands).map((child) => dumpSpecNode(child)),
   }
 }
 
 function dumpTypeScriptSpec(): DumpedSpec {
-  const extras = builtinCommands(userOnly, clients).map(asRawCommand)
   const builtins = GlobalFlag.BuiltIns.map((global) => dumpFlag(asRawParam(global.flag)))
 
   return {
     rootFooter: ROOT_HELP_FOOTER,
     builtins,
-    root: dumpSpecNode(Commands, "update", extras),
+    root: dumpSpecNode(Commands),
   }
 }
 

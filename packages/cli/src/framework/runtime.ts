@@ -50,11 +50,6 @@ interface LazyHandler {
   readonly load: RuntimeLoader
 }
 
-export interface Extra {
-  readonly after: string
-  readonly commands: ReadonlyArray<Command.Command<any, any, any, any, Environment>>
-}
-
 export function handler<const Node extends Spec.Any, Error>(
   _node: Node,
   run: (input: Input<Node>) => Effect.Effect<void, Error, Environment>,
@@ -90,12 +85,11 @@ export function run(
   handlers: ReadonlyArray<LazyHandler>,
   options: {
     readonly version: string
-    readonly extra: Extra
     readonly rootFooter?: string
     readonly args?: (args: ReadonlyArray<string>) => ReadonlyArray<string>
   },
 ) {
-  const root = provide(commands, handlers, options.extra)
+  const root = provide(commands, handlers)
   const command = Command.runWith(root, { version: options.version })
 
   const program = Stdio.Stdio.use(({ args }) =>
@@ -118,7 +112,7 @@ function withRootFooter(base: CliOutput.Formatter, footer: string): CliOutput.Fo
   }
 }
 
-function provide(node: Spec.Any, handlers: ReadonlyArray<LazyHandler>, extra?: Extra): ProvidedCommand {
+function provide(node: Spec.Any, handlers: ReadonlyArray<LazyHandler>): ProvidedCommand {
   const handler = handlers.find((handler) => handler.spec === node.spec)
 
   const spec = handler
@@ -127,24 +121,15 @@ function provide(node: Spec.Any, handlers: ReadonlyArray<LazyHandler>, extra?: E
       )
     : node.spec
 
-  const children = Object.entries(node.commands).map(([name, child]) => {
+  const children = Object.values(node.commands).map((child) => {
     const provided = provide(child, handlers)
 
-    return [name, child.group === undefined ? provided : { group: child.group, commands: [provided] }] as const
+    return child.group === undefined ? provided : { group: child.group, commands: [provided] }
   })
 
   if (children.length === 0) return spec
-  const at = extra === undefined ? children.length : children.findIndex(([name]) => name === extra.after) + 1
 
-  return withErasedInput(
-    spec.pipe(
-      Command.withSubcommands([
-        ...children.slice(0, at).map(([, child]) => child),
-        ...(extra?.commands ?? []),
-        ...children.slice(at).map(([, child]) => child),
-      ]),
-    ),
-  )
+  return withErasedInput(spec.pipe(Command.withSubcommands(children)))
 }
 
 export * as Runtime from "./runtime.ts"

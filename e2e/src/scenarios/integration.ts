@@ -286,10 +286,6 @@ const checks: ReadonlyArray<Check> = [
 
       for (const h of ["pi", "claude"])
         expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(standalone.stdout), `${h}:\n${standalone.stdout}`)
-      expect(
-        await Bun.file(path.join(home, "herdr-plugin", "herdr-plugin.toml")).exists(),
-        `missing ${path.join(home, "herdr-plugin", "herdr-plugin.toml")}`,
-      )
 
       const pid = JSON.parse(await fs.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "{}")) as {
         pid?: number

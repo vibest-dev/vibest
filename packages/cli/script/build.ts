@@ -113,7 +113,6 @@ export const prepareAssetsArchive = (harnessesDir?: string, prebuilt = false) =>
 
     const archive = packDirectoryArchive([
       { prefix: "harnesses", dir: targetHarnessesDir },
-      { prefix: "herdr-plugin", dir: path.join(cliDir, "herdr-plugin") },
       { prefix: "skills", dir: path.join(repoDir, "skills") },
     ])
 

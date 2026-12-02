@@ -532,7 +532,6 @@ mod tests {
             &["task", "update", "-h"],
             &["upgrade", "--help"],
             &["mcp", "rm", "--help"],
-            &["herdr", "startup", "--help"],
             &["--completions", "zsh", "--help"],
             &["nonexistent", "--help"],
             &["skill", "list", "--help"],

@@ -633,18 +633,12 @@ importers:
       '@effect/platform-node-shared':
         specifier: 4.1.7
         version: 4.1.7(effect@4.1.7)
-      '@vibest/client':
-        specifier: workspace:*
-        version: link:../client
       '@vibest/herdr-sdk':
         specifier: workspace:*
         version: link:../herdr-sdk
       '@vibest/plugin':
         specifier: workspace:*
         version: link:../plugin
-      '@vibest/protocol':
-        specifier: workspace:*
-        version: link:../protocol
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema

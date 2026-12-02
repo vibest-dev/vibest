@@ -13,7 +13,6 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import { liveDaemon } from "@vibest/runtime-herdr/commands"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
 import * as Server from "@vibest/server/server"
@@ -33,8 +32,6 @@ import { Cause, Effect, Exit, FileSystem, Layer, Option, Path, type Scope } from
 import { TestClock } from "effect/testing"
 
 import * as Platform from "#platform"
-
-import { clients } from "../src/client.ts"
 
 const scopedRealPathTempDirectory = (prefix: string) =>
   Effect.gen(function* () {
@@ -402,7 +399,7 @@ describe("multi-repository isolated workspace", () => {
   )
 
   sessionTest(
-    "resume after the entry session pane is gone uses the project path, and herdr runs lists that project",
+    "resume after the entry session pane is gone uses the project path, and session.list from a worktree lists that project",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -441,10 +438,12 @@ describe("multi-repository isolated workspace", () => {
       assert.isUndefined(yield* projectStore.projectAt(workspace))
       assert.strictEqual((yield* herdr.callsTo("open"))[0]!.project, root)
 
-      const listed = yield* liveDaemon(clients).list(workspace)
+      const listed = (yield* authed(raw, cliHeaders(workspace))["server.session"]["session.list"]({ query: {} }))
+        .sessions
+
       assert.deepStrictEqual(listed.map((session) => session.agent).sort(), ["coordinator", "general"])
       assert.deepStrictEqual(
-        (yield* liveDaemon(clients).list(root)).map((session) => session.id).sort(),
+        (yield* cli["server.session"]["session.list"]({ query: {} })).sessions.map((session) => session.id).sort(),
         listed.map((session) => session.id).sort(),
       )
 

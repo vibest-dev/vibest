@@ -3,7 +3,7 @@
 # The newest stable release; with --beta (sh -s -- --beta), the newest release of either channel, beta or stable.
 #
 # Each version unpacks into its own directory, ~/.local/share/vibest/versions/<version>/ (bin/vibest entrypoint paired
-# with libexec/vibest-cli, which extracts harness plugins and herdr-plugin/ into ~/.vibest/cache/assets/<version>-<hash>/
+# with libexec/vibest-cli, which extracts harness plugins and skills into ~/.vibest/cache/assets/<version>-<hash>/
 # on daemon startup), and ~/.local/bin/vibest links to the newest. A running vibestd and its sessions keep the version
 # they started from; the one before the newest and any a running process still uses are kept, older ones are removed.
 # Nothing outside these paths is written.

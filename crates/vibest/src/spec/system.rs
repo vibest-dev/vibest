@@ -57,38 +57,6 @@ pub const UPDATE: CommandSpec = CommandSpec::new(
 .alias("upgrade")
 .params(UPDATE_PARAMS);
 
-const HERDR_COMMANDS: &[CommandSpec] = &[
-    CommandSpec::new(
-        "startup",
-        "Ask vibestd for live sessions and republish their pane metadata",
-    ),
-    CommandSpec::new(
-        "open-entry",
-        "Open or focus the entry session of the project in the herdr context",
-    ),
-    CommandSpec::new(
-        "run",
-        "Read a prompt from this pane and start a subagent in that project",
-    ),
-    CommandSpec::new("stop", "Stop the session in the focused pane"),
-    CommandSpec::new(
-        "runs",
-        "Print live sessions for the project in the herdr context",
-    ),
-    CommandSpec::new(
-        "subscriptions",
-        "Print subscription usage, or unknown when it is not available",
-    ),
-    CommandSpec::new("palette", "A numbered menu of the herdr plugin actions"),
-];
-
-pub const HERDR: CommandSpec = CommandSpec::new(
-    "herdr",
-    "Commands the herdr plugin runs. The project directory comes from HERDR_PLUGIN_CONTEXT_JSON, not the working directory.",
-)
-.hidden()
-.commands(HERDR_COMMANDS);
-
 const DAEMON_PARAMS: &[ParamSpec] = &[
     ParamSpec::Flag(FlagSpec::boolean(
         "foreground",

@@ -27,7 +27,3 @@ takes a single usable harness and offers several as a list. Without a terminal a
 fails as before, naming `vibest onboard`. `vibest onboard` runs the runtime and harness steps anywhere, outside a git
 repository too, and saves both choices. It counts as working when `vibest.json` keeps its other keys and a second bare
 `vibest` asks nothing.
-
-## S38. Focusing the entry session from herdr
-
-herdr's open-entry action focuses the entry session's pane, through vibestd.

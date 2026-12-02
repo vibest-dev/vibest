@@ -24,9 +24,9 @@ One alias is still accepted, and is the same operation: `vibest upgrade` is `vib
 
 `vibest --help` is the map, not the manual: the commands in groups (Sessions, Project, Agents & Tools,
 System), each on one line from its `summary`, then the paths of the vibest home and a section for AI agents that
-points at `vibest skill`. `vibest <command> --help` keeps the full description and flags. `connect` and `herdr` are
-callable and keep their own help but are left out of the root list: the first is run by another machine's vibestd over
-ssh, the second by the herdr plugin. A command's `group`, `summary` and `hidden` are set on its `Spec.make`; the
+points at `vibest skill`. `vibest <command> --help` keeps the full description and flags. `connect` is
+callable and keeps its own help but is left out of the root list: it is run by another machine's vibestd over
+ssh. A command's `group`, `summary` and `hidden` are set on its `Spec.make`; the
 footer is added by the help formatter for the root command only.
 
 ## Lifecycle
@@ -42,8 +42,6 @@ The user, or a session for a session it started.
 ### stop
 
 Process level. Planned, not a command on this tree: another pull request adds it. `vibest stop <id>` ends the session's process and its terminal. The session stays. The next `vibest send` resumes it.
-
-This is not the herdr plugin action `vibest herdr stop`, which interrupts the session in the focused pane and keeps its terminal.
 
 ### archive
 
@@ -172,7 +170,3 @@ mkdir -p ~/.config/fish/completions && vibest completion fish > ~/.config/fish/c
 
 `skills/` is the one source. `core` is the overview that routes to `delegate`, `pipeline` and `mcp`; like them it
 is also copied into each harness plugin, where only its description is in context until an agent reads it.
-
-### herdr plugin
-
-`vibest herdr <verb>` is what the herdr plugin runs. Only the user. The project directory comes from the herdr context, not the working directory. `open-entry` opens or focuses the entry session. `run` is not a way to start a session: it calls as the user and is refused. An agent starts a session with `vibest run`. `stop` interrupts the session in the focused pane and keeps its terminal; it is not [stop](#stop). `runs` lists live sessions. `subscriptions` prints usage. `palette` is the menu of those actions. `startup` republishes pane labels.
