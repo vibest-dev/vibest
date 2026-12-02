@@ -50,12 +50,29 @@ pub fn write_json_line(value: &Value) -> Option<()> {
     Some(())
 }
 
+pub fn expect_object(value: Value) -> Option<Value> {
+    value.is_object().then_some(value)
+}
+
+pub fn expect_array(value: Value) -> Option<Value> {
+    value.is_array().then_some(value)
+}
+
 fn string_array(obj: &Map<String, Value>, key: &str) -> Option<Vec<String>> {
-    let items = obj.get(key)?.as_array()?;
-    items
+    obj.get(key)?
+        .as_array()?
         .iter()
         .map(|item| item.as_str().map(str::to_owned))
         .collect()
+}
+
+fn format_ambiguous(tag: &str, noun: &str, obj: &Map<String, Value>) -> Option<String> {
+    let prefix = obj.get("prefix")?.as_str()?;
+    let matches = string_array(obj, "matches")?;
+    Some(format!(
+        "{tag}: {prefix} matches {}; retry with more characters of the {noun} id",
+        matches.join(", ")
+    ))
 }
 
 pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String> {
@@ -66,14 +83,9 @@ pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String
                 "NotInRepository: {path} is not inside a git repository"
             ))
         }
-        "AmbiguousSession" => {
-            let prefix = obj.get("prefix")?.as_str()?;
-            let matches = string_array(obj, "matches")?;
-            Some(format!(
-                "AmbiguousSession: {prefix} matches {}; retry with more characters of the session id",
-                matches.join(", ")
-            ))
-        }
+        "AmbiguousSession" => format_ambiguous(tag, "session", obj),
+        "AmbiguousTask" => format_ambiguous(tag, "task", obj),
+        "AmbiguousAttention" => format_ambiguous(tag, "attention", obj),
         "UnknownMachine" => {
             let machine = obj.get("machine")?.as_str()?;
             let machines = string_array(obj, "machines")?;
@@ -85,6 +97,22 @@ pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String
             };
             Some(format!("UnknownMachine: unknown machine {quoted}; {known}"))
         }
+        "NoSuchTask" => {
+            let task_ref = obj.get("ref")?.as_str()?;
+            Some(format!("NoSuchTask: no task {task_ref} in this project"))
+        }
+        "NoSuchAttention" => {
+            let att_ref = obj.get("ref")?.as_str()?;
+            Some(format!(
+                "NoSuchAttention: no attention item {att_ref} in this project"
+            ))
+        }
+        "NoSuchProject" => {
+            let project = obj.get("project")?.as_str()?;
+            Some(format!(
+                "NoSuchProject: no project {project} on this machine"
+            ))
+        }
         "DaemonStopping" => {
             let method = obj.get("method")?.as_str()?;
             Some(format!(
@@ -93,11 +121,7 @@ pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String
         }
         _ => {
             let message = obj.get("message")?.as_str()?;
-            if message.is_empty() {
-                None
-            } else {
-                Some(format!("{tag}: {message}"))
-            }
+            (!message.is_empty()).then(|| format!("{tag}: {message}"))
         }
     }
 }
@@ -318,6 +342,24 @@ where
     )
 }
 
+pub fn execute_mutating_json_line<F>(
+    method: Method,
+    route: &str,
+    payload: &Value,
+    validate: F,
+) -> DispatchOutcome
+where
+    F: FnOnce(Value) -> Option<Value>,
+{
+    execute_json(
+        method,
+        route,
+        Some(payload),
+        FallbackPolicy::Mutating,
+        |value| write_json_line(&validate(value)?),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -352,125 +394,101 @@ mod tests {
 
     #[test]
     fn classify_response_formats_direct_and_computed_tagged_errors() {
-        assert_eq!(
-            classify_response(
-                response(
-                    404,
-                    r#"{"_tag":"NoSuchSession","id":"ses_1","message":"no session ses_1"}"#,
-                ),
-                FallbackPolicy::Read,
+        let cases = [
+            (
+                404,
+                r#"{"_tag":"NoSuchSession","id":"ses_1","message":"no session ses_1"}"#,
+                "NoSuchSession: no session ses_1",
             ),
-            RpcOutcome::ApiFailure {
-                stderr_line: "NoSuchSession: no session ses_1".to_string(),
-            }
-        );
-        assert_eq!(
-            classify_response(
-                response(422, r#"{"_tag":"NotInRepository","path":"/tmp/plain"}"#),
-                FallbackPolicy::Read,
+            (
+                422,
+                r#"{"_tag":"NotInRepository","path":"/tmp/plain"}"#,
+                "NotInRepository: /tmp/plain is not inside a git repository",
             ),
-            RpcOutcome::ApiFailure {
-                stderr_line: "NotInRepository: /tmp/plain is not inside a git repository"
-                    .to_string(),
-            }
-        );
-        assert_eq!(
-            classify_response(
-                response(
-                    409,
-                    r#"{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"]}"#,
-                ),
-                FallbackPolicy::Read,
+            (
+                409,
+                r#"{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"]}"#,
+                "AmbiguousSession: ses_a matches ses_a1, ses_a2; retry with more characters of the session id",
             ),
-            RpcOutcome::ApiFailure {
-                stderr_line: "AmbiguousSession: ses_a matches ses_a1, ses_a2; retry with more characters of the session id".to_string(),
-            }
-        );
-        assert_eq!(
-            classify_response(
-                response(
-                    404,
-                    r#"{"_tag":"UnknownMachine","machine":"box","machines":[]}"#,
-                ),
-                FallbackPolicy::Read,
+            (
+                404,
+                r#"{"_tag":"UnknownMachine","machine":"box","machines":[]}"#,
+                "UnknownMachine: unknown machine \"box\"; none is added (vibest machine add)",
             ),
-            RpcOutcome::ApiFailure {
-                stderr_line:
-                    "UnknownMachine: unknown machine \"box\"; none is added (vibest machine add)"
-                        .to_string(),
-            }
-        );
-        assert_eq!(
-            classify_response(
-                response(
-                    404,
-                    r#"{"_tag":"UnknownMachine","machine":"box","machines":["mini","studio"]}"#,
-                ),
-                FallbackPolicy::Read,
+            (
+                404,
+                r#"{"_tag":"UnknownMachine","machine":"box","machines":["mini","studio"]}"#,
+                "UnknownMachine: unknown machine \"box\"; machines: mini, studio",
             ),
-            RpcOutcome::ApiFailure {
-                stderr_line: "UnknownMachine: unknown machine \"box\"; machines: mini, studio"
-                    .to_string(),
-            }
-        );
-        assert_eq!(
-            classify_response(
-                response(503, r#"{"_tag":"DaemonStopping","method":"session.send"}"#),
-                FallbackPolicy::Mutating,
+            (
+                404,
+                r#"{"_tag":"NoSuchTask","ref":"T-9"}"#,
+                "NoSuchTask: no task T-9 in this project",
             ),
-            RpcOutcome::ApiFailure {
-                stderr_line: "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest status)".to_string(),
-            }
-        );
+            (
+                409,
+                r#"{"_tag":"AmbiguousTask","prefix":"tsk_a","matches":["tsk_a1","tsk_a2"]}"#,
+                "AmbiguousTask: tsk_a matches tsk_a1, tsk_a2; retry with more characters of the task id",
+            ),
+            (
+                404,
+                r#"{"_tag":"NoSuchAttention","ref":"att_1"}"#,
+                "NoSuchAttention: no attention item att_1 in this project",
+            ),
+            (
+                409,
+                r#"{"_tag":"AmbiguousAttention","prefix":"att_a","matches":["att_a1","att_a2"]}"#,
+                "AmbiguousAttention: att_a matches att_a1, att_a2; retry with more characters of the attention id",
+            ),
+            (
+                404,
+                r#"{"_tag":"NoSuchProject","project":"/tmp/missing"}"#,
+                "NoSuchProject: no project /tmp/missing on this machine",
+            ),
+            (
+                503,
+                r#"{"_tag":"DaemonStopping","method":"session.send"}"#,
+                "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest status)",
+            ),
+        ];
+        for (status, body, expected) in cases {
+            assert_eq!(
+                classify_response(response(status, body), FallbackPolicy::Read),
+                RpcOutcome::ApiFailure {
+                    stderr_line: expected.to_string(),
+                }
+            );
+        }
     }
 
     #[test]
     fn classify_response_respects_read_vs_mutating_fallback_policy() {
-        assert_eq!(
-            classify_response(response(404, "not found"), FallbackPolicy::Read),
-            RpcOutcome::FallbackToBun
-        );
-        assert_eq!(
-            classify_response(response(500, r#"{"error":"boom"}"#), FallbackPolicy::Read),
-            RpcOutcome::FallbackToBun
-        );
-        assert_eq!(
-            classify_response(
-                response(400, r#"{"_tag":"FutureError","code":123}"#),
-                FallbackPolicy::Read,
+        for (status, body) in [
+            (404, "not found"),
+            (500, r#"{"error":"boom"}"#),
+            (400, r#"{"_tag":"FutureError","code":123}"#),
+        ] {
+            assert_eq!(
+                classify_response(response(status, body), FallbackPolicy::Read),
+                RpcOutcome::FallbackToBun
+            );
+        }
+        for (status, body, expected) in [
+            (400, r#"{"_tag":"FutureError","code":123}"#, "FutureError"),
+            (
+                500,
+                r#"{"message":"internal boom"}"#,
+                "HTTP 500: internal boom",
             ),
-            RpcOutcome::FallbackToBun
-        );
-
-        assert_eq!(
-            classify_response(
-                response(400, r#"{"_tag":"FutureError","code":123}"#),
-                FallbackPolicy::Mutating,
-            ),
-            RpcOutcome::ApiFailure {
-                stderr_line: "FutureError".to_string(),
-            }
-        );
-        assert_eq!(
-            classify_response(
-                response(500, r#"{"message":"internal boom"}"#),
-                FallbackPolicy::Mutating,
-            ),
-            RpcOutcome::ApiFailure {
-                stderr_line: "HTTP 500: internal boom".to_string(),
-            }
-        );
-        assert_eq!(
-            classify_response(response(502, "bad gateway\n"), FallbackPolicy::Mutating),
-            RpcOutcome::ApiFailure {
-                stderr_line: "HTTP 502: bad gateway".to_string(),
-            }
-        );
-        assert_eq!(
-            classify_response(response(500, ""), FallbackPolicy::Mutating),
-            RpcOutcome::ApiFailure {
-                stderr_line: "HTTP 500".to_string(),
-            }
-        );
+            (502, "bad gateway\n", "HTTP 502: bad gateway"),
+            (500, "", "HTTP 500"),
+        ] {
+            assert_eq!(
+                classify_response(response(status, body), FallbackPolicy::Mutating),
+                RpcOutcome::ApiFailure {
+                    stderr_line: expected.to_string(),
+                }
+            );
+        }
     }
 }

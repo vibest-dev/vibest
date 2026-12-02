@@ -1,7 +1,7 @@
 use vibest_sock::encode_uri_component;
 
 use crate::caller::titled;
-use crate::commands::{Command, SessionArgSpec, parse_session_args};
+use crate::commands::{Command, SessionArgSpec, build_query, parse_session_args};
 use crate::rpc::{DispatchOutcome, execute_get_json_line};
 
 pub fn parse(args: &[&str]) -> Option<Command> {
@@ -12,15 +12,11 @@ pub fn parse(args: &[&str]) -> Option<Command> {
     })
 }
 
-pub fn build_route(id: &str, machine: Option<&str>) -> String {
-    let encoded_id = encode_uri_component(id);
-    match machine {
-        Some(name) => format!(
-            "/api/session/{encoded_id}?machine={}",
-            encode_uri_component(name)
-        ),
-        None => format!("/api/session/{encoded_id}"),
-    }
+fn build_route(id: &str, machine: Option<&str>) -> String {
+    build_query(
+        &format!("/api/session/{}", encode_uri_component(id)),
+        &[("machine", machine)],
+    )
 }
 
 pub fn run(id: &str, machine: Option<&str>) -> DispatchOutcome {

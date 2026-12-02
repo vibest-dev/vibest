@@ -2,7 +2,9 @@ use std::process::ExitCode;
 
 use crate::caller::check_user_only;
 use crate::commands::Command;
-use crate::rpc::{DispatchOutcome, execute_get_json_line, write_stderr_line};
+use crate::rpc::{
+    DispatchOutcome, execute_get_json_line, expect_array, expect_object, write_stderr_line,
+};
 
 pub fn parse(args: &[&str]) -> Option<Command> {
     match args {
@@ -23,13 +25,11 @@ pub fn run_ls(all: bool) -> DispatchOutcome {
     } else {
         "/api/project/list?all=false"
     };
-    execute_get_json_line(route, |value| value.is_array().then_some(value))
+    execute_get_json_line(route, expect_array)
 }
 
 pub fn run_get() -> DispatchOutcome {
-    execute_get_json_line("/api/project/info", |value| {
-        value.is_object().then_some(value)
-    })
+    execute_get_json_line("/api/project/info", expect_object)
 }
 
 #[cfg(test)]

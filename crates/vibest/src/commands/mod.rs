@@ -1,8 +1,13 @@
+pub mod attention;
 pub mod ls;
 pub mod peek;
 pub mod project;
+pub mod resources;
 pub mod result;
 pub mod session_actions;
+pub mod task;
+
+use vibest_sock::encode_uri_component;
 
 use crate::rpc::DispatchOutcome;
 
@@ -44,6 +49,9 @@ pub enum Command {
         machine: Option<String>,
         keep_worktree: bool,
     },
+    Task(task::TaskCommand),
+    Attention(attention::AttentionCommand),
+    Resource(resources::ResourceCommand),
 }
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -62,7 +70,7 @@ pub struct SessionArgs {
     pub message: Option<String>,
 }
 
-enum OptionMatch<'a> {
+pub(crate) enum OptionMatch<'a> {
     NoMatch,
     Matched(&'a str),
     Invalid,
@@ -79,6 +87,11 @@ pub fn parse(args: &[&str]) -> Option<Command> {
         "interrupt" => session_actions::parse_interrupt(rest),
         "stop" => session_actions::parse_stop(rest),
         "archive" => session_actions::parse_archive(rest),
+        "task" => task::parse(rest).map(Command::Task),
+        "attention" => attention::parse(rest).map(Command::Attention),
+        "harness" | "agent" | "plugin" | "worktree" => {
+            resources::parse(first, rest).map(Command::Resource)
+        }
         _ => None,
     }
 }
@@ -104,6 +117,9 @@ pub fn run(command: &Command) -> DispatchOutcome {
             machine,
             keep_worktree,
         } => session_actions::run_archive(id, machine.as_deref(), *keep_worktree),
+        Command::Task(cmd) => task::run(cmd),
+        Command::Attention(cmd) => attention::run(cmd),
+        Command::Resource(cmd) => resources::run(cmd),
     }
 }
 
@@ -114,7 +130,15 @@ fn parse_non_negative_int(text: &str) -> Option<i64> {
     text.parse::<i64>().ok().filter(|&n| n <= MAX_SAFE_INT)
 }
 
-fn match_option_value<'a>(
+pub(crate) fn parse_single_positional(args: &[&str]) -> Option<String> {
+    match args {
+        [value] if !value.starts_with('-') => Some((*value).to_string()),
+        ["--", value] => Some((*value).to_string()),
+        _ => None,
+    }
+}
+
+pub(crate) fn match_option_value<'a>(
     args: &'a [&'a str],
     index: &mut usize,
     long: &str,
@@ -148,6 +172,68 @@ fn match_option_value<'a>(
     OptionMatch::NoMatch
 }
 
+pub(crate) fn take_option_once(
+    args: &[&str],
+    index: &mut usize,
+    long: &str,
+    short: Option<&str>,
+    slot: &mut Option<String>,
+) -> Option<bool> {
+    match match_option_value(args, index, long, short) {
+        OptionMatch::Matched(value) => {
+            if slot.is_some() {
+                return None;
+            }
+            *slot = Some(value.to_string());
+            Some(true)
+        }
+        OptionMatch::Invalid => None,
+        OptionMatch::NoMatch => Some(false),
+    }
+}
+
+pub(crate) fn take_option_many(
+    args: &[&str],
+    index: &mut usize,
+    long: &str,
+    slot: &mut Vec<String>,
+) -> Option<bool> {
+    match match_option_value(args, index, long, None) {
+        OptionMatch::Matched(value) => {
+            slot.push(value.to_string());
+            Some(true)
+        }
+        OptionMatch::Invalid => None,
+        OptionMatch::NoMatch => Some(false),
+    }
+}
+
+pub(crate) fn parse_single_option(args: &[&str], long: &str) -> Option<Option<String>> {
+    let mut value = None;
+    let mut index = 0;
+    while index < args.len() {
+        if !take_option_once(args, &mut index, long, None, &mut value)? {
+            return None;
+        }
+    }
+    Some(value)
+}
+
+pub(crate) fn build_query(base: &str, params: &[(&str, Option<&str>)]) -> String {
+    let mut route = base.to_string();
+    let mut sep = '?';
+    for (key, value) in params {
+        if let Some(val) = value {
+            route.push(sep);
+            route.push_str(key);
+            route.push('=');
+            route.push_str(&encode_uri_component(val));
+            sep = '&';
+        }
+    }
+    route
+}
+
 pub fn parse_session_args(args: &[&str], spec: SessionArgSpec) -> Option<SessionArgs> {
     let mut id: Option<String> = None;
     let mut message: Option<String> = None;
@@ -175,16 +261,8 @@ pub fn parse_session_args(args: &[&str], spec: SessionArgSpec) -> Option<Session
                 index += 1;
                 continue;
             }
-            match match_option_value(args, &mut index, "--machine", None) {
-                OptionMatch::Matched(value) => {
-                    if machine.is_some() {
-                        return None;
-                    }
-                    machine = Some(value.to_string());
-                    continue;
-                }
-                OptionMatch::Invalid => return None,
-                OptionMatch::NoMatch => {}
+            if take_option_once(args, &mut index, "--machine", None, &mut machine)? {
+                continue;
             }
             if spec.allow_lines {
                 match match_option_value(args, &mut index, "--lines", Some("-n")) {

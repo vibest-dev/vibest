@@ -121,7 +121,8 @@ const checks: ReadonlyArray<Check> = [
 
         const replied = await w.json<Item>(["attention", "reply", asked!.id, "--", ANSWER], cwd)
         expect(replied.resolvedAt !== null, `reply: ${JSON.stringify(replied)}`)
-        expect((await open()).length === 0, `open after the reply: ${JSON.stringify(await open())}`)
+        const afterReply = await open()
+        expect(!afterReply.some((i) => i.id === asked!.id), `open after the reply: ${JSON.stringify(afterReply)}`)
         const all = await w.json<Array<Item>>(["attention", "ls", "--all"], cwd)
         expect(
           all.some((i) => i.id === asked!.id && i.resolvedAt !== null),

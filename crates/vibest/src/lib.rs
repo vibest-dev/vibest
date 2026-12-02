@@ -382,6 +382,24 @@ mod tests {
                 ..
             })
         ));
+        assert_eq!(
+            classify(&os_args(&["task", "ls"])),
+            Route::Command(Command::Task(commands::task::TaskCommand::Ls {
+                status: None
+            }))
+        );
+        assert_eq!(
+            classify(&os_args(&["attention", "ls"])),
+            Route::Command(Command::Attention(
+                commands::attention::AttentionCommand::Ls { all: false }
+            ))
+        );
+        assert_eq!(
+            classify(&os_args(&["plugin", "ls"])),
+            Route::Command(Command::Resource(
+                commands::resources::ResourceCommand::PluginLs
+            ))
+        );
 
         for passthrough in [
             &[][..],
