@@ -5,3 +5,10 @@ version = 4
 [[package]]
 name = "vibest-harness-hook"
 version = "0.1.0"
+dependencies = [
+ "vibest-sock",
+]
+
+[[package]]
+name = "vibest-sock"
+version = "0.1.0"
