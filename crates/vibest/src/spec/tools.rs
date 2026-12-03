@@ -381,19 +381,6 @@ pub const AUTOMATION: CommandSpec =
         .summary("Scheduled and MCP event automations")
         .commands(AUTOMATION_COMMANDS);
 
-const PLUGIN_COMMANDS: &[CommandSpec] = &[CommandSpec::new(
-    "ls",
-    "Plugins loaded from ~/.vibest/plugins and vibest.json, with hook counts since vibestd started",
-)];
-
-pub const PLUGIN: CommandSpec = CommandSpec::new(
-    "plugin",
-    "Plugins loaded from ~/.vibest/plugins and vibest.json",
-)
-.group("Agents & Tools")
-.summary("The plugins vibestd loaded")
-.commands(PLUGIN_COMMANDS);
-
 const MACHINE_ADD_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(ArgSpec::required_string("name", "The name --machine uses")),
     ParamSpec::Arg(ArgSpec::required_string(

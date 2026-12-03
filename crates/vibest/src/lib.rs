@@ -458,12 +458,6 @@ mod tests {
                 commands::attention::AttentionCommand::Ls { all: false }
             ))
         );
-        assert_eq!(
-            classify(&os_args(&["plugin", "ls"])),
-            Route::Command(Command::Resource(
-                commands::resources::ResourceCommand::PluginLs
-            ))
-        );
         assert!(matches!(
             classify(&os_args(&["session", "link", "ses_1", "ses_2"])),
             Route::Command(Command::SessionLink(_))

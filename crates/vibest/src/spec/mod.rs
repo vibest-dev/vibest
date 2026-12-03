@@ -380,7 +380,6 @@ const ROOT_COMMANDS: &[CommandSpec] = &[
     tools::AGENT,
     tools::MCP,
     tools::AUTOMATION,
-    tools::PLUGIN,
     tools::MACHINE,
     tools::EVENT,
     tools::SKILL,

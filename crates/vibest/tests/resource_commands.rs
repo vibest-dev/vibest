@@ -305,13 +305,6 @@ fn resource_lists_harness_agent_plugin_worktree_match_queries_and_transforms() {
         "{\"agents\":[{\"id\":\"general\",\"description\":\"Worker\",\"plugin\":\"builtin\"}],\"invalid\":[{\"source\":\"/bad.md\",\"error\":\"invalid frontmatter\",\"plugin\":\"vibest.agent-files\"}]}\n"
     );
 
-    let plugin_raw = r#"[{"id":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0,"lastError":null}]"#;
-    let plugin_expected = r#"[{"id":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}]"#;
-    assert_eq!(
-        check_ok(&h, "plugin ls", "GET", "/api/plugin", "", plugin_raw),
-        format!("{plugin_expected}\n")
-    );
-
     let canonical = fs::canonicalize(&h.dir.0).expect("canonical dir");
     let enc = vibest_sock::encode_uri_component(canonical.to_str().expect("utf8"));
     let wt_rel = format!("/api/worktree?project={enc}");
@@ -461,7 +454,6 @@ fn usage_errors_and_unreachable_agent_are_handled_natively() {
         "attention resolve -a",
         "harness ls -m mini",
         "agent ls -m mini",
-        "plugin ls --all",
         "worktree ls -p .",
         "worktree ls --unknown",
     ];

@@ -53,7 +53,7 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "vibest.harness-cursor active",
           async () =>
-            (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"], { env })).some(
+            (await w.api<Array<{ id: string; status: string }>>("/api/plugin", { env })).some(
               (p) => p.id === "vibest.harness-cursor" && p.status === "active",
             ),
           30_000,
@@ -100,7 +100,7 @@ const checks: ReadonlyArray<Check> = [
       const env = { PATH: bin + ":/usr/bin:/bin" }
 
       try {
-        const plugins = await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"], { env })
+        const plugins = await w.api<Array<{ id: string; status: string }>>("/api/plugin", { env })
         expect(
           ["vibest.harness-cursor", "vibest.harness-agy", "vibest.harness-grok"].every((id) =>
             plugins.some((p) => p.id === id && p.status === "active"),

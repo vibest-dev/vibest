@@ -65,7 +65,7 @@ const startWithHungPlugin = async (w: World) => {
   await fs.writeFile(file, hungTeardownPlugin)
   await w.daemon()
   await until("the hung-teardown plugin active", async () =>
-    (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
+    (await w.api<Array<{ id: string; status: string }>>("/api/plugin")).some(
       (p) => p.id === "hung-teardown" && p.status === "active",
     ),
   )

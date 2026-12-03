@@ -315,7 +315,7 @@ async fn run_async() -> ExitCode {
                     } else {
                         "none loaded; agents have nowhere to run".to_string()
                     },
-                    fix: Some("vibest plugin ls".to_string()),
+                    fix: None,
                 }],
             });
         }

@@ -10,7 +10,6 @@ use crate::rpc::{execute_get_json_line, expect_object, write_stderr_line};
 
 const AGENT_OPTIONAL_FIELDS: [&str; 5] = ["harness", "provider", "model", "mcpServers", "warnings"];
 const INVALID_AGENT_OPTIONAL_FIELDS: [&str; 1] = ["id"];
-const PLUGIN_OPTIONAL_FIELDS: [&str; 2] = ["error", "lastError"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResourceCommand {
@@ -20,7 +19,6 @@ pub enum ResourceCommand {
     AgentLs {
         machine: Option<String>,
     },
-    PluginLs,
     WorktreeLs {
         project: Option<String>,
         machine: Option<String>,
@@ -35,7 +33,6 @@ pub fn from_values(group: &str, values: &Values) -> Option<ResourceCommand> {
         "agent" => Some(ResourceCommand::AgentLs {
             machine: non_empty_machine(values)?,
         }),
-        "plugin" => Some(ResourceCommand::PluginLs),
         "worktree" => Some(ResourceCommand::WorktreeLs {
             project: values.flag_string("project"),
             machine: non_empty_machine(values)?,
@@ -158,21 +155,6 @@ fn transform_agent_list(value: Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
-fn transform_plugin_list(value: Value) -> Option<Value> {
-    let Value::Array(items) = value else {
-        return None;
-    };
-    let mut out = Vec::with_capacity(items.len());
-    for item in items {
-        let Value::Object(mut plugin) = item else {
-            return None;
-        };
-        strip_null_fields(&mut plugin, &PLUGIN_OPTIONAL_FIELDS);
-        out.push(Value::Object(plugin));
-    }
-    Some(Value::Array(out))
-}
-
 pub fn run(command: &ResourceCommand) -> ExitCode {
     match command {
         ResourceCommand::HarnessLs { machine } => {
@@ -183,7 +165,6 @@ pub fn run(command: &ResourceCommand) -> ExitCode {
             let route = build_query("/api/agent", &[("machine", machine.as_deref())]);
             execute_get_json_line(&route, transform_agent_list)
         }
-        ResourceCommand::PluginLs => execute_get_json_line("/api/plugin", transform_plugin_list),
         ResourceCommand::WorktreeLs { project, machine } => {
             let Ok(cwd) = env::current_dir() else {
                 write_stderr_line("IoError: could not determine current directory");
@@ -257,9 +238,6 @@ mod tests {
         assert_eq!(parse("agent", &["ls", "-m", "studio"]), None);
         assert_eq!(parse("agent", &["get", "general"]), None);
 
-        assert_eq!(parse("plugin", &["ls"]), Some(ResourceCommand::PluginLs));
-        assert_eq!(parse("plugin", &["ls", "--all"]), None);
-
         assert_eq!(
             parse("worktree", &["ls"]),
             Some(ResourceCommand::WorktreeLs {
@@ -316,7 +294,7 @@ mod tests {
     }
 
     #[test]
-    fn transform_harness_agent_and_plugin_lists_match_typescript_json() {
+    fn transform_harness_and_agent_lists_match_typescript_json() {
         let raw_harnesses: Value = serde_json::from_str(
             r#"[
                 {"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"sonnet","name":"Sonnet","default":false},{"provider":null,"model":"opus","name":"Opus","default":true}],"version":"2.1.0","minVersion":"2.0.0","update":["claude","update"]},
@@ -338,16 +316,6 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&transformed_agents).expect("serialize"),
             r#"{"agents":[{"id":"general","description":"Does work","plugin":"builtin","harness":"claude"}],"invalid":[{"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"id":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}]}"#
-        );
-
-        let raw_plugins: Value = serde_json::from_str(
-            r#"[{"id":"vibest.agent","source":"builtin","status":"active","error":null,"calls":0,"lastError":null},{"id":"vibest.bad","source":"file","status":"failed","error":"boom","calls":1,"lastError":"err"}]"#,
-        )
-        .expect("parse plugins");
-        let transformed_plugins = transform_plugin_list(raw_plugins).expect("transform plugins");
-        assert_eq!(
-            serde_json::to_string(&transformed_plugins).expect("serialize"),
-            r#"[{"id":"vibest.agent","source":"builtin","status":"active","calls":0},{"id":"vibest.bad","source":"file","status":"failed","error":"boom","calls":1,"lastError":"err"}]"#
         );
     }
 }

@@ -102,7 +102,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
         await fs.writeFile(`${file}.tmp`, sessionProbe(log))
         await fs.rename(`${file}.tmp`, file)
         await until("the probe plugin active", async () =>
-          (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
+          (await w.api<Array<{ id: string; status: string }>>("/api/plugin")).some(
             (p) => p.id === "session-probe" && p.status === "active",
           ),
         )
@@ -208,7 +208,7 @@ const reminderChecks: ReadonlyArray<Check> = [
         until(
           `report-reminder ${on ? "active" : "unloaded"}`,
           async () =>
-            (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
+            (await w.api<Array<{ id: string; status: string }>>("/api/plugin")).some(
               (p) => p.id === REMINDER && p.status === "active",
             ) === on,
         )

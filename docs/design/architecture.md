@@ -821,7 +821,7 @@ unknown, not unlimited, and a login is limited when any of its usage windows is.
 poll of a harness that reads usage.
 
 **Counters and traces** (omac `plugins.ts`): per plugin and hook, calls, changes, crashes, timeouts, refusals,
-and the last error, shown by `vibest plugin ls`; every trace entry is `{ plugin, hook, ms, outcome:
+and the last error, shown by vibestd's plugin list (`GET /api/plugin`); every trace entry is `{ plugin, hook, ms, outcome:
 "ok" | "refused" | "crashed" | "timeout", changes }`, where `changes` is what that callback changed, field by
 field, with the value it replaced.
 
@@ -831,14 +831,14 @@ time).
 
 **Registry and supervisor:** identity `(id, revision)`; reactivation keeps the longest unchanged prefix and
 rebuilds the rest in order inside a batch; a new revision that fails to import with unchanged options leaves the
-running one as it is (not torn down or set up again, and neither are the plugins after it) and `vibest plugin ls` shows
+running one as it is (not torn down or set up again, and neither are the plugins after it) and vibestd's plugin list (`GET /api/plugin`) shows
 both revisions, while with changed options it is failed and the old one is not restored; one whose setup fails falls
 back to the previous one; neither is retried until it changes; a plugin file found in the plugins
 directory and named in `vibest.json`, or named there twice, is one plugin, at its first place with the options of its
 last mention; an activation latch gates `session.start.before` and `session.tool.execute.before`. It waits up to 10 s
 for the pending generation; if it is still not active `session.start.before` fails with `PluginsNotActive`, naming the
 plugins still loading, and `session.tool.execute.before` refuses the tool call, naming the plugins still loading, rather than running on the plugins already active. The hooks for that call are the ones
-active at the gate, so a reload during the reads that follow does not change them. `vibest plugin ls` reads the plugins
+active at the gate, so a reload during the reads that follow does not change them. Vibestd's plugin list (`GET /api/plugin`) reads the plugins
 already active and does not wait. Machine hooks keep their current reads. Builtin plugins activate while vibestd's layers are built, before it listens, so a request
 that routes to a builtin runtime never finds it unregistered. User plugins activate afterwards, in the background,
 and a start during that activation is refused rather than admitted without them. Choosing a place and reading the
@@ -1127,7 +1127,7 @@ vibest wait | resume <run>
 vibest ls [--run …] [--all]             Runs and their Agents
 vibest read <agent> · attach <agent> · result <run|agent> · events [--run …]
 vibest send <agent> -- <text|->             from the user, the entry session or any subagent
-vibest daemon [--foreground] · daemon restart · status · update · doctor · plugin ls
+vibest daemon [--foreground] · daemon restart · status · update · doctor
 vibest harness ls | models [<harness>] | usage
 vibest project | workspace | definition | subscription | machine …
 ```
