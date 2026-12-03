@@ -45,6 +45,7 @@ pub(crate) enum ReplaceOutcome {
     Busy,
     Unchanged,
     Unknown,
+    NotStarted,
     Other,
 }
 
@@ -68,6 +69,7 @@ pub(crate) fn left_message(outcome: ReplaceOutcome) -> &'static str {
         ReplaceOutcome::Unknown => {
             "vibestd was asked to stop; whether it, the new one or none runs now is not known (see vibest status)"
         }
+        ReplaceOutcome::NotStarted => "the old vibestd stopped, and the new one did not start",
         ReplaceOutcome::Other => {
             "vibestd was asked to stop, and another vibestd answers now, not the vibest asked for"
         }
@@ -170,7 +172,7 @@ pub(crate) async fn replace_daemon(
     if started {
         let options =
             daemon_options_for_target(&home, &target.command).map_err(|error| ReplaceFailed {
-                outcome: ReplaceOutcome::Unknown,
+                outcome: ReplaceOutcome::NotStarted,
                 message: error.to_string(),
             })?;
         if let Err(error) = ensure_daemon(&options).await {
@@ -182,13 +184,14 @@ pub(crate) async fn replace_daemon(
                 Some(old_cmd) if confirm && !same_path => {
                     format!("To run the old one again: {} daemon", quoted_argv(old_cmd))
                 }
-                _ => format!(
+                _ if confirm => format!(
                     "See {}/vibestd.log; once that is fixed: vibest daemon",
                     home.display()
                 ),
+                _ => format!("See {}/vibestd.log", home.display()),
             };
             return Err(ReplaceFailed {
-                outcome: ReplaceOutcome::Unknown,
+                outcome: ReplaceOutcome::NotStarted,
                 message: format!(
                     "the old vibestd stopped answering, but the new one did not come up: {detail}. {hint}"
                 ),
@@ -198,7 +201,7 @@ pub(crate) async fn replace_daemon(
 
     let Some(now) = wait_for_new_daemon(&client, &old_instance, DAEMON_START_TIMEOUT).await else {
         return Err(ReplaceFailed {
-            outcome: ReplaceOutcome::Unknown,
+            outcome: ReplaceOutcome::NotStarted,
             message: format!(
                 "the old vibestd stopped answering, and nothing answers on {} now",
                 socket.display()

@@ -533,6 +533,73 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "U16",
+    title:
+      "a new vibestd that does not start is rolled back: vibest update exits 1 saying so, the link runs this version again and this version's vibestd answers again",
+    run: async (w) => {
+      const root = await workDir(w, "u16-install")
+      const install = await thisInstall(w, root)
+      const unpacked = path.join(root, "broken-release")
+      await fs.mkdir(unpacked)
+      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const extracted = await w.run(root, ["tar", "-xzf", newer, "-C", unpacked])
+      expect(extracted.code === 0, `tar: ${out(extracted)}`)
+      await fs.writeFile(
+        path.join(unpacked, "libexec", "vibestd"),
+        "#!/bin/sh\necho 'vibestd: cannot open the catalog' >&2\nexit 1\n",
+        { mode: 0o755 },
+      )
+      const broken = path.join(root, "broken", archive)
+      await fs.mkdir(path.dirname(broken))
+      const packed = await w.run(root, ["tar", "-czf", broken, "-C", unpacked, "bin", "libexec"])
+      expect(packed.code === 0, `tar: ${out(packed)}`)
+      const sum = await sha256(broken)
+
+      const release = serve(
+        new Map([
+          ["/version", () => new Response(`${NEWER_VERSION}\n`)],
+          [`/${archive}`, () => new Response(Bun.file(broken))],
+          ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
+        ]),
+      )
+
+      try {
+        const started = await install.vibest(["daemon"], {})
+        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const before = await w.daemonPid()
+        const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const said = out(updated)
+        expect(
+          updated.code === 1 &&
+            said.includes(`vibest ${NEWER_VERSION} installed (was ${buildVersion})`) &&
+            said.includes("the new one did not start") &&
+            said.includes(
+              `Rolled back: ${install.link} links to vibest ${buildVersion} again, and vibestd ${buildVersion}`,
+            ) &&
+            said.includes("runs again"),
+          `vibest update exited ${updated.code}: ${said}`,
+        )
+        expect((await fs.readlink(install.link)) === install.linked, `${install.link} was not linked back: ${said}`)
+        const version = await install.vibest(["--version"], {})
+        expect(
+          version.stdout.trim() === `vibest v${buildVersion}`,
+          `vibest --version after the rollback: ${out(version)}`,
+        )
+        const status = await install.vibest(["status"], {})
+        const daemon = (JSON.parse(status.stdout) as { daemon: { status: string; version?: string } }).daemon
+        expect(
+          daemon.status === "running" && daemon.version === buildVersion,
+          `vibest status after the rollback: ${out(status)}`,
+        )
+        const after = await w.daemonPid()
+        expect(after !== undefined && after !== before && alive(after), `vibestd ${before} -> ${after}`)
+      } finally {
+        await release.stop()
+        await w.stopDaemon()
+      }
+    },
+  },
+  {
     id: "U17",
     title:
       "an install whose version or link directory the user cannot write is refused before anything is downloaded: vibest update exits 1 naming the directory, and the link, the versions and vibestd stay as they were",

@@ -4,13 +4,13 @@ use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use vibest_api::{Client, socket_path_in, vibest_home};
+use vibest_api::{Client, ensure_daemon, socket_path_in, vibest_home};
 use vibest_api_types::{PROTOCOL, PingResult};
 use vibest_update::{
     Channel, DownloadProgress, FindingMark, InstallMethod, PackageManager, ReleaseConfig,
     ResolvedRelease, build_http_client, channel_of, compare_versions, detect_install_method,
     detect_platform_target, download_and_verify, extra_vibests, extract_tar_gz, format_megabytes,
-    install_versioned_layout, resolve_latest, shell_quote, update_command,
+    install_versioned_layout, link_version, resolve_latest, shell_quote, update_command,
 };
 
 use self::support::{
@@ -20,9 +20,13 @@ use self::support::{
 use crate::VERSION;
 use crate::caller::check_user_only;
 use crate::commands::daemon::ping_protocol;
-use crate::commands::daemon::replace::{DaemonTarget, left_message, replace_daemon};
+use crate::commands::daemon::replace::{
+    DaemonTarget, ReplaceOutcome, left_message, replace_daemon,
+};
 use crate::commands::daemon::restart_agents::{RestartCaller, restart_agents};
-use crate::commands::daemon::{block_on, described, probe_version_display, self_command};
+use crate::commands::daemon::{
+    block_on, daemon_options_for_target, described, probe_version_display, self_command,
+};
 use crate::parse::Values;
 use crate::rpc::{write_stderr_line, write_stdout_line};
 
@@ -137,7 +141,7 @@ async fn install_curl(
     channel: Channel,
     client: &Client,
     progress: &mut ProgressLine,
-) -> Result<Option<(DaemonTarget, String)>, String> {
+) -> Result<Option<(DaemonTarget, Rollback)>, String> {
     let Some(ResolvedRelease::Curl(info)) = newer_release(method, channel, progress).await? else {
         return Ok(None);
     };
@@ -227,12 +231,65 @@ async fn install_curl(
                 .into_owned(),
         ],
     };
-    let back = format!(
-        "ln -sfn {} \"$(cat {} 2>/dev/null || echo ~/.local/bin)/vibest\"",
-        shell_quote(&self_cmd[0]),
-        shell_quote(&share_dir.join("bin").to_string_lossy())
-    );
-    Ok(Some((target, back)))
+    let rollback = Rollback {
+        share_dir: share_dir.to_path_buf(),
+        bin_dir,
+        previous_bin: PathBuf::from(&self_cmd[0]),
+    };
+    Ok(Some((target, rollback)))
+}
+
+struct Rollback {
+    share_dir: PathBuf,
+    bin_dir: PathBuf,
+    previous_bin: PathBuf,
+}
+
+impl Rollback {
+    fn link(&self) -> PathBuf {
+        self.bin_dir.join("vibest")
+    }
+
+    fn by_hand(&self) -> String {
+        format!(
+            "ln -sfn {} {}",
+            shell_quote(&self.previous_bin.to_string_lossy()),
+            shell_quote(&self.link().to_string_lossy())
+        )
+    }
+
+    async fn undo(&self, old: Option<&PingResult>, home: &Path) -> String {
+        let link = self.link();
+        if let Err(err) = link_version(&self.share_dir, &self.bin_dir, &self.previous_bin, VERSION)
+        {
+            return format!(
+                "Rolling back failed: {} could not link to vibest {VERSION} again ({err}). To go back by hand: {}, then vibest daemon",
+                link.display(),
+                self.by_hand()
+            );
+        }
+        let Some(command) = old.and_then(|ping| ping.command.clone()) else {
+            return format!(
+                "Rolled back: {} links to vibest {VERSION} again. Start vibestd with: vibest daemon",
+                link.display()
+            );
+        };
+        let started = match daemon_options_for_target(home, &command) {
+            Ok(options) => ensure_daemon(&options).await.map_err(|err| err.to_string()),
+            Err(err) => Err(err.to_string()),
+        };
+        match started {
+            Ok(ping) => format!(
+                "Rolled back: {} links to vibest {VERSION} again, and {} runs again",
+                link.display(),
+                described(&ping)
+            ),
+            Err(err) => format!(
+                "Rolled back: {} links to vibest {VERSION} again, but the old vibestd did not start either ({err}). Start it with: vibest daemon",
+                link.display()
+            ),
+        }
+    }
 }
 
 async fn run_async(command: &UpdateCommand) -> Result<(), String> {
@@ -261,7 +318,7 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
         version: VERSION.to_string(),
         command: self_cmd.clone(),
     };
-    let mut back: Option<String> = None;
+    let mut rollback: Option<Rollback> = None;
 
     let channel = if command.beta {
         Channel::Beta
@@ -280,7 +337,7 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
                 .await?;
         }
         InstallMethod::Curl { share_dir } => {
-            if let Some((installed_target, rollback_cmd)) = install_curl(
+            if let Some((installed_target, installed_rollback)) = install_curl(
                 &method,
                 share_dir,
                 &self_cmd,
@@ -291,7 +348,7 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
             .await?
             {
                 target = installed_target;
-                back = Some(rollback_cmd);
+                rollback = Some(installed_rollback);
             }
         }
     }
@@ -313,15 +370,25 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
         DaemonPlanAction::Replace => {
             progress.clear();
             if let Err(failed) = replace_daemon(&target, false).await {
-                let rollback = back
-                    .map(|cmd| format!(". To go back to vibest {VERSION} instead: {cmd}"))
-                    .unwrap_or_default();
-                return Err(format!(
-                    "UpdateError: vibest {}: {}. {}{rollback}",
+                let head = format!(
+                    "UpdateError: vibest {}: {}. {}",
                     target.version,
                     left_message(failed.outcome),
                     failed.message
-                ));
+                );
+                return Err(match (&rollback, failed.outcome) {
+                    (Some(rollback), ReplaceOutcome::NotStarted) => {
+                        format!("{head}. {}", rollback.undo(running.as_ref(), &home).await)
+                    }
+                    (Some(rollback), _) => format!(
+                        "{head}. To go back to vibest {VERSION} instead: {}",
+                        rollback.by_hand()
+                    ),
+                    (None, ReplaceOutcome::NotStarted) => {
+                        format!("{head}; once that is fixed: vibest daemon")
+                    }
+                    (None, _) => head,
+                });
             }
             write_stdout_line("vibestd replaced; agents kept running");
         }

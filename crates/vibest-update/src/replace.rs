@@ -182,6 +182,23 @@ pub async fn install_versioned_layout(
     })
 }
 
+pub fn link_version(
+    share_dir: &Path,
+    bin_dir: &Path,
+    target_bin: &Path,
+    version: &str,
+) -> Result<(), UpdateError> {
+    let bin_link = bin_dir.join("vibest");
+    let tmp_link = bin_dir.join(unique_temp_name(".vibest.new"));
+    create_symlink(target_bin, &tmp_link)?;
+    if let Err(err) = fs::rename(&tmp_link, &bin_link) {
+        let _ = fs::remove_file(&tmp_link);
+        return Err(err.into());
+    }
+    write_text_atomic(&share_dir.join("current"), &format!("{version}\n"))?;
+    Ok(())
+}
+
 async fn verify_binary_reports_version(bin: &Path, expected: &str) -> Result<(), UpdateError> {
     let argv = vec![bin.to_string_lossy().into_owned()];
     match probe_binary_version(&argv, Duration::from_secs(15)).await {

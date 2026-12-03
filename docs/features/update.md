@@ -28,7 +28,8 @@ messages still arrive.
 ## U3. A refused stop leaves the old daemon serving
 
 When the old vibestd refuses to stop, it keeps serving as before and no new vibestd is started. When it stopped but the
-new one did not come up, `vibest update` says so and names `vibest daemon` to start it.
+new one did not come up, `vibest update` says so; for an `install.sh` install it rolls back (U16), otherwise it names
+`vibest daemon` to start one.
 Database schema changes are applied atomically in one SQLite transaction when the new vibestd starts.
 
 ## U4. A session does not update vibest
@@ -79,6 +80,13 @@ running untouched.
 The archive's SHA-256 is checked against the release's `SHA256SUMS` (every release publishes one) before anything is
 unpacked. When it does not match, or the release has no `SHA256SUMS`, `vibest update` exits 1 naming the checksum file
 and installs nothing: the link, the version directories and vibestd stay as they were.
+
+## U16. A new vibestd that does not start is rolled back
+
+When the new version is installed and the old vibestd stopped, but the new vibestd does not start, `vibest update` (an
+`install.sh` install) puts the old version back by itself: the link runs the old version again and the old vibestd is
+started again. It exits 1 saying the new vibestd did not start, where its log is, and that it rolled back. When the old
+vibestd does not start either, it says so and names `vibest daemon`.
 
 ## U17. An install the user cannot write is refused before the download
 
