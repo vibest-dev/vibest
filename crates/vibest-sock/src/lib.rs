@@ -12,7 +12,7 @@ pub use http::{
 };
 pub use timestamp::{format_utc_iso8601, utc_now_iso};
 
-pub const PROTOCOL: u32 = 20;
+include!(concat!(env!("OUT_DIR"), "/protocol.rs"));
 
 pub fn vibest_home() -> PathBuf {
     match env::var_os("VIBEST_HOME") {
