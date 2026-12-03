@@ -63,7 +63,9 @@ const checks: ReadonlyArray<Check> = [
           models.models.length === 0 && !!models.errors?.[0]?.includes("Library/Keychains"),
           JSON.stringify(models),
         )
-        const subscriptions = await w.json<Array<{ harness: string; error?: string }>>(["harness", "usage"], { env })
+        const subscriptions = await w.api<Array<{ harness: string; error?: string | null }>>("/api/subscription", {
+          env,
+        })
         expect(
           subscriptions.some((s) => s.harness === "cursor" && s.error?.includes("Library/Keychains")),
           JSON.stringify(subscriptions),

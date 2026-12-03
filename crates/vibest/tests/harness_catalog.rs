@@ -12,7 +12,7 @@ fn full_ping() -> String {
 }
 
 #[test]
-fn harness_models_and_usage_match_http_contracts() {
+fn harness_models_match_http_contract() {
     let dir = TempDir::new("catalog");
     let sock = dir.0.join("vibest.sock");
     let sentinel = dir.0.join("cli-invoked");
@@ -59,25 +59,5 @@ fn harness_models_and_usage_match_http_contracts() {
         )
     );
 
-    let _ = fs::remove_file(&sock);
-    let usage_payload = r#"[{"harness":"claude","provider":"anthropic","machine":"local","account":{"kind":"subscription","plan":"max","provider":null},"limits":[{"window":"5h","percent":15,"status":"available","resetTime":null}],"updatedAt":1700000000000,"error":null}]"#;
-    let server = spawn_scripted_server(
-        &sock,
-        vec![
-            Some(("200 OK", full_ping())),
-            Some(("200 OK", usage_payload.to_string())),
-        ],
-    );
-    let usage_out = base_command(&dir.0, &stub, &dir.0)
-        .args(["harness", "usage"])
-        .output()
-        .expect("harness usage");
-    let reqs = server.join().expect("join");
-    assert!(usage_out.status.success(), "{usage_out:?}");
-    assert_eq!(reqs[1].route, "/api/subscription");
-    assert_eq!(
-        String::from_utf8_lossy(&usage_out.stdout),
-        "[{\"harness\":\"claude\",\"provider\":\"anthropic\",\"machine\":\"local\",\"account\":{\"kind\":\"subscription\",\"plan\":\"max\"},\"limits\":[{\"window\":\"5h\",\"percent\":15,\"status\":\"available\",\"resetTime\":null}],\"updatedAt\":1700000000000}]\n"
-    );
     assert!(!sentinel.exists());
 }

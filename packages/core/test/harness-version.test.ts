@@ -109,10 +109,7 @@ describe("harness minimum version", () => {
       return Effect.gen(function* () {
         const harness = yield* Harness.Service
         const refused = yield* Effect.flip(startable("versioned", null))
-        assert.strictEqual(
-          refused.message,
-          "versioned 1.4.9 is too old (requires >= 1.5.0). Run vibest harness update versioned (or versioned update)",
-        )
+        assert.strictEqual(refused.message, "versioned 1.4.9 is too old (requires >= 1.5.0). Run versioned update")
         assert.strictEqual(yield* harness.version("versioned"), "1.4.9")
         assert.strictEqual(w.probeCount(), 2)
 

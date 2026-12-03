@@ -43,7 +43,7 @@ const LOCATE_ON_PATH =
 const VERSION_TIMEOUT = Duration.seconds(3)
 
 const tooOld = (id: string, installed: string, { min, update }: PluginHarness.HarnessVersion) =>
-  `${id} ${installed} is too old (requires >= ${min}). Run vibest harness update ${id} (or ${update?.join(" ") ?? `update ${id} yourself`})`
+  `${id} ${installed} is too old (requires >= ${min}). ${update === undefined ? `Update ${id} yourself` : `Run ${update.join(" ")}`}`
 
 const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Record<string, string>>) =>
   JSON.stringify([

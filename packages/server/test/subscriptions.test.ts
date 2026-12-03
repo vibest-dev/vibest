@@ -3,24 +3,13 @@ import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { makePlugins } from "@vibest/core/plugin"
-import { Project } from "@vibest/core/project"
 import { claude, claudePlugin, cursor, pi, piPlugin } from "@vibest/plugin-harnesses"
 import { keychainProblem } from "@vibest/plugin-harnesses/cursor"
 import { cursorSubscription } from "@vibest/plugin-harnesses/subscriptions/cursor"
 import { type Harness as HarnessTypes, Plugin } from "@vibest/plugin/effect"
-import { Layout } from "@vibest/schema/layout"
 import { HarnessUnavailable } from "@vibest/schema/session"
-import * as Server from "@vibest/server/server"
 import { memoryPluginHost } from "@vibest/testkit/bun"
-import {
-  agentsLayer,
-  runtimesLayer,
-  subscriptionsLayer,
-  harnessesLayer,
-  makeRepository,
-  runVibest,
-  testLayer,
-} from "@vibest/testkit/fakes"
+import { agentsLayer, runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { ConfigProvider, Context, Effect, Fiber, FileSystem, Layer, Logger, Option, Path, Stream } from "effect"
 import { Sink } from "effect"
@@ -193,19 +182,13 @@ const fakeMachine = (options: {
   return { spawned, requests, logs, layer: fakes, provide }
 }
 
-const served = Server.layer.pipe(
-  Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-  Layer.provideMerge(Project.layer),
-  Layer.provideMerge(testLayer()),
-)
-
 const home = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
 
   return yield* fs.makeTempDirectoryScoped({ prefix: "vibest-subs-" })
 }).pipe(Effect.provide(Platform.services), Effect.orDie)
 
-describe("subscription polls and vibest harness usage over fake CLIs, keychain and HTTP: nothing touches the network", () => {
+describe("subscription polls and the subscription list over fake CLIs, keychain and HTTP: nothing touches the network", () => {
   it.effect("Claude and Cursor report their logins with no usage limits", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
@@ -474,7 +457,7 @@ describe("subscription polls and vibest harness usage over fake CLIs, keychain a
   )
 
   it.effect(
-    "harnesses registered after vibestd starts: routing reads the snapshot without waiting, vibest harness usage waits for the first poll that started",
+    "harnesses registered after vibestd starts: routing reads the snapshot without waiting, the subscription list waits for the first poll that started",
     () =>
       Effect.gen(function* () {
         const context = yield* Layer.build(
@@ -548,32 +531,5 @@ describe("subscription polls and vibest harness usage over fake CLIs, keychain a
       assert.deepStrictEqual(listed.list[0]?.limits, limits)
       assert.strictEqual(listed.list[0]?.provider, "example-proxy")
     }),
-  )
-
-  it.effect(
-    "vibest harness usage prints the current set as JSON",
-    () =>
-      Effect.gen(function* () {
-        const layout = yield* Layout
-        const repo = yield* makeRepository
-        yield* (yield* Subscriptions.Service).report({
-          harness: "pi",
-          provider: "example-proxy",
-          limits: [{ window: "monthly", percent: 12, status: "available", resetTime: null }],
-        })
-        const run = yield* runVibest(repo, { HOME: layout.home, VIBEST_HOME: layout.home }, ["harness", "usage"])
-        assert.strictEqual(run.code, 0, run.stderr)
-        assert.deepStrictEqual(JSON.parse(run.stdout), [
-          {
-            harness: "pi",
-            provider: "example-proxy",
-            machine: "local",
-            account: { kind: "none" },
-            limits: [{ window: "monthly", percent: 12, status: "available", resetTime: null }],
-            updatedAt: 0,
-          },
-        ])
-      }).pipe(Effect.provide(served)),
-    30_000,
   )
 })

@@ -288,14 +288,6 @@ fn parses_aliases_booleans_choices_ints_repeated_and_double_dash() {
     );
     assert_eq!(parsed.values.flag_list("session"), vec!["s1", "s2"]);
 
-    let parsed = parse_command(&["harness", "models", "pi", "--harness", "claude"])
-        .expect("same flag and arg name");
-    assert_eq!(parsed.values.arg_string("harness").as_deref(), Some("pi"));
-    assert_eq!(
-        parsed.values.flag_string("harness").as_deref(),
-        Some("claude")
-    );
-
     let parsed = parse_command(&["send", "ses_1", "-"]).expect("send stdin");
     assert_eq!(parsed.values.arg_string("id").as_deref(), Some("ses_1"));
     assert_eq!(parsed.values.arg_string("message").as_deref(), Some("-"));

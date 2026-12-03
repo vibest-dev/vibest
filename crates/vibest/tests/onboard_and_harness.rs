@@ -10,7 +10,7 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, UnixListener};
 use tokio::process::Command;
 use tokio::task::JoinHandle;
-use vibest::commands::harness_setup::{setup_harnesses, update_harnesses};
+use vibest::commands::harness_setup::setup_harnesses;
 use vibest::commands::onboard::{
     ChooseRuntimeOptions, attach_command, choose_runtime, connect_daemon_at, run_onboard_with,
     save_setting_in, saved_setting_in, strip_jsonc,
@@ -401,124 +401,11 @@ async fn onboard_and_harness_setup_apply_diff_only_on_y_and_refuse_non_interacti
 }
 
 #[tokio::test]
-async fn harness_update_offers_outdated_checks_version_and_handles_failures() {
-    let dir = TempDir::new("h-update");
-    let marker = dir.0.join("updated");
-    let after_version = Arc::new(Mutex::new("1.6.0".to_string()));
-    let exit_code = Arc::new(Mutex::new(0i32));
-
-    let marker_clone = marker.clone();
-    let after_clone = Arc::clone(&after_version);
-    let exit_clone = Arc::clone(&exit_code);
-    let daemon = MockDaemon::start(
-        &dir.0,
-        Arc::new(move |method, path, _| {
-            if method == "GET" && path == "/api/harness" {
-                let current_old = if marker_clone.exists() {
-                    after_clone.lock().expect("lock").clone()
-                } else {
-                    "1.4.0".to_string()
-                };
-                let code = *exit_clone.lock().expect("lock");
-                let update_cmd = vec![
-                    "/bin/sh".to_string(),
-                    "-c".to_string(),
-                    format!("touch \"$0\"; exit {code}"),
-                    marker_clone.display().to_string(),
-                ];
-                return (
-                    200,
-                    json!([
-                        {
-                            "harness": "old",
-                            "binary": "old",
-                            "problem": null,
-                            "models": [],
-                            "version": current_old,
-                            "minVersion": "1.5.0",
-                            "update": update_cmd
-                        },
-                        {
-                            "harness": "current",
-                            "binary": "current",
-                            "problem": null,
-                            "models": [],
-                            "version": "1.5.0",
-                            "minVersion": "1.5.0",
-                            "update": update_cmd
-                        }
-                    ])
-                    .to_string(),
-                );
-            }
-            (404, "{}".to_string())
-        }),
-    )
-    .await;
-
-    let mut non_tty = MockUi::new(false, "y\n");
-    assert!(
-        update_harnesses(&daemon.client(), &mut non_tty, Some("old"))
-            .await
-            .is_err()
-    );
-    assert!(!marker.exists());
-
-    let mut decline = MockUi::new(true, "n\n");
-    let targets = update_harnesses(&daemon.client(), &mut decline, None)
-        .await
-        .expect("decline ok");
-    assert_eq!(targets.len(), 1);
-    assert_eq!(targets[0].harness, "old");
-    assert!(!marker.exists());
-
-    let mut named_current = MockUi::new(true, "n\n");
-    let named = update_harnesses(&daemon.client(), &mut named_current, Some("current"))
-        .await
-        .expect("named current offered");
-    assert_eq!(named.len(), 1);
-    assert_eq!(named[0].harness, "current");
-
-    let mut unknown_ui = MockUi::new(true, "n\n");
-    let unknown_err = update_harnesses(&daemon.client(), &mut unknown_ui, Some("nope"))
-        .await
-        .expect_err("unknown refused");
-    assert!(unknown_err.contains("no harness named nope"));
-
-    let mut accept = MockUi::new(true, "y\n");
-    update_harnesses(&daemon.client(), &mut accept, None)
-        .await
-        .expect("update succeeds");
-    assert!(marker.exists());
-    assert!(accept.stdout.iter().any(|l| l == "old is now 1.6.0."));
-
-    let _ = fs::remove_file(&marker);
-    *after_version.lock().expect("lock") = "1.4.5".to_string();
-    let mut still_old_ui = MockUi::new(true, "y\n");
-    let err = update_harnesses(&daemon.client(), &mut still_old_ui, None)
-        .await
-        .expect_err("still older fails");
-    assert!(err.contains("still older than 1.5.0"));
-
-    let _ = fs::remove_file(&marker);
-    *exit_code.lock().expect("lock") = 3;
-    let mut fail_ui = MockUi::new(true, "y\n");
-    let err = update_harnesses(&daemon.client(), &mut fail_ui, None)
-        .await
-        .expect_err("non-zero exit fails");
-    assert!(err.contains("failed (exit 3)"));
-}
-
-#[tokio::test]
 async fn binary_user_only_refusals_and_no_setup_work_without_cli_fallback() {
     let dir = TempDir::new("bin-onb");
     let missing_cli = dir.0.join("must-not-exec");
 
-    for argv in [
-        &["onboard"][..],
-        &["harness", "setup"],
-        &["harness", "update"],
-    ] {
+    for argv in [&["onboard"][..], &["harness", "setup"]] {
         let out = Command::new(BIN)
             .args(argv)
             .env("VIBEST_HOME", &dir.0)

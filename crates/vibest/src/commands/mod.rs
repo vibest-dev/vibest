@@ -84,9 +84,6 @@ pub enum Command {
     HarnessSetup {
         harness: Option<String>,
     },
-    HarnessUpdate {
-        harness: Option<String>,
-    },
     Daemon(daemon::DaemonCommand),
     Doctor,
     Update(update::UpdateCommand),
@@ -129,9 +126,6 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["status"] => Some(Command::Status),
         ["onboard"] => Some(Command::Onboard),
         ["harness", "setup"] => Some(Command::HarnessSetup {
-            harness: values.arg_string("harness"),
-        }),
-        ["harness", "update"] => Some(Command::HarnessUpdate {
             harness: values.arg_string("harness"),
         }),
         ["daemon"] => daemon::from_values(None, values).map(Command::Daemon),
@@ -180,7 +174,6 @@ pub fn run(command: &Command) -> ExitCode {
         Command::Default(cmd) => default::run(cmd),
         Command::Onboard => onboard::run(),
         Command::HarnessSetup { harness } => harness_setup::run_setup(harness.as_deref()),
-        Command::HarnessUpdate { harness } => harness_setup::run_update(harness.as_deref()),
         Command::Daemon(cmd) => daemon::run(cmd),
         Command::Doctor => doctor::run(),
         Command::Update(cmd) => update::run(cmd),

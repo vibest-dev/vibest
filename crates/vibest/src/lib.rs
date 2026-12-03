@@ -475,12 +475,6 @@ mod tests {
                 }
             ))
         );
-        assert_eq!(
-            classify(&os_args(&["harness", "usage"])),
-            Route::Command(Command::Catalog(
-                commands::catalog::CatalogCommand::HarnessUsage
-            ))
-        );
         assert!(matches!(
             classify(&os_args(&["automation", "ls"])),
             Route::Command(Command::Automation(_))
@@ -633,16 +627,6 @@ mod tests {
             classify(&os_args(&["harness", "setup", "agy"])),
             Route::Command(Command::HarnessSetup {
                 harness: Some("agy".to_string()),
-            })
-        );
-        assert_eq!(
-            classify(&os_args(&["harness", "update"])),
-            Route::Command(Command::HarnessUpdate { harness: None })
-        );
-        assert_eq!(
-            classify(&os_args(&["harness", "update", "claude"])),
-            Route::Command(Command::HarnessUpdate {
-                harness: Some("claude".to_string()),
             })
         );
         assert_eq!(

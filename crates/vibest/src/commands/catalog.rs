@@ -1,20 +1,16 @@
 use std::process::ExitCode;
 
 use serde::Serialize;
-use serde_json::Value;
 use vibest_api_types::{HarnessListQuery, HarnessListResponse, endpoints};
 
 use crate::caller::CallerContext;
-use crate::commands::strip_null_fields;
 use crate::parse::Values;
 use crate::rpc::{
-    block_on, connect_api_async, dispatch_api_error, dispatch_connect_error, write_json_line,
-    write_serialized_json, write_stderr_line,
+    block_on, connect_api_async, dispatch_api_error, dispatch_connect_error, write_serialized_json,
+    write_stderr_line,
 };
 
 const ADD_PLUGIN_HINT: &str = "a harness comes from a plugin: add one that provides it to `plugins` in vibest.json in the vibest home";
-const SUBSCRIPTION_OPTIONAL_FIELDS: [&str; 1] = ["error"];
-const ACCOUNT_OPTIONAL_FIELDS: [&str; 2] = ["plan", "provider"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CatalogCommand {
@@ -22,18 +18,14 @@ pub enum CatalogCommand {
         harness: Option<String>,
         provider: Option<String>,
     },
-    HarnessUsage,
 }
 
 pub fn from_values(group: &str, subcommand: &str, values: &Values) -> Option<CatalogCommand> {
     match (group, subcommand) {
         ("harness", "models") => Some(CatalogCommand::HarnessModels {
-            harness: values
-                .arg_string("harness")
-                .or_else(|| values.flag_string("harness")),
+            harness: values.arg_string("harness"),
             provider: values.flag_string("provider"),
         }),
-        ("harness", "usage") => Some(CatalogCommand::HarnessUsage),
         _ => None,
     }
 }
@@ -107,18 +99,6 @@ fn build_models_output<'a>(
     Ok(ModelsOutput { models, errors })
 }
 
-fn transform_subscriptions(mut value: Value) -> Option<Value> {
-    let items = value.as_array_mut()?;
-    for item in items {
-        let obj = item.as_object_mut()?;
-        strip_null_fields(obj, &SUBSCRIPTION_OPTIONAL_FIELDS);
-        if let Some(account) = obj.get_mut("account").and_then(Value::as_object_mut) {
-            strip_null_fields(account, &ACCOUNT_OPTIONAL_FIELDS);
-        }
-    }
-    Some(value)
-}
-
 async fn run_harness_models_async(
     caller: &CallerContext,
     harness: Option<&str>,
@@ -150,30 +130,6 @@ async fn run_harness_models_async(
     }
 }
 
-async fn run_harness_usage_async(caller: &CallerContext) -> ExitCode {
-    let (client, _ping) = match connect_api_async(caller).await {
-        Ok(pair) => pair,
-        Err(error) => return dispatch_connect_error(error),
-    };
-
-    let raw: Value = match client.get_json(endpoints::SUBSCRIPTION_LIST.path).await {
-        Ok(value) => value,
-        Err(error) => return dispatch_api_error(error),
-    };
-
-    let Some(transformed) = transform_subscriptions(raw) else {
-        write_stderr_line("InvalidResponse: unexpected response payload");
-        return ExitCode::FAILURE;
-    };
-    match write_json_line(&transformed) {
-        Some(()) => ExitCode::SUCCESS,
-        None => {
-            write_stderr_line("InvalidResponse: failed to encode output");
-            ExitCode::FAILURE
-        }
-    }
-}
-
 pub fn run(command: &CatalogCommand) -> ExitCode {
     let Some(caller) = CallerContext::from_env() else {
         write_stderr_line("IoError: could not determine current directory");
@@ -185,7 +141,6 @@ pub fn run(command: &CatalogCommand) -> ExitCode {
             harness.as_deref(),
             provider.as_deref(),
         )),
-        CatalogCommand::HarnessUsage => block_on(run_harness_usage_async(&caller)),
     }
 }
 
@@ -203,7 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_harness_models_usage_variants() {
+    fn parse_harness_models_variants() {
         assert_eq!(
             parse(&["harness", "models"]),
             Some(CatalogCommand::HarnessModels {
@@ -218,25 +173,7 @@ mod tests {
                 provider: Some("anthropic".to_string()),
             })
         );
-        assert_eq!(
-            parse(&["harness", "models", "--harness", "pi"]),
-            Some(CatalogCommand::HarnessModels {
-                harness: Some("pi".to_string()),
-                provider: None,
-            })
-        );
-        assert_eq!(
-            parse(&["harness", "models", "claude", "--harness", "pi"]),
-            Some(CatalogCommand::HarnessModels {
-                harness: Some("claude".to_string()),
-                provider: None,
-            })
-        );
-        assert_eq!(
-            parse(&["harness", "usage"]),
-            Some(CatalogCommand::HarnessUsage)
-        );
-        assert_eq!(parse(&["harness", "usage", "extra"]), None);
+        assert_eq!(parse(&["harness", "models", "--harness", "pi"]), None);
     }
 
     #[test]
@@ -293,16 +230,4 @@ mod tests {
         );
     }
 
-    #[test]
-    fn transform_subscriptions_preserves_integers_and_strips_optional_nulls() {
-        let raw: Value = serde_json::from_str(
-            r#"[{"harness":"claude","provider":"anthropic","machine":"local","account":{"kind":"subscription","plan":"max","provider":null},"limits":[{"window":"5h","percent":12,"status":"available","resetTime":null}],"updatedAt":1700000000000,"error":null}]"#,
-        )
-        .expect("parse");
-        let transformed = transform_subscriptions(raw).expect("transform");
-        assert_eq!(
-            serde_json::to_string(&transformed).expect("json"),
-            r#"[{"harness":"claude","provider":"anthropic","machine":"local","account":{"kind":"subscription","plan":"max"},"limits":[{"window":"5h","percent":12,"status":"available","resetTime":null}],"updatedAt":1700000000000}]"#
-        );
-    }
 }

@@ -213,7 +213,8 @@ async fn check_harnesses(
                         plain_harness_problem(&row.harness, problem)
                     ),
                     fix: is_outdated(row.version.as_deref(), row.min_version.as_deref())
-                        .then(|| format!("vibest harness update {}", row.harness)),
+                        .then(|| row.update.as_ref().map(|argv| argv.join(" ")))
+                        .flatten(),
                 },
             })
             .collect()

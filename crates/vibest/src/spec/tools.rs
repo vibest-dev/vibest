@@ -24,10 +24,6 @@ const HARNESS_OPTIONAL_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(HARNESS_OPTIONAL_
 
 const HARNESS_MODELS_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(HARNESS_OPTIONAL_ARG),
-    ParamSpec::Flag(FlagSpec::optional_string(
-        "harness",
-        "Same as the harness argument",
-    )),
     ParamSpec::Flag(PROVIDER_FLAG),
 ];
 
@@ -42,22 +38,16 @@ const HARNESS_COMMANDS: &[CommandSpec] = &[
         "The models each harness accepts, as the harness reports them. Start a session with one entry's harness, provider (null: leave it out) and model",
     )
     .params(HARNESS_MODELS_PARAMS),
-    CommandSpec::new("usage", "Each harness login and its usage limits, as last read"),
     CommandSpec::new(
         "setup",
         "Set up a harness that needs a change outside vibest before vibest can start it (agy: register vibest's plugin in ~/.gemini/config/plugins.json). Shows the file and the exact change and asks before writing; a harness you decline stays unavailable. Leave the harness out to check every installed one. Only the user runs this",
-    )
-    .params(HARNESS_OPTIONAL_PARAMS),
-    CommandSpec::new(
-        "update",
-        "Update a harness older than the minimum version vibest needs: shows the installed and required versions and the harness's own update command (agy update, claude update), asks before running it, then checks the version again, failing when the command fails or the version is still too old. A harness with no update command is left to you. Leave the harness out to check every installed one. Only the user runs this",
     )
     .params(HARNESS_OPTIONAL_PARAMS),
 ];
 
 pub const HARNESS: CommandSpec = CommandSpec::new("harness", "The harnesses vibest runs")
     .group("Agents & Tools")
-    .summary("Harnesses: list, models, usage limits, setup and update")
+    .summary("Harnesses: list, models and setup")
     .commands(HARNESS_COMMANDS);
 
 const AGENT_LS_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(AGENT_MACHINE)];
