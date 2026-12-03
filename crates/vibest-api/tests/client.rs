@@ -15,8 +15,7 @@ use vibest_api::{
     resolve_daemon_exec_from, socket_path_in,
 };
 use vibest_api_types::{
-    DaemonStopRequest, DaemonStopResponse, EventSubscribeQuery, EventSubscribeQueryFollow,
-    PROTOCOL, PingResult, StoredEvent, endpoints, headers,
+    DaemonStopRequest, DaemonStopResponse,     PROTOCOL, PingResult, StoredEvent, endpoints, headers,
 };
 
 struct TempDir(PathBuf);
@@ -330,14 +329,8 @@ data: {"id":"evt_1","type":"project.added","created":100,"durable":{"aggregateId
     });
 
     let client = Client::unix_with_headers(&sock, CallerHeaders::cli("/tmp/repo")).expect("client");
-    let query = EventSubscribeQuery {
-        session: Some("ses_1".to_string()),
-        after: Some("0".to_string()),
-        follow: Some(EventSubscribeQueryFollow::True),
-    };
-
     let mut stream = client
-        .get_sse_query::<_, StoredEvent>(endpoints::EVENT_SUBSCRIBE.path, &query)
+        .get_sse::<StoredEvent>(endpoints::EVENT_SUBSCRIBE.path)
         .await
         .expect("open sse");
 
@@ -376,7 +369,7 @@ data: {"id":"evt_1","type":"project.added","created":100,"durable":{"aggregateId
     assert!(stream.next().await.is_none());
 
     let req = server.await.expect("server join");
-    assert_eq!(req.target, "/api/event?session=ses_1&after=0&follow=true");
+    assert_eq!(req.target, "/api/event");
     assert_eq!(
         req.headers.get("accept").map(String::as_str),
         Some("text/event-stream")

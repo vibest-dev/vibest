@@ -414,32 +414,6 @@ pub const MACHINE: CommandSpec = CommandSpec::new(
 .summary("Machines vibestd reaches over ssh")
 .commands(MACHINE_COMMANDS);
 
-const EVENT_LS_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Flag(FlagSpec::optional_string(
-        "session",
-        "Only this session: its id (ses_…), or a unique prefix of it",
-    )),
-    ParamSpec::Flag(FlagSpec::optional_int(
-        "after",
-        "With --session: only events after this seq, the seq of the last one already seen",
-    )),
-    ParamSpec::Flag(FlagSpec::boolean(
-        "follow",
-        "Keep running and print events as they are recorded",
-    )),
-];
-
-const EVENT_COMMANDS: &[CommandSpec] = &[CommandSpec::new(
-    "ls",
-    "Print the event log as JSON lines, for one session (--session) or all of them. --follow keeps printing new ones. Only the user runs this",
-)
-.params(EVENT_LS_PARAMS)];
-
-pub const EVENT: CommandSpec = CommandSpec::new("event", "The event log vibestd records")
-    .group("Agents & Tools")
-    .summary("The event log vibestd records")
-    .commands(EVENT_COMMANDS);
-
 const SKILL_GET_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(SKILL_NAME)];
 
 const SKILL_COMMANDS: &[CommandSpec] = &[

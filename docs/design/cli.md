@@ -138,7 +138,6 @@ Only the user. Another machine's vibestd is reached over ssh.
 | `vibest daemon`             | Start vibestd in the background. Exits 0 when it is already running. `--foreground` runs it in this process.                                                                                                                                                                                                          | User          |
 | `vibest daemon restart`     | Replace the running vibestd with this vibest, after a confirmation. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations.                                                                                                              | User          |
 | `vibest update`             | Update vibest the way it was installed, stage and version-check the new one aside, replace the running vibestd, then ask about restarting agents still on the old version. A stable install takes the newest stable release; a beta install takes the newest of either channel. `--yes` answers the restart question. | User          |
-| `vibest event ls`           | The event log as JSON lines. `--session` and `--after <seq>` read one session from a cursor; `--follow` keeps printing.                                                                                                                                                                                               | User          |
 
 Install completions once per shell:
 

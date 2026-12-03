@@ -5,7 +5,6 @@ pub mod catalog;
 pub mod daemon;
 pub mod default;
 pub mod doctor;
-pub mod event;
 pub mod harness_setup;
 pub mod ls;
 pub mod machine;
@@ -71,7 +70,6 @@ pub enum Command {
         keep_worktree: bool,
     },
     SessionLink(session_links::SessionLinkCommand),
-    EventLs(event::EventLsCommand),
     Automation(automation::AutomationCommand),
     Mcp(mcp::McpCommand),
     Machine(machine::MachineCommand),
@@ -115,7 +113,6 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["stop"] => session_actions::stop_from_values(values),
         ["archive"] => session_actions::archive_from_values(values),
         ["session", sub] => session_links::from_values(sub, values, args).map(Command::SessionLink),
-        ["event", sub] => event::from_values(sub, values).map(Command::EventLs),
         ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
         ["mcp", sub] => mcp::from_values(sub, values).map(Command::Mcp),
         ["mcp", "auth", sub] => mcp::from_auth_values(sub, values).map(Command::Mcp),
@@ -171,7 +168,6 @@ pub fn run(command: &Command) -> ExitCode {
             keep_worktree,
         } => session_actions::run_archive(id, machine.as_deref(), *keep_worktree),
         Command::SessionLink(cmd) => session_links::run(cmd),
-        Command::EventLs(cmd) => event::run(cmd),
         Command::Automation(cmd) => automation::run(cmd),
         Command::Mcp(cmd) => mcp::run(cmd),
         Command::Machine(cmd) => machine::run(cmd),

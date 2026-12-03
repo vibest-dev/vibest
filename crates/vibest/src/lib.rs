@@ -466,20 +466,6 @@ mod tests {
             classify(&os_args(&["session", "unlink", "ses_1", "ses_2"])),
             Route::Command(Command::SessionLink(_))
         ));
-        assert!(matches!(
-            classify(&os_args(&["event", "ls"])),
-            Route::Command(Command::EventLs(commands::event::EventLsCommand {
-                follow: false,
-                ..
-            }))
-        ));
-        assert!(matches!(
-            classify(&os_args(&["event", "ls", "--follow"])),
-            Route::Command(Command::EventLs(commands::event::EventLsCommand {
-                follow: true,
-                ..
-            }))
-        ));
         assert_eq!(
             classify(&os_args(&["harness", "models", "claude"])),
             Route::Command(Command::Catalog(

@@ -251,15 +251,6 @@ impl Client {
         self.open_sse(Method::GET, url, None).await
     }
 
-    pub async fn get_sse_query<Q: Serialize, T: DeserializeOwned>(
-        &self,
-        path: &str,
-        query: &Q,
-    ) -> Result<SseStream<T>, ApiError> {
-        let url = self.build_url_with_query(path, query)?;
-        self.open_sse(Method::GET, url, None).await
-    }
-
     pub async fn post_sse<Req: Serialize, T: DeserializeOwned>(
         &self,
         path: &str,
