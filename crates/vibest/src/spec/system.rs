@@ -1,4 +1,4 @@
-use super::{ArgSpec, CommandSpec, Count, FlagSpec, ParamSpec, ValueKind};
+use super::{ArgSpec, CommandSpec, Count, DefaultValue, FlagSpec, ParamSpec, ValueKind};
 
 const COMPLETION_SHELLS: &[&str] = &["bash", "zsh", "fish"];
 
@@ -87,3 +87,66 @@ pub const CONNECT: CommandSpec = CommandSpec::new(
     "What another machine's vibestd runs over ssh. Joins stdin and stdout to this machine's vibestd, and starts it when it is not running. Not for direct use",
 )
 .hidden();
+
+const AUTH_TARGET_DESC: &str = "Integration ID or name";
+const AUTH_CREDENTIAL_DESC: &str = "Credential ID or label (opens an account picker when omitted)";
+const AUTH_FORMATS: &[&str] = &["default", "json"];
+
+const AUTH_LIST_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(FlagSpec::new(
+    "format",
+    "Output format",
+    ValueKind::Choice(AUTH_FORMATS),
+    Count::Default(DefaultValue::Text("default")),
+))];
+
+pub(super) const AUTH_LOGIN_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Arg(ArgSpec::optional_string("target", AUTH_TARGET_DESC)),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "method",
+        "Authentication method ID",
+    )),
+    ParamSpec::Flag(FlagSpec::repeated_string(
+        "answer",
+        "Provider form answer (key=value; repeat for multiple fields)",
+    )),
+];
+
+const AUTH_ACCOUNT_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Arg(ArgSpec::optional_string("target", AUTH_TARGET_DESC)),
+    ParamSpec::Arg(ArgSpec::optional_string("credential", AUTH_CREDENTIAL_DESC)),
+];
+
+const AUTH_EXPORT_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ArgSpec::optional_string(
+    "target",
+    "Integration ID or name (exports every integration when omitted)",
+))];
+
+const AUTH_IMPORT_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ArgSpec::optional_string(
+    "file",
+    "JSON file to import (reads stdin when omitted)",
+))];
+
+const AUTH_COMMANDS: &[CommandSpec] = &[
+    CommandSpec::new("list", "list integrations and credentials").params(AUTH_LIST_PARAMS),
+    CommandSpec::new("login", "connect an integration").params(AUTH_LOGIN_PARAMS),
+    CommandSpec::new("logout", "log out of a saved account").params(AUTH_ACCOUNT_PARAMS),
+    CommandSpec::new(
+        "export",
+        "print stored credentials, including secrets, as JSON",
+    )
+    .params(AUTH_EXPORT_PARAMS),
+    CommandSpec::new("import", "import credentials exported by auth export")
+        .params(AUTH_IMPORT_PARAMS),
+    CommandSpec::new("switch", "switch the active account for an integration")
+        .params(AUTH_ACCOUNT_PARAMS),
+];
+
+pub const AUTH: CommandSpec = CommandSpec::new("auth", "manage integrations and credentials")
+    .group("System")
+    .summary("Model provider integrations and saved keys")
+    .commands(AUTH_COMMANDS);
+
+pub const LOGIN: CommandSpec =
+    CommandSpec::new("login", "Connect an integration (alias for auth login)")
+        .hidden()
+        .params(AUTH_LOGIN_PARAMS);

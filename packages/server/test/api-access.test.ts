@@ -6,6 +6,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { ACCESS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
 import { EdgeMutual } from "@vibest/protocol/schemas"
+import { Credential, Integration } from "@vibest/schema/provider"
 import { FakeRuntime, makeRepository, until } from "@vibest/testkit/fakes"
 import { asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Effect, Stream } from "effect"
@@ -179,6 +180,29 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["attention.list", c["server.attention"]["attention.list"]({ query: {} })],
         ["harness.setup", c["server.harness"]["harness.setup"]({ query: {} })],
         ["harness.install", c["server.harness"]["harness.install"]({ payload: { harness: "agy", reviewed: null } })],
+        ["integration.list", c["server.integration"]["integration.list"]({})],
+        [
+          "integration.connectKey",
+          c["server.integration"]["integration.connectKey"]({
+            params: { integrationID: Integration.ID.make("x") },
+            payload: { key: "k" },
+          }),
+        ],
+        ["credential.list", c["server.credential"]["credential.list"]({})],
+        [
+          "credential.create",
+          c["server.credential"]["credential.create"]({
+            payload: { integrationID: Integration.ID.make("x"), value: { type: "key", key: "k" } },
+          }),
+        ],
+        [
+          "credential.activate",
+          c["server.credential"]["credential.activate"]({ params: { credentialID: Credential.ID.make("cred_a") } }),
+        ],
+        [
+          "credential.remove",
+          c["server.credential"]["credential.remove"]({ params: { credentialID: Credential.ID.make("cred_a") } }),
+        ],
       ]
 
       const bare = yield* client

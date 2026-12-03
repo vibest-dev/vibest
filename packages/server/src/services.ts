@@ -15,6 +15,8 @@ import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
+import { Credential } from "@vibest/core/provider/credential"
+import { Provider } from "@vibest/core/provider/provider"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Concurrency } from "@vibest/core/runtime/concurrency"
 import { Drain } from "@vibest/core/runtime/drain"
@@ -69,6 +71,8 @@ export const services = LayerNode.group([
   CodeMode.node,
   AutomationStore.node,
   Automation.node,
+  Credential.node,
+  Provider.node,
   ProjectArchive.node,
   TaskStore.node,
   AttentionStore.node,

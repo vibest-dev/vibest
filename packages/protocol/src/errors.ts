@@ -17,15 +17,7 @@ export class ProtocolRejected extends Schema.TaggedError<ProtocolRejected>()(
   { httpApiStatus: 409 },
 ) {}
 
-export class InvalidRequestError extends Schema.TaggedError<InvalidRequestError>()(
-  "InvalidRequestError",
-  {
-    message: Schema.String,
-    kind: Schema.optional(Schema.String),
-    field: Schema.optional(Schema.String),
-  },
-  { httpApiStatus: 400 },
-) {}
+export { InvalidRequestError } from "@vibest/schema/error"
 
 export class UnauthorizedError extends Schema.TaggedError<UnauthorizedError>()(
   "UnauthorizedError",

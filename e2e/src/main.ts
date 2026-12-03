@@ -25,6 +25,7 @@ import machinesRepositories from "./scenarios/machines-repositories.ts"
 import machines from "./scenarios/machines.ts"
 import plugins from "./scenarios/plugins.ts"
 import project from "./scenarios/project.ts"
+import providers from "./scenarios/providers.ts"
 import restartEntry from "./scenarios/restart-entry.ts"
 import restartHc from "./scenarios/restart-hc.ts"
 import restart from "./scenarios/restart.ts"
@@ -72,6 +73,7 @@ const areas = {
   entry: entrySession,
   machines: [...machines, ...machinesRepositories, ...machinesHerdr],
   "terminal-status": terminalStatus,
+  providers,
 } satisfies Record<string, ReadonlyArray<Check>>
 
 const checks = Object.entries(areas).flatMap(([area, list]) => list.map((check) => ({ area, check, id: check.id })))

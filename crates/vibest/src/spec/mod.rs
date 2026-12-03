@@ -367,6 +367,8 @@ const ROOT_COMMANDS: &[CommandSpec] = &[
     system::COMPLETION,
     system::UPDATE,
     system::DAEMON,
+    system::AUTH,
+    system::LOGIN,
     system::CONNECT,
 ];
 

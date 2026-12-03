@@ -144,6 +144,12 @@
       "user",
       "remote"
     ],
+    "integration.list": "user",
+    "integration.connectKey": "user",
+    "credential.list": "user",
+    "credential.create": "user",
+    "credential.activate": "user",
+    "credential.remove": "user",
     "automation.create": "agent",
     "automation.list": "agent",
     "automation.get": "agent",
@@ -11561,6 +11567,582 @@
           "summary": "Run an automation once immediately"
         }
       },
+      "/api/integration": {
+        "get": {
+          "tags": [
+            "integration"
+          ],
+          "operationId": "integration.list",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Integration.Info"
+                        }
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Retrieve available integrations and their authentication methods.",
+          "summary": "List integrations"
+        }
+      },
+      "/api/integration/{integrationID}/connect/key": {
+        "post": {
+          "tags": [
+            "integration"
+          ],
+          "operationId": "integration.connectKey",
+          "parameters": [
+            {
+              "name": "integrationID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Integration.ID"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "204": {
+              "description": "<No Content>"
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "IntegrationNotFoundError | NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/IntegrationNotFoundErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Run a key authentication method and store the resulting credential.",
+          "summary": "Connect with key",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "key"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": true
+          }
+        }
+      },
+      "/api/credential": {
+        "get": {
+          "tags": [
+            "credential"
+          ],
+          "operationId": "credential.list",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Credential.Entry"
+                        }
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "List every stored integration credential, including its secret value.",
+          "summary": "List credentials"
+        },
+        "post": {
+          "tags": [
+            "credential"
+          ],
+          "operationId": "credential.create",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/Credential.Entry"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ConflictError | ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ConflictErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Store an integration credential. It becomes the integration's active credential unless activate is false and the integration already has one. Fails with a conflict when the requested ID already exists.",
+          "summary": "Create credential",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Credential.CreateInput"
+                }
+              }
+            },
+            "required": true
+          }
+        }
+      },
+      "/api/credential/{credentialID}/activate": {
+        "post": {
+          "tags": [
+            "credential"
+          ],
+          "operationId": "credential.activate",
+          "parameters": [
+            {
+              "name": "credentialID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Credential.ID"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "204": {
+              "description": "<No Content>"
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Activate a stored integration credential.",
+          "summary": "Activate credential"
+        }
+      },
+      "/api/credential/{credentialID}": {
+        "delete": {
+          "tags": [
+            "credential"
+          ],
+          "operationId": "credential.remove",
+          "parameters": [
+            {
+              "name": "credentialID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Credential.ID"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "204": {
+              "description": "<No Content>"
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Remove a stored integration credential.",
+          "summary": "Remove credential"
+        }
+      },
       "/api/task": {
         "post": {
           "tags": [
@@ -17935,6 +18517,977 @@
           ],
           "additionalProperties": false
         },
+        "ServiceUnavailableErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "ServiceUnavailableError"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "service": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "Credential.ID": {
+          "type": "string"
+        },
+        "ConflictErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "ConflictError"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "resource": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "Credential.Entry": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/components/schemas/Credential.ID"
+            },
+            "integrationID": {
+              "$ref": "#/components/schemas/Integration.ID"
+            },
+            "label": {
+              "type": "string"
+            },
+            "active": {
+              "type": "boolean"
+            },
+            "value": {
+              "$ref": "#/components/schemas/Credential.Value"
+            }
+          },
+          "required": [
+            "id",
+            "integrationID",
+            "label",
+            "active",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "Credential.Value": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Credential.OAuth"
+            },
+            {
+              "$ref": "#/components/schemas/Credential.Key"
+            },
+            {
+              "$ref": "#/components/schemas/Credential.External"
+            }
+          ]
+        },
+        "Credential.External": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "external"
+              ]
+            },
+            "methodID": {
+              "$ref": "#/components/schemas/Integration.MethodID"
+            },
+            "metadata": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "methodID"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.MethodID": {
+          "type": "string"
+        },
+        "Credential.Key": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "key"
+              ]
+            },
+            "key": {
+              "type": "string"
+            },
+            "metadata": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "key"
+          ],
+          "additionalProperties": false
+        },
+        "Credential.OAuth": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "oauth"
+              ]
+            },
+            "methodID": {
+              "$ref": "#/components/schemas/Integration.MethodID"
+            },
+            "refresh": {
+              "type": "string"
+            },
+            "access": {
+              "type": "string"
+            },
+            "expires": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "metadata": {
+              "type": "object"
+            }
+          },
+          "required": [
+            "type",
+            "methodID",
+            "refresh",
+            "access",
+            "expires"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.ID": {
+          "type": "string"
+        },
+        "Credential.CreateInput": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/components/schemas/Credential.ID"
+            },
+            "integrationID": {
+              "$ref": "#/components/schemas/Integration.ID"
+            },
+            "label": {
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/components/schemas/Credential.Value"
+            },
+            "activate": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "integrationID",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "IntegrationNotFoundErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "IntegrationNotFoundError"
+              ]
+            },
+            "integrationID": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "integrationID",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.Info": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/components/schemas/Integration.ID"
+            },
+            "name": {
+              "type": "string"
+            },
+            "metadata": {
+              "type": "object"
+            },
+            "methods": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Integration.Method"
+              }
+            },
+            "connections": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Connection.Info"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "methods",
+            "connections"
+          ],
+          "additionalProperties": false
+        },
+        "Connection.Info": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Connection.CredentialInfo"
+            },
+            {
+              "$ref": "#/components/schemas/Connection.EnvInfo"
+            }
+          ]
+        },
+        "Connection.EnvInfo": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "env"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "status": {
+              "$ref": "#/components/schemas/Connection.Status"
+            }
+          },
+          "required": [
+            "type",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "Connection.Status": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "needs_auth"
+                  ]
+                }
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "Connection.CredentialInfo": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "credential"
+              ]
+            },
+            "id": {
+              "$ref": "#/components/schemas/Credential.ID"
+            },
+            "label": {
+              "type": "string"
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "key",
+                "oauth",
+                "external"
+              ]
+            },
+            "status": {
+              "$ref": "#/components/schemas/Connection.Status"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "label",
+            "method"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.Method": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Integration.OAuthMethod"
+            },
+            {
+              "$ref": "#/components/schemas/Integration.CommandMethod"
+            },
+            {
+              "$ref": "#/components/schemas/Integration.KeyMethod"
+            },
+            {
+              "$ref": "#/components/schemas/Integration.ExternalMethod"
+            },
+            {
+              "$ref": "#/components/schemas/Integration.EnvMethod"
+            }
+          ]
+        },
+        "Integration.EnvMethod": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "env"
+              ]
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "names"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.ExternalMethod": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/components/schemas/Integration.MethodID"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "external"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "form": {
+              "$ref": "#/components/schemas/Form.Fields"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "label"
+          ],
+          "additionalProperties": false
+        },
+        "Form.Fields": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/components/schemas/Form.Field"
+            }
+          ],
+          "minItems": 1,
+          "items": {
+            "$ref": "#/components/schemas/Form.Field"
+          }
+        },
+        "Form.Field": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Form.StringField"
+            },
+            {
+              "$ref": "#/components/schemas/Form.NumberField"
+            },
+            {
+              "$ref": "#/components/schemas/Form.IntegerField"
+            },
+            {
+              "$ref": "#/components/schemas/Form.BooleanField"
+            },
+            {
+              "$ref": "#/components/schemas/Form.MultiselectField"
+            },
+            {
+              "$ref": "#/components/schemas/Form.ExternalField"
+            }
+          ]
+        },
+        "Form.ExternalField": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "external"
+              ]
+            },
+            "url": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "type",
+            "url"
+          ],
+          "additionalProperties": false
+        },
+        "Form.MultiselectField": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.When"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "multiselect"
+              ]
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.Option"
+              }
+            },
+            "minItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "maxItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "custom": {
+              "type": "boolean"
+            },
+            "default": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "key",
+            "type",
+            "options"
+          ],
+          "additionalProperties": false
+        },
+        "Form.Option": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "value",
+            "label"
+          ],
+          "additionalProperties": false
+        },
+        "Form.When": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "eq",
+                "neq"
+              ]
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "op",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "Form.BooleanField": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.When"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "boolean"
+              ]
+            },
+            "default": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "key",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "Form.IntegerField": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.When"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "integer"
+              ]
+            },
+            "minimum": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "maximum": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "default": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "Form.NumberField": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.When"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "number"
+              ]
+            },
+            "minimum": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "maximum": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "default": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "Form.StringField": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.When"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "string"
+              ]
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "email",
+                "uri",
+                "date",
+                "date-time"
+              ]
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "pattern": {
+              "type": "string"
+            },
+            "placeholder": {
+              "type": "string"
+            },
+            "default": {
+              "type": "string"
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.Option"
+              }
+            },
+            "custom": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "key",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.KeyMethod": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "key"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "form": {
+              "$ref": "#/components/schemas/Form.Fields"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.CommandMethod": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/components/schemas/Integration.MethodID"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "command"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "command": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "label",
+            "command"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.OAuthMethod": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/components/schemas/Integration.MethodID"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "oauth"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "form": {
+              "$ref": "#/components/schemas/Form.Fields"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "label"
+          ],
+          "additionalProperties": false
+        },
         "AutomationInvalidErrorEncoded": {
           "type": "object",
           "properties": {
@@ -20459,6 +22012,12 @@
       },
       {
         "name": "automation"
+      },
+      {
+        "name": "integration"
+      },
+      {
+        "name": "credential"
       },
       {
         "name": "task"

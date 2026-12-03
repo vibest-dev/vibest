@@ -1,5 +1,6 @@
 pub mod api_bridge;
 pub mod attention;
+pub mod auth;
 pub mod automation;
 pub mod catalog;
 pub mod daemon;
@@ -75,6 +76,7 @@ pub enum Command {
     Machine(machine::MachineCommand),
     Task(task::TaskCommand),
     Attention(attention::AttentionCommand),
+    Auth(auth::AuthCommand),
     Resource(resources::ResourceCommand),
     Catalog(catalog::CatalogCommand),
     Skill(skill::SkillCommand),
@@ -116,6 +118,8 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
         ["task", sub] => task::from_values(sub, values).map(Command::Task),
         ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
+        ["auth", sub] => auth::from_values(sub, values).map(Command::Auth),
+        ["login"] => Some(Command::Auth(auth::login_from_values(values))),
         [group @ ("harness" | "agent"), "ls"] => {
             resources::from_values(group, values).map(Command::Resource)
         }
@@ -167,6 +171,7 @@ pub fn run(command: &Command) -> ExitCode {
         Command::Machine(cmd) => machine::run(cmd),
         Command::Task(cmd) => task::run(cmd),
         Command::Attention(cmd) => attention::run(cmd),
+        Command::Auth(cmd) => auth::run(cmd),
         Command::Resource(cmd) => resources::run(cmd),
         Command::Catalog(cmd) => catalog::run(cmd),
         Command::Skill(cmd) => skill::run(cmd),

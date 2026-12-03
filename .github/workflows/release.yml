@@ -411,6 +411,7 @@ jobs:
           - { name: exits-hc, areas: exits hc rex terminal-status }
           - { name: machines, areas: machines }
           - { name: agents-plugins, areas: agents plugins }
+          - { name: providers, areas: providers }
           - { name: harnesses, areas: harness integration routing agy }
           - { name: update-restart, areas: update restart }
           - { name: daemon-project, areas: daemon project }
