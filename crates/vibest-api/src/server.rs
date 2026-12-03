@@ -5,7 +5,6 @@ use std::io;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use vibest_api_types::PingResult;
@@ -28,13 +27,8 @@ fn unavailable(socket: &Path, message: impl Into<String>) -> ApiError {
 }
 
 pub fn canonical_current_exe() -> io::Result<PathBuf> {
-    static STARTED_FROM: OnceLock<PathBuf> = OnceLock::new();
-    if let Some(exe) = STARTED_FROM.get() {
-        return Ok(exe.clone());
-    }
     let raw = env::current_exe()?;
-    let exe = fs::canonicalize(&raw).unwrap_or(raw);
-    Ok(STARTED_FROM.get_or_init(|| exe).clone())
+    Ok(fs::canonicalize(&raw).unwrap_or(raw))
 }
 
 pub fn vibestd_exec_override() -> Option<OsString> {
@@ -97,15 +91,19 @@ pub struct ServerOptions {
 
 impl ServerOptions {
     pub fn from_env() -> Result<Self, ApiError> {
-        let home = vibest_home();
-        let socket_path = socket_path_in(&home);
-        let log_path = log_path_in(&home);
         let self_exe = canonical_current_exe().map_err(|error| {
             unavailable(
-                &socket_path,
+                &socket_path_in(&vibest_home()),
                 format!("could not locate current executable: {error}"),
             )
         })?;
+        Self::for_executable(self_exe)
+    }
+
+    pub fn for_executable(self_exe: PathBuf) -> Result<Self, ApiError> {
+        let home = vibest_home();
+        let socket_path = socket_path_in(&home);
+        let log_path = log_path_in(&home);
         let override_exec = vibestd_exec_override();
         let program = resolve_vibestd_exec_from(&self_exe, override_exec.as_deref())
             .map_err(|message| unavailable(&socket_path, message))?;

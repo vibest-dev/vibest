@@ -271,7 +271,8 @@ impl Rollback {
                 link.display()
             );
         };
-        let started = match server_options_for_target(home, &command) {
+        let started_from = [self.previous_bin.to_string_lossy().into_owned()];
+        let started = match server_options_for_target(home, &command, &started_from) {
             Ok(options) => ensure_server(&options).await.map_err(|err| err.to_string()),
             Err(err) => Err(err.to_string()),
         };
@@ -373,7 +374,7 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
         ServerPlanAction::Keep => {}
         ServerPlanAction::Replace => {
             progress.clear();
-            if let Err(failed) = replace_server(&target, false).await {
+            if let Err(failed) = replace_server(&target, &self_cmd, false).await {
                 let head = format!(
                     "UpdateError: vibest {}: {}. {}",
                     target.version,

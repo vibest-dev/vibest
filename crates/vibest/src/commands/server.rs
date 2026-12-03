@@ -161,7 +161,7 @@ fn run_restart() -> ExitCode {
             Ok(client) => client.ping().await.ok().and_then(|ping| ping.command),
             Err(_) => None,
         };
-        if let Err(err) = replace_server(&target, true).await {
+        if let Err(err) = replace_server(&target, &target.command, true).await {
             if err.outcome == ReplaceOutcome::Declined {
                 write_stdout_line(&format!("{}.", left_message(ReplaceOutcome::Declined)));
                 return Ok(());
@@ -267,16 +267,12 @@ pub(crate) async fn probe_version_display(argv: &[String]) -> String {
 pub(crate) fn server_options_for_target(
     home: &Path,
     target_command: &[String],
+    started_from: &[String],
 ) -> Result<ServerOptions, ApiError> {
     let socket = socket_path_in(home);
-    let self_exe = crate::canonical_current_exe().ok();
-    let is_self = target_command.len() == 1
-        && self_exe
-            .as_ref()
-            .is_some_and(|exe| exe.to_string_lossy() == target_command[0]);
 
-    if is_self {
-        let mut options = ServerOptions::from_env()?;
+    if target_command.len() == 1 && target_command == started_from {
+        let mut options = ServerOptions::for_executable(PathBuf::from(&target_command[0]))?;
         options.vibest_home = home.to_path_buf();
         options.socket_path = socket;
         options.log_path = log_path_in(home);

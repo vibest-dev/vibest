@@ -101,6 +101,7 @@ fn is_target_ping(ping: &PingResult, old: &PingResult, target: &ServerTarget) ->
 
 pub(crate) async fn replace_server(
     target: &ServerTarget,
+    started_from: &[String],
     confirm: bool,
 ) -> Result<(), ReplaceFailed> {
     let home = vibest_home();
@@ -178,9 +179,11 @@ pub(crate) async fn replace_server(
     let started = after_ping.is_none();
     if started {
         let options =
-            server_options_for_target(&home, &target.command).map_err(|error| ReplaceFailed {
-                outcome: ReplaceOutcome::NotStarted,
-                message: error.to_string(),
+            server_options_for_target(&home, &target.command, started_from).map_err(|error| {
+                ReplaceFailed {
+                    outcome: ReplaceOutcome::NotStarted,
+                    message: error.to_string(),
+                }
             })?;
         if let Err(error) = ensure_server(&options).await {
             let outcome = start_failure_outcome(&error);
