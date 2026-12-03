@@ -11,9 +11,6 @@ pub enum AttentionCommand {
     Ls {
         all: bool,
     },
-    Get {
-        id: String,
-    },
     Open {
         summary: String,
         task: Option<String>,
@@ -32,9 +29,6 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<AttentionCommand
     match subcommand {
         "ls" => Some(AttentionCommand::Ls {
             all: values.flag_bool("all"),
-        }),
-        "get" => Some(AttentionCommand::Get {
-            id: values.arg_string("id")?,
         }),
         "open" => Some(AttentionCommand::Open {
             summary: values.arg_string("summary")?,
@@ -81,10 +75,6 @@ pub fn run(command: &AttentionCommand) -> ExitCode {
                 "/api/attention?all=false"
             };
             execute_get_json_line(route, expect_array)
-        }
-        AttentionCommand::Get { id } => {
-            let route = format!("/api/attention/{}", encode_uri_component(id));
-            execute_get_json_line(&route, expect_object)
         }
         AttentionCommand::Open { summary, task } => {
             let payload = build_open_payload(summary, task.as_deref());
@@ -136,13 +126,7 @@ mod tests {
         assert_eq!(parse(&["ls", "-a"]), None);
         assert_eq!(parse(&["ls", "extra"]), None);
 
-        assert_eq!(
-            parse(&["get", "att_1"]),
-            Some(AttentionCommand::Get {
-                id: "att_1".to_string(),
-            })
-        );
-        assert_eq!(parse(&["get"]), None);
+        assert_eq!(parse(&["get", "att_1"]), None);
 
         assert_eq!(
             parse(&["open", "Need decision", "--task", "35"]),

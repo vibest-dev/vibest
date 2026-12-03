@@ -50,8 +50,5 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       .handle("attention.list", ({ query }) =>
         scope("attention.list").pipe(Effect.flatMap((project) => attention.list(project.id, query.all === true))),
       )
-      .handle("attention.get", ({ params }) =>
-        scope("attention.get").pipe(Effect.flatMap((project) => attention.get(project.id, params.ref))),
-      )
   }),
 )

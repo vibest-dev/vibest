@@ -48,13 +48,6 @@ export const AttentionGroup = HttpApiGroup.make("server.attention")
       error: [Forbidden, NotInRepository],
     }).annotateMerge(OpenApi.annotations({ identifier: "attention.list", summary: "List attention items" })),
   )
-  .add(
-    HttpApiEndpoint.get("attention.get", "/api/attention/:ref", {
-      params: refParam,
-      success: Attention.Info,
-      error: [...LOOKUP_ERRORS],
-    }).annotateMerge(OpenApi.annotations({ identifier: "attention.get", summary: "Get one attention item" })),
-  )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "attention" }))

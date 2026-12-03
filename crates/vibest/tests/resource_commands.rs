@@ -168,17 +168,6 @@ fn attention_ls_get_open_reply_resolve_and_empty_reply_guard() {
     assert_eq!(
         check_ok(
             &h,
-            "attention get att_1",
-            "GET",
-            "/api/attention/att_1",
-            "",
-            item
-        ),
-        format!("{item}\n")
-    );
-    assert_eq!(
-        check_ok(
-            &h,
             "attention open Review --task 35",
             "POST",
             "/api/attention",

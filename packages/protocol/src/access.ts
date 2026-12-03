@@ -98,7 +98,6 @@ export const ACCESS = {
   "attention.reply": "user",
   "attention.resolve": "agent",
   "attention.list": "agent",
-  "attention.get": "agent",
 } as const satisfies Record<EndpointId, Access | readonly Access[]>
 
 const kindsOf = (access: Access | readonly Access[]): ReadonlyArray<Access> => [access].flat()

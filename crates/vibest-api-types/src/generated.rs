@@ -118,12 +118,6 @@ pub mod endpoints {
         path: "/api/attention/resolve",
         sse: false,
     };
-    pub const ATTENTION_GET: Endpoint = Endpoint {
-        id: "attention.get",
-        method: HttpMethod::Get,
-        path: "/api/attention/{ref}",
-        sse: false,
-    };
     pub const ATTENTION_REPLY: Endpoint = Endpoint {
         id: "attention.reply",
         method: HttpMethod::Post,
@@ -630,7 +624,6 @@ pub mod endpoints {
         ATTENTION_LIST,
         ATTENTION_OPEN,
         ATTENTION_RESOLVE,
-        ATTENTION_GET,
         ATTENTION_REPLY,
         AUTOMATION_LIST,
         AUTOMATION_CREATE,
@@ -2108,8 +2101,6 @@ pub type AttentionOpenResponse = AttentionInfo;
 pub type AttentionResolveRequest = AttentionResolveInput;
 
 pub type AttentionResolveResponse = Vec<AttentionInfo>;
-
-pub type AttentionGetResponse = AttentionInfo;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AttentionReplyRequest {

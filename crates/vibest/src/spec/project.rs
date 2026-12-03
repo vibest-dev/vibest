@@ -222,7 +222,6 @@ const ATTENTION_LS_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(FlagSpec::boolean(
     "Resolved items too",
 ))];
 
-const ATTENTION_GET_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ATTENTION_REF)];
 
 const ATTENTION_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
@@ -245,7 +244,6 @@ const ATTENTION_COMMANDS: &[CommandSpec] = &[
         "This project's open items, the most recently changed first",
     )
     .params(ATTENTION_LS_PARAMS),
-    CommandSpec::new("get", "One attention item").params(ATTENTION_GET_PARAMS),
 ];
 
 pub const ATTENTION: CommandSpec = CommandSpec::new(
