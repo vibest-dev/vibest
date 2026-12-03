@@ -227,8 +227,9 @@ await all([
 ])
 
 const npmChecks = only.length > 0 ? only : NPM_CHECKS
+const NPM_ONLY = ["U20"]
 
-const e2e = (method: string, install: string, ids: ReadonlyArray<string>) =>
+const e2e = (method: string, install: string, ids: ReadonlyArray<string>, away: ReadonlyArray<string>) =>
   run(
     `e2e on the ${method} install${ids === NPM_CHECKS ? ` (install and launch checks: ${ids.join(" ")})` : ""}`,
     [
@@ -236,7 +237,7 @@ const e2e = (method: string, install: string, ids: ReadonlyArray<string>) =>
       "e2e/src/main.ts",
       "--strict",
       ...(noCache ? ["--no-cache"] : []),
-      ...(elsewhere ? ["--elsewhere", elsewhere] : []),
+      ...(away.length > 0 ? ["--elsewhere", away.join(",")] : []),
       ...(jobs ? ["--jobs", jobs] : []),
       ...ids,
     ],
@@ -246,8 +247,8 @@ const e2e = (method: string, install: string, ids: ReadonlyArray<string>) =>
   )
 
 const [curlOk, npmOk] = await Promise.all([
-  curlLeg ? e2e("curl", curl, only) : true,
-  npmLeg ? e2e("npm", npm, npmChecks) : true,
+  curlLeg ? e2e("curl", curl, only, [...(elsewhere ? elsewhere.split(",") : []), ...NPM_ONLY]) : true,
+  npmLeg ? e2e("npm", npm, npmChecks, elsewhere ? elsewhere.split(",") : []) : true,
 ])
 
 fs.rmSync(dir, { recursive: true, force: true })
