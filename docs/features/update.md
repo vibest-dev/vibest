@@ -57,6 +57,10 @@ own panes with their session and conversation and a new harness process, and ses
 second `vibest update` says vibest is up to date and keeps vibestd. The older release is a real build of an earlier
 commit, packed and installed the way a release is.
 
+The checks that need a release newer than this one (U14 to U19) use a build of that same earlier commit labelled
+99.0.0. The commit (`OLDER_COMMIT` in `e2e/src/world/release-build.ts`) moves forward when a ledger migration or a
+protocol change lands after it, so the older release is one this version can still take over.
+
 ## U13. Installing a channel
 
 `install.sh` installs the newest stable release; when there is none it installs nothing and its message names
@@ -83,10 +87,12 @@ and installs nothing: the link, the version directories and vibestd stay as they
 
 ## U16. A new vibestd that does not start is rolled back
 
-When the new version is installed and the old vibestd stopped, but the new vibestd does not start, `vibest update` (an
-`install.sh` install) puts the old version back by itself: the link runs the old version again and the old vibestd is
-started again. It exits 1 saying the new vibestd did not start, where its log is, and that it rolled back. When the old
-vibestd does not start either, it says so and names `vibest daemon`.
+When the new version is installed and the old vibestd stopped, but the new vibestd exits without coming up, `vibest
+update` (an `install.sh` install) puts the old version back by itself: the link runs the old version again and the old
+vibestd is started again. It exits 1 saying the new vibestd did not start, where its log is, and that it rolled back.
+When the old vibestd does not start either, it says so and names `vibest daemon`. A new vibestd that is still starting
+when vibest stops waiting is not rolled back: `vibest update` exits 1 saying it may still be starting and names the
+command that links the old version by hand.
 
 ## U17. An install the user cannot write is refused before the download
 

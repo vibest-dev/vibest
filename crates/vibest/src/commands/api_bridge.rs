@@ -132,6 +132,7 @@ where
                             socket.display()
                         ),
                         socket,
+                        exited: false,
                     }));
                 }
                 let options = DaemonOptions::from_env()?;

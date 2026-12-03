@@ -85,6 +85,13 @@ fn format_duration(duration: Duration) -> String {
     }
 }
 
+fn start_failure_outcome(error: &ApiError) -> ReplaceOutcome {
+    match error {
+        ApiError::DaemonUnavailable { exited: true, .. } => ReplaceOutcome::NotStarted,
+        _ => ReplaceOutcome::Unknown,
+    }
+}
+
 fn is_target_ping(ping: &PingResult, old: &PingResult, target: &DaemonTarget) -> bool {
     ping.instance.is_some()
         && ping.instance != old.instance
@@ -176,32 +183,26 @@ pub(crate) async fn replace_daemon(
                 message: error.to_string(),
             })?;
         if let Err(error) = ensure_daemon(&options).await {
+            let outcome = start_failure_outcome(&error);
             let detail = match error {
                 ApiError::DaemonUnavailable { message, .. } => message,
                 other => other.to_string(),
             };
-            let hint = match old.command.as_deref() {
-                Some(old_cmd) if confirm && !same_path => {
-                    format!("To run the old one again: {} daemon", quoted_argv(old_cmd))
-                }
-                _ if confirm => format!(
-                    "See {}/vibestd.log; once that is fixed: vibest daemon",
-                    home.display()
-                ),
-                _ => format!("See {}/vibestd.log", home.display()),
+            let state = if outcome == ReplaceOutcome::NotStarted {
+                "the new one exited without coming up"
+            } else {
+                "the new one did not come up in time and may still be starting"
             };
             return Err(ReplaceFailed {
-                outcome: ReplaceOutcome::NotStarted,
-                message: format!(
-                    "the old vibestd stopped answering, but the new one did not come up: {detail}. {hint}"
-                ),
+                outcome,
+                message: format!("the old vibestd stopped answering, but {state}: {detail}"),
             });
         }
     }
 
     let Some(now) = wait_for_new_daemon(&client, &old_instance, DAEMON_START_TIMEOUT).await else {
         return Err(ReplaceFailed {
-            outcome: ReplaceOutcome::NotStarted,
+            outcome: ReplaceOutcome::Unknown,
             message: format!(
                 "the old vibestd stopped answering, and nothing answers on {} now",
                 socket.display()
@@ -393,6 +394,27 @@ mod tests {
     use std::thread;
 
     use super::*;
+
+    #[test]
+    fn only_a_new_vibestd_that_exited_counts_as_not_started() {
+        let failed = |exited| ApiError::DaemonUnavailable {
+            socket: PathBuf::from("/tmp/vb.sock"),
+            message: "vibestd did not come up".to_string(),
+            exited,
+        };
+        assert_eq!(
+            start_failure_outcome(&failed(true)),
+            ReplaceOutcome::NotStarted
+        );
+        assert_eq!(
+            start_failure_outcome(&failed(false)),
+            ReplaceOutcome::Unknown
+        );
+        assert_eq!(
+            start_failure_outcome(&ApiError::Timeout("slow".to_string())),
+            ReplaceOutcome::Unknown
+        );
+    }
 
     #[test]
     fn stop_reply_timeout_reports_no_reply_message_without_race() {

@@ -7,7 +7,7 @@ use std::process::ExitCode;
 use vibest_api::{Client, ensure_daemon, socket_path_in, vibest_home};
 use vibest_api_types::{PROTOCOL, PingResult};
 use vibest_update::{
-    Channel, DownloadProgress, FindingMark, InstallMethod, PackageManager, ReleaseConfig,
+    Channel, DownloadProgress, FindingMark, InstallMethod, PlatformTarget, ReleaseConfig,
     ResolvedRelease, build_http_client, channel_of, compare_versions, detect_install_method,
     detect_platform_target, download_and_verify, extra_vibests, extract_tar_gz, format_megabytes,
     install_versioned_layout, link_version, resolve_latest, shell_quote, update_command,
@@ -78,11 +78,11 @@ pub fn from_values(values: &Values) -> Option<UpdateCommand> {
 
 async fn newer_release(
     method: &InstallMethod,
+    platform: &PlatformTarget,
     channel: Channel,
     progress: &mut ProgressLine,
 ) -> Result<Option<ResolvedRelease>, String> {
     progress.stage("Checking for a newer vibest…");
-    let platform = detect_platform_target().map_err(|err| format!("UpdateError: {err}"))?;
     let config = ReleaseConfig::from_env();
     let http = build_http_client(config.timeout).map_err(|err| format!("UpdateError: {err}"))?;
     let found = resolve_latest(&http, method, channel, &config, platform)
@@ -106,43 +106,36 @@ async fn newer_release(
     Ok(None)
 }
 
-fn manager_name(manager: &PackageManager) -> &'static str {
-    match manager {
-        PackageManager::Bun => "bun",
-        PackageManager::Pnpm => "pnpm",
-        PackageManager::Npm { .. } | PackageManager::NpmDefault => "npm",
-    }
-}
-
 async fn refuse_package_manager_update(
     method: &InstallMethod,
-    manager: &PackageManager,
+    platform: &PlatformTarget,
     self_exe: &Path,
     channel: Channel,
     progress: &mut ProgressLine,
 ) -> Result<(), String> {
-    let Some(found) = newer_release(method, channel, progress).await? else {
+    let Some(found) = newer_release(method, platform, channel, progress).await? else {
         return Ok(());
     };
-    let platform = detect_platform_target().map_err(|err| format!("UpdateError: {err}"))?;
     let latest = found.version();
     Err(format!(
-        "UpdateError: vibest {latest} is out, and this vibest ({}) belongs to {}, so vibest does not replace it. Update it with: {}, then run vibest update again to move vibestd and the agents onto it. Nothing was installed",
+        "UpdateError: vibest {latest} is out, and this vibest ({}) belongs to a package manager, so vibest does not replace it. Update it with: {}, then run vibest update again to move vibestd and the agents onto it. Nothing was installed",
         self_exe.display(),
-        manager_name(manager),
         update_command(self_exe, latest, platform)
     ))
 }
 
 async fn install_curl(
     method: &InstallMethod,
+    platform: &PlatformTarget,
     share_dir: &Path,
     self_cmd: &[String],
     channel: Channel,
     client: &Client,
     progress: &mut ProgressLine,
 ) -> Result<Option<(DaemonTarget, Rollback)>, String> {
-    let Some(ResolvedRelease::Curl(info)) = newer_release(method, channel, progress).await? else {
+    let Some(ResolvedRelease::Curl(info)) =
+        newer_release(method, platform, channel, progress).await?
+    else {
         return Ok(None);
     };
     let latest = info.version.clone();
@@ -239,6 +232,10 @@ async fn install_curl(
     Ok(Some((target, rollback)))
 }
 
+fn detected_platform() -> Result<&'static PlatformTarget, String> {
+    detect_platform_target().map_err(|err| format!("UpdateError: {err}"))
+}
+
 struct Rollback {
     share_dir: PathBuf,
     bin_dir: PathBuf,
@@ -332,13 +329,20 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
             "this vibest ({}) was not installed by npm or install.sh; nothing to install.",
             self_cmd.join(" ")
         )),
-        InstallMethod::Npm(manager) => {
-            refuse_package_manager_update(&method, manager, &self_exe, channel, &mut progress)
-                .await?;
+        InstallMethod::Npm(_) => {
+            refuse_package_manager_update(
+                &method,
+                detected_platform()?,
+                &self_exe,
+                channel,
+                &mut progress,
+            )
+            .await?;
         }
         InstallMethod::Curl { share_dir } => {
             if let Some((installed_target, installed_rollback)) = install_curl(
                 &method,
+                detected_platform()?,
                 share_dir,
                 &self_cmd,
                 channel,
@@ -384,10 +388,10 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
                         "{head}. To go back to vibest {VERSION} instead: {}",
                         rollback.by_hand()
                     ),
-                    (None, ReplaceOutcome::NotStarted) => {
-                        format!("{head}; once that is fixed: vibest daemon")
-                    }
-                    (None, _) => head,
+                    (None, _) => format!(
+                        "{head}. See {}/vibestd.log and vibest status; to start vibestd: vibest daemon",
+                        home.display()
+                    ),
                 });
             }
             write_stdout_line("vibestd replaced; agents kept running");

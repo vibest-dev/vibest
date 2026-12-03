@@ -227,6 +227,7 @@ pub enum ApiError {
     DaemonUnavailable {
         socket: PathBuf,
         message: String,
+        exited: bool,
     },
     Io(io::Error),
 }
