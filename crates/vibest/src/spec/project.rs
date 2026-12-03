@@ -1,6 +1,5 @@
 use super::{ArgSpec, CommandSpec, Count, DefaultValue, FlagSpec, ParamSpec, TEXT_DESC, ValueKind};
 
-const PROJECT_KIND_CHOICES: &[&str] = &["memories", "artifacts"];
 const TASK_STATUS_CHOICES: &[&str] = &[
     "backlog",
     "todo",
@@ -71,25 +70,10 @@ const PROJECT_ARCHIVE_PARAMS: &[ParamSpec] = &[
     )),
 ];
 
-const PROJECT_UNARCHIVE_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ArgSpec::required_string(
-    "project",
-    "The project: its id (prj_…) or a unique prefix of it",
-))];
-
 const PROJECT_LS_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(FlagSpec::boolean(
     "all",
     "Include archived projects",
 ))];
-
-const PROJECT_SEARCH_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Arg(ArgSpec::required_string("query", "")),
-    ParamSpec::Flag(FlagSpec::new(
-        "kind",
-        "Only this kind: memories or artifacts",
-        ValueKind::Choice(PROJECT_KIND_CHOICES),
-        Count::Optional,
-    )),
-];
 
 const PROJECT_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
@@ -118,24 +102,10 @@ const PROJECT_COMMANDS: &[CommandSpec] = &[
     )
     .params(PROJECT_ARCHIVE_PARAMS),
     CommandSpec::new(
-        "unarchive",
-        "Bring back an archived project with the same id, memories, tasks and history. Its paused automations stay paused. Only the user runs this",
-    )
-    .params(PROJECT_UNARCHIVE_PARAMS),
-    CommandSpec::new(
         "ls",
         "The projects on this machine as JSON: id, directory and archivedAt. --all includes archived projects. Only the user runs this",
     )
     .params(PROJECT_LS_PARAMS),
-    CommandSpec::new(
-        "get",
-        "The paths of the project folder and of its preferences.md, notes.md, memories and artifacts",
-    ),
-    CommandSpec::new(
-        "search",
-        "Search the project folder, ignoring case. Each hit is kind/path:line: text",
-    )
-    .params(PROJECT_SEARCH_PARAMS),
 ];
 
 pub const PROJECT: CommandSpec = CommandSpec::new(
@@ -143,7 +113,7 @@ pub const PROJECT: CommandSpec = CommandSpec::new(
     "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memories/ and artifacts/. Read and write them with your file tools",
 )
 .group("Project")
-.summary("The project folder: create, clone, add, move, archive, ls, get, search")
+.summary("Projects: create, clone, add, move, archive, ls")
 .commands(PROJECT_COMMANDS);
 
 const TASK_CREATE_PARAMS: &[ParamSpec] = &[

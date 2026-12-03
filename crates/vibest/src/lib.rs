@@ -389,10 +389,6 @@ mod tests {
                 all: true
             }))
         );
-        assert_eq!(
-            classify(&os_args(&["project", "get"])),
-            Route::Command(Command::Project(commands::project::ProjectCommand::Get))
-        );
         assert!(matches!(
             classify(&os_args(&["project", "create", "/tmp/c", "--from", "/a"])),
             Route::Command(Command::Project(
@@ -421,18 +417,6 @@ mod tests {
             classify(&os_args(&["project", "archive", "--force"])),
             Route::Command(Command::Project(
                 commands::project::ProjectCommand::Archive { force: true, .. }
-            ))
-        ));
-        assert!(matches!(
-            classify(&os_args(&["project", "unarchive", "prj_12345678"])),
-            Route::Command(Command::Project(
-                commands::project::ProjectCommand::Unarchive { .. }
-            ))
-        ));
-        assert!(matches!(
-            classify(&os_args(&["project", "search", "needle"])),
-            Route::Command(Command::Project(
-                commands::project::ProjectCommand::Search { .. }
             ))
         ));
         assert!(matches!(
@@ -799,7 +783,6 @@ mod tests {
             &["peek", "ses_1", "-n", "bad"],
             &["peek", "ses_1", "-n=hello"],
             &["project", "ls", "-a"],
-            &["project", "get", "extra"],
             &["--unknown-flag"],
             &["skill", "list"],
         ] {

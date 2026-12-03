@@ -26,7 +26,6 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 | A session's latest reply | `vibest result <id>`                                                 |
 | A session's terminal now | `vibest peek <id>`                                                   |
 | Stop work / end for good | `vibest interrupt <id>`, `vibest stop <id>`, `vibest archive <id>`   |
-| Project folder paths     | `vibest project get`, `vibest project search <query>`                |
 | Tasks                    | `vibest task create`, `update`, `ls`, `get`                          |
 | Ask the user             | `vibest attention open '<summary>'`                                  |
 | Harnesses and models     | `vibest harness ls`, `vibest harness models`, `vibest harness usage` |

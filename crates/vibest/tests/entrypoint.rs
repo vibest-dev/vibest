@@ -611,11 +611,6 @@ fn wave_5_1b_commands_handle_local_checks_natively_without_execing_cli() {
             "Forbidden: an agent may not run vibest project archive;",
         ),
         (
-            &["project", "unarchive", "prj_12345678"][..],
-            Some(("VIBEST_SESSION_ID", "ses_agent1")),
-            "Forbidden: an agent may not run vibest project unarchive;",
-        ),
-        (
             &["machine", "add", "mini", "user@host"][..],
             Some(("VIBEST_SESSION_ID", "ses_agent1")),
             "Forbidden: an agent may not run vibest machine add;",

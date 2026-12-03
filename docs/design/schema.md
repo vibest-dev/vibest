@@ -93,8 +93,7 @@ Agents read and write the project folder with their own file tools; vibestd only
 text. Search reads every file per query; an index is the next step once a project folder grows past a few hundred
 files. The system prompt loads the curated index `memories/MEMORY.md` (trimmed and capped at 100 lines and 8,000 bytes
 on a line boundary, with an explicit warning when truncated to compact under 70 lines) rather than enumerating
-`memories/*.md`; topic files in `memories/` are read on demand or searched with
-`vibest project search <query> --kind memories`, and saving or updating a memory maintains both `memories/<name>.md`
+`memories/*.md`; topic files in `memories/` are read and searched on demand with file tools, and saving or updating a memory maintains both `memories/<name>.md`
 and its one-line entry in `memories/MEMORY.md` (updating or removing stale entries instead of only appending). When
 `memories/MEMORY.md` does not exist yet and `.md` files exist in `memories/`, vibest bootstraps `memories/MEMORY.md`
 once, sorted by `mtime` descending (deterministic tie-breaker by path), stopping at 70 lines and 5,600 bytes with each

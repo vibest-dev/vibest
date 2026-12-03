@@ -9,6 +9,7 @@ import { Predicate, type Schema } from "effect"
 import { commandOf, note } from "../../tools/reap.ts"
 import { entryModel, entryRunMessage, nextEntryRun } from "./fake-model.ts"
 import { herdrConfigSessions, removeStoppedSession, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
+import { vibestd } from "./world-http.ts"
 import { alive } from "./world/alive.ts"
 import { entrySessionId, foreignTerminalsIn, herdrPane, readDb } from "./world/db.ts"
 import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
@@ -430,6 +431,19 @@ export class World {
 
   async json<A = unknown>(args: ReadonlyArray<string>, options: Parameters<World["vibest"]>[1] = {}): Promise<A> {
     return JSON.parse(await this.ok(args, options)) as A
+  }
+
+  async api<A = unknown>(
+    urlPath: string,
+    options: Parameters<World["vibest"]>[1] & { method?: string; body?: Schema.Json } = {},
+  ): Promise<A> {
+    const { method = "GET", body, ...run } = options
+    await this.ok(["daemon"], run)
+    const cwd = run.cwd ?? this.repository
+    const reply = await vibestd(this, cwd, method, urlPath, body)
+    expect("result" in reply, `${method} ${urlPath} in ${cwd}: ${JSON.stringify(reply)}`)
+
+    return (reply as { result: A }).result
   }
 
   private async sh(cwd: string, argv: ReadonlyArray<string>) {

@@ -371,5 +371,5 @@ export function systemPrompt(r: SystemPromptInput) {
 ## Session facts
 
 ${facts(r)}
-${r.preferences ? `\n# User preferences\n\nThis is a snapshot from when your process started; preferences.md in the project folder is the current version.\n\n${r.preferences}\n` : ""}${r.memories ? `\n# Project memories\n\nThis index (memories/MEMORY.md) is a snapshot from when your process started; topic files in memories/ are read on demand with your file tools or searched with \`vibest project search <query> --kind memories\`.\n\n${r.memories}\n` : ""}`
+${r.preferences ? `\n# User preferences\n\nThis is a snapshot from when your process started; preferences.md in the project folder is the current version.\n\n${r.preferences}\n` : ""}${r.memories ? `\n# Project memories\n\nThis index (memories/MEMORY.md) is a snapshot from when your process started; topic files in memories/ are read and searched on demand with your file tools.\n\n${r.memories}\n` : ""}`
 }

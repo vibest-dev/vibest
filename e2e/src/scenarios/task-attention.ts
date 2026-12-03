@@ -73,8 +73,8 @@ const checks: ReadonlyArray<Check> = [
         const cwd = { cwd: repo }
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-tasks", model.url)}`
         await w.daemon()
-        const info = await w.json<{ directory: string; notes: string }>(["project", "get"], cwd)
-        expect(info.notes === path.join(info.directory, "notes.md"), `project get notes: ${info.notes}`)
+        const info = await w.api<{ directory: string; notes: string }>("/api/project/info", cwd)
+        expect(info.notes === path.join(info.directory, "notes.md"), `project info notes: ${info.notes}`)
 
         const t1 = await w.json<Task>(["task", "create", "Ship login"], cwd)
         const t2 = await w.json<Task>(["task", "create", "Write docs", "--status", "backlog"], cwd)

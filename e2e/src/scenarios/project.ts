@@ -37,24 +37,6 @@ const filesExecution =
 
 const checks: ReadonlyArray<Check> = [
   {
-    id: "P2",
-    covers: ["P1"],
-    title: "project search finds text in memories and artifacts files, as kind/path:line: text",
-    run: async (w) => {
-      const info = await w.json<Info>(["project", "get"])
-
-      for (const kind of ["memories", "artifacts"] as const) {
-        await fs.mkdir(path.join(info[kind], "e2e"), { recursive: true })
-        await fs.writeFile(path.join(info[kind], "e2e", `${kind}.md`), `# ${kind}\nneedle-${kind}\n`)
-        const { hits } = await w.json<{ hits: Array<string> }>(["project", "search", `needle-${kind}`, "--kind", kind])
-        expect(
-          hits.some((h) => h.startsWith(`${kind}/e2e/${kind}.md:2:`)),
-          `${kind}: search ${JSON.stringify(hits)}`,
-        )
-      }
-    },
-  },
-  {
     id: "P8",
     title:
       "a Pi entry session, a Pi subagent and a Claude subagent (fake models) each write and read artifacts/<who>.md in the project folder without a permission prompt, and sessions receive bootstrapped or curated memories/MEMORY.md without unindexed topic bodies",
@@ -100,7 +82,7 @@ const checks: ReadonlyArray<Check> = [
         const repo = await newRepository(w, "files")
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-files", pi.url)}`
         await w.daemon()
-        const info = await w.json<Info>(["project", "get"], { cwd: repo })
+        const info = await w.api<Info>("/api/project/info", { cwd: repo })
         await fs.mkdir(info.memories, { recursive: true })
         await fs.writeFile(
           path.join(info.memories, "legacy.md"),
@@ -173,9 +155,7 @@ const checks: ReadonlyArray<Check> = [
         for (const sub of ["pi", "claude"] as const) {
           const sys = systems[sub] ?? ""
           expect(
-            sys.includes("# Project memories") &&
-              sys.includes("vibest project search <query> --kind memories") &&
-              sys.includes("- memories/curated.md — curated-index-entry-p8"),
+            sys.includes("# Project memories") && sys.includes("- memories/curated.md — curated-index-entry-p8"),
             `${sub} system prompt missing curated MEMORY.md: ${sys}`,
           )
 
@@ -226,7 +206,7 @@ const checks: ReadonlyArray<Check> = [
       await sh(before, "git", "commit", "-q", "--allow-empty", "-m", "init")
       await sh(before, "git", "remote", "add", "origin", "git@example.com:e2e/p7.git")
       const old = await fs.realpath(before)
-      const info = await w.json<Info>(["project", "get"], { cwd: old })
+      const info = await w.api<Info>("/api/project/info", { cwd: old })
       await fs.mkdir(info.memories, { recursive: true })
       await fs.writeFile(path.join(info.memories, "a.md"), "kept across the move\n")
       const project = row<{ id: string }>(w, "SELECT project_id AS id FROM project_repository WHERE path = ?", old)
@@ -278,7 +258,7 @@ const checks: ReadonlyArray<Check> = [
         row<{ d: string }>(w, "SELECT directory AS d FROM project WHERE id = ?", project!.id)?.d === moved,
         "project.directory is not the new place",
       )
-      const now = await w.json<Info>(["project", "get"], { cwd: moved })
+      const now = await w.api<Info>("/api/project/info", { cwd: moved })
       expect(now.directory === info.directory, `the project folder is now ${now.directory}, was ${info.directory}`)
       const listed = (await w.json<{ sessions: Array<{ worktree: string }> }>(["ls", "--all"], { cwd: moved })).sessions
       expect(
@@ -388,7 +368,7 @@ const checks: ReadonlyArray<Check> = [
       type Listed = Array<{ id: string; directory: string; archivedAt: number | null }>
 
       const repo = await fs.realpath(await newRepository(w, "p12"))
-      const info = await w.json<Info>(["project", "get"], { cwd: repo })
+      const info = await w.api<Info>("/api/project/info", { cwd: repo })
       await fs.mkdir(info.memories, { recursive: true })
       await fs.writeFile(path.join(info.memories, "kept.md"), "kept across the archive\n")
       const [project] = (await w.json<Listed>(["project", "ls"])).filter((p) => p.directory === repo)
