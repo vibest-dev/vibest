@@ -501,7 +501,7 @@ describe("pi-vibest", () => {
         [
           {
             block: true,
-            reason: "vibest.sock is the vibestd daemon socket, not for agent commands.",
+            reason: "vibest.sock is vibestd's socket, not for agent commands.",
           },
         ],
       )

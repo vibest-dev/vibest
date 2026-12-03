@@ -18,7 +18,7 @@ const checks: ReadonlyArray<Check> = [
       for (const bin of ["pi", "hc", "python3"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = holdsSlowMessageModel()
       w.ownRuntimes.add("hc")
-      await w.stopDaemon()
+      await w.stopServer()
       const agentDir = await piDir(w, "pi-hc-restart", model.url)
       const core = await isolatedCore(w, agentDir, "hc-restart")
 
@@ -160,7 +160,7 @@ const checks: ReadonlyArray<Check> = [
         )
       } finally {
         model.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await core.stop()
       }
     },

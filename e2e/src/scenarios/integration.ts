@@ -75,7 +75,7 @@ export const withSession = async (
 ) => {
   const session = `${w.herdrSession}-${harness}`
   const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
-  await w.stopDaemon()
+  await w.stopServer()
   await w.ok(["server", "start"], { env: { CLAUDE_CONFIG_DIR: undefined } })
   await w.entry({ ...options, session, processEnv: { CLAUDE_CONFIG_DIR: undefined } })
   let id = ""
@@ -90,7 +90,7 @@ export const withSession = async (
     await body({ id, socket })
   } finally {
     if (id) await w.vibest(["archive", id], { timeoutMs: 60_000, ...options })
-    await w.stopDaemon()
+    await w.stopServer()
 
     if (
       await fs.stat(path.dirname(socket)).then(
@@ -233,7 +233,7 @@ const checks: ReadonlyArray<Check> = [
       } finally {
         pi.stop()
         claude.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await dropHerdrSession(w, session)
       }
     },
@@ -392,7 +392,7 @@ const checks: ReadonlyArray<Check> = [
         await withSession(w, "pi", ["--env", env], "guard and result", async ({ id }) => {
           await until("the session's result", async () => (await executionState(w, id)) === "completed", 120_000)
           expect(
-            results.some((r) => r.includes("vibest.sock is the vibestd daemon socket")),
+            results.some((r) => r.includes("vibest.sock is vibestd's socket")),
             `the vibest.sock call was not refused: ${JSON.stringify(results)}`,
           )
           expect(!(await Bun.file(ran).exists()), "the refused vibest.sock call ran: pi-guard-ran.txt exists")
@@ -676,7 +676,7 @@ const checks: ReadonlyArray<Check> = [
       const identityReason =
         "vibest runs with the agent's own VIBEST_SESSION_ID; a command that changes or clears it is refused."
 
-      const hookReason = "vibest.sock is the vibestd daemon socket, not for agent commands."
+      const hookReason = "vibest.sock is vibestd's socket, not for agent commands."
 
       const calls = (): ReadonlyArray<{ step: Exclude<Step, string>; reason?: string }> => [
         {

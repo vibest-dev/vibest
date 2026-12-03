@@ -30,7 +30,7 @@ mod tests {
     }
 
     #[test]
-    fn ping_result_deserializes_daemon_ping_payload() {
+    fn ping_result_deserializes_server_ping_payload() {
         let raw = r#"{"protocol":20,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"events":true,"mcp":true}}"#;
         let ping: PingResult = serde_json::from_str(raw).expect("deserialize PingResult");
         assert_eq!(ping.protocol, Some(20.0));

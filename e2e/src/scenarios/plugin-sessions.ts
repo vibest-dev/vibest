@@ -237,7 +237,7 @@ const reminderChecks: ReadonlyArray<Check> = [
         await active(false)
         const gap = await runSub(w, m.repo, session, quietModel.url, "pi-reminder-gap", "reply only")
         await completed(w, gap)
-        await w.stopDaemon()
+        await w.stopServer()
         await configurePlugins(w, (list) => [...list, REMINDER])
         await w.ok(["server", "start"], { cwd: m.repo })
         await active(true)

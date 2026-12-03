@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 pub use vibest_api::error::format_tagged_error_message;
 use vibest_api::{
-    ApiError, Client, DAEMON_POLL_INTERVAL, DAEMON_START_TIMEOUT, DaemonOptions, start_daemon,
+    ApiError, Client, SERVER_POLL_INTERVAL, SERVER_START_TIMEOUT, ServerOptions, start_server,
 };
 use vibest_api_types::{PROTOCOL, PingResult, capabilities};
 use vibest_sock::{
@@ -33,7 +33,7 @@ pub enum RpcOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DaemonConnectError(pub String);
+pub struct ServerConnectError(pub String);
 
 #[derive(Debug)]
 pub enum RequestedFailure {
@@ -72,9 +72,9 @@ pub fn expect_array(value: Value) -> Option<Value> {
     value.is_array().then_some(value)
 }
 
-pub fn daemon_unreachable_for_agent(socket: &Path) -> String {
+pub fn server_unreachable_for_agent(socket: &Path) -> String {
     format!(
-        "DaemonUnavailable: vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start",
+        "ServerUnavailable: vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start",
         socket.display()
     )
 }
@@ -91,9 +91,9 @@ pub fn ping_matches_protocol(ping: &PingResult) -> bool {
     ping.protocol == Some(f64::from(PROTOCOL))
 }
 
-pub fn format_incompatible_daemon(socket: &Path, ping: &PingResult) -> String {
-    let daemon_protocol = ping_protocol(ping);
-    let got = match daemon_protocol {
+pub fn format_incompatible_server(socket: &Path, ping: &PingResult) -> String {
+    let server_protocol = ping_protocol(ping);
+    let got = match server_protocol {
         Some(proto) => format!("protocol {proto}"),
         None => "no protocol".to_string(),
     };
@@ -103,34 +103,34 @@ pub fn format_incompatible_daemon(socket: &Path, ping: &PingResult) -> String {
     let by_hand = raw_by_hand
         .strip_prefix("To replace it, ")
         .unwrap_or(&raw_by_hand);
-    let daemon_ver = if ping.version.is_empty() {
+    let server_ver = if ping.version.is_empty() {
         "unknown"
     } else {
         ping.version.as_str()
     };
-    let daemon_desc = described(ping);
+    let server_desc = described(ping);
 
-    let detail = if daemon_protocol.is_some_and(|proto| proto > PROTOCOL) {
+    let detail = if server_protocol.is_some_and(|proto| proto > PROTOCOL) {
         format!(
-            "{self_desc} speaks protocol {PROTOCOL}, older than {daemon_desc} on {}, which speaks {got}. Run {MISMATCH_ACTION} (again, if this was {MISMATCH_ACTION}): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest {VERSION} instead (`vibest server restart` cannot, as vibestd refuses this older protocol): {by_hand}.",
+            "{self_desc} speaks protocol {PROTOCOL}, older than {server_desc} on {}, which speaks {got}. Run {MISMATCH_ACTION} (again, if this was {MISMATCH_ACTION}): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest {VERSION} instead (`vibest server restart` cannot, as vibestd refuses this older protocol): {by_hand}.",
             socket.display()
         )
     } else {
-        let server_proto = daemon_protocol.unwrap_or(0);
+        let server_proto = server_protocol.unwrap_or(0);
         let mismatch = if PROTOCOL > server_proto {
-            format!("vibestd is older ({daemon_ver}); run {MISMATCH_ACTION}")
+            format!("vibestd is older ({server_ver}); run {MISMATCH_ACTION}")
         } else {
             format!(
-                "this agent runs vibest {VERSION} (protocol {PROTOCOL}), vibestd runs {daemon_ver} (protocol {server_proto}); run {MISMATCH_ACTION} to restart this agent on it"
+                "this agent runs vibest {VERSION} (protocol {PROTOCOL}), vibestd runs {server_ver} (protocol {server_proto}); run {MISMATCH_ACTION} to restart this agent on it"
             )
         };
         format!(
-            "{mismatch}. {daemon_desc} on {} speaks {got}; {self_desc} speaks protocol {PROTOCOL}. If `vibest server restart` cannot replace it: {by_hand}. A package-version difference alone does not require a restart.",
+            "{mismatch}. {server_desc} on {} speaks {got}; {self_desc} speaks protocol {PROTOCOL}. If `vibest server restart` cannot replace it: {by_hand}. A package-version difference alone does not require a restart.",
             socket.display()
         )
     };
 
-    format!("IncompatibleDaemon: {detail}")
+    format!("IncompatibleServer: {detail}")
 }
 
 fn probe_ping_result(socket: &Path) -> Option<PingResult> {
@@ -141,7 +141,7 @@ fn probe_ping_result(socket: &Path) -> Option<PingResult> {
     serde_json::from_slice::<PingResult>(&response.body).ok()
 }
 
-fn incompatible_daemon_from_body(socket: &Path, body: Option<&Map<String, Value>>) -> String {
+fn incompatible_server_from_body(socket: &Path, body: Option<&Map<String, Value>>) -> String {
     let fallback_version = body
         .and_then(|obj| obj.get("version"))
         .and_then(Value::as_str)
@@ -162,7 +162,7 @@ fn incompatible_daemon_from_body(socket: &Path, body: Option<&Map<String, Value>
         update: None,
         version: fallback_version.to_string(),
     });
-    format_incompatible_daemon(socket, &ping)
+    format_incompatible_server(socket, &ping)
 }
 
 pub fn protocol_rejection_message(
@@ -176,62 +176,62 @@ pub fn protocol_rejection_message(
                 .and_then(|obj| obj.get("_tag"))
                 .and_then(Value::as_str)
                 == Some("ProtocolRejected"));
-    is_rejected.then(|| incompatible_daemon_from_body(socket, parsed))
+    is_rejected.then(|| incompatible_server_from_body(socket, parsed))
 }
 
-pub async fn ensure_daemon_async(
+pub async fn ensure_server_async(
     socket: &Path,
     is_agent: bool,
-) -> Result<PingResult, DaemonConnectError> {
+) -> Result<PingResult, ServerConnectError> {
     let probe_client =
-        Client::unix(socket).map_err(|error| DaemonConnectError(error.to_string()))?;
+        Client::unix(socket).map_err(|error| ServerConnectError(error.to_string()))?;
     if let Ok(ping) = probe_client.ping().await {
         return if ping_matches_protocol(&ping) {
             Ok(ping)
         } else {
-            Err(DaemonConnectError(format_incompatible_daemon(
+            Err(ServerConnectError(format_incompatible_server(
                 socket, &ping,
             )))
         };
     }
 
     if is_agent {
-        return Err(DaemonConnectError(daemon_unreachable_for_agent(socket)));
+        return Err(ServerConnectError(server_unreachable_for_agent(socket)));
     }
 
     let options =
-        DaemonOptions::from_env().map_err(|error| DaemonConnectError(error.to_string()))?;
-    let ping = start_daemon(&options)
+        ServerOptions::from_env().map_err(|error| ServerConnectError(error.to_string()))?;
+    let ping = start_server(&options)
         .await
-        .map_err(|error| DaemonConnectError(error.to_string()))?;
+        .map_err(|error| ServerConnectError(error.to_string()))?;
     if ping_matches_protocol(&ping) {
         Ok(ping)
     } else {
-        Err(DaemonConnectError(format_incompatible_daemon(
+        Err(ServerConnectError(format_incompatible_server(
             socket, &ping,
         )))
     }
 }
 
-pub fn ensure_daemon_for_caller(
+pub fn ensure_server_for_caller(
     socket: &Path,
     is_agent: bool,
-) -> Result<PingResult, DaemonConnectError> {
-    block_on(ensure_daemon_async(socket, is_agent))
+) -> Result<PingResult, ServerConnectError> {
+    block_on(ensure_server_async(socket, is_agent))
 }
 
 pub async fn connect_api_async(
     caller: &CallerContext,
-) -> Result<(Client, PingResult), DaemonConnectError> {
+) -> Result<(Client, PingResult), ServerConnectError> {
     let socket = socket_path_in(&vibest_home());
-    let ping = ensure_daemon_async(&socket, caller.session_id.is_some()).await?;
+    let ping = ensure_server_async(&socket, caller.session_id.is_some()).await?;
     let client = Client::unix_with_headers(&socket, caller.to_api_headers())
-        .map_err(|error| DaemonConnectError(error.to_string()))?;
+        .map_err(|error| ServerConnectError(error.to_string()))?;
     Ok((client, ping))
 }
 
-pub async fn await_daemon_ping_async(client: &Client) -> Option<PingResult> {
-    let deadline = Instant::now() + DAEMON_START_TIMEOUT;
+pub async fn await_server_ping_async(client: &Client) -> Option<PingResult> {
+    let deadline = Instant::now() + SERVER_START_TIMEOUT;
     loop {
         if let Ok(ping) = client.ping().await {
             return Some(ping);
@@ -241,7 +241,7 @@ pub async fn await_daemon_ping_async(client: &Client) -> Option<PingResult> {
             return None;
         }
         let remaining = deadline.saturating_duration_since(now);
-        tokio::time::sleep(DAEMON_POLL_INTERVAL.min(remaining)).await;
+        tokio::time::sleep(SERVER_POLL_INTERVAL.min(remaining)).await;
     }
 }
 
@@ -264,12 +264,12 @@ where
         Err(RequestedFailure::Api(first_error))
             if known && matches!(first_error, ApiError::Http(_)) && !first_error.is_timeout() =>
         {
-            let Some(retry_ping) = await_daemon_ping_async(&client).await else {
+            let Some(retry_ping) = await_server_ping_async(&client).await else {
                 return Err(dispatch_api_error(first_error));
             };
             if !ping_matches_protocol(&retry_ping) {
                 let socket = socket_path_in(&vibest_home());
-                write_stderr_line(&format_incompatible_daemon(&socket, &retry_ping));
+                write_stderr_line(&format_incompatible_server(&socket, &retry_ping));
                 return Err(ExitCode::FAILURE);
             }
             if !ping_has_capability(&retry_ping, capabilities::REQUESTS) {
@@ -300,7 +300,7 @@ where
     with_requested_on_client_async(client, ping, f).await
 }
 
-pub fn dispatch_connect_error(error: DaemonConnectError) -> ExitCode {
+pub fn dispatch_connect_error(error: ServerConnectError) -> ExitCode {
     write_stderr_line(&error.0);
     ExitCode::FAILURE
 }
@@ -312,7 +312,7 @@ pub fn dispatch_api_error(error: ApiError) -> ExitCode {
             ApiError::Tagged(tagged) => Some(&tagged.body),
             _ => None,
         };
-        write_stderr_line(&incompatible_daemon_from_body(&socket, body));
+        write_stderr_line(&incompatible_server_from_body(&socket, body));
         return ExitCode::FAILURE;
     }
     write_stderr_line(&error.to_string());
@@ -374,7 +374,7 @@ pub fn classify_request_error(error: RequestError, socket: &Path) -> RpcOutcome 
     match error {
         RequestError::Unreachable { .. } => RpcOutcome::ApiFailure {
             stderr_line: format!(
-                "DaemonUnavailable: vibestd did not answer on {}",
+                "ServerUnavailable: vibestd did not answer on {}",
                 socket.display()
             ),
         },
@@ -463,7 +463,7 @@ pub fn request_json(method: Method, route: &str, body: Option<&Value>) -> RpcOut
     ) {
         Ok(response) => classify_response(response, &socket),
         Err(RequestError::Unreachable { .. }) => {
-            match ensure_daemon_for_caller(&socket, caller.session_id.is_some()) {
+            match ensure_server_for_caller(&socket, caller.session_id.is_some()) {
                 Ok(_ping) => match send_socket_request(
                     &socket,
                     method,
@@ -475,7 +475,7 @@ pub fn request_json(method: Method, route: &str, body: Option<&Value>) -> RpcOut
                     Ok(response) => classify_response(response, &socket),
                     Err(error) => classify_request_error(error, &socket),
                 },
-                Err(DaemonConnectError(stderr_line)) => RpcOutcome::ApiFailure { stderr_line },
+                Err(ServerConnectError(stderr_line)) => RpcOutcome::ApiFailure { stderr_line },
             }
         }
         Err(error) => classify_request_error(error, &socket),
@@ -564,7 +564,7 @@ mod tests {
     }
 
     #[test]
-    fn classify_response_reports_incompatible_daemon_on_426_and_409_protocol_rejected() {
+    fn classify_response_reports_incompatible_server_on_426_and_409_protocol_rejected() {
         let missing_sock = Path::new("/tmp/vibest-nonexistent-protocol-test.sock");
         let r426 = classify_response(
             response(
@@ -575,7 +575,7 @@ mod tests {
         );
         match r426 {
             RpcOutcome::ApiFailure { stderr_line } => {
-                assert!(stderr_line.starts_with("IncompatibleDaemon: "));
+                assert!(stderr_line.starts_with("IncompatibleServer: "));
                 assert!(stderr_line.contains("0.0.1"));
                 assert!(stderr_line.contains("vibest update"));
             }
@@ -591,7 +591,7 @@ mod tests {
         );
         match r409 {
             RpcOutcome::ApiFailure { stderr_line } => {
-                assert!(stderr_line.starts_with("IncompatibleDaemon: "));
+                assert!(stderr_line.starts_with("IncompatibleServer: "));
                 assert!(stderr_line.contains("9.9.9"));
                 assert!(stderr_line.contains("protocol 999"));
                 assert!(stderr_line.contains("vibest update"));

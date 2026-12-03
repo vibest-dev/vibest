@@ -235,7 +235,7 @@ fn project_ls_and_get_enforce_user_only_and_format_json_and_errors() {
 }
 
 #[test]
-fn unreachable_daemon_reports_daemon_unavailable_for_agent_and_failed_autostart_for_cli() {
+fn unreachable_server_reports_server_unavailable_for_agent_and_failed_autostart_for_cli() {
     let dir = TempDir::new("unreachable");
     let sentinel = dir.0.join("cli-invoked");
     let stub = dir.0.join("stub-cli");
@@ -245,19 +245,19 @@ fn unreachable_daemon_reports_daemon_unavailable_for_agent_and_failed_autostart_
         .args(["ls"])
         .env("VIBEST_SESSION_ID", "ses_caller")
         .output()
-        .expect("run ls as agent with stopped daemon");
+        .expect("run ls as agent with stopped server");
     assert_eq!(agent_out.status.code(), Some(1));
     assert!(
         !sentinel.exists(),
-        "agent caller must not auto-start daemon"
+        "agent caller must not auto-start server"
     );
     assert!(agent_out.stdout.is_empty());
     assert!(
         String::from_utf8_lossy(&agent_out.stderr)
-            .starts_with("DaemonUnavailable: vibestd is unreachable on ")
+            .starts_with("ServerUnavailable: vibestd is unreachable on ")
     );
 
-    let fail_stub = dir.0.join("failing-daemon");
+    let fail_stub = dir.0.join("failing-server");
     write_executable(
         &fail_stub,
         "#!/bin/sh\necho 'MigrationFailed: schema mismatch' >&2\nexit 1\n",
@@ -265,17 +265,17 @@ fn unreachable_daemon_reports_daemon_unavailable_for_agent_and_failed_autostart_
     let cli_out = base_command(&dir.0, &fail_stub, &dir.0)
         .args(["ls"])
         .output()
-        .expect("run ls with failing daemon autostart");
+        .expect("run ls with failing server autostart");
     assert_eq!(cli_out.status.code(), Some(1));
     assert!(cli_out.stdout.is_empty());
     assert_eq!(
         String::from_utf8_lossy(&cli_out.stderr),
-        "DaemonUnavailable: MigrationFailed: schema mismatch\n"
+        "ServerUnavailable: MigrationFailed: schema mismatch\n"
     );
 }
 
 #[test]
-fn protocol_mismatch_426_and_409_report_incompatible_daemon_natively() {
+fn protocol_mismatch_426_and_409_report_incompatible_server_natively() {
     for (status_line, body, expected_version) in [
         (
             "426 Upgrade Required",
@@ -304,7 +304,7 @@ fn protocol_mismatch_426_and_409_report_incompatible_daemon_natively() {
         assert!(out.stdout.is_empty());
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
-            stderr.starts_with("IncompatibleDaemon: "),
+            stderr.starts_with("IncompatibleServer: "),
             "{status_line} stderr={stderr}"
         );
         assert!(

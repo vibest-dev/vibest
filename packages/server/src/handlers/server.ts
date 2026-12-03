@@ -7,27 +7,27 @@ import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, WrongInstance } from "@vibest/protocol/errors"
 import { Caller } from "@vibest/protocol/middleware"
 import { CAPABILITIES } from "@vibest/protocol/protocol"
-import type { DaemonIdentity } from "@vibest/protocol/schemas"
+import type { ServerIdentity } from "@vibest/protocol/schemas"
 import { PROTOCOL } from "@vibest/schema/version"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Deferred, Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import { Kind } from "../machine/kind.ts"
-import { stopOnce as stopDaemon } from "../stop.ts"
+import { stopOnce as stopServer } from "../stop.ts"
 import { UpdateCheck } from "../update-check.ts"
 
-export * as DaemonHandlers from "./daemon.ts"
+export * as ServerHandlers from "./server.ts"
 
-export class Identity extends Context.Service<Identity, DaemonIdentity>()("vibest/DaemonIdentity") {}
+export class Identity extends Context.Service<Identity, ServerIdentity>()("vibest/ServerIdentity") {}
 
 export const identityNode = LayerNode.unbound(Identity)
 
-export class Shutdown extends Context.Service<Shutdown, Deferred.Deferred<void>>()("vibest/DaemonShutdown") {}
+export class Shutdown extends Context.Service<Shutdown, Deferred.Deferred<void>>()("vibest/ServerShutdown") {}
 
 export const shutdownNode = LayerNode.unbound(Shutdown)
 
-export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (handlers) =>
+export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (handlers) =>
   Effect.gen(function* () {
     const runtimes = yield* Runtimes.Service
     const concurrency = yield* Concurrency.Service
@@ -38,7 +38,7 @@ export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (h
     const shutdown = yield* Shutdown
     const drain = yield* Drain.Service
     const bus = yield* Bus.Service
-    const stopOnce = stopDaemon({ drain, bus, shutdown })
+    const stopOnce = stopServer({ drain, bus, shutdown })
 
     return handlers
       .handle("daemon.ping", () =>
@@ -64,7 +64,7 @@ export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (h
           })),
         ),
       )
-      .handle("daemon.concurrency", () =>
+      .handle("server.concurrency", () =>
         Effect.map(concurrency.rules, (rules) => ({ ...rules, max: rules.max ?? null })),
       )
       .handle("daemon.stop", ({ payload: { instance } }) =>

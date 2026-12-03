@@ -6,8 +6,8 @@ import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/effect"
 import { WatchLagged } from "@vibest/protocol/errors"
-import { DaemonGroup } from "@vibest/protocol/groups/daemon"
 import { RemoteGroup } from "@vibest/protocol/groups/remote"
+import { ServerGroup } from "@vibest/protocol/groups/server"
 import { WatchGroup } from "@vibest/protocol/groups/watch"
 import { AdmissionMiddleware, Caller, CallerMiddleware, ProtocolMiddleware } from "@vibest/protocol/middleware"
 import { remoteHeaders } from "@vibest/protocol/protocol"
@@ -57,7 +57,7 @@ const watchStream = (raw: Effect.Success<ReturnType<typeof connect>>, headers: R
 
 const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Snapshot" }> => Predicate.isTagged(e, "Snapshot")
 
-const FakeRemoteApi = HttpApi.make("fake-remote").add(DaemonGroup).add(RemoteGroup).add(WatchGroup)
+const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(WatchGroup)
 
 const fakeRemoteSocket = (options: {
   readonly protocol: number
@@ -71,7 +71,7 @@ const fakeRemoteSocket = (options: {
     const socket = `${dir}/remote.sock`
     const remoteId = options.id ?? randomId()
 
-    const daemonHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.daemon", (handlers) =>
+    const serverHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.server", (handlers) =>
       handlers
         .handle("daemon.ping", () =>
           Effect.succeed({
@@ -81,7 +81,7 @@ const fakeRemoteSocket = (options: {
           }),
         )
         .handle("daemon.stop", () => Effect.die("unused"))
-        .handle("daemon.concurrency", () => Effect.die("unused")),
+        .handle("server.concurrency", () => Effect.die("unused")),
     )
 
     const remoteHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.remote", (handlers) =>
@@ -109,7 +109,7 @@ const fakeRemoteSocket = (options: {
     )
 
     const apiLayer = HttpApiBuilder.layer(FakeRemoteApi).pipe(
-      Layer.provide(Layer.mergeAll(daemonHandlers, remoteHandlers, watchHandlers)),
+      Layer.provide(Layer.mergeAll(serverHandlers, remoteHandlers, watchHandlers)),
       Layer.provide(CallerGuardsLive),
       Layer.provide(noopMiddleware),
     )

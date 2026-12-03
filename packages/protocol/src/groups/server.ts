@@ -5,14 +5,14 @@ import { DaemonBusy, DaemonStopping, Forbidden, WrongInstance } from "../errors.
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { PingResult } from "../schemas.ts"
 
-export const DaemonGroup = HttpApiGroup.make("server.daemon")
+export const ServerGroup = HttpApiGroup.make("server.server")
   .add(
     HttpApiEndpoint.get("daemon.ping", "/api/daemon/ping", {
       success: PingResult,
-    }).annotateMerge(OpenApi.annotations({ identifier: "daemon.ping", summary: "Ping daemon" })),
+    }).annotateMerge(OpenApi.annotations({ identifier: "daemon.ping", summary: "Ping server" })),
   )
   .add(
-    HttpApiEndpoint.get("daemon.concurrency", "/api/daemon/concurrency", {
+    HttpApiEndpoint.get("server.concurrency", "/api/server/concurrency", {
       success: Schema.Struct({
         max: Schema.NullOr(Schema.Number),
         problems: Schema.Array(Schema.String),
@@ -20,7 +20,7 @@ export const DaemonGroup = HttpApiGroup.make("server.daemon")
       }),
     })
       .middleware(ProtocolMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "daemon.concurrency", summary: "Concurrency rules" })),
+      .annotateMerge(OpenApi.annotations({ identifier: "server.concurrency", summary: "Concurrency rules" })),
   )
   .add(
     HttpApiEndpoint.post("daemon.stop", "/api/daemon/stop", {
@@ -29,6 +29,6 @@ export const DaemonGroup = HttpApiGroup.make("server.daemon")
       error: [Forbidden, WrongInstance, DaemonBusy, DaemonStopping],
     })
       .middleware(CallerMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "daemon.stop", summary: "Stop daemon" })),
+      .annotateMerge(OpenApi.annotations({ identifier: "daemon.stop", summary: "Stop server" })),
   )
-  .annotateMerge(OpenApi.annotations({ title: "daemon" }))
+  .annotateMerge(OpenApi.annotations({ title: "server" }))

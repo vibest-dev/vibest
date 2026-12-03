@@ -314,12 +314,12 @@ impl Drop for TestPipe {
 }
 
 #[test]
-fn missing_socket_returns_daemon_unavailable_without_stdout() {
+fn missing_socket_returns_server_unavailable_without_stdout() {
     let home = TempHome::new("enoent");
     let mut stdout = Vec::new();
     match serve_pipe(&home.socket_path(), &b""[..], &mut stdout) {
-        Err(ConnectError::DaemonUnavailable(err)) => assert_eq!(err.kind(), ErrorKind::NotFound),
-        other => panic!("expected DaemonUnavailable(NotFound), got {other:?}"),
+        Err(ConnectError::ServerUnavailable(err)) => assert_eq!(err.kind(), ErrorKind::NotFound),
+        other => panic!("expected ServerUnavailable(NotFound), got {other:?}"),
     }
     assert!(stdout.is_empty());
 
@@ -332,7 +332,7 @@ fn missing_socket_returns_daemon_unavailable_without_stdout() {
 }
 
 #[test]
-fn stale_socket_returns_daemon_unavailable_without_stdout() {
+fn stale_socket_returns_server_unavailable_without_stdout() {
     let home = TempHome::new("econnrefused");
     {
         let _guard = SPAWN_GATE.write().expect("spawn gate write");
@@ -342,10 +342,10 @@ fn stale_socket_returns_daemon_unavailable_without_stdout() {
 
     let mut stdout = Vec::new();
     match serve_pipe(&home.socket_path(), &b""[..], &mut stdout) {
-        Err(ConnectError::DaemonUnavailable(err)) => {
+        Err(ConnectError::ServerUnavailable(err)) => {
             assert_eq!(err.kind(), ErrorKind::ConnectionRefused);
         }
-        other => panic!("expected DaemonUnavailable(ConnectionRefused), got {other:?}"),
+        other => panic!("expected ServerUnavailable(ConnectionRefused), got {other:?}"),
     }
     assert!(stdout.is_empty());
 

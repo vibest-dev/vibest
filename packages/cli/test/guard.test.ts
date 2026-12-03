@@ -109,11 +109,7 @@ describe("vibest.guard shell rules", () => {
       "bash -c 'curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/ready'",
       "x=$(curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/ready)",
     ])
-      assert.strictEqual(
-        shellRefusal(command),
-        "vibest.sock is the vibestd daemon socket, not for agent commands.",
-        command,
-      )
+      assert.strictEqual(shellRefusal(command), "vibest.sock is vibestd's socket, not for agent commands.", command)
   })
 
   it("refuses vibest harness hook, however it is wrapped or spelled", () => {
@@ -337,7 +333,7 @@ describe("HTTP guard through vibestd", () => {
         const refused = yield* guard('curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready')
         assert.strictEqual(refused.status, 200)
 
-        const reason = "vibest.sock is the vibestd daemon socket, not for agent commands."
+        const reason = "vibest.sock is vibestd's socket, not for agent commands."
 
         assert.deepStrictEqual(refused.body, {
           permission: "deny",

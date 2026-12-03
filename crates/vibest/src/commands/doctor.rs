@@ -4,11 +4,11 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use vibest_api::{ApiError, Client, DaemonOptions, ensure_daemon, socket_path_in, vibest_home};
+use vibest_api::{ApiError, Client, ServerOptions, ensure_server, socket_path_in, vibest_home};
 use vibest_api_types::{
-    AgentListResponse, DaemonConcurrencyResponse, HarnessListResponse, PROTOCOL, PingResult,
-    PluginListResponseItem, PluginListResponseItemStatus, RuntimeDoctorRequest,
-    RuntimeDoctorResponse, capabilities, endpoints,
+    AgentListResponse, HarnessListResponse, PROTOCOL, PingResult, PluginListResponseItem,
+    PluginListResponseItemStatus, RuntimeDoctorRequest, RuntimeDoctorResponse,
+    ServerConcurrencyResponse, capabilities, endpoints,
 };
 use vibest_update::{Finding, FindingMark, extra_vibests, is_outdated, update_notice_from_env};
 
@@ -47,18 +47,18 @@ fn format_number(value: f64) -> String {
 
 fn start_error_message(error: ApiError) -> String {
     match error {
-        ApiError::DaemonUnavailable { message, .. } => message,
+        ApiError::ServerUnavailable { message, .. } => message,
         other => other.to_string(),
     }
 }
 
-async fn check_daemon(home: &Path, client: &Client) -> (Vec<Finding>, Option<PingResult>) {
+async fn check_server(home: &Path, client: &Client) -> (Vec<Finding>, Option<PingResult>) {
     let mut findings = Vec::new();
     let mut ping = client.ping().await.ok();
 
     if ping.is_none() {
-        let start_result = match DaemonOptions::from_env() {
-            Ok(options) => ensure_daemon(&options).await,
+        let start_result = match ServerOptions::from_env() {
+            Ok(options) => ensure_server(&options).await,
             Err(error) => Err(error),
         };
         match start_result {
@@ -254,13 +254,13 @@ async fn run_async() -> ExitCode {
         });
     }
 
-    let (daemon_findings, ping) = check_daemon(&home, &client).await;
+    let (server_findings, ping) = check_server(&home, &client).await;
     let talks = ping
         .as_ref()
         .is_some_and(|info| ping_protocol(info) == Some(PROTOCOL));
     sections.push(DoctorSection {
         title: "Background service (vibestd)".to_string(),
-        findings: daemon_findings,
+        findings: server_findings,
     });
 
     let (harness_section, usable, width) = check_harnesses(&client, ping.as_ref(), talks).await;
@@ -286,7 +286,7 @@ async fn run_async() -> ExitCode {
             },
             async {
                 client
-                    .get_json::<DaemonConcurrencyResponse>(endpoints::DAEMON_CONCURRENCY.path)
+                    .get_json::<ServerConcurrencyResponse>(endpoints::SERVER_CONCURRENCY.path)
                     .await
                     .ok()
             },

@@ -263,7 +263,7 @@ const checks: ReadonlyArray<Check> = [
         })
 
         expect(
-          status.server.status === "running" && status.server.pid === (await w.daemonPid()),
+          status.server.status === "running" && status.server.pid === (await w.serverPid()),
           `status: ${JSON.stringify(status)}`,
         )
         await until("the subagent idle", () => p.idle(a), 30_000)
@@ -388,8 +388,8 @@ const checks: ReadonlyArray<Check> = [
           `--share: ${JSON.stringify(sharedOut)}`,
         )
         const from = (await p.log()).length
-        await w.stopDaemon()
-        await p.startDaemon()
+        await w.stopServer()
+        await p.startServer()
         await until(
           "the reconcile after the restart",
           async () => /reconcile all: \d+ live sessions/.test((await p.log()).slice(from)),

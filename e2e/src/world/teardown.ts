@@ -156,7 +156,7 @@ export const endHerdrSocket = async (sock: string, name: string) => {
   }
 }
 
-export const stopRecordedDaemon = async (root: string) => {
+export const stopRecordedServer = async (root: string) => {
   for (const file of await pathsNamed(root, "vibestd.pid")) {
     const text = await fs.readFile(file, "utf8").catch(() => "")
     let pid: number | undefined
@@ -375,7 +375,7 @@ export const removeExpiredWorlds = async (
 
   for (const world of targets.worlds) {
     const root = path.join(tmpBase, world)
-    await stopRecordedDaemon(root)
+    await stopRecordedServer(root)
     await stopSocketsUnder(root, run)
     await stopHcSocketsUnder(root, runHc)
   }

@@ -77,7 +77,7 @@ test(
 )
 
 test(
-  "an unreachable hand-over stays unconfirmed and is not work the daemon is still doing",
+  "an unreachable hand-over stays unconfirmed and is not work the server is still doing",
   Effect.gen(function* () {
     const runtime = yield* FakeRuntime
     const drain = yield* Drain.Service

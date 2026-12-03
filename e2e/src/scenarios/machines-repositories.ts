@@ -42,7 +42,7 @@ const disableCapability = (bytes: Buffer, name: string) => {
 
 const beforeRepositoryLists = (w: World) =>
   buildPackagedVibest(w, path.join(w.root, `before-repo-lists-${crypto.randomUUID().slice(0, 8)}`), {
-    patchDaemon: (bytes) => {
+    patchServer: (bytes) => {
       disableCapability(bytes, "remoteSpawnRepositories")
       disableCapability(bytes, "remoteSpawnProject")
       disableCapability(bytes, "projectClone")
@@ -290,7 +290,7 @@ const checks: ReadonlyArray<Check> = [
           env: { ...s.aEnv, VIBEST_HOME: oldHome },
         })
 
-        expect(startedOld.code === 0, `old A daemon: ${startedOld.stderr}${startedOld.stdout}`)
+        expect(startedOld.code === 0, `old A vibest server start: ${startedOld.stderr}${startedOld.stdout}`)
 
         const r = await w.run(
           w.repository,

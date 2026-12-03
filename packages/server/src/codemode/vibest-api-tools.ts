@@ -18,7 +18,7 @@ export const VIBEST_NAMESPACE = "vibest"
 
 export const ALLOWED_READ_ONLY_VIBEST_OPERATIONS: ReadonlySet<string> = new Set([
   "daemon.ping",
-  "daemon.concurrency",
+  "server.concurrency",
   "project.info",
   "project.search",
   "session.list",

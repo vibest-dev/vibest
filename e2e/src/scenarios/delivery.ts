@@ -40,7 +40,7 @@ export const piEntry = async (w: World, name: string, url: string) => {
   const session = `${w.herdrSession}-${name}`
   const repo = await project(w, name)
   const dir = await piDir(w, `pi-${name}`, url)
-  await w.daemon()
+  await w.freshServer()
   await w.startEntry({ harness: "pi", session, cwd: repo, env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 90_000 })
 
   return { session, repo }

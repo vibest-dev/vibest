@@ -154,7 +154,7 @@ export const setup = async (
     readonly aWithoutCursor?: boolean
     readonly aProject?: string
     readonly bBinary?: string
-    readonly aDaemonBinary?: string
+    readonly aServerBinary?: string
   } = {},
 ) => {
   for (const bin of ["pi", "hc", "git"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
@@ -229,9 +229,9 @@ export const setup = async (
 
   for (const dir of ["a-r", "a-s", "a-c"]) await fs.mkdir(path.join(w.root, dir), { recursive: true })
   const hcA = await hcCore(w, "a", aEnv)
-  await w.stopDaemon()
-  const daemonA = await w.run(w.repository, [options.aDaemonBinary ?? binary, "server", "start"], { env: aEnv })
-  expect(daemonA.code === 0, `A: vibest server start: ${daemonA.stderr}`)
+  await w.stopServer()
+  const serverA = await w.run(w.repository, [options.aServerBinary ?? binary, "server", "start"], { env: aEnv })
+  expect(serverA.code === 0, `A: vibest server start: ${serverA.stderr}`)
   await w.startEntry({
     harness: "pi",
     runtime: "hc",
@@ -559,7 +559,7 @@ const checks: ReadonlyArray<Check> = [
         await s.okA(["machine", "add", "mb", "b-host"])
         const first = await s.run("heldone")
         await until("B's model got the first task", () => s!.subs.asked("heldone"), 120_000)
-        await w.stopDaemon()
+        await w.stopServer()
         s.subs.release("heldone")
         await until(
           "B's outbox row",

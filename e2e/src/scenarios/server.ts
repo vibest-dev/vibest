@@ -61,7 +61,7 @@ const startWithHungPlugin = async (w: World) => {
   const file = path.join(w.vibestHome, "plugins", "hung-teardown.ts")
   await fs.mkdir(path.dirname(file), { recursive: true })
   await fs.writeFile(file, hungTeardownPlugin)
-  await w.daemon()
+  await w.freshServer()
   await until("the hung-teardown plugin active", async () => (await w.activePlugins()).includes("hung-teardown"))
 
   return (await running(w)).pid!
@@ -88,11 +88,11 @@ const checks: ReadonlyArray<Check> = [
     id: "D1",
     covers: ["D2", "D3", "D4"],
     title:
-      "D1 status without a daemon reports not running and starts nothing; D2 daemon starts vibestd in the background; a second daemon starts no other; D3 a foreground vibestd while one runs does not take over: it says so and exits; the first keeps running; D4 daemon restart when idle replaces vibestd",
+      "D1 status without a vibestd reports not running and starts nothing; D2 vibestd starts vibestd in the background; a second vibestd starts no other; D3 a foreground vibestd while one runs does not take over: it says so and exits; the first keeps running; D4 server restart when idle replaces vibestd",
     run: async (w) => {
       {
         expect((await running(w)).status === "not running", "status says running before any start")
-        expect((await w.daemonPid()) === undefined, "a vibestd.pid appeared")
+        expect((await w.serverPid()) === undefined, "a vibestd.pid appeared")
       }
 
       {
@@ -102,7 +102,7 @@ const checks: ReadonlyArray<Check> = [
         await w.ok(["server", "start"])
         const second = await running(w)
         expect(second.pid === first.pid, `pid changed: ${first.pid} → ${second.pid}`)
-        expect((await w.daemonPid()) === first.pid, "vibestd.pid does not name the running vibestd")
+        expect((await w.serverPid()) === first.pid, "vibestd.pid does not name the running vibestd")
       }
 
       {
@@ -120,7 +120,7 @@ const checks: ReadonlyArray<Check> = [
         const before = (await running(w)).pid!
         {
           const r = await w.tty(["server", "restart"], "y\n")
-          expect(r.code === 0, `daemon restart exited ${r.code}: ${r.stdout}${r.stderr}`)
+          expect(r.code === 0, `server restart exited ${r.code}: ${r.stdout}${r.stderr}`)
         }
 
         await until("a new vibestd", async () => {
@@ -134,7 +134,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D11",
     title:
-      "D11 vibestd whose plugin teardown never ends exits at the shutdown deadline after SIGTERM and after a stop request, logging the layer still releasing; daemon restart onto a new vibestd still goes through",
+      "D11 vibestd whose plugin teardown never ends exits at the shutdown deadline after SIGTERM and after a stop request, logging the layer still releasing; server restart onto a new vibestd still goes through",
     run: async (w) => {
       {
         const pid = await startWithHungPlugin(w)
@@ -168,7 +168,7 @@ const checks: ReadonlyArray<Check> = [
       {
         const before = await startWithHungPlugin(w)
         const r = await w.tty(["server", "restart"], "y\n", { timeoutMs: 120_000 })
-        expect(r.code === 0, `daemon restart exited ${r.code}: ${r.stdout}${r.stderr}`)
+        expect(r.code === 0, `server restart exited ${r.code}: ${r.stdout}${r.stderr}`)
         await until("a new vibestd answers", async () => {
           const d = await running(w)
 
@@ -233,13 +233,13 @@ const checks: ReadonlyArray<Check> = [
     title:
       "D12 vibestd writes vibestd.log itself, and a start over a log larger than 10 MiB keeps the last 5 MiB from a line boundary",
     run: async (w) => {
-      await w.daemon()
+      await w.freshServer()
       const log = path.join(w.vibestHome, "vibestd.log")
       await until("vibestd wrote its log", async () =>
         (await fs.readFile(log, "utf8").catch(() => "")).includes("level="),
       )
-      await w.stopDaemon()
-      const old = await w.daemonPid()
+      await w.stopServer()
+      const old = await w.serverPid()
       expect(old === undefined || !alive(old), `vibestd ${old} still alive`)
       const line = `${"x".repeat(127)}\n`
       const lines = Math.ceil((LOG_MAX_BYTES + 1) / line.length)

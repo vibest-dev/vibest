@@ -29,7 +29,7 @@ const replyJson = (res: http.ServerResponse, body: Schema.Json, status = 200) =>
 
 describe("vibest CLI without vibestd", () => {
   it.effect(
-    "an agent's vibest does not start vibestd: it fails DaemonUnavailable and creates no home",
+    "an agent's vibest does not start vibestd: it fails ServerUnavailable and creates no home",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -39,7 +39,7 @@ describe("vibest CLI without vibestd", () => {
         const agent = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
         const r = yield* vibest(home, { HOME: home, VIBEST_HOME: vibestHome, ...agent }, ["ls"])
         assert.deepStrictEqual([r.code, r.stdout], [1, ""])
-        assert.match(r.stderr, /^DaemonUnavailable: vibestd is unreachable on .*; ask the user to check it/)
+        assert.match(r.stderr, /^ServerUnavailable: vibestd is unreachable on .*; ask the user to check it/)
         assert.isFalse(yield* fs.exists(vibestHome))
 
         for (const dir of [".claude", ".cursor", ".pi"]) assert.isFalse(yield* fs.exists(path.join(home, dir)), dir)
@@ -47,7 +47,7 @@ describe("vibest CLI without vibestd", () => {
     TIMEOUT,
   )
 
-  const fakeDaemon = (
+  const fakeServer = (
     capabilities: Record<string, boolean>,
     answer: (n: number) => Schema.JsonObject | undefined,
     load: "silent" | "unknown" = "silent",
@@ -108,7 +108,7 @@ describe("vibest CLI without vibestd", () => {
           [{ load: true }, "silent"],
           [{}, "unknown"],
         ] as const) {
-          const d = yield* fakeDaemon(capabilities, () => undefined, load)
+          const d = yield* fakeServer(capabilities, () => undefined, load)
           const r = yield* d.status.pipe(Effect.timeout("10 seconds"))
           assert.strictEqual(r.code, 0, `${load}: ${r.stderr}`)
           const status = decodeJson(r.stdout) as { server: { status: string; load?: unknown } }
@@ -122,7 +122,7 @@ describe("vibest CLI without vibestd", () => {
     "send whose connection drops after the request: sent once more with the same request id, the output unchanged",
     () =>
       Effect.gen(function* () {
-        const d = yield* fakeDaemon({ requests: true }, (n) => (n === 1 ? undefined : { id }))
+        const d = yield* fakeServer({ requests: true }, (n) => (n === 1 ? undefined : { id }))
         const r = yield* d.send
         assert.strictEqual(r.code, 0, r.stderr)
         assert.deepStrictEqual(decodeJson(r.stdout), { id, queued: true })
@@ -137,7 +137,7 @@ describe("vibest CLI without vibestd", () => {
     "send to a vibestd without request ids carries none and is not sent again when its connection drops",
     () =>
       Effect.gen(function* () {
-        const d = yield* fakeDaemon({ http: true }, (n) => (n === 1 ? undefined : { id }))
+        const d = yield* fakeServer({ http: true }, (n) => (n === 1 ? undefined : { id }))
         const r = yield* d.send
         assert.strictEqual(r.code, 1, r.stdout)
         assert.lengthOf(d.sends, 1)
@@ -161,7 +161,7 @@ describe("vibest run links and vibest session link/unlink", () => {
   const agentEnv = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
   const spawnedId = "ses_11111111111111111111111111"
 
-  const linkDaemon = () =>
+  const linkServer = () =>
     Effect.gen(function* () {
       const home = yield* tempDirectory("vibest-link-cli-")
       const spawns: Array<SpawnCall> = []
@@ -218,7 +218,7 @@ describe("vibest run links and vibest session link/unlink", () => {
     "passes repeatable --from, --to, and --with on vibest run",
     () =>
       Effect.gen(function* () {
-        const d = yield* linkDaemon()
+        const d = yield* linkServer()
 
         const r = yield* d.run([
           "run",
@@ -252,7 +252,7 @@ describe("vibest run links and vibest session link/unlink", () => {
     "parses vibest session link and unlink for mutual, directed, and chain modes",
     () =>
       Effect.gen(function* () {
-        const d = yield* linkDaemon()
+        const d = yield* linkServer()
 
         const mutual = yield* d.run(["session", "link", "a", "b", "c"])
         assert.strictEqual(mutual.code, 0, mutual.stderr)
@@ -294,7 +294,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
 
   type LaunchCall = { readonly focus?: boolean; readonly runtime?: string }
 
-  const entryDaemon = () =>
+  const entryServer = () =>
     Effect.gen(function* () {
       const home = yield* tempDirectory("vibest-entry-cli-")
       const attaches: Array<AttachCall> = []
@@ -369,7 +369,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
     "--detach and -d inside an hc terminal launch a background pane (focus: false) instead of claiming the terminal",
     () =>
       Effect.gen(function* () {
-        const d = yield* entryDaemon()
+        const d = yield* entryServer()
         const hcEnv = { HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/tmp/hc.sock" }
 
         for (const flag of ["--detach", "-d"]) {
@@ -393,7 +393,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
     "non-TTY bare vibest without --detach on a terminal placement refuses before calling session.claim",
     () =>
       Effect.gen(function* () {
-        const d = yield* entryDaemon()
+        const d = yield* entryServer()
         const r = yield* d.run([], { HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/tmp/hc.sock" })
         assert.notStrictEqual(r.code, 0, r.stdout)
         assert.include(r.stderr, "LaunchFailed")

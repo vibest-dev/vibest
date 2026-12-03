@@ -92,9 +92,9 @@ export const claudeEntry = async (
   const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
   const repo = await project(w, name)
   const env = `PI_CODING_AGENT_DIR=${await piDir(w, `pi-${name}`, model.url)}`
-  await w.stopDaemon()
-  const daemon = await w.run(repo, [install?.wrapper ?? binary, "server", "start"], { env: install?.env ?? {} })
-  expect(daemon.code === 0, `vibest server start exited ${daemon.code}: ${daemon.stderr}${daemon.stdout}`)
+  await w.stopServer()
+  const vibestd = await w.run(repo, [install?.wrapper ?? binary, "server", "start"], { env: install?.env ?? {} })
+  expect(vibestd.code === 0, `vibest server start exited ${vibestd.code}: ${vibestd.stderr}${vibestd.stdout}`)
   await w.startEntry({
     harness: "claude",
     session,
@@ -286,7 +286,7 @@ const heldSubagent = async (w: World) => {
   try {
     const repo = await project(w, "held")
     const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-held", model.url)}`
-    await w.daemon()
+    await w.freshServer()
     await w.startEntry({
       harness: "pi",
       session,
@@ -512,7 +512,7 @@ const checks: ReadonlyArray<Check> = [
 
         await until("the batch nobody accepted stays reserved", () => status(id) === "delivering", 60_000)
         const restart = await w.tty(["server", "restart"], "y\n", { cwd: c.repo, timeoutMs: 60_000 })
-        expect(restart.code === 0, `daemon restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
+        expect(restart.code === 0, `server restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
         const after = c.delivered(b)
         await w.ok(["send", b, "--", ask("cmafter")], { cwd: c.repo })
         await c.result(b, "Answer probe beta", "cmafter", after)
@@ -543,7 +543,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         const repo = await project(w, "inbox")
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-inbox", model.url)}`
-        await w.stopDaemon()
+        await w.stopServer()
         await w.startEntry({
           harness: "pi",
           session,
@@ -573,7 +573,7 @@ const checks: ReadonlyArray<Check> = [
         await reached("the entry session's execution on the Claude subagent's first result", "done-one")
         await reached("the entry session's execution on the Claude subagent's second result", "done-two")
         const restart = await w.tty(["server", "restart"], "y\n", { cwd: repo, timeoutMs: 60_000 })
-        expect(restart.code === 0, `daemon restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
+        expect(restart.code === 0, `server restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
         await w.ok(["send", model.sessionId(), ask("three")], { cwd: repo })
         await reached("the entry session's execution on a result after vibestd restarted", "done-three")
         const entryId = (await entryRows())[0]!.id
@@ -712,7 +712,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         const repo = await project(w, "ids")
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-ids", model.url)}`
-        await w.daemon()
+        await w.freshServer()
         await w.startEntry({
           harness: "pi",
           session,
@@ -771,7 +771,7 @@ const checks: ReadonlyArray<Check> = [
 
         expect(hook.code === 0, `herdr integration install pi exited ${hook.code}: ${hook.stderr}${hook.stdout}`)
         const env = `PI_CODING_AGENT_DIR=${dir}`
-        await w.daemon()
+        await w.freshServer()
         await w.startEntry({
           harness: "pi",
           session,

@@ -70,7 +70,7 @@ const checks: ReadonlyArray<Check> = [
         const repo = await newRepository(w, "tasks")
         const cwd = { cwd: repo }
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-tasks", model.url)}`
-        await w.daemon()
+        await w.freshServer()
 
         const t1 = await w.json<Task>(["task", "create", "Ship login"], cwd)
         const t2 = await w.json<Task>(["task", "create", "Write docs", "--status", "backlog"], cwd)

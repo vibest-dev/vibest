@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use vibest_api::{
-    ApiError, Client, DaemonOptions, ensure_daemon, log_path_in, socket_path_in, vibest_home,
+    ApiError, Client, ServerOptions, ensure_server, log_path_in, socket_path_in, vibest_home,
 };
 use vibest_api_types::PingResult;
 use vibest_update::{UpdateError, probe_binary_version, shell_quote};
@@ -18,8 +18,8 @@ use vibest_update::{UpdateError, probe_binary_version, shell_quote};
 use crate::VERSION;
 use crate::caller::check_user_only;
 use crate::commands::server::replace::{
-    DaemonTarget, ReplaceOutcome, STOP_OBSERVE_TIMEOUT, STOP_REPLY_TIMEOUT, left_message,
-    replace_daemon, send_stop_request, wait_for_old_stop,
+    ReplaceOutcome, STOP_OBSERVE_TIMEOUT, STOP_REPLY_TIMEOUT, ServerTarget, left_message,
+    replace_server, send_stop_request, wait_for_old_stop,
 };
 use crate::commands::server::restart_agents::{RestartCaller, restart_agents};
 use crate::rpc::{write_stderr_line, write_stdout_line};
@@ -70,9 +70,9 @@ fn run_start() -> ExitCode {
     }
 
     let outcome = block_on(async {
-        let options = DaemonOptions::from_env()?;
+        let options = ServerOptions::from_env()?;
         let socket = options.socket_path.clone();
-        ensure_daemon(&options).await?;
+        ensure_server(&options).await?;
         Ok::<PathBuf, ApiError>(socket)
     });
 
@@ -150,7 +150,7 @@ fn run_restart() -> ExitCode {
         }
     };
 
-    let target = DaemonTarget {
+    let target = ServerTarget {
         version: VERSION.to_string(),
         command,
     };
@@ -161,7 +161,7 @@ fn run_restart() -> ExitCode {
             Ok(client) => client.ping().await.ok().and_then(|ping| ping.command),
             Err(_) => None,
         };
-        if let Err(err) = replace_daemon(&target, true).await {
+        if let Err(err) = replace_server(&target, true).await {
             if err.outcome == ReplaceOutcome::Declined {
                 write_stdout_line(&format!("{}.", left_message(ReplaceOutcome::Declined)));
                 return Ok(());
@@ -185,7 +185,7 @@ fn run_restart() -> ExitCode {
         restart_agents(
             VERSION,
             false,
-            RestartCaller::DaemonRestart,
+            RestartCaller::ServerRestart,
             std::process::id(),
         )
         .await
@@ -264,10 +264,10 @@ pub(crate) async fn probe_version_display(argv: &[String]) -> String {
     }
 }
 
-pub(crate) fn daemon_options_for_target(
+pub(crate) fn server_options_for_target(
     home: &Path,
     target_command: &[String],
-) -> Result<DaemonOptions, ApiError> {
+) -> Result<ServerOptions, ApiError> {
     let socket = socket_path_in(home);
     let self_exe = crate::canonical_current_exe().ok();
     let is_self = target_command.len() == 1
@@ -276,7 +276,7 @@ pub(crate) fn daemon_options_for_target(
             .is_some_and(|exe| exe.to_string_lossy() == target_command[0]);
 
     if is_self {
-        let mut options = DaemonOptions::from_env()?;
+        let mut options = ServerOptions::from_env()?;
         options.vibest_home = home.to_path_buf();
         options.socket_path = socket;
         options.log_path = log_path_in(home);
@@ -284,9 +284,9 @@ pub(crate) fn daemon_options_for_target(
     }
 
     let Some((program, rest)) = target_command.split_first() else {
-        return Err(ApiError::DaemonUnavailable {
+        return Err(ApiError::ServerUnavailable {
             socket,
-            message: "empty daemon command".to_string(),
+            message: "empty vibestd command".to_string(),
             exited: false,
         });
     };
@@ -295,7 +295,7 @@ pub(crate) fn daemon_options_for_target(
     args.push(OsString::from("daemon"));
     args.push(OsString::from("--foreground"));
 
-    let mut options = DaemonOptions::for_command(home, program, program, args);
+    let mut options = ServerOptions::for_command(home, program, program, args);
     if target_command.len() == 1 {
         options
             .env

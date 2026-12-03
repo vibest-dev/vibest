@@ -132,21 +132,21 @@ pub fn classify(args: &[OsString]) -> Route {
 }
 
 pub fn canonical_current_exe() -> Result<PathBuf, VibestdExecError> {
-    vibest_api::daemon::canonical_current_exe().map_err(VibestdExecError::CurrentExe)
+    vibest_api::server::canonical_current_exe().map_err(VibestdExecError::CurrentExe)
 }
 
-pub fn resolve_daemon_exec_from(
+pub fn resolve_vibestd_exec_from(
     self_exe: &Path,
     override_exec: Option<&OsStr>,
 ) -> Result<PathBuf, VibestdExecError> {
-    vibest_api::daemon::resolve_daemon_exec_from(self_exe, override_exec)
+    vibest_api::server::resolve_vibestd_exec_from(self_exe, override_exec)
         .map_err(|message| VibestdExecError::NotFound { message })
 }
 
 fn build_vibestd_command() -> Result<(ProcessCommand, PathBuf), VibestdExecError> {
     let self_exe = canonical_current_exe()?;
-    let override_exec = vibest_api::daemon_exec_override();
-    let target = resolve_daemon_exec_from(&self_exe, override_exec.as_deref())?;
+    let override_exec = vibest_api::vibestd_exec_override();
+    let target = resolve_vibestd_exec_from(&self_exe, override_exec.as_deref())?;
 
     let mut command = ProcessCommand::new(&target);
     command.arg0(&self_exe);
@@ -235,10 +235,10 @@ pub fn exec_vibestd() -> ExitCode {
 fn run_connect() -> ExitCode {
     match vibest_connect::run_from_stdio() {
         Ok(()) => ExitCode::SUCCESS,
-        Err(ConnectError::DaemonUnavailable(_)) => {
+        Err(ConnectError::ServerUnavailable(_)) => {
             let started = rpc::block_on(async {
-                let options = vibest_api::DaemonOptions::from_env()?;
-                vibest_api::ensure_daemon(&options).await
+                let options = vibest_api::ServerOptions::from_env()?;
+                vibest_api::ensure_server(&options).await
             });
             if let Err(error) = started {
                 write_stderr_line(&error.to_string());
@@ -767,7 +767,7 @@ mod tests {
     }
 
     #[test]
-    fn resolve_daemon_exec_follows_search_order() {
+    fn resolve_server_exec_follows_search_order() {
         let dir = TempDir::new("resolve");
         let bin_dir = dir.0.join("bin");
         let libexec_dir = dir.0.join("libexec");
@@ -777,29 +777,29 @@ mod tests {
         let self_exe = bin_dir.join("vibest");
         let packaged = libexec_dir.join("vibestd");
         let sibling = bin_dir.join("vibestd");
-        let explicit = dir.0.join("custom-daemon");
+        let explicit = dir.0.join("custom-server");
         fs::write(&self_exe, b"bin").expect("write bin");
         fs::write(&sibling, b"sibling").expect("write sibling");
         fs::write(&explicit, b"explicit").expect("write explicit");
 
         assert_eq!(
-            resolve_daemon_exec_from(&self_exe, Some(explicit.as_os_str())).expect("explicit"),
+            resolve_vibestd_exec_from(&self_exe, Some(explicit.as_os_str())).expect("explicit"),
             explicit
         );
         assert_eq!(
-            resolve_daemon_exec_from(&self_exe, None).expect("sibling fallback"),
+            resolve_vibestd_exec_from(&self_exe, None).expect("sibling fallback"),
             sibling
         );
 
         fs::write(&packaged, b"packaged").expect("write packaged");
         assert_eq!(
-            resolve_daemon_exec_from(&self_exe, None).expect("packaged preferred"),
+            resolve_vibestd_exec_from(&self_exe, None).expect("packaged preferred"),
             packaged
         );
 
-        let missing = dir.0.join("missing-daemon");
+        let missing = dir.0.join("missing-server");
         assert!(matches!(
-            resolve_daemon_exec_from(&self_exe, Some(missing.as_os_str())),
+            resolve_vibestd_exec_from(&self_exe, Some(missing.as_os_str())),
             Err(VibestdExecError::NotFound { .. })
         ));
     }

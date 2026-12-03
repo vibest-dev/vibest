@@ -50,7 +50,7 @@ it("cleanup of an ended run stops only the processes it recorded: not a reused p
   }
 })
 
-it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and detached daemons are noted and reaped", async () => {
+it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and detached servers are noted and reaped", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-reap-forward-"))
   const home = path.join(dir, "home")
   const vibestHome = path.join(dir, "vibest")
@@ -59,7 +59,7 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
   const savedReap = process.env.VIBEST_REAP_FILE
   const savedBunOptions = process.env.BUN_OPTIONS
   const preload = `--preload=${path.resolve(import.meta.dirname, "../../../tools/reap-preload.ts")}`
-  let daemonPid: number | undefined
+  let serverPid: number | undefined
 
   const killBestEffort = (pid: number) => {
     try {
@@ -84,21 +84,21 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
     const afterCheck = fs.readFileSync(reapPath, "utf8")
     assert.include(afterCheck, "main.ts")
 
-    const daemonResult = await Effect.runPromise(
+    const serverResult = await Effect.runPromise(
       runVibest(home, { HOME: home, VIBEST_HOME: vibestHome }, ["server", "start"]).pipe(
         Effect.provide(Platform.services),
       ),
     )
 
-    assert.strictEqual(daemonResult.code, 0)
+    assert.strictEqual(serverResult.code, 0)
     const info = JSON.parse(fs.readFileSync(path.join(vibestHome, "vibestd.pid"), "utf8")) as { pid?: number }
-    daemonPid = info.pid
-    assert.isNumber(daemonPid)
-    assert.isTrue(alive(daemonPid!))
-    assert.include(fs.readFileSync(reapPath, "utf8"), `${daemonPid}\t`)
+    serverPid = info.pid
+    assert.isNumber(serverPid)
+    assert.isTrue(alive(serverPid!))
+    assert.include(fs.readFileSync(reapPath, "utf8"), `${serverPid}\t`)
 
     await endNoted(reapPath)
-    assert.isFalse(alive(daemonPid!))
+    assert.isFalse(alive(serverPid!))
   } finally {
     if (savedReap === undefined) delete process.env.VIBEST_REAP_FILE
     else process.env.VIBEST_REAP_FILE = savedReap
@@ -106,7 +106,7 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
     if (savedBunOptions === undefined) delete process.env.BUN_OPTIONS
     else process.env.BUN_OPTIONS = savedBunOptions
 
-    if (daemonPid !== undefined && alive(daemonPid)) killBestEffort(daemonPid)
+    if (serverPid !== undefined && alive(serverPid)) killBestEffort(serverPid)
 
     fs.rmSync(dir, { recursive: true, force: true })
   }

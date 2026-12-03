@@ -212,7 +212,7 @@ fn send_stdin_reads_message_rejects_empty_and_handles_large_and_early_exit_fallb
     assert!(mismatch_out.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&mismatch_out.stderr);
     assert!(
-        stderr.starts_with("IncompatibleDaemon: "),
+        stderr.starts_with("IncompatibleServer: "),
         "stderr={stderr}"
     );
     assert!(stderr.contains("protocol 999"), "stderr={stderr}");
@@ -474,7 +474,7 @@ fn protocol_mismatch_and_invalid_flags_are_handled_natively_before_mutation() {
         assert_eq!(out.status.code(), Some(1), "{args:?}: {:?}", out);
         assert!(out.stdout.is_empty());
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(stderr.starts_with("IncompatibleDaemon: "), "stderr={stderr}");
+        assert!(stderr.starts_with("IncompatibleServer: "), "stderr={stderr}");
         assert!(!mismatch_sentinel.exists());
     }
 }

@@ -47,7 +47,7 @@ impl TestEnv {
 }
 
 #[test]
-fn skill_ls_and_get_execute_natively_without_execing_cli_or_daemon() {
+fn skill_ls_and_get_execute_natively_without_execing_cli_or_server() {
     let env = TestEnv::setup("skill-native");
 
     let ls_out = env
@@ -137,7 +137,7 @@ fn completion_renders_supported_shells_and_rejects_invalid_natively() {
 }
 
 #[test]
-fn status_reports_not_running_natively_without_starting_daemon() {
+fn status_reports_not_running_natively_without_starting_server() {
     let env = TestEnv::setup("status-stopped");
 
     let out = env
@@ -161,7 +161,7 @@ fn status_reports_not_running_natively_without_starting_daemon() {
 }
 
 #[test]
-fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
+fn status_reports_running_server_load_recorded_pid_and_update_notice() {
     let env = TestEnv::setup("status-running");
     let sock = env.sock();
     fs::write(

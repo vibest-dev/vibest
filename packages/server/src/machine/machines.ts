@@ -458,7 +458,7 @@ const make = Effect.gen(function* () {
       )
 
       const failed = (e: { readonly message: string }) => new MachineDown({ message: e.message })
-      const ping = yield* opening(client["server.daemon"]["daemon.ping"]()).pipe(Effect.mapError(failed))
+      const ping = yield* opening(client["server.server"]["daemon.ping"]()).pipe(Effect.mapError(failed))
 
       if (ping.protocol !== PROTOCOL)
         return yield* new MachineDown({

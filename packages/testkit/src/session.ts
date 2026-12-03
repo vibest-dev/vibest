@@ -36,12 +36,12 @@ import { agentPlugin } from "@vibest/plugin-builtins/agent"
 import { guardPlugin } from "@vibest/plugin-builtins/guard"
 import { runtimeChoicePlugin } from "@vibest/plugin-builtins/runtime-choice"
 import * as VibestPlugin from "@vibest/plugin/effect"
-import { NOT_CHECKED, type DaemonIdentity } from "@vibest/protocol/schemas"
+import { NOT_CHECKED, type ServerIdentity } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { MachineKind } from "@vibest/schema/machine"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
-import { DaemonHandlers } from "@vibest/server/handlers/daemon"
+import { ServerHandlers } from "@vibest/server/handlers/server"
 import { Kind } from "@vibest/server/machine/kind"
 import { Load } from "@vibest/server/machine/load"
 import { Machines } from "@vibest/server/machine/machines"
@@ -339,8 +339,8 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       Runtimes.hostEnvNode,
       Identity.node,
       Kind.hostKindNode,
-      DaemonHandlers.identityNode,
-      DaemonHandlers.shutdownNode,
+      ServerHandlers.identityNode,
+      ServerHandlers.shutdownNode,
       fakeProcesses,
       Processes.node,
       fakeGit,
@@ -379,8 +379,8 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       ),
       Runtimes.hostEnvNode.replace(noHostEnv),
       Identity.node.replace(Layer.sync(Identity.Service, () => ({ id: randomId(), name: "test-host" }))),
-      DaemonHandlers.identityNode.replace(Layer.succeed(DaemonHandlers.Identity, {})),
-      DaemonHandlers.shutdownNode.replace(Layer.effect(DaemonHandlers.Shutdown, Deferred.make<void>())),
+      ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, {})),
+      ServerHandlers.shutdownNode.replace(Layer.effect(ServerHandlers.Shutdown, Deferred.make<void>())),
       ...replacements,
     ],
   )
@@ -410,7 +410,7 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly sshHosts?: Readonly<Record<string, string>>
   readonly transport?: Machines.MachineTransport["Service"]
   readonly sessions?: (sessions: Session.Interface, sessionStore: SessionStore.Interface) => Session.Interface
-  readonly identity?: DaemonIdentity
+  readonly identity?: ServerIdentity
   readonly version?: string
   readonly machineKind?: MachineKind
 }
@@ -470,7 +470,7 @@ export const sessionFrom = (options: TestOptions = {}) =>
       Machines.machineTransportNode.replace(transportLayer(options.transport)),
       ...(options.identity === undefined
         ? []
-        : [DaemonHandlers.identityNode.replace(Layer.succeed(DaemonHandlers.Identity, options.identity))]),
+        : [ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, options.identity))]),
       ...(options.machineKind === undefined
         ? []
         : [Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: options.machineKind }))]),

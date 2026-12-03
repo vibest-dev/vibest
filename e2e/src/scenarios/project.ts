@@ -81,7 +81,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         const repo = await newRepository(w, "files")
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-files", pi.url)}`
-        await w.daemon()
+        await w.freshServer()
         const info = await w.api<Info>("/api/project/info", repo)
         await fs.mkdir(info.memories, { recursive: true })
         await fs.writeFile(
@@ -218,7 +218,7 @@ const checks: ReadonlyArray<Check> = [
       let vibestOwnWorktree = ""
 
       try {
-        await w.daemon()
+        await w.freshServer()
         await w.entry({ cwd: old, session })
         const pi = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-p7", model.url)}`
 

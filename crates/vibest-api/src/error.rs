@@ -224,7 +224,7 @@ pub enum ApiError {
         data: String,
         tagged: Option<Box<TaggedError>>,
     },
-    DaemonUnavailable {
+    ServerUnavailable {
         socket: PathBuf,
         message: String,
         exited: bool,
@@ -325,7 +325,7 @@ impl fmt::Display for ApiError {
                     write!(f, "SSE stream failure ({event}): {}", data.trim())
                 }
             }
-            Self::DaemonUnavailable { message, .. } => write!(f, "DaemonUnavailable: {message}"),
+            Self::ServerUnavailable { message, .. } => write!(f, "ServerUnavailable: {message}"),
             Self::Io(error) => write!(f, "I/O error: {error}"),
         }
     }

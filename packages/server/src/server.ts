@@ -43,7 +43,6 @@ import { AttentionHandler } from "./handlers/attention.ts"
 import { AutomationHandler } from "./handlers/automation.ts"
 import * as CallerChecks from "./handlers/caller.ts"
 import { CodeModeHandler } from "./handlers/codemode.ts"
-import { DaemonHandler, DaemonHandlers } from "./handlers/daemon.ts"
 import { EventHandler } from "./handlers/event.ts"
 import { HarnessHandler } from "./handlers/harness.ts"
 import { HookHandler } from "./handlers/hook.ts"
@@ -54,6 +53,7 @@ import { PluginHandler } from "./handlers/plugin.ts"
 import { ProjectHandler } from "./handlers/project.ts"
 import { RemoteHandler, routingLayer } from "./handlers/remote.ts"
 import { RuntimeHandler } from "./handlers/runtime.ts"
+import { ServerHandler, ServerHandlers } from "./handlers/server.ts"
 import { SessionHandler } from "./handlers/session.ts"
 import { SubscriptionHandler } from "./handlers/subscription.ts"
 import { TaskHandler } from "./handlers/task.ts"
@@ -75,7 +75,7 @@ import { WatchFeed } from "./watch-feed.ts"
 export * as Server from "./server.ts"
 
 export const handlersCore = Layer.mergeAll(
-  DaemonHandler,
+  ServerHandler,
   ProjectHandler,
   SessionHandler,
   InboxHandler,
@@ -138,7 +138,7 @@ export const handlerDeps = [
   Git.node,
   Harness.node,
   Harnesses.node,
-  DaemonHandlers.identityNode,
+  ServerHandlers.identityNode,
   Inbox.node,
   Integration.node,
   SessionLaunch.node,
@@ -161,7 +161,7 @@ export const handlerDeps = [
   Remote.node,
   Runtimes.node,
   Session.node,
-  DaemonHandlers.shutdownNode,
+  ServerHandlers.shutdownNode,
   RepositoryUrl.node,
   Subscriptions.node,
   UpdateCheck.node,

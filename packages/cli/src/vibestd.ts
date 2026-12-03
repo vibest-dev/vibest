@@ -1,7 +1,7 @@
 import * as Logging from "@vibest/client/logging"
 import { Forbidden } from "@vibest/protocol/errors"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
-import * as Daemon from "@vibest/server/daemon"
+import * as Serve from "@vibest/server/serve"
 import { Cause, Config, Console, Effect, Exit, FileSystem, Option, Predicate, type Runtime } from "effect"
 
 import * as Platform from "#platform"
@@ -70,15 +70,15 @@ const runForeground = () =>
 
         if (!overridden) yield* Effect.sync(() => materializeEmbedded(layout.home))
         yield* Console.log(`vibestd log: ${layout.log}`)
-        yield* Platform.captureDaemonLog(layout.log)
+        yield* Platform.captureServerLog(layout.log)
         yield* Platform.restoreNormalJitPolicy
 
-        return yield* Daemon.run(Platform.daemon, replacements)
+        return yield* Serve.run(Platform.server, replacements)
       }),
     ),
   )
 
-export const runDaemonMain = (argv: ReadonlyArray<string> = process.argv.slice(2)) => {
+export const runVibestd = (argv: ReadonlyArray<string> = process.argv.slice(2)) => {
   if (argv.length > 0) {
     process.stderr.write("vibestd takes no arguments; start it with vibest server start\n")
     process.exitCode = 2

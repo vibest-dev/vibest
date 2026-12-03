@@ -13,7 +13,7 @@ use crate::commands::api_bridge::run_vibest;
 use crate::commands::{build_query, strip_null_fields};
 use crate::parse::Values;
 use crate::rpc::{
-    DEFAULT_TIMEOUT, RpcOutcome, dispatch_connect_error, ensure_daemon_for_caller, execute_json,
+    DEFAULT_TIMEOUT, RpcOutcome, dispatch_connect_error, ensure_server_for_caller, execute_json,
     format_tagged_error_message, ping_has_capability, protocol_rejection_message, request_at,
     write_json_line, write_stderr_line, write_stdout_line,
 };
@@ -199,7 +199,7 @@ fn run_ls() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let socket = socket_path_in(&vibest_home());
-    let ping = match ensure_daemon_for_caller(&socket, false) {
+    let ping = match ensure_server_for_caller(&socket, false) {
         Ok(ping) => ping,
         Err(error) => return dispatch_connect_error(error),
     };

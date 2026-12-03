@@ -57,17 +57,17 @@ const withVibestd = async (home: string, f: (list: () => Promise<ReadonlyArray<P
   const rpc = <A>(effect: Effect.Effect<A, unknown, Effect.Services<ReturnType<typeof probe>>>) =>
     Effect.runPromise(effect.pipe(Effect.provide(Platform.services)))
 
-  const daemon = Bun.spawn([vibestd], {
+  const server = Bun.spawn([vibestd], {
     env: userEnv(home),
     stdout: "ignore",
     stderr: Bun.file(log),
   })
 
-  note(daemon.pid, vibestd)
+  note(server.pid, vibestd)
 
   try {
     for (const deadline = Date.now() + 30_000; !(await rpc(probe(socket))); await Bun.sleep(100)) {
-      if (daemon.exitCode !== null || Date.now() > deadline)
+      if (server.exitCode !== null || Date.now() > deadline)
         assert.fail(`vibestd did not come up:\n${await fsPromises.readFile(log, "utf8").catch(() => "")}`)
     }
 
@@ -81,12 +81,12 @@ const withVibestd = async (home: string, f: (list: () => Promise<ReadonlyArray<P
       ),
     )
   } finally {
-    if (daemon.exitCode === null) daemon.kill()
+    if (server.exitCode === null) server.kill()
 
-    for (const deadline = Date.now() + 2_000; daemon.exitCode === null && Date.now() < deadline;) await Bun.sleep(50)
+    for (const deadline = Date.now() + 2_000; server.exitCode === null && Date.now() < deadline;) await Bun.sleep(50)
 
-    if (daemon.exitCode === null) daemon.kill("SIGKILL")
-    await daemon.exited
+    if (server.exitCode === null) server.kill("SIGKILL")
+    await server.exited
   }
 }
 

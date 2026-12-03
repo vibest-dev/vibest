@@ -8,7 +8,7 @@ import * as Platform from "@vibest/platform-bun/bun"
 import { NOT_CHECKED } from "@vibest/protocol/schemas"
 import { Identifier } from "@vibest/schema/identifier"
 import { Layout } from "@vibest/schema/layout"
-import { readDaemonInfo } from "@vibest/server/daemon"
+import { readServerInfo } from "@vibest/server/serve"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { Effect, FileSystem, Layer, Option, Predicate, type Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -103,9 +103,9 @@ export const PATH_WITHOUT_HARNESS_CLIS = "/usr/bin:/bin"
 const mainTs = `${import.meta.dirname}/../../cli/src/main.ts`
 const vibestBin = `${import.meta.dirname}/../../cli/dist/vibest`
 
-export const noteRecorded = (daemonInfo: string) =>
+export const noteRecorded = (serverInfo: string) =>
   Effect.gen(function* () {
-    const running = Option.getOrUndefined(yield* readDaemonInfo(daemonInfo))
+    const running = Option.getOrUndefined(yield* readServerInfo(serverInfo))
 
     if (!running) return
     const live = commandOf(running.pid).trim()
@@ -204,19 +204,19 @@ export const pingOf = (socket: string) =>
     return yield* Effect.die(new Error(`no Ping answer on ${socket}`))
   })
 
-export const recordedInfo = (daemonInfo: string, instance: string | undefined) =>
+export const recordedInfo = (serverInfo: string, instance: string | undefined) =>
   Effect.gen(function* () {
     for (let attempt = 0; attempt < 200; attempt++) {
-      const info = yield* readDaemonInfo(daemonInfo)
+      const info = yield* readServerInfo(serverInfo)
 
       if (Option.isSome(info) && info.value.instance === instance) return info.value
       yield* Effect.sleep("50 millis")
     }
 
-    return yield* Effect.die(new Error(`${daemonInfo} never recorded vibestd ${instance}`))
+    return yield* Effect.die(new Error(`${serverInfo} never recorded vibestd ${instance}`))
   })
 
-const endDaemonPid = async (pid: number) => {
+const endServerPid = async (pid: number) => {
   try {
     process.kill(pid, "SIGTERM")
   } catch (e) {
@@ -245,13 +245,13 @@ const ours = (pid: number, recorded: ReadonlyArray<string> | undefined) => {
   return live.includes(mainTs)
 }
 
-export const stopRecorded = (daemonInfo: string) =>
+export const stopRecorded = (serverInfo: string) =>
   Effect.gen(function* () {
-    yield* noteRecorded(daemonInfo)
-    const running = Option.getOrUndefined(yield* readDaemonInfo(daemonInfo))
+    yield* noteRecorded(serverInfo)
+    const running = Option.getOrUndefined(yield* readServerInfo(serverInfo))
 
     if (!running || !ours(running.pid, running.command)) return
-    yield* Effect.promise(() => endDaemonPid(running.pid))
+    yield* Effect.promise(() => endServerPid(running.pid))
   }).pipe(Effect.ignore)
 
 export type Line = Schema.JsonObject

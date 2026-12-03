@@ -275,7 +275,7 @@ const lifecycle = async (
     readonly timeoutMs: number
   },
 ) => {
-  await w.daemon({ env: rex.env })
+  await w.freshServer({ env: rex.env })
   const repo = await project(w, "rexlife")
   await w.ok(["--runtime", "rex", "--detach", "--harness", "pi", ...input.entry], {
     cwd: repo,
@@ -347,10 +347,10 @@ const lifecycle = async (
   )
   expect(replyOf(w, id).includes(CODEWORD), `the resumed session lost the codeword: ${replyOf(w, id)}`)
 
-  const before = await w.daemonPid()
+  const before = await w.serverPid()
   const restarted = await w.tty(["server", "restart"], "y\n", { cwd: repo, env: rex.env, timeoutMs: 120_000 })
   expect(restarted.code === 0, `vibest server restart exited ${restarted.code}: ${restarted.stdout}${restarted.stderr}`)
-  const after = await w.daemonPid()
+  const after = await w.serverPid()
   expect(after !== undefined && after !== before, `vibestd was not replaced: ${before} -> ${after}`)
 
   await w.ok(["send", id, "--", PING], { cwd: repo, env: rex.env })
@@ -397,7 +397,7 @@ const checks: ReadonlyArray<Check> = [
       const rex = await rexServer(w, { PI_CODING_AGENT_DIR: await piDir(w, "pi-rx1", model.url) })
 
       try {
-        await w.daemon({ env: rex.env })
+        await w.freshServer({ env: rex.env })
         const repo = await project(w, "rexshop")
         const entry = await entryInRex(w, rex, repo, [])
         const entryAt = runtimeOf(w, entry.id)
@@ -486,7 +486,7 @@ const checks: ReadonlyArray<Check> = [
         expect(childrenOf(w, entry.id).length === 2, `the entry session's children: ${childrenOf(w, entry.id)}`)
       } finally {
         model.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await rex.stop()
       }
     },
@@ -505,7 +505,7 @@ const checks: ReadonlyArray<Check> = [
         await lifecycle(w, rex, { entry: [], worker: [], timeoutMs: 90_000 })
       } finally {
         model.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await rex.stop()
       }
     },
@@ -521,7 +521,7 @@ const checks: ReadonlyArray<Check> = [
       const rex = await rexServer(w, { PI_CODING_AGENT_DIR: real.dir })
 
       try {
-        await w.daemon({ env: rex.env })
+        await w.freshServer({ env: rex.env })
         const repo = await project(w, "rexorch")
         const entry = await entryInRex(w, rex, repo, real.flags)
         const entryAt = runtimeOf(w, entry.id)
@@ -645,7 +645,7 @@ const checks: ReadonlyArray<Check> = [
           30_000,
         )
       } finally {
-        await w.stopDaemon()
+        await w.stopServer()
         await rex.stop()
       }
     },
@@ -669,7 +669,7 @@ const checks: ReadonlyArray<Check> = [
         })
       } finally {
         entry.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await rex.stop()
       }
     },

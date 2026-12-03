@@ -32,7 +32,7 @@ pub fn log_path_in(vibest_home: &Path) -> PathBuf {
     vibest_home.join("vibestd.log")
 }
 
-pub fn append_daemon_log(vibest_home: &Path, line: &str) {
+pub fn append_server_log(vibest_home: &Path, line: &str) {
     if let Ok(mut file) = OpenOptions::new()
         .create(true)
         .append(true)
@@ -223,10 +223,10 @@ mod tests {
     }
 
     #[test]
-    fn append_daemon_log_creates_and_appends_with_newlines() {
+    fn append_server_log_creates_and_appends_with_newlines() {
         let dir = TempDir::new("log");
-        append_daemon_log(&dir.0, "first line");
-        append_daemon_log(&dir.0, "second line\n");
+        append_server_log(&dir.0, "first line");
+        append_server_log(&dir.0, "second line\n");
         let content = fs::read_to_string(log_path_in(&dir.0)).expect("read vibestd.log");
         assert_eq!(content, "first line\nsecond line\n");
     }

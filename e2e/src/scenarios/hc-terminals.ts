@@ -17,7 +17,7 @@ const checks: ReadonlyArray<Check> = [
       for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = holdsSlowMessageModel()
       w.ownRuntimes.add("hc")
-      await w.stopDaemon()
+      await w.stopServer()
       const agentDir = await piDir(w, "pi-hc-terminals", model.url)
       const core = await isolatedCore(w, agentDir, "hc-terminals")
       const piEnv = `PI_CODING_AGENT_DIR=${agentDir}`
@@ -162,7 +162,7 @@ const checks: ReadonlyArray<Check> = [
         )
       } finally {
         model.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await core.stop()
       }
     },

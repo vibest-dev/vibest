@@ -183,12 +183,6 @@ pub mod endpoints {
         path: "/api/codemode/execute",
         sse: false,
     };
-    pub const DAEMON_CONCURRENCY: Endpoint = Endpoint {
-        id: "daemon.concurrency",
-        method: HttpMethod::Get,
-        path: "/api/daemon/concurrency",
-        sse: false,
-    };
     pub const DAEMON_PING: Endpoint = Endpoint {
         id: "daemon.ping",
         method: HttpMethod::Get,
@@ -477,6 +471,12 @@ pub mod endpoints {
         path: "/api/runtime/doctor",
         sse: false,
     };
+    pub const SERVER_CONCURRENCY: Endpoint = Endpoint {
+        id: "server.concurrency",
+        method: HttpMethod::Get,
+        path: "/api/server/concurrency",
+        sse: false,
+    };
     pub const SESSION_LIST: Endpoint = Endpoint {
         id: "session.list",
         method: HttpMethod::Get,
@@ -622,7 +622,6 @@ pub mod endpoints {
         AUTOMATION_RUN_NOW,
         CODEMODE_DECLARATIONS,
         CODEMODE_EXECUTE,
-        DAEMON_CONCURRENCY,
         DAEMON_PING,
         DAEMON_STOP,
         EVENT_SUBSCRIBE,
@@ -671,6 +670,7 @@ pub mod endpoints {
         REMOTE_SPAWN,
         REMOTE_UNLINK,
         RUNTIME_DOCTOR,
+        SERVER_CONCURRENCY,
         SESSION_LIST,
         SESSION_ATTACH,
         SESSION_CLAIM,
@@ -2136,14 +2136,6 @@ pub type CodemodeExecuteRequest = CodeModeExecuteRequest;
 
 pub type CodemodeExecuteResponse = CodeModeExecutionResult;
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DaemonConcurrencyResponse {
-    #[serde(default)]
-    pub max: Option<f64>,
-    pub problems: Vec<String>,
-    pub unsupported: Vec<String>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DaemonPingResponseMachineKind {
     #[serde(rename = "server")]
@@ -3132,6 +3124,14 @@ pub struct RuntimeDoctorResponseItem {
 }
 
 pub type RuntimeDoctorResponse = Vec<RuntimeDoctorResponseItem>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServerConcurrencyResponse {
+    #[serde(default)]
+    pub max: Option<f64>,
+    pub problems: Vec<String>,
+    pub unsupported: Vec<String>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SessionListQueryStopped {

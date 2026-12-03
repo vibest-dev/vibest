@@ -12,7 +12,7 @@ use vibest_update::build_http_client;
 
 use crate::ask::Ui;
 
-use super::daemon::launch_failed;
+use super::server::launch_failed;
 use super::{HC, OnboardEnv};
 
 const HC_BINARIES: &[&str] = &["hc", "herdr-core"];

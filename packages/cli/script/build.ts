@@ -199,7 +199,7 @@ const isolatedEnv = (pgoHome: string) =>
     ["VIBEST_HOME", pgoHome],
   ])
 
-const readDaemonPid = (pgoHome: string): number | undefined => {
+const readServerPid = (pgoHome: string): number | undefined => {
   const pidFile = path.join(pgoHome, "vibestd.pid")
 
   if (!fs.existsSync(pidFile)) return undefined
@@ -209,8 +209,8 @@ const readDaemonPid = (pgoHome: string): number | undefined => {
   return match ? Number(match[1]) : undefined
 }
 
-const stopTempDaemon = (pgoHome: string) => {
-  const pid = readDaemonPid(pgoHome)
+const stopTempServer = (pgoHome: string) => {
+  const pid = readServerPid(pgoHome)
 
   if (pid === undefined) return
 
@@ -273,7 +273,7 @@ export const buildBinaries = async (
     const cleanup = () => {
       if (cleaned) return
       cleaned = true
-      stopTempDaemon(pgoHome)
+      stopTempServer(pgoHome)
       fs.rmSync(tempDir, { recursive: true, force: true })
     }
 

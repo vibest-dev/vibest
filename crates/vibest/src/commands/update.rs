@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use vibest_api::{Client, ensure_daemon, socket_path_in, vibest_home};
+use vibest_api::{Client, ensure_server, socket_path_in, vibest_home};
 use vibest_api_types::{PROTOCOL, PingResult};
 use vibest_update::{
     Channel, DownloadProgress, FindingMark, InstallMethod, PlatformTarget, ReleaseConfig,
@@ -21,37 +21,37 @@ use crate::VERSION;
 use crate::caller::check_user_only;
 use crate::commands::server::ping_protocol;
 use crate::commands::server::replace::{
-    DaemonTarget, ReplaceOutcome, left_message, replace_daemon,
+    ReplaceOutcome, ServerTarget, left_message, replace_server,
 };
 use crate::commands::server::restart_agents::{RestartCaller, restart_agents};
 use crate::commands::server::{
-    block_on, daemon_options_for_target, described, probe_version_display, self_command,
+    block_on, described, probe_version_display, self_command, server_options_for_target,
 };
 use crate::parse::Values;
 use crate::rpc::{write_stderr_line, write_stdout_line};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DaemonPlanAction {
+pub enum ServerPlanAction {
     None,
     Keep,
     Replace,
 }
 
-pub fn daemon_plan(
+pub fn server_plan(
     ping: Option<&PingResult>,
     target_version: &str,
     target_command: &[String],
-) -> DaemonPlanAction {
+) -> ServerPlanAction {
     let Some(info) = ping else {
-        return DaemonPlanAction::None;
+        return ServerPlanAction::None;
     };
     if ping_protocol(info) == Some(PROTOCOL)
         && info.version == target_version
         && info.command.as_deref() == Some(target_command)
     {
-        DaemonPlanAction::Keep
+        ServerPlanAction::Keep
     } else {
-        DaemonPlanAction::Replace
+        ServerPlanAction::Replace
     }
 }
 
@@ -132,7 +132,7 @@ async fn install_curl(
     channel: Channel,
     client: &Client,
     progress: &mut ProgressLine,
-) -> Result<Option<(DaemonTarget, Rollback)>, String> {
+) -> Result<Option<(ServerTarget, Rollback)>, String> {
     let Some(ResolvedRelease::Curl(info)) =
         newer_release(method, platform, channel, progress).await?
     else {
@@ -212,7 +212,7 @@ async fn install_curl(
             format!("UpdateError: installing vibest {latest} failed ({err}); vibestd not touched")
         })?;
     progress.say(&format!("vibest {latest} installed (was {VERSION})"));
-    let target = DaemonTarget {
+    let target = ServerTarget {
         version: latest.clone(),
         command: vec![
             share_dir
@@ -271,8 +271,8 @@ impl Rollback {
                 link.display()
             );
         };
-        let started = match daemon_options_for_target(home, &command) {
-            Ok(options) => ensure_daemon(&options).await.map_err(|err| err.to_string()),
+        let started = match server_options_for_target(home, &command) {
+            Ok(options) => ensure_server(&options).await.map_err(|err| err.to_string()),
             Err(err) => Err(err.to_string()),
         };
         match started {
@@ -311,7 +311,7 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
     let socket = socket_path_in(&home);
     let client = Client::unix(&socket).map_err(|err| err.to_string())?;
 
-    let mut target = DaemonTarget {
+    let mut target = ServerTarget {
         version: VERSION.to_string(),
         command: self_cmd.clone(),
     };
@@ -368,12 +368,12 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
     }
 
     let running = client.ping().await.ok();
-    match daemon_plan(running.as_ref(), &target.version, &target.command) {
-        DaemonPlanAction::None => return Ok(()),
-        DaemonPlanAction::Keep => {}
-        DaemonPlanAction::Replace => {
+    match server_plan(running.as_ref(), &target.version, &target.command) {
+        ServerPlanAction::None => return Ok(()),
+        ServerPlanAction::Keep => {}
+        ServerPlanAction::Replace => {
             progress.clear();
-            if let Err(failed) = replace_daemon(&target, false).await {
+            if let Err(failed) = replace_server(&target, false).await {
                 let head = format!(
                     "UpdateError: vibest {}: {}. {}",
                     target.version,

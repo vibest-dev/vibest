@@ -88,7 +88,7 @@ fn build_release_tar_gz(version: &str) -> Vec<u8> {
     let vibest_script = format!(
         "#!/bin/sh\nif [ \"${{1:-}}\" = \"--version\" ]; then echo 'vibest v{version}'; exit 0; fi\necho 'ok'\n"
     );
-    let libexec_daemon = format!("#!/bin/sh\necho 'daemon-{version}'\n");
+    let libexec_vibestd = format!("#!/bin/sh\necho 'server-{version}'\n");
 
     let encoder = GzEncoder::new(Vec::new(), Compression::default());
     let mut builder = Builder::new(encoder);
@@ -97,7 +97,7 @@ fn build_release_tar_gz(version: &str) -> Vec<u8> {
     append_file(
         &mut builder,
         "libexec/vibestd",
-        libexec_daemon.as_bytes(),
+        libexec_vibestd.as_bytes(),
         0o755,
     );
 

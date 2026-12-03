@@ -6,7 +6,7 @@ import type { Caller } from "@vibest/core/plugin/domains"
 import { Runtimes, make as makeRuntimes, type RuntimeEvent } from "@vibest/core/runtime/registry"
 import { Plugin } from "@vibest/plugin/effect"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { run as runDaemon } from "@vibest/server/daemon"
+import { run as runServe } from "@vibest/server/serve"
 import { hostReplacements, PATH_WITHOUT_HARNESS_CLIS, tempDirectory } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { unusedRuntime } from "@vibest/testkit/session"
@@ -337,7 +337,7 @@ describe("caller runtimes", () => {
         ]
 
         const layout = yield* Layout.make(dir)
-        yield* runDaemon(Platform.daemon, replacements).pipe(
+        yield* runServe(Platform.server, replacements).pipe(
           Effect.provideService(Layout, layout),
           Effect.provideService(VibestCommand, ["/bin/vibest"]),
           Effect.provide(

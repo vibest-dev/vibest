@@ -115,11 +115,11 @@ fn run_validation_attachments_capability_gates_and_harness_guard() {
         .args(["run", "do work"])
         .env("VIBEST_SESSION_ID", "ses_parent")
         .output()
-        .expect("run stopped daemon");
+        .expect("run stopped server");
     assert_eq!(stopped.status.code(), Some(1));
     assert!(
         String::from_utf8_lossy(&stopped.stderr)
-            .starts_with("DaemonUnavailable: vibestd is unreachable on ")
+            .starts_with("ServerUnavailable: vibestd is unreachable on ")
     );
     assert!(!sentinel.exists());
 
@@ -280,7 +280,7 @@ fn run_spawns_with_full_payload_base64_attachments_uuid_and_drop_retry() {
     assert!(mismatch.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&mismatch.stderr);
     assert!(
-        stderr.starts_with("IncompatibleDaemon: "),
+        stderr.starts_with("IncompatibleServer: "),
         "stderr={stderr}"
     );
     assert!(stderr.contains("protocol 999"), "stderr={stderr}");
@@ -288,21 +288,21 @@ fn run_spawns_with_full_payload_base64_attachments_uuid_and_drop_retry() {
 }
 
 #[test]
-fn ensure_daemon_auto_starts_natively_for_cli_never_for_agent_or_status() {
+fn ensure_server_auto_starts_natively_for_cli_never_for_agent_or_status() {
     let dir = TempDir::new("autostart");
-    let pid_file = dir.0.join("mock-daemon.pid");
-    let args_file = dir.0.join("mock-daemon.args");
-    let daemon_script = dir.0.join("mock-vibestd");
+    let pid_file = dir.0.join("mock-server.pid");
+    let args_file = dir.0.join("mock-server.args");
+    let vibestd_script = dir.0.join("mock-vibestd");
 
     write_executable(
-        &daemon_script,
+        &vibestd_script,
         r#"#!/usr/bin/env python3
 import os, socket, sys
 
 home = os.environ["VIBEST_HOME"]
-with open(os.path.join(home, "mock-daemon.args"), "w") as f:
+with open(os.path.join(home, "mock-server.args"), "w") as f:
     f.write(" ".join(sys.argv[1:]))
-with open(os.path.join(home, "mock-daemon.pid"), "w") as f:
+with open(os.path.join(home, "mock-server.pid"), "w") as f:
     f.write(str(os.getpid()))
 
 sock_path = os.path.join(home, "vibest.sock")
@@ -348,17 +348,17 @@ finally:
         .args(["server", "status"])
         .current_dir(&dir.0)
         .env("VIBEST_HOME", &dir.0)
-        .env("VIBEST_DAEMON_EXEC", &daemon_script)
+        .env("VIBEST_SERVER_EXEC", &vibestd_script)
         .env_remove("VIBEST_SESSION_ID")
         .output()
         .expect("run status before start");
     assert!(status_out.status.success());
     assert!(
         !Path::new(&args_file).exists(),
-        "status must not start daemon"
+        "status must not start server"
     );
 
-    let ls_out = base_command(&dir.0, &daemon_script, &dir.0)
+    let ls_out = base_command(&dir.0, &vibestd_script, &dir.0)
         .args(["ls"])
         .output()
         .expect("run ls autostart");
