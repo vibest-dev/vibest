@@ -1,4 +1,3 @@
-import crypto from "node:crypto"
 import fs from "node:fs"
 import http from "node:http"
 import type { AddressInfo } from "node:net"
@@ -7,9 +6,15 @@ import path from "node:path"
 
 import { BunServices } from "@effect/platform-bun"
 import { Bus } from "@vibest/core/bus"
+import { Integrations } from "@vibest/core/integration/integration"
+import { Credential } from "@vibest/core/provider/credential"
+import { HostEnv } from "@vibest/core/runtime/registry"
+import { Secret } from "@vibest/core/secret/secret"
+import { SecretStore } from "@vibest/core/secret/store"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
-import { Cause, Deferred, Effect, Exit, Fiber, Layer, Option, Predicate, Stream } from "effect"
+import { Cause, Effect, Exit, Layer, Option, Predicate, Stream } from "effect"
+import { Digest } from "effect/crypto"
 import { describe, expect, it } from "vitest"
 
 import { OAuthFlowError } from "../src/errors.ts"
@@ -18,7 +23,6 @@ import { McpMetadataCache } from "../src/metadata-cache.ts"
 import { McpOAuth } from "../src/oauth.ts"
 import { McpPool } from "../src/pool.ts"
 import { McpSecrets } from "../src/secrets.ts"
-import { McpVault } from "../src/vault.ts"
 
 const withTempDirAsync = async <A>(fn: (dir: string) => Promise<A>): Promise<A> => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-sec-"))
@@ -43,15 +47,55 @@ const noopBusLayer = Layer.succeed(
   }),
 )
 
+const noIntegrationsLayer = Layer.succeed(
+  Integrations.Service,
+  Integrations.Service.of({
+    register: () => Effect.void,
+    list: Effect.die("unused"),
+    connectKey: () => Effect.die("unused"),
+    oauth: {
+      connect: () => Effect.die("unused"),
+      status: () => Effect.die("unused"),
+      complete: () => Effect.die("unused"),
+      cancel: () => Effect.die("unused"),
+    },
+  }),
+)
+
+const withoutSecrets = Layer.merge(
+  BunServices.layer,
+  Layer.succeed(
+    Secret.Service,
+    Secret.Service.of({
+      list: Effect.die("unused"),
+      reveal: () => Effect.die("unused"),
+      set: () => Effect.die("unused"),
+      remove: () => Effect.die("unused"),
+      known: Effect.die("unused"),
+      redact: (text) => text,
+      redactJson: (text) => text,
+      resolve: () => Effect.die("unused"),
+      read: () => Effect.die("unused"),
+      write: () => Effect.die("unused"),
+    }),
+  ),
+)
+
 const testMcpEnv = (vibestHome: string) => {
   const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(BunServices.layer))
   const base = Layer.mergeAll(BunServices.layer, layoutLayer, noopBusLayer)
 
-  const deps = Layer.mergeAll(McpPool.layer(), McpVault.layer({ vibestHome }), McpMetadataCache.layer(vibestHome)).pipe(
-    Layer.provideMerge(base),
+  const secrets = Secret.layer.pipe(
+    Layer.provideMerge(Credential.layer),
+    Layer.provideMerge(SecretStore.layer),
+    Layer.provideMerge(Layer.succeed(HostEnv, { drop: () => {} })),
+    Layer.provideMerge(Digest.layerWebCrypto),
   )
 
-  return deps
+  return Layer.mergeAll(McpPool.layer(), noIntegrationsLayer, McpMetadataCache.layer(vibestHome)).pipe(
+    Layer.provideMerge(secrets),
+    Layer.provideMerge(base),
+  )
 }
 
 describe("McpSecrets lazy !command resolver", () => {
@@ -65,20 +109,20 @@ describe("McpSecrets lazy !command resolver", () => {
       expect(fs.existsSync(marker)).toBe(false)
 
       const escaped = await Effect.runPromise(
-        McpSecrets.resolveValue("!!literal-bang", "test").pipe(Effect.provide(BunServices.layer)),
+        McpSecrets.resolveValue("!!literal-bang", "test").pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(escaped).toBe("!literal-bang")
 
       const resolved = await Effect.runPromise(
-        McpSecrets.resolveValue(cmd, "test").pipe(Effect.provide(BunServices.layer)),
+        McpSecrets.resolveValue(cmd, "test").pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(resolved).toBe("secret-val")
       expect(fs.existsSync(marker)).toBe(true)
 
       const exit = await Effect.runPromiseExit(
-        McpSecrets.resolveValue("!sh -c 'exit 1'", "test.fail").pipe(Effect.provide(BunServices.layer)),
+        McpSecrets.resolveValue("!sh -c 'exit 1'", "test.fail").pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(Exit.isFailure(exit)).toBe(true)
@@ -86,161 +130,8 @@ describe("McpSecrets lazy !command resolver", () => {
   })
 })
 
-describe("McpVault AES-256-GCM AAD, single-flight refresh, and logout generation lock", () => {
-  it("encrypts at rest with 0o600, binds canonicalServerUrl as AAD, and supports host import", async () => {
-    await withTempDirAsync(async (root) => {
-      const vibestHome = path.join(root, "vibest")
-      const serverUrl = "https://mcp.example.com/v1#frag"
-
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const vault = yield* McpVault.make({ vibestHome })
-
-          yield* vault.set("demo", serverUrl, {
-            id: "cred-1",
-            serverUrl: McpVault.canonicalServerUrl(serverUrl),
-            tokens: { accessToken: "super-secret-token-123", refreshToken: "refresh-abc" },
-            updatedAt: Date.now(),
-          })
-        }).pipe(Effect.provide(BunServices.layer)),
-      )
-
-      const encPath = path.join(vibestHome, "mcp-credentials.enc")
-      const keyPath = path.join(vibestHome, "mcp-vault.key")
-      const rawEnc = fs.readFileSync(encPath, "utf8")
-      expect(rawEnc).not.toContain("super-secret-token-123")
-      expect(rawEnc).not.toContain("refresh-abc")
-
-      if (process.platform !== "win32") {
-        expect(fs.statSync(encPath).mode & 0o077).toBe(0)
-        expect(fs.statSync(keyPath).mode & 0o077).toBe(0)
-      }
-
-      const loaded = await Effect.runPromise(
-        Effect.gen(function* () {
-          const freshVault = yield* McpVault.make({ vibestHome })
-
-          return yield* freshVault.get("demo", "https://mcp.example.com/v1")
-        }).pipe(Effect.provide(BunServices.layer)),
-      )
-
-      expect(loaded?.tokens?.accessToken).toBe("super-secret-token-123")
-
-      const tampered = JSON.parse(rawEnc) as {
-        version: number
-        entries: Record<string, Record<string, string | number>>
-      }
-
-      const originalKey = Object.keys(tampered.entries)[0]!
-
-      const swappedKey = crypto.createHash("sha256").update(`demo\0https://evil.example.com/v1`, "utf8").digest("hex")
-
-      tampered.entries[swappedKey] = tampered.entries[originalKey]!
-      fs.writeFileSync(encPath, JSON.stringify(tampered), { mode: 0o600 })
-
-      const swappedExit = await Effect.runPromiseExit(
-        Effect.gen(function* () {
-          const fresh = yield* McpVault.make({ vibestHome })
-
-          return yield* fresh.get("demo", "https://evil.example.com/v1")
-        }).pipe(Effect.provide(BunServices.layer)),
-      )
-
-      expect(Exit.isFailure(swappedExit)).toBe(true)
-    })
-  })
-
-  it("serializes concurrent refreshes (single-flight) and discards refresh if logout occurred mid-flight", async () => {
-    await withTempDirAsync(async (vibestHome) => {
-      const url = "https://api.example.com/mcp"
-
-      await Effect.runPromise(
-        Effect.gen(function* () {
-          const vault = yield* McpVault.make({ vibestHome })
-
-          yield* vault.set("svc", url, {
-            id: "c1",
-            serverUrl: url,
-            tokens: { accessToken: "tok-v1", refreshToken: "ref-v1" },
-            updatedAt: 1,
-          })
-
-          let performCount = 0
-
-          const [r1, r2] = yield* Effect.all(
-            [
-              vault.refresh("svc", url, {
-                presentedAccess: "tok-v1",
-                perform: (cur) =>
-                  Effect.gen(function* () {
-                    performCount++
-                    yield* Effect.sleep("30 millis")
-
-                    return { ...cur, tokens: { accessToken: "tok-v2", refreshToken: "ref-v2" }, updatedAt: 2 }
-                  }),
-                shouldInvalidate: () => false,
-              }),
-              vault.refresh("svc", url, {
-                presentedAccess: "tok-v1",
-                perform: (cur) =>
-                  Effect.sync(() => {
-                    performCount++
-
-                    return { ...cur, tokens: { accessToken: "tok-v3", refreshToken: "ref-v3" }, updatedAt: 3 }
-                  }),
-                shouldInvalidate: () => false,
-              }),
-            ],
-            { concurrency: 2 },
-          )
-
-          expect(performCount).toBe(1)
-          expect(r1?.tokens?.accessToken).toBe("tok-v2")
-          expect(r2?.tokens?.accessToken).toBe("tok-v2")
-
-          const transientExit = yield* Effect.exit(
-            vault.refresh("svc", url, {
-              presentedAccess: "tok-v2",
-              perform: () => Effect.fail(new Error("HTTP 503")),
-              shouldInvalidate: () => false,
-            }),
-          )
-
-          expect(Exit.isFailure(transientExit)).toBe(true)
-          expect((yield* vault.get("svc", url))?.tokens?.accessToken).toBe("tok-v2")
-
-          const started = Deferred.makeUnsafe<void>()
-          const release = Deferred.makeUnsafe<void>()
-
-          const fiber = yield* Effect.forkChild(
-            vault.refresh("svc", url, {
-              presentedAccess: "tok-v2",
-              perform: (cur) =>
-                Effect.gen(function* () {
-                  yield* Deferred.succeed(started, undefined)
-                  yield* Deferred.await(release)
-
-                  return { ...cur, tokens: { accessToken: "tok-stale", refreshToken: "ref-stale" }, updatedAt: 4 }
-                }),
-              shouldInvalidate: () => false,
-            }),
-          )
-
-          yield* Deferred.await(started)
-          yield* vault.remove("svc", url)
-          yield* Deferred.succeed(release, undefined)
-
-          const result = yield* Fiber.join(fiber)
-          expect(result).toBeUndefined()
-          expect(yield* vault.get("svc", url)).toBeUndefined()
-        }).pipe(Effect.provide(BunServices.layer)),
-      )
-    })
-  })
-})
-
 describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 insufficient_scope", () => {
-  it("completes 2-step SSH authStart -> authComplete with DCR & PKCE S256 and enforces state/origin/redirect", async () => {
+  it("completes a pasted-redirect sign-in with DCR & PKCE S256 and enforces state/origin/redirect", async () => {
     await withTempDirAsync(async (vibestHome) => {
       let lastTokenBody = ""
 
@@ -303,8 +194,7 @@ describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 ins
         await Effect.runPromise(
           Effect.scoped(
             Effect.gen(function* () {
-              const vault = yield* McpVault.Service
-              const manager = yield* McpOAuth.makeAuthManager({ enableLoopback: false })
+              const authorize = yield* McpOAuth.makeAuthorizer({ enableLoopback: false })
 
               const config: McpSchema.RemoteServerConfig = {
                 type: "remote",
@@ -315,30 +205,24 @@ describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 ins
                 },
               }
 
-              const started = yield* manager.authStart("remote-demo", config)
-              const authUrl = new URL(started.authorizationUrl)
+              const started = yield* authorize("remote-demo", config)
+              const authUrl = new URL(started.url)
+              const state = authUrl.searchParams.get("state")
               expect(authUrl.searchParams.get("code_challenge_method")).toBe("S256")
-              expect(authUrl.searchParams.get("state")).toBe(started.state)
               expect(authUrl.searchParams.get("client_id")).toBe("dcr-client-1")
 
-              const badState = yield* Effect.exit(
-                manager.authComplete("remote-demo", `http://127.0.0.1/cb?code=abc&state=wrong-state`),
-              )
+              const badState = yield* Effect.exit(started.submit(`http://127.0.0.1/cb?code=abc&state=wrong-state`))
 
               expect(Exit.isFailure(badState)).toBe(true)
 
-              const completed = yield* manager.authComplete(
-                "remote-demo",
-                `http://127.0.0.1/cb?code=auth-code-99&state=${started.state}`,
-              )
+              yield* started.submit(`http://127.0.0.1/cb?code=auth-code-99&state=${state}`)
+              const signedIn = yield* started.callback
 
-              expect(completed.authenticated).toBe(true)
-              expect(completed.scope).toBe("read write")
+              expect(signedIn.access).toBe("oauth-access-xyz")
+              expect(signedIn.refresh).toBe("oauth-refresh-xyz")
+              expect(signedIn.metadata?.scope).toBe("read write")
               expect(lastTokenBody).toContain("code=auth-code-99")
               expect(lastTokenBody).toContain("code_verifier=")
-
-              const stored = yield* vault.get("remote-demo", config.url)
-              expect(stored?.tokens?.accessToken).toBe("oauth-access-xyz")
             }),
           ).pipe(Effect.provide(testMcpEnv(vibestHome))),
         )
@@ -437,9 +321,9 @@ describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 ins
       const badUrlExit = await Effect.runPromiseExit(
         Effect.scoped(
           Effect.gen(function* () {
-            const manager = yield* McpOAuth.makeAuthManager({ enableLoopback: false })
+            const authorize = yield* McpOAuth.makeAuthorizer({ enableLoopback: false })
 
-            return yield* manager.authStart("bad", { type: "remote", url: "not-a-valid-url" })
+            return yield* authorize("bad", { type: "remote", url: "not-a-valid-url" })
           }),
         ).pipe(Effect.provide(testMcpEnv(vibestHome))),
       )

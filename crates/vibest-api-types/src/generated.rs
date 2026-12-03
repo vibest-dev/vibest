@@ -291,6 +291,30 @@ pub mod endpoints {
         path: "/api/integration/{integrationID}/connect/key",
         sse: false,
     };
+    pub const INTEGRATION_OAUTH_CONNECT: Endpoint = Endpoint {
+        id: "integration.oauthConnect",
+        method: HttpMethod::Post,
+        path: "/api/integration/{integrationID}/connect/oauth",
+        sse: false,
+    };
+    pub const INTEGRATION_OAUTH_STATUS: Endpoint = Endpoint {
+        id: "integration.oauthStatus",
+        method: HttpMethod::Get,
+        path: "/api/integration/{integrationID}/connect/oauth/{attemptID}",
+        sse: false,
+    };
+    pub const INTEGRATION_OAUTH_CANCEL: Endpoint = Endpoint {
+        id: "integration.oauthCancel",
+        method: HttpMethod::Delete,
+        path: "/api/integration/{integrationID}/connect/oauth/{attemptID}",
+        sse: false,
+    };
+    pub const INTEGRATION_OAUTH_COMPLETE: Endpoint = Endpoint {
+        id: "integration.oauthComplete",
+        method: HttpMethod::Post,
+        path: "/api/integration/{integrationID}/connect/oauth/{attemptID}/complete",
+        sse: false,
+    };
     pub const MACHINE_LIST: Endpoint = Endpoint {
         id: "machine.list",
         method: HttpMethod::Get,
@@ -343,30 +367,6 @@ pub mod endpoints {
         id: "mcp.remove",
         method: HttpMethod::Delete,
         path: "/api/mcp/{server}",
-        sse: false,
-    };
-    pub const MCP_AUTH_LOGOUT: Endpoint = Endpoint {
-        id: "mcp.authLogout",
-        method: HttpMethod::Delete,
-        path: "/api/mcp/{server}/auth",
-        sse: false,
-    };
-    pub const MCP_AUTH_COMPLETE: Endpoint = Endpoint {
-        id: "mcp.authComplete",
-        method: HttpMethod::Post,
-        path: "/api/mcp/{server}/auth/complete",
-        sse: false,
-    };
-    pub const MCP_AUTH_START: Endpoint = Endpoint {
-        id: "mcp.authStart",
-        method: HttpMethod::Post,
-        path: "/api/mcp/{server}/auth/start",
-        sse: false,
-    };
-    pub const MCP_AUTH_SET_TOKEN: Endpoint = Endpoint {
-        id: "mcp.authSetToken",
-        method: HttpMethod::Post,
-        path: "/api/mcp/{server}/auth/token",
         sse: false,
     };
     pub const MCP_CONNECT: Endpoint = Endpoint {
@@ -505,6 +505,42 @@ pub mod endpoints {
         id: "runtime.doctor",
         method: HttpMethod::Post,
         path: "/api/runtime/doctor",
+        sse: false,
+    };
+    pub const SECRET_LIST: Endpoint = Endpoint {
+        id: "secret.list",
+        method: HttpMethod::Get,
+        path: "/api/secret",
+        sse: false,
+    };
+    pub const SECRET_READ: Endpoint = Endpoint {
+        id: "secret.read",
+        method: HttpMethod::Post,
+        path: "/api/secret/read",
+        sse: false,
+    };
+    pub const SECRET_WRITE: Endpoint = Endpoint {
+        id: "secret.write",
+        method: HttpMethod::Post,
+        path: "/api/secret/write",
+        sse: false,
+    };
+    pub const SECRET_SET: Endpoint = Endpoint {
+        id: "secret.set",
+        method: HttpMethod::Put,
+        path: "/api/secret/{name}",
+        sse: false,
+    };
+    pub const SECRET_REMOVE: Endpoint = Endpoint {
+        id: "secret.remove",
+        method: HttpMethod::Delete,
+        path: "/api/secret/{name}",
+        sse: false,
+    };
+    pub const SECRET_REVEAL: Endpoint = Endpoint {
+        id: "secret.reveal",
+        method: HttpMethod::Get,
+        path: "/api/secret/{name}/value",
         sse: false,
     };
     pub const SERVER_CONCURRENCY: Endpoint = Endpoint {
@@ -676,6 +712,10 @@ pub mod endpoints {
         INBOX_TAKE,
         INTEGRATION_LIST,
         INTEGRATION_CONNECT_KEY,
+        INTEGRATION_OAUTH_CONNECT,
+        INTEGRATION_OAUTH_STATUS,
+        INTEGRATION_OAUTH_CANCEL,
+        INTEGRATION_OAUTH_COMPLETE,
         MACHINE_LIST,
         MACHINE_ADD,
         MACHINE_LOAD,
@@ -685,10 +725,6 @@ pub mod endpoints {
         MCP_TOOLS,
         MCP_ADD,
         MCP_REMOVE,
-        MCP_AUTH_LOGOUT,
-        MCP_AUTH_COMPLETE,
-        MCP_AUTH_START,
-        MCP_AUTH_SET_TOKEN,
         MCP_CONNECT,
         MCP_DISCONNECT,
         MCP_EVENTS,
@@ -712,6 +748,12 @@ pub mod endpoints {
         REMOTE_SPAWN,
         REMOTE_UNLINK,
         RUNTIME_DOCTOR,
+        SECRET_LIST,
+        SECRET_READ,
+        SECRET_WRITE,
+        SECRET_SET,
+        SECRET_REMOVE,
+        SECRET_REVEAL,
         SERVER_CONCURRENCY,
         SESSION_LIST,
         SESSION_ATTACH,
@@ -1894,6 +1936,80 @@ pub struct HarnessUnavailableEncoded {
     pub message: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum IntegrationAttemptEncodedMode {
+    #[serde(rename = "auto")]
+    Auto,
+    #[serde(rename = "code")]
+    Code,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptEncodedTime {
+    pub created: f64,
+    pub expires: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptEncoded {
+    #[serde(rename = "attemptID")]
+    pub attempt_id: IntegrationAttemptID,
+    pub url: String,
+    pub instructions: String,
+    pub mode: IntegrationAttemptEncodedMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paste: Option<bool>,
+    pub time: IntegrationAttemptEncodedTime,
+}
+
+pub type IntegrationAttemptID = String;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptStatusPendingTime {
+    pub created: f64,
+    pub expires: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptStatusCompleteTime {
+    pub created: f64,
+    pub expires: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptStatusFailedTime {
+    pub created: f64,
+    pub expires: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptStatusExpiredTime {
+    pub created: f64,
+    pub expires: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "status")]
+pub enum IntegrationAttemptStatus {
+    #[serde(rename = "pending")]
+    Pending {
+        time: IntegrationAttemptStatusPendingTime,
+    },
+    #[serde(rename = "complete")]
+    Complete {
+        time: IntegrationAttemptStatusCompleteTime,
+    },
+    #[serde(rename = "failed")]
+    Failed {
+        message: String,
+        time: IntegrationAttemptStatusFailedTime,
+    },
+    #[serde(rename = "expired")]
+    Expired {
+        time: IntegrationAttemptStatusExpiredTime,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IntegrationCommandMethod {
     pub id: IntegrationMethodID,
@@ -1989,6 +2105,28 @@ pub struct IntegrationOAuthMethod {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptNotFoundErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    #[serde(rename = "integrationID")]
+    pub integration_id: String,
+    #[serde(rename = "attemptID")]
+    pub attempt_id: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationMethodNotFoundErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    #[serde(rename = "integrationID")]
+    pub integration_id: String,
+    #[serde(rename = "methodID")]
+    pub method_id: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct IntegrationNotFoundErrorEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
@@ -2061,17 +2199,6 @@ pub struct MachineUnavailableEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct McpAuthCompleteResult {
-    pub server: McpServerName,
-    pub authenticated: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scope: Option<String>,
-    #[serde(rename = "expiresAt")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<f64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct McpAuthErrorEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
@@ -2080,19 +2207,6 @@ pub struct McpAuthErrorEncoded {
     #[serde(rename = "requiredScope")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required_scope: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct McpAuthStartResult {
-    pub server: McpServerName,
-    #[serde(rename = "authorizationUrl")]
-    pub authorization_url: String,
-    pub state: String,
-    #[serde(rename = "expiresAt")]
-    pub expires_at: f64,
-    #[serde(rename = "callbackUrl")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub callback_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2765,6 +2879,26 @@ pub struct RuntimeUnreachableEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretInfo {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(rename = "updatedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<f64>,
+}
+
+pub type SecretName = String;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretNotFoundErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub name: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServiceUnavailableErrorEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
@@ -3288,6 +3422,16 @@ pub struct IntegrationConnectKeyRequest {
     pub label: Option<String>,
 }
 
+pub type IntegrationOauthConnectResponse = IntegrationAttemptEncoded;
+
+pub type IntegrationOauthStatusResponse = IntegrationAttemptStatus;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationOauthCompleteRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MachineListResponseItemState {
     #[serde(rename = "connecting")]
@@ -3508,34 +3652,6 @@ pub type McpToolsResponse = Vec<McpToolInfo>;
 pub type McpAddRequest = McpServerConfig;
 
 pub type McpAddResponse = McpServerInfo;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct McpAuthCompleteRequest {
-    #[serde(rename = "redirectUrlOrCode")]
-    pub redirect_url_or_code: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub state: Option<String>,
-}
-
-pub type McpAuthCompleteResponse = McpAuthCompleteResult;
-
-pub type McpAuthStartResponse = McpAuthStartResult;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct McpAuthSetTokenRequest {
-    #[serde(rename = "accessToken")]
-    pub access_token: String,
-    #[serde(rename = "refreshToken")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refresh_token: Option<String>,
-    #[serde(rename = "expiresAt")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scope: Option<String>,
-}
-
-pub type McpAuthSetTokenResponse = McpAuthCompleteResult;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct McpConnectRequestValue {
@@ -4051,6 +4167,44 @@ pub struct RuntimeDoctorResponseItem {
 }
 
 pub type RuntimeDoctorResponse = Vec<RuntimeDoctorResponseItem>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretListResponse {
+    pub data: Vec<SecretInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretReadRequest {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretReadResponse {
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretWriteRequest {
+    pub path: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretWriteResponse {
+    pub restored: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretSetRequest {
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretRevealResponse {
+    pub value: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerConcurrencyResponse {

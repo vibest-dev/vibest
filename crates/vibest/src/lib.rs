@@ -535,22 +535,6 @@ mod tests {
             Route::Command(Command::Mcp(commands::mcp::McpCommand::Exec { .. }))
         ));
         assert!(matches!(
-            classify(&os_args(&["mcp", "auth", "start", "gh"])),
-            Route::Command(Command::Mcp(commands::mcp::McpCommand::AuthStart { .. }))
-        ));
-        assert!(matches!(
-            classify(&os_args(&["mcp", "auth", "complete", "gh", "code"])),
-            Route::Command(Command::Mcp(commands::mcp::McpCommand::AuthComplete { .. }))
-        ));
-        assert!(matches!(
-            classify(&os_args(&["mcp", "auth", "set-token", "gh", "tok"])),
-            Route::Command(Command::Mcp(commands::mcp::McpCommand::AuthSetToken { .. }))
-        ));
-        assert!(matches!(
-            classify(&os_args(&["mcp", "auth", "logout", "gh"])),
-            Route::Command(Command::Mcp(commands::mcp::McpCommand::AuthLogout { .. }))
-        ));
-        assert!(matches!(
             classify(&os_args(&["mcp", "rm", "fs"])),
             Route::Command(Command::Mcp(_))
         ));

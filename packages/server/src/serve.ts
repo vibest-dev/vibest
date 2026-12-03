@@ -1,8 +1,11 @@
 import { accepts, SERVER_START_TIMEOUT, type HttpConnector, probe, stopByHand } from "@vibest/client/client"
+import { LogRedaction } from "@vibest/client/logging"
 import type { SocketConnector } from "@vibest/client/socket-connector"
 import { App } from "@vibest/core/app"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
+import { Secret } from "@vibest/core/secret/secret"
+import { SecretStore } from "@vibest/core/secret/store"
 import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -159,17 +162,28 @@ export const run = (host: Host, replacements: Replacements) =>
       deps: [Ui.node],
     })
 
+    const withLayout = [...replacements, PlatformNode.layout.replace(Layer.succeed(Layout, layout))]
+
+    const vault = yield* Effect.all({ store: SecretStore.Service, secret: Secret.Service }).pipe(
+      Effect.provide(
+        LayerNode.compile(LayerNode.group([SecretStore.node, Secret.node]), {
+          replacements: withLayout,
+        }),
+      ),
+    )
+
     yield* Layer.build(
       LayerNode.compile(server(serverInfoWritten), {
         releases,
         replacements: [
-          ...replacements,
-          PlatformNode.layout.replace(Layer.succeed(Layout, layout)),
+          ...withLayout,
+          SecretStore.node.replace(Layer.succeed(SecretStore.Service, vault.store)),
+          Secret.node.replace(Layer.succeed(Secret.Service, vault.secret)),
           ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, identity)),
           ServerHandlers.shutdownNode.replace(Layer.succeed(ServerHandlers.Shutdown, shutdown)),
         ],
       }),
-    )
+    ).pipe(Effect.provideService(LogRedaction, vault.secret.redact))
 
     yield* fs.chmod(layout.socket, 0o600)
     yield* Effect.log(`vibestd listening on ${layout.socket}`)

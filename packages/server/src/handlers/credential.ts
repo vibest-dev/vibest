@@ -7,12 +7,12 @@ import * as CallerChecks from "./caller.ts"
 
 export const CredentialHandler = HttpApiBuilder.group(VibestApi, "server.credential", (handlers) =>
   Effect.gen(function* () {
-    const { userOnly } = yield* CallerChecks.Service
+    const { agent, userOnly } = yield* CallerChecks.Service
     const credentials = yield* Credential.Service
 
     return handlers
       .handle("credential.list", () =>
-        userOnly("credential.list").pipe(
+        agent("credential.list").pipe(
           Effect.andThen(credentials.list),
           Effect.map((entries) => ({ data: entries.map(Struct.omit(["value"])) })),
         ),

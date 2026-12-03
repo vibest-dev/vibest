@@ -281,7 +281,7 @@ fn project_clone_streams_sse_progress_and_handles_capability_and_failures() {
 }
 
 #[test]
-fn mcp_ops_and_auth_commands_match_contract() {
+fn mcp_ops_commands_match_contract() {
     let h = ApiHarness::new("mcp-ops");
 
     let (out, req) = h.mock_call(
@@ -365,72 +365,6 @@ fn mcp_ops_and_auth_commands_match_contract() {
     assert_eq!(exec_body["servers"], json!(["fs"]));
     assert_eq!(exec_body["limits"]["timeoutMs"], 5000);
 
-    let (out, req) = h.mock_call(
-        &["mcp", "auth", "start", "gh"],
-        "200 OK",
-        r#"{"server":"gh","authorizationUrl":"https://auth.example","state":"s1","expiresAt":1700000000000,"callbackUrl":null}"#,
-    );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(
-        (req.method.as_str(), req.route.as_str()),
-        ("POST", "/api/mcp/gh/auth/start")
-    );
-    assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        "{\"server\":\"gh\",\"authorizationUrl\":\"https://auth.example\",\"state\":\"s1\",\"expiresAt\":1700000000000}\n"
-    );
-
-    let (out, req) = h.mock_call(
-        &["mcp", "auth", "complete", "gh", "code_1", "--state", "s1"],
-        "200 OK",
-        r#"{"server":"gh","authenticated":true,"scope":"read","expiresAt":null}"#,
-    );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(
-        (req.method.as_str(), req.route.as_str()),
-        ("POST", "/api/mcp/gh/auth/complete")
-    );
-    assert_eq!(req.body, r#"{"redirectUrlOrCode":"code_1","state":"s1"}"#);
-    assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        "{\"server\":\"gh\",\"authenticated\":true,\"scope\":\"read\"}\n"
-    );
-
-    let (out, req) = h.mock_call(
-        &[
-            "mcp",
-            "auth",
-            "set-token",
-            "gh",
-            "tok_1",
-            "--refresh-token",
-            "ref_1",
-            "--scope",
-            "repo",
-        ],
-        "200 OK",
-        r#"{"server":"gh","authenticated":true,"scope":"repo"}"#,
-    );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(
-        (req.method.as_str(), req.route.as_str()),
-        ("POST", "/api/mcp/gh/auth/token")
-    );
-    assert_eq!(
-        req.body,
-        r#"{"accessToken":"tok_1","refreshToken":"ref_1","scope":"repo"}"#
-    );
-
-    let (out, req) = h.mock_call(&["mcp", "auth", "logout", "gh"], "204 No Content", "");
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(
-        (req.method.as_str(), req.route.as_str()),
-        ("DELETE", "/api/mcp/gh/auth")
-    );
-    assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        "{\"loggedOut\":\"gh\"}\n"
-    );
     assert!(!h.sentinel.exists());
 }
 

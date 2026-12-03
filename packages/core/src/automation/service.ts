@@ -26,6 +26,7 @@ import { PlatformNode } from "../effect/platform.ts"
 import { Mcp } from "../mcp.ts"
 import { ProjectStore } from "../project/store.ts"
 import { logFailure } from "../reactor.ts"
+import { Secret } from "../secret/secret.ts"
 import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
 import { AutomationCode } from "./code.ts"
@@ -68,6 +69,7 @@ export class Service extends Context.Service<Service, Interface>()("vibest/Autom
 
 export const make = Effect.gen(function* () {
   const store = yield* AutomationStore.Service
+  const secrets = yield* Secret.Service
   const codemode = yield* CodeMode.Service
   const mcp = yield* Mcp.Service
   const sessions = yield* Session.Service
@@ -256,7 +258,10 @@ export const make = Effect.gen(function* () {
       name: input.name,
       trigger: normalizedTrigger,
       tz,
-      action: input.action,
+      action:
+        input.action.type === "prompt"
+          ? { ...input.action, prompt: secrets.redact(input.action.prompt) }
+          : input.action,
       nextDueAt: nextDueAt ?? null,
       expiresAt,
       eventPosition: normalizedTrigger.type === "event" ? {} : null,
@@ -381,6 +386,7 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
+    Secret.node,
     AutomationStore.node,
     CodeMode.node,
     Mcp.node,

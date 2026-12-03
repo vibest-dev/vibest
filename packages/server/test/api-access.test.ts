@@ -11,6 +11,8 @@ import { FakeRuntime, makeRepository, until } from "@vibest/testkit/fakes"
 import { asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Effect, Schema, Stream } from "effect"
 
+const attempt = { integrationID: Integration.ID.make("x"), attemptID: Integration.AttemptID.make("con_a") }
+
 const decisionRequest = Schema.decodeUnknownSync(Generate.DecisionRequest)({
   model: { providerID: "p", id: "m" },
   input: [{ type: "text", text: "t" }],
@@ -144,16 +146,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["mcp.events", c["server.mcp"]["mcp.events"]({ params: { server: "demo" }, query: {} })],
         ["mcp.skills", c["server.mcp"]["mcp.skills"]({ params: { server: "demo" }, query: {} })],
         ["mcp.read", c["server.mcp"]["mcp.read"]({ params: { server: "demo" }, payload: { uri: "skill://a" } })],
-        ["mcp.authStart", c["server.mcp"]["mcp.authStart"]({ params: { server: "demo" } })],
-        [
-          "mcp.authComplete",
-          c["server.mcp"]["mcp.authComplete"]({ params: { server: "demo" }, payload: { redirectUrlOrCode: "c" } }),
-        ],
-        [
-          "mcp.authSetToken",
-          c["server.mcp"]["mcp.authSetToken"]({ params: { server: "demo" }, payload: { accessToken: "t" } }),
-        ],
-        ["mcp.authLogout", c["server.mcp"]["mcp.authLogout"]({ params: { server: "demo" } })],
         ["codemode.execute", c["server.codemode"]["codemode.execute"]({ payload: { code: "return 1;" } })],
         ["codemode.declarations", c["server.codemode"]["codemode.declarations"]({ query: {} })],
         [
@@ -194,6 +186,16 @@ describe("vibest.sock access and endpoint coverage", () => {
             payload: { key: "k" },
           }),
         ],
+        [
+          "integration.oauthConnect",
+          c["server.integration"]["integration.oauthConnect"]({ params: { integrationID: Integration.ID.make("x") } }),
+        ],
+        ["integration.oauthStatus", c["server.integration"]["integration.oauthStatus"]({ params: attempt })],
+        [
+          "integration.oauthComplete",
+          c["server.integration"]["integration.oauthComplete"]({ params: attempt, payload: {} }),
+        ],
+        ["integration.oauthCancel", c["server.integration"]["integration.oauthCancel"]({ params: attempt })],
         ["credential.list", c["server.credential"]["credential.list"]({})],
         [
           "credential.activate",
@@ -203,6 +205,12 @@ describe("vibest.sock access and endpoint coverage", () => {
           "credential.remove",
           c["server.credential"]["credential.remove"]({ params: { credentialID: Credential.ID.make("cred_a") } }),
         ],
+        ["secret.list", c["server.secret"]["secret.list"]({})],
+        ["secret.set", c["server.secret"]["secret.set"]({ params: { name: "k" }, payload: { value: "v" } })],
+        ["secret.remove", c["server.secret"]["secret.remove"]({ params: { name: "k" } })],
+        ["secret.reveal", c["server.secret"]["secret.reveal"]({ params: { name: "k" } })],
+        ["secret.read", c["server.secret"]["secret.read"]({ payload: { path: "/k" } })],
+        ["secret.write", c["server.secret"]["secret.write"]({ payload: { path: "/k", content: "" } })],
         ["generate.decisions", c["server.generate"]["generate.decisions"]({ payload: decisionRequest })],
       ]
 

@@ -56,6 +56,7 @@ import { PluginHandler } from "./handlers/plugin.ts"
 import { ProjectHandler } from "./handlers/project.ts"
 import { RemoteHandler, routingLayer } from "./handlers/remote.ts"
 import { RuntimeHandler } from "./handlers/runtime.ts"
+import { SecretHandler } from "./handlers/secret.ts"
 import { ServerHandler, ServerHandlers } from "./handlers/server.ts"
 import { SessionHandler } from "./handlers/session.ts"
 import { SubscriptionHandler } from "./handlers/subscription.ts"
@@ -70,6 +71,7 @@ import { Machines } from "./machine/machines.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
 import { Remote } from "./machine/remote.ts"
 import { defectResponseLayer } from "./middleware/defect-response.ts"
+import { redactResponseLayer } from "./middleware/redact-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import { services } from "./services.ts"
 import { UpdateCheck } from "./update-check.ts"
@@ -93,6 +95,7 @@ export const handlersCore = Layer.mergeAll(
   AutomationHandler,
   IntegrationHandler,
   CredentialHandler,
+  SecretHandler,
   GenerateHandler,
   TaskHandler,
   AttentionHandler,
@@ -115,6 +118,7 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.provide(ProtocolMiddlewareLive),
   Layer.provide(schemaErrorLayer),
   Layer.merge(defectResponseLayer),
+  Layer.merge(redactResponseLayer),
 )
 
 const unixServerLayer = HttpRouter.serve(apiRoutes).pipe(Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)))

@@ -1,4 +1,8 @@
-import { Config, Effect, Formatter, Layer, Logger, Option, Predicate, Random, References } from "effect"
+import { Config, Context, Effect, Formatter, Layer, Logger, Option, Predicate, Random, References } from "effect"
+
+export const LogRedaction = Context.Reference<(line: string) => string>("vibest/LogRedaction", {
+  defaultValue: () => (line) => line,
+})
 
 const logfmt = (run: string) =>
   Logger.map(Logger.formatStructured, (output) => {
@@ -68,7 +72,11 @@ const minimumLogLevel = Layer.effect(
 )
 
 const runLogger = Random.nextIntBetween(0, 0xffffffff).pipe(
-  Effect.map((n) => Logger.withConsoleError(logfmt(n.toString(16).padStart(8, "0")))),
+  Effect.map((n) => {
+    const format = logfmt(n.toString(16).padStart(8, "0"))
+
+    return Logger.withConsoleError(Logger.make((options) => options.fiber.getRef(LogRedaction)(format.log(options))))
+  }),
 )
 
 export const layer = Layer.mergeAll(Logger.layer([runLogger]), minimumLogLevel)

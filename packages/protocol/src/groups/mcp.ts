@@ -122,52 +122,6 @@ export const McpGroup = HttpApiGroup.make("server.mcp")
       OpenApi.annotations({ identifier: "mcp.read", summary: "Read a skill:// or MCP resource URI with digest check" }),
     ),
   )
-  .add(
-    HttpApiEndpoint.post("mcp.authStart", "/api/mcp/:server/auth/start", {
-      params: ServerPath,
-      success: Mcp.AuthStartResult,
-      error: [Forbidden, Mcp.NotFoundError, Mcp.AuthError],
-    })
-      .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "mcp.authStart", summary: "Start MCP OAuth flow" })),
-  )
-  .add(
-    HttpApiEndpoint.post("mcp.authComplete", "/api/mcp/:server/auth/complete", {
-      params: ServerPath,
-      payload: Schema.Struct({
-        redirectUrlOrCode: Schema.String,
-        state: Schema.optional(Schema.String),
-      }),
-      success: Mcp.AuthCompleteResult,
-      error: [Forbidden, Mcp.NotFoundError, Mcp.AuthError],
-    })
-      .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "mcp.authComplete", summary: "Complete MCP OAuth flow" })),
-  )
-  .add(
-    HttpApiEndpoint.post("mcp.authSetToken", "/api/mcp/:server/auth/token", {
-      params: ServerPath,
-      payload: Schema.Struct({
-        accessToken: Schema.String,
-        refreshToken: Schema.optional(Schema.String),
-        expiresAt: Schema.optional(Schema.Number),
-        scope: Schema.optional(Schema.String),
-      }),
-      success: Mcp.AuthCompleteResult,
-      error: [Forbidden, Mcp.NotFoundError, Mcp.AuthError],
-    })
-      .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "mcp.authSetToken", summary: "Set static MCP token" })),
-  )
-  .add(
-    HttpApiEndpoint.delete("mcp.authLogout", "/api/mcp/:server/auth", {
-      params: ServerPath,
-      success: Schema.Void,
-      error: [Forbidden, Mcp.NotFoundError, Mcp.AuthError],
-    })
-      .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "mcp.authLogout", summary: "Remove MCP OAuth credentials" })),
-  )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "mcp" }))

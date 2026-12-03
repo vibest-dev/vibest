@@ -22,6 +22,7 @@ import {
 import { LayerNode } from "@vibest/util/layer-node"
 import { Config, Context, Effect, Layer, Option, Predicate, Schema, Struct } from "effect"
 
+import { Secret } from "../secret/secret.ts"
 import { Credential } from "./credential.ts"
 import { DecisionPackages } from "./decision-packages.ts"
 import { ModelsDev } from "./models-dev.ts"
@@ -139,6 +140,7 @@ export const make = Effect.gen(function* () {
   const provider = yield* Provider.Service
   const modelsDev = yield* ModelsDev.Service
   const credentials = yield* Credential.Service
+  const secrets = yield* Secret.Service
 
   const envValue = (names: ReadonlyArray<string>) =>
     Effect.forEach(names, (name) => Config.String(name).pipe(Config.option, Effect.orElseSucceed(Option.none))).pipe(
@@ -214,6 +216,15 @@ export const make = Effect.gen(function* () {
     return { ...settings, baseURL: baseURL.replace(PROVIDER_VARIABLE, (_, name: string) => values.get(name) ?? "") }
   })
 
+  const withSecrets = <R extends Readonly<Record<string, unknown>>>(record: R) =>
+    Effect.forEach(
+      Object.entries(record),
+      ([name, value]): Effect.Effect<readonly [string, unknown], InvalidRequestError | ServiceUnavailableError> =>
+        Predicate.isString(value)
+          ? secrets.resolve(value).pipe(Effect.map((resolved) => [name, resolved] as const))
+          : Effect.succeed([name, value] as const),
+    ).pipe(Effect.map((entries): R => ({ ...record, ...Object.fromEntries(entries) })))
+
   const resolve = Effect.fn("Generate.resolve")(function* (ref: Model.Ref) {
     const runtime = yield* runtimeInfo(ref)
 
@@ -227,7 +238,8 @@ export const make = Effect.gen(function* () {
     )
 
     if (load === undefined) return yield* noRoute
-    const prepared = yield* expandBaseURL(ref, runtime.settings)
+    const prepared = yield* expandBaseURL(ref, runtime.settings).pipe(Effect.flatMap(withSecrets))
+    const headers = runtime.headers === undefined ? undefined : yield* withSecrets(runtime.headers)
 
     const keyless =
       runtime.key === undefined && !hasConfiguredAuth(prepared) && DecisionPackages.USES_API_KEY.has(runtime.package)
@@ -235,7 +247,7 @@ export const make = Effect.gen(function* () {
     const settings: DecisionPackages.Settings = {
       ...(runtime.key === undefined ? prepared : Struct.omit(prepared, CREDENTIAL_SETTINGS)),
       ...(runtime.canonical !== undefined && { provider: runtime.canonical }),
-      ...(runtime.headers !== undefined && { headers: runtime.headers }),
+      ...(headers !== undefined && { headers }),
       ...(runtime.body !== undefined && { body: runtime.body }),
       ...(runtime.key !== undefined && { apiKey: runtime.key }),
       ...(keyless && { apiKey: false }),
@@ -302,5 +314,5 @@ export const layer = Layer.effect(Service, make).pipe(Layer.provide(AI.fetchLaye
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Provider.node, ModelsDev.node, Credential.node],
+  deps: [Provider.node, ModelsDev.node, Credential.node, Secret.node],
 })

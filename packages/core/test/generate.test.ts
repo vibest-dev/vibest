@@ -5,6 +5,7 @@ import { Credential } from "@vibest/core/provider/credential"
 import { Generate } from "@vibest/core/provider/generate"
 import { ModelsDev } from "@vibest/core/provider/models-dev"
 import { Provider } from "@vibest/core/provider/provider"
+import { Secret } from "@vibest/core/secret/secret"
 import { ConfigProvider, Generate as Schemas } from "@vibest/schema/provider"
 import { Effect, Layer, Option, Schema } from "effect"
 import { Headers, HttpClient, HttpClientResponse } from "effect/http"
@@ -45,8 +46,7 @@ const layer = Layer.effect(Generate.Service, Generate.make).pipe(
       Provider.Service,
       Provider.Service.of({
         configured: Effect.succeed({ local: configured }),
-        integrations: Effect.die("unused"),
-        connectKey: () => Effect.die("unused"),
+        definitions: Effect.die("unused"),
       }),
     ),
   ),
@@ -56,9 +56,28 @@ const layer = Layer.effect(Generate.Service, Generate.make).pipe(
       Credential.Service,
       Credential.Service.of({
         list: Effect.succeed([]),
+        get: () => Effect.die("unused"),
         create: () => Effect.die("unused"),
         activate: () => Effect.die("unused"),
         remove: () => Effect.die("unused"),
+        refresh: () => Effect.die("unused"),
+      }),
+    ),
+  ),
+  Layer.provide(
+    Layer.succeed(
+      Secret.Service,
+      Secret.Service.of({
+        list: Effect.die("unused"),
+        reveal: () => Effect.die("unused"),
+        set: () => Effect.die("unused"),
+        remove: () => Effect.die("unused"),
+        known: Effect.die("unused"),
+        redact: (text) => text,
+        redactJson: (text) => text,
+        resolve: Effect.succeed,
+        read: () => Effect.die("unused"),
+        write: () => Effect.die("unused"),
       }),
     ),
   ),

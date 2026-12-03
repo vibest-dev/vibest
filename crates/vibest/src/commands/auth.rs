@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use vibest_sock::{Method, encode_uri_component};
 
 use crate::ask::{ask_choice, is_interactive};
-use crate::caller::agent_session_from_env;
+use crate::caller::{command_line, refuse_to_agent};
 use crate::parse::Values;
 use crate::rpc::{RpcOutcome, request_json, write_stderr_line, write_stdout_line};
 
@@ -152,10 +152,7 @@ fn resolve_integration(integrations: &[Value], target: &str) -> Result<Value, St
 }
 
 fn list(as_json: bool) -> Result<(), String> {
-    let integrations: Vec<Value> = load_integrations()?
-        .into_iter()
-        .filter(|integration| !connections(integration).is_empty())
-        .collect();
+    let integrations = load_integrations()?;
     if as_json {
         let shown: Vec<Value> = integrations
             .iter()
@@ -163,6 +160,7 @@ fn list(as_json: bool) -> Result<(), String> {
                 json!({
                     "id": integration["id"],
                     "name": integration["name"],
+                    "methods": integration["methods"],
                     "connections": integration["connections"],
                 })
             })
@@ -173,19 +171,28 @@ fn list(as_json: bool) -> Result<(), String> {
     let rows: Vec<(String, String, &str)> = integrations
         .iter()
         .flat_map(|integration| {
-            connections(integration).into_iter().map(|connection| {
-                let stored = text(&connection, "type") == "credential";
-                let source = text(&connection, if stored { "label" } else { "name" }).to_string();
-                (
-                    text(integration, "name").to_string(),
-                    source,
-                    if stored { "stored" } else { "environment" },
-                )
-            })
+            let name = text(integration, "name").to_string();
+            let found = connections(integration);
+            if found.is_empty() {
+                return vec![(name, text(integration, "id").to_string(), "not connected")];
+            }
+            found
+                .into_iter()
+                .map(|connection| {
+                    let stored = text(&connection, "type") == "credential";
+                    let source =
+                        text(&connection, if stored { "label" } else { "name" }).to_string();
+                    (
+                        name.clone(),
+                        source,
+                        if stored { "stored" } else { "environment" },
+                    )
+                })
+                .collect()
         })
         .collect();
     if rows.is_empty() {
-        write_stdout_line("No authenticated integrations");
+        write_stdout_line("No integrations");
         return Ok(());
     }
     let width = rows
@@ -204,20 +211,11 @@ fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_default()
 }
 
-fn agent_login_refusal(target: Option<&str>) -> String {
-    let run = target.map_or_else(
-        || "vibest auth login".to_string(),
-        |target| format!("vibest auth login {target}"),
-    );
-    format!(
-        "Forbidden: vibest auth login is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  {run}"
-    )
-}
-
 fn login(target: Option<&str>, method: Option<&str>, answers: &[String]) -> Result<(), String> {
-    if agent_session_from_env().is_some() {
-        return Err(agent_login_refusal(target));
-    }
+    refuse_to_agent(
+        "vibest auth login",
+        &command_line("vibest auth login", &[target]),
+    )?;
     if target.is_none() {
         require_interactive(
             "Pass an integration ID or name when running without an interactive terminal",
@@ -230,35 +228,18 @@ fn login(target: Option<&str>, method: Option<&str>, answers: &[String]) -> Resu
         None => pick_login_integration(&integrations)?,
     };
     let name = text(&integration, "name").to_string();
-    let methods: Vec<Value> = match integration.get("methods") {
-        Some(Value::Array(items)) => items
-            .iter()
-            .filter(|item| text(item, "type") == "key")
-            .cloned()
-            .collect(),
-        _ => Vec::new(),
-    };
-    let Some(key_method) = methods.first() else {
-        return Err(format!("{name} has no interactive login methods"));
-    };
-    if let Some(method) = method {
-        let label = key_method.get("label").and_then(Value::as_str);
-        if !method.eq_ignore_ascii_case("key")
-            && !label.is_some_and(|label| label.eq_ignore_ascii_case(method))
-        {
-            return Err(format!(
-                "Authentication method not found: {method}. Available: key"
-            ));
-        }
-    }
+    let chosen = choose_method(&integration, &name, method)?;
     if let Some(answer) = answers.first() {
         return Err(match answer.find('=') {
             Some(index) if index > 0 => format!("Unknown form field: {}", &answer[..index]),
             _ => "Expected --answer key=value".to_string(),
         });
     }
+    if text(&chosen, "type") == "oauth" {
+        return login_oauth(&integration, &name);
+    }
     require_interactive("API key input requires an interactive terminal")?;
-    let prompt = key_method
+    let prompt = chosen
         .get("label")
         .and_then(Value::as_str)
         .map_or_else(|| format!("Enter your {name} API key"), str::to_string);
@@ -274,6 +255,124 @@ fn login(target: Option<&str>, method: Option<&str>, answers: &[String]) -> Resu
     write_stdout_line(&format!("Connected to {name}"));
     write_stdout_line("Done");
     Ok(())
+}
+
+fn method_name(method: &Value) -> &str {
+    method
+        .get("label")
+        .and_then(Value::as_str)
+        .unwrap_or_else(|| text(method, "type"))
+}
+
+fn choose_method(integration: &Value, name: &str, wanted: Option<&str>) -> Result<Value, String> {
+    let methods: Vec<Value> = match integration.get("methods") {
+        Some(Value::Array(items)) => items
+            .iter()
+            .filter(|item| matches!(text(item, "type"), "key" | "oauth"))
+            .cloned()
+            .collect(),
+        _ => Vec::new(),
+    };
+    if methods.is_empty() {
+        return Err(format!("{name} has no interactive login methods"));
+    }
+    if let Some(wanted) = wanted {
+        return methods
+            .iter()
+            .find(|method| {
+                text(method, "type").eq_ignore_ascii_case(wanted)
+                    || method_name(method).eq_ignore_ascii_case(wanted)
+            })
+            .cloned()
+            .ok_or_else(|| {
+                let available: Vec<&str> = methods.iter().map(|m| text(m, "type")).collect();
+                format!(
+                    "Authentication method not found: {wanted}. Available: {}",
+                    available.join(", ")
+                )
+            });
+    }
+    if let [only] = methods.as_slice() {
+        return Ok(only.clone());
+    }
+    require_interactive("Pass --method when running without an interactive terminal")?;
+    let labels: Vec<String> = methods.iter().map(|m| method_name(m).to_string()).collect();
+    let picked = ask_choice("Select login method", &labels).ok_or("Cancelled")?;
+    Ok(methods[picked].clone())
+}
+
+fn open_in_browser(url: &str) {
+    let opener = if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let _ = std::process::Command::new(opener)
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
+fn pasted_lines() -> std::sync::mpsc::Receiver<String> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in io::stdin().lines() {
+            let Ok(line) = line else { break };
+            let line = line.trim().to_string();
+            if !line.is_empty() && sender.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    receiver
+}
+
+fn login_oauth(integration: &Value, name: &str) -> Result<(), String> {
+    let route = format!(
+        "/api/integration/{}/connect/oauth",
+        encode_uri_component(text(integration, "id"))
+    );
+    let attempt = call(Method::Post, &route, None)?;
+    let url = text(&attempt, "url");
+    write_stdout_line(&format!("Go to: {url}"));
+    write_stdout_line(text(&attempt, "instructions"));
+    if is_interactive() {
+        open_in_browser(url);
+    }
+    let attempt_route = format!(
+        "{route}/{}",
+        encode_uri_component(text(&attempt, "attemptID"))
+    );
+    let pasted = pasted_lines();
+    loop {
+        if let Ok(code) = pasted.try_recv()
+            && let Err(message) = call(
+                Method::Post,
+                &format!("{attempt_route}/complete"),
+                Some(&json!({ "code": code })),
+            )
+        {
+            write_stderr_line(&message);
+        }
+        let status = call(Method::Get, &attempt_route, None)?;
+        match text(&status, "status") {
+            "complete" => {
+                write_stdout_line(&format!("Connected to {name}"));
+                write_stdout_line("Done");
+                return Ok(());
+            }
+            "failed" => {
+                return Err(format!(
+                    "Authentication failed: {}",
+                    text(&status, "message")
+                ));
+            }
+            "expired" => return Err("Authentication expired".to_string()),
+            _ => std::thread::sleep(std::time::Duration::from_millis(300)),
+        }
+    }
 }
 
 fn pick_login_integration(integrations: &[Value]) -> Result<Value, String> {
@@ -295,7 +394,7 @@ fn pick_login_integration(integrations: &[Value]) -> Result<Value, String> {
     Ok(choices[picked].clone())
 }
 
-fn read_secret(prompt: &str) -> Result<String, String> {
+pub(crate) fn read_secret(prompt: &str) -> Result<String, String> {
     let fd = io::stdin().as_raw_fd();
     let mut original = std::mem::MaybeUninit::<libc::termios>::uninit();
     let saved = unsafe { libc::tcgetattr(fd, original.as_mut_ptr()) } == 0;
@@ -333,6 +432,11 @@ enum Account {
 }
 
 fn account(kind: Account, target: Option<&str>, credential: Option<&str>) -> Result<(), String> {
+    let command = match kind {
+        Account::Logout => "vibest auth logout",
+        Account::Switch => "vibest auth switch",
+    };
+    refuse_to_agent(command, &command_line(command, &[target, credential]))?;
     let interactive_needed =
         "Pass an integration ID or name when running without an interactive terminal";
     if target.is_none() {

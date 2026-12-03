@@ -27,6 +27,7 @@ import { terminalPresence } from "../inbox.ts"
 import { Plugins } from "../plugin.ts"
 import { Processes } from "../runtime/processes.ts"
 import { formatTerminal, machinesListing, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
+import { KEY_ENV } from "../secret/store.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { Placement, runtimeEnv } from "./placement.ts"
@@ -364,7 +365,7 @@ const make = Effect.gen(function* () {
                 cwd: openCwd,
                 label: title,
                 home: layout.home,
-                env: { VIBEST_PROJECT_ID: id, VIBEST_SESSION_ID: sessionId },
+                env: { VIBEST_PROJECT_ID: id, VIBEST_SESSION_ID: sessionId, [KEY_ENV]: "" },
                 focus: input.focus,
                 near,
               }).pipe(

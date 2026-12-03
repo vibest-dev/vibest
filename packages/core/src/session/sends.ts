@@ -7,6 +7,7 @@ import { archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { RemoteStore } from "../remote/store.ts"
+import { Secret } from "../secret/secret.ts"
 import { SessionStore } from "./store.ts"
 
 export * as Sends from "./sends.ts"
@@ -20,6 +21,7 @@ export const make = Effect.gen(function* () {
   const inboxStore = yield* InboxStore.Service
   const remoteStore = yield* RemoteStore.Service
   const fs = yield* FileSystem.FileSystem
+  const secrets = yield* Secret.Service
 
   const getRow = (id: string) =>
     sessionStore
@@ -46,7 +48,7 @@ export const make = Effect.gen(function* () {
       (directory !== undefined && directory !== "" && !(yield* fs.exists(directory).pipe(Effect.orDie)))
     )
       return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
-    const row = yield* inboxStore.insertSend(id, message, sender, request)
+    const row = yield* inboxStore.insertSend(id, secrets.redact(message), sender, request)
 
     if (!row) return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
   })
@@ -54,9 +56,10 @@ export const make = Effect.gen(function* () {
   const admit = Effect.fn("Sends.admit")(function* (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
-    message: string,
+    raw: string,
     request?: string,
   ) {
+    const message = secrets.redact(raw)
     const toRemote = yield* remoteStore.sendToLinkedRemote(sender.sessionId, input, message, request)
 
     if (toRemote === "unknown")
@@ -158,5 +161,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [SessionStore.node, InboxStore.node, RemoteStore.node, PlatformNode.fileSystem],
+  deps: [SessionStore.node, InboxStore.node, RemoteStore.node, PlatformNode.fileSystem, Secret.node],
 })

@@ -368,6 +368,7 @@ const ROOT_COMMANDS: &[CommandSpec] = &[
     system::UPDATE,
     system::SERVER,
     system::AUTH,
+    system::SECRET,
     system::LOGIN,
     system::CONNECT,
 ];

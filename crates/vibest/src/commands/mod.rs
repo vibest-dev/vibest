@@ -15,6 +15,7 @@ pub mod project;
 pub mod resources;
 pub mod result;
 pub mod run;
+pub mod secret;
 pub mod server;
 pub mod session_actions;
 pub mod session_links;
@@ -77,6 +78,7 @@ pub enum Command {
     Task(task::TaskCommand),
     Attention(attention::AttentionCommand),
     Auth(auth::AuthCommand),
+    Secret(secret::SecretCommand),
     Resource(resources::ResourceCommand),
     Catalog(catalog::CatalogCommand),
     Skill(skill::SkillCommand),
@@ -114,12 +116,12 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["session", sub] => session_links::from_values(sub, values, args).map(Command::SessionLink),
         ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
         ["mcp", sub] => mcp::from_values(sub, values).map(Command::Mcp),
-        ["mcp", "auth", sub] => mcp::from_auth_values(sub, values).map(Command::Mcp),
         ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
         ["task", sub] => task::from_values(sub, values).map(Command::Task),
         ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
         ["auth", sub] => auth::from_values(sub, values).map(Command::Auth),
         ["login"] => Some(Command::Auth(auth::login_from_values(values))),
+        ["secret", sub] => secret::from_values(sub, values).map(Command::Secret),
         [group @ ("harness" | "agent"), "ls"] => {
             resources::from_values(group, values).map(Command::Resource)
         }
@@ -171,6 +173,7 @@ pub fn run(command: &Command) -> ExitCode {
         Command::Task(cmd) => task::run(cmd),
         Command::Attention(cmd) => attention::run(cmd),
         Command::Auth(cmd) => auth::run(cmd),
+        Command::Secret(cmd) => secret::run(cmd),
         Command::Resource(cmd) => resources::run(cmd),
         Command::Catalog(cmd) => catalog::run(cmd),
         Command::Skill(cmd) => skill::run(cmd),
