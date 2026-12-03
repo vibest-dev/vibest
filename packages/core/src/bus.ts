@@ -554,7 +554,7 @@ const firstDifference = (
   return undefined
 }
 
-export const copyWholeLog = (stored: SqlClient.SqlClient, scratch: SqlClient.SqlClient) =>
+const copyWholeLog = (stored: SqlClient.SqlClient, scratch: SqlClient.SqlClient) =>
   scratch.withTransaction(
     Effect.gen(function* () {
       for (const statement of LOG_SCHEMA) yield* scratch.unsafe(statement)

@@ -70,8 +70,6 @@ export const buildRustEntrypoint = (outfile: string, target?: PlatformTarget): n
   return 0
 }
 
-const PGO_PRIORITY = ["foreground"] as const
-
 const SIGNALS: ReadonlyArray<readonly [NodeJS.Signals, number]> = [
   ["SIGHUP", 1],
   ["SIGINT", 2],
@@ -377,11 +375,7 @@ export const buildBinaries = async (
         activeChild = undefined
       }
 
-      const orderFiles = PGO_PRIORITY.flatMap((name) => {
-        const orderFile = path.join(tempDir, `order-${name}.txt`)
-
-        return fs.existsSync(orderFile) && fs.statSync(orderFile).size > 0 ? [orderFile] : []
-      })
+      const orderFiles = fs.existsSync(fgOrderFile) && fs.statSync(fgOrderFile).size > 0 ? [fgOrderFile] : []
 
       for (const job of jobs) {
         const code = await compileBinary({

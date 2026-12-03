@@ -3,10 +3,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use vibest_api::{CallerHeaders, Client, socket_path_in, vibest_home};
-use vibest_api_types::{AgentOutdatedResponse, AgentRestartRequest, PROTOCOL, endpoints};
+use vibest_api_types::{AgentOutdatedResponse, AgentRestartRequest, endpoints};
 
-use crate::commands::daemon::{ask_yes_no, is_interactive, ping_protocol};
-use crate::rpc::{format_incompatible_daemon, write_stdout_line};
+use crate::commands::daemon::{ask_yes_no, is_interactive};
+use crate::rpc::{format_incompatible_daemon, ping_matches_protocol, write_stdout_line};
 
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -29,7 +29,7 @@ async fn connected_cli_client(home: &Path) -> Result<Client, String> {
             socket.display()
         )
     })?;
-    if ping_protocol(&ping) != Some(PROTOCOL) {
+    if !ping_matches_protocol(&ping) {
         return Err(format_incompatible_daemon(&socket, &ping));
     }
     Ok(client)

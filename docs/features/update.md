@@ -27,8 +27,9 @@ messages still arrive.
 
 ## U3. A refused handoff leaves the old daemon serving
 
-When the new vibest refuses the handoff before it takes over (for example, it cannot open the database), the old
-vibestd keeps serving as before.
+When a handoff cannot start the new vibestd or is refused before the takeover, the old vibestd keeps serving as before.
+Database schema changes are applied atomically in one SQLite transaction when the new vibestd starts (no pre-flight
+`import-check`).
 
 ## U4. A session does not update vibest
 
@@ -46,16 +47,6 @@ the same harness. Moving the work to another harness or login is the creator's d
 
 `vibest daemon restart` onto another vibest offers to restart the agents still on an old integration, and restarts them
 in place: the same pane and conversation, a new harness process, and the new integration version.
-
-## U9. Update to a version that cannot open the database
-
-`vibest update` to a version that cannot open the database installs nothing: the old vibestd and install stay as they
-were. After the steps its message names, the update installs.
-
-## U10. Restart onto a version that cannot open the database
-
-`vibest daemon restart` onto a vibest that cannot open the database stops nothing and asks nothing: the same vibestd
-keeps answering. Once the database fits, a restart replaces it.
 
 ## U11. An update from an older protocol restarts the agents
 

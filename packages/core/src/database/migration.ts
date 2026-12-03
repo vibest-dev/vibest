@@ -58,24 +58,6 @@ const bootstrap = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>
 const pendingIn = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>
   appliedIds(sql).pipe(Effect.map((applied) => input.filter((migration) => !applied.has(migration.id))))
 
-export const runMigrations = (
-  sql: SqlClient.SqlClient,
-  pending: ReadonlyArray<Migration>,
-  record: (id: string) => Effect.Effect<void, SqlError.SqlError>,
-) =>
-  pending.length === 0
-    ? Effect.void
-    : Effect.gen(function* () {
-        yield* sql`DROP TRIGGER event_no_update`
-
-        for (const migration of pending) {
-          yield* migration.up(sql)
-          yield* record(migration.id)
-        }
-
-        yield* sql.unsafe(APPEND_ONLY_TRIGGER)
-      })
-
 export const open = (input: ReadonlyArray<Migration> = migrations) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
@@ -91,7 +73,15 @@ export const open = (input: ReadonlyArray<Migration> = migrations) =>
       Effect.gen(function* () {
         const pending = yield* pendingIn(sql, input)
 
-        if (pending.length > 0) yield* runMigrations(sql, pending, (id) => markApplied(sql, id))
+        if (pending.length === 0) return
+        yield* sql`DROP TRIGGER event_no_update`
+
+        for (const migration of pending) {
+          yield* migration.up(sql)
+          yield* markApplied(sql, migration.id)
+        }
+
+        yield* sql.unsafe(APPEND_ONLY_TRIGGER)
       }),
     )
   })
