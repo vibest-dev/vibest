@@ -3,7 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
-import { binary, expect, harnesses, until, type World } from "../world.ts"
+import { binary, expect, until, type World } from "../world.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
 import { fakeSsh, setup, sh, stopVibestd, type Setup } from "./machines.ts"
 
@@ -42,7 +42,6 @@ const disableCapability = (bytes: Buffer, name: string) => {
 
 const beforeRepositoryLists = (w: World) =>
   buildPackagedVibest(w, path.join(w.root, `before-repo-lists-${crypto.randomUUID().slice(0, 8)}`), {
-    harnessesDir: harnesses,
     patchDaemon: (bytes) => {
       disableCapability(bytes, "remoteSpawnRepositories")
       disableCapability(bytes, "remoteSpawnProject")
