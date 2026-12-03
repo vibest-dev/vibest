@@ -26,6 +26,7 @@ export interface Interface {
   readonly set: (input: SetInput) => Effect.Effect<void, ServiceUnavailableError>
   readonly remove: (name: string) => Effect.Effect<void, SecretNotFoundError | ServiceUnavailableError>
   readonly known: Effect.Effect<ReadonlyArray<Redact.Known>, ServiceUnavailableError>
+  readonly resolve: (text: string) => Effect.Effect<string, InvalidRequestError | ServiceUnavailableError>
   readonly read: (file: string) => Effect.Effect<string, InvalidRequestError | ServiceUnavailableError>
   readonly write: (
     file: string,
@@ -156,8 +157,7 @@ export const make = Effect.gen(function* () {
     return Redact.redactUnvaulted(replaced, yield* hashesOf(Redact.unvaultedValues(replaced)))
   })
 
-  const write = Effect.fn("Secret.write")(function* (file: string, content: string) {
-    const target = yield* absolute(file)
+  const restoreNamed = Effect.fn("Secret.restoreNamed")(function* (content: string) {
     const restorable = new Map((yield* store.read).secrets.map(({ name, value }) => [name, value] as const))
 
     for (const { name, value } of yield* activeKeys) restorable.set(name, value)
@@ -165,6 +165,16 @@ export const make = Effect.gen(function* () {
     const named = Redact.restore(content, (name) => restorable.get(name))
 
     if (named.missing.length > 0) return yield* invalid(missingMessage(named.missing))
+
+    return named
+  })
+
+  const resolve = (text: string) =>
+    text.includes(Redact.PREFIX) ? restoreNamed(text).pipe(Effect.map((named) => named.content)) : Effect.succeed(text)
+
+  const write = Effect.fn("Secret.write")(function* (file: string, content: string) {
+    const target = yield* absolute(file)
+    const named = yield* restoreNamed(content)
 
     const existing = Redact.hasUnvaulted(named.content) ? yield* readFile(target) : ""
     const hash = yield* hashesOf(Redact.unvaultedValues(existing))
@@ -182,7 +192,7 @@ export const make = Effect.gen(function* () {
     return { restored: named.restored.length + unvaulted.restored }
   })
 
-  return Service.of({ list, reveal, set, remove, known, read, write })
+  return Service.of({ list, reveal, set, remove, known, read, write, resolve })
 })
 
 export const layer = Layer.effect(Service, make)

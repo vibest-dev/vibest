@@ -39,3 +39,11 @@ name leaves the file alone.
 values in `KEY=VALUE`, `key: value` and `"key": "value"` lines) with `<vibest-secret:UNVAULTED:sha256:HASH>`;
 `vibest secret write` puts the file's own value back for each such placeholder. Working means an unvaulted `sk-…`
 reads as UNVAULTED and writing back what was read leaves the file unchanged.
+
+## SEC5. Placeholders in vibestd's own config
+
+A string in an MCP server's `headers`, `bearerToken`, `environment` or `oauth.clientSecret` (`mcp.json`), or in a
+provider's `settings` and `headers` (`vibest.json`), may hold `<vibest-secret:NAME>` placeholders beside the
+`!command` form; vibestd puts the stored value in when it connects, so the files agents can read hold no token. A
+missing name fails the connection with the `vibest secret set` command for the user. Working means a server whose header
+is a placeholder receives the stored value, and vibestd's listing shows only the placeholder.

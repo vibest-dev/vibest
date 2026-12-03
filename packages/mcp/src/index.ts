@@ -3,6 +3,7 @@ import { PlatformNode } from "@vibest/core/effect/platform"
 import { Integrations } from "@vibest/core/integration/integration"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { Credential } from "@vibest/core/provider/credential"
+import { Secret } from "@vibest/core/secret/secret"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -79,6 +80,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const pool = yield* McpPool.Service
   const credentials = yield* Credential.Service
+  const secrets = yield* Secret.Service
   const integrations = yield* Integrations.Service
   const metadataCache = yield* McpMetadataCache.Service
   const root = yield* Effect.scope
@@ -102,6 +104,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     spawner,
     pool,
     credentials,
+    secrets,
     metadataCache,
     servers,
     locks,
@@ -736,6 +739,7 @@ export const node = LayerNode.make({
     Bus.node,
     McpPool.node,
     Credential.node,
+    Secret.node,
     Integrations.node,
     McpMetadataCache.node,
   ],

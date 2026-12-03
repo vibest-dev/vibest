@@ -8,10 +8,12 @@ import { BunServices } from "@effect/platform-bun"
 import { Bus } from "@vibest/core/bus"
 import { Integrations } from "@vibest/core/integration/integration"
 import { Credential } from "@vibest/core/provider/credential"
+import { Secret } from "@vibest/core/secret/secret"
 import { SecretStore } from "@vibest/core/secret/store"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { Cause, Effect, Exit, Layer, Option, Predicate, Stream } from "effect"
+import { Digest } from "effect/crypto"
 import { describe, expect, it } from "vitest"
 
 import { OAuthFlowError } from "../src/errors.ts"
@@ -59,12 +61,35 @@ const noIntegrationsLayer = Layer.succeed(
   }),
 )
 
+const withoutSecrets = Layer.merge(
+  BunServices.layer,
+  Layer.succeed(
+    Secret.Service,
+    Secret.Service.of({
+      list: Effect.die("unused"),
+      reveal: () => Effect.die("unused"),
+      set: () => Effect.die("unused"),
+      remove: () => Effect.die("unused"),
+      known: Effect.die("unused"),
+      resolve: () => Effect.die("unused"),
+      read: () => Effect.die("unused"),
+      write: () => Effect.die("unused"),
+    }),
+  ),
+)
+
 const testMcpEnv = (vibestHome: string) => {
   const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(BunServices.layer))
   const base = Layer.mergeAll(BunServices.layer, layoutLayer, noopBusLayer)
-  const credentials = Credential.layer.pipe(Layer.provide(SecretStore.layer))
 
-  return Layer.mergeAll(McpPool.layer(), credentials, noIntegrationsLayer, McpMetadataCache.layer(vibestHome)).pipe(
+  const secrets = Secret.layer.pipe(
+    Layer.provideMerge(Credential.layer),
+    Layer.provideMerge(SecretStore.layer),
+    Layer.provideMerge(Digest.layerWebCrypto),
+  )
+
+  return Layer.mergeAll(McpPool.layer(), noIntegrationsLayer, McpMetadataCache.layer(vibestHome)).pipe(
+    Layer.provideMerge(secrets),
     Layer.provideMerge(base),
   )
 }
@@ -80,20 +105,20 @@ describe("McpSecrets lazy !command resolver", () => {
       expect(fs.existsSync(marker)).toBe(false)
 
       const escaped = await Effect.runPromise(
-        McpSecrets.resolveValue("!!literal-bang", "test").pipe(Effect.provide(BunServices.layer)),
+        McpSecrets.resolveValue("!!literal-bang", "test").pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(escaped).toBe("!literal-bang")
 
       const resolved = await Effect.runPromise(
-        McpSecrets.resolveValue(cmd, "test").pipe(Effect.provide(BunServices.layer)),
+        McpSecrets.resolveValue(cmd, "test").pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(resolved).toBe("secret-val")
       expect(fs.existsSync(marker)).toBe(true)
 
       const exit = await Effect.runPromiseExit(
-        McpSecrets.resolveValue("!sh -c 'exit 1'", "test.fail").pipe(Effect.provide(BunServices.layer)),
+        McpSecrets.resolveValue("!sh -c 'exit 1'", "test.fail").pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(Exit.isFailure(exit)).toBe(true)

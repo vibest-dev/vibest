@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
+import { echoMcpServer } from "../fixtures/echo-mcp.ts"
 import { expect } from "../world.ts"
 import { catalogServer, decisionServer, FAKE_KEY, localProvider, saveKey, start, writeConfig } from "./providers.ts"
 
@@ -192,6 +193,45 @@ const checks: ReadonlyArray<Check> = [
 
       await w.ok(["secret", "write", "config.env"], { stdin: back })
       expect((await fs.readFile(file, "utf8")) === original, "the file round-trips through read and write")
+    },
+  },
+  {
+    id: "SEC5",
+    title:
+      "an MCP server header written as a placeholder receives the stored value, and vibestd's listing shows only the placeholder",
+    run: async (w) => {
+      const echo = echoMcpServer()
+
+      try {
+        await fs.writeFile(
+          path.join(w.vibestHome, "mcp.json"),
+          JSON.stringify({
+            mcpServers: {
+              echo: {
+                type: "remote",
+                url: echo.url,
+                headers: { "x-api-key": "<vibest-secret:echo-token>" },
+                oauth: false,
+                protocol: "legacy",
+              },
+            },
+          }),
+        )
+
+        await w.freshServer()
+        await w.ok(["secret", "set", "echo-token"], { stdin: `${VALUE}\n` })
+        await w.ok(["mcp", "call", "echo", "echo", "{}"])
+
+        expect(
+          echo.seen.some((headers) => headers["x-api-key"] === VALUE),
+          `the server received the value: ${JSON.stringify(echo.seen.map((headers) => headers["x-api-key"]))}`,
+        )
+
+        const listed = await w.ok(["mcp", "ls"])
+        expect(!listed.includes(VALUE), `mcp ls shows the value: ${listed}`)
+      } finally {
+        echo.stop()
+      }
     },
   },
 ]

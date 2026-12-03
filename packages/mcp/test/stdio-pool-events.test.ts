@@ -6,10 +6,12 @@ import { BunServices } from "@effect/platform-bun"
 import { Bus } from "@vibest/core/bus"
 import { Integrations } from "@vibest/core/integration/integration"
 import { Credential } from "@vibest/core/provider/credential"
+import { Secret } from "@vibest/core/secret/secret"
 import { SecretStore } from "@vibest/core/secret/store"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { Deferred, Effect, Exit, Fiber, FiberSet, Layer, Scope, Stream } from "effect"
+import { Digest } from "effect/crypto"
 import { describe, expect, it } from "vitest"
 
 import { McpClient } from "../src/client.ts"
@@ -45,12 +47,35 @@ const noIntegrationsLayer = Layer.succeed(
   }),
 )
 
+const withoutSecrets = Layer.merge(
+  BunServices.layer,
+  Layer.succeed(
+    Secret.Service,
+    Secret.Service.of({
+      list: Effect.die("unused"),
+      reveal: () => Effect.die("unused"),
+      set: () => Effect.die("unused"),
+      remove: () => Effect.die("unused"),
+      known: Effect.die("unused"),
+      resolve: () => Effect.die("unused"),
+      read: () => Effect.die("unused"),
+      write: () => Effect.die("unused"),
+    }),
+  ),
+)
+
 const testMcpEnv = (vibestHome: string) => {
   const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(BunServices.layer))
   const base = Layer.mergeAll(BunServices.layer, layoutLayer, noopBusLayer)
-  const credentials = Credential.layer.pipe(Layer.provide(SecretStore.layer))
 
-  return Layer.mergeAll(McpPool.layer(), credentials, noIntegrationsLayer, McpMetadataCache.layer(vibestHome)).pipe(
+  const secrets = Secret.layer.pipe(
+    Layer.provideMerge(Credential.layer),
+    Layer.provideMerge(SecretStore.layer),
+    Layer.provideMerge(Digest.layerWebCrypto),
+  )
+
+  return Layer.mergeAll(McpPool.layer(), noIntegrationsLayer, McpMetadataCache.layer(vibestHome)).pipe(
+    Layer.provideMerge(secrets),
     Layer.provideMerge(base),
   )
 }
@@ -208,7 +233,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
             return { listed, messages }
           }),
-        ).pipe(Effect.provide(BunServices.layer)),
+        ).pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(result.listed).toHaveLength(1)
@@ -315,7 +340,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
               aliveAfterEviction,
             }
           }),
-        ).pipe(Effect.provide(BunServices.layer)),
+        ).pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(outcome.pidA).toBeGreaterThan(0)
@@ -404,7 +429,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
             return { slotsAfterB, pidB: yield* pidOf(connB), pidC: yield* pidOf(connC) }
           }),
-        ).pipe(Effect.provide(BunServices.layer)),
+        ).pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(outcome.slotsAfterB).toBe(1)
@@ -484,7 +509,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
               slots,
             }
           }),
-        ).pipe(Effect.provide(BunServices.layer)),
+        ).pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(unpooled.pidA).toBeGreaterThan(0)

@@ -2,6 +2,7 @@ import type { AuthProvider } from "@modelcontextprotocol/client"
 import { Bus } from "@vibest/core/bus"
 import { PrivateFile } from "@vibest/core/effect/private-file"
 import { Credential } from "@vibest/core/provider/credential"
+import { Secret } from "@vibest/core/secret/secret"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { McpEvent } from "@vibest/schema/mcp-event"
 import type { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -41,6 +42,7 @@ export interface EntryContext {
   readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
   readonly pool: McpPool.Interface
   readonly credentials: Credential.Interface
+  readonly secrets: Secret.Interface
   readonly metadataCache: McpMetadataCache.Interface
   readonly servers: Scope.Closeable
   readonly locks: ReturnType<typeof KeyedMutex.makeUnsafe<string>>
@@ -207,7 +209,7 @@ export const toServerInfo = (
   })
 
 const makeAuthProvider = (
-  ctx: Pick<EntryContext, "spawner" | "fetch" | "credentials">,
+  ctx: Pick<EntryContext, "spawner" | "fetch" | "credentials" | "secrets">,
   name: McpSchema.ServerName,
   config: McpSchema.ServerConfig,
 ): Effect.Effect<AuthProvider | undefined> =>
@@ -216,6 +218,7 @@ const makeAuthProvider = (
 
     const resolvedHeaders = yield* McpSecrets.resolveRecord(config.headers, `${name}.headers`).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, ctx.spawner),
+      Effect.provideService(Secret.Service, ctx.secrets),
       Effect.orElseSucceed(() => config.headers),
     )
 
@@ -229,6 +232,7 @@ const makeAuthProvider = (
       Effect.provideService(Credential.Service, ctx.credentials),
       Effect.provideService(FetchHttpClient.Fetch, ctx.fetch),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, ctx.spawner),
+      Effect.provideService(Secret.Service, ctx.secrets),
     )
   })
 

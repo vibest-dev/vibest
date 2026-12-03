@@ -22,6 +22,7 @@ import {
 import { OAuthMetadataSchema, OpenIdProviderDiscoveryMetadataSchema } from "@modelcontextprotocol/core"
 import type { Integrations } from "@vibest/core/integration/integration"
 import { Credential } from "@vibest/core/provider/credential"
+import { Secret } from "@vibest/core/secret/secret"
 import { messageOf } from "@vibest/schema/error"
 import { Mcp } from "@vibest/schema/mcp"
 import type { Credential as Schemas } from "@vibest/schema/provider"
@@ -64,7 +65,7 @@ const parseUrl = (raw: string, server: string, label: string): Effect.Effect<URL
 const resolveRemoteSecrets = (
   server: string,
   config: Mcp.RemoteServerConfig,
-): Effect.Effect<Mcp.RemoteServerConfig, OAuthFlowError, ChildProcessSpawner.ChildProcessSpawner> =>
+): Effect.Effect<Mcp.RemoteServerConfig, OAuthFlowError, ChildProcessSpawner.ChildProcessSpawner | Secret.Service> =>
   McpSecrets.resolveServerConfig(server, config).pipe(
     Effect.flatMap((resolved) =>
       resolved.type === "remote"
@@ -159,7 +160,11 @@ const exchangeRefresh = (input: {
   readonly current: Schemas.OAuth
   readonly resourceMetadataUrl: URL | undefined
   readonly now: number
-}): Effect.Effect<Schemas.OAuth, RefreshRejected | IssuerChanged | Error, ChildProcessSpawner.ChildProcessSpawner> =>
+}): Effect.Effect<
+  Schemas.OAuth,
+  RefreshRejected | IssuerChanged | Error,
+  ChildProcessSpawner.ChildProcessSpawner | Secret.Service
+> =>
   Effect.gen(function* () {
     const resolvedConfig = yield* resolveRemoteSecrets(input.server, input.config).pipe(
       Effect.mapError((error) => new Error(error.message)),
@@ -273,9 +278,14 @@ export const connectProvider = Effect.fn("McpOAuth.connectProvider")(function* (
   readonly server: string
   readonly config: Mcp.RemoteServerConfig
   readonly fetchFn?: FetchLike | undefined
-}): Effect.fn.Return<AuthProvider, never, Credential.Service | ChildProcessSpawner.ChildProcessSpawner> {
+}): Effect.fn.Return<
+  AuthProvider,
+  never,
+  Credential.Service | ChildProcessSpawner.ChildProcessSpawner | Secret.Service
+> {
   const credentials = yield* Credential.Service
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const secrets = yield* Secret.Service
   const context = yield* Effect.context()
   const run = Effect.runPromiseWith(context)
 
@@ -287,6 +297,7 @@ export const connectProvider = Effect.fn("McpOAuth.connectProvider")(function* (
         run(
           McpSecrets.resolveValue(rawBearer, `${input.server}.bearerToken`).pipe(
             Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Effect.provideService(Secret.Service, secrets),
           ),
         ),
     }
@@ -315,7 +326,10 @@ export const connectProvider = Effect.fn("McpOAuth.connectProvider")(function* (
       current,
       resourceMetadataUrl,
       now,
-    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+    }).pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.provideService(Secret.Service, secrets),
+    )
 
   const accessOf = (entry: Schemas.Entry | undefined) =>
     entry?.value.type === "oauth" ? entry.value.access : undefined
@@ -435,6 +449,7 @@ export const makeAuthorizer = Effect.fn("McpOAuth.makeAuthorizer")(function* (op
 }) {
   const credentials = yield* Credential.Service
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const secrets = yield* Secret.Service
   const contextFetch = yield* FetchHttpClient.Fetch
 
   return Effect.fn("McpOAuth.authorize")(function* (
@@ -449,6 +464,7 @@ export const makeAuthorizer = Effect.fn("McpOAuth.makeAuthorizer")(function* (op
 
     const config = yield* resolveRemoteSecrets(server, rawConfig).pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.provideService(Secret.Service, secrets),
     )
 
     const oauth = config.oauth || undefined
