@@ -74,6 +74,7 @@ const layer = Layer.effect(Generate.Service, Generate.make).pipe(
         remove: () => Effect.die("unused"),
         known: Effect.die("unused"),
         redact: (text) => text,
+        redactJson: (text) => text,
         resolve: Effect.succeed,
         read: () => Effect.die("unused"),
         write: () => Effect.die("unused"),

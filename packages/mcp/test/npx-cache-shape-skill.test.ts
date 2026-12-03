@@ -23,6 +23,7 @@ const noSecrets = Layer.succeed(
     remove: () => Effect.die("unused"),
     known: Effect.die("unused"),
     redact: (text) => text,
+    redactJson: (text) => text,
     resolve: () => Effect.die("unused"),
     read: () => Effect.die("unused"),
     write: () => Effect.die("unused"),

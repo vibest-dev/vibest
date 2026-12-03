@@ -5,7 +5,6 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Duration, Effect, FiberSet, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
-import { Secret } from "./secret/secret.ts"
 
 export * as ToolOutput from "./tool-output.ts"
 
@@ -153,6 +152,7 @@ const joinParts = (parts: ReadonlyArray<string>): string =>
   parts.reduce((joined, part) => (joined === "" || joined.endsWith("\n") ? joined + part : `${joined}\n${part}`), "")
 
 export interface TruncateCallInput {
+  readonly redact?: Redaction | undefined
   readonly server: string
   readonly tool: string
   readonly result: Mcp.CallResult
@@ -161,7 +161,10 @@ export interface TruncateCallInput {
   readonly scratchpadDir?: string | undefined
 }
 
+export type Redaction = (text: string) => string
+
 export interface TruncateResourceInput {
+  readonly redact?: Redaction | undefined
   readonly server: string
   readonly uri: string
   readonly result: Mcp.ReadResourceResult
@@ -171,6 +174,7 @@ export interface TruncateResourceInput {
 }
 
 export interface TruncateExecutionOptions {
+  readonly redact?: Redaction | undefined
   readonly maxBytes?: number | undefined
   readonly maxLines?: number | undefined
   readonly scratchpadDir?: string | undefined
@@ -195,7 +199,6 @@ export const layer = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const layout = yield* Layout
-    const secrets = yield* Secret.Service
     const defaultDir = path.join(layout.home, DIRECTORY)
     const cleanupFibers = yield* FiberSet.makeRuntime<never, void, never>()
     const state = { lastCleanupAt: yield* Clock.currentTimeMillis }
@@ -266,7 +269,7 @@ export const layer = Layer.effect(
         const file = path.join(dir, name)
 
         const failure = yield* ensurePrivateDir(dir).pipe(
-          Effect.andThen(fs.writeFileString(file, secrets.redact(text), { mode: 0o600 })),
+          Effect.andThen(fs.writeFileString(file, text, { mode: 0o600 })),
           Effect.andThen(fs.chmod(file, 0o600).pipe(Effect.ignore)),
           Effect.as(undefined),
           Effect.catch((error) =>
@@ -305,14 +308,16 @@ export const layer = Layer.effect(
       return `[showing ${range} of ${totalLines}${lastLineCut ? " (last line cut)" : ""}; ${savedPart}]`
     }
 
-    const spillText = (input: {
+    const spillText = (spill: {
       readonly text: string
+      readonly redact: Redaction | undefined
       readonly maxBytes: number
       readonly maxLines: number
       readonly targetDir: string
       readonly label: string
     }) =>
       Effect.gen(function* () {
+        const input = { ...spill, text: spill.redact === undefined ? spill.text : spill.redact(spill.text) }
         const totalLines = countLines(input.text)
         const end = Math.min(afterLines(input.text, input.maxLines), byteBoundary(input.text, input.maxBytes))
         const shown = stripTrailingLineBreak(input.text, end)
@@ -384,6 +389,7 @@ export const layer = Layer.effect(
         maxLines,
         targetDir,
         label: `${sanitizeSegment(input.server)}_${sanitizeSegment(input.tool)}`,
+        redact: input.redact,
       })
 
       const bounded = sliceTextItems({
@@ -449,6 +455,7 @@ export const layer = Layer.effect(
         maxLines,
         targetDir,
         label: `${sanitizeSegment(input.server)}_resource`,
+        redact: input.redact,
       })
 
       const bounded = sliceTextItems({
@@ -489,6 +496,7 @@ export const layer = Layer.effect(
           maxLines,
           targetDir,
           label: "codemode_logs",
+          redact: options?.redact,
         })
 
         nextLogs = shown.length > 0 ? [shown, marker] : [marker]
@@ -524,6 +532,7 @@ export const layer = Layer.effect(
         maxLines,
         targetDir,
         label: "codemode",
+        redact: options?.redact,
       })
 
       const finalOutputFile = failure === undefined ? file : outputFile
@@ -544,5 +553,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [PlatformNode.fileSystem, PlatformNode.path, PlatformNode.layout, Secret.node],
+  deps: [PlatformNode.fileSystem, PlatformNode.path, PlatformNode.layout],
 })

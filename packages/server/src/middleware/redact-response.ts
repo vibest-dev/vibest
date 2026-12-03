@@ -7,6 +7,11 @@ const AGENT_CALLERS: ReadonlySet<string | undefined> = new Set(["session", "remo
 
 const decoder = new TextDecoder()
 
+const SSE_DATA = "data: "
+
+const redactLine = (line: string, redact: (text: string) => string) =>
+  line.startsWith(SSE_DATA) ? `${SSE_DATA}${redact(line.slice(SSE_DATA.length))}` : redact(line)
+
 export const redactResponse = (
   response: HttpServerResponse.HttpServerResponse,
   redact: (text: string) => string,
@@ -29,7 +34,7 @@ export const redactResponse = (
         body.stream.pipe(
           Stream.decodeText,
           Stream.splitLines,
-          Stream.map((line) => `${redact(line)}\n`),
+          Stream.map((line) => `${redactLine(line, redact)}\n`),
           Stream.encodeText,
         ),
         body.contentType,
@@ -50,11 +55,11 @@ export const redactResponseLayer = HttpRouter.middleware(
         if (!AGENT_CALLERS.has(request.headers[CALLER_HEADER])) return yield* effect
 
         return yield* effect.pipe(
-          Effect.map((response) => redactResponse(response, secrets.redact)),
+          Effect.map((response) => redactResponse(response, secrets.redactJson)),
           Effect.catchCause((cause) =>
             HttpServerError.causeResponse(cause).pipe(
               Effect.flatMap(([response]) =>
-                Effect.failCause(Cause.combine(cause, Cause.die(redactResponse(response, secrets.redact)))),
+                Effect.failCause(Cause.combine(cause, Cause.die(redactResponse(response, secrets.redactJson)))),
               ),
             ),
           ),

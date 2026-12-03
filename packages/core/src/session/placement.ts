@@ -38,6 +38,7 @@ import {
 } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
+import { Secret } from "../secret/secret.ts"
 import { KEY_ENV } from "../secret/store.ts"
 import { TaskStore } from "../task/store.ts"
 import { addWorktree, copyIncluded, mainCheckout, removeWorktree, repositoryDirectoryName } from "../worktree.ts"
@@ -94,6 +95,7 @@ export const make = Effect.gen(function* () {
   const { openFirst, launched } = yield* Executions.Service
   const locks = yield* SessionLocks.Service
   const taskStore = yield* TaskStore.Service
+  const secrets = yield* Secret.Service
   const attentionStore = yield* AttentionStore.Service
 
   const provided = <A, E>(
@@ -185,7 +187,8 @@ export const make = Effect.gen(function* () {
     } satisfies SystemPromptInput
   }, provided)
 
-  const systemPromptOf = (session: SessionRow) => Effect.map(promptInputOf(session), systemPrompt)
+  const systemPromptOf = (session: SessionRow) =>
+    Effect.map(promptInputOf(session), (input) => secrets.redact(systemPrompt(input)))
 
   const revisionFile = (promptFile: string) => path.join(path.dirname(promptFile), "system-prompt.revision")
 
@@ -202,7 +205,7 @@ export const make = Effect.gen(function* () {
 
   const launchOf = Effect.fn("Placement.launchOf")(function* (session: SessionRow, resume: boolean, first?: string) {
     const input = yield* promptInputOf(session)
-    const system = systemPrompt(input)
+    const system = secrets.redact(systemPrompt(input))
     const adapter = yield* harnesses.get(harnessIdOf(session))
     const pluginDir = yield* harness.plugin(adapter.id)
     const known = session.process?.harnessSessionId ?? null
@@ -662,6 +665,7 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
+    Secret.node,
     Agents.node,
     AttentionStore.node,
     ProjectStore.node,

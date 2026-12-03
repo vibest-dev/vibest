@@ -62,3 +62,9 @@ message the user sends with a stored value is recorded with the placeholder.
 When `VIBEST_SECRETS_KEY` holds the store's key, vibestd reads it once and removes it from its own environment, and
 every agent session starts with it empty, so no harness, MCP stdio server or `!command` inherits it. Working means
 with the key set for vibestd, neither an agent session nor an MCP stdio server sees it.
+
+## SEC8. vibestd does not run with secrets it cannot open
+
+Redaction needs the stored values, so vibestd opens the secrets store when it starts and refuses to start when it
+cannot (a wrong or missing key), naming the file; it never runs as if the store were empty. Working means `vibest
+server start` fails with that message while the key is wrong, and starts with the secrets intact once the key is back.

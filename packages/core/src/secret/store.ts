@@ -65,7 +65,11 @@ export const make = Effect.gen(function* () {
     if (cached !== undefined) return cached
     const text = yield* sealedFile.readPrivate(file)
 
-    if (Option.isNone(text)) return EMPTY
+    if (Option.isNone(text)) {
+      yield* Ref.set(loaded, EMPTY)
+
+      return EMPTY
+    }
 
     const envelope = yield* decodeEnvelope(text.value).pipe(
       Effect.mapError(() => unavailable({ message: `${file} is not a secrets file` })),
@@ -97,7 +101,10 @@ export const make = Effect.gen(function* () {
       }),
     )
 
-  return Service.of({ read: lock.withPermit(load), snapshot: () => Ref.getUnsafe(loaded) ?? EMPTY, update })
+  const read = lock.withPermit(load)
+  yield* read
+
+  return Service.of({ read, snapshot: () => Ref.getUnsafe(loaded) ?? EMPTY, update })
 })
 
 export const layer = Layer.effect(Service, make)

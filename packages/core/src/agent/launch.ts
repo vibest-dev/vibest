@@ -8,6 +8,7 @@ import { cliEnv, Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import type { AgentDefinition, AgentsDomain } from "../plugin/domains.ts"
 import { type Runtime, type Terminal } from "../runtime/registry.ts"
+import { Secret } from "../secret/secret.ts"
 import { KEY_ENV } from "../secret/store.ts"
 import {
   configuredMcpServers,
@@ -135,7 +136,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
       memories: text?.memories ?? "",
     })
 
-  const promptPath = yield* unsafeOnly(writeSystemPrompt(saved.sessionId, promptText))
+  const promptPath = yield* unsafeOnly(writeSystemPrompt(saved.sessionId, (yield* Secret.Service).redact(promptText)))
   const fs = yield* FileSystem.FileSystem
   yield* fs.makeDirectory(layout.artifacts(saved.projectId), { recursive: true }).pipe(Effect.ignore)
   yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)

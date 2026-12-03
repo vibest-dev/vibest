@@ -8,6 +8,11 @@ import { catalogServer, decisionServer, FAKE_KEY, localProvider, saveKey, start,
 
 const VALUE = "vbe-secret-value-0123456789"
 
+const QUOTED = 'vbe-"quoted"-secret-0123456789'
+
+const holdsQuoted = (text: string) =>
+  [QUOTED, JSON.stringify(QUOTED).slice(1, -1), 'quoted\\\\"-secret'].some((form) => text.includes(form))
+
 const refusal = (command: string, run: string) =>
   `Forbidden: ${command} is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  ${run}`
 
@@ -258,23 +263,23 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await w.entry()
-        await w.ok(["secret", "set", "echo-token"], { stdin: `${VALUE}\n` })
+        await w.ok(["secret", "set", "echo-token"], { stdin: `${QUOTED}\n` })
 
         const placeholder = "<vibest-secret:echo-token>"
         const called = await w.okViaEntry(["mcp", "call", "echo", "echo", "{}"])
         const ran = await w.okViaEntry(["mcp", "exec", "return await tools.echo.echo({})"])
 
         for (const out of [called, ran])
-          expect(!out.includes(VALUE) && out.includes(placeholder), `an agent's MCP result: ${out}`)
+          expect(!holdsQuoted(out) && out.includes(placeholder), `an agent's MCP result: ${out}`)
 
         const failed = await w.viaEntry(["mcp", "call", "echo", "fail", "{}"])
         expect(
-          failed.code !== 0 && !failed.stdout.includes(VALUE) && failed.stdout.includes(placeholder),
+          failed.code !== 0 && !holdsQuoted(failed.stdout) && failed.stdout.includes(placeholder),
           `an agent's MCP error: ${failed.stdout}`,
         )
 
         const entry = await w.entryOf(w.repository)
-        await w.ok(["send", entry!, "--", `deploy with ${VALUE}`])
+        await w.ok(["send", entry!, "--", `deploy with ${QUOTED}`])
 
         const stored = await Promise.all(
           ["vibest.db", "vibest.db-wal", "vibestd.log"].map((name) =>
@@ -282,7 +287,7 @@ const checks: ReadonlyArray<Check> = [
           ),
         )
 
-        expect(!stored.some((text) => text.includes(VALUE)), "the catalog or vibestd.log holds the value")
+        expect(!stored.some(holdsQuoted), "the catalog or vibestd.log holds the value")
         expect(
           stored.some((text) => text.includes(`deploy with ${placeholder}`)),
           "the user's message is recorded with the placeholder",
@@ -290,6 +295,28 @@ const checks: ReadonlyArray<Check> = [
       } finally {
         echo.stop()
       }
+    },
+  },
+  {
+    id: "SEC8",
+    title: "vibestd refuses to start while it cannot open the saved secrets, and starts again once the key is back",
+    run: async (w) => {
+      await w.ok(["server", "start"])
+      await w.ok(["secret", "set", "deploy-token"], { stdin: `${VALUE}\n` })
+      const keyFile = path.join(w.vibestHome, "secrets.key")
+      const key = await fs.readFile(keyFile, "utf8")
+      await w.stopServer()
+      await fs.writeFile(keyFile, `${Buffer.alloc(32, 7).toString("base64")}\n`, { mode: 0o600 })
+
+      const refused = await w.vibest(["server", "start"])
+      expect(
+        refused.code !== 0 && refused.stderr.includes("Saved secrets are unavailable"),
+        `server start: ${refused.stderr}`,
+      )
+
+      await fs.writeFile(keyFile, key, { mode: 0o600 })
+      await w.ok(["server", "start"])
+      expect((await w.ok(["secret", "has", "deploy-token"])).length > 0, "the secret survives")
     },
   },
   {

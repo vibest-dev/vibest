@@ -2,7 +2,7 @@ import { InvalidRequestError } from "@vibest/schema/error"
 import type { Credential as Schemas, ServiceUnavailableError } from "@vibest/schema/provider"
 import { type Entry, type Info, SecretNotFoundError } from "@vibest/schema/secret"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Effect, FileSystem, Layer, Match, Option, Path, Schema } from "effect"
+import { Clock, Context, Effect, FileSystem, Layer, Match, Option, Path, Predicate, Schema } from "effect"
 import { Digest } from "effect/crypto"
 
 import { PlatformNode } from "../effect/platform.ts"
@@ -26,6 +26,7 @@ export interface Interface {
   readonly remove: (name: string) => Effect.Effect<void, SecretNotFoundError | ServiceUnavailableError>
   readonly known: Effect.Effect<ReadonlyArray<Redact.Known>, ServiceUnavailableError>
   readonly redact: (text: string) => string
+  readonly redactJson: (text: string) => string
   readonly resolve: (text: string) => Effect.Effect<string, InvalidRequestError | ServiceUnavailableError>
   readonly read: (file: string) => Effect.Effect<string, InvalidRequestError | ServiceUnavailableError>
   readonly write: (
@@ -69,6 +70,20 @@ const withEscaped = (known: Redact.Known): ReadonlyArray<Redact.Known> => {
   const escaped = JSON.stringify(known.value).slice(1, -1)
 
   return escaped === known.value ? [known] : [known, { name: known.name, value: escaped }]
+}
+
+const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+
+const redactStrings = (value: Schema.Json, redact: (text: string) => string): Schema.Json => {
+  if (Predicate.isString(value)) return redact(value)
+
+  if (value === null || Predicate.isNumber(value) || Predicate.isBoolean(value)) return value
+  const pairs = Object.entries(value)
+  const redacted = pairs.map(([key, item]) => [key, redactStrings(item, redact)] as const)
+
+  if (redacted.every(([, item], index) => item === pairs[index]?.[1])) return value
+
+  return Array.isArray(value) ? redacted.map(([, item]) => item) : Object.fromEntries(redacted)
 }
 
 const invalid = (message: string) => new InvalidRequestError({ message })
@@ -155,6 +170,16 @@ export const make = Effect.gen(function* () {
 
   const redact = (text: string) => Redact.replaceKnown(text, knownIn(store.snapshot()).flatMap(withEscaped))
 
+  const redactJson = (text: string) =>
+    Option.match(decodeJson(text), {
+      onNone: () => redact(text),
+      onSome: (value) => {
+        const redacted = redactStrings(value, redact)
+
+        return redacted === value ? text : JSON.stringify(redacted)
+      },
+    })
+
   yield* store.read.pipe(Effect.ignore)
 
   const absolute = (file: string) =>
@@ -220,7 +245,7 @@ export const make = Effect.gen(function* () {
     return { restored: named.restored.length + unvaulted.restored }
   })
 
-  return Service.of({ list, reveal, set, remove, known, redact, read, write, resolve })
+  return Service.of({ list, reveal, set, remove, known, redact, redactJson, read, write, resolve })
 })
 
 export const layer = Layer.effect(Service, make)
