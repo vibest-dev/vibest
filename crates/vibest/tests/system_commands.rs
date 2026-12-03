@@ -389,17 +389,14 @@ fn daemon_start_and_restart_enforce_user_only_and_handle_running_and_stopped_sta
 }
 
 #[test]
-fn daemon_restart_checks_import_check_and_interactive_terminal_before_stopping() {
+fn daemon_restart_checks_interactive_terminal_before_stopping() {
     let dir = TempDir::new("daemon-restart-checks");
     let home = dir.0.join("home");
     let workdir = dir.0.join("workdir");
     let stub = dir.0.join("stub-cli");
     fs::create_dir_all(&home).expect("mkdir home");
     fs::create_dir_all(&workdir).expect("mkdir workdir");
-    write_executable(
-        &stub,
-        "#!/bin/sh\necho \"SchemaMismatch: vibest.db is not this vibest's schema\" >&2\nexit 1\n",
-    );
+    write_executable(&stub, "#!/bin/sh\nexit 0\n");
 
     let sock = home.join("vibest.sock");
     let (stop, handle) = spawn_router_daemon(&sock, |_, route| {
@@ -419,20 +416,6 @@ fn daemon_restart_checks_import_check_and_interactive_terminal_before_stopping()
         }
     });
 
-    let failed_import = base_command(&home, &stub, &workdir)
-        .args(["daemon", "restart"])
-        .output()
-        .expect("run daemon restart with failing import-check");
-    assert_eq!(failed_import.status.code(), Some(1));
-    let stderr = String::from_utf8_lossy(&failed_import.stderr);
-    assert!(stderr.contains("SchemaMismatch"), "stderr: {stderr}");
-    assert!(stderr.contains("kill -TERM 5555"), "stderr: {stderr}");
-    assert!(
-        stderr.contains("then run: vibest daemon"),
-        "stderr: {stderr}"
-    );
-
-    write_executable(&stub, "#!/bin/sh\nexit 0\n");
     let non_tty = base_command(&home, &stub, &workdir)
         .args(["daemon", "restart"])
         .output()
@@ -586,7 +569,7 @@ fn update_handles_dev_checkout_flag_conflict_and_pinned_http_install_flows() {
     let release_dir = dir.0.join("release-999");
     write_executable(
         &release_dir.join("bin").join("vibest"),
-        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'vibest v999.0.0'; exit 0; fi\nif [ \"$1\" = \"daemon\" ] && [ \"$2\" = \"import-check\" ]; then exit 0; fi\nexit 0\n",
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'vibest v999.0.0'; exit 0; fi\nexit 0\n",
     );
     let archive_path = dir.0.join(&archive_name);
     make_tar_gz(&release_dir, &archive_path);
@@ -705,7 +688,7 @@ fn update_handles_dev_checkout_flag_conflict_and_pinned_http_install_flows() {
 }
 
 #[test]
-fn update_falls_back_when_checksums_404_and_refuses_import_check_failure_without_installing() {
+fn update_falls_back_when_checksums_404_and_refuses_version_mismatch_without_installing() {
     let dir = TempDir::new("update-optional-sha");
     let home = dir.0.join("home");
     let workdir = dir.0.join("workdir");
@@ -735,7 +718,7 @@ fn update_falls_back_when_checksums_404_and_refuses_import_check_failure_without
     let bad_release = dir.0.join("release-bad");
     write_executable(
         &bad_release.join("bin").join("vibest"),
-        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'vibest v998.0.0'; exit 0; fi\nif [ \"$1\" = \"daemon\" ] && [ \"$2\" = \"import-check\" ]; then echo \"SchemaMismatch: vibest.db is not this vibest's schema\" >&2; exit 1; fi\nexit 0\n",
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'vibest v0.0.1'; exit 0; fi\nexit 0\n",
     );
     let bad_archive = dir.0.join(format!("bad-{archive_name}"));
     make_tar_gz(&bad_release, &bad_archive);
@@ -770,7 +753,7 @@ fn update_falls_back_when_checksums_404_and_refuses_import_check_failure_without
         .env("PATH", "/usr/bin:/bin")
         .env_remove("VIBEST_SESSION_ID")
         .output()
-        .expect("run update with schema mismatch");
+        .expect("run update with mismatched binary version");
     stop_bad.store(true, Ordering::Relaxed);
     let _ = handle_bad.join();
     stop_daemon.store(true, Ordering::Relaxed);
@@ -780,7 +763,7 @@ fn update_falls_back_when_checksums_404_and_refuses_import_check_failure_without
     assert_eq!(refused.status.code(), Some(1));
     let refused_err = String::from_utf8_lossy(&refused.stderr);
     assert!(
-        refused_err.contains("SchemaMismatch"),
+        refused_err.contains("reports 0.0.1, not 998.0.0"),
         "stderr: {refused_err}"
     );
     assert!(
@@ -788,11 +771,11 @@ fn update_falls_back_when_checksums_404_and_refuses_import_check_failure_without
         "stderr: {refused_err}"
     );
     assert!(
-        refused_err.contains("kill -TERM 8888"),
+        refused_err.contains("was not stopped and keeps working"),
         "stderr: {refused_err}"
     );
     assert!(
-        refused_err.contains("then run: vibest update"),
+        refused_err.contains("run vibest update again"),
         "stderr: {refused_err}"
     );
     assert!(!share.join("versions").join("998.0.0").exists());

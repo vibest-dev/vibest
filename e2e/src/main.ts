@@ -265,13 +265,6 @@ const once = async ({ area, check }: (typeof checks)[number], evidenceName: stri
   if (foreign.length > 0) problem(`terminals outside this check's herdr sessions: ${foreign.join(", ")}`)
   await world.close().catch((cause: unknown) => problem(`closing the world: ${String(cause)}`))
 
-  const ledger = await world.vibest(["daemon", "import-check"]).catch((cause: unknown) => ({
-    code: 1,
-    stdout: "",
-    stderr: String(cause),
-  }))
-
-  if (ledger.code !== 0) problem(`import-check of the world's database: ${ledger.stderr}${ledger.stdout}`)
   const snapshot = ledgerSnapshot(world.vibestHome)
 
   if (snapshot !== undefined)

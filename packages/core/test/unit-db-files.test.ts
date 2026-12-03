@@ -4,7 +4,7 @@ import url from "node:url"
 import { assert, describe, it } from "@effect/vitest"
 import { Bus } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
-import { checkLedger, type Migration, migrations, open } from "@vibest/core/database/migration"
+import { type Migration, migrations, open } from "@vibest/core/database/migration"
 import { APPLICATION_ID } from "@vibest/core/database/schema.sql"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -153,19 +153,6 @@ describe("Db", () => {
       ]),
     ).pipe(Effect.provide(Platform.sqlite(file, knownOf(steps))))
 
-  const checkOn = (file: string, steps: ReadonlyArray<Migration>) =>
-    Effect.gen(function* () {
-      const stored = yield* Layer.build(Platform.sqlite(file, knownOf(steps))).pipe(
-        Effect.flatMap((context) => SqlClient.SqlClient.pipe(Effect.provide(context))),
-      )
-
-      return yield* Effect.exit(
-        checkLedger(stored, steps).pipe(
-          Effect.provide(Projectors.replay.pipe(Layer.provideMerge(Platform.sqlite(":memory:")))),
-        ),
-      )
-    }).pipe(Effect.scoped)
-
   const failureOf = (exit: Exit.Exit<unknown, unknown>) => (Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "")
 
   it.effect("pending migrations run in order at open, each once and recorded; a failing one changes nothing", () =>
@@ -210,21 +197,6 @@ describe("Db", () => {
     }).pipe(Effect.provide(Platform.services)),
   )
 
-  it.effect("import-check runs a migration against the file's kv as open does, so a collision fails both", () =>
-    Effect.gen(function* () {
-      const file = yield* fileAt(yield* tempDirectory("vibest-migration-kv-"), "vibest.db")
-      yield* Effect.void.pipe(Effect.provide(database(file)))
-
-      const colliding: Migration = {
-        id: "20270101000000_ledger_again",
-        up: (tx) => tx`INSERT INTO kv (key, value) VALUES ('ledger', 'again')`,
-      }
-
-      assert.include(failureOf(yield* checkOn(file, [colliding])), "kv.key")
-      assert.include(failureOf(yield* Effect.exit(open([colliding]).pipe(Effect.provide(runner(file))))), "kv.key")
-    }).pipe(Effect.provide(Platform.services)),
-  )
-
   it.effect("an event whose projector fails during replay is named by its aggregate and seq", () =>
     Effect.gen(function* () {
       const file = yield* fileAt(yield* tempDirectory("vibest-replay-projector-"), "vibest.db")
@@ -235,80 +207,50 @@ describe("Db", () => {
         `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', '${twice}', 1, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-1","repositories":[]}')`,
         `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', '${twice}', 2, 5, 'project.created.1', '{"projectId":"${twice}","directory":"/twice-2","repositories":[]}')`,
       ])
-      const nothing: Migration = { id: "20270101000000_nothing", up: () => Effect.void }
 
-      assert.include(
-        failureOf(yield* checkOn(file, [nothing])),
-        `event ${twice} 2: project.created cannot be projected`,
+      const exit = yield* Effect.exit(
+        Effect.flatMap(Bus.Service, (bus) => bus.rebuild).pipe(Effect.provide(runner(file))),
       )
+
+      assert.include(failureOf(exit), `event ${twice} 2: project.created cannot be projected`)
     }).pipe(Effect.provide(Platform.services)),
   )
 
-  it.effect(
-    "a migration rewrites an old-shape event in place at open and import-check runs it on a copy; without it import-check refuses the event by its aggregate and seq",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const file = yield* fileAt(yield* tempDirectory("vibest-migrate-event-"), "vibest.db")
-        const old = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
-        yield* Effect.void.pipe(Effect.provide(database(file)))
-        yield* writeSql(file, [
-          `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('${old}', 1)`,
-          `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', '${old}', 1, 5, 'project.created.1', '{"projectId":"${old}","directory":"/old"}')`,
-        ])
-
-        const fill: Migration = {
-          id: "20270101000000_repositories",
-          up: (tx) =>
-            tx`UPDATE event SET data = json_set(data, '$.repositories', json('[]'))
-              WHERE type = 'project.created.1' AND json_extract(data, '$.repositories') IS NULL`,
-        }
-
-        const check = (steps: ReadonlyArray<Migration>) => checkOn(file, steps)
-
-        assert.include(failureOf(yield* check([])), `event ${old} 1`)
-
-        const before = yield* fs.readFile(file)
-        assert.isTrue(Exit.isSuccess(yield* check([fill])))
-        assert.deepStrictEqual(yield* fs.readFile(file), before, "import-check migrates only its copy")
-
-        yield* open([fill]).pipe(Effect.provide(runner(file, [fill])))
-        yield* open([fill]).pipe(Effect.provide(runner(file, [fill])))
-        assert.deepStrictEqual(
-          yield* Effect.flatMap(
-            SqlClient.SqlClient,
-            (sql) =>
-              sql<{ data: string; applied: number }>`SELECT data,
-              (SELECT count(*) FROM migration WHERE id = ${fill.id}) AS applied
-              FROM event WHERE aggregate_id = ${old}`,
-          ).pipe(Effect.provide(Platform.sqlite(file, knownOf([fill])))),
-          [{ data: `{"projectId":"${old}","directory":"/old","repositories":[]}`, applied: 1 }],
-        )
-      }).pipe(Effect.provide(Platform.services)),
-  )
-
-  it.effect("import-check succeeds on an empty database and runs pending ALTER TABLE migrations on a copy", () =>
+  it.effect("a migration rewrites an old-shape event in place at open", () =>
     Effect.gen(function* () {
-      const dir = yield* tempDirectory("vibest-check-empty-and-ddl-")
-      const emptyFile = yield* fileAt(dir, "empty.db")
-      assert.isTrue(Exit.isSuccess(yield* checkOn(emptyFile, [])))
-
-      const file = yield* fileAt(dir, "ddl.db")
+      const file = yield* fileAt(yield* tempDirectory("vibest-migrate-event-"), "vibest.db")
+      const old = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
       yield* Effect.void.pipe(Effect.provide(database(file)))
+      yield* writeSql(file, [
+        `INSERT INTO event_sequence (aggregate_id, seq) VALUES ('${old}', 1)`,
+        `INSERT INTO event (id, aggregate_id, seq, created, type, data) VALUES ('evt_${Identifier.make().ascending()}', '${old}', 1, 5, 'project.created.1', '{"projectId":"${old}","directory":"/old"}')`,
+      ])
 
-      const addColumn: Migration = {
-        id: "20270101000000_add_session_note",
-        up: (tx) => tx.unsafe("ALTER TABLE session ADD COLUMN note TEXT"),
+      const fill: Migration = {
+        id: "20270101000000_repositories",
+        up: (tx) =>
+          tx`UPDATE event SET data = json_set(data, '$.repositories', json('[]'))
+            WHERE type = 'project.created.1' AND json_extract(data, '$.repositories') IS NULL`,
       }
 
-      assert.isTrue(Exit.isSuccess(yield* checkOn(file, [addColumn])))
+      const unmigrated = yield* Effect.exit(
+        Effect.flatMap(Bus.Service, (bus) => bus.rebuild).pipe(Effect.provide(runner(file))),
+      )
 
-      const columns = yield* Effect.flatMap(
-        SqlClient.SqlClient,
-        (sql) => sql<{ name: string }>`SELECT name FROM pragma_table_info('session')`,
-      ).pipe(Effect.provide(Platform.sqlite(file)))
+      assert.include(failureOf(unmigrated), `event ${old} 1`)
 
-      assert.isFalse(columns.some((col) => col.name === "note"))
+      yield* open([fill]).pipe(Effect.provide(runner(file, [fill])))
+      yield* open([fill]).pipe(Effect.provide(runner(file, [fill])))
+      assert.deepStrictEqual(
+        yield* Effect.flatMap(
+          SqlClient.SqlClient,
+          (sql) =>
+            sql<{ data: string; applied: number }>`SELECT data,
+            (SELECT count(*) FROM migration WHERE id = ${fill.id}) AS applied
+            FROM event WHERE aggregate_id = ${old}`,
+        ).pipe(Effect.provide(Platform.sqlite(file, knownOf([fill])))),
+        [{ data: `{"projectId":"${old}","directory":"/old","repositories":[]}`, applied: 1 }],
+      )
     }).pipe(Effect.provide(Platform.services)),
   )
 
@@ -344,23 +286,6 @@ describe("Db", () => {
         assert.include(pretty, "the sessions, results and queued messages it holds are lost")
         assert.notInclude(pretty, "migration script")
         assert.deepStrictEqual(yield* fs.readFile(file), before)
-      }).pipe(Effect.provide(Platform.services)),
-  )
-
-  it.effect(
-    "import-check replays the log: it passes on a ledger and names the first row a changed read model differs in",
-    () =>
-      Effect.gen(function* () {
-        const file = yield* fileAt(yield* tempDirectory("vibest-import-check-"), "vibest.db")
-        yield* Effect.gen(function* () {
-          const db = { session: yield* SessionStore.Service }
-          yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), yield* projectOf("r"))
-        }).pipe(Effect.provide(database(file)))
-        yield* Platform.daemon.checkDatabase(file)
-        yield* writeSql(file, ["UPDATE session SET name = 'changed'"])
-        const differs = yield* Effect.flip(Platform.daemon.checkDatabase(file))
-        assert.strictEqual(differs._tag, "ReplayDiffers")
-        assert.match(differs.message, /^the read model differs from a replay of its log: session row 1/)
       }).pipe(Effect.provide(Platform.services)),
   )
 
@@ -406,30 +331,24 @@ describe("Db", () => {
       }).pipe(Effect.provide(Platform.services)),
   )
 
-  it.effect(
-    "vibestd and import-check refuse a pre-v2 database without modifying it or naming any migration script",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const file = yield* fileAt(yield* tempDirectory("vibest-schema-old-shape-"), "vibest.db")
-        yield* writeSql(file, [
-          `PRAGMA application_id = ${APPLICATION_ID}`,
-          "CREATE TABLE event (position INTEGER PRIMARY KEY AUTOINCREMENT, aggregate TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER NOT NULL, type TEXT NOT NULL, data TEXT NOT NULL) STRICT",
-          "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
-          "CREATE TABLE migration (id TEXT PRIMARY KEY, time_completed INTEGER NOT NULL) STRICT",
-          "INSERT INTO meta VALUES ('catalog', '16'), ('projection', '26')",
-        ])
-        const before = yield* fs.readFile(file)
-        const refused = yield* refusal(file)
-        assert.include(refused, `${file} is from an older vibest`)
-        assert.notInclude(refused, "migration script")
-        assert.notInclude(refused, "tools/")
-        const checked = (yield* Effect.flip(Platform.daemon.checkDatabase(file))).message
-        assert.include(checked, `${file} is from an older vibest`)
-        assert.notInclude(checked, "migration script")
-        assert.notInclude(checked, "tools/")
-        assert.deepStrictEqual(yield* fs.readFile(file), before)
-      }).pipe(Effect.provide(Platform.services)),
+  it.effect("vibestd refuses a pre-v2 database without modifying it or naming any migration script", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const file = yield* fileAt(yield* tempDirectory("vibest-schema-old-shape-"), "vibest.db")
+      yield* writeSql(file, [
+        `PRAGMA application_id = ${APPLICATION_ID}`,
+        "CREATE TABLE event (position INTEGER PRIMARY KEY AUTOINCREMENT, aggregate TEXT NOT NULL, seq INTEGER NOT NULL, at INTEGER NOT NULL, type TEXT NOT NULL, data TEXT NOT NULL) STRICT",
+        "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT",
+        "CREATE TABLE migration (id TEXT PRIMARY KEY, time_completed INTEGER NOT NULL) STRICT",
+        "INSERT INTO meta VALUES ('catalog', '16'), ('projection', '26')",
+      ])
+      const before = yield* fs.readFile(file)
+      const refused = yield* refusal(file)
+      assert.include(refused, `${file} is from an older vibest`)
+      assert.notInclude(refused, "migration script")
+      assert.notInclude(refused, "tools/")
+      assert.deepStrictEqual(yield* fs.readFile(file), before)
+    }).pipe(Effect.provide(Platform.services)),
   )
 
   it.effect(

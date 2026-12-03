@@ -590,18 +590,6 @@ export const equalToReplay = (stored: SqlClient.SqlClient) =>
     return undefined
   })
 
-export class ReplayDiffers extends Schema.TaggedError<ReplayDiffers>()("ReplayDiffers", {
-  message: Schema.String,
-}) {}
-
-export const checkReplay = (stored: SqlClient.SqlClient) =>
-  Effect.gen(function* () {
-    const difference = yield* equalToReplay(stored)
-
-    if (difference !== undefined)
-      return yield* new ReplayDiffers({ message: `the read model differs from a replay of its log: ${difference}` })
-  })
-
 export const awaitOn = <A, E, R>(
   subscription: PubSub.Subscription<BusEvent>,
   look: Effect.Effect<Option.Option<A>, E, R>,

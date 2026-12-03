@@ -741,7 +741,7 @@ const checks: ReadonlyArray<Check> = [
         messages.some((m) => m.role === "tool")
           ? reply("done-s40\nstatus: completed")
           : toolCall("call1", "bash", {
-              command: `perl -MJSON::PP -e 'print encode_json(\\%ENV)' > ${envFile}; ${binary} daemon import-check > ${asAgent} 2>&1`,
+              command: `perl -MJSON::PP -e 'print encode_json(\\%ENV)' > ${envFile}; ${binary} daemon --foreground > ${asAgent} 2>&1`,
             }),
       )
 

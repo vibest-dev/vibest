@@ -65,7 +65,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["project.unarchive", c["server.project"]["project.unarchive"]({ payload: { project: "prj_x" } })],
         ["project.list", c["server.project"]["project.list"]({ query: {} })],
         ["session.attach", c["server.session"]["session.attach"]({ payload: { callerEnv: {} } })],
-        ["session.focus", c["server.session"]["session.focus"]({ payload: {} })],
         ["session.list", c["server.session"]["session.list"]({ query: { stopped: true } })],
         [
           "session.link",
@@ -209,7 +208,6 @@ describe("vibest.sock access and endpoint coverage", () => {
           payload: { agent: "coordinator", harness: "pi", fresh: true, terminal: { id: "test/p1" } },
         }),
         w["server.session"]["session.attach"]({ payload: { callerEnv: {} } }),
-        w["server.session"]["session.focus"]({ payload: {} }),
         w["server.session"]["session.launch"]({ payload: { agent: "coordinator", callerEnv: {}, focus: false } }),
       ]
 
@@ -243,7 +241,6 @@ describe("vibest.sock access and endpoint coverage", () => {
       )
       yield* withHeaders(bare["server.subscription"]["subscription.list"]({}), protocolHeaders())
       assert.isArray((yield* withHeaders(bare["server.agent"]["agent.list"]({ query: {} }), protocolHeaders())).agents)
-      yield* withHeaders(bare["server.daemon"]["daemon.republish"]({}), protocolHeaders())
       yield* withHeaders(bare["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" }), {
         ...protocolHeaders(),
         "vibest-session-id": id,
@@ -270,7 +267,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         "worktree.list",
         "runtime.doctor",
         "subscription.list",
-        "daemon.republish",
         "hook.executionEnd",
         "hook.prompt",
       ]

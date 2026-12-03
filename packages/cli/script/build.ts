@@ -70,7 +70,7 @@ export const buildRustEntrypoint = (outfile: string, target?: PlatformTarget): n
   return 0
 }
 
-const PGO_PRIORITY = ["foreground", "import-check"] as const
+const PGO_PRIORITY = ["foreground"] as const
 
 const SIGNALS: ReadonlyArray<readonly [NodeJS.Signals, number]> = [
   ["SIGHUP", 1],
@@ -279,30 +279,6 @@ export const buildBinaries = async (
       fs.rmSync(tempDir, { recursive: true, force: true })
     }
 
-    const runProbe = async (
-      probeBin: string,
-      args: ReadonlyArray<string>,
-      env: Record<string, string>,
-    ): Promise<{ readonly exitCode: number; readonly stderr: string }> => {
-      const proc = Bun.spawn([probeBin, ...args], {
-        cwd: tempDir,
-        env,
-        stdin: "ignore",
-        stdout: "ignore",
-        stderr: "pipe",
-      })
-
-      activeChild = proc
-
-      try {
-        const [exitCode, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
-
-        return { exitCode, stderr }
-      } finally {
-        activeChild = undefined
-      }
-    }
-
     const handlers = SIGNALS.map(([signal, code]) => {
       const handler = () => {
         try {
@@ -331,21 +307,6 @@ export const buildBinaries = async (
       if (probeExit !== 0) return probeExit
 
       const baseEnv = isolatedEnv(pgoHome)
-      const importOrderFile = path.join(tempDir, "order-import-check.txt")
-
-      const importResult = await runProbe(probeBin, ["daemon", "import-check"], {
-        ...baseEnv,
-        BUN_BYTECODE_ORDER_OUT: importOrderFile,
-      })
-
-      if (importResult.exitCode !== 0) {
-        process.stderr.write(
-          `PGO probe \`vibestd daemon import-check\` exited ${importResult.exitCode}:\n${importResult.stderr}`,
-        )
-
-        return importResult.exitCode
-      }
-
       const fgOrderFile = path.join(tempDir, "order-foreground.txt")
 
       const fgProc = Bun.spawn([probeBin, "daemon", "--foreground"], {

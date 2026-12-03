@@ -1,5 +1,5 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
-import { MachineName, SessionId } from "@vibest/schema/id"
+import { MachineName } from "@vibest/schema/id"
 import {
   ListedMachine,
   MachineFailed,
@@ -165,21 +165,6 @@ export const SessionGroup = HttpApiGroup.make("server.session")
     })
       .middleware(UserMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "session.attach", summary: "Attach to entry session" })),
-  )
-  .add(
-    HttpApiEndpoint.post("session.focus", "/api/session/focus", {
-      payload: Schema.Struct({ directory: Schema.optional(Schema.String) }),
-      success: Schema.NullOr(
-        Schema.Struct({
-          sessionId: SessionId,
-          place: Schema.String,
-          focused: Schema.Boolean,
-        }),
-      ),
-      error: [InvalidCaller, Forbidden, NotInRepository],
-    })
-      .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.focus", summary: "Focus entry session" })),
   )
   .add(
     HttpApiEndpoint.post("session.claim", "/api/session/claim", {

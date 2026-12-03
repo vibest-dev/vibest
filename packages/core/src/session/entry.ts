@@ -590,19 +590,7 @@ const make = Effect.gen(function* () {
     yield* rootAgent(current, fresh, agent)
   })
 
-  const focus = Effect.fn("SessionLaunch.focus")(function* (projectId: string) {
-    const found = yield* running(projectId, undefined)
-
-    if (found === null) return null
-    const runtime = runtimes.find(found.runtime)
-
-    if (runtime?.focus === undefined) return { sessionId: found.sessionId, place: found.place, focused: false }
-    const focused = yield* runtime.focus(found.target).pipe(Effect.exit)
-
-    return { sessionId: found.sessionId, place: found.place, focused: Exit.isSuccess(focused) }
-  })
-
-  return { running, checkAgent, launch, claim, focus }
+  return { running, checkAgent, launch, claim }
 })
 
 export type Interface = Effect.Success<typeof make>

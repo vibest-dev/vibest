@@ -277,7 +277,6 @@ fn daemon_commands_exec_vibestd_with_exact_argv_and_vibest_cli() {
     let cases: &[&[&str]] = &[
         &["daemon", "--foreground"],
         &["daemon", "--foreground", "--import"],
-        &["daemon", "import-check"],
     ];
 
     for argv in cases {
@@ -300,7 +299,7 @@ fn daemon_commands_exec_vibestd_with_exact_argv_and_vibest_cli() {
 
     let preserved = run_output(
         Command::new(BIN)
-            .args(["daemon", "import-check"])
+            .args(["daemon", "--foreground"])
             .env("VIBEST_CLI", "/custom/bin/vibest")
             .env("VIBEST_DAEMON_EXEC", &stub),
     );
@@ -518,7 +517,7 @@ fn symlinked_bin_resolves_packaged_libexec_vibestd() {
 
     let out = run_output(
         Command::new(&usr_link)
-            .args(["daemon", "import-check"])
+            .args(["daemon", "--foreground"])
             .env_remove("VIBEST_CLI")
             .env_remove("VIBEST_DAEMON_EXEC"),
     );
@@ -530,7 +529,7 @@ fn symlinked_bin_resolves_packaged_libexec_vibestd() {
     assert_eq!(lines[0], format!("CLI:{}", expected_cli.display()));
     assert_eq!(lines[1], "ARGC:2");
     assert_eq!(lines[2], "ARG:daemon");
-    assert_eq!(lines[3], "ARG:import-check");
+    assert_eq!(lines[3], "ARG:--foreground");
 }
 
 #[test]
@@ -578,7 +577,7 @@ fn missing_vibestd_exits_127_with_clear_error() {
 
     let out = run_output(
         Command::new(BIN)
-            .args(["daemon", "import-check"])
+            .args(["daemon", "--foreground"])
             .env("VIBEST_DAEMON_EXEC", &missing),
     );
 

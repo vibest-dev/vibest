@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus, equalToReplay } from "@vibest/core/bus"
-import { checkLedger, open } from "@vibest/core/database/migration"
+import { open } from "@vibest/core/database/migration"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_MIGRATION_ID,
@@ -102,7 +102,6 @@ describe("20261129000000_opencode_ids", () => {
         const sql = yield* SqlClient.SqlClient
         yield* seedOldLedger
 
-        yield* checkLedger(sql).pipe(Effect.provide(replaying()))
         yield* open()
         assert.strictEqual(yield* inspectSchema(), "ready")
 

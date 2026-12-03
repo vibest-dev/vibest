@@ -50,7 +50,7 @@ const UPDATE_PARAMS: &[ParamSpec] = &[
 
 pub const UPDATE: CommandSpec = CommandSpec::new(
     "update",
-    "Update vibest the way it was installed. install.sh takes a GitHub release; npm takes that exact version from the registry, with the package manager that installed it. The new one is tried aside first and must open the database. Then replaces the running vibestd and asks whether to restart agents still on the old version, keeping their conversations. A stable install updates to the newest stable release; a beta install updates to the newest release of either channel",
+    "Update vibest the way it was installed. install.sh takes a GitHub release; npm takes that exact version from the registry, with the package manager that installed it. Then replaces the running vibestd and asks whether to restart agents still on the old version, keeping their conversations. A stable install updates to the newest stable release; a beta install updates to the newest release of either channel",
 )
 .group("System")
 .summary("Update vibest the way it was installed")
@@ -65,23 +65,17 @@ const DAEMON_PARAMS: &[ParamSpec] = &[
     ParamSpec::Flag(FlagSpec::boolean("import", "").hidden()),
 ];
 
-const DAEMON_COMMANDS: &[CommandSpec] = &[
-    CommandSpec::new(
-        "restart",
-        "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations",
-    ),
-    CommandSpec::new(
-        "import-check",
-        "Check that this vibest can open the current database",
-    ),
-];
+const DAEMON_COMMANDS: &[CommandSpec] = &[CommandSpec::new(
+    "restart",
+    "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations",
+)];
 
 pub const DAEMON: CommandSpec = CommandSpec::new(
     "daemon",
     "Start vibestd in the background. Exits 0 when it is already running",
 )
 .group("System")
-.summary("Start, restart or check vibestd")
+.summary("Start or restart vibestd")
 .params(DAEMON_PARAMS)
 .commands(DAEMON_COMMANDS);
 

@@ -17,7 +17,7 @@ use vibest_update::{
     Channel, DownloadProgress, InstallMethod, PackageManager, ReleaseConfig, UpdateError,
     build_http_client, download_and_verify, download_file, download_with_optional_checksum,
     extract_tar_gz, find_target, install_versioned_layout, probe_binary_version,
-    resolve_curl_release, resolve_latest, resolve_npm_latest, run_import_check, sha256_bytes,
+    resolve_curl_release, resolve_latest, resolve_npm_latest, sha256_bytes,
 };
 
 async fn spawn_mock_server(routes: HashMap<String, (u16, String, Vec<u8>)>) -> String {
@@ -84,14 +84,9 @@ async fn spawn_truncated_body_server() -> String {
     format!("http://{addr}")
 }
 
-fn build_release_tar_gz(version: &str, import_check_ok: bool) -> Vec<u8> {
-    let import_body = if import_check_ok {
-        "exit 0"
-    } else {
-        "echo 'SchemaMismatch: catalog too new' >&2; exit 1"
-    };
+fn build_release_tar_gz(version: &str) -> Vec<u8> {
     let vibest_script = format!(
-        "#!/bin/sh\nif [ \"${{1:-}}\" = \"--version\" ]; then echo 'vibest v{version}'; exit 0; fi\nif [ \"${{1:-}}\" = \"daemon\" ] && [ \"${{2:-}}\" = \"import-check\" ]; then {import_body}; fi\necho 'ok'\n"
+        "#!/bin/sh\nif [ \"${{1:-}}\" = \"--version\" ]; then echo 'vibest v{version}'; exit 0; fi\necho 'ok'\n"
     );
     let libexec_daemon = format!("#!/bin/sh\necho 'daemon-{version}'\n");
 
@@ -119,9 +114,9 @@ fn append_file<W: std::io::Write>(builder: &mut Builder<W>, path: &str, content:
 }
 
 #[tokio::test]
-async fn end_to_end_download_verify_extract_import_check_and_install() {
+async fn end_to_end_download_verify_extract_and_install() {
     let target = find_target("darwin-arm64").unwrap();
-    let archive_bytes = build_release_tar_gz("0.2.0", true);
+    let archive_bytes = build_release_tar_gz("0.2.0");
     let archive_sha = sha256_bytes(&archive_bytes);
     let checksums = format!("{archive_sha}  github/{}\n", target.archive_name());
 
@@ -187,14 +182,6 @@ async fn end_to_end_download_verify_extract_import_check_and_install() {
             .unwrap(),
         "0.2.0"
     );
-    run_import_check(
-        &staged_bin,
-        &temp.path().join("home"),
-        "0.2.0",
-        Duration::from_secs(5),
-    )
-    .await
-    .unwrap();
 
     let share_dir = temp.path().join("share");
     let bin_dir = temp.path().join("bin");
@@ -224,7 +211,7 @@ async fn end_to_end_download_verify_extract_import_check_and_install() {
 #[tokio::test]
 async fn rejects_corrupted_checksum_and_removes_partial_files_on_error() {
     let target = find_target("linux-x64").unwrap();
-    let archive_bytes = build_release_tar_gz("0.3.0", true);
+    let archive_bytes = build_release_tar_gz("0.3.0");
     let wrong_hash = "0".repeat(64);
 
     let mut routes = HashMap::new();
@@ -362,7 +349,7 @@ async fn resolves_beta_atom_pinned_url_npm_dist_tags_and_rejects_dev_checkout() 
 #[tokio::test]
 async fn optional_checksum_downloads_on_404_and_fails_on_500_or_mismatch() {
     let target = find_target("darwin-arm64").unwrap();
-    let archive_bytes = build_release_tar_gz("0.5.0", true);
+    let archive_bytes = build_release_tar_gz("0.5.0");
     let archive_sha = sha256_bytes(&archive_bytes);
 
     let mut routes = HashMap::new();

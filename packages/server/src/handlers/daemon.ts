@@ -1,10 +1,9 @@
-import { importCheck, spawnDaemon } from "@vibest/client/client"
+import { spawnDaemon } from "@vibest/client/client"
 import { App } from "@vibest/core/app"
 import { Bus } from "@vibest/core/bus"
 import { Concurrency } from "@vibest/core/runtime/concurrency"
 import { Drain } from "@vibest/core/runtime/drain"
 import { machinesListing, Runtimes } from "@vibest/core/runtime/registry"
-import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, WrongInstance } from "@vibest/protocol/errors"
 import { Caller, UserCaller } from "@vibest/protocol/middleware"
@@ -36,7 +35,6 @@ export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (h
   Effect.gen(function* () {
     const runtimes = yield* Runtimes.Service
     const concurrency = yield* Concurrency.Service
-    const sessions = yield* Session.Service
     const identity = yield* Identity
     const updateStatus = yield* UpdateCheck.Service
     const { version } = yield* App.Service
@@ -75,7 +73,6 @@ export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (h
       .handle("daemon.concurrency", () =>
         Effect.map(concurrency.rules, (rules) => ({ ...rules, max: rules.max ?? null })),
       )
-      .handle("daemon.republish", () => sessions.republish)
       .handle("daemon.stop", ({ payload: { instance } }) =>
         Effect.gen(function* () {
           const c = yield* Caller
@@ -99,16 +96,6 @@ export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (h
           if (instance !== identity.instance)
             return yield* new WrongInstance({ expected: instance, actual: identity.instance ?? null })
           const quoted = command.map(shellQuote).join(" ")
-
-          const checked = yield* importCheck(command).pipe(
-            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-            Effect.provideService(Layout, layout),
-          )
-
-          if (checked !== undefined)
-            return yield* new LaunchFailed({
-              message: `${quoted} cannot take over this vibestd (${checked}); it keeps running`,
-            })
 
           return yield* stopOnce(
             instance,

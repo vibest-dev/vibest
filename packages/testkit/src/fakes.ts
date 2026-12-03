@@ -103,8 +103,7 @@ export const PATH_WITHOUT_HARNESS_CLIS = "/usr/bin:/bin"
 const mainTs = `${import.meta.dirname}/../../cli/src/main.ts`
 const vibestBin = `${import.meta.dirname}/../../cli/dist/vibest`
 
-const isDaemonEntry = (args: ReadonlyArray<string>) =>
-  args[0] === "daemon" && (args.includes("--foreground") || args[1] === "import-check")
+const isDaemonEntry = (args: ReadonlyArray<string>) => args[0] === "daemon" && args.includes("--foreground")
 
 export const noteRecorded = (daemonInfo: string) =>
   Effect.gen(function* () {

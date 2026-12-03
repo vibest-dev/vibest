@@ -30,7 +30,6 @@
       "remote"
     ],
     "daemon.concurrency": "open",
-    "daemon.republish": "open",
     "daemon.stop": "cli",
     "daemon.handoff": "cli",
     "project.open": [
@@ -66,7 +65,6 @@
       "remote"
     ],
     "session.attach": "cli",
-    "session.focus": "user",
     "session.claim": "cli",
     "session.send": [
       "owner",
@@ -489,61 +487,6 @@
             }
           },
           "summary": "Concurrency rules"
-        }
-      },
-      "/api/daemon/republish": {
-        "post": {
-          "tags": [
-            "daemon"
-          ],
-          "operationId": "daemon.republish",
-          "parameters": [],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "Success",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "type": "string",
-                        "enum": [
-                          "Infinity",
-                          "-Infinity",
-                          "NaN"
-                        ]
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequestError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Republish projections"
         }
       },
       "/api/daemon/stop": {
@@ -5131,134 +5074,6 @@
                   "required": [
                     "callerEnv"
                   ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": true
-          }
-        }
-      },
-      "/api/session/focus": {
-        "post": {
-          "tags": [
-            "session"
-          ],
-          "operationId": "session.focus",
-          "parameters": [],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "Success",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "sessionId": {
-                            "type": "string",
-                            "pattern": "^ses_"
-                          },
-                          "place": {
-                            "type": "string"
-                          },
-                          "focused": {
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "sessionId",
-                          "place",
-                          "focused"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequestError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "InvalidCaller | Forbidden",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "NoSuchSession",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                  }
-                }
-              }
-            },
-            "422": {
-              "description": "NotInRepository",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/NotInRepositoryEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Focus entry session",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "directory": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
                   "additionalProperties": false
                 }
               }

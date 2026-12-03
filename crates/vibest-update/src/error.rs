@@ -41,10 +41,6 @@ pub enum UpdateError {
         expected: String,
         actual: String,
     },
-    ImportCheckFailed {
-        version: String,
-        detail: String,
-    },
     ReplaceFailed {
         message: String,
         rolled_back: bool,
@@ -110,9 +106,6 @@ impl fmt::Display for UpdateError {
             Self::ProbeFailed(detail) => write!(f, "{detail}"),
             Self::VerificationFailed { expected, actual } => {
                 write!(f, "the downloaded vibest reports {actual}, not {expected}")
-            }
-            Self::ImportCheckFailed { version, detail } => {
-                write!(f, "vibest {version} failed import-check: {detail}")
             }
             Self::ReplaceFailed {
                 message,

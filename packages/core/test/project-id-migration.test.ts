@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
-import { checkLedger, open } from "@vibest/core/database/migration"
+import { open } from "@vibest/core/database/migration"
 import { inspectSchema, PROJECT_ID_MIGRATION_ID } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Attention } from "@vibest/schema/attention"
@@ -119,9 +119,6 @@ describe("20261130000000_project_id", () => {
         yield* seedOldLedger
         yield* seedFolder(layout, UUID_PROJECT)
         yield* seedFolder(layout, SHA_PROJECT)
-
-        yield* checkLedger(sql).pipe(Effect.provide(replaying()), Effect.provideService(Layout, layout))
-        assert.deepStrictEqual((yield* fs.readDirectory(layout.projects)).sort(), [SHA_PROJECT, UUID_PROJECT].sort())
 
         yield* open()
         assert.deepStrictEqual((yield* fs.readDirectory(layout.projects)).sort(), [SHA_PROJECT, UUID_PROJECT].sort())

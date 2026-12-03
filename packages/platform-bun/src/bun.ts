@@ -14,13 +14,12 @@ import { CodeModeRuntime } from "@vibest/codemode/service"
 import { App } from "@vibest/core/app"
 import { CodeMode } from "@vibest/core/codemode"
 import { PRIVATE_FILE, SQL_NAMES } from "@vibest/core/database/database"
-import { checkLedger, migrations } from "@vibest/core/database/migration"
+import { migrations } from "@vibest/core/database/migration"
 import { DatabaseOpenFailed, inspectSchema, SchemaMismatch } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity, MACHINE_ID_FILES, readHostId } from "@vibest/core/identity"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { Builtins, builtinsNode, PluginLoader, pluginLoaderNode } from "@vibest/core/plugin"
-import { Projectors } from "@vibest/core/reactor"
 import { type Liveness, livenessOf, Processes, validPid } from "@vibest/core/runtime/processes"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { UserPlatform } from "@vibest/core/session/system-prompt"
@@ -59,7 +58,7 @@ import { Digest, SecureRandom } from "effect/crypto"
 import { FetchHttpClient, type HttpClient } from "effect/http"
 import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
-import { SqlClient, SqlError } from "effect/sql"
+import { SqlError } from "effect/sql"
 
 import { layer as hostKind } from "./host-kind.ts"
 import { layer as hostSample } from "./host-sample.ts"
@@ -186,23 +185,6 @@ export const sqlite = (filename: string, known?: ReadonlySet<string>) =>
       return sqliteLayer(filename, false)
     }),
   )
-
-const readOnly = (filename: string) =>
-  Layer.build(sqliteLayer(filename, true)).pipe(
-    Effect.flatMap((context) => SqlClient.SqlClient.pipe(Effect.provide(context))),
-    Effect.mapError((e) => new DatabaseOpenFailed({ file: filename, message: e.message })),
-  )
-
-export const checkDatabase: Host["checkDatabase"] = (filename) =>
-  Effect.gen(function* () {
-    if (!(yield* Effect.promise(() => Bun.file(filename).exists()))) return
-
-    if ((yield* inspectFile(filename)) === "empty") return
-    yield* checkLedger(yield* readOnly(filename)).pipe(
-      Effect.provide(Projectors.replay.pipe(Layer.provideMerge(sqliteLayer(":memory:", false)))),
-      Effect.catchTag("SqlError", (e) => new DatabaseOpenFailed({ file: filename, message: e.message })),
-    )
-  }).pipe(Effect.scoped)
 
 export const runMain = BunRuntime.runMain
 
@@ -582,7 +564,6 @@ const onSignals: Host["onSignals"] = (onSignal) =>
 
 export const daemon: Host = {
   lock,
-  checkDatabase,
   trimLog: trimDaemonLog,
   onSignals,
   exit: (code) => Effect.sync(() => process.exit(code)),

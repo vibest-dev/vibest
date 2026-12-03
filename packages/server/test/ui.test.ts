@@ -250,7 +250,6 @@ describe("local UI HTTP+SSE server", () => {
         ["POST", "/api/daemon/stop", { instance: "x" }],
         ["POST", "/api/session/spawn", { agent: "general", prompt: "x", callerEnv: {} }],
         ["GET", "/api/daemon/ping"],
-        ["POST", "/api/daemon/republish"],
         ["POST", "/api/session/claim", { agent: "coordinator", fresh: false, terminal: { id: "t1" } }],
         ["POST", "/api/session/attach", { callerEnv: {} }],
         ["POST", "/api/daemon/handoff", { instance: "x", command: ["vibest"] }],
