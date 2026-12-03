@@ -1,5 +1,3 @@
-import path from "node:path"
-
 import type { Check } from "../check.ts"
 import { creatorIn, entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
 import { binary, expect, Skip, until } from "../world.ts"
@@ -73,8 +71,6 @@ const checks: ReadonlyArray<Check> = [
         const cwd = { cwd: repo }
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-tasks", model.url)}`
         await w.daemon()
-        const info = await w.json<{ directory: string; notes: string }>(["project", "get"], cwd)
-        expect(info.notes === path.join(info.directory, "notes.md"), `project get notes: ${info.notes}`)
 
         const t1 = await w.json<Task>(["task", "create", "Ship login"], cwd)
         const t2 = await w.json<Task>(["task", "create", "Write docs", "--status", "backlog"], cwd)
@@ -142,8 +138,12 @@ const checks: ReadonlyArray<Check> = [
 
         const docs = await w.json<Item>(["attention", "open", "review the docs", "--task", "2"], cwd)
         await w.ok(["task", "update", "2", "--status", "canceled"], cwd)
-        const closed = await w.json<Item>(["attention", "get", docs.id], cwd)
-        expect(closed.resolvedAt !== null, `a canceled task left its item open: ${JSON.stringify(closed)}`)
+        const items = await w.json<Array<Item>>(["attention", "ls", "--all"], cwd)
+        const closed = items.find((item) => item.id === docs.id)
+        expect(
+          closed !== undefined && closed.resolvedAt !== null,
+          `a canceled task left its item open: ${JSON.stringify(closed)}`,
+        )
 
         const [last] = await open()
         expect(last?.sessionId === worker && last.summary === "one more question", `open: ${JSON.stringify(last)}`)

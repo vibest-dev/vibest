@@ -102,7 +102,6 @@ pub fn classify(args: &[OsString]) -> Route {
     match parse::parse(&str_args) {
         ParseOutcome::Help(path) => Route::Help(path),
         ParseOutcome::Version => Route::Version,
-        ParseOutcome::Completions(shell) => Route::Completions(shell),
         ParseOutcome::Usage { path, errors } => Route::Usage { path, errors },
         ParseOutcome::Command(parsed) => {
             let names = parsed.subcommand_names();
@@ -389,10 +388,6 @@ mod tests {
                 all: true
             }))
         );
-        assert_eq!(
-            classify(&os_args(&["project", "get"])),
-            Route::Command(Command::Project(commands::project::ProjectCommand::Get))
-        );
         assert!(matches!(
             classify(&os_args(&["project", "create", "/tmp/c", "--from", "/a"])),
             Route::Command(Command::Project(
@@ -421,18 +416,6 @@ mod tests {
             classify(&os_args(&["project", "archive", "--force"])),
             Route::Command(Command::Project(
                 commands::project::ProjectCommand::Archive { force: true, .. }
-            ))
-        ));
-        assert!(matches!(
-            classify(&os_args(&["project", "unarchive", "prj_12345678"])),
-            Route::Command(Command::Project(
-                commands::project::ProjectCommand::Unarchive { .. }
-            ))
-        ));
-        assert!(matches!(
-            classify(&os_args(&["project", "search", "needle"])),
-            Route::Command(Command::Project(
-                commands::project::ProjectCommand::Search { .. }
             ))
         ));
         assert!(matches!(
@@ -474,12 +457,6 @@ mod tests {
                 commands::attention::AttentionCommand::Ls { all: false }
             ))
         );
-        assert_eq!(
-            classify(&os_args(&["plugin", "ls"])),
-            Route::Command(Command::Resource(
-                commands::resources::ResourceCommand::PluginLs
-            ))
-        );
         assert!(matches!(
             classify(&os_args(&["session", "link", "ses_1", "ses_2"])),
             Route::Command(Command::SessionLink(_))
@@ -488,29 +465,6 @@ mod tests {
             classify(&os_args(&["session", "unlink", "ses_1", "ses_2"])),
             Route::Command(Command::SessionLink(_))
         ));
-        assert!(matches!(
-            classify(&os_args(&["event", "ls"])),
-            Route::Command(Command::EventLs(commands::event::EventLsCommand {
-                follow: false,
-                ..
-            }))
-        ));
-        assert!(matches!(
-            classify(&os_args(&["event", "ls", "--follow"])),
-            Route::Command(Command::EventLs(commands::event::EventLsCommand {
-                follow: true,
-                ..
-            }))
-        ));
-        assert_eq!(
-            classify(&os_args(&["agent", "get", "general"])),
-            Route::Command(Command::Catalog(
-                commands::catalog::CatalogCommand::AgentGet {
-                    id: "general".to_string(),
-                    machine: None,
-                }
-            ))
-        );
         assert_eq!(
             classify(&os_args(&["harness", "models", "claude"])),
             Route::Command(Command::Catalog(
@@ -518,12 +472,6 @@ mod tests {
                     harness: Some("claude".to_string()),
                     provider: None,
                 }
-            ))
-        );
-        assert_eq!(
-            classify(&os_args(&["harness", "usage"])),
-            Route::Command(Command::Catalog(
-                commands::catalog::CatalogCommand::HarnessUsage
             ))
         );
         assert!(matches!(
@@ -629,18 +577,6 @@ mod tests {
             }))
         );
         assert_eq!(
-            classify(&os_args(&["skill", "path"])),
-            Route::Command(Command::Skill(commands::skill::SkillCommand::Path {
-                name: None,
-            }))
-        );
-        assert_eq!(
-            classify(&os_args(&["skill", "path", "core"])),
-            Route::Command(Command::Skill(commands::skill::SkillCommand::Path {
-                name: Some("core".to_string()),
-            }))
-        );
-        assert_eq!(
             classify(&os_args(&["status"])),
             Route::Command(Command::Status)
         );
@@ -693,16 +629,6 @@ mod tests {
             })
         );
         assert_eq!(
-            classify(&os_args(&["harness", "update"])),
-            Route::Command(Command::HarnessUpdate { harness: None })
-        );
-        assert_eq!(
-            classify(&os_args(&["harness", "update", "claude"])),
-            Route::Command(Command::HarnessUpdate {
-                harness: Some("claude".to_string()),
-            })
-        );
-        assert_eq!(
             classify(&os_args(&["daemon"])),
             Route::Command(Command::Daemon(commands::daemon::DaemonCommand::Start))
         );
@@ -724,7 +650,7 @@ mod tests {
             }))
         );
         assert_eq!(
-            classify(&os_args(&["upgrade", "--beta", "--yes"])),
+            classify(&os_args(&["update", "--beta", "--yes"])),
             Route::Command(Command::Update(commands::update::UpdateCommand {
                 beta: true,
                 stable: false,
@@ -757,9 +683,7 @@ mod tests {
             &["ls", "-ah"],
             &["project", "ls", "--help"],
             &["task", "update", "-h"],
-            &["upgrade", "--help"],
             &["mcp", "rm", "--help"],
-            &["--completions", "zsh", "--help"],
             &["nonexistent", "--help"],
             &["skill", "list", "--help"],
             &["--new", "True", "ls", "--help"],
@@ -773,15 +697,7 @@ mod tests {
         }
 
         for (comp_case, shell) in [
-            (&["--completions", "bash"][..], Shell::Bash),
-            (&["--completions", "zsh"], Shell::Zsh),
-            (&["--completions", "fish"], Shell::Fish),
-            (&["--completions", "powershell"], Shell::Powershell),
-            (&["--completions", "sh"], Shell::Sh),
-            (&["--completions", "pwsh"], Shell::Pwsh),
-            (&["--completions=fish"], Shell::Fish),
-            (&["--completions", "zsh", "--unknown"], Shell::Zsh),
-            (&["completion", "zsh"], Shell::Zsh),
+            (&["completion", "zsh"][..], Shell::Zsh),
             (&["completion", "bash"], Shell::Bash),
             (&["completion", "fish"], Shell::Fish),
         ] {
@@ -793,11 +709,7 @@ mod tests {
         }
 
         for usage_case in [
-            &["--completions"][..],
-            &["--completions", "tcsh"],
-            &["--completions=tcsh"],
-            &["--completions", "zsh", "--completions", "bash"],
-            &["completion"],
+            &["completion"][..],
             &["completion", "tcsh"],
             &["completion", "powershell"],
             &["connect", "--extra"],
@@ -811,7 +723,6 @@ mod tests {
             &["peek", "ses_1", "-n", "bad"],
             &["peek", "ses_1", "-n=hello"],
             &["project", "ls", "-a"],
-            &["project", "get", "extra"],
             &["--unknown-flag"],
             &["skill", "list"],
         ] {
@@ -833,7 +744,6 @@ mod tests {
         for daemon_exec in [
             &["daemon", "--foreground"][..],
             &["daemon", "--foreground", "--import"],
-            &["daemon", "--foreground", "--log-level", "debug"],
         ] {
             assert_eq!(
                 classify(&os_args(daemon_exec)),
@@ -846,14 +756,6 @@ mod tests {
             classify(&os_args(&["--version", "--extra"])),
             Route::Version
         );
-        assert!(matches!(
-            classify(&os_args(&["--log-level", "debug"])),
-            Route::Command(Command::Default(_))
-        ));
-        assert!(matches!(
-            classify(&os_args(&["ls", "--log-level", "debug"])),
-            Route::Command(Command::Ls { all: false })
-        ));
         assert!(matches!(
             classify(&os_args(&["harness", "hook", "--help"])),
             Route::Help(_)

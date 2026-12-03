@@ -63,7 +63,7 @@ each. Whether this machine can start one is checked only when it is asked for: a
 ## H9. Antigravity (agy)
 
 `agy` appears in `vibest harness ls` and its models in `vibest harness models`, read from the agy CLI without a model turn.
-`vibest harness usage` has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
+The subscription list has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
 an interactive OAuth in the browser when it is signed out. vibest never reads agy's own config or credential files and never
 signs in.
 The definition's `binary` can be pointed at a wrapper such as `agyx` by a plugin of the user's own; nothing assumes it is
@@ -108,16 +108,14 @@ changed, the hooks act only inside vibest sessions (vibest's skills are listed i
 A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20). vibestd reads the
 installed version from the harness's `--version` output (at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
 harness below its minimum shows unavailable in `vibest harness ls` and `vibest doctor` as
-`<id> <installed> is too old (requires >= <min>). Run vibest harness update <id> (or <update command>)`, and a session on
-it does not start. A version that cannot be read does not block. `vibest harness ls` shows `version` and `minVersion`.
-`vibest harness update [<harness>]` shows the installed and required versions and the harness's own update command, asks
-`[y/N]`, runs it only on `y` in the user's terminal, then shows the version vibestd now reads, failing when the command
-fails or the version is still too old; off a terminal it is refused and runs nothing.
+`<id> <installed> is too old (requires >= <min>). Run <update command>` (or `Update <id> yourself` when the harness
+names no update command), and a session on it does not start. A version that cannot be read does not block.
+`vibest harness ls` shows `version` and `minVersion`.
 
 ## H16. Grok Build (grok)
 
 `grok` appears in `vibest harness ls` and its models in `vibest harness models`, read from `grok models` without a model
-turn. `vibest harness usage` has no grok data: vibest runs no background usage probe, because `grok usage` starts
+turn. The subscription list has no grok data: vibest runs no background usage probe, because `grok usage` starts
 grok's background service. vibest never reads grok's own config or credential files and never signs in.
 
 ## H17. A grok session runs on its reports

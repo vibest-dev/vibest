@@ -17,7 +17,7 @@ type Info = {
   crashed: number
 }
 
-const list = (w: World) => w.json<Array<Info>>(["plugin", "ls"])
+const list = (w: World) => w.ok(["daemon"]).then(() => w.api<Array<Info>>("/api/plugin"))
 
 const plugin = (
   id: string,
@@ -82,13 +82,9 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const file = path.join(w.vibestHome, "plugins", "unclean.ts")
       await write(file, failingTeardown("unclean"))
-      await until("the first revision active", async () =>
-        (await list(w)).some((p) => p.id === "unclean" && p.status === "active"),
-      )
+      await until("the first revision active", async () => (await w.activePlugins()).includes("unclean"))
       await write(file, plugin("unclean-v2"))
-      await until("the edited revision active", async () =>
-        (await list(w)).some((p) => p.id === "unclean-v2" && p.status === "active"),
-      )
+      await until("the edited revision active", async () => (await w.activePlugins()).includes("unclean-v2"))
       const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8")
       expect(
         /level=ERROR[^\n]*failed to clean up plugin[^\n]*plugin\.id=unclean[^\n]*e2e teardown boom/.test(log),
@@ -116,11 +112,9 @@ const checks: ReadonlyArray<Check> = [
         }),
       )
       await until("the configured plugins active", async () => {
-        const all = await list(w)
+        const active = await w.activePlugins()
 
-        return ["home", "configured", "spaced", "solo"].every((id) =>
-          all.some((p) => p.id === id && p.status === "active"),
-        )
+        return ["home", "configured", "spaced", "solo"].every((id) => active.includes(id))
       })
     },
   },
@@ -131,13 +125,13 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const file = path.join(w.vibestHome, "cursor-auto.ts")
       await write(file, plugin("late-config"))
-      await list(w)
+      await w.ok(["daemon"])
       const pid = await w.daemonPid()
       expect(pid !== undefined, "vibestd did not start")
-      expect(!(await list(w)).some((p) => p.id === "late-config"), "the plugin was active before vibest.json existed")
+      expect(!(await w.activePlugins()).includes("late-config"), "the plugin was active before vibest.json existed")
       await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: ["./cursor-auto.ts"] }))
       await until("the plugin from the new vibest.json is active", async () =>
-        (await list(w)).some((p) => p.id === "late-config" && p.status === "active"),
+        (await w.activePlugins()).includes("late-config"),
       )
 
       const shown = async (id: string) => {
@@ -149,9 +143,7 @@ const checks: ReadonlyArray<Check> = [
 
       await shown("late-config")
       await write(file, plugin("late-config-v2"))
-      await until("the edited plugin file is active", async () =>
-        (await list(w)).some((p) => p.id === "late-config-v2" && p.status === "active"),
-      )
+      await until("the edited plugin file is active", async () => (await w.activePlugins()).includes("late-config-v2"))
       await shown("late-config-v2")
     },
   },
@@ -161,9 +153,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const steady = path.join(w.vibestHome, "plugins", "steady.ts")
       await write(steady, plugin("steady"))
-      await until("the steady plugin loaded", async () =>
-        (await list(w)).some((p) => p.id === "steady" && p.status === "active"),
-      )
+      await until("the steady plugin loaded", async () => (await w.activePlugins()).includes("steady"))
       await write(path.join(w.vibestHome, "plugins", "broken.ts"), "export default 42\n")
       await write(
         path.join(w.vibestHome, "plugins", "a-throw.ts"),
@@ -196,9 +186,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
         path.join(w.vibestHome, "plugins", "refuse.ts"),
         plugin("refuse", `() => Effect.fail(new SessionRefused({ reason: "e2e says no" }))`),
       )
-      await until("the refusing plugin active", async () =>
-        (await list(w)).some((p) => p.id === "refuse" && p.status === "active"),
-      )
+      await until("the refusing plugin active", async () => (await w.activePlugins()).includes("refuse"))
       const worktrees = path.join(w.vibestHome, "worktrees")
       const before = await fs.readdir(worktrees).catch(() => [])
       const r = await w.viaEntry(["run", "pi", "--session", w.herdrSession, "--", "do nothing"], { timeoutMs: 60_000 })
@@ -215,9 +203,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
         path.join(w.vibestHome, "plugins", "throw.ts"),
         plugin("throw", `() => { throw new Error("e2e hook throw") }`),
       )
-      await until("the throwing plugin active", async () =>
-        (await list(w)).some((p) => p.id === "throw" && p.status === "active"),
-      )
+      await until("the throwing plugin active", async () => (await w.activePlugins()).includes("throw"))
 
       const thrown = await w.viaEntry(["run", "pi", "--session", w.herdrSession, "--", "do nothing"], {
         timeoutMs: 60_000,
@@ -247,7 +233,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       )
       expect((await lines(counter)) === 1, `b set up ${await lines(counter)} times`)
       await write(first, plugin("a-v2"))
-      await until("a reloaded", async () => (await list(w)).some((p) => p.id === "a-v2" && p.status === "active"))
+      await until("a reloaded", async () => (await w.activePlugins()).includes("a-v2"))
       expect((await lines(counter)) === 1, `b set up again after a changed: ${await lines(counter)} times`)
       expect(
         (await list(w)).some((p) => p.id === "b" && p.status === "failed"),
@@ -298,7 +284,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
       const after = path.join(w.root, "after", "mover")
       await write(path.join(before, "index.ts"), counting("mover", seen))
       await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: [before] }))
-      await until("mover active", async () => (await list(w)).some((p) => p.id === "mover" && p.status === "active"))
+      await until("mover active", async () => (await w.activePlugins()).includes("mover"))
       await fs.mkdir(path.dirname(after), { recursive: true })
       await fs.rename(before, after)
       await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: [after] }))
@@ -319,7 +305,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
         JSON.stringify({ plugins: [{ package: "./plugins/foo", options: { tag: "e2e" } }] }),
       )
       await until("foo active with the configured options", async () => {
-        const active = (await list(w)).some((p) => p.id === "foo" && p.status === "active")
+        const active = (await w.activePlugins()).includes("foo")
 
         return active && (await setups(seen)).at(-1) === JSON.stringify({ tag: "e2e" })
       })
@@ -373,9 +359,7 @@ export default Plugin.define({ id: "a-throw", effect: () => { throw new Error("e
         JSON.stringify({ name: "e2e-dotted", type: "module", exports: "./..entry.ts" }),
       )
       await write(path.join(dotted, "..entry.ts"), plugin("dotted"))
-      await until("the dotted entry active", async () =>
-        (await list(w)).some((p) => p.id === "dotted" && p.status === "active"),
-      )
+      await until("the dotted entry active", async () => (await w.activePlugins()).includes("dotted"))
       const all = await list(w)
       expect(
         !all.some((p) => p.id === "escaped" || p.source.includes("escaping")),

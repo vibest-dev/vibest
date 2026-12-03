@@ -459,7 +459,7 @@ fn doctor_queries_daemon_formats_all_sections_and_emits_update_notice() {
         ),
         ("GET", "/api/harness") => (
             "200 OK",
-            r#"[{"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"sonnet","name":"Sonnet","default":true}]},{"harness":"pi","binary":"pi","problem":"pi model discovery failed: pi gave no model list: Error: offline","models":[],"version":"0.1.0","minVersion":"0.2.0"}]"#.to_string(),
+            r#"[{"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"sonnet","name":"Sonnet","default":true}]},{"harness":"pi","binary":"pi","problem":"pi model discovery failed: pi gave no model list: Error: offline","models":[],"version":"0.1.0","minVersion":"0.2.0","update":["pi","update"]}]"#.to_string(),
         ),
         ("POST", "/api/runtime/doctor") => (
             "200 OK",
@@ -502,7 +502,7 @@ fn doctor_queries_daemon_formats_all_sections_and_emits_update_notice() {
     assert!(stdout.contains(&format!("  ✓ running {VERSION} (pid 7777)")));
     assert!(stdout.contains("  ✓ claude  1 models, default sonnet"));
     assert!(stdout.contains("  ✗ pi      Error: offline"));
-    assert!(stdout.contains("      fix: vibest harness update pi"));
+    assert!(stdout.contains("      fix: pi update"));
     assert!(stdout.contains("Runtime: herdr-core 0.1.22 (where agents run)\n  ✓ online"));
     assert!(stdout.contains("Concurrency (vibest.json)\n  ✓ at most 3 live harness processes on this machine\n  · rules with harness or agent are not supported yet"));
     assert!(stdout.contains("Agent definitions\n  ✓ general\n  ✗ broken: unknown key color\n      fix: fix or remove /tmp/broken.md"));

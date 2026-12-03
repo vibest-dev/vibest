@@ -70,15 +70,6 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
       .annotateMerge(OpenApi.annotations({ identifier: "project.archive", summary: "Archive project" })),
   )
   .add(
-    HttpApiEndpoint.post("project.unarchive", "/api/project/unarchive", {
-      payload: Schema.Struct({ project: Schema.String }),
-      success: Schema.Struct({ id: ProjectId, directory: Schema.String }),
-      error: [Forbidden, NoSuchProject],
-    })
-      .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "project.unarchive", summary: "Unarchive project" })),
-  )
-  .add(
     HttpApiEndpoint.get("project.list", "/api/project/list", {
       query: Schema.Struct({ all: Schema.optional(BooleanFromQuery) }),
       success: Schema.Array(

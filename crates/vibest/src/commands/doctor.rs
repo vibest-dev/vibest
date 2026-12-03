@@ -212,8 +212,11 @@ async fn check_harnesses(
                         row.harness,
                         plain_harness_problem(&row.harness, problem)
                     ),
-                    fix: is_outdated(row.version.as_deref(), row.min_version.as_deref())
-                        .then(|| format!("vibest harness update {}", row.harness)),
+                    fix: row
+                        .update
+                        .as_ref()
+                        .filter(|_| is_outdated(row.version.as_deref(), row.min_version.as_deref()))
+                        .map(|argv| argv.join(" ")),
                 },
             })
             .collect()
@@ -315,7 +318,7 @@ async fn run_async() -> ExitCode {
                     } else {
                         "none loaded; agents have nowhere to run".to_string()
                     },
-                    fix: Some("vibest plugin ls".to_string()),
+                    fix: None,
                 }],
             });
         }

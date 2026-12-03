@@ -62,7 +62,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["project.open", c["server.project"]["project.open"]({ payload: {} })],
         ["project.move", c["server.project"]["project.move"]({ payload: { from: "x" } })],
         ["project.archive", c["server.project"]["project.archive"]({ payload: { project: "prj_x" } })],
-        ["project.unarchive", c["server.project"]["project.unarchive"]({ payload: { project: "prj_x" } })],
         ["project.list", c["server.project"]["project.list"]({ query: {} })],
         ["session.attach", c["server.session"]["session.attach"]({ payload: { callerEnv: {} } })],
         ["session.list", c["server.session"]["session.list"]({ query: { stopped: true } })],
@@ -179,7 +178,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         ],
         ["attention.resolve", c["server.attention"]["attention.resolve"]({ payload: { all: true } })],
         ["attention.list", c["server.attention"]["attention.list"]({ query: {} })],
-        ["attention.get", c["server.attention"]["attention.get"]({ params: { ref: "att_1" } })],
         ["harness.setup", c["server.harness"]["harness.setup"]({ query: {} })],
         ["harness.install", c["server.harness"]["harness.install"]({ payload: { harness: "agy", reviewed: null } })],
       ]

@@ -152,7 +152,7 @@ const checks: ReadonlyArray<Check> = [
           async () => (await screen(socket, pane)).replace(/\s+/g, "").includes(file),
           30_000,
         ).catch(async (e: Error) => fail(`${e.message}: ${file}; screen:\n${await screen(socket, pane)}`))
-        const info = await w.json<{ directory: string }>(["project", "get"])
+        const info = await w.api<{ directory: string }>("/api/project/info")
         expect((await Bun.file(file).text()).includes(info.directory), `${file} does not name ${info.directory}`)
       } finally {
         model.stop()
@@ -278,7 +278,7 @@ const checks: ReadonlyArray<Check> = [
         return r.stdout.trim()
       }
 
-      const info = (cwd: string) => w.json<{ directory: string }>(["project", "get"], { cwd }).then((i) => i.directory)
+      const info = (cwd: string) => w.api<{ directory: string }>("/api/project/info", cwd).then((i) => i.directory)
       const shop = w.repository
       await fs.writeFile(path.join(shop, ".gitignore"), "vendor/\n")
       await git(shop, "add", ".gitignore")
@@ -295,6 +295,7 @@ const checks: ReadonlyArray<Check> = [
       await git(shop, "worktree", "add", "-q", "--detach", linked)
       await fs.mkdir(path.join(shop, "src"))
 
+      await w.ok(["daemon"])
       const shopProject = await info(shop)
       const adminProject = await info(admin)
       expect(adminProject !== shopProject, "admin shares shop's Project")

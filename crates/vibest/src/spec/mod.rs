@@ -335,37 +335,17 @@ impl CommandSpec {
     }
 }
 
-pub const ROOT_HELP_FOOTER: &str = "PATHS\n  Home      ~/.vibest (override with VIBEST_HOME)\n  Config    ~/.vibest/vibest.json\n  Logs      ~/.vibest/vibestd.log\n\nFOR AI AGENTS\n  Skills matching this vibest ship inside it. SKIP if the relevant vibest skill is already in your context.\n  Otherwise read a skill instead of guessing flags:\n  vibest skill ls                    List built-in skills\n  vibest skill get core              Core workflow guide (routes to delegate, pipeline, mcp)\n  vibest skill get <name>            Load a skill\n  vibest skill path [name]           Print the skill directory";
-
-const COMPLETIONS_CHOICES: &[&str] = &["bash", "zsh", "fish", "powershell", "sh", "pwsh"];
-const LOG_LEVEL_CHOICES: &[&str] = &[
-    "all", "trace", "debug", "info", "warn", "warning", "error", "fatal", "none",
-];
+pub const ROOT_HELP_FOOTER: &str = "PATHS\n  Home      ~/.vibest (override with VIBEST_HOME)\n  Config    ~/.vibest/vibest.json\n  Logs      ~/.vibest/vibestd.log\n\nFOR AI AGENTS\n  Skills matching this vibest ship inside it. SKIP if the relevant vibest skill is already in your context.\n  Otherwise read a skill instead of guessing flags:\n  vibest skill ls                    List built-in skills\n  vibest skill get core              Core workflow guide (routes to delegate, pipeline, mcp)\n  vibest skill get <name>            Load a skill";
 
 pub const BUILTINS: &[FlagSpec] = &[
     FlagSpec::boolean("help", "Show help information").aliases(&["h"]),
     FlagSpec::boolean("version", "Show version information").aliases(&["v"]),
-    FlagSpec::new(
-        "completions",
-        "Print shell completion script",
-        ValueKind::Choice(COMPLETIONS_CHOICES),
-        Count::Optional,
-    )
-    .metavar("<bash|zsh|fish|powershell|sh|pwsh>"),
-    FlagSpec::new(
-        "log-level",
-        "Sets the minimum log level",
-        ValueKind::Choice(LOG_LEVEL_CHOICES),
-        Count::Optional,
-    )
-    .metavar("<all|trace|debug|info|warn|warning|error|fatal|none>"),
 ];
 
 const ROOT_COMMANDS: &[CommandSpec] = &[
     sessions::RUN,
     sessions::LS,
     sessions::SEND,
-    sessions::STATUS,
     sessions::RESULT,
     sessions::PEEK,
     sessions::INTERRUPT,
@@ -375,15 +355,13 @@ const ROOT_COMMANDS: &[CommandSpec] = &[
     project::PROJECT,
     project::TASK,
     project::ATTENTION,
-    project::WORKTREE,
     tools::HARNESS,
     tools::AGENT,
     tools::MCP,
     tools::AUTOMATION,
-    tools::PLUGIN,
     tools::MACHINE,
-    tools::EVENT,
     tools::SKILL,
+    system::STATUS,
     system::ONBOARD,
     system::DOCTOR,
     system::COMPLETION,

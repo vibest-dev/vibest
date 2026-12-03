@@ -1,30 +1,18 @@
-use std::env;
-use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value};
 
-use crate::commands::{build_query, non_empty_machine, resolve_lexical_path, strip_null_fields};
+use crate::commands::{build_query, non_empty_machine, strip_null_fields};
 use crate::parse::Values;
-use crate::rpc::{execute_get_json_line, expect_object, write_stderr_line};
+use crate::rpc::execute_get_json_line;
 
 const AGENT_OPTIONAL_FIELDS: [&str; 5] = ["harness", "provider", "model", "mcpServers", "warnings"];
 const INVALID_AGENT_OPTIONAL_FIELDS: [&str; 1] = ["id"];
-const PLUGIN_OPTIONAL_FIELDS: [&str; 2] = ["error", "lastError"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResourceCommand {
-    HarnessLs {
-        machine: Option<String>,
-    },
-    AgentLs {
-        machine: Option<String>,
-    },
-    PluginLs,
-    WorktreeLs {
-        project: Option<String>,
-        machine: Option<String>,
-    },
+    HarnessLs { machine: Option<String> },
+    AgentLs { machine: Option<String> },
 }
 
 pub fn from_values(group: &str, values: &Values) -> Option<ResourceCommand> {
@@ -35,34 +23,8 @@ pub fn from_values(group: &str, values: &Values) -> Option<ResourceCommand> {
         "agent" => Some(ResourceCommand::AgentLs {
             machine: non_empty_machine(values)?,
         }),
-        "plugin" => Some(ResourceCommand::PluginLs),
-        "worktree" => Some(ResourceCommand::WorktreeLs {
-            project: values.flag_string("project"),
-            machine: non_empty_machine(values)?,
-        }),
         _ => None,
     }
-}
-
-fn is_project_prefix(value: &str) -> bool {
-    let Some(rest) = value.strip_prefix("prj_") else {
-        return false;
-    };
-    (8..=26).contains(&rest.len()) && rest.bytes().all(|byte| byte.is_ascii_alphanumeric())
-}
-
-fn resolve_worktree_project(
-    cwd: &Path,
-    raw: Option<&str>,
-    machine: Option<&str>,
-) -> Option<Option<String>> {
-    let Some(value) = raw else {
-        return Some(None);
-    };
-    if machine.is_some() || is_project_prefix(value) || value.starts_with('/') {
-        return Some(Some(value.to_string()));
-    }
-    Some(Some(resolve_lexical_path(cwd, value).to_str()?.to_string()))
 }
 
 fn take_optional_str(obj: &mut Map<String, Value>, key: &str) -> Option<Value> {
@@ -158,21 +120,6 @@ fn transform_agent_list(value: Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
-fn transform_plugin_list(value: Value) -> Option<Value> {
-    let Value::Array(items) = value else {
-        return None;
-    };
-    let mut out = Vec::with_capacity(items.len());
-    for item in items {
-        let Value::Object(mut plugin) = item else {
-            return None;
-        };
-        strip_null_fields(&mut plugin, &PLUGIN_OPTIONAL_FIELDS);
-        out.push(Value::Object(plugin));
-    }
-    Some(Value::Array(out))
-}
-
 pub fn run(command: &ResourceCommand) -> ExitCode {
     match command {
         ResourceCommand::HarnessLs { machine } => {
@@ -182,27 +129,6 @@ pub fn run(command: &ResourceCommand) -> ExitCode {
         ResourceCommand::AgentLs { machine } => {
             let route = build_query("/api/agent", &[("machine", machine.as_deref())]);
             execute_get_json_line(&route, transform_agent_list)
-        }
-        ResourceCommand::PluginLs => execute_get_json_line("/api/plugin", transform_plugin_list),
-        ResourceCommand::WorktreeLs { project, machine } => {
-            let Ok(cwd) = env::current_dir() else {
-                write_stderr_line("IoError: could not determine current directory");
-                return ExitCode::FAILURE;
-            };
-            let Some(resolved) =
-                resolve_worktree_project(&cwd, project.as_deref(), machine.as_deref())
-            else {
-                write_stderr_line("InvalidInput: invalid project path");
-                return ExitCode::FAILURE;
-            };
-            let route = build_query(
-                "/api/worktree",
-                &[
-                    ("project", resolved.as_deref()),
-                    ("machine", machine.as_deref()),
-                ],
-            );
-            execute_get_json_line(&route, expect_object)
         }
     }
 }
@@ -256,67 +182,10 @@ mod tests {
         );
         assert_eq!(parse("agent", &["ls", "-m", "studio"]), None);
         assert_eq!(parse("agent", &["get", "general"]), None);
-
-        assert_eq!(parse("plugin", &["ls"]), Some(ResourceCommand::PluginLs));
-        assert_eq!(parse("plugin", &["ls", "--all"]), None);
-
-        assert_eq!(
-            parse("worktree", &["ls"]),
-            Some(ResourceCommand::WorktreeLs {
-                project: None,
-                machine: None,
-            })
-        );
-        assert_eq!(
-            parse("worktree", &["ls", "--machine", "mini", "--project=."]),
-            Some(ResourceCommand::WorktreeLs {
-                project: Some(".".to_string()),
-                machine: Some("mini".to_string()),
-            })
-        );
-        assert_eq!(
-            parse("worktree", &["ls", "--project", "prj_12345678"]),
-            Some(ResourceCommand::WorktreeLs {
-                project: Some("prj_12345678".to_string()),
-                machine: None,
-            })
-        );
-        assert_eq!(parse("worktree", &["ls", "-p", "."]), None);
-        assert_eq!(parse("worktree", &["ls", "extra"]), None);
     }
 
     #[test]
-    fn resolve_worktree_project_matches_typescript_rules() {
-        let cwd = Path::new("/Users/dinq/work/repo");
-        assert_eq!(resolve_worktree_project(cwd, None, None), Some(None));
-        assert_eq!(
-            resolve_worktree_project(cwd, Some("."), None),
-            Some(Some("/Users/dinq/work/repo".to_string()))
-        );
-        assert_eq!(
-            resolve_worktree_project(cwd, Some("../other/sub/"), None),
-            Some(Some("/Users/dinq/work/other/sub".to_string()))
-        );
-        assert_eq!(
-            resolve_worktree_project(cwd, Some("prj_12345678"), None),
-            Some(Some("prj_12345678".to_string()))
-        );
-        assert_eq!(
-            resolve_worktree_project(cwd, Some("prj_1234567"), None),
-            Some(Some("/Users/dinq/work/repo/prj_1234567".to_string()))
-        );
-        assert_eq!(
-            resolve_worktree_project(cwd, Some("/abs/path/"), None),
-            Some(Some("/abs/path/".to_string()))
-        );
-        assert_eq!(
-            resolve_worktree_project(cwd, Some("relative/remote"), Some("mini")),
-            Some(Some("relative/remote".to_string()))
-        );
-    }
-
-    #[test]
-    fn transform_harness_agent_and_plugin_lists_match_typescript_json() {
+    fn transform_harness_and_agent_lists_match_typescript_json() {
         let raw_harnesses: Value = serde_json::from_str(
             r#"[
                 {"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"sonnet","name":"Sonnet","default":false},{"provider":null,"model":"opus","name":"Opus","default":true}],"version":"2.1.0","minVersion":"2.0.0","update":["claude","update"]},
@@ -338,16 +207,6 @@ mod tests {
         assert_eq!(
             serde_json::to_string(&transformed_agents).expect("serialize"),
             r#"{"agents":[{"id":"general","description":"Does work","plugin":"builtin","harness":"claude"}],"invalid":[{"source":"/bad.md","error":"missing id","plugin":"vibest.agent-files"},{"id":"broken","source":"/x.md","error":"boom","plugin":"vibest.agent-files"}]}"#
-        );
-
-        let raw_plugins: Value = serde_json::from_str(
-            r#"[{"id":"vibest.agent","source":"builtin","status":"active","error":null,"calls":0,"lastError":null},{"id":"vibest.bad","source":"file","status":"failed","error":"boom","calls":1,"lastError":"err"}]"#,
-        )
-        .expect("parse plugins");
-        let transformed_plugins = transform_plugin_list(raw_plugins).expect("transform plugins");
-        assert_eq!(
-            serde_json::to_string(&transformed_plugins).expect("serialize"),
-            r#"[{"id":"vibest.agent","source":"builtin","status":"active","calls":0},{"id":"vibest.bad","source":"file","status":"failed","error":"boom","calls":1,"lastError":"err"}]"#
         );
     }
 }

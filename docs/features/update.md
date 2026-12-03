@@ -28,8 +28,7 @@ messages still arrive.
 ## U3. A refused handoff leaves the old daemon serving
 
 When a handoff cannot start the new vibestd or is refused before the takeover, the old vibestd keeps serving as before.
-Database schema changes are applied atomically in one SQLite transaction when the new vibestd starts (no pre-flight
-`import-check`).
+Database schema changes are applied atomically in one SQLite transaction when the new vibestd starts.
 
 ## U4. A session does not update vibest
 

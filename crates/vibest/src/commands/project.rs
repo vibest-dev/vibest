@@ -2,14 +2,12 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use vibest_api::CallerHeaders;
 use vibest_api_types::{
     ProjectArchiveRequest, ProjectArchiveResponse, ProjectCloneRequest, ProjectCloneStep,
     ProjectCreateRequest, ProjectCreateResponse, ProjectMoveRequest, ProjectMoveResponse,
-    ProjectOpenRequest, ProjectOpenResponse, ProjectSearchQuery, ProjectSearchQueryKind,
-    ProjectSearchResponse, ProjectUnarchiveRequest, ProjectUnarchiveResponse, capabilities,
-    endpoints,
+    ProjectOpenRequest, ProjectOpenResponse, capabilities, endpoints,
 };
 
 use crate::caller::require_user;
@@ -18,7 +16,7 @@ use crate::commands::api_bridge::{
     write_json_line,
 };
 use crate::parse::Values;
-use crate::rpc::{execute_get_json_line, expect_array, expect_object, write_stderr_line};
+use crate::rpc::{execute_get_json_line, expect_array, write_stderr_line};
 
 const CREATE_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -27,7 +25,6 @@ pub enum ProjectCommand {
     Ls {
         all: bool,
     },
-    Get,
     Create {
         directory: String,
         from: Vec<String>,
@@ -47,13 +44,6 @@ pub enum ProjectCommand {
         project: String,
         force: bool,
     },
-    Unarchive {
-        project: String,
-    },
-    Search {
-        query: String,
-        kind: Option<String>,
-    },
 }
 
 pub fn from_values(subcommand: &str, values: &Values) -> Option<ProjectCommand> {
@@ -61,7 +51,6 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<ProjectCommand> 
         "ls" => Some(ProjectCommand::Ls {
             all: values.flag_bool("all"),
         }),
-        "get" => Some(ProjectCommand::Get),
         "create" => Some(ProjectCommand::Create {
             directory: values.arg_string("directory")?,
             from: values.flag_list("from"),
@@ -81,13 +70,6 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<ProjectCommand> 
             project: values.arg_string("project")?,
             force: values.flag_bool("force"),
         }),
-        "unarchive" => Some(ProjectCommand::Unarchive {
-            project: values.arg_string("project")?,
-        }),
-        "search" => Some(ProjectCommand::Search {
-            query: values.arg_string("query")?,
-            kind: values.flag_string("kind"),
-        }),
         _ => None,
     }
 }
@@ -104,10 +86,6 @@ fn run_ls(all: bool) -> ExitCode {
     execute_get_json_line(route, expect_array)
 }
 
-fn run_get() -> ExitCode {
-    execute_get_json_line("/api/project/info", expect_object)
-}
-
 fn format_clone_output(project_id: String, directory: String, machine: Option<&str>) -> Value {
     let mut out = Map::with_capacity(3);
     out.insert("projectId".to_string(), Value::String(project_id));
@@ -116,14 +94,6 @@ fn format_clone_output(project_id: String, directory: String, machine: Option<&s
         out.insert("machine".to_string(), Value::String(name.to_string()));
     }
     Value::Object(out)
-}
-
-fn parse_search_kind(kind: &str) -> Result<ProjectSearchQueryKind, ()> {
-    match kind {
-        "memories" => Ok(ProjectSearchQueryKind::Memories),
-        "artifacts" => Ok(ProjectSearchQueryKind::Artifacts),
-        _ => Err(()),
-    }
 }
 
 fn run_create(directory: &str, from: &[String]) -> ExitCode {
@@ -294,42 +264,9 @@ fn run_archive(raw_project: &str, force: bool) -> ExitCode {
     })
 }
 
-fn run_unarchive(project: &str) -> ExitCode {
-    if let Some(outcome) = require_user("project unarchive") {
-        return outcome;
-    }
-    let payload = ProjectUnarchiveRequest {
-        project: project.to_string(),
-    };
-    run_vibest(|client, _| async move {
-        let unarchived: ProjectUnarchiveResponse = client
-            .post_json(endpoints::PROJECT_UNARCHIVE.path, &payload)
-            .await?;
-        write_json_line(&unarchived)
-    })
-}
-
-fn run_search(query: &str, kind: Option<&str>) -> ExitCode {
-    let Ok(parsed_kind) = kind.map(parse_search_kind).transpose() else {
-        write_stderr_line("InvalidInput: invalid --kind value");
-        return ExitCode::FAILURE;
-    };
-    let params = ProjectSearchQuery {
-        query: query.to_string(),
-        kind: parsed_kind,
-    };
-    run_vibest(|client, _| async move {
-        let hits: ProjectSearchResponse = client
-            .get_json_query(endpoints::PROJECT_SEARCH.path, &params)
-            .await?;
-        write_json_line(&json!({ "hits": hits }))
-    })
-}
-
 pub fn run(command: &ProjectCommand) -> ExitCode {
     match command {
         ProjectCommand::Ls { all } => run_ls(*all),
-        ProjectCommand::Get => run_get(),
         ProjectCommand::Create { directory, from } => run_create(directory, from),
         ProjectCommand::Clone { url, machine, dir } => {
             run_clone(url, machine.as_deref(), dir.as_deref())
@@ -337,8 +274,6 @@ pub fn run(command: &ProjectCommand) -> ExitCode {
         ProjectCommand::Add { directory } => run_add(directory),
         ProjectCommand::Move { old_directory } => run_move(old_directory),
         ProjectCommand::Archive { project, force } => run_archive(project, *force),
-        ProjectCommand::Unarchive { project } => run_unarchive(project),
-        ProjectCommand::Search { query, kind } => run_search(query, kind.as_deref()),
     }
 }
 
@@ -360,10 +295,6 @@ mod tests {
         assert_eq!(
             parse(&["project", "ls", "--no-all"]),
             Some(Command::Project(ProjectCommand::Ls { all: false }))
-        );
-        assert_eq!(
-            parse(&["project", "get"]),
-            Some(Command::Project(ProjectCommand::Get))
         );
         assert_eq!(
             parse(&[
@@ -428,22 +359,8 @@ mod tests {
                 force: false,
             }))
         );
-        assert_eq!(
-            parse(&["project", "unarchive", "prj_12345678"]),
-            Some(Command::Project(ProjectCommand::Unarchive {
-                project: "prj_12345678".to_string(),
-            }))
-        );
-        assert_eq!(
-            parse(&["project", "search", "needle", "--kind", "memories"]),
-            Some(Command::Project(ProjectCommand::Search {
-                query: "needle".to_string(),
-                kind: Some("memories".to_string()),
-            }))
-        );
         assert_eq!(parse(&["project", "ls", "-a"]), None);
         assert_eq!(parse(&["project", "ls", "extra"]), None);
-        assert_eq!(parse(&["project", "get", "prj_1"]), None);
         assert_eq!(parse(&["project"]), None);
     }
 

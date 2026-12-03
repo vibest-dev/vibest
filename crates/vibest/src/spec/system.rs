@@ -2,6 +2,13 @@ use super::{ArgSpec, CommandSpec, Count, FlagSpec, ParamSpec, ValueKind};
 
 const COMPLETION_SHELLS: &[&str] = &["bash", "zsh", "fish"];
 
+pub const STATUS: CommandSpec = CommandSpec::new(
+    "status",
+    "This vibest, whether vibestd is running, this machine's load when vibestd is running, and the terminal runtimes it has. Does not start vibestd",
+)
+.group("System")
+.summary("This vibest, vibestd and the terminal runtimes");
+
 pub const ONBOARD: CommandSpec = CommandSpec::new(
     "onboard",
     "Set up where vibest runs agents and which coding agent it starts: pick a terminal runtime (offering to install herdr-core when none is found) and a harness, and save both as defaults in vibest.json; an installed harness that needs a change outside vibest is offered as in vibest harness setup. Works outside a git repository. Only the user runs this",
@@ -26,7 +33,7 @@ const COMPLETION_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ArgSpec {
 
 pub const COMPLETION: CommandSpec = CommandSpec::new(
     "completion",
-    "Print the completion script for bash, zsh or fish to stdout, the same one --completions <shell> prints. Hidden commands are left out. Install it once: vibest completion zsh > ~/.zfunc/_vibest (with ~/.zfunc in fpath before compinit), vibest completion bash > ~/.local/share/bash-completion/completions/vibest, or vibest completion fish > ~/.config/fish/completions/vibest.fish",
+    "Print the completion script for bash, zsh or fish to stdout. Hidden commands are left out. Install it once: vibest completion zsh > ~/.zfunc/_vibest (with ~/.zfunc in fpath before compinit), vibest completion bash > ~/.local/share/bash-completion/completions/vibest, or vibest completion fish > ~/.config/fish/completions/vibest.fish",
 )
 .group("System")
 .summary("Print a shell completion script")
@@ -54,7 +61,6 @@ pub const UPDATE: CommandSpec = CommandSpec::new(
 )
 .group("System")
 .summary("Update vibest the way it was installed")
-.alias("upgrade")
 .params(UPDATE_PARAMS);
 
 const DAEMON_PARAMS: &[ParamSpec] = &[

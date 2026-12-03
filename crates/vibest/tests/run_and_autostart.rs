@@ -372,13 +372,6 @@ finally:
         "daemon --foreground"
     );
 
-    let usage_out = base_command(&dir.0, &daemon_script, &dir.0)
-        .args(["harness", "usage"])
-        .output()
-        .expect("run usage on autostarted daemon");
-    assert!(usage_out.status.success(), "usage failed: {usage_out:?}");
-    assert_eq!(String::from_utf8_lossy(&usage_out.stdout), "[]\n");
-
     if let Ok(pid_text) = fs::read_to_string(&pid_file)
         && let Ok(pid) = pid_text.trim().parse::<i32>()
     {

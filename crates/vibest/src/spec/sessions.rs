@@ -163,13 +163,6 @@ pub const SEND: CommandSpec = CommandSpec::new(
 .summary("Queue a message for a session")
 .params(SEND_PARAMS);
 
-pub const STATUS: CommandSpec = CommandSpec::new(
-    "status",
-    "This vibest, whether vibestd is running, this machine's load when vibestd is running, and the terminal runtimes it has. Does not start vibestd",
-)
-.group("Sessions")
-.summary("This vibest, vibestd and the terminal runtimes");
-
 pub const RESULT: CommandSpec = CommandSpec::new(
     "result",
     "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",

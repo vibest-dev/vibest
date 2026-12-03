@@ -168,17 +168,6 @@ fn attention_ls_get_open_reply_resolve_and_empty_reply_guard() {
     assert_eq!(
         check_ok(
             &h,
-            "attention get att_1",
-            "GET",
-            "/api/attention/att_1",
-            "",
-            item
-        ),
-        format!("{item}\n")
-    );
-    assert_eq!(
-        check_ok(
-            &h,
             "attention open Review --task 35",
             "POST",
             "/api/attention",
@@ -273,7 +262,7 @@ fn attention_reply_reads_stdin_and_rejects_blank_stdin() {
 }
 
 #[test]
-fn resource_lists_harness_agent_plugin_worktree_match_queries_and_transforms() {
+fn resource_lists_harness_and_agent_match_queries_and_transforms() {
     let h = ResourceHarness::new("resources", false);
     let harness_raw = r#"[{"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"opus","name":"Opus","default":true}],"version":"2.0.1","minVersion":"2.0.0"},{"harness":"pi","binary":"pi","problem":"missing","models":[]}]"#;
     assert_eq!(
@@ -303,50 +292,6 @@ fn resource_lists_harness_agent_plugin_worktree_match_queries_and_transforms() {
             agent_raw,
         ),
         "{\"agents\":[{\"id\":\"general\",\"description\":\"Worker\",\"plugin\":\"builtin\"}],\"invalid\":[{\"source\":\"/bad.md\",\"error\":\"invalid frontmatter\",\"plugin\":\"vibest.agent-files\"}]}\n"
-    );
-
-    let plugin_raw = r#"[{"id":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0,"lastError":null}]"#;
-    let plugin_expected = r#"[{"id":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}]"#;
-    assert_eq!(
-        check_ok(&h, "plugin ls", "GET", "/api/plugin", "", plugin_raw),
-        format!("{plugin_expected}\n")
-    );
-
-    let canonical = fs::canonicalize(&h.dir.0).expect("canonical dir");
-    let enc = vibest_sock::encode_uri_component(canonical.to_str().expect("utf8"));
-    let wt_rel = format!("/api/worktree?project={enc}");
-    assert_eq!(
-        check_ok(
-            &h,
-            "worktree ls --project .",
-            "GET",
-            &wt_rel,
-            "",
-            r#"{"projects":[]}"#
-        ),
-        "{\"projects\":[]}\n"
-    );
-    assert_eq!(
-        check_ok(
-            &h,
-            "worktree ls --project prj_12345678",
-            "GET",
-            "/api/worktree?project=prj_12345678",
-            "",
-            r#"{"projects":[]}"#,
-        ),
-        "{\"projects\":[]}\n"
-    );
-    assert_eq!(
-        check_ok(
-            &h,
-            "worktree ls --project rel/dir --machine mini",
-            "GET",
-            "/api/worktree?project=rel%2Fdir&machine=mini",
-            "",
-            r#"{"projects":[]}"#,
-        ),
-        "{\"projects\":[]}\n"
     );
 }
 
@@ -461,9 +406,6 @@ fn usage_errors_and_unreachable_agent_are_handled_natively() {
         "attention resolve -a",
         "harness ls -m mini",
         "agent ls -m mini",
-        "plugin ls --all",
-        "worktree ls -p .",
-        "worktree ls --unknown",
     ];
     for cmd in usage_commands {
         let argv: Vec<&str> = cmd.split(' ').collect();

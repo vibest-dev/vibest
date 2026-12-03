@@ -174,7 +174,6 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
         assert.include(prompt, "Prefer short diffs.")
         assert.include(prompt, "# Project memories\n\n")
         assert.include(prompt, "memories/MEMORY.md")
-        assert.include(prompt, "vibest project search <query> --kind memories")
         assert.include(prompt, curated)
         assert.notInclude(prompt, "# Project instructions")
         assert.notInclude(prompt, "instructions.md")

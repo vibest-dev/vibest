@@ -118,12 +118,6 @@ pub mod endpoints {
         path: "/api/attention/resolve",
         sse: false,
     };
-    pub const ATTENTION_GET: Endpoint = Endpoint {
-        id: "attention.get",
-        method: HttpMethod::Get,
-        path: "/api/attention/{ref}",
-        sse: false,
-    };
     pub const ATTENTION_REPLY: Endpoint = Endpoint {
         id: "attention.reply",
         method: HttpMethod::Post,
@@ -448,12 +442,6 @@ pub mod endpoints {
         path: "/api/project/search",
         sse: false,
     };
-    pub const PROJECT_UNARCHIVE: Endpoint = Endpoint {
-        id: "project.unarchive",
-        method: HttpMethod::Post,
-        path: "/api/project/unarchive",
-        sse: false,
-    };
     pub const REMOTE_ACK: Endpoint = Endpoint {
         id: "remote.ack",
         method: HttpMethod::Post,
@@ -630,7 +618,6 @@ pub mod endpoints {
         ATTENTION_LIST,
         ATTENTION_OPEN,
         ATTENTION_RESOLVE,
-        ATTENTION_GET,
         ATTENTION_REPLY,
         AUTOMATION_LIST,
         AUTOMATION_CREATE,
@@ -685,7 +672,6 @@ pub mod endpoints {
         PROJECT_MOVE,
         PROJECT_OPEN,
         PROJECT_SEARCH,
-        PROJECT_UNARCHIVE,
         REMOTE_ACK,
         REMOTE_HELLO,
         REMOTE_LINK,
@@ -2109,8 +2095,6 @@ pub type AttentionResolveRequest = AttentionResolveInput;
 
 pub type AttentionResolveResponse = Vec<AttentionInfo>;
 
-pub type AttentionGetResponse = AttentionInfo;
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AttentionReplyRequest {
     pub message: String,
@@ -2900,17 +2884,6 @@ pub struct ProjectSearchQuery {
 }
 
 pub type ProjectSearchResponse = Vec<String>;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ProjectUnarchiveRequest {
-    pub project: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ProjectUnarchiveResponse {
-    pub id: String,
-    pub directory: String,
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteAckRequest {

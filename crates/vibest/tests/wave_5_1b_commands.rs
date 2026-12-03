@@ -87,17 +87,16 @@ fn write_http(stream: &mut impl Write, status: &str, content_type: &str, body: &
 }
 
 #[test]
-fn project_create_add_move_archive_unarchive_and_search_match_contract() {
+fn project_create_add_move_and_archive_match_contract() {
     let h = ApiHarness::new("project-ops");
     let canonical_dir = fs::canonicalize(&h.dir.0).expect("canonical");
 
-    for sub in ["create", "add", "move", "archive", "unarchive"] {
+    for sub in ["create", "add", "move", "archive"] {
         let args: Vec<&str> = match sub {
             "create" => vec!["project", "create", "/tmp/c", "--from", "/a"],
             "add" => vec!["project", "add"],
             "move" => vec!["project", "move", "/old"],
             "archive" => vec!["project", "archive"],
-            "unarchive" => vec!["project", "unarchive", "prj_12345678"],
             _ => unreachable!(),
         };
         let out = h.run_args(&args, &[("VIBEST_SESSION_ID", "ses_agent1")]);
@@ -185,34 +184,6 @@ fn project_create_add_move_archive_unarchive_and_search_match_contract() {
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
         "kept /wt/dirty: it has changes; remove it yourself once you no longer need them\n"
-    );
-
-    let (out, req) = h.mock_call(
-        &["project", "unarchive", "prj_12345678"],
-        "200 OK",
-        r#"{"id":"prj_12345678","directory":"/repo"}"#,
-    );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(
-        (req.method.as_str(), req.route.as_str()),
-        ("POST", "/api/project/unarchive")
-    );
-    assert_eq!(req.body, r#"{"project":"prj_12345678"}"#);
-
-    let (out, req) = h.mock_call(
-        &["project", "search", "hello world", "--kind", "memories"],
-        "200 OK",
-        r#"["memories/a.md:1: hello world"]"#,
-    );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(req.method, "GET");
-    assert_eq!(
-        req.route,
-        "/api/project/search?query=hello+world&kind=memories"
-    );
-    assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        "{\"hits\":[\"memories/a.md:1: hello world\"]}\n"
     );
     assert!(!h.sentinel.exists());
 }

@@ -36,14 +36,7 @@ export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ${eff
 `,
   )
   await fs.rename(`${file}.tmp`, file)
-  await until(
-    `plugin ${id} active`,
-    async () =>
-      (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
-        (p) => p.id === id && p.status === "active",
-      ),
-    30_000,
-  )
+  await until(`plugin ${id} active`, async () => (await w.activePlugins()).includes(id), 30_000)
 
   return file
 }
@@ -52,7 +45,7 @@ const withoutDefaultHarness = async (w: World) => {
   await configurePlugins(w, (plugins) => [...plugins, "-vibest.harness-default"])
   await until(
     "vibest.harness-default removed",
-    async () => (await w.json<Array<{ id: string }>>(["plugin", "ls"])).every((p) => p.id !== "vibest.harness-default"),
+    async () => !(await w.activePlugins()).includes("vibest.harness-default"),
     30_000,
   )
 }
@@ -61,7 +54,7 @@ const withDefaultHarness = async (w: World) => {
   await configurePlugins(w, (plugins) => plugins.filter((p) => p !== "-vibest.harness-default"))
   await until(
     "vibest.harness-default back",
-    async () => (await w.json<Array<{ id: string }>>(["plugin", "ls"])).some((p) => p.id === "vibest.harness-default"),
+    async () => (await w.activePlugins()).includes("vibest.harness-default"),
     30_000,
   )
 }
@@ -338,9 +331,7 @@ const checks: ReadonlyArray<Check> = [
         const pi = await startedIn("dflt-pi", { PI_CODING_AGENT_DIR: dir })
         expect(pi.harness === "pi", `a plugin picking Pi: ${JSON.stringify(pi)}`)
         await fs.rm(router)
-        await until("router gone", async () =>
-          (await w.json<Array<{ id: string }>>(["plugin", "ls"])).every((p) => p.id !== "router"),
-        )
+        await until("router gone", async () => !(await w.activePlugins()).includes("router"))
 
         await writePlugin(
           w,
@@ -391,17 +382,14 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
       await w.daemon()
       const pid = await w.daemonPid()
 
-      const active = async () =>
-        (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"], { timeoutMs: 60_000 })).filter(
-          (p) => p.status === "active",
-        )
+      const active = () => w.activePlugins()
 
       await until(
         "the user plugins active",
-        async () => (await active()).filter((p) => p.id.startsWith("user-")).length === 2,
+        async () => (await active()).filter((id) => id.startsWith("user-")).length === 2,
         60_000,
       )
-      const ids = (await active()).map((p) => p.id)
+      const ids = await active()
       expect(
         !ids.includes("vibest.harness-default") && ids.includes("vibest.runtime-choice"),
         `after -* and -vibest.harness-default: ${ids}`,
@@ -409,7 +397,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
       await configurePlugins(w, () => ["-*", ...users])
       await until(
         "vibest.harness-default back",
-        async () => (await active()).some((p) => p.id === "vibest.harness-default"),
+        async () => (await active()).includes("vibest.harness-default"),
         60_000,
       )
       expect((await w.daemonPid()) === pid, "vibestd restarted")
@@ -455,11 +443,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         await w.daemon({ env: { PI_CODING_AGENT_DIR: dir } })
         await w.entry({ processEnv: { PI_CODING_AGENT_DIR: dir } })
         await save(observer(first, JSON.stringify({ types: ordered })))
-        await until("the observer active", async () =>
-          (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
-            (p) => p.id === "observer" && p.status === "active",
-          ),
-        )
+        await until("the observer active", async () => (await w.activePlugins()).includes("observer"))
         const one = await runId(w, ["pi", "--", ask("observed")])
         await resultOf(w, one, "observed")
         await until("the first agent's facts in order", async () => inOrder(of(await factLines(first), one)), 60_000)
@@ -469,13 +453,13 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
           `the observer got facts it did not ask for: ${JSON.stringify(seen)}`,
         )
 
-        const revision = (await w.json<Array<{ id: string; revision: string }>>(["plugin", "ls"])).find(
+        const revision = (await w.api<Array<{ id: string; revision: string }>>("/api/plugin")).find(
           (p) => p.id === "observer",
         )!.revision
 
         await save(observer(second, "{}"))
         await until("the new revision active", async () =>
-          (await w.json<Array<{ id: string; status: string; revision: string }>>(["plugin", "ls"])).some(
+          (await w.api<Array<{ id: string; status: string; revision: string }>>("/api/plugin")).some(
             (p) => p.id === "observer" && p.status === "active" && p.revision !== revision,
           ),
         )
@@ -518,11 +502,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         await fs.mkdir(path.dirname(file), { recursive: true })
         await fs.writeFile(`${file}.tmp`, promised(facts, cleanup))
         await fs.rename(`${file}.tmp`, file)
-        await until("the setup plugin active", async () =>
-          (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
-            (p) => p.id === "promised" && p.status === "active",
-          ),
-        )
+        await until("the setup plugin active", async () => (await w.activePlugins()).includes("promised"))
         const id = await runId(w, ["--", ask("promised")])
         const e = await entry(w, id)
         expect(
@@ -537,9 +517,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         )
         expect((await factLines(cleanup)).length === 0, "cleanup ran while the plugin was loaded")
         await fs.rm(file)
-        await until("the plugin unloaded", async () =>
-          (await w.json<Array<{ id: string }>>(["plugin", "ls"])).every((p) => p.id !== "promised"),
-        )
+        await until("the plugin unloaded", async () => !(await w.activePlugins()).includes("promised"))
         await until("its cleanup ran", async () => (await factLines(cleanup)).join() === "cleanup", 30_000)
       } finally {
         model.stop()

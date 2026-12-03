@@ -232,38 +232,6 @@ fn project_ls_and_get_enforce_user_only_and_format_json_and_errors() {
         String::from_utf8_lossy(&listed.stdout),
         format!("{list_body}\n")
     );
-
-    let _ = fs::remove_file(&sock);
-    let info_body = r#"{"directory":"/p","preferences":"/p/preferences.md","notes":"/p/notes.md","memories":"/p/memories","artifacts":"/p/artifacts"}"#;
-    let server = spawn_one_shot_server(&sock, "200 OK", info_body);
-    let got = base_command(&dir.0, &stub, &dir.0)
-        .args(["project", "get"])
-        .output()
-        .expect("run vibest project get");
-    let req = server.join().expect("join server");
-    assert!(got.status.success());
-    assert!(!sentinel.exists());
-    assert_eq!(req.route, "/api/project/info");
-    assert_eq!(
-        String::from_utf8_lossy(&got.stdout),
-        format!("{info_body}\n")
-    );
-
-    let _ = fs::remove_file(&sock);
-    let err_body = r#"{"_tag":"NotInRepository","path":"/tmp/plain"}"#;
-    let server = spawn_one_shot_server(&sock, "422 Unprocessable Entity", err_body);
-    let not_repo = base_command(&dir.0, &stub, &dir.0)
-        .args(["project", "get"])
-        .output()
-        .expect("run vibest project get outside repo");
-    let _ = server.join().expect("join server");
-    assert_eq!(not_repo.status.code(), Some(1));
-    assert!(!sentinel.exists());
-    assert!(not_repo.stdout.is_empty());
-    assert_eq!(
-        String::from_utf8_lossy(&not_repo.stderr),
-        "NotInRepository: /tmp/plain is not inside a git repository\n"
-    );
 }
 
 #[test]
@@ -362,7 +330,6 @@ fn help_and_usage_errors_render_natively_without_touching_socket() {
         &["result", "--help"],
         &["peek", "--help"],
         &["project", "ls", "-h"],
-        &["project", "get", "--help"],
     ];
 
     for argv in help_cases {
@@ -378,13 +345,11 @@ fn help_and_usage_errors_render_natively_without_touching_socket() {
 
     let usage_cases: &[&[&str]] = &[
         &["ls", "--bogus"],
-        &["ls", "--log-level", "bogus"],
         &["result", "-m", "mini", "ses_1"],
         &["result"],
         &["peek", "ses_1", "-n", "notanint"],
         &["peek", "ses_1", "-n", "9007199254740992"],
         &["project", "ls", "-a"],
-        &["project", "get", "prj_extra"],
     ];
 
     for argv in usage_cases {

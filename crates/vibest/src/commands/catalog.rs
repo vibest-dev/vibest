@@ -1,52 +1,31 @@
 use std::process::ExitCode;
 
 use serde::Serialize;
-use serde_json::Value;
-use vibest_api_types::{
-    AgentListQuery, AgentListResponse, HarnessListQuery, HarnessListResponse, capabilities,
-    endpoints,
-};
+use vibest_api_types::{HarnessListQuery, HarnessListResponse, endpoints};
 
 use crate::caller::CallerContext;
-use crate::commands::{non_empty_machine, strip_null_fields};
 use crate::parse::Values;
 use crate::rpc::{
-    block_on, connect_api_async, dispatch_api_error, dispatch_connect_error, ping_has_capability,
-    write_json_line, write_serialized_json, write_stderr_line,
+    block_on, connect_api_async, dispatch_api_error, dispatch_connect_error, write_serialized_json,
+    write_stderr_line,
 };
 
-const NO_AGENTS_HERE: &str =
-    "LaunchFailed: this vibestd does not list agent definitions; run vibest update";
 const ADD_PLUGIN_HINT: &str = "a harness comes from a plugin: add one that provides it to `plugins` in vibest.json in the vibest home";
-const SUBSCRIPTION_OPTIONAL_FIELDS: [&str; 1] = ["error"];
-const ACCOUNT_OPTIONAL_FIELDS: [&str; 2] = ["plan", "provider"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CatalogCommand {
-    AgentGet {
-        id: String,
-        machine: Option<String>,
-    },
     HarnessModels {
         harness: Option<String>,
         provider: Option<String>,
     },
-    HarnessUsage,
 }
 
 pub fn from_values(group: &str, subcommand: &str, values: &Values) -> Option<CatalogCommand> {
     match (group, subcommand) {
-        ("agent", "get") => Some(CatalogCommand::AgentGet {
-            id: values.arg_string("id")?,
-            machine: non_empty_machine(values)?,
-        }),
         ("harness", "models") => Some(CatalogCommand::HarnessModels {
-            harness: values
-                .arg_string("harness")
-                .or_else(|| values.flag_string("harness")),
+            harness: values.arg_string("harness"),
             provider: values.flag_string("provider"),
         }),
-        ("harness", "usage") => Some(CatalogCommand::HarnessUsage),
         _ => None,
     }
 }
@@ -64,28 +43,6 @@ struct ListedModel<'a> {
 struct ModelsOutput<'a> {
     models: Vec<ListedModel<'a>>,
     errors: Vec<String>,
-}
-
-fn format_unknown_agent_error(id: &str, listing: &AgentListResponse) -> String {
-    if let Some(rejected) = listing
-        .invalid
-        .iter()
-        .rev()
-        .find(|entry| entry.id.as_deref() == Some(id))
-    {
-        return format!(
-            "UnknownAgent: agent definition {id} is invalid: {}: {}",
-            rejected.source, rejected.error
-        );
-    }
-    let known = listing
-        .agents
-        .iter()
-        .map(|agent| format!("{} ({})", agent.id, agent.description))
-        .collect::<Vec<_>>()
-        .join("; ");
-    let registered = if known.is_empty() { "none" } else { &known };
-    format!("UnknownAgent: no agent definition {id}; registered: {registered}")
 }
 
 fn build_models_output<'a>(
@@ -142,47 +99,6 @@ fn build_models_output<'a>(
     Ok(ModelsOutput { models, errors })
 }
 
-fn transform_subscriptions(mut value: Value) -> Option<Value> {
-    let items = value.as_array_mut()?;
-    for item in items {
-        let obj = item.as_object_mut()?;
-        strip_null_fields(obj, &SUBSCRIPTION_OPTIONAL_FIELDS);
-        if let Some(account) = obj.get_mut("account").and_then(Value::as_object_mut) {
-            strip_null_fields(account, &ACCOUNT_OPTIONAL_FIELDS);
-        }
-    }
-    Some(value)
-}
-
-async fn run_agent_get_async(caller: &CallerContext, id: &str, machine: Option<&str>) -> ExitCode {
-    let (client, ping) = match connect_api_async(caller).await {
-        Ok(pair) => pair,
-        Err(error) => return dispatch_connect_error(error),
-    };
-    if !ping_has_capability(&ping, capabilities::AGENTS) {
-        write_stderr_line(NO_AGENTS_HERE);
-        return ExitCode::FAILURE;
-    }
-
-    let query = AgentListQuery {
-        machine: machine.map(str::to_owned),
-    };
-    let listing: AgentListResponse = match client
-        .get_json_query(endpoints::AGENT_LIST.path, &query)
-        .await
-    {
-        Ok(listing) => listing,
-        Err(error) => return dispatch_api_error(error),
-    };
-
-    if let Some(found) = listing.agents.iter().find(|agent| agent.id == id) {
-        return write_serialized_json(found);
-    }
-
-    write_stderr_line(&format_unknown_agent_error(id, &listing));
-    ExitCode::FAILURE
-}
-
 async fn run_harness_models_async(
     caller: &CallerContext,
     harness: Option<&str>,
@@ -214,45 +130,17 @@ async fn run_harness_models_async(
     }
 }
 
-async fn run_harness_usage_async(caller: &CallerContext) -> ExitCode {
-    let (client, _ping) = match connect_api_async(caller).await {
-        Ok(pair) => pair,
-        Err(error) => return dispatch_connect_error(error),
-    };
-
-    let raw: Value = match client.get_json(endpoints::SUBSCRIPTION_LIST.path).await {
-        Ok(value) => value,
-        Err(error) => return dispatch_api_error(error),
-    };
-
-    let Some(transformed) = transform_subscriptions(raw) else {
-        write_stderr_line("InvalidResponse: unexpected response payload");
-        return ExitCode::FAILURE;
-    };
-    match write_json_line(&transformed) {
-        Some(()) => ExitCode::SUCCESS,
-        None => {
-            write_stderr_line("InvalidResponse: failed to encode output");
-            ExitCode::FAILURE
-        }
-    }
-}
-
 pub fn run(command: &CatalogCommand) -> ExitCode {
     let Some(caller) = CallerContext::from_env() else {
         write_stderr_line("IoError: could not determine current directory");
         return ExitCode::FAILURE;
     };
     match command {
-        CatalogCommand::AgentGet { id, machine } => {
-            block_on(run_agent_get_async(&caller, id, machine.as_deref()))
-        }
         CatalogCommand::HarnessModels { harness, provider } => block_on(run_harness_models_async(
             &caller,
             harness.as_deref(),
             provider.as_deref(),
         )),
-        CatalogCommand::HarnessUsage => block_on(run_harness_usage_async(&caller)),
     }
 }
 
@@ -260,10 +148,7 @@ pub fn run(command: &CatalogCommand) -> ExitCode {
 mod tests {
     use super::*;
     use crate::commands::Command;
-    use vibest_api_types::{
-        AgentListResponseAgentsItem, AgentListResponseInvalidItem, HarnessListResponseItem,
-        HarnessListResponseItemModelsItem,
-    };
+    use vibest_api_types::{HarnessListResponseItem, HarnessListResponseItemModelsItem};
 
     fn parse(argv: &[&str]) -> Option<CatalogCommand> {
         match crate::commands::parse(argv)? {
@@ -273,24 +158,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_agent_get_and_harness_models_usage_variants() {
-        assert_eq!(
-            parse(&["agent", "get", "general"]),
-            Some(CatalogCommand::AgentGet {
-                id: "general".to_string(),
-                machine: None,
-            })
-        );
-        assert_eq!(
-            parse(&["agent", "get", "reviewer", "--machine", "mini"]),
-            Some(CatalogCommand::AgentGet {
-                id: "reviewer".to_string(),
-                machine: Some("mini".to_string()),
-            })
-        );
-        assert_eq!(parse(&["agent", "get"]), None);
-        assert_eq!(parse(&["agent", "get", "general", "extra"]), None);
-
+    fn parse_harness_models_variants() {
         assert_eq!(
             parse(&["harness", "models"]),
             Some(CatalogCommand::HarnessModels {
@@ -305,78 +173,7 @@ mod tests {
                 provider: Some("anthropic".to_string()),
             })
         );
-        assert_eq!(
-            parse(&["harness", "models", "--harness", "pi"]),
-            Some(CatalogCommand::HarnessModels {
-                harness: Some("pi".to_string()),
-                provider: None,
-            })
-        );
-        assert_eq!(
-            parse(&["harness", "models", "claude", "--harness", "pi"]),
-            Some(CatalogCommand::HarnessModels {
-                harness: Some("claude".to_string()),
-                provider: None,
-            })
-        );
-        assert_eq!(
-            parse(&["harness", "usage"]),
-            Some(CatalogCommand::HarnessUsage)
-        );
-        assert_eq!(parse(&["harness", "usage", "extra"]), None);
-    }
-
-    #[test]
-    fn format_unknown_agent_prefers_last_invalid_and_lists_known() {
-        let listing = AgentListResponse {
-            agents: vec![
-                AgentListResponseAgentsItem {
-                    id: "general".to_string(),
-                    description: "Does work".to_string(),
-                    plugin: "builtin".to_string(),
-                    harness: None,
-                    provider: None,
-                    model: None,
-                    mcp_servers: None,
-                    warnings: None,
-                    system: "prompt".to_string(),
-                },
-                AgentListResponseAgentsItem {
-                    id: "reviewer".to_string(),
-                    description: "Reviews".to_string(),
-                    plugin: "builtin".to_string(),
-                    harness: None,
-                    provider: None,
-                    model: None,
-                    mcp_servers: None,
-                    warnings: None,
-                    system: "prompt".to_string(),
-                },
-            ],
-            invalid: vec![
-                AgentListResponseInvalidItem {
-                    id: Some("broken".to_string()),
-                    source: "/first.md".to_string(),
-                    error: "old".to_string(),
-                    plugin: "vibest.agent-files".to_string(),
-                },
-                AgentListResponseInvalidItem {
-                    id: Some("broken".to_string()),
-                    source: "/second.md".to_string(),
-                    error: "bad frontmatter".to_string(),
-                    plugin: "vibest.agent-files".to_string(),
-                },
-            ],
-        };
-
-        assert_eq!(
-            format_unknown_agent_error("broken", &listing),
-            "UnknownAgent: agent definition broken is invalid: /second.md: bad frontmatter"
-        );
-        assert_eq!(
-            format_unknown_agent_error("missing", &listing),
-            "UnknownAgent: no agent definition missing; registered: general (Does work); reviewer (Reviews)"
-        );
+        assert_eq!(parse(&["harness", "models", "--harness", "pi"]), None);
     }
 
     #[test]
@@ -430,19 +227,6 @@ mod tests {
             format!(
                 "HarnessUnavailable: no plugin provides harness bogus; loaded: claude, pi, cursor; {ADD_PLUGIN_HINT}"
             )
-        );
-    }
-
-    #[test]
-    fn transform_subscriptions_preserves_integers_and_strips_optional_nulls() {
-        let raw: Value = serde_json::from_str(
-            r#"[{"harness":"claude","provider":"anthropic","machine":"local","account":{"kind":"subscription","plan":"max","provider":null},"limits":[{"window":"5h","percent":12,"status":"available","resetTime":null}],"updatedAt":1700000000000,"error":null}]"#,
-        )
-        .expect("parse");
-        let transformed = transform_subscriptions(raw).expect("transform");
-        assert_eq!(
-            serde_json::to_string(&transformed).expect("json"),
-            r#"[{"harness":"claude","provider":"anthropic","machine":"local","account":{"kind":"subscription","plan":"max"},"limits":[{"window":"5h","percent":12,"status":"available","resetTime":null}],"updatedAt":1700000000000}]"#
         );
     }
 }

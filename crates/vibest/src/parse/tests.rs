@@ -70,10 +70,6 @@ fn parses_help_paths_aliases_short_clusters_and_precedence() {
         Some(vec!["vibest", "task", "update"])
     );
     assert_eq!(
-        help_names(&["upgrade", "--help"]),
-        Some(vec!["vibest", "update"])
-    );
-    assert_eq!(
         help_names(&["mcp", "rm", "--help"]),
         Some(vec!["vibest", "mcp", "remove"])
     );
@@ -107,10 +103,6 @@ fn parses_help_paths_aliases_short_clusters_and_precedence() {
         Some(vec!["vibest", "ls"])
     );
     assert_eq!(help_names(&["ls", "-xh"]), Some(vec!["vibest", "ls"]));
-    assert_eq!(
-        help_names(&["--completions", "zsh", "--help"]),
-        Some(vec!["vibest"])
-    );
     assert_eq!(help_names(&["--no-help"]), Some(vec!["vibest"]));
     assert_eq!(help_names(&["--help=true"]), Some(vec!["vibest"]));
     assert_eq!(help_names(&["--help", "false"]), Some(vec!["vibest"]));
@@ -209,47 +201,17 @@ fn renders_exact_usage_errors_and_suggestions() {
         )
     );
     assert_eq!(
-        usage_messages(&["--completions"]),
-        (
-            vec!["vibest"],
-            vec![
-                "Missing value for flag --completions. Expected: bash | zsh | fish | powershell | sh | pwsh"
-                    .to_string()
-            ]
-        )
-    );
-    assert_eq!(
-        usage_messages(&["--completions", "tcsh"]),
-        (
-            vec!["vibest"],
-            vec![
-                "Invalid value for flag --completions: \"tcsh\". Expected: \"bash\" | \"zsh\" | \"fish\" | \"powershell\" | \"sh\" | \"pwsh\""
-                    .to_string()
-            ]
-        )
-    );
-    assert_eq!(
         usage_messages(&["ls", "a", "b"]),
         (
             vec!["vibest", "ls"],
             vec!["Unexpected positional arguments: \"a\", \"b\"".to_string()]
         )
     );
-    assert_eq!(
-        usage_messages(&["ls", "--log-level", "bogus"]),
-        (
-            vec!["vibest", "ls"],
-            vec![
-                "Invalid value for flag --log-level: \"bogus\". Expected: \"all\" | \"trace\" | \"debug\" | \"info\" | \"warn\" | \"warning\" | \"error\" | \"fatal\" | \"none\""
-                    .to_string()
-            ]
-        )
-    );
 }
 
 #[test]
 fn parses_aliases_booleans_choices_ints_repeated_and_double_dash() {
-    let parsed = parse_command(&["upgrade", "--yes=true", "--no-beta"]).expect("upgrade");
+    let parsed = parse_command(&["update", "--yes=true", "--no-beta"]).expect("update");
     assert_eq!(parsed.subcommand_names(), vec!["update"]);
     assert!(parsed.values.flag_bool("yes"));
     assert!(!parsed.values.flag_bool("beta"));
@@ -288,43 +250,13 @@ fn parses_aliases_booleans_choices_ints_repeated_and_double_dash() {
     );
     assert_eq!(parsed.values.flag_list("session"), vec!["s1", "s2"]);
 
-    let parsed = parse_command(&["harness", "models", "pi", "--harness", "claude"])
-        .expect("same flag and arg name");
-    assert_eq!(parsed.values.arg_string("harness").as_deref(), Some("pi"));
-    assert_eq!(
-        parsed.values.flag_string("harness").as_deref(),
-        Some("claude")
-    );
-
     let parsed = parse_command(&["send", "ses_1", "-"]).expect("send stdin");
     assert_eq!(parsed.values.arg_string("id").as_deref(), Some("ses_1"));
     assert_eq!(parsed.values.arg_string("message").as_deref(), Some("-"));
 }
 
 #[test]
-fn parses_completions_version_and_log_level() {
-    for (input, expected) in [
-        (&["--completions", "bash"][..], Shell::Bash),
-        (&["--completions", "zsh"], Shell::Zsh),
-        (&["--completions", "fish"], Shell::Fish),
-        (&["--completions", "powershell"], Shell::Powershell),
-        (&["--completions", "sh"], Shell::Sh),
-        (&["--completions", "pwsh"], Shell::Pwsh),
-        (&["--completions=zsh"], Shell::Zsh),
-        (&["ls", "--completions", "fish"], Shell::Fish),
-        (&["--completions", "zsh", "--unknown"], Shell::Zsh),
-    ] {
-        assert_eq!(parse(input), ParseOutcome::Completions(expected));
-    }
-
+fn parses_version() {
     assert_eq!(parse(&["--version", "--extra"]), ParseOutcome::Version);
     assert!(matches!(parse(&["--wizard"]), ParseOutcome::Usage { .. }));
-    assert!(matches!(
-        parse(&["--log-level", "debug"]),
-        ParseOutcome::Command(_)
-    ));
-    assert!(matches!(
-        parse(&["ls", "--log-level", "debug"]),
-        ParseOutcome::Command(_)
-    ));
 }

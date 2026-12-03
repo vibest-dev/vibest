@@ -1,6 +1,5 @@
 use super::{ArgSpec, CommandSpec, Count, DefaultValue, FlagSpec, ParamSpec, TEXT_DESC, ValueKind};
 
-const PROJECT_KIND_CHOICES: &[&str] = &["memories", "artifacts"];
 const TASK_STATUS_CHOICES: &[&str] = &[
     "backlog",
     "todo",
@@ -71,25 +70,10 @@ const PROJECT_ARCHIVE_PARAMS: &[ParamSpec] = &[
     )),
 ];
 
-const PROJECT_UNARCHIVE_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ArgSpec::required_string(
-    "project",
-    "The project: its id (prj_…) or a unique prefix of it",
-))];
-
 const PROJECT_LS_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(FlagSpec::boolean(
     "all",
     "Include archived projects",
 ))];
-
-const PROJECT_SEARCH_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Arg(ArgSpec::required_string("query", "")),
-    ParamSpec::Flag(FlagSpec::new(
-        "kind",
-        "Only this kind: memories or artifacts",
-        ValueKind::Choice(PROJECT_KIND_CHOICES),
-        Count::Optional,
-    )),
-];
 
 const PROJECT_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
@@ -118,24 +102,10 @@ const PROJECT_COMMANDS: &[CommandSpec] = &[
     )
     .params(PROJECT_ARCHIVE_PARAMS),
     CommandSpec::new(
-        "unarchive",
-        "Bring back an archived project with the same id, memories, tasks and history. Its paused automations stay paused. Only the user runs this",
-    )
-    .params(PROJECT_UNARCHIVE_PARAMS),
-    CommandSpec::new(
         "ls",
         "The projects on this machine as JSON: id, directory and archivedAt. --all includes archived projects. Only the user runs this",
     )
     .params(PROJECT_LS_PARAMS),
-    CommandSpec::new(
-        "get",
-        "The paths of the project folder and of its preferences.md, notes.md, memories and artifacts",
-    ),
-    CommandSpec::new(
-        "search",
-        "Search the project folder, ignoring case. Each hit is kind/path:line: text",
-    )
-    .params(PROJECT_SEARCH_PARAMS),
 ];
 
 pub const PROJECT: CommandSpec = CommandSpec::new(
@@ -143,7 +113,7 @@ pub const PROJECT: CommandSpec = CommandSpec::new(
     "This repository's project folder (VIBEST_PROJECT_DIR for agents): preferences.md, notes.md, memories/ and artifacts/. Read and write them with your file tools",
 )
 .group("Project")
-.summary("The project folder: create, clone, add, move, archive, ls, get, search")
+.summary("Projects: create, clone, add, move, archive, ls")
 .commands(PROJECT_COMMANDS);
 
 const TASK_CREATE_PARAMS: &[ParamSpec] = &[
@@ -252,8 +222,6 @@ const ATTENTION_LS_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(FlagSpec::boolean(
     "Resolved items too",
 ))];
 
-const ATTENTION_GET_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ATTENTION_REF)];
-
 const ATTENTION_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
         "open",
@@ -275,7 +243,6 @@ const ATTENTION_COMMANDS: &[CommandSpec] = &[
         "This project's open items, the most recently changed first",
     )
     .params(ATTENTION_LS_PARAMS),
-    CommandSpec::new("get", "One attention item").params(ATTENTION_GET_PARAMS),
 ];
 
 pub const ATTENTION: CommandSpec = CommandSpec::new(
@@ -285,28 +252,3 @@ pub const ATTENTION: CommandSpec = CommandSpec::new(
 .group("Project")
 .summary("The user's queue of decisions, reviews and blockers")
 .commands(ATTENTION_COMMANDS);
-
-const WORKTREE_LS_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Flag(FlagSpec::optional_string(
-        "project",
-        "Only this project: its id, or its folder (on --machine, a path on that machine)",
-    )),
-    ParamSpec::Flag(FlagSpec::optional_string(
-        "machine",
-        "Ask another machine (vibest machine ls); it lists its own worktrees",
-    )),
-];
-
-const WORKTREE_COMMANDS: &[CommandSpec] = &[CommandSpec::new(
-    "ls",
-    "The worktrees vibest made, grouped by project, as JSON. Each has its path, and for every repository in it (one, or one folder each in a project of several) that repository's folder, its branch or detached commit, and its state computed now with git: dirty with the number of changed files, unsaved (commits on no branch, lost if the worktree is removed), or clean. Sessions whose recorded directory is that worktree are listed with their id, title, and whether they are live or archived. --project limits the list to one project. --machine asks another machine, which answers for its own projects",
-)
-.params(WORKTREE_LS_PARAMS)];
-
-pub const WORKTREE: CommandSpec = CommandSpec::new(
-    "worktree",
-    "Worktrees vibest made for projects on this machine",
-)
-.group("Project")
-.summary("The worktrees vibest made for sessions")
-.commands(WORKTREE_COMMANDS);

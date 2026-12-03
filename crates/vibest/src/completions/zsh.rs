@@ -80,7 +80,7 @@ pub(super) fn render(program: &str, root: &Descriptor) -> String {
         "# Static completion script for Zsh".into(),
         "#".into(),
         "# Installation:".into(),
-        format!("#   {program} --completions zsh > ~/.zsh/completions/_{program}"),
+        format!("#   {program} completion zsh > ~/.zsh/completions/_{program}"),
         "#   then add ~/.zsh/completions to your fpath".into(),
         "#".into(),
         String::new(),

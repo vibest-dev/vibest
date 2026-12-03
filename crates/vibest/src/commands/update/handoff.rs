@@ -10,7 +10,7 @@ use vibest_api_types::{
 use crate::commands::daemon::replace::{
     DaemonTarget, ReplaceOutcome, left_message, replace_daemon,
 };
-use crate::commands::daemon::{ping_protocol, probe_version_display};
+use crate::commands::daemon::{daemon_exec_for, ping_protocol, probe_version_display};
 use crate::rpc::{write_stderr_line, write_stdout_line};
 
 const HANDOFF_WATCH_TIMEOUT: Duration = Duration::from_secs(45);
@@ -67,6 +67,7 @@ pub(crate) async fn handoff_daemon(
         ));
     }
 
+    let daemon = daemon_exec_for(&target.command)?;
     let old_instance = old.instance.as_deref();
     let cwd = env::current_dir()
         .map(|path| path.to_string_lossy().into_owned())
@@ -74,7 +75,7 @@ pub(crate) async fn handoff_daemon(
     let handoff_client = client.with_headers(CallerHeaders::cli(cwd));
     let payload = DaemonHandoffRequest {
         instance: old.instance.clone().unwrap_or_default(),
-        command: target.command.clone(),
+        command: vec![daemon],
     };
     let reply = handoff_client
         .post_json::<DaemonHandoffRequest, DaemonHandoffResponse>(

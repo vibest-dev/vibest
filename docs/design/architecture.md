@@ -268,7 +268,7 @@ AgentDefinition    Harness    Subscription    Machine
   every conversation and every subagent sees the same preferences and memory index.
 - **Project folder** (`VIBEST_PROJECT_DIR`, `projects/<project id>/`): `preferences.md` (how the user likes work done), `notes.md`
   (the single living status brief of the Project, not added to the system prompt), `memories/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed `pipeline` plans, UI mockups/playgrounds, diagrams, acceptance reports, explicit user-requested reports), read and written by every Agent of the Project with its own file tools. `preferences.md` is added to every agent's system prompt (16,000 characters).
-  `memories/MEMORY.md` is the curated memory index loaded into every session's system prompt (capped at 100 lines and 8,000 bytes on a line boundary, with a truncation warning to compact under 70 lines; when `MEMORY.md` is missing and `memories/` holds `.md` topic files, vibest bootstraps `MEMORY.md` once newest-first up to 70 lines and 5,600 bytes). Topic files `memories/<name>.md` are not enumerated into the prompt; they are read on demand or searched with `vibest project search <query> --kind memories`. A subagent's `## Remember` section is a proposal: saving or updating a memory maintains both `memories/<name>.md` and its one-line entry in `memories/MEMORY.md`, updating or removing stale entries instead of only appending.
+  `memories/MEMORY.md` is the curated memory index loaded into every session's system prompt (capped at 100 lines and 8,000 bytes on a line boundary, with a truncation warning to compact under 70 lines; when `MEMORY.md` is missing and `memories/` holds `.md` topic files, vibest bootstraps `MEMORY.md` once newest-first up to 70 lines and 5,600 bytes). Topic files `memories/<name>.md` are not enumerated into the prompt; they are read and searched on demand with file tools. A subagent's `## Remember` section is a proposal: saving or updating a memory maintains both `memories/<name>.md` and its one-line entry in `memories/MEMORY.md`, updating or removing stale entries instead of only appending.
 - **Tasks and attention** live in the database as project facts, not in the folder. A task (`vibest task`, T-1, T-2, …) is one piece of work with a status, the sessions on it and its artifacts. The attention queue (`vibest attention`) holds what needs the user: a session has at most one open item, the user's answer (`vibest attention reply`) reaches it as a user message, and an item resolves by itself when the user messages that session, when its task closes or when its session is archived. So the four places split: tasks say what is being done, `notes.md` says where the project stands, `artifacts/` holds what a person reads, attention says what waits on a person.
 - **Project scratchpad** (`VIBEST_SCRATCHPAD_DIR`, `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`, `0700` parent): temporary folder in OS temp scoped at the project level (mirroring `VIBEST_PROJECT_DIR`) and granted in harness directory permissions alongside `VIBEST_PROJECT_DIR`. Holds all temporary agent-to-agent handoffs, `--file` task briefs, review notes, repro scripts, and scratch files. `vibest archive` leaves the scratchpad intact in OS temp so parent agents and users can still inspect it after archiving (cleaned naturally by OS reboot).
 - **Labels** are free key/value pairs for references outside vibest; grouping uses `runID`.
@@ -821,7 +821,7 @@ unknown, not unlimited, and a login is limited when any of its usage windows is.
 poll of a harness that reads usage.
 
 **Counters and traces** (omac `plugins.ts`): per plugin and hook, calls, changes, crashes, timeouts, refusals,
-and the last error, shown by `vibest plugin ls`; every trace entry is `{ plugin, hook, ms, outcome:
+and the last error, shown by vibestd's plugin list (`GET /api/plugin`); every trace entry is `{ plugin, hook, ms, outcome:
 "ok" | "refused" | "crashed" | "timeout", changes }`, where `changes` is what that callback changed, field by
 field, with the value it replaced.
 
@@ -831,14 +831,14 @@ time).
 
 **Registry and supervisor:** identity `(id, revision)`; reactivation keeps the longest unchanged prefix and
 rebuilds the rest in order inside a batch; a new revision that fails to import with unchanged options leaves the
-running one as it is (not torn down or set up again, and neither are the plugins after it) and `vibest plugin ls` shows
+running one as it is (not torn down or set up again, and neither are the plugins after it) and vibestd's plugin list (`GET /api/plugin`) shows
 both revisions, while with changed options it is failed and the old one is not restored; one whose setup fails falls
 back to the previous one; neither is retried until it changes; a plugin file found in the plugins
 directory and named in `vibest.json`, or named there twice, is one plugin, at its first place with the options of its
 last mention; an activation latch gates `session.start.before` and `session.tool.execute.before`. It waits up to 10 s
 for the pending generation; if it is still not active `session.start.before` fails with `PluginsNotActive`, naming the
 plugins still loading, and `session.tool.execute.before` refuses the tool call, naming the plugins still loading, rather than running on the plugins already active. The hooks for that call are the ones
-active at the gate, so a reload during the reads that follow does not change them. `vibest plugin ls` reads the plugins
+active at the gate, so a reload during the reads that follow does not change them. Vibestd's plugin list (`GET /api/plugin`) reads the plugins
 already active and does not wait. Machine hooks keep their current reads. Builtin plugins activate while vibestd's layers are built, before it listens, so a request
 that routes to a builtin runtime never finds it unregistered. User plugins activate afterwards, in the background,
 and a start during that activation is refused rather than admitted without them. Choosing a place and reading the
@@ -1127,8 +1127,7 @@ vibest wait | resume <run>
 vibest ls [--run …] [--all]             Runs and their Agents
 vibest read <agent> · attach <agent> · result <run|agent> · events [--run …]
 vibest send <agent> -- <text|->             from the user, the entry session or any subagent
-vibest project get | search                                                     the project folder's paths, text search
-vibest daemon [--foreground] · daemon restart · status · update · doctor · plugin ls
+vibest daemon [--foreground] · daemon restart · status · update · doctor
 vibest harness ls | models [<harness>] | usage
 vibest project | workspace | definition | subscription | machine …
 ```
@@ -1199,8 +1198,8 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   pages (`Bus.log`) and uses the Bus subscription only to wake, so no fact is skipped or repeated whatever order the Bus published commits in;
   A read without `follow` stops at the latest `seq` (or log position) captured when it starts; `follow` continues past it and keeps the stream open for facts committed later, and only a following read subscribes to the Bus. `after` (valid only with `session`) starts after that `seq` with no gap or repeat; the whole log has no resume cursor, and the log position never leaves vibestd.
 - `Daemon.Stop` (user only, naming the instance from Ping): accepted, not exited; a client sends it once and
-  watches Ping. `Daemon.Handoff` (`handoff` capability) checks that `command` opens the database, drains as
-  `Daemon.Stop` does, starts `command daemon --foreground --import`, then hands over its sockets and lock; a
+  watches Ping. `Daemon.Handoff` (`handoff` capability) takes `command`, the new vibestd (`libexec/vibestd` beside the
+  new `bin/vibest`; an older `bin/vibest` sends itself, and the new `bin/vibest` passes `--import` on to its vibestd), drains as `Daemon.Stop` does, starts `command daemon --foreground --import`, then hands over its sockets and lock; a
   failure before that leaves it serving. `spawnDaemon`'s `env` reaches only the new vibestd's environment.
 - A restart in place types the entry session's harness command into its shell with the identity variables as an env prefix, so the shell does not keep them.
   `Session.Ready` is the integration saying the harness takes input, with the harness's own `pid` (or, with `conversation`, the

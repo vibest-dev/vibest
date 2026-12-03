@@ -24,10 +24,6 @@ const HARNESS_OPTIONAL_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(HARNESS_OPTIONAL_
 
 const HARNESS_MODELS_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(HARNESS_OPTIONAL_ARG),
-    ParamSpec::Flag(FlagSpec::optional_string(
-        "harness",
-        "Same as the harness argument",
-    )),
     ParamSpec::Flag(PROVIDER_FLAG),
 ];
 
@@ -42,29 +38,19 @@ const HARNESS_COMMANDS: &[CommandSpec] = &[
         "The models each harness accepts, as the harness reports them. Start a session with one entry's harness, provider (null: leave it out) and model",
     )
     .params(HARNESS_MODELS_PARAMS),
-    CommandSpec::new("usage", "Each harness login and its usage limits, as last read"),
     CommandSpec::new(
         "setup",
         "Set up a harness that needs a change outside vibest before vibest can start it (agy: register vibest's plugin in ~/.gemini/config/plugins.json). Shows the file and the exact change and asks before writing; a harness you decline stays unavailable. Leave the harness out to check every installed one. Only the user runs this",
-    )
-    .params(HARNESS_OPTIONAL_PARAMS),
-    CommandSpec::new(
-        "update",
-        "Update a harness older than the minimum version vibest needs: shows the installed and required versions and the harness's own update command (agy update, claude update), asks before running it, then checks the version again, failing when the command fails or the version is still too old. A harness with no update command is left to you. Leave the harness out to check every installed one. Only the user runs this",
     )
     .params(HARNESS_OPTIONAL_PARAMS),
 ];
 
 pub const HARNESS: CommandSpec = CommandSpec::new("harness", "The harnesses vibest runs")
     .group("Agents & Tools")
-    .summary("Harnesses: list, models, usage limits, setup and update")
+    .summary("Harnesses: list, models and setup")
     .commands(HARNESS_COMMANDS);
 
 const AGENT_LS_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(AGENT_MACHINE)];
-const AGENT_GET_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Arg(ArgSpec::required_string("id", "")),
-    ParamSpec::Flag(AGENT_MACHINE),
-];
 
 const AGENT_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
@@ -72,11 +58,6 @@ const AGENT_COMMANDS: &[CommandSpec] = &[
         "Each agent definition with its description, the plugin that added it and the harness, provider and model it starts on when a run names none; invalid lists each definition file that failed to load and why",
     )
     .params(AGENT_LS_PARAMS),
-    CommandSpec::new(
-        "get",
-        "One agent definition with the full prompt its sessions get before their session facts",
-    )
-    .params(AGENT_GET_PARAMS),
 ];
 
 pub const AGENT: CommandSpec = CommandSpec::new(
@@ -122,10 +103,6 @@ const MCP_ADD_PARAMS: &[ParamSpec] = &[
         }),
     ),
     ParamSpec::Flag(FlagSpec::optional_string("url", "Remote MCP server URL")),
-    ParamSpec::Flag(FlagSpec::repeated_string(
-        "command",
-        "Local MCP server command and arguments (repeat for each arg)",
-    )),
     ParamSpec::Flag(FlagSpec::optional_string(
         "cwd",
         "Working directory for a local MCP server",
@@ -390,19 +367,6 @@ pub const AUTOMATION: CommandSpec =
         .summary("Scheduled and MCP event automations")
         .commands(AUTOMATION_COMMANDS);
 
-const PLUGIN_COMMANDS: &[CommandSpec] = &[CommandSpec::new(
-    "ls",
-    "Plugins loaded from ~/.vibest/plugins and vibest.json, with hook counts since vibestd started",
-)];
-
-pub const PLUGIN: CommandSpec = CommandSpec::new(
-    "plugin",
-    "Plugins loaded from ~/.vibest/plugins and vibest.json",
-)
-.group("Agents & Tools")
-.summary("The plugins vibestd loaded")
-.commands(PLUGIN_COMMANDS);
-
 const MACHINE_ADD_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(ArgSpec::required_string("name", "The name --machine uses")),
     ParamSpec::Arg(ArgSpec::required_string(
@@ -436,43 +400,11 @@ pub const MACHINE: CommandSpec = CommandSpec::new(
 .summary("Machines vibestd reaches over ssh")
 .commands(MACHINE_COMMANDS);
 
-const EVENT_LS_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Flag(FlagSpec::optional_string(
-        "session",
-        "Only this session: its id (ses_…), or a unique prefix of it",
-    )),
-    ParamSpec::Flag(FlagSpec::optional_int(
-        "after",
-        "With --session: only events after this seq, the seq of the last one already seen",
-    )),
-    ParamSpec::Flag(FlagSpec::boolean(
-        "follow",
-        "Keep running and print events as they are recorded",
-    )),
-];
-
-const EVENT_COMMANDS: &[CommandSpec] = &[CommandSpec::new(
-    "ls",
-    "Print the event log as JSON lines, for one session (--session) or all of them. --follow keeps printing new ones. Only the user runs this",
-)
-.params(EVENT_LS_PARAMS)];
-
-pub const EVENT: CommandSpec = CommandSpec::new("event", "The event log vibestd records")
-    .group("Agents & Tools")
-    .summary("The event log vibestd records")
-    .commands(EVENT_COMMANDS);
-
 const SKILL_GET_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(SKILL_NAME)];
-const SKILL_PATH_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(SKILL_NAME.count(Count::Optional))];
 
 const SKILL_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new("ls", "Each built-in skill with its description, as JSON"),
     CommandSpec::new("get", "Print a skill's SKILL.md as Markdown").params(SKILL_GET_PARAMS),
-    CommandSpec::new(
-        "path",
-        "Print the directory the built-in skills are in, or one skill's directory",
-    )
-    .params(SKILL_PATH_PARAMS),
 ];
 
 pub const SKILL: CommandSpec = CommandSpec::new(
@@ -480,5 +412,5 @@ pub const SKILL: CommandSpec = CommandSpec::new(
     "The skills built into this vibest, the same version as the CLI: how agents use vibest. Works without vibestd and outside a repository",
 )
 .group("Agents & Tools")
-.summary("Built-in skills: list, read and locate them")
+.summary("Built-in skills: list and read them")
 .commands(SKILL_COMMANDS);

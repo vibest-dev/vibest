@@ -17,7 +17,6 @@ export const ACCESS = {
   "project.create": "user",
   "project.move": "user",
   "project.archive": "user",
-  "project.unarchive": "user",
   "project.list": "user",
   "project.info": "agent",
   "project.search": "agent",
@@ -98,7 +97,6 @@ export const ACCESS = {
   "attention.reply": "user",
   "attention.resolve": "agent",
   "attention.list": "agent",
-  "attention.get": "agent",
 } as const satisfies Record<EndpointId, Access | readonly Access[]>
 
 const kindsOf = (access: Access | readonly Access[]): ReadonlyArray<Access> => [access].flat()

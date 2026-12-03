@@ -5,7 +5,6 @@ pub mod catalog;
 pub mod daemon;
 pub mod default;
 pub mod doctor;
-pub mod event;
 pub mod harness_setup;
 pub mod ls;
 pub mod machine;
@@ -71,7 +70,6 @@ pub enum Command {
         keep_worktree: bool,
     },
     SessionLink(session_links::SessionLinkCommand),
-    EventLs(event::EventLsCommand),
     Automation(automation::AutomationCommand),
     Mcp(mcp::McpCommand),
     Machine(machine::MachineCommand),
@@ -84,9 +82,6 @@ pub enum Command {
     Default(default::DefaultCommand),
     Onboard,
     HarnessSetup {
-        harness: Option<String>,
-    },
-    HarnessUpdate {
         harness: Option<String>,
     },
     Daemon(daemon::DaemonCommand),
@@ -115,27 +110,22 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["stop"] => session_actions::stop_from_values(values),
         ["archive"] => session_actions::archive_from_values(values),
         ["session", sub] => session_links::from_values(sub, values, args).map(Command::SessionLink),
-        ["event", sub] => event::from_values(sub, values).map(Command::EventLs),
         ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
         ["mcp", sub] => mcp::from_values(sub, values).map(Command::Mcp),
         ["mcp", "auth", sub] => mcp::from_auth_values(sub, values).map(Command::Mcp),
         ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
         ["task", sub] => task::from_values(sub, values).map(Command::Task),
         ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
-        [group @ ("harness" | "agent" | "plugin" | "worktree"), "ls"] => {
+        [group @ ("harness" | "agent"), "ls"] => {
             resources::from_values(group, values).map(Command::Resource)
         }
-        ["agent", "get"] => catalog::from_values("agent", "get", values).map(Command::Catalog),
-        ["harness", sub @ ("models" | "usage")] => {
-            catalog::from_values("harness", sub, values).map(Command::Catalog)
+        ["harness", "models"] => {
+            catalog::from_values("harness", "models", values).map(Command::Catalog)
         }
         ["skill", sub] => skill::from_values(sub, values).map(Command::Skill),
         ["status"] => Some(Command::Status),
         ["onboard"] => Some(Command::Onboard),
         ["harness", "setup"] => Some(Command::HarnessSetup {
-            harness: values.arg_string("harness"),
-        }),
-        ["harness", "update"] => Some(Command::HarnessUpdate {
             harness: values.arg_string("harness"),
         }),
         ["daemon"] => daemon::from_values(None, values).map(Command::Daemon),
@@ -172,7 +162,6 @@ pub fn run(command: &Command) -> ExitCode {
             keep_worktree,
         } => session_actions::run_archive(id, machine.as_deref(), *keep_worktree),
         Command::SessionLink(cmd) => session_links::run(cmd),
-        Command::EventLs(cmd) => event::run(cmd),
         Command::Automation(cmd) => automation::run(cmd),
         Command::Mcp(cmd) => mcp::run(cmd),
         Command::Machine(cmd) => machine::run(cmd),
@@ -185,7 +174,6 @@ pub fn run(command: &Command) -> ExitCode {
         Command::Default(cmd) => default::run(cmd),
         Command::Onboard => onboard::run(),
         Command::HarnessSetup { harness } => harness_setup::run_setup(harness.as_deref()),
-        Command::HarnessUpdate { harness } => harness_setup::run_update(harness.as_deref()),
         Command::Daemon(cmd) => daemon::run(cmd),
         Command::Doctor => doctor::run(),
         Command::Update(cmd) => update::run(cmd),

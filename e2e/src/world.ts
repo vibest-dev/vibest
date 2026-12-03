@@ -9,6 +9,7 @@ import { Predicate, type Schema } from "effect"
 import { commandOf, note } from "../../tools/reap.ts"
 import { entryModel, entryRunMessage, nextEntryRun } from "./fake-model.ts"
 import { herdrConfigSessions, removeStoppedSession, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
+import { vibestd } from "./world-http.ts"
 import { alive } from "./world/alive.ts"
 import { entrySessionId, foreignTerminalsIn, herdrPane, readDb } from "./world/db.ts"
 import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
@@ -430,6 +431,19 @@ export class World {
 
   async json<A = unknown>(args: ReadonlyArray<string>, options: Parameters<World["vibest"]>[1] = {}): Promise<A> {
     return JSON.parse(await this.ok(args, options)) as A
+  }
+
+  async api<A = unknown>(urlPath: string, cwd = this.repository): Promise<A> {
+    const reply = await vibestd(this, cwd, "GET", urlPath)
+    expect("result" in reply, `GET ${urlPath} in ${cwd}: ${JSON.stringify(reply)}`)
+
+    return (reply as { result: A }).result
+  }
+
+  async activePlugins(options: Parameters<World["vibest"]>[1] = {}): Promise<ReadonlyArray<string>> {
+    const doctor = await this.ok(["doctor"], { timeoutMs: 120_000, ...options })
+
+    return /\nPlugins\n {2}✓ active: (.*)/.exec(doctor)?.[1]?.split(", ") ?? []
   }
 
   private async sh(cwd: string, argv: ReadonlyArray<string>) {

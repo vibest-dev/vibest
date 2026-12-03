@@ -8,15 +8,6 @@ left in OS temp after `vibest archive` so parent agents and users can still insp
 handoffs, `--file` briefs, review notes, repro scripts, and scratch files. Each capability below says what it is and
 when it counts as working.
 
-## P1. Project info
-
-`vibest project get` in a repository prints the Project's folder and the paths of its subfolders.
-
-## P2. Project search
-
-`vibest project search` searches the Project's memories and artifacts and prints each hit as kind, path, line and
-text.
-
 ## P7. A moved checkout
 
 `vibest project move <old-directory>`, run inside the repository at its new place, moves the Project recorded at the
@@ -33,8 +24,8 @@ for Bash still asks). Custom path boundaries (such as refusing writes outside `V
 `preferences.md` and the curated memory index `memories/MEMORY.md` (capped at 100 lines and 8,000 bytes on a line
 boundary, with a warning when truncated to compact under 70 lines; bootstrapped once newest-first up to 70 lines and
 5,600 bytes when `MEMORY.md` is missing and `memories/` holds `.md` files), while topic file bodies in
-`memories/<name>.md` and unindexed topic files stay out of the prompt and are read on demand or searched with
-`vibest project search <query> --kind memories`. Saving or updating a memory maintains both `memories/<name>.md` and
+`memories/<name>.md` and unindexed topic files stay out of the prompt and are read and searched on demand with file
+tools. Saving or updating a memory maintains both `memories/<name>.md` and
 its one-line entry in `memories/MEMORY.md`, updating or removing stale entries instead of only appending.
 
 ## P9. Creating a Project
@@ -75,7 +66,6 @@ nothing, and the CLI runs no git to find that out.
 `vibest project archive` hides a Project: `vibest project ls` no longer shows it (`--all` does, with `archivedAt`),
 its active automations are paused, exited unarchived sessions are archived (keeping any worktree that has changes), and
 its repository and Project folder stay byte-identical. It is refused while the Project has a live session; `--force`
-archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory, or
-`vibest project unarchive <id>`, brings back the same Project with its memories, tasks and history. When vibestd starts,
+archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory brings back the same Project with its memories, tasks and history. When vibestd starts,
 a Project whose directory is gone (its parent still there) and that has no live session is archived the same way. An
-agent may not archive, unarchive or list Projects.
+agent may not archive or list Projects.

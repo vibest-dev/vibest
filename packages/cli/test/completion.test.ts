@@ -34,12 +34,11 @@ const opening = {
 describe("vibest completion", () => {
   for (const shell of ["zsh", "bash", "fish"] as const)
     it.effect(
-      `${shell} prints the same script as --completions, listing current commands and no hidden or removed ones`,
+      `${shell} prints a script listing current commands and no hidden or removed ones`,
       () =>
         Effect.gen(function* () {
-          const [command, flag] = yield* Effect.all([vibest(["completion", shell]), vibest(["--completions", shell])])
-          assert.deepStrictEqual([command.code, flag.code], [0, 0])
-          assert.strictEqual(command.stdout, flag.stdout)
+          const command = yield* vibest(["completion", shell])
+          assert.strictEqual(command.code, 0)
           assert.isTrue(command.stdout.startsWith(opening[shell]))
 
           const commands = topLevel[shell](command.stdout)

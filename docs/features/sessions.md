@@ -100,8 +100,7 @@ You are a reviewer. Read the diff of the branch you are given against main …
 
 A saved file is listed by `vibest agent ls` within a few seconds, without restarting vibestd, and removing it
 removes the agent. `vibest run --agent <id>` starts a session with that file's prompt, and the session facts of every
-new session list the agents it can start (`<id> (<description>)`, the first 20). `vibest agent get <id>` prints one
-definition with its whole prompt. A session takes an edited file at its next process start, never mid-conversation.
+new session list the agents it can start (`<id> (<description>)`, the first 20). A session takes an edited file at its next process start, never mid-conversation.
 
 ## S61. An invalid agent file
 
@@ -173,18 +172,6 @@ Linking and unlinking are idempotent. Self-loops, archived sessions, and session
 A session's system prompt lists the sessions it is linked to (other than its creator) so it knows whom it may message
 directly with `vibest send`.
 
-## S58. Listing worktrees
-
-`vibest worktree ls` prints JSON, grouped by project, of the worktrees vibest made for this machine's projects:
-directories under its worktrees root that belong to the project. Each worktree has its path, and for each repository in
-it (one, or one folder per repository in a project of several) that repository's folder, its branch or detached commit,
-and its state computed then with git: dirty with the number of changed files, unsaved (commits on no branch, lost if
-the worktree is removed), or clean. When git cannot read a repository, its state is unknown. The sessions whose
-recorded directory is that worktree are listed with their id, title, and whether they are live or archived. Nothing is
-stored and no process list is read. `--project <id|folder>` limits the list to one project; a project with no worktrees
-is still printed, empty. `--machine <name>` asks that machine, which answers for its own projects. An agent may run it.
-An unknown project or machine fails with its own message and prints no list.
-
 ## S66. Stopping a session
 
 `vibest stop <id>`, run by the session that started it, ends the session's harness process and closes its terminal; a
@@ -203,8 +190,7 @@ since then and nothing waits for it, and answers whether it stopped it.
 An agent file may declare `mcpServers` as an inline or block YAML list of centrally configured MCP server names (omitted
 inherits all enabled servers; `[]` or an empty block disables all external MCP servers). Claude Code inline server
 config objects and unconfigured or disabled server names never invalidate the agent or block `vibest run --agent <id>`:
-named inline entries extract the server name and surface non-blocking `warnings` in `vibest agent ls` and
-`vibest agent get <id>`. For a session of a scoped agent, `vibestd` filters `Session facts`, `mcp.list`, `mcp.tools`,
+named inline entries extract the server name and surface non-blocking `warnings` in `vibest agent ls`. For a session of a scoped agent, `vibestd` filters `Session facts`, `mcp.list`, `mcp.tools`,
 `mcp.search`, and `codemode.declarations` to the allowlist, refuses disallowed servers with `Forbidden` before waking or
 connecting them across MCP, CodeMode, and Automation creation, and enforces the same allowlist during background
 execution of automations owned by that session.

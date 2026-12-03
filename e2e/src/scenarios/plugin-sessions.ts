@@ -101,11 +101,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
         await fs.mkdir(path.dirname(file), { recursive: true })
         await fs.writeFile(`${file}.tmp`, sessionProbe(log))
         await fs.rename(`${file}.tmp`, file)
-        await until("the probe plugin active", async () =>
-          (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
-            (p) => p.id === "session-probe" && p.status === "active",
-          ),
-        )
+        await until("the probe plugin active", async () => (await w.activePlugins()).includes("session-probe"))
         const quiet = await runSub(w, m.repo, session, quietModel.url, "pi-probe-quiet", "reply only")
         const sender = await runSub(w, m.repo, session, sending.url, "pi-probe-sender", "send to the entry session")
 
@@ -207,10 +203,7 @@ const reminderChecks: ReadonlyArray<Check> = [
       const active = async (on: boolean) =>
         until(
           `report-reminder ${on ? "active" : "unloaded"}`,
-          async () =>
-            (await w.json<Array<{ id: string; status: string }>>(["plugin", "ls"])).some(
-              (p) => p.id === REMINDER && p.status === "active",
-            ) === on,
+          async () => (await w.activePlugins()).includes(REMINDER) === on,
         )
 
       try {

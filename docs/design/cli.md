@@ -16,7 +16,7 @@ A verb names what happens to the user's thing, as `docker stop` and `docker rm`,
 
 `vibest rm` is not a command. It used to be another name for `archive`, and `rm` says delete. An old `vibest rm` is an unknown command.
 
-One alias is still accepted, and is the same operation: `vibest upgrade` is `vibest update`. Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `list` alias.
+Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `list` alias.
 
 `vibest machine rm` is not a session command. It forgets a machine.
 
@@ -62,7 +62,6 @@ The user, or a session for a session it started.
 | `vibest project add [directory]`                         | Record a checkout as a project without opening an entry session, so another machine can run agents in it.                                                                                                                                                                                                                                                                                                                                                                                         | User          |
 | `vibest project move <old-directory>`                    | Continue, here, the project recorded at an old directory that is gone. Same id, memories and sessions. Run it inside the repository at its new place.                                                                                                                                                                                                                                                                                                                                             | User          |
 | `vibest project archive [<project>] [--force]`           | Archive a project (id, prefix or directory; default here): its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list; repository and project folder are kept. Refused while a live session is running, unless `--force` archives live sessions too.                                                                                                                                                                   | User          |
-| `vibest project unarchive <project>`                     | Bring back an archived project by id or prefix; running `vibest` in its directory does the same.                                                                                                                                                                                                                                                                                                                                                                                                  | User          |
 | `vibest project ls [--all]`                              | The projects as JSON (id, directory, archivedAt); `--all` includes archived ones.                                                                                                                                                                                                                                                                                                                                                                                                                 | User          |
 | `vibest project clone <url>`                             | Clone a repository and record it as a project, here or with `--machine` on another machine. The folder is `--dir`, or the repository name under that machine's clone directory. A non-empty folder is refused.                                                                                                                                                                                                                                                                                    | User or agent |
 
@@ -80,13 +79,6 @@ The user, or a session for a session it started.
 
 `vibest run` options a caller needs: leave the harness out and the session uses the caller's harness, provider and model; name a harness to switch, and then leaving `--provider` and `--model` out uses that harness's default. `--title` names the pane; `--env KEY=VALUE` reaches the harness and is not saved; `--share <id>` runs in that session's directory instead of a new worktree; `--file` attaches a file, copied into the project folder; `--machine` runs it on another machine, and `--project` picks which of that machine's projects when it has several; `--agent` picks the agent definition (`general` by default); `--runtime` picks the terminal runtime; `--session` picks the runtime's session.
 
-### Project folder
-
-| Command                         | For                                                                                                                                    | Who           |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `vibest project get`            | Paths of the project folder and of preferences.md, notes.md, memories and artifacts. For an agent that folder is `VIBEST_PROJECT_DIR`. | User or agent |
-| `vibest project search <query>` | Case-insensitive search of that folder. `--kind` is `memories` or `artifacts`.                                                         | User or agent |
-
 ### Tasks and attention
 
 | Command                                   | For                                                                                                                                                                                                                          | Who           |
@@ -101,28 +93,24 @@ The user, or a session for a session it started.
 
 ### Agent definitions
 
-| Command                 | For                                                                                                                                                                                        | Who           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
-| `vibest agent ls`       | Each definition: description, who added it, and the harness, provider and model a run uses when it names none. Invalid files are listed with the reason. `--machine` asks another machine. | User or agent |
-| `vibest agent get <id>` | One definition, including the prompt its sessions get before their session facts.                                                                                                          | User or agent |
+| Command           | For                                                                                                                                                                                        | Who           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| `vibest agent ls` | Each definition: description, who added it, and the harness, provider and model a run uses when it names none. Invalid files are listed with the reason. `--machine` asks another machine. | User or agent |
 
 Definitions are the builtin ones, one file `~/.vibest/agents/<id>.md` each, and any a plugin adds.
 
 ### Worktrees
 
-| Command              | For                                                                                                                                                                                          | Who           |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `vibest worktree ls` | The worktrees vibest made, grouped by project, as JSON: path, git state (dirty, unsaved, or clean) and the sessions recorded there. `--project` limits it. `--machine` asks another machine. | User or agent |
+| Command | For | Who |
+| ------- | --- | --- |
 
 ### Harnesses and models
 
-| Command                             | For                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Who           |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `vibest harness ls`                 | Each harness: binary, whether it can start, default model, and why not when it cannot. `--machine` asks another machine. vibest does not read a repository's own harness settings.                                                                                                                                                                                                                                                                                                                                                                                      | User or agent |
-| `vibest harness models [<harness>]` | Models each harness reports, or one harness's (also `--harness`). A row's harness, provider and model are what `vibest run` takes. Provider null means leave it out.                                                                                                                                                                                                                                                                                                                                                                                                    | User or agent |
-| `vibest harness usage`              | Each harness login and its usage limits, as last read.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | User or agent |
-| `vibest harness setup [<harness>]`  | Set up an installed harness that needs a change outside vibest (agy: its `~/.gemini/config/plugins.json`): shows the file and diff, asks `[y/N]`, and writes only on `y`. Without a harness, every installed one that needs it. Refused off a terminal.                                                                                                                                                                                                                                                                                                                 | User          |
-| `vibest harness update [<harness>]` | Update a harness older than the minimum version vibest needs (claude >= 2.1.316, agy >= 1.5.20): shows `<id>: <installed> -> >= <min>` and the harness's own update command (`claude update`, `agy update`), asks `[y/N]`, runs it only on `y`, then checks the version again; exits non-zero when the command fails or the version is still below the minimum. A harness with no update command is told to update itself and nothing runs. Without a harness, every installed one below its minimum; a named one is offered even when current. Refused off a terminal. | User          |
+| Command                             | For                                                                                                                                                                                                                                                     | Who           |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| `vibest harness ls`                 | Each harness: binary, whether it can start, default model, and why not when it cannot. `--machine` asks another machine. vibest does not read a repository's own harness settings.                                                                      | User or agent |
+| `vibest harness models [<harness>]` | Models each harness reports, or one harness's. A row's harness, provider and model are what `vibest run` takes. Provider null means leave it out.                                                                                                       | User or agent |
+| `vibest harness setup [<harness>]`  | Set up an installed harness that needs a change outside vibest (agy: its `~/.gemini/config/plugins.json`): shows the file and diff, asks `[y/N]`, and writes only on `y`. Without a harness, every installed one that needs it. Refused off a terminal. | User          |
 
 ### Machines
 
@@ -144,12 +132,10 @@ Only the user. Another machine's vibestd is reached over ssh.
 | `vibest status`             | This vibest, whether vibestd is running, this machine's load when it is, and the terminal runtimes it has. Does not start vibestd.                                                                                                                                                                                    | User or agent |
 | `vibest onboard`            | Choose where agents run (offering to install herdr-core when no runtime is found) and which harness starts, and save them as `defaultRuntime` and `defaultHarness` in `vibest.json`; offers `vibest harness setup` for an installed harness that needs it. Works outside a git repository.                            | User          |
 | `vibest doctor`             | Whether vibest can work here. Each problem says how to fix it. Starts vibestd when it is not running.                                                                                                                                                                                                                 | User or agent |
-| `vibest completion <shell>` | The completion script for `bash`, `zsh` or `fish`, generated natively by `bin/vibest` from the command tree (the same as `vibest --completions <shell>`). Hidden commands are left out.                                                                                                                               | User          |
+| `vibest completion <shell>` | The completion script for `bash`, `zsh` or `fish`, generated natively by `bin/vibest` from the command tree. Hidden commands are left out.                                                                                                                                                                            | User          |
 | `vibest daemon`             | Start vibestd in the background. Exits 0 when it is already running. `--foreground` runs it in this process.                                                                                                                                                                                                          | User          |
 | `vibest daemon restart`     | Replace the running vibestd with this vibest, after a confirmation. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations.                                                                                                              | User          |
 | `vibest update`             | Update vibest the way it was installed, stage and version-check the new one aside, replace the running vibestd, then ask about restarting agents still on the old version. A stable install takes the newest stable release; a beta install takes the newest of either channel. `--yes` answers the restart question. | User          |
-| `vibest event ls`           | The event log as JSON lines. `--session` and `--after <seq>` read one session from a cursor; `--follow` keeps printing.                                                                                                                                                                                               | User          |
-| `vibest plugin ls`          | Plugins loaded from `~/.vibest/plugins` and `vibest.json`, with hook counts since vibestd started.                                                                                                                                                                                                                    | User or agent |
 
 Install completions once per shell:
 
@@ -161,11 +147,10 @@ mkdir -p ~/.config/fish/completions && vibest completion fish > ~/.config/fish/c
 
 ### Skills
 
-| Command                    | For                                                                                                                                                | Who           |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `vibest skill ls`          | The built-in skills with their descriptions, as JSON. Needs no vibestd and no repository.                                                          | User or agent |
-| `vibest skill get <name>`  | A skill's `SKILL.md` as Markdown.                                                                                                                  | User or agent |
-| `vibest skill path [name]` | The directory the skills are in, or one skill's. The compiled binary materializes them under `<VIBEST_HOME>/cache/assets/<version>-<hash>/skills`. | User or agent |
+| Command                   | For                                                                                       | Who           |
+| ------------------------- | ----------------------------------------------------------------------------------------- | ------------- |
+| `vibest skill ls`         | The built-in skills with their descriptions, as JSON. Needs no vibestd and no repository. | User or agent |
+| `vibest skill get <name>` | A skill's `SKILL.md` as Markdown.                                                         | User or agent |
 
 `skills/` is the one source. `core` is the overview that routes to `delegate`, `pipeline` and `mcp`; like them it
 is also copied into each harness plugin, where only its description is in context until an agent reads it.

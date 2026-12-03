@@ -86,15 +86,14 @@ vibestd once at start for a project whose directory is gone while its parent dir
 is left alone) and that has no live session. Archiving pauses the project's active automations and archives any exited
 unarchived sessions first (a worktree with changes is kept); without `--force` a live session refuses it, while
 `--force` archives live sessions too. The repository and `projects/<project id>/` are never touched. An archived project leaves the project list
-and Watch (`ProjectRemoved`); resolving its directory again (`vibest` there, `project.open`), moving it with `vibest project move`, or `vibest project
-unarchive` records `project.unarchived`; its paused automations stay paused.
+and Watch (`ProjectRemoved`); resolving its directory again (`vibest` there, `project.open`), or moving it with `vibest project move`
+records `project.unarchived`; its paused automations stay paused.
 
 Agents read and write the project folder with their own file tools; vibestd only names its paths and searches its
 text. Search reads every file per query; an index is the next step once a project folder grows past a few hundred
 files. The system prompt loads the curated index `memories/MEMORY.md` (trimmed and capped at 100 lines and 8,000 bytes
 on a line boundary, with an explicit warning when truncated to compact under 70 lines) rather than enumerating
-`memories/*.md`; topic files in `memories/` are read on demand or searched with
-`vibest project search <query> --kind memories`, and saving or updating a memory maintains both `memories/<name>.md`
+`memories/*.md`; topic files in `memories/` are read and searched on demand with file tools, and saving or updating a memory maintains both `memories/<name>.md`
 and its one-line entry in `memories/MEMORY.md` (updating or removing stale entries instead of only appending). When
 `memories/MEMORY.md` does not exist yet and `.md` files exist in `memories/`, vibest bootstraps `memories/MEMORY.md`
 once, sorted by `mtime` descending (deterministic tie-breaker by path), stopping at 70 lines and 5,600 bytes with each
