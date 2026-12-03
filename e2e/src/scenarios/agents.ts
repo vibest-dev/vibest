@@ -107,7 +107,8 @@ export default Plugin.define({
 `
 
 const showSystem = async (w: World, id: string) =>
-  (JSON.parse((await w.vibest(["agent", "get", id])).stdout || "{}") as { system?: string }).system
+  (await w.api<{ agents: Array<{ id: string; system: string }> }>("/api/agent")).agents.find((agent) => agent.id === id)
+    ?.system
 
 const blockingObserver = (dir: string) => `import fs from "node:fs"
 import { Effect } from "effect"
@@ -154,8 +155,6 @@ const invalidOverrideRefuses = async (w: World) => {
     "general invalid and not listed",
     (l) => l.invalid.some((a) => a.id === "general") && l.agents.every((a) => a.id !== "general"),
   )
-  const show = await w.vibest(["agent", "get", "general"])
-  expect(show.code !== 0 && /general is invalid/.test(show.stderr + show.stdout), `show general: ${show.stdout}`)
   const plain = await w.viaEntry(["run", "pi", "--", ask("plaingone")])
   expect(
     plain.code !== 0 && plain.stdout.includes("general is invalid") && plain.stdout.includes("colour"),

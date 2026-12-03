@@ -101,23 +101,4 @@ describe("vibest skill without vibestd", () => {
       }).pipe(Effect.provide(Platform.services)),
     TIMEOUT,
   )
-
-  it.effect(
-    "path prints the skills directory or one skill's directory",
-    () =>
-      Effect.gen(function* () {
-        const path = yield* Path.Path
-        const home = yield* tempDirectory("vibest-help-")
-        const env = { HOME: home, VIBEST_HOME: path.join(home, "vibest") }
-
-        const [root, core] = yield* Effect.all([
-          runVibest(home, env, ["skill", "path"]),
-          runVibest(home, env, ["skill", "path", "core"]),
-        ])
-
-        assert.deepStrictEqual([root.code, core.code], [0, 0])
-        assert.strictEqual(core.stdout.trim(), path.join(root.stdout.trim(), "core"))
-      }).pipe(Effect.provide(Platform.services)),
-    TIMEOUT,
-  )
 })
