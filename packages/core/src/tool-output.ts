@@ -113,8 +113,10 @@ const sliceTextItems = <Item>(input: {
   return bounded
 }
 
+const baseMime = (mimeType: string) => mimeType.split(";")[0]?.trim().toLowerCase() ?? ""
+
 const extensionForMime = (mimeType: string): string => {
-  const normalized = mimeType.split(";")[0]?.trim().toLowerCase() ?? ""
+  const normalized = baseMime(mimeType)
 
   switch (normalized) {
     case "image/png":
@@ -167,9 +169,20 @@ const unredacted: Redaction = (text) => text
 
 const TEXT_MIME = /^text\/|[+/](json|xml|yaml|javascript)$/
 
-const isTextMime = (mimeType: string) => TEXT_MIME.test(mimeType)
-
 const decoder = new TextDecoder()
+
+const UTF8_BOM = [0xef, 0xbb, 0xbf]
+
+const decodeKeepingBom = (bytes: Uint8Array) =>
+  (UTF8_BOM.every((byte, index) => bytes[index] === byte) ? "\u{FEFF}" : "") + decoder.decode(bytes)
+
+const blobBytes = (base64: string, mimeType: string, redact: Redaction | undefined) => {
+  const bytes = decodeBase64(base64)
+
+  return redact !== undefined && TEXT_MIME.test(baseMime(mimeType))
+    ? encoder.encode(redact(decodeKeepingBom(bytes)))
+    : bytes
+}
 
 export interface TruncateResourceInput {
   readonly redact?: Redaction | undefined
@@ -351,7 +364,7 @@ export const layer = Layer.effect(
 
       for (const item of input.result.content) {
         if (item.type === "media") {
-          const bytes = decodeBase64(item.data)
+          const bytes = blobBytes(item.data, item.mimeType, input.redact)
           const savedPath = yield* save(bytes, extensionForMime(item.mimeType), targetDir)
           savedMediaFile ??= savedPath
           normalizedContent.push({
@@ -432,9 +445,7 @@ export const layer = Layer.effect(
         if (item.blob !== undefined) {
           const mimeType = item.mimeType ?? "application/octet-stream"
 
-          const bytes = isTextMime(mimeType)
-            ? encoder.encode(redact(decoder.decode(decodeBase64(item.blob))))
-            : decodeBase64(item.blob)
+          const bytes = blobBytes(item.blob, mimeType, input.redact)
 
           const savedPath = yield* save(bytes, extensionForMime(mimeType), targetDir)
           savedBlobFile ??= savedPath
