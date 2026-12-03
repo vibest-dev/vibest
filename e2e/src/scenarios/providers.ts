@@ -86,7 +86,7 @@ export const localProvider = (decisionURL: string) => ({
 })
 
 export const start = (w: World, modelsURL: string) =>
-  w.ok(["daemon"], { env: { VIBEST_MODELS_URL: modelsURL, TYPESAFE_API_KEY: "" } })
+  w.ok(["server", "start"], { env: { VIBEST_MODELS_URL: modelsURL, TYPESAFE_API_KEY: "" } })
 
 export const saveKey = async (w: World, integrationID: string) => {
   const login = await w.tty(["auth", "login", integrationID], `${FAKE_KEY}\n`)

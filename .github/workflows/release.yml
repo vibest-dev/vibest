@@ -414,7 +414,7 @@ jobs:
           - { name: providers, areas: providers codemode automation }
           - { name: harnesses, areas: harness integration routing agy }
           - { name: update-restart, areas: update restart }
-          - { name: daemon-project, areas: daemon project }
+          - { name: server-project, areas: server project }
     steps:
       - uses: actions/checkout@v7
         with:

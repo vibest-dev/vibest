@@ -50,7 +50,7 @@ const fakePi = async (w: World, name: string) => {
 
 const withEntry = async (w: World, name: string) => {
   const pi = await fakePi(w, name)
-  await w.daemon({ env: { PI_CODING_AGENT_DIR: pi.dir } })
+  await w.freshServer({ env: { PI_CODING_AGENT_DIR: pi.dir } })
   await w.entry({ processEnv: { PI_CODING_AGENT_DIR: pi.dir } })
 
   return pi
@@ -212,7 +212,7 @@ const checks: ReadonlyArray<Check> = [
       const { model } = await withEntry(w, "file")
 
       try {
-        const pid = await w.daemonPid()
+        const pid = await w.serverPid()
 
         const file = await writeAgent(
           w,
@@ -223,7 +223,7 @@ const checks: ReadonlyArray<Check> = [
         await listed(w, "reviewer listed", (l) =>
           l.agents.some((a) => a.id === "reviewer" && a.plugin === "vibest.agent-files"),
         )
-        expect((await w.daemonPid()) === pid, "vibestd restarted to list the file")
+        expect((await w.serverPid()) === pid, "vibestd restarted to list the file")
         const id = await runId(w, ["--agent", "reviewer", "pi", "--", ask("reviewer")])
         await resultOf(w, id, "reviewer")
         expect((await entry(w, id))?.agent === "reviewer", `the session's agent: ${JSON.stringify(await entry(w, id))}`)
@@ -363,7 +363,7 @@ const checks: ReadonlyArray<Check> = [
           "lead.md",
           "---\ndescription: leads the work\nharness: pi\nprovider: first\n---\nLEAD-MARK\n",
         )
-        await w.daemon({ env })
+        await w.freshServer({ env })
         await listed(w, "lead listed", (l) => l.agents.some((a) => a.id === "lead"))
         await w.startEntry({ extra: ["--agent", "lead"], env, timeoutMs: 90_000 })
         let lead: Entry | undefined

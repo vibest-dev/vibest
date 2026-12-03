@@ -296,7 +296,7 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>): Role 
           ),
         ).pipe(
           Effect.retry({
-            while: (e) => Predicate.isTagged(e, "HttpClientError") || Predicate.isTagged(e, "DaemonUnavailable"),
+            while: (e) => Predicate.isTagged(e, "HttpClientError") || Predicate.isTagged(e, "ServerUnavailable"),
             schedule: Schedule.spaced("2 seconds"),
           }),
           Effect.repeat(Schedule.spaced("2 seconds")),
@@ -343,7 +343,7 @@ const ready = (sessionId: string, processId: Ref.Ref<string | undefined>): Role 
               Effect.timeout("2 seconds"),
               Effect.retry({
                 while: (e) =>
-                  Predicate.isTagged(e, "DaemonUnavailable") ||
+                  Predicate.isTagged(e, "ServerUnavailable") ||
                   Predicate.isTagged(e, "HttpClientError") ||
                   Predicate.isTagged(e, "TimeoutError"),
                 schedule: Schedule.spaced("1 second"),

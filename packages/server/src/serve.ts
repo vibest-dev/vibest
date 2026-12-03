@@ -1,4 +1,4 @@
-import { accepts, DAEMON_START_TIMEOUT, type HttpConnector, probe, stopByHand } from "@vibest/client/client"
+import { accepts, SERVER_START_TIMEOUT, type HttpConnector, probe, stopByHand } from "@vibest/client/client"
 import type { SocketConnector } from "@vibest/client/socket-connector"
 import { App } from "@vibest/core/app"
 import { PlatformNode } from "@vibest/core/effect/platform"
@@ -8,16 +8,16 @@ import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Deferred, Duration, Effect, FileSystem, Layer, Option, Schedule, type Scope, Schema } from "effect"
 
-import { daemon } from "./app.ts"
-import { DaemonHandlers } from "./handlers/daemon.ts"
+import { server } from "./app.ts"
+import { ServerHandlers } from "./handlers/server.ts"
 import { Observability } from "./observability.ts"
 import * as ShutdownDeadline from "./shutdown-deadline.ts"
 import type { ShutdownHost } from "./shutdown-deadline.ts"
 import * as Ui from "./ui.ts"
 
-export * as Daemon from "./daemon.ts"
+export * as Serve from "./serve.ts"
 
-export const DaemonInfo = Schema.Struct({
+export const ServerInfo = Schema.Struct({
   pid: Schema.Number,
   version: Schema.String,
   socket: Schema.String,
@@ -27,13 +27,13 @@ export const DaemonInfo = Schema.Struct({
   http: Schema.optional(Ui.UiEndpoint),
 })
 
-export type DaemonInfo = typeof DaemonInfo.Type
+export type ServerInfo = typeof ServerInfo.Type
 
-const DaemonInfoJson = Schema.fromJsonString(DaemonInfo)
+const ServerInfoJson = Schema.fromJsonString(ServerInfo)
 
-export const readDaemonInfo = (file: string) =>
+export const readServerInfo = (file: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(file)).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(DaemonInfoJson)),
+    Effect.flatMap(Schema.decodeUnknownEffect(ServerInfoJson)),
     Effect.option,
   )
 
@@ -51,15 +51,15 @@ export interface Host extends ShutdownHost {
 
 const STOP_REPLY_GRACE = Duration.millis(200)
 
-export class DaemonLockUnavailable extends Schema.TaggedError<DaemonLockUnavailable>()("DaemonLockUnavailable", {
+export class ServerLockUnavailable extends Schema.TaggedError<ServerLockUnavailable>()("ServerLockUnavailable", {
   message: Schema.String,
 }) {}
 
-export class DaemonNotAnswering extends Schema.TaggedError<DaemonNotAnswering>()("DaemonNotAnswering", {
+export class ServerNotAnswering extends Schema.TaggedError<ServerNotAnswering>()("ServerNotAnswering", {
   message: Schema.String,
 }) {}
 
-export class DaemonSocketInUse extends Schema.TaggedError<DaemonSocketInUse>()("DaemonSocketInUse", {
+export class ServerSocketInUse extends Schema.TaggedError<ServerSocketInUse>()("ServerSocketInUse", {
   message: Schema.String,
 }) {}
 
@@ -75,11 +75,11 @@ export const run = (host: Host, replacements: Replacements) =>
       | { readonly held: true; readonly write: (text: string) => Effect.Effect<void, LockFailed> }
       | { readonly held: false }
 
-    const acquired = yield* host.lock(layout.daemonInfo).pipe(
+    const acquired = yield* host.lock(layout.serverInfo).pipe(
       Effect.mapError(
         (e) =>
-          new DaemonLockUnavailable({
-            message: `cannot take vibestd's start lock ${layout.daemonInfo}: ${e.message}. Nothing was changed; check that file.`,
+          new ServerLockUnavailable({
+            message: `cannot take vibestd's start lock ${layout.serverInfo}: ${e.message}. Nothing was changed; check that file.`,
           }),
       ),
       Effect.flatMap(
@@ -94,11 +94,11 @@ export const run = (host: Host, replacements: Replacements) =>
         schedule: Schedule.jittered(Schedule.spaced("100 millis")),
       }),
       Effect.timeoutOrElse({
-        duration: DAEMON_START_TIMEOUT,
+        duration: SERVER_START_TIMEOUT,
         orElse: () =>
           Effect.fail(
-            new DaemonNotAnswering({
-              message: `another vibestd held ${layout.daemonInfo} for ${Duration.format(DAEMON_START_TIMEOUT)} without answering on ${layout.socket}. Nothing was changed; see vibestd.log and \`vibest status\`.`,
+            new ServerNotAnswering({
+              message: `another vibestd held ${layout.serverInfo} for ${Duration.format(SERVER_START_TIMEOUT)} without answering on ${layout.socket}. Nothing was changed; see vibestd.log and \`vibest server status\`.`,
             }),
           ),
       }),
@@ -114,7 +114,7 @@ export const run = (host: Host, replacements: Replacements) =>
         : undefined
 
     if (inUse)
-      return yield* new DaemonSocketInUse({
+      return yield* new ServerSocketInUse({
         message: `something on ${layout.socket} ${inUse}; it was left running. ${stopByHand(layout.socket, undefined)}`,
       })
     yield* host.trimLog(layout.log)
@@ -139,20 +139,20 @@ export const run = (host: Host, replacements: Replacements) =>
     const releases = new LayerNode.Releases()
     yield* ShutdownDeadline.install(host, releases, shutdown)
 
-    const daemonInfoWritten = LayerNode.make({
-      name: "vibest/DaemonInfoWritten",
+    const serverInfoWritten = LayerNode.make({
+      name: "vibest/ServerInfoWritten",
       layer: Layer.effectDiscard(
         Effect.gen(function* () {
           const ui = yield* Ui.Service
 
-          const info: DaemonInfo = {
+          const info: ServerInfo = {
             ...identity,
             version: app.version,
             socket: layout.socket,
             ...(Option.isSome(ui) && { http: ui.value }),
           }
 
-          yield* acquired.write(Schema.encodeSync(DaemonInfoJson)(info)).pipe(Effect.orDie)
+          yield* acquired.write(Schema.encodeSync(ServerInfoJson)(info)).pipe(Effect.orDie)
           yield* fs.remove(`${layout.home}/vibestd.lock`, { force: true }).pipe(Effect.ignore)
         }),
       ),
@@ -160,13 +160,13 @@ export const run = (host: Host, replacements: Replacements) =>
     })
 
     yield* Layer.build(
-      LayerNode.compile(daemon(daemonInfoWritten), {
+      LayerNode.compile(server(serverInfoWritten), {
         releases,
         replacements: [
           ...replacements,
           PlatformNode.layout.replace(Layer.succeed(Layout, layout)),
-          DaemonHandlers.identityNode.replace(Layer.succeed(DaemonHandlers.Identity, identity)),
-          DaemonHandlers.shutdownNode.replace(Layer.succeed(DaemonHandlers.Shutdown, shutdown)),
+          ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, identity)),
+          ServerHandlers.shutdownNode.replace(Layer.succeed(ServerHandlers.Shutdown, shutdown)),
         ],
       }),
     )

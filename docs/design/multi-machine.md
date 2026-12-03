@@ -13,7 +13,7 @@ Every machine runs its own vibestd. vibest mirrors herdr-core: each vibestd has 
 - `id`: UUIDv4, what this vibestd presents to another one. `name`: the host name without a domain suffix when the id
   was made, fixed afterwards. `machine_id`: the host's hardware id when the id was made, or `null` when it could not be
   read.
-- vibestd reads it at start while holding its start lock (`host.lock(layout.daemonInfo)` in `daemon.ts`), before it
+- vibestd reads it at start while holding its start lock (`host.lock(layout.serverInfo)` in `serve.ts`), before it
   opens the database, so two starts at once never both make one. Writing is a temp file in the home
   (`identity.json.<pid>.tmp`, fsynced) renamed over `identity.json`, so a reader sees the old file or the new one. A
   file that exists but does not parse, or has no valid UUID `id`, stops vibestd with "<path> is not a vibest identity
@@ -61,7 +61,7 @@ guard refuses them in an agent's shell.
 
 ## Machine kind
 
-Each vibestd detects its own machine `kind` once in memory at startup (`packages/server/src/machine/kind.ts`, platform probe in `packages/platform-bun/src/host-kind.ts`) and caches it for the lifetime of the daemon. Nothing is stored in the database or event ledger.
+Each vibestd detects its own machine `kind` once in memory at startup (`packages/server/src/machine/kind.ts`, platform probe in `packages/platform-bun/src/host-kind.ts`) and caches it for the lifetime of vibestd. Nothing is stored in the database or event ledger.
 
 Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`.
 
@@ -72,7 +72,7 @@ Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `
 
 Exposure:
 
-- **Local machine**: `daemon.ping` (`machineKind`), `vibest status` (`daemon.machineKind`), and `watch.subscribe` `Snapshot` (`machineKind`).
+- **Local machine**: `daemon.ping` (`machineKind`), `vibest status` (`server.machineKind`), and `watch.subscribe` `Snapshot` (`machineKind`).
 - **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a `different` vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `watch.subscribe` (`Snapshot.machines` and `Machine` events).
 
 ## Machines: A dials B

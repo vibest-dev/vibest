@@ -7,12 +7,11 @@ import { Predicate } from "effect"
 import { LOG_KEEP_BYTES, LOG_MAX_BYTES } from "../../../packages/platform-bun/src/log-file.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
-import { alive, binary, expect, until, type World } from "../world.ts"
+import { alive, compiledCli, expect, until, type World } from "../world.ts"
 
-type Status = { daemon: { status: string; pid?: number | null; protocol?: number | null } }
+type ServerStatus = { status: string; pid?: number | null; version?: string; socket: string; log: string }
 
-const status = (w: World) => w.json<Status>(["status"])
-const running = async (w: World) => (await status(w)).daemon
+const running = (w: World) => w.json<ServerStatus>(["server", "status"])
 
 const raw = (
   w: World,
@@ -61,7 +60,7 @@ const startWithHungPlugin = async (w: World) => {
   const file = path.join(w.vibestHome, "plugins", "hung-teardown.ts")
   await fs.mkdir(path.dirname(file), { recursive: true })
   await fs.writeFile(file, hungTeardownPlugin)
-  await w.daemon()
+  await w.freshServer()
   await until("the hung-teardown plugin active", async () => (await w.activePlugins()).includes("hung-teardown"))
 
   return (await running(w)).pid!
@@ -88,26 +87,37 @@ const checks: ReadonlyArray<Check> = [
     id: "D1",
     covers: ["D2", "D3", "D4"],
     title:
-      "D1 status without a daemon reports not running and starts nothing; D2 daemon starts vibestd in the background; a second daemon starts no other; D3 a foreground vibestd while one runs does not take over: it says so and exits; the first keeps running; D4 daemon restart when idle replaces vibestd",
+      "D1 vibest status and vibest server status without a vibestd report it not running and start nothing; D2 server start starts vibestd in the background; a second server start starts no other; D3 a foreground vibestd while one runs does not take over: it says so and exits; the first keeps running; D4 server restart when idle replaces vibestd",
     run: async (w) => {
       {
-        expect((await running(w)).status === "not running", "status says running before any start")
-        expect((await w.daemonPid()) === undefined, "a vibestd.pid appeared")
+        const stopped = await running(w)
+        expect(
+          stopped.status === "not running" &&
+            stopped.socket.endsWith("vibest.sock") &&
+            stopped.log.endsWith("vibestd.log"),
+          `server status before any start: ${JSON.stringify(stopped)}`,
+        )
+        const overall = await w.json<{ server: { status: string } }>(["status"])
+        expect(overall.server.status === "not running", `status before any start: ${JSON.stringify(overall)}`)
+        expect((await w.serverPid()) === undefined, "a vibestd.pid appeared")
       }
 
       {
-        await w.ok(["daemon"])
+        await w.ok(["server", "start"])
         const first = await running(w)
-        expect(first.status === "running" && Predicate.isNumber(first.pid), `not running: ${JSON.stringify(first)}`)
-        await w.ok(["daemon"])
+        expect(
+          first.status === "running" && Predicate.isNumber(first.pid) && Predicate.isString(first.version),
+          `not running: ${JSON.stringify(first)}`,
+        )
+        await w.ok(["server", "start"])
         const second = await running(w)
         expect(second.pid === first.pid, `pid changed: ${first.pid} → ${second.pid}`)
-        expect((await w.daemonPid()) === first.pid, "vibestd.pid does not name the running vibestd")
+        expect((await w.serverPid()) === first.pid, "vibestd.pid does not name the running vibestd")
       }
 
       {
         const before = (await running(w)).pid
-        const r = await w.run(w.repository, [binary, "daemon", "--foreground"], { timeoutMs: 15_000 })
+        const r = await w.run(w.repository, [compiledCli], { timeoutMs: 15_000 })
         const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
         expect(
           r.code === 0 && log.includes("already running"),
@@ -119,8 +129,8 @@ const checks: ReadonlyArray<Check> = [
       {
         const before = (await running(w)).pid!
         {
-          const r = await w.tty(["daemon", "restart"], "y\n")
-          expect(r.code === 0, `daemon restart exited ${r.code}: ${r.stdout}${r.stderr}`)
+          const r = await w.tty(["server", "restart"], "y\n")
+          expect(r.code === 0, `server restart exited ${r.code}: ${r.stdout}${r.stderr}`)
         }
 
         await until("a new vibestd", async () => {
@@ -134,7 +144,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D11",
     title:
-      "D11 vibestd whose plugin teardown never ends exits at the shutdown deadline after SIGTERM and after a stop request, logging the layer still releasing; daemon restart onto a new vibestd still goes through",
+      "D11 vibestd whose plugin teardown never ends exits at the shutdown deadline after SIGTERM and after a stop request, logging the layer still releasing; server restart onto a new vibestd still goes through",
     run: async (w) => {
       {
         const pid = await startWithHungPlugin(w)
@@ -167,8 +177,8 @@ const checks: ReadonlyArray<Check> = [
 
       {
         const before = await startWithHungPlugin(w)
-        const r = await w.tty(["daemon", "restart"], "y\n", { timeoutMs: 120_000 })
-        expect(r.code === 0, `daemon restart exited ${r.code}: ${r.stdout}${r.stderr}`)
+        const r = await w.tty(["server", "restart"], "y\n", { timeoutMs: 120_000 })
+        expect(r.code === 0, `server restart exited ${r.code}: ${r.stdout}${r.stderr}`)
         await until("a new vibestd answers", async () => {
           const d = await running(w)
 
@@ -179,10 +189,31 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "D13",
+    title:
+      "D13 server stop stops vibestd and leaves vibestd.pid naming no live vibestd; a second server stop says vibestd is not running and exits 0",
+    run: async (w) => {
+      await w.ok(["server", "start"])
+      const pid = (await running(w)).pid!
+      const stopped = await w.vibest(["server", "stop"])
+      expect(
+        stopped.code === 0 && stopped.stdout.includes("vibestd stopped"),
+        `server stop: ${stopped.code} ${stopped.stdout}${stopped.stderr}`,
+      )
+      await until("the stopped vibestd exited", () => !alive(pid), 20_000)
+      expect((await running(w)).status === "not running", "server status still says running")
+      const again = await w.vibest(["server", "stop"])
+      expect(
+        again.code === 0 && again.stdout.includes("not running"),
+        `second server stop: ${again.code} ${again.stdout}${again.stderr}`,
+      )
+    },
+  },
+  {
     id: "D5",
     title: "a request without the protocol header, or an old one, is refused",
     run: async (w) => {
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
 
       for (const headers of [undefined, { "vibest-protocol": "0" }]) {
         const reply = await raw(w, {
@@ -201,7 +232,7 @@ const checks: ReadonlyArray<Check> = [
     id: "D6",
     title: "a caller claiming a session that does not exist is refused",
     run: async (w) => {
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
       const r = await w.vibest(["ls"], { env: { VIBEST_SESSION_ID: "deadbeef" } })
       expect(r.code !== 0, `ls as an unknown session exited 0: ${r.stdout}`)
       expect(/InvalidCaller|Forbidden|NoSuchSession/.test(r.stderr), `unexpected refusal: ${r.stderr}`)
@@ -212,19 +243,19 @@ const checks: ReadonlyArray<Check> = [
     title:
       "D12 vibestd writes vibestd.log itself, and a start over a log larger than 10 MiB keeps the last 5 MiB from a line boundary",
     run: async (w) => {
-      await w.daemon()
+      await w.freshServer()
       const log = path.join(w.vibestHome, "vibestd.log")
       await until("vibestd wrote its log", async () =>
         (await fs.readFile(log, "utf8").catch(() => "")).includes("level="),
       )
-      await w.stopDaemon()
-      const old = await w.daemonPid()
+      await w.stopServer()
+      const old = await w.serverPid()
       expect(old === undefined || !alive(old), `vibestd ${old} still alive`)
       const line = `${"x".repeat(127)}\n`
       const lines = Math.ceil((LOG_MAX_BYTES + 1) / line.length)
       await fs.writeFile(log, `HEAD-LOG-TRIM-MARKER\n${line.repeat(lines)}TAIL-LOG-TRIM-MARKER\n`)
       expect((await fs.stat(log)).size > LOG_MAX_BYTES, "the planted log is not over the trim point")
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
       await until("vibestd wrote after the trim", async () =>
         (await fs.readFile(log, "utf8").catch(() => "")).includes("level="),
       )

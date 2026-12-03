@@ -21,7 +21,7 @@ const checks: ReadonlyArray<Check> = [
           codemode: { vibest: ["project.info", "generate.decisions"] },
         })
 
-        await w.stopDaemon()
+        await w.stopServer()
         await start(w, UNREACHABLE)
         const on = await w.ok(["mcp", "exec", `const r = await ${decisionCall}; return r.data.answers[0].probability`])
         expect(on.includes("0.875"), `generate_decisions with opt-in: ${on}`)

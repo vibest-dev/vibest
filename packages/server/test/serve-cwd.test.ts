@@ -1,17 +1,17 @@
 import { assert, describe, it } from "@effect/vitest"
-import { spawnDaemon } from "@vibest/client/client"
+import { spawnServer } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, FileSystem, Schedule } from "effect"
 
-describe("daemon children run from /, not the caller's directory", () => {
-  it.live("spawnDaemon", () =>
+describe("server children run from /, not the caller's directory", () => {
+  it.live("spawnServer", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const home = yield* tempDirectory("vibest-cwd-")
       const out = `${home}/cwd`
-      yield* spawnDaemon(["sh", "-c", `pwd -P > ${out}.tmp && mv ${out}.tmp ${out}`]).pipe(
+      yield* spawnServer(["sh", "-c", `pwd -P > ${out}.tmp && mv ${out}.tmp ${out}`]).pipe(
         Effect.provideServiceEffect(Layout, Layout.make(home)),
       )
 

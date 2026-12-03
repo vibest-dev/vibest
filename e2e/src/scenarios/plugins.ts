@@ -17,7 +17,7 @@ type Info = {
   crashed: number
 }
 
-const list = (w: World) => w.ok(["daemon"]).then(() => w.api<Array<Info>>("/api/plugin"))
+const list = (w: World) => w.ok(["server", "start"]).then(() => w.api<Array<Info>>("/api/plugin"))
 
 const plugin = (
   id: string,
@@ -125,8 +125,8 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const file = path.join(w.vibestHome, "cursor-auto.ts")
       await write(file, plugin("late-config"))
-      await w.ok(["daemon"])
-      const pid = await w.daemonPid()
+      await w.ok(["server", "start"])
+      const pid = await w.serverPid()
       expect(pid !== undefined, "vibestd did not start")
       expect(!(await w.activePlugins()).includes("late-config"), "the plugin was active before vibest.json existed")
       await write(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ plugins: ["./cursor-auto.ts"] }))
@@ -138,7 +138,7 @@ const checks: ReadonlyArray<Check> = [
         const doctor = await w.ok(["doctor"], { timeoutMs: 120_000 })
         const active = doctor.split("\n").find((line) => line.includes("active:"))
         expect(active?.includes(id) === true, `vibest doctor did not list ${id} active:\n${doctor}`)
-        expect((await w.daemonPid()) === pid, "vibestd restarted")
+        expect((await w.serverPid()) === pid, "vibestd restarted")
       }
 
       await shown("late-config")
@@ -484,7 +484,7 @@ export default Plugin.define({
       })
 
       expect(
-        builtinHook === "vibest.sock is the vibestd daemon socket, not for agent commands.",
+        builtinHook === "vibest.sock is vibestd's socket, not for agent commands.",
         `hook refusal: ${JSON.stringify(builtinHook)}`,
       )
 

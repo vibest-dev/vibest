@@ -113,7 +113,7 @@ pub fn spawn_one_shot_server(
     status_line: &'static str,
     body: &'static str,
 ) -> thread::JoinHandle<CapturedRequest> {
-    let listener = UnixListener::bind(socket_path).expect("bind mock daemon socket");
+    let listener = UnixListener::bind(socket_path).expect("bind mock server socket");
     thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("accept connection");
         let captured = read_http_request(&mut stream);
@@ -126,7 +126,7 @@ pub fn spawn_scripted_server(
     socket_path: &Path,
     steps: Vec<Option<(&'static str, String)>>,
 ) -> thread::JoinHandle<Vec<CapturedRequest>> {
-    let listener = UnixListener::bind(socket_path).expect("bind scripted daemon socket");
+    let listener = UnixListener::bind(socket_path).expect("bind scripted server socket");
     thread::spawn(move || {
         let mut captured = Vec::with_capacity(steps.len());
         for step in steps {
@@ -144,7 +144,7 @@ pub fn base_command(vibest_home: &Path, stub: &Path, workdir: &Path) -> Command 
     let mut cmd = Command::new(BIN);
     cmd.current_dir(workdir)
         .env("VIBEST_HOME", vibest_home)
-        .env("VIBEST_DAEMON_EXEC", stub)
+        .env("VIBEST_SERVER_EXEC", stub)
         .env_remove("VIBEST_SESSION_ID")
         .env_remove("VIBEST_PROJECT_ID")
         .env_remove("VIBEST_HARNESS")

@@ -35,7 +35,7 @@ const allowed = {
   ],
   "plugin-report-reminder": ["@vibest/plugin"],
   "plugin-idle-stop": ["@vibest/plugin"],
-  cli: ["@vibest/schema", "@vibest/protocol", "@vibest/client", "=@vibest/server/daemon", "#platform"],
+  cli: ["@vibest/schema", "@vibest/protocol", "@vibest/client", "=@vibest/server/serve", "#platform"],
   "plugin-harnesses": ["@vibest/plugin", "@vibest/schema"],
   "runtime-herdr-core": ["@vibest/plugin", "@vibest/schema", "@vibest/herdr-core-sdk"],
   "runtime-rex": ["@vibest/plugin"],

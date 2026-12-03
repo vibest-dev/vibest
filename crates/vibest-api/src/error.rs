@@ -101,7 +101,7 @@ pub fn format_tagged_error_message(tag: &str, obj: &Map<String, Value>) -> Optio
         "DaemonStopping" => {
             let method = obj.get("method")?.as_str()?;
             Some(format!(
-                "vibestd is stopping to be replaced; {method} was not run and nothing was recorded. Run it again once vibestd is back (vibest status)"
+                "vibestd is stopping to be replaced; {method} was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)"
             ))
         }
         "DaemonBusy" => {
@@ -224,7 +224,7 @@ pub enum ApiError {
         data: String,
         tagged: Option<Box<TaggedError>>,
     },
-    DaemonUnavailable {
+    ServerUnavailable {
         socket: PathBuf,
         message: String,
         exited: bool,
@@ -325,7 +325,7 @@ impl fmt::Display for ApiError {
                     write!(f, "SSE stream failure ({event}): {}", data.trim())
                 }
             }
-            Self::DaemonUnavailable { message, .. } => write!(f, "DaemonUnavailable: {message}"),
+            Self::ServerUnavailable { message, .. } => write!(f, "ServerUnavailable: {message}"),
             Self::Io(error) => write!(f, "I/O error: {error}"),
         }
     }

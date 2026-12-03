@@ -6,12 +6,12 @@ use std::process::ExitCode;
 use serde::Serialize;
 use serde_json::Value;
 use vibest_api::{
-    ApiError, CallerHeaders, Client, DaemonOptions, ensure_daemon, socket_path_in, vibest_home,
+    ApiError, CallerHeaders, Client, ServerOptions, ensure_server, socket_path_in, vibest_home,
 };
 use vibest_api_types::{PROTOCOL, PingResult};
 
 use crate::rpc::{
-    dispatch_api_error, format_incompatible_daemon, write_stderr_line, write_stdout_line,
+    dispatch_api_error, format_incompatible_server, write_stderr_line, write_stdout_line,
 };
 
 #[derive(Debug)]
@@ -126,22 +126,22 @@ where
             Ok(ping) => ping,
             Err(_) => {
                 if !allow_start {
-                    return Err(BridgeError::Api(ApiError::DaemonUnavailable {
+                    return Err(BridgeError::Api(ApiError::ServerUnavailable {
                         message: format!(
-                            "vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest daemon",
+                            "vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start",
                             socket.display()
                         ),
                         socket,
                         exited: false,
                     }));
                 }
-                let options = DaemonOptions::from_env()?;
-                ensure_daemon(&options).await?
+                let options = ServerOptions::from_env()?;
+                ensure_server(&options).await?
             }
         };
 
         if ping.protocol != Some(f64::from(PROTOCOL)) {
-            return Err(BridgeError::Custom(format_incompatible_daemon(
+            return Err(BridgeError::Custom(format_incompatible_server(
                 &socket, &ping,
             )));
         }

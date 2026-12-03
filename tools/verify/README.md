@@ -5,7 +5,7 @@ of every other gate.
 
 ```sh
 pnpm verify          # everything
-pnpm verify daemon integration   # install as a user, then only these areas of E2E checks
+pnpm verify vibestd integration   # install as a user, then only these areas of E2E checks
 pnpm verify --no-cache           # before a release: every check runs, as in the Release workflow
 pnpm verify --elsewhere H4       # leave these checks to another machine's verify (the release's Linux job leaves the
                                  # macOS-only H4 to its macOS job, which runs pnpm verify H4 on the same commit)
@@ -32,12 +32,12 @@ run fails at the end naming each failed leg:
    `VIBEST_E2E_INSTALL`: every check drives the installed `vibest` on `PATH` and the plugins it ships, with real herdr
    and real harnesses; a skipped check fails. The curl install runs the whole gate. The npm install holds the same
    binary bytes, so it runs only the checks whose behaviour depends on how vibest is installed and launched
-   (`NPM_CHECKS` in `src/verify.ts`: the daemon start D1, harness and plugin lookup H1, H8, I1, I2, I3, I7, I9, I11,
+   (`NPM_CHECKS` in `src/verify.ts`: the vibestd start D1, harness and plugin lookup H1, H8, I1, I2, I3, I7, I9, I11,
    the entry session typed into a terminal S10-launch, `vibest update` U1, U2, U12, and on macOS H4); with areas or ids
    given, both installs run those. Checks whose key is unchanged are cache hits (docs/testing/e2e-plan.md §3).
 3. Prints `verify: passed.` when every leg passed.
 
-Areas: `daemon`, `project`, `plugins`, `harness`, `integration`, `update`, `start`, `inbox`, `exits`, `restart`, `hc`,
+Areas: `vibestd`, `project`, `plugins`, `harness`, `integration`, `update`, `start`, `inbox`, `exits`, `restart`, `hc`,
 `sessions`, `delivery`, `routing`, `entry`, `machines`, `terminal-status`; or check ids.
 
 Nothing is published: no GitHub Release, no npm package, nothing in `~/.local`.

@@ -5,5 +5,5 @@ import * as Server from "./server.ts"
 import { services } from "./services.ts"
 import * as Ui from "./ui.ts"
 
-export const daemon = <E = never>(beforeListen?: LayerNode.Graph<never, E>) =>
+export const server = <E = never>(beforeListen?: LayerNode.Graph<never, E>) =>
   LayerNode.group([Identity.node, services, Server.makeNode(beforeListen), Ui.node])

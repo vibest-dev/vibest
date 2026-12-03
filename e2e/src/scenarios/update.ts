@@ -118,7 +118,7 @@ const thisInstall = async (w: World, root: string) => {
 const unchanged = async (
   w: World,
   install: Awaited<ReturnType<typeof thisInstall>>,
-  daemon: number | undefined,
+  vibestd: number | undefined,
   said: string,
 ) => {
   expect(
@@ -131,8 +131,8 @@ const unchanged = async (
     `${install.share}/versions holds ${versions.join(", ")} after a failed update: ${said}`,
   )
   expect(
-    daemon !== undefined && (await w.daemonPid()) === daemon && alive(daemon),
-    `vibestd ${daemon} was touched: ${said}`,
+    vibestd !== undefined && (await w.serverPid()) === vibestd && alive(vibestd),
+    `vibestd ${vibestd} was touched: ${said}`,
   )
 }
 
@@ -156,7 +156,7 @@ const npmInstall = async (w: World, prefix: string, tarballs: ReadonlyArray<stri
 const registry = (latest: string) =>
   serve(new Map([["/-/package/@vibest/cli/dist-tags", () => Response.json({ latest, beta: latest })]]))
 
-type DaemonStatus = { daemon: { version?: string; command?: ReadonlyArray<string> } }
+type ServerStatus = { server: { version?: string; command?: ReadonlyArray<string> } }
 
 const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
   if (packs === undefined) throw new Skip("needs this build's npm tarballs (pnpm verify)")
@@ -178,9 +178,9 @@ const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
       before.stdout.trim() === `vibest v${buildVersion}`,
       `vibest --version after ${manager} install: ${out(before)}`,
     )
-    const started = await vibest(["daemon"])
-    expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
-    const daemon = await w.daemonPid()
+    const started = await vibest(["server", "start"])
+    expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
+    const vibestd = await w.serverPid()
 
     const updated = await vibest(["update", "--yes"], 300_000)
     const said = out(updated)
@@ -192,15 +192,15 @@ const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
     )
 
     const status = await w.vibest(["status"])
-    const running = (JSON.parse(status.stdout) as DaemonStatus).daemon
+    const running = (JSON.parse(status.stdout) as ServerStatus).server
 
-    const now = await w.daemonPid()
+    const now = await w.serverPid()
     expect(
       running.version === NEWER_VERSION &&
         running.command?.[0]?.startsWith(root) === true &&
         now !== undefined &&
-        now !== daemon,
-      `vibestd ${daemon} -> ${now} after the update: ${out(status)}`,
+        now !== vibestd,
+      `vibestd ${vibestd} -> ${now} after the update: ${out(status)}`,
     )
 
     const fetched = registry.asked.filter((at) =>
@@ -213,7 +213,7 @@ const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
     )
   } finally {
     await registry.stop()
-    await w.stopDaemon()
+    await w.stopServer()
   }
 }
 
@@ -261,7 +261,7 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
   const reported = (row: ReturnType<typeof entryRow>, v: string) =>
     row?.version === v && row.harness_session_id !== null && row.pid !== null
 
-  await w.stopDaemon()
+  await w.stopServer()
   const started = await vibest(["daemon"])
   expect(started.code === 0, `the older vibest daemon exited ${started.code}: ${out(started)}`)
   await w.startEntry({
@@ -291,26 +291,26 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
   const task = (JSON.parse(created.stdout) as { id: string }).id
   const before = { entry: entryRow()!, sub: read("s.id = ?", sub)! }
   const panes = { entry: paneOf(w, before.entry.id), sub: paneOf(w, sub) }
-  const daemonBefore = await w.daemonPid()
+  const serverBefore = await w.serverPid()
 
   const restartedOnBuild = async (run: typeof vibest = vibest) => {
-    const daemonAfter = await w.daemonPid()
-    expect(daemonAfter !== undefined && daemonAfter !== daemonBefore, `vibestd ${daemonBefore} -> ${daemonAfter}`)
+    const serverAfter = await w.serverPid()
+    expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
 
     const ps = (field: string, pid: number) =>
       Bun.spawnSync(["ps", "-o", `${field}=`, "-p", String(pid)])
         .stdout.toString()
         .trim()
 
-    const parent = Number(ps("ppid", daemonAfter!))
+    const parent = Number(ps("ppid", serverAfter!))
     expect(
       parent === 1 || !ps("command", parent).includes("vibest"),
-      `vibestd ${daemonAfter} is a child of ${parent} (${ps("command", parent)}), which may never reap it`,
+      `vibestd ${serverAfter} is a child of ${parent} (${ps("command", parent)}), which may never reap it`,
     )
 
     const status = await run(["status"])
-    const daemon = (JSON.parse(status.stdout) as { daemon: { version?: string } }).daemon
-    expect(daemon.version === buildVersion, `vibest status after the update: ${out(status)}`)
+    const vibestd = (JSON.parse(status.stdout) as { server: { version?: string } }).server
+    expect(vibestd.version === buildVersion, `vibest status after the update: ${out(status)}`)
 
     for (const [name, row, now, pane] of [
       ["subagent", before.sub, () => read("s.id = ?", sub), panes.sub],
@@ -352,7 +352,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "update reads the latest version where vibest was installed from (npm's registry or the GitHub release) and installs nothing when it is this version; a build installs nothing; --stable reads the newest stable release, --beta the newest of either channel, and without either the channel of this version",
     run: async (w) => {
-      await w.stopDaemon()
+      await w.stopServer()
       const cleanPath = await pathWithoutExtraVibests(w)
       const r = await w.vibest(["update"], { env: { PATH: cleanPath }, timeoutMs: 60_000 })
       const said = `exit ${r.code}: ${r.stdout}${r.stderr}`
@@ -464,18 +464,18 @@ const checks: ReadonlyArray<Check> = [
         )
         await agents.restartedOnBuild()
 
-        const daemon = await w.daemonPid()
+        const vibestd = await w.serverPid()
         const again = await agents.vibest(["update", "--yes"], 120_000)
         expect(
           again.code === 0 &&
             out(again).includes(`vibest ${buildVersion} is up to date`) &&
-            (await w.daemonPid()) === daemon,
-          `the second vibest update exited ${again.code}, vibestd ${daemon} -> ${await w.daemonPid()}: ${out(again)}`,
+            (await w.serverPid()) === vibestd,
+          `the second vibest update exited ${again.code}, vibestd ${vibestd} -> ${await w.serverPid()}: ${out(again)}`,
         )
       } finally {
         model.stop()
         await release.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await dropHerdrSession(w, `${w.herdrSession}-u11`)
       }
     },
@@ -507,7 +507,7 @@ const checks: ReadonlyArray<Check> = [
         await agents.restartedOnBuild((args) => w.vibest(args, { cwd: agents.repo }))
       } finally {
         model.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await dropHerdrSession(w, `${w.herdrSession}-u12`)
       }
     },
@@ -528,9 +528,9 @@ const checks: ReadonlyArray<Check> = [
       )
 
       try {
-        const started = await install.vibest(["daemon"], {})
-        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
-        const daemon = await w.daemonPid()
+        const started = await install.vibest(["server", "start"], {})
+        expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
+        const vibestd = await w.serverPid()
         const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
         const said = out(updated)
         expect(
@@ -540,10 +540,10 @@ const checks: ReadonlyArray<Check> = [
           `vibest update exited ${updated.code}: ${said}`,
         )
         expect(release.asked.includes(`/${archive}`), `the archive was never asked for: ${release.asked.join(" ")}`)
-        await unchanged(w, install, daemon, said)
+        await unchanged(w, install, vibestd, said)
       } finally {
         await release.stop()
-        await w.stopDaemon()
+        await w.stopServer()
       }
     },
   },
@@ -565,9 +565,9 @@ const checks: ReadonlyArray<Check> = [
       const release = serve(routes)
 
       try {
-        const started = await install.vibest(["daemon"], {})
-        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
-        const daemon = await w.daemonPid()
+        const started = await install.vibest(["server", "start"], {})
+        expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
+        const vibestd = await w.serverPid()
         const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
         const said = out(updated)
         expect(
@@ -576,7 +576,7 @@ const checks: ReadonlyArray<Check> = [
             said.includes(`Nothing was installed: vibest ${buildVersion} stays`),
           `vibest update exited ${updated.code}: ${said}`,
         )
-        await unchanged(w, install, daemon, said)
+        await unchanged(w, install, vibestd, said)
 
         routes.delete("/SHA256SUMS")
         const unlisted = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
@@ -595,7 +595,7 @@ const checks: ReadonlyArray<Check> = [
         )
       } finally {
         await release.stop()
-        await w.stopDaemon()
+        await w.stopServer()
       }
     },
   },
@@ -631,9 +631,9 @@ const checks: ReadonlyArray<Check> = [
       )
 
       try {
-        const started = await install.vibest(["daemon"], {})
-        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
-        const before = await w.daemonPid()
+        const started = await install.vibest(["server", "start"], {})
+        expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
+        const before = await w.serverPid()
         const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
         const said = out(updated)
         expect(
@@ -653,16 +653,16 @@ const checks: ReadonlyArray<Check> = [
           `vibest --version after the rollback: ${out(version)}`,
         )
         const status = await install.vibest(["status"], {})
-        const daemon = (JSON.parse(status.stdout) as { daemon: { status: string; version?: string } }).daemon
+        const vibestd = (JSON.parse(status.stdout) as { server: { status: string; version?: string } }).server
         expect(
-          daemon.status === "running" && daemon.version === buildVersion,
+          vibestd.status === "running" && vibestd.version === buildVersion,
           `vibest status after the rollback: ${out(status)}`,
         )
-        const after = await w.daemonPid()
+        const after = await w.serverPid()
         expect(after !== undefined && after !== before && alive(after), `vibestd ${before} -> ${after}`)
       } finally {
         await release.stop()
-        await w.stopDaemon()
+        await w.stopServer()
       }
     },
   },
@@ -687,9 +687,9 @@ const checks: ReadonlyArray<Check> = [
       const versions = path.join(install.share, "versions")
 
       try {
-        const started = await install.vibest(["daemon"], {})
-        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
-        const daemon = await w.daemonPid()
+        const started = await install.vibest(["server", "start"], {})
+        expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
+        const vibestd = await w.serverPid()
 
         for (const [dir, fix] of [
           [versions, `chmod -R u+w ${versions}`],
@@ -706,7 +706,7 @@ const checks: ReadonlyArray<Check> = [
               said.includes("Nothing was installed"),
             `vibest update with ${dir} read-only exited ${updated.code}: ${said}`,
           )
-          await unchanged(w, install, daemon, said)
+          await unchanged(w, install, vibestd, said)
         }
 
         expect(!release.asked.includes(`/${archive}`), `the archive was downloaded: ${release.asked.join(" ")}`)
@@ -714,7 +714,7 @@ const checks: ReadonlyArray<Check> = [
         await fs.chmod(versions, 0o755)
         await fs.chmod(install.bin, 0o755)
         await release.stop()
-        await w.stopDaemon()
+        await w.stopServer()
       }
     },
   },
@@ -761,8 +761,8 @@ const checks: ReadonlyArray<Check> = [
       )
 
       try {
-        const started = await install.vibest(["daemon"], {})
-        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const started = await install.vibest(["server", "start"], {})
+        expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const env = { VIBEST_DOWNLOAD_URL: release.url }
         const first = install.vibest(["update", "--yes"], env, 300_000)
         await until("the first vibest update to ask for the release", () => release.asked.includes("/version"), 60_000)
@@ -790,7 +790,7 @@ const checks: ReadonlyArray<Check> = [
         )
       } finally {
         await release.stop()
-        await w.stopDaemon()
+        await w.stopServer()
       }
     },
   },
@@ -828,7 +828,7 @@ const checks: ReadonlyArray<Check> = [
       } finally {
         model.stop()
         await release.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await dropHerdrSession(w, `${w.herdrSession}-u20`)
       }
     },

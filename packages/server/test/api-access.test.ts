@@ -100,7 +100,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["session.stop", c["server.session"]["session.stop"]({ params: { id }, query: {} })],
         ["session.peek", c["server.session"]["session.peek"]({ params: { id }, query: {} })],
         ["session.archive", c["server.session"]["session.archive"]({ params: { id }, payload: {} })],
-        ["daemon.stop", c["server.daemon"]["daemon.stop"]({ payload: { instance: "x" } })],
+        ["daemon.stop", c["server.server"]["daemon.stop"]({ payload: { instance: "x" } })],
         ["hook.ready", c["server.hook"]["hook.ready"]({ payload: {} })],
         ["agent.outdated", c["server.agent"]["agent.outdated"]({})],
         ["agent.restart", c["server.agent"]["agent.restart"]({ payload: { ids: [id] } })],
@@ -254,7 +254,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       assert.isArray(yield* w["server.mcp"]["mcp.list"]({ query: {} }))
       assert.isString((yield* w["server.codemode"]["codemode.declarations"]({ query: {} })).declarations)
       assert.isArray(yield* w["server.automation"]["automation.list"]({ query: {} }))
-      yield* withHeaders(bare["server.daemon"]["daemon.concurrency"]({}), protocolHeaders())
+      yield* withHeaders(bare["server.server"]["server.concurrency"]({}), protocolHeaders())
       assert.isArray(
         yield* withHeaders(
           bare["server.runtime"]["runtime.doctor"]({ payload: { harnesses: ["pi"] } }),
@@ -283,7 +283,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ...protectedCalls(bare).map(([method]) => method),
         "daemon.ping",
         "plugin.list",
-        "daemon.concurrency",
+        "server.concurrency",
         "harness.list",
         "agent.list",
         "worktree.list",

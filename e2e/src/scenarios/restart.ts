@@ -201,7 +201,7 @@ const checks: ReadonlyArray<Check> = [
         const result = (marker: string) => (m: ReadonlyArray<string>) =>
           m.at(-1)!.includes("<vibest-agent-message>") && m.at(-1)!.includes(marker)
 
-        await w.stopDaemon()
+        await w.stopServer()
         await w.startEntry({
           harness: "pi",
           session,
@@ -234,7 +234,7 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
         const before = entryId()!
-        const daemonBefore = await w.daemonPid()
+        const serverBefore = await w.serverPid()
 
         const address = async () =>
           (
@@ -261,8 +261,8 @@ const checks: ReadonlyArray<Check> = [
         const no = await update("n")
         expect(no.includes("vibestd replaced; agents kept running"), `vibestd was not replaced: ${no}`)
         expect(no.includes("They keep the old integration"), `No did not keep the agent: ${no}`)
-        const daemonAfter = await w.daemonPid()
-        expect(daemonAfter !== undefined && daemonAfter !== daemonBefore, `vibestd ${daemonBefore} -> ${daemonAfter}`)
+        const serverAfter = await w.serverPid()
+        expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
         const kept = entryId()
         expect(
           kept?.pid === before.pid && alive(before.pid!),
@@ -293,7 +293,7 @@ const checks: ReadonlyArray<Check> = [
           yes.includes("Restarting ") && yes.includes(before.id) && yes.includes(zero),
           `the agents were not handed to vibestd for a restart: ${yes}`,
         )
-        expect((await w.daemonPid()) === daemonAfter, `vibestd changed again on the second update: ${yes}`)
+        expect((await w.serverPid()) === serverAfter, `vibestd changed again on the second update: ${yes}`)
         await until(
           "the subagent restarted on this integration",
           () => {
@@ -367,7 +367,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6",
     covers: ["D7"],
     title:
-      "vibest daemon restart onto another vibest: Yes to both questions replaces vibestd and restarts an old Pi subagent in place, in the same pane on the same conversation, as a new process; a late execution end from the old process is dropped",
+      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and restarts an old Pi subagent in place, in the same pane on the same conversation, as a new process; a late execution end from the old process is dropped",
     run: async (w) => {
       for (const bin of ["pi", "herdr", "python3"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = holdsSlowMessageModel()
@@ -402,8 +402,8 @@ const checks: ReadonlyArray<Check> = [
           }
         }
 
-        await w.stopDaemon()
-        await ok(["daemon"])
+        await w.stopServer()
+        await ok(["server", "start"])
         await w.entry({ cwd: repo, session, processEnv: env })
 
         const id = (
@@ -428,13 +428,13 @@ const checks: ReadonlyArray<Check> = [
 
         const oldProcess = processOf()
         const pane = paneOf(w, id)
-        const daemonBefore = await w.daemonPid()
+        const serverBefore = await w.serverPid()
 
         await point(binary)
-        const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "daemon", "restart"]
+        const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "server", "restart"]
         const r = await w.run(repo, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
         const out = r.stdout.replace(/\r/g, "")
-        expect(r.code === 0, `vibest daemon restart exited ${r.code}: ${out}${r.stderr}`)
+        expect(r.code === 0, `vibest server restart exited ${r.code}: ${out}${r.stderr}`)
         expect(
           /Restart (it|these \d+ agents) in place and continue (its conversation|their conversations)\? \[Y\/n\]/.test(
             out,
@@ -443,8 +443,8 @@ const checks: ReadonlyArray<Check> = [
             out.includes(id),
           `the subagent was not offered for a restart: ${out}`,
         )
-        const daemonAfter = await w.daemonPid()
-        expect(daemonAfter !== undefined && daemonAfter !== daemonBefore, `vibestd ${daemonBefore} -> ${daemonAfter}`)
+        const serverAfter = await w.serverPid()
+        expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
         await until(
           "the subagent restarted on this integration",
           () => {
@@ -511,7 +511,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-claude",
     covers: ["D7"],
     title:
-      "vibest daemon restart onto another vibest restarts an old Claude subagent in place during its first execution: it resumes the same conversation in the same pane and completes the execution",
+      "vibest server restart onto another vibest restarts an old Claude subagent in place during its first execution: it resumes the same conversation in the same pane and completes the execution",
     run: async (w) => {
       for (const bin of ["claude", "pi", "herdr", "python3"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const TASK = "first-execution-of-u6-claude"
@@ -560,8 +560,8 @@ const checks: ReadonlyArray<Check> = [
           }
         }
 
-        await w.stopDaemon()
-        await ok(["daemon"])
+        await w.stopServer()
+        await ok(["server", "start"])
         await w.entry({ cwd: repo, session, processEnv: env })
 
         const id = (
@@ -601,10 +601,10 @@ const checks: ReadonlyArray<Check> = [
         const pane = paneOf(w, id)
 
         await point(binary)
-        const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "daemon", "restart"]
+        const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "server", "restart"]
         const r = await w.run(repo, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
         const out = r.stdout.replace(/\r/g, "")
-        expect(r.code === 0, `vibest daemon restart exited ${r.code}: ${out}${r.stderr}`)
+        expect(r.code === 0, `vibest server restart exited ${r.code}: ${out}${r.stderr}`)
         expect(
           out.includes("Restarting ") && out.includes(id),
           `the Claude subagent was not offered for a restart: ${out}`,
@@ -729,8 +729,8 @@ const checks: ReadonlyArray<Check> = [
           throw new Error(`${e.message}; row ${JSON.stringify(entryId())}; screen:\n${await screen()}\n${await log()}`)
         }
 
-        await w.stopDaemon()
-        await vibest(["daemon"])
+        await w.stopServer()
+        await vibest(["server", "start"])
         await w.startEntry({
           harness: "claude",
           session,

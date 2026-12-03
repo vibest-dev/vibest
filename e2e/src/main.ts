@@ -12,7 +12,6 @@ import agy from "./scenarios/agy.ts"
 import automation from "./scenarios/automation.ts"
 import codemode from "./scenarios/codemode.ts"
 import cursor from "./scenarios/cursor.ts"
-import daemon from "./scenarios/daemon.ts"
 import delivery from "./scenarios/delivery.ts"
 import entrySession from "./scenarios/entry.ts"
 import exits from "./scenarios/exits.ts"
@@ -33,6 +32,7 @@ import restartHc from "./scenarios/restart-hc.ts"
 import restart from "./scenarios/restart.ts"
 import rex from "./scenarios/rex.ts"
 import routing from "./scenarios/routing.ts"
+import server from "./scenarios/server.ts"
 import sessions from "./scenarios/sessions.ts"
 import start from "./scenarios/start.ts"
 import taskAttention from "./scenarios/task-attention.ts"
@@ -57,7 +57,7 @@ import { capture } from "./world/user-env.ts"
 const areas = {
   agents,
   agy,
-  daemon,
+  server,
   project: [...project, ...taskAttention],
   plugins,
   harness,
@@ -165,7 +165,7 @@ if (method !== "build" && !(await Bun.file(path.join(harnesses, "pi/extension.mj
       ),
     )
 
-    const started = Bun.spawnSync([binary, "daemon"], {
+    const started = Bun.spawnSync([binary, "server", "start"], {
       cwd: probeHome,
       env: { ...env, VIBEST_HOME: probeHome, VIBEST_NO_UPDATE_CHECK: "1" },
       stdin: "ignore",

@@ -10,7 +10,7 @@ export type EndpointId = HttpApiEndpoint.Identifier<HttpApiGroup.Endpoints<ApiGr
 
 export const ACCESS = {
   "daemon.ping": ["open", "remote"],
-  "daemon.concurrency": "open",
+  "server.concurrency": "open",
   "daemon.stop": "cli",
   "project.open": ["user", "remote"],
   "project.create": "user",

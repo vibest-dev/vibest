@@ -3,22 +3,22 @@ use std::env;
 use std::time::{Duration, Instant};
 
 use vibest_api::{
-    ApiError, CallerHeaders, Client, DAEMON_START_TIMEOUT, ensure_daemon, socket_path_in,
+    ApiError, CallerHeaders, Client, SERVER_START_TIMEOUT, ensure_server, socket_path_in,
     vibest_home,
 };
 use vibest_api_types::{DaemonStopRequest, DaemonStopResponse, PingResult, endpoints};
 use vibest_update::compare_versions;
 
-use crate::commands::daemon::{
-    ask_yes_no, daemon_options_for_target, described, is_interactive, ping_pid,
-    probe_version_display, quoted_argv, stop_by_hand,
+use crate::commands::server::{
+    ask_yes_no, described, is_interactive, ping_pid, probe_version_display, quoted_argv,
+    server_options_for_target, stop_by_hand,
 };
 use crate::rpc::write_stdout_line;
 
 const FIRST_VERSION_RESTARTABLE_WITH_AGENTS: &str = "0.0.1-beta.10";
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
-const STOP_REPLY_TIMEOUT: Duration = Duration::from_secs(55);
-const STOP_OBSERVE_TIMEOUT: Duration = Duration::from_secs(15);
+pub(crate) const STOP_REPLY_TIMEOUT: Duration = Duration::from_secs(55);
+pub(crate) const STOP_OBSERVE_TIMEOUT: Duration = Duration::from_secs(15);
 const OBSERVE_POLL_INTERVAL: Duration = Duration::from_millis(100);
 const START_POLL_INTERVAL: Duration = Duration::from_millis(200);
 
@@ -34,7 +34,7 @@ const REFUSAL_TAGS: &[&str] = &[
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DaemonTarget {
+pub(crate) struct ServerTarget {
     pub version: String,
     pub command: Vec<String>,
 }
@@ -67,7 +67,7 @@ pub(crate) fn left_message(outcome: ReplaceOutcome) -> &'static str {
             "vibestd not replaced: it still runs the vibest it was started with"
         }
         ReplaceOutcome::Unknown => {
-            "vibestd was asked to stop; whether it, the new one or none runs now is not known (see vibest status)"
+            "vibestd was asked to stop; whether it, the new one or none runs now is not known (see vibest server status)"
         }
         ReplaceOutcome::NotStarted => "the old vibestd stopped, and the new one did not start",
         ReplaceOutcome::Other => {
@@ -87,20 +87,21 @@ fn format_duration(duration: Duration) -> String {
 
 fn start_failure_outcome(error: &ApiError) -> ReplaceOutcome {
     match error {
-        ApiError::DaemonUnavailable { exited: true, .. } => ReplaceOutcome::NotStarted,
+        ApiError::ServerUnavailable { exited: true, .. } => ReplaceOutcome::NotStarted,
         _ => ReplaceOutcome::Unknown,
     }
 }
 
-fn is_target_ping(ping: &PingResult, old: &PingResult, target: &DaemonTarget) -> bool {
+fn is_target_ping(ping: &PingResult, old: &PingResult, target: &ServerTarget) -> bool {
     ping.instance.is_some()
         && ping.instance != old.instance
         && ping.version == target.version
         && ping.command.as_deref() == Some(target.command.as_slice())
 }
 
-pub(crate) async fn replace_daemon(
-    target: &DaemonTarget,
+pub(crate) async fn replace_server(
+    target: &ServerTarget,
+    started_from: &[String],
     confirm: bool,
 ) -> Result<(), ReplaceFailed> {
     let home = vibest_home();
@@ -113,7 +114,7 @@ pub(crate) async fn replace_daemon(
     let old = client.ping().await.ok().ok_or_else(|| ReplaceFailed {
         outcome: ReplaceOutcome::Unchanged,
         message: format!(
-            "no vibestd answers on {} (not running, or not reachable); nothing was stopped. To start one: vibest daemon",
+            "no vibestd answers on {} (not running, or not reachable); nothing was stopped. To start one: vibest server start",
             socket.display()
         ),
     })?;
@@ -123,7 +124,7 @@ pub(crate) async fn replace_daemon(
         return Err(ReplaceFailed {
             outcome: ReplaceOutcome::Unchanged,
             message: format!(
-                "{} cannot be asked to stop by this vibest (it predates Daemon.Stop). {}",
+                "{} cannot be asked to stop by this vibest (it predates daemon.stop). {}",
                 described(&old),
                 stop_by_hand(&socket, old_pid)
             ),
@@ -169,7 +170,7 @@ pub(crate) async fn replace_daemon(
         return Err(ReplaceFailed {
             outcome: ReplaceOutcome::Unknown,
             message: format!(
-                "vibestd instance {old_instance} still answers {} after its Stop was sent; it was not stopped, or is still stopping. Stop was not sent again and nothing else was done; see vibest status",
+                "vibestd instance {old_instance} still answers {} after its Stop was sent; it was not stopped, or is still stopping. Stop was not sent again and nothing else was done; see vibest server status",
                 format_duration(STOP_OBSERVE_TIMEOUT)
             ),
         });
@@ -178,14 +179,16 @@ pub(crate) async fn replace_daemon(
     let started = after_ping.is_none();
     if started {
         let options =
-            daemon_options_for_target(&home, &target.command).map_err(|error| ReplaceFailed {
-                outcome: ReplaceOutcome::NotStarted,
-                message: error.to_string(),
+            server_options_for_target(&home, &target.command, started_from).map_err(|error| {
+                ReplaceFailed {
+                    outcome: ReplaceOutcome::NotStarted,
+                    message: error.to_string(),
+                }
             })?;
-        if let Err(error) = ensure_daemon(&options).await {
+        if let Err(error) = ensure_server(&options).await {
             let outcome = start_failure_outcome(&error);
             let detail = match error {
-                ApiError::DaemonUnavailable { message, .. } => message,
+                ApiError::ServerUnavailable { message, .. } => message,
                 other => other.to_string(),
             };
             let state = if outcome == ReplaceOutcome::NotStarted {
@@ -200,7 +203,7 @@ pub(crate) async fn replace_daemon(
         }
     }
 
-    let Some(now) = wait_for_new_daemon(&client, &old_instance, DAEMON_START_TIMEOUT).await else {
+    let Some(now) = wait_for_new_server(&client, &old_instance, SERVER_START_TIMEOUT).await else {
         return Err(ReplaceFailed {
             outcome: ReplaceOutcome::Unknown,
             message: format!(
@@ -248,7 +251,7 @@ pub(crate) async fn replace_daemon(
 async fn confirm_replace(
     old: &PingResult,
     old_pid: Option<u64>,
-    target: &DaemonTarget,
+    target: &ServerTarget,
 ) -> Result<(), ReplaceFailed> {
     if !is_interactive() {
         return Err(ReplaceFailed {
@@ -322,7 +325,7 @@ fn classify_stop_reply(
     }
 }
 
-async fn send_stop_request(
+pub(crate) async fn send_stop_request(
     client: &Client,
     old_instance: &str,
     reply_timeout: Duration,
@@ -342,7 +345,7 @@ async fn send_stop_request(
     classify_stop_reply(result, reply_timeout)
 }
 
-async fn wait_for_old_stop(
+pub(crate) async fn wait_for_old_stop(
     client: &Client,
     old_instance: &str,
     timeout: Duration,
@@ -365,7 +368,7 @@ async fn wait_for_old_stop(
     }
 }
 
-async fn wait_for_new_daemon(
+async fn wait_for_new_server(
     client: &Client,
     old_instance: &str,
     timeout: Duration,
@@ -418,7 +421,7 @@ mod tests {
             drop(stream);
         });
 
-        let note = crate::commands::daemon::block_on(async {
+        let note = crate::commands::server::block_on(async {
             let client = Client::unix(&socket).expect("build unix client");
             send_stop_request(&client, "inst_stalled", Duration::from_millis(50)).await
         });

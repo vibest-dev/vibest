@@ -18,7 +18,7 @@ use crate::ask::{TerminalUi, Ui};
 use crate::caller::non_empty_env;
 use crate::commands::onboard::{
     ChooseRuntimeOptions, OnboardEnv, attach_command, choose_harness, choose_runtime, find_hc_in,
-    launch_failed, run_user_daemon, saved_setting_in,
+    launch_failed, run_user_server, saved_setting_in,
 };
 use crate::parse::Values;
 use crate::rpc::write_stderr_line;
@@ -370,7 +370,7 @@ fn exec_replace(
 }
 
 pub fn run(cmd: &DefaultCommand) -> ExitCode {
-    let outcome = run_user_daemon("", |client, ping, cwd| async move {
+    let outcome = run_user_server("", |client, ping, cwd| async move {
         let here = fs::canonicalize(&cwd).unwrap_or(cwd);
         let env_cfg = OnboardEnv::from_env();
         let ctx = EntryContext {

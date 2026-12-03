@@ -5,7 +5,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use vibest_api::{Client, ensure_daemon, socket_path_in, vibest_home};
+use vibest_api::{Client, ensure_server, socket_path_in, vibest_home};
 use vibest_api_types::{PROTOCOL, PingResult};
 use vibest_update::{
     Channel, Checksum, DownloadProgress, FindingMark, GlobalBin, InstallMethod, PackageInstall,
@@ -21,39 +21,39 @@ use self::support::{
 };
 use crate::VERSION;
 use crate::caller::{check_user_only, non_empty_env};
-use crate::commands::daemon::ping_protocol;
-use crate::commands::daemon::replace::{
-    DaemonTarget, ReplaceOutcome, left_message, replace_daemon,
+use crate::commands::server::ping_protocol;
+use crate::commands::server::replace::{
+    ReplaceOutcome, ServerTarget, left_message, replace_server,
 };
-use crate::commands::daemon::restart_agents::{RestartCaller, restart_agents};
-use crate::commands::daemon::{
-    block_on, daemon_options_for_target, described, probe_version_display, self_command,
+use crate::commands::server::restart_agents::{RestartCaller, restart_agents};
+use crate::commands::server::{
+    block_on, described, probe_version_display, self_command, server_options_for_target,
 };
 use crate::parse::Values;
 use crate::rpc::{write_stderr_line, write_stdout_line};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DaemonPlanAction {
+pub enum ServerPlanAction {
     None,
     Keep,
     Replace,
 }
 
-pub fn daemon_plan(
+pub fn server_plan(
     ping: Option<&PingResult>,
     target_version: &str,
     target_command: &[String],
-) -> DaemonPlanAction {
+) -> ServerPlanAction {
     let Some(info) = ping else {
-        return DaemonPlanAction::None;
+        return ServerPlanAction::None;
     };
     if ping_protocol(info) == Some(PROTOCOL)
         && info.version == target_version
         && info.command.as_deref() == Some(target_command)
     {
-        DaemonPlanAction::Keep
+        ServerPlanAction::Keep
     } else {
-        DaemonPlanAction::Replace
+        ServerPlanAction::Replace
     }
 }
 
@@ -190,7 +190,7 @@ async fn install_curl(
     channel: Channel,
     client: &Client,
     progress: &mut ProgressLine,
-) -> Result<Option<(DaemonTarget, Rollback)>, String> {
+) -> Result<Option<(ServerTarget, Rollback)>, String> {
     let Some(ResolvedRelease::Curl(info)) =
         newer_release(method, platform, channel, progress).await?
     else {
@@ -285,7 +285,7 @@ async fn install_curl(
             format!("UpdateError: installing vibest {latest} failed ({err}); vibestd not touched")
         })?;
     progress.say(&format!("vibest {latest} installed (was {VERSION})"));
-    let target = DaemonTarget {
+    let target = ServerTarget {
         version: latest.clone(),
         command: vec![
             share_dir
@@ -380,19 +380,20 @@ impl Rollback {
         if let Err(err) = link_version(&self.share_dir, &self.bin_dir, &self.previous_bin, VERSION)
         {
             return format!(
-                "Rolling back failed: {} could not link to vibest {VERSION} again ({err}). To go back by hand: {}, then vibest daemon",
+                "Rolling back failed: {} could not link to vibest {VERSION} again ({err}). To go back by hand: {}, then vibest server start",
                 link.display(),
                 self.by_hand()
             );
         }
         let Some(command) = old.and_then(|ping| ping.command.clone()) else {
             return format!(
-                "Rolled back: {} links to vibest {VERSION} again. Start vibestd with: vibest daemon",
+                "Rolled back: {} links to vibest {VERSION} again. Start vibestd with: vibest server start",
                 link.display()
             );
         };
-        let started = match daemon_options_for_target(home, &command) {
-            Ok(options) => ensure_daemon(&options).await.map_err(|err| err.to_string()),
+        let started_from = [self.previous_bin.to_string_lossy().into_owned()];
+        let started = match server_options_for_target(home, &command, &started_from) {
+            Ok(options) => ensure_server(&options).await.map_err(|err| err.to_string()),
             Err(err) => Err(err.to_string()),
         };
         match started {
@@ -402,7 +403,7 @@ impl Rollback {
                 described(&ping)
             ),
             Err(err) => format!(
-                "Rolled back: {} links to vibest {VERSION} again, but the old vibestd did not start either ({err}). Start it with: vibest daemon",
+                "Rolled back: {} links to vibest {VERSION} again, but the old vibestd did not start either ({err}). Start it with: vibest server start",
                 link.display()
             ),
         }
@@ -443,7 +444,7 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
     let socket = socket_path_in(&home);
     let client = Client::unix(&socket).map_err(|err| err.to_string())?;
 
-    let mut target = DaemonTarget {
+    let mut target = ServerTarget {
         version: VERSION.to_string(),
         command: self_cmd.clone(),
     };
@@ -506,12 +507,12 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
     }
 
     let running = client.ping().await.ok();
-    match daemon_plan(running.as_ref(), &target.version, &target.command) {
-        DaemonPlanAction::None => return Ok(()),
-        DaemonPlanAction::Keep => {}
-        DaemonPlanAction::Replace => {
+    match server_plan(running.as_ref(), &target.version, &target.command) {
+        ServerPlanAction::None => return Ok(()),
+        ServerPlanAction::Keep => {}
+        ServerPlanAction::Replace => {
             progress.clear();
-            if let Err(failed) = replace_daemon(&target, false).await {
+            if let Err(failed) = replace_server(&target, &self_cmd, false).await {
                 let head = format!(
                     "UpdateError: vibest {}: {}. {}",
                     target.version,
@@ -527,7 +528,7 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
                         rollback.by_hand()
                     ),
                     (None, _) => format!(
-                        "{head}. See {}/vibestd.log and vibest status; to start vibestd: vibest daemon",
+                        "{head}. See {}/vibestd.log and vibest server status; to start vibestd: vibest server start",
                         home.display()
                     ),
                 });

@@ -1,7 +1,7 @@
 import * as Logging from "@vibest/client/logging"
 import { Forbidden } from "@vibest/protocol/errors"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
-import * as Daemon from "@vibest/server/daemon"
+import * as Serve from "@vibest/server/serve"
 import { Cause, Config, Console, Effect, Exit, FileSystem, Option, Predicate, type Runtime } from "effect"
 
 import * as Platform from "#platform"
@@ -9,9 +9,6 @@ import * as Platform from "#platform"
 import { materializeEmbedded } from "./embedded-assets.ts"
 import { updater } from "./update-check.ts"
 import { VERSION } from "./version.ts"
-
-const isForegroundDaemon = (argv: ReadonlyArray<string>) =>
-  argv.length === 2 && argv[0] === "daemon" && argv[1] === "--foreground"
 
 const userOnlyRefusal = (command: string, sessionId: string) =>
   [
@@ -59,7 +56,7 @@ const teardown: Runtime.Teardown = (exit, onExit) => {
 const replacements = [...Platform.replacements, Platform.app({ version: VERSION }), Platform.updateCheck(updater)]
 
 const runForeground = () =>
-  userOnly("daemon").pipe(
+  userOnly("server start").pipe(
     Effect.andThen(
       Effect.gen(function* () {
         const layout = yield* Layout
@@ -73,17 +70,20 @@ const runForeground = () =>
 
         if (!overridden) yield* Effect.sync(() => materializeEmbedded(layout.home))
         yield* Console.log(`vibestd log: ${layout.log}`)
-        yield* Platform.captureDaemonLog(layout.log)
+        yield* Platform.captureServerLog(layout.log)
         yield* Platform.restoreNormalJitPolicy
 
-        return yield* Daemon.run(Platform.daemon, replacements)
+        return yield* Serve.run(Platform.server, replacements)
       }),
     ),
   )
 
-export const runDaemonMain = (argv: ReadonlyArray<string> = process.argv.slice(2)) => {
-  if (!isForegroundDaemon(argv)) {
-    process.stderr.write("vibestd accepts only `daemon --foreground`\n")
+const startedByAnOlderVibest = (argv: ReadonlyArray<string>) =>
+  argv.length === 2 && argv[0] === "daemon" && argv[1] === "--foreground"
+
+export const runVibestd = (argv: ReadonlyArray<string> = process.argv.slice(2)) => {
+  if (argv.length > 0 && !startedByAnOlderVibest(argv)) {
+    process.stderr.write("vibestd takes no arguments; start it with vibest server start\n")
     process.exitCode = 2
 
     return

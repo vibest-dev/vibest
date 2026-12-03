@@ -28,7 +28,7 @@
       "open",
       "remote"
     ],
-    "daemon.concurrency": "open",
+    "server.concurrency": "open",
     "daemon.stop": "cli",
     "project.open": [
       "user",
@@ -177,7 +177,7 @@
       "/api/daemon/ping": {
         "get": {
           "tags": [
-            "daemon"
+            "server"
           ],
           "operationId": "daemon.ping",
           "parameters": [],
@@ -407,15 +407,15 @@
               }
             }
           },
-          "summary": "Ping daemon"
+          "summary": "Ping server"
         }
       },
-      "/api/daemon/concurrency": {
+      "/api/server/concurrency": {
         "get": {
           "tags": [
-            "daemon"
+            "server"
           ],
-          "operationId": "daemon.concurrency",
+          "operationId": "server.concurrency",
           "parameters": [],
           "security": [],
           "responses": {
@@ -494,7 +494,7 @@
       "/api/daemon/stop": {
         "post": {
           "tags": [
-            "daemon"
+            "server"
           ],
           "operationId": "daemon.stop",
           "parameters": [],
@@ -584,7 +584,7 @@
               }
             }
           },
-          "summary": "Stop daemon",
+          "summary": "Stop server",
           "requestBody": {
             "content": {
               "application/json": {
@@ -22470,7 +22470,7 @@
     "security": [],
     "tags": [
       {
-        "name": "daemon"
+        "name": "server"
       },
       {
         "name": "project"

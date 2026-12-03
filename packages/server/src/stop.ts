@@ -19,7 +19,7 @@ export const stopOnce =
     Effect.gen(function* () {
       if (!(yield* drain.begin)) return yield* new DaemonStopping({ method })
       let last: Array<Blocker> = []
-      const busy = (id: string) => ({ id, reason: "daemon operation still running" })
+      const busy = (id: string) => ({ id, reason: "server operation still running" })
 
       const blockers = Effect.map(drain.pending, (pending) => {
         last = pending.map(busy)

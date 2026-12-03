@@ -15,11 +15,11 @@ use crate::error::ApiError;
 
 pub const SHUTDOWN_DEADLINE: Duration = Duration::from_secs(10);
 pub const SHUTDOWN_FLUSH: Duration = Duration::from_millis(1_500);
-pub const DAEMON_START_TIMEOUT: Duration = Duration::from_millis(21_500);
-pub const DAEMON_POLL_INTERVAL: Duration = Duration::from_millis(200);
+pub const SERVER_START_TIMEOUT: Duration = Duration::from_millis(21_500);
+pub const SERVER_POLL_INTERVAL: Duration = Duration::from_millis(200);
 
 fn unavailable(socket: &Path, message: impl Into<String>) -> ApiError {
-    ApiError::DaemonUnavailable {
+    ApiError::ServerUnavailable {
         socket: socket.to_path_buf(),
         message: message.into(),
         exited: false,
@@ -31,11 +31,11 @@ pub fn canonical_current_exe() -> io::Result<PathBuf> {
     Ok(fs::canonicalize(&raw).unwrap_or(raw))
 }
 
-pub fn daemon_exec_override() -> Option<OsString> {
-    env::var_os("VIBEST_DAEMON_EXEC").filter(|value| !value.is_empty())
+pub fn vibestd_exec_override() -> Option<OsString> {
+    env::var_os("VIBEST_SERVER_EXEC").filter(|value| !value.is_empty())
 }
 
-pub fn resolve_daemon_exec_from(
+pub fn resolve_vibestd_exec_from(
     self_exe: &Path,
     override_exec: Option<&OsStr>,
 ) -> Result<PathBuf, String> {
@@ -77,7 +77,7 @@ pub fn resolve_daemon_exec_from(
 }
 
 #[derive(Debug, Clone)]
-pub struct DaemonOptions {
+pub struct ServerOptions {
     pub vibest_home: PathBuf,
     pub socket_path: PathBuf,
     pub log_path: PathBuf,
@@ -89,19 +89,23 @@ pub struct DaemonOptions {
     pub poll_interval: Duration,
 }
 
-impl DaemonOptions {
+impl ServerOptions {
     pub fn from_env() -> Result<Self, ApiError> {
-        let home = vibest_home();
-        let socket_path = socket_path_in(&home);
-        let log_path = log_path_in(&home);
         let self_exe = canonical_current_exe().map_err(|error| {
             unavailable(
-                &socket_path,
+                &socket_path_in(&vibest_home()),
                 format!("could not locate current executable: {error}"),
             )
         })?;
-        let override_exec = daemon_exec_override();
-        let program = resolve_daemon_exec_from(&self_exe, override_exec.as_deref())
+        Self::for_executable(self_exe)
+    }
+
+    pub fn for_executable(self_exe: PathBuf) -> Result<Self, ApiError> {
+        let home = vibest_home();
+        let socket_path = socket_path_in(&home);
+        let log_path = log_path_in(&home);
+        let override_exec = vibestd_exec_override();
+        let program = resolve_vibestd_exec_from(&self_exe, override_exec.as_deref())
             .map_err(|message| unavailable(&socket_path, message))?;
 
         let mut extra_env = Vec::new();
@@ -118,10 +122,10 @@ impl DaemonOptions {
             log_path,
             program,
             arg0: self_exe.into_os_string(),
-            args: vec![OsString::from("daemon"), OsString::from("--foreground")],
+            args: Vec::new(),
             env: extra_env,
-            timeout: DAEMON_START_TIMEOUT,
-            poll_interval: DAEMON_POLL_INTERVAL,
+            timeout: SERVER_START_TIMEOUT,
+            poll_interval: SERVER_POLL_INTERVAL,
         })
     }
 
@@ -142,13 +146,13 @@ impl DaemonOptions {
             arg0: arg0.into(),
             args,
             env: Vec::new(),
-            timeout: DAEMON_START_TIMEOUT,
-            poll_interval: DAEMON_POLL_INTERVAL,
+            timeout: SERVER_START_TIMEOUT,
+            poll_interval: SERVER_POLL_INTERVAL,
         }
     }
 }
 
-fn spawn_detached_daemon(options: &DaemonOptions) -> Result<Child, ApiError> {
+fn spawn_detached_server(options: &ServerOptions) -> Result<Child, ApiError> {
     fs::create_dir_all(&options.vibest_home).map_err(|error| {
         unavailable(
             &options.socket_path,
@@ -244,13 +248,13 @@ fn extract_tagged_log_line(log_path: &Path, log_at: usize) -> Option<String> {
     last_tagged
 }
 
-pub async fn start_daemon(options: &DaemonOptions) -> Result<PingResult, ApiError> {
+pub async fn start_server(options: &ServerOptions) -> Result<PingResult, ApiError> {
     let client = Client::unix(&options.socket_path)?;
     let log_at = fs::metadata(&options.log_path)
         .map(|meta| meta.len() as usize)
         .unwrap_or(0);
 
-    let mut child = spawn_detached_daemon(options)?;
+    let mut child = spawn_detached_server(options)?;
     let deadline = Instant::now() + options.timeout;
     let mut exited = false;
 
@@ -282,19 +286,19 @@ pub async fn start_daemon(options: &DaemonOptions) -> Result<PingResult, ApiErro
         )
     });
 
-    Err(ApiError::DaemonUnavailable {
+    Err(ApiError::ServerUnavailable {
         socket: options.socket_path.clone(),
         message,
         exited,
     })
 }
 
-pub async fn ensure_daemon(options: &DaemonOptions) -> Result<PingResult, ApiError> {
+pub async fn ensure_server(options: &ServerOptions) -> Result<PingResult, ApiError> {
     let client = Client::unix(&options.socket_path)?;
 
     if let Ok(ping) = client.ping().await {
         return Ok(ping);
     }
 
-    start_daemon(options).await
+    start_server(options).await
 }

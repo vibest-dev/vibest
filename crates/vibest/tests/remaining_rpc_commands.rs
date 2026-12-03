@@ -350,12 +350,12 @@ fn machine_ls_enriches_load_concurrently_and_handles_no_load_and_remove() {
     assert_eq!(parsed.len(), 2);
     assert_eq!(
         parsed[0]["loadError"],
-        "this vibestd cannot read machine load; run vibest daemon restart"
+        "this vibestd cannot read machine load; run vibest server restart"
     );
     assert!(parsed[0].get("reason").is_none());
     assert_eq!(
         parsed[1]["loadError"],
-        "this vibestd cannot read machine load; run vibest daemon restart"
+        "this vibestd cannot read machine load; run vibest server restart"
     );
 
     let sock = h.dir.0.join("vibest.sock");
