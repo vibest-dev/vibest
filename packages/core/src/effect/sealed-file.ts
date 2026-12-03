@@ -44,8 +44,14 @@ const decodeBase64 = (text: string, message: string): Effect.Effect<Uint8Array, 
   return Result.isSuccess(decoded) ? Effect.succeed(decoded.success) : Effect.fail(failure(message))
 }
 
-const decodeKey = (text: string, message: string) =>
-  decodeBase64(text, message).pipe(
+const standardBase64 = (text: string) => {
+  const bare = text.replaceAll(/\s/g, "").replaceAll("-", "+").replaceAll("_", "/").replace(/=+$/, "")
+
+  return bare.padEnd(Math.ceil(bare.length / 4) * 4, "=")
+}
+
+export const decodeKey = (text: string, message: string) =>
+  decodeBase64(standardBase64(text), message).pipe(
     Effect.flatMap((bytes) => (bytes.length === KEY_BYTES ? Effect.succeed(bytes) : Effect.fail(failure(message)))),
   )
 

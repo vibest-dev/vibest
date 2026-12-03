@@ -140,13 +140,10 @@ export const make = Effect.gen(function* () {
   const modelsDev = yield* ModelsDev.Service
   const credentials = yield* Credential.Service
 
-  const envValue = (names: ReadonlyArray<string>, allowEmpty = false) =>
+  const envValue = (names: ReadonlyArray<string>) =>
     Effect.forEach(names, (name) => Config.String(name).pipe(Config.option, Effect.orElseSucceed(Option.none))).pipe(
       Effect.map(
-        (values) =>
-          values.flatMap((value) =>
-            Option.isSome(value) && (allowEmpty || value.value !== "") ? [value.value] : [],
-          )[0],
+        (values) => values.flatMap((value) => (Option.isSome(value) && value.value !== "" ? [value.value] : []))[0],
       ),
     )
 
@@ -195,9 +192,14 @@ export const make = Effect.gen(function* () {
 
     const values = new Map(
       yield* Effect.forEach(names, (name) =>
-        (name === "AWS_REGION" && region !== undefined ? Effect.succeed(region) : envValue([name], true)).pipe(
-          Effect.map((value) => [name, value] as const),
-        ),
+        (name === "AWS_REGION" && region !== undefined
+          ? Effect.succeed(region)
+          : Config.String(name).pipe(
+              Config.option,
+              Effect.orElseSucceed(Option.none),
+              Effect.map(Option.getOrUndefined),
+            )
+        ).pipe(Effect.map((value) => [name, value] as const)),
       ),
     )
 
