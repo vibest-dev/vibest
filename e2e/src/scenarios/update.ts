@@ -621,6 +621,58 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "U19",
+    title:
+      "two vibest update runs at once: the second is refused at once naming the first, which installs the newer release and replaces vibestd",
+    run: async (w) => {
+      const root = await workDir(w, "u19-install")
+      const install = await thisInstall(w, root)
+      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const sum = await sha256(newer)
+
+      const release = serve(
+        new Map([
+          ["/version", () => new Response(`${NEWER_VERSION}\n`)],
+          [`/${archive}`, () => new Response(Bun.file(newer))],
+          ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
+        ]),
+      )
+
+      try {
+        const started = await install.vibest(["daemon"], {})
+        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const env = { VIBEST_DOWNLOAD_URL: release.url }
+        const first = install.vibest(["update", "--yes"], env, 300_000)
+        await until("the first vibest update to ask for the release", () => release.asked.includes("/version"), 60_000)
+        const second = await install.vibest(["update", "--yes"], env)
+        const firstDone = await first
+        expect(
+          second.code === 1 &&
+            out(second).includes("another vibest update (pid ") &&
+            out(second).includes("nothing was done"),
+          `the second vibest update exited ${second.code}: ${out(second)}`,
+        )
+        expect(
+          firstDone.code === 0 &&
+            out(firstDone).includes(`vibest ${NEWER_VERSION} installed (was ${buildVersion})`) &&
+            out(firstDone).includes("vibestd replaced"),
+          `the first vibest update exited ${firstDone.code}: ${out(firstDone)}`,
+        )
+        expect(
+          (await fs.readlink(install.link)) === path.join(install.share, "versions", NEWER_VERSION, "bin", "vibest"),
+          `${install.link} does not link to ${NEWER_VERSION}`,
+        )
+        expect(
+          release.asked.filter((at) => at === `/${archive}`).length === 1,
+          `the archive was downloaded more than once: ${release.asked.join(" ")}`,
+        )
+      } finally {
+        await release.stop()
+        await w.stopDaemon()
+      }
+    },
+  },
+  {
     id: "U20",
     title:
       "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest update: vibestd answers with this version and the agents restart in their panes on the same sessions and conversations",

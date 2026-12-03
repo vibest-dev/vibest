@@ -1,5 +1,5 @@
-use std::fs;
-use std::io::{self, IsTerminal, Write};
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::{self, IsTerminal, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -135,4 +135,36 @@ pub(crate) async fn run_inherit(argv: &[String]) -> Result<(), String> {
         argv.join(" "),
         status.code().unwrap_or(1)
     ))
+}
+
+pub(crate) fn take_update_lock(home: &Path) -> Result<File, String> {
+    let path = home.join("update.lock");
+    let failed = |err: io::Error| format!("UpdateError: could not lock {}: {err}", path.display());
+    fs::create_dir_all(home).map_err(failed)?;
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(failed)?;
+    match file.try_lock() {
+        Ok(()) => {
+            file.set_len(0)
+                .and_then(|()| file.rewind())
+                .and_then(|()| write!(file, "{}", std::process::id()))
+                .map_err(failed)?;
+            Ok(file)
+        }
+        Err(TryLockError::WouldBlock) => {
+            let mut holder = String::new();
+            let _ = file.read_to_string(&mut holder);
+            let holder = holder.trim();
+            let pid = if holder.is_empty() { "unknown" } else { holder };
+            Err(format!(
+                "UpdateError: another vibest update (pid {pid}) is running; nothing was done. Run vibest update again once it has ended"
+            ))
+        }
+        Err(TryLockError::Error(err)) => Err(failed(err)),
+    }
 }

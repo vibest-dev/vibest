@@ -94,6 +94,12 @@ names the package manager's command that installs it (for npm, `npm install -g -
 and then `vibest update`; it installs nothing and leaves vibestd running. Once the package manager installed the new
 version, `vibest update` says vibest is up to date, replaces vibestd and restarts the agents (U20).
 
+## U19. One update at a time
+
+`vibest update` holds a lock in the vibest home for its whole run. A second `vibest update` started meanwhile exits 1
+at once, names the pid of the one running and changes nothing; the first installs the new version and replaces vibestd
+as if it ran alone.
+
 ## U20. An older npm install moves onto this version
 
 An older release installed by `npm install -g`, with vibestd and Pi agents running, is moved onto this version by

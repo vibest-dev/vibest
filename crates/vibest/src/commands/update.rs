@@ -15,6 +15,7 @@ use vibest_update::{
 
 use self::support::{
     ProgressLine, TempUpdateDir, check_writable, resolve_curl_bin_dir, run_inherit,
+    take_update_lock,
 };
 use crate::VERSION;
 use crate::caller::check_user_only;
@@ -247,11 +248,12 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
         return restart_agents(VERSION, command.yes, RestartCaller::Update, after_pid).await;
     }
 
+    let home = vibest_home();
+    let _lock = take_update_lock(&home)?;
     let mut progress = ProgressLine::new();
     let self_cmd = self_command()?;
     let self_exe = PathBuf::from(&self_cmd[0]);
     let method = detect_install_method(&self_cmd, Some(&self_exe));
-    let home = vibest_home();
     let socket = socket_path_in(&home);
     let client = Client::unix(&socket).map_err(|err| err.to_string())?;
 
