@@ -79,3 +79,16 @@ running untouched.
 The archive's SHA-256 is checked against the release's `SHA256SUMS` (every release publishes one) before anything is
 unpacked. When it does not match, or the release has no `SHA256SUMS`, `vibest update` exits 1 naming the checksum file
 and installs nothing: the link, the version directories and vibestd stay as they were.
+
+## U18. An install owned by a package manager is updated by it
+
+`vibest update` does not replace a vibest that npm, pnpm or bun installed. When a newer version is out, it exits 1 and
+names the package manager's command that installs it (for npm, `npm install -g --prefix <prefix> @vibest/cli@<version>`)
+and then `vibest update`; it installs nothing and leaves vibestd running. Once the package manager installed the new
+version, `vibest update` says vibest is up to date, replaces vibestd and restarts the agents (U20).
+
+## U20. An older npm install moves onto this version
+
+An older release installed by `npm install -g`, with vibestd and Pi agents running, is moved onto this version by
+`npm install -g` of this version and then `vibest update`: it exits 0, vibestd answers with the new version, and the entry
+session and the subagent restart in their panes with their session and conversation and a new harness process.

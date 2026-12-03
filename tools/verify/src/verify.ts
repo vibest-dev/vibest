@@ -59,6 +59,8 @@ const NPM_CHECKS = [
   "U1",
   "U2",
   "U12",
+  "U18",
+  "U20",
   ...(process.platform === "darwin" ? ["H4"] : []),
 ]
 
@@ -236,7 +238,7 @@ const e2e = (method: string, install: string, ids: ReadonlyArray<string>) =>
       ...ids,
     ],
     {
-      env: { ...process.env, VIBEST_E2E_METHOD: method, VIBEST_E2E_INSTALL: install },
+      env: { ...process.env, VIBEST_E2E_METHOD: method, VIBEST_E2E_INSTALL: install, VIBEST_E2E_PACKS: packs },
     },
   )
 

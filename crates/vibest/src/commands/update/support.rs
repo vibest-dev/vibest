@@ -108,35 +108,6 @@ pub(crate) fn resolve_curl_bin_dir(share_dir: &Path) -> PathBuf {
     PathBuf::from(home).join(".local").join("bin")
 }
 
-pub(crate) async fn run_captured(argv: &[String]) -> Result<(), String> {
-    let Some((program, rest)) = argv.split_first() else {
-        return Err("empty command".to_string());
-    };
-    let output = Command::new(program)
-        .args(rest)
-        .current_dir("/")
-        .env_remove("VIBEST_SESSION_ID")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .await
-        .map_err(|error| error.to_string())?;
-
-    if output.status.success() {
-        return Ok(());
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    if !stderr.is_empty() {
-        return Err(stderr);
-    }
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if !stdout.is_empty() {
-        return Err(stdout);
-    }
-    Err(format!("exit {}", output.status.code().unwrap_or(1)))
-}
-
 pub(crate) async fn run_inherit(argv: &[String]) -> Result<(), String> {
     let Some((program, rest)) = argv.split_first() else {
         return Err("empty command".to_string());

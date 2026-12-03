@@ -80,75 +80,18 @@ pub fn detect_install_method(self_argv: &[String], real_path: Option<&Path>) -> 
     InstallMethod::DevCheckout
 }
 
-pub fn upgrade_command(real_path: &Path, version: &str, target: &PlatformTarget) -> Vec<String> {
+pub fn update_command(real_path: &Path, version: &str, target: &PlatformTarget) -> String {
+    let package = format!("@vibest/cli@{version}");
     match owner_of(real_path) {
-        Some(PackageManager::Bun) => vec![
-            "bun".to_string(),
-            "add".to_string(),
-            "-g".to_string(),
-            format!("@vibest/cli@{version}"),
-            format!("@vibest/cli-{}@{version}", target.id),
-        ],
-        Some(PackageManager::Pnpm) => vec![
-            "pnpm".to_string(),
-            "add".to_string(),
-            "-g".to_string(),
-            format!("@vibest/cli@{version}"),
-        ],
-        Some(PackageManager::Npm { prefix }) => vec![
-            prefix.join("bin/npm").to_string_lossy().into_owned(),
-            "install".to_string(),
-            "-g".to_string(),
-            "--prefix".to_string(),
-            prefix.to_string_lossy().into_owned(),
-            format!("@vibest/cli@{version}"),
-        ],
-        Some(PackageManager::NpmDefault) | None => vec![
-            "npm".to_string(),
-            "install".to_string(),
-            "-g".to_string(),
-            format!("@vibest/cli@{version}"),
-        ],
-    }
-}
-
-pub fn stage_command(
-    real_path: &Path,
-    dir: &Path,
-    version: &str,
-    target: &PlatformTarget,
-) -> Vec<String> {
-    let dir_str = dir.to_string_lossy().into_owned();
-    match owner_of(real_path) {
-        Some(PackageManager::Bun) => vec![
-            "bun".to_string(),
-            "add".to_string(),
-            "--cwd".to_string(),
-            dir_str,
-            format!("@vibest/cli@{version}"),
-            format!("@vibest/cli-{}@{version}", target.id),
-        ],
-        Some(PackageManager::Pnpm) => vec![
-            "pnpm".to_string(),
-            "add".to_string(),
-            "--dir".to_string(),
-            dir_str,
-            format!("@vibest/cli@{version}"),
-        ],
-        Some(PackageManager::Npm { prefix }) => vec![
-            prefix.join("bin/npm").to_string_lossy().into_owned(),
-            "install".to_string(),
-            "--prefix".to_string(),
-            dir_str,
-            format!("@vibest/cli@{version}"),
-        ],
-        Some(PackageManager::NpmDefault) | None => vec![
-            "npm".to_string(),
-            "install".to_string(),
-            "--prefix".to_string(),
-            dir_str,
-            format!("@vibest/cli@{version}"),
-        ],
+        Some(PackageManager::Bun) => {
+            format!("bun add -g {package} @vibest/cli-{}@{version}", target.id)
+        }
+        Some(PackageManager::Pnpm) => format!("pnpm add -g {package}"),
+        Some(PackageManager::Npm { prefix }) => format!(
+            "npm install -g --prefix {} {package}",
+            shell_quote(&prefix.to_string_lossy())
+        ),
+        Some(PackageManager::NpmDefault) | None => format!("npm install -g {package}"),
     }
 }
 
@@ -156,15 +99,10 @@ pub fn remove_command(link: &Path, real_path: &Path) -> String {
     match owner_of(real_path) {
         Some(PackageManager::Bun) => "bun remove -g @vibest/cli".to_string(),
         Some(PackageManager::Pnpm) => "pnpm remove -g @vibest/cli".to_string(),
-        Some(PackageManager::Npm { prefix }) => {
-            let npm_bin = prefix.join("bin/npm").to_string_lossy().into_owned();
-            let prefix_str = prefix.to_string_lossy().into_owned();
-            format!(
-                "{} uninstall -g --prefix {} @vibest/cli",
-                shell_quote(&npm_bin),
-                shell_quote(&prefix_str)
-            )
-        }
+        Some(PackageManager::Npm { prefix }) => format!(
+            "npm uninstall -g --prefix {} @vibest/cli",
+            shell_quote(&prefix.to_string_lossy())
+        ),
         Some(PackageManager::NpmDefault) | None => {
             format!("rm {}", shell_quote(&link.to_string_lossy()))
         }
@@ -301,29 +239,12 @@ mod tests {
     }
 
     #[test]
-    fn builds_package_manager_upgrade_stage_and_remove_commands() {
+    fn builds_package_manager_update_and_remove_commands() {
         let target = find_target("darwin-arm64").unwrap();
         let bun_real = Path::new("/u/.bun/install/global/node_modules/@vibest/cli/bin/vibest");
         assert_eq!(
-            upgrade_command(bun_real, "0.2.0", target),
-            vec![
-                "bun",
-                "add",
-                "-g",
-                "@vibest/cli@0.2.0",
-                "@vibest/cli-darwin-arm64@0.2.0"
-            ]
-        );
-        assert_eq!(
-            stage_command(bun_real, Path::new("/tmp/s"), "0.2.0", target),
-            vec![
-                "bun",
-                "add",
-                "--cwd",
-                "/tmp/s",
-                "@vibest/cli@0.2.0",
-                "@vibest/cli-darwin-arm64@0.2.0"
-            ]
+            update_command(bun_real, "0.2.0", target),
+            "bun add -g @vibest/cli@0.2.0 @vibest/cli-darwin-arm64@0.2.0"
         );
         assert_eq!(
             remove_command(Path::new("/u/.bun/bin/vibest"), bun_real),
@@ -332,8 +253,12 @@ mod tests {
 
         let npm_real = Path::new("/opt/my node/lib/node_modules/@vibest/cli/bin/vibest");
         assert_eq!(
+            update_command(npm_real, "0.2.0", target),
+            "npm install -g --prefix '/opt/my node' @vibest/cli@0.2.0"
+        );
+        assert_eq!(
             remove_command(Path::new("/opt/my node/bin/vibest"), npm_real),
-            "'/opt/my node/bin/npm' uninstall -g --prefix '/opt/my node' @vibest/cli"
+            "npm uninstall -g --prefix '/opt/my node' @vibest/cli"
         );
 
         assert_eq!(

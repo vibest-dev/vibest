@@ -13,6 +13,7 @@ import {
   copyCompiled,
   expect,
   method,
+  packs,
   paneOf,
   readDb,
   SESSIONS,
@@ -133,6 +134,26 @@ const unchanged = async (
     `vibestd ${daemon} was touched: ${said}`,
   )
 }
+
+const npmTarballs = (dir: string, version: string) => [
+  path.join(dir, `vibest-cli-${version}.tgz`),
+  path.join(dir, `vibest-cli-${detectPlatformTarget()}-${version}.tgz`),
+]
+
+const npmInstall = async (w: World, prefix: string, tarballs: ReadonlyArray<string>) => {
+  const installed = await w.run(
+    w.root,
+    ["npm", "install", "-g", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", prefix, ...tarballs],
+    { timeoutMs: 180_000 },
+  )
+
+  expect(installed.code === 0, `npm install -g --prefix ${prefix} exited ${installed.code}: ${out(installed)}`)
+
+  return path.join(prefix, "bin", "vibest")
+}
+
+const registry = (latest: string) =>
+  serve(new Map([["/-/package/@vibest/cli/dist-tags", () => Response.json({ latest, beta: latest })]]))
 
 const olderInstall = async (w: World, root: string) => {
   const release = await releaseBuild(OLDER_VERSION)
@@ -508,6 +529,85 @@ const checks: ReadonlyArray<Check> = [
       } finally {
         await release.stop()
         await w.stopDaemon()
+      }
+    },
+  },
+  {
+    id: "U18",
+    title:
+      "vibest installed by npm does not replace itself: vibest update exits 1 naming the npm command that installs the newer version and then vibest update, and installs nothing",
+    run: async (w) => {
+      if (method !== "npm" || packs === undefined)
+        throw new Skip("needs the npm install and its tarballs (pnpm verify)")
+      const prefix = path.join(await workDir(w, "u18-install"), "npm")
+      const link = await npmInstall(w, prefix, npmTarballs(packs, buildVersion))
+      const release = registry(NEWER_VERSION)
+
+      try {
+        const env = { PATH: `${path.dirname(link)}:${w.env().PATH}`, npm_config_registry: release.url }
+        const started = await w.run(w.repository, [link, "daemon"], { env })
+        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const daemon = await w.daemonPid()
+        const updated = await w.run(w.repository, [link, "update", "--yes"], { env, timeoutMs: 120_000 })
+        const said = out(updated)
+        expect(
+          updated.code === 1 &&
+            said.includes(`npm install -g --prefix ${prefix} @vibest/cli@${NEWER_VERSION}`) &&
+            said.includes("then run vibest update again") &&
+            said.includes("Nothing was installed"),
+          `vibest update exited ${updated.code}: ${said}`,
+        )
+        const version = await w.run(w.repository, [link, "--version"], { env })
+        expect(
+          version.stdout.trim() === `vibest v${buildVersion}`,
+          `vibest --version after the refusal: ${out(version)}`,
+        )
+        expect(
+          (await w.daemonPid()) === daemon && daemon !== undefined && alive(daemon),
+          `vibestd ${daemon} was touched`,
+        )
+      } finally {
+        await release.stop()
+        await w.stopDaemon()
+      }
+    },
+  },
+  {
+    id: "U20",
+    title:
+      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest update: vibestd answers with this version and the agents restart in their panes on the same sessions and conversations",
+    run: async (w) => {
+      if (method !== "npm" || packs === undefined)
+        throw new Skip("needs the npm install and its tarballs (pnpm verify)")
+
+      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      const model = holdsSlowMessageModel()
+      const prefix = path.join(await workDir(w, "u20-install"), "npm")
+      const older = path.join(await releaseBuild(OLDER_VERSION), "npm")
+      const link = await npmInstall(w, prefix, npmTarballs(older, OLDER_VERSION))
+      const release = registry(buildVersion)
+
+      try {
+        const env = { PATH: `${path.dirname(link)}:${w.env().PATH}`, npm_config_registry: release.url }
+        const agents = await olderAgents(w, "u20", link, env, model.url)
+        await npmInstall(w, prefix, npmTarballs(packs, buildVersion))
+
+        const updated = await agents.vibest(["update", "--yes"], 300_000)
+        const said = out(updated)
+        expect(
+          updated.code === 0 &&
+            said.includes(`vibest ${buildVersion} is up to date`) &&
+            said.includes("vibestd replaced; agents kept running") &&
+            said.includes(agents.before.entry.id) &&
+            said.includes(agents.before.sub.id),
+          `vibest update exited ${updated.code}: ${said}`,
+        )
+        await agents.restartedOnBuild()
+      } finally {
+        model.stop()
+        await release.stop()
+        await w.stopDaemon()
+        await dropHerdrSession(w, `${w.herdrSession}-u20`)
       }
     },
   },
