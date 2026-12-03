@@ -122,7 +122,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
         ["task", sub] => task::from_values(sub, values).map(Command::Task),
         ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
-        [group @ ("harness" | "agent" | "worktree"), "ls"] => {
+        [group @ ("harness" | "agent"), "ls"] => {
             resources::from_values(group, values).map(Command::Resource)
         }
         ["harness", sub @ ("models" | "usage")] => {

@@ -101,9 +101,8 @@ Definitions are the builtin ones, one file `~/.vibest/agents/<id>.md` each, and 
 
 ### Worktrees
 
-| Command              | For                                                                                                                                                                                          | Who           |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `vibest worktree ls` | The worktrees vibest made, grouped by project, as JSON: path, git state (dirty, unsaved, or clean) and the sessions recorded there. `--project` limits it. `--machine` asks another machine. | User or agent |
+| Command | For | Who |
+| ------- | --- | --- |
 
 ### Harnesses and models
 

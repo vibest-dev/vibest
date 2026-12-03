@@ -375,7 +375,6 @@ const ROOT_COMMANDS: &[CommandSpec] = &[
     project::PROJECT,
     project::TASK,
     project::ATTENTION,
-    project::WORKTREE,
     tools::HARNESS,
     tools::AGENT,
     tools::MCP,

@@ -255,28 +255,3 @@ pub const ATTENTION: CommandSpec = CommandSpec::new(
 .group("Project")
 .summary("The user's queue of decisions, reviews and blockers")
 .commands(ATTENTION_COMMANDS);
-
-const WORKTREE_LS_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Flag(FlagSpec::optional_string(
-        "project",
-        "Only this project: its id, or its folder (on --machine, a path on that machine)",
-    )),
-    ParamSpec::Flag(FlagSpec::optional_string(
-        "machine",
-        "Ask another machine (vibest machine ls); it lists its own worktrees",
-    )),
-];
-
-const WORKTREE_COMMANDS: &[CommandSpec] = &[CommandSpec::new(
-    "ls",
-    "The worktrees vibest made, grouped by project, as JSON. Each has its path, and for every repository in it (one, or one folder each in a project of several) that repository's folder, its branch or detached commit, and its state computed now with git: dirty with the number of changed files, unsaved (commits on no branch, lost if the worktree is removed), or clean. Sessions whose recorded directory is that worktree are listed with their id, title, and whether they are live or archived. --project limits the list to one project. --machine asks another machine, which answers for its own projects",
-)
-.params(WORKTREE_LS_PARAMS)];
-
-pub const WORKTREE: CommandSpec = CommandSpec::new(
-    "worktree",
-    "Worktrees vibest made for projects on this machine",
-)
-.group("Project")
-.summary("The worktrees vibest made for sessions")
-.commands(WORKTREE_COMMANDS);

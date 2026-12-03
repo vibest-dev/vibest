@@ -1,12 +1,10 @@
-use std::env;
-use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value};
 
-use crate::commands::{build_query, non_empty_machine, resolve_lexical_path, strip_null_fields};
+use crate::commands::{build_query, non_empty_machine, strip_null_fields};
 use crate::parse::Values;
-use crate::rpc::{execute_get_json_line, expect_object, write_stderr_line};
+use crate::rpc::execute_get_json_line;
 
 const AGENT_OPTIONAL_FIELDS: [&str; 5] = ["harness", "provider", "model", "mcpServers", "warnings"];
 const INVALID_AGENT_OPTIONAL_FIELDS: [&str; 1] = ["id"];
@@ -19,10 +17,6 @@ pub enum ResourceCommand {
     AgentLs {
         machine: Option<String>,
     },
-    WorktreeLs {
-        project: Option<String>,
-        machine: Option<String>,
-    },
 }
 
 pub fn from_values(group: &str, values: &Values) -> Option<ResourceCommand> {
@@ -33,33 +27,8 @@ pub fn from_values(group: &str, values: &Values) -> Option<ResourceCommand> {
         "agent" => Some(ResourceCommand::AgentLs {
             machine: non_empty_machine(values)?,
         }),
-        "worktree" => Some(ResourceCommand::WorktreeLs {
-            project: values.flag_string("project"),
-            machine: non_empty_machine(values)?,
-        }),
         _ => None,
     }
-}
-
-fn is_project_prefix(value: &str) -> bool {
-    let Some(rest) = value.strip_prefix("prj_") else {
-        return false;
-    };
-    (8..=26).contains(&rest.len()) && rest.bytes().all(|byte| byte.is_ascii_alphanumeric())
-}
-
-fn resolve_worktree_project(
-    cwd: &Path,
-    raw: Option<&str>,
-    machine: Option<&str>,
-) -> Option<Option<String>> {
-    let Some(value) = raw else {
-        return Some(None);
-    };
-    if machine.is_some() || is_project_prefix(value) || value.starts_with('/') {
-        return Some(Some(value.to_string()));
-    }
-    Some(Some(resolve_lexical_path(cwd, value).to_str()?.to_string()))
 }
 
 fn take_optional_str(obj: &mut Map<String, Value>, key: &str) -> Option<Value> {
@@ -165,26 +134,6 @@ pub fn run(command: &ResourceCommand) -> ExitCode {
             let route = build_query("/api/agent", &[("machine", machine.as_deref())]);
             execute_get_json_line(&route, transform_agent_list)
         }
-        ResourceCommand::WorktreeLs { project, machine } => {
-            let Ok(cwd) = env::current_dir() else {
-                write_stderr_line("IoError: could not determine current directory");
-                return ExitCode::FAILURE;
-            };
-            let Some(resolved) =
-                resolve_worktree_project(&cwd, project.as_deref(), machine.as_deref())
-            else {
-                write_stderr_line("InvalidInput: invalid project path");
-                return ExitCode::FAILURE;
-            };
-            let route = build_query(
-                "/api/worktree",
-                &[
-                    ("project", resolved.as_deref()),
-                    ("machine", machine.as_deref()),
-                ],
-            );
-            execute_get_json_line(&route, expect_object)
-        }
     }
 }
 
@@ -238,59 +187,6 @@ mod tests {
         assert_eq!(parse("agent", &["ls", "-m", "studio"]), None);
         assert_eq!(parse("agent", &["get", "general"]), None);
 
-        assert_eq!(
-            parse("worktree", &["ls"]),
-            Some(ResourceCommand::WorktreeLs {
-                project: None,
-                machine: None,
-            })
-        );
-        assert_eq!(
-            parse("worktree", &["ls", "--machine", "mini", "--project=."]),
-            Some(ResourceCommand::WorktreeLs {
-                project: Some(".".to_string()),
-                machine: Some("mini".to_string()),
-            })
-        );
-        assert_eq!(
-            parse("worktree", &["ls", "--project", "prj_12345678"]),
-            Some(ResourceCommand::WorktreeLs {
-                project: Some("prj_12345678".to_string()),
-                machine: None,
-            })
-        );
-        assert_eq!(parse("worktree", &["ls", "-p", "."]), None);
-        assert_eq!(parse("worktree", &["ls", "extra"]), None);
-    }
-
-    #[test]
-    fn resolve_worktree_project_matches_typescript_rules() {
-        let cwd = Path::new("/Users/dinq/work/repo");
-        assert_eq!(resolve_worktree_project(cwd, None, None), Some(None));
-        assert_eq!(
-            resolve_worktree_project(cwd, Some("."), None),
-            Some(Some("/Users/dinq/work/repo".to_string()))
-        );
-        assert_eq!(
-            resolve_worktree_project(cwd, Some("../other/sub/"), None),
-            Some(Some("/Users/dinq/work/other/sub".to_string()))
-        );
-        assert_eq!(
-            resolve_worktree_project(cwd, Some("prj_12345678"), None),
-            Some(Some("prj_12345678".to_string()))
-        );
-        assert_eq!(
-            resolve_worktree_project(cwd, Some("prj_1234567"), None),
-            Some(Some("/Users/dinq/work/repo/prj_1234567".to_string()))
-        );
-        assert_eq!(
-            resolve_worktree_project(cwd, Some("/abs/path/"), None),
-            Some(Some("/abs/path/".to_string()))
-        );
-        assert_eq!(
-            resolve_worktree_project(cwd, Some("relative/remote"), Some("mini")),
-            Some(Some("relative/remote".to_string()))
-        );
     }
 
     #[test]
