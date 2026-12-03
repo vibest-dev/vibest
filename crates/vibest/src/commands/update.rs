@@ -300,6 +300,17 @@ async fn installed_entry(install: &PackageInstall) -> Result<PathBuf, String> {
     Ok(dir.join("vibest"))
 }
 
+async fn installed_vibest(method: &InstallMethod, self_exe: &Path) -> Option<PathBuf> {
+    match method {
+        InstallMethod::Curl { share_dir } => Some(resolve_curl_bin_dir(share_dir).join("vibest")),
+        InstallMethod::Npm(_) => {
+            let install = install_command(self_exe, VERSION, detect_platform_target().ok()?);
+            installed_entry(&install).await.ok()
+        }
+        InstallMethod::DevCheckout => None,
+    }
+}
+
 fn hand_over(handover: &Handover, yes: bool) -> String {
     let entry = &handover.entry;
     let mut handed = std::process::Command::new(entry);
@@ -385,12 +396,23 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
     }
 
     let home = vibest_home();
-    let lock = take_update_lock(&home)?;
     let mut progress = ProgressLine::new();
+    let (lock, waited) = take_update_lock(&home, &mut progress)?;
     let self_cmd = self_command()?;
     check_handed_over(&self_cmd)?;
     let self_exe = PathBuf::from(&self_cmd[0]);
     let method = detect_install_method(&self_cmd, Some(&self_exe));
+    if waited && let Some(entry) = installed_vibest(&method, &self_exe).await {
+        drop(lock);
+        progress.clear();
+        let mut again = std::process::Command::new(&entry);
+        again.args(std::env::args_os().skip(1));
+        let error = again.exec();
+        return Err(format!(
+            "UpdateError: the other vibest update ended, but {} could not be started ({error}); run vibest update again",
+            entry.display()
+        ));
+    }
     let socket = socket_path_in(&home);
     let client = Client::unix(&socket).map_err(|err| err.to_string())?;
 

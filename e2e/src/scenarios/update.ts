@@ -741,7 +741,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U19",
     title:
-      "two vibest update runs at once: the second is refused at once naming the first, which installs the newer release and replaces vibestd",
+      "two vibest update runs at once: the second waits for the first, which installs the newer release and replaces vibestd, and then says vibest is up to date",
     run: async (w) => {
       const root = await workDir(w, "u19-install")
       const install = await thisInstall(w, root)
@@ -765,9 +765,9 @@ const checks: ReadonlyArray<Check> = [
         const second = await install.vibest(["update", "--yes"], env)
         const firstDone = await first
         expect(
-          second.code === 1 &&
-            out(second).includes("another vibest update (pid ") &&
-            out(second).includes("nothing was done"),
+          second.code === 0 &&
+            out(second).includes("Waiting for another vibest update (pid ") &&
+            out(second).includes(`vibest ${NEWER_VERSION} is up to date`),
           `the second vibest update exited ${second.code}: ${out(second)}`,
         )
         expect(

@@ -164,7 +164,10 @@ pub(crate) async fn run_captured(
     ))
 }
 
-pub(crate) fn take_update_lock(home: &Path) -> Result<File, String> {
+pub(crate) fn take_update_lock(
+    home: &Path,
+    progress: &mut ProgressLine,
+) -> Result<(File, bool), String> {
     let path = home.join("update.lock");
     let failed = |err: io::Error| format!("UpdateError: could not lock {}: {err}", path.display());
     fs::create_dir_all(home).map_err(failed)?;
@@ -175,23 +178,24 @@ pub(crate) fn take_update_lock(home: &Path) -> Result<File, String> {
         .truncate(false)
         .open(&path)
         .map_err(failed)?;
-    match file.try_lock() {
-        Ok(()) => {
-            file.set_len(0)
-                .and_then(|()| file.rewind())
-                .and_then(|()| write!(file, "{}", std::process::id()))
-                .map_err(failed)?;
-            Ok(file)
-        }
+    let waited = match file.try_lock() {
+        Ok(()) => false,
         Err(TryLockError::WouldBlock) => {
             let mut holder = String::new();
             let _ = file.read_to_string(&mut holder);
             let holder = holder.trim();
             let pid = if holder.is_empty() { "unknown" } else { holder };
-            Err(format!(
-                "UpdateError: another vibest update (pid {pid}) is running; nothing was done. Run vibest update again once it has ended"
-            ))
+            progress.stage(&format!(
+                "Waiting for another vibest update (pid {pid}) to finish…"
+            ));
+            file.lock().map_err(failed)?;
+            true
         }
-        Err(TryLockError::Error(err)) => Err(failed(err)),
-    }
+        Err(TryLockError::Error(err)) => return Err(failed(err)),
+    };
+    file.set_len(0)
+        .and_then(|()| file.rewind())
+        .and_then(|()| write!(file, "{}", std::process::id()))
+        .map_err(failed)?;
+    Ok((file, waited))
 }

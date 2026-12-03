@@ -117,9 +117,10 @@ and bun, each skipped only when that package manager is not on `PATH`.
 
 ## U19. One update at a time
 
-`vibest update` holds a lock in the vibest home for its whole run. A second `vibest update` started meanwhile exits 1
-at once, names the pid of the one running and changes nothing; the first installs the new version and replaces vibestd
-as if it ran alone.
+`vibest update` holds a lock in the vibest home for its whole run. A second `vibest update` started meanwhile says it is
+waiting for the one running (naming its pid), waits for it to end, and then runs the vibest now installed, which
+normally says vibest is up to date; the first installs the new version and replaces vibestd as if it ran alone, and the
+new version is downloaded once.
 
 ## U20. An older npm install moves onto this version
 
