@@ -4,7 +4,6 @@ mod tests;
 
 use std::collections::HashMap;
 
-use crate::completions::Shell;
 use crate::spec::{
     ArgSpec, BUILTINS, CommandSpec, Count, DefaultValue, FlagSpec, ParamSpec, ROOT_SPEC, ValueKind,
 };
@@ -22,7 +21,6 @@ const MAX_SAFE_INT_F64: f64 = 9_007_199_254_740_991.0;
 pub enum ParseOutcome {
     Help(Vec<&'static CommandSpec>),
     Version,
-    Completions(Shell),
     Usage {
         path: Vec<&'static CommandSpec>,
         errors: Vec<UsageError>,
@@ -703,40 +701,19 @@ pub fn parse(args: &[&str]) -> ParseOutcome {
         };
     }
 
-    for flag in BUILTINS.iter().filter(|flag| flag.name != "log-level") {
+    for flag in BUILTINS {
         if builtins.get(flag.name).is_none_or(Vec::is_empty) {
             continue;
         }
-        let parsed = match validate_flag(flag, &builtins) {
-            Ok(value) => value,
-            Err(error) => {
-                return ParseOutcome::Usage {
-                    path: tree.path,
-                    errors: vec![error],
-                };
-            }
-        };
+        if let Err(error) = validate_flag(flag, &builtins) {
+            return ParseOutcome::Usage {
+                path: tree.path,
+                errors: vec![error],
+            };
+        }
         return match flag.name {
             "help" => ParseOutcome::Help(tree.path),
             "version" => ParseOutcome::Version,
-            "completions" => match parsed {
-                ParsedValue::Text(Some(name)) => match Shell::parse(&name) {
-                    Some(shell) => ParseOutcome::Completions(shell),
-                    None => ParseOutcome::Usage {
-                        path: tree.path,
-                        errors: vec![invalid_value(
-                            "flag",
-                            flag.name,
-                            &name,
-                            &flag.kind.choices().join(" | "),
-                        )],
-                    },
-                },
-                _ => ParseOutcome::Usage {
-                    path: tree.path,
-                    errors: vec![missing_flag_value(flag)],
-                },
-            },
             _ => {
                 let error = unrecognized_option(flag.name, &tree.path, &[]);
                 ParseOutcome::Usage {
@@ -764,18 +741,6 @@ pub fn parse(args: &[&str]) -> ParseOutcome {
             };
         }
     };
-
-    if let Some(log_level) = BUILTINS.iter().find(|flag| flag.name == "log-level")
-        && builtins
-            .get(log_level.name)
-            .is_some_and(|list| !list.is_empty())
-        && let Err(error) = validate_flag(log_level, &builtins)
-    {
-        return ParseOutcome::Usage {
-            path: tree.path,
-            errors: vec![error],
-        };
-    }
 
     ParseOutcome::Command(ParsedCommand {
         path: tree.path,

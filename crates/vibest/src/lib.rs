@@ -102,7 +102,6 @@ pub fn classify(args: &[OsString]) -> Route {
     match parse::parse(&str_args) {
         ParseOutcome::Help(path) => Route::Help(path),
         ParseOutcome::Version => Route::Version,
-        ParseOutcome::Completions(shell) => Route::Completions(shell),
         ParseOutcome::Usage { path, errors } => Route::Usage { path, errors },
         ParseOutcome::Command(parsed) => {
             let names = parsed.subcommand_names();
@@ -686,7 +685,6 @@ mod tests {
             &["task", "update", "-h"],
             &["upgrade", "--help"],
             &["mcp", "rm", "--help"],
-            &["--completions", "zsh", "--help"],
             &["nonexistent", "--help"],
             &["skill", "list", "--help"],
             &["--new", "True", "ls", "--help"],
@@ -700,15 +698,7 @@ mod tests {
         }
 
         for (comp_case, shell) in [
-            (&["--completions", "bash"][..], Shell::Bash),
-            (&["--completions", "zsh"], Shell::Zsh),
-            (&["--completions", "fish"], Shell::Fish),
-            (&["--completions", "powershell"], Shell::Powershell),
-            (&["--completions", "sh"], Shell::Sh),
-            (&["--completions", "pwsh"], Shell::Pwsh),
-            (&["--completions=fish"], Shell::Fish),
-            (&["--completions", "zsh", "--unknown"], Shell::Zsh),
-            (&["completion", "zsh"], Shell::Zsh),
+            (&["completion", "zsh"][..], Shell::Zsh),
             (&["completion", "bash"], Shell::Bash),
             (&["completion", "fish"], Shell::Fish),
         ] {
@@ -720,11 +710,7 @@ mod tests {
         }
 
         for usage_case in [
-            &["--completions"][..],
-            &["--completions", "tcsh"],
-            &["--completions=tcsh"],
-            &["--completions", "zsh", "--completions", "bash"],
-            &["completion"],
+            &["completion"][..],
             &["completion", "tcsh"],
             &["completion", "powershell"],
             &["connect", "--extra"],
@@ -756,28 +742,15 @@ mod tests {
             })
         );
 
-        for daemon_exec in [
-            &["daemon", "--foreground"][..],
-        ] {
-            assert_eq!(
-                classify(&os_args(daemon_exec)),
-                Route::ExecDaemon,
-                "expected ExecDaemon for {daemon_exec:?}"
-            );
-        }
+        assert_eq!(
+            classify(&os_args(&["daemon", "--foreground"])),
+            Route::ExecDaemon
+        );
 
         assert_eq!(
             classify(&os_args(&["--version", "--extra"])),
             Route::Version
         );
-        assert!(matches!(
-            classify(&os_args(&["--log-level", "debug"])),
-            Route::Command(Command::Default(_))
-        ));
-        assert!(matches!(
-            classify(&os_args(&["ls", "--log-level", "debug"])),
-            Route::Command(Command::Ls { all: false })
-        ));
         assert!(matches!(
             classify(&os_args(&["harness", "hook", "--help"])),
             Route::Help(_)

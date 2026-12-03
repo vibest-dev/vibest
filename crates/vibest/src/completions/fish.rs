@@ -43,7 +43,7 @@ pub(super) fn render(program: &str, root: &Descriptor) -> String {
         "# Static completion script for Fish".into(),
         "#".into(),
         "# Installation:".into(),
-        format!("#   {program} --completions fish > ~/.config/fish/completions/{program}.fish"),
+        format!("#   {program} completion fish > ~/.config/fish/completions/{program}.fish"),
         "#".into(),
         String::new(),
     ];

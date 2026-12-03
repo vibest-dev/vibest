@@ -105,25 +105,19 @@ fn skill_ls_and_get_execute_natively_without_execing_cli_or_daemon() {
 fn completion_renders_supported_shells_and_rejects_invalid_natively() {
     let env = TestEnv::setup("completion-native");
 
-    for shell in ["bash", "zsh", "fish"] {
-        let sub_out = env
+    for (shell, opening) in [
+        ("bash", "###-begin-vibest-completions-###\n"),
+        ("zsh", "#compdef vibest\n"),
+        ("fish", "###-begin-vibest-completions-###\n"),
+    ] {
+        let out = env
             .cmd()
             .args(["completion", shell])
             .output()
             .expect("run vibest completion");
-        let flag_out = env
-            .cmd()
-            .args(["--completions", shell])
-            .output()
-            .expect("run vibest --completions");
-        assert!(
-            sub_out.status.success(),
-            "completion {shell}: {:?}",
-            sub_out
-        );
-        assert!(flag_out.status.success());
-        assert!(sub_out.stderr.is_empty());
-        assert_eq!(sub_out.stdout, flag_out.stdout);
+        assert!(out.status.success(), "completion {shell}: {out:?}");
+        assert!(out.stderr.is_empty());
+        assert!(String::from_utf8_lossy(&out.stdout).starts_with(opening));
     }
 
     for invalid in [

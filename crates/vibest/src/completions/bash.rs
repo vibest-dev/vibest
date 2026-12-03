@@ -33,7 +33,7 @@ pub(super) fn render(program: &str, root: &Descriptor) -> String {
         "# Static completion script for Bash".into(),
         "#".into(),
         "# Installation:".into(),
-        format!("#   {escaped_program} --completions bash >> ~/.bashrc"),
+        format!("#   {escaped_program} completion bash >> ~/.bashrc"),
         "#".into(),
         String::new(),
     ];

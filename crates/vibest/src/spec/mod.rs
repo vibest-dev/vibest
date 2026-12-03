@@ -337,28 +337,9 @@ impl CommandSpec {
 
 pub const ROOT_HELP_FOOTER: &str = "PATHS\n  Home      ~/.vibest (override with VIBEST_HOME)\n  Config    ~/.vibest/vibest.json\n  Logs      ~/.vibest/vibestd.log\n\nFOR AI AGENTS\n  Skills matching this vibest ship inside it. SKIP if the relevant vibest skill is already in your context.\n  Otherwise read a skill instead of guessing flags:\n  vibest skill ls                    List built-in skills\n  vibest skill get core              Core workflow guide (routes to delegate, pipeline, mcp)\n  vibest skill get <name>            Load a skill";
 
-const COMPLETIONS_CHOICES: &[&str] = &["bash", "zsh", "fish", "powershell", "sh", "pwsh"];
-const LOG_LEVEL_CHOICES: &[&str] = &[
-    "all", "trace", "debug", "info", "warn", "warning", "error", "fatal", "none",
-];
-
 pub const BUILTINS: &[FlagSpec] = &[
     FlagSpec::boolean("help", "Show help information").aliases(&["h"]),
     FlagSpec::boolean("version", "Show version information").aliases(&["v"]),
-    FlagSpec::new(
-        "completions",
-        "Print shell completion script",
-        ValueKind::Choice(COMPLETIONS_CHOICES),
-        Count::Optional,
-    )
-    .metavar("<bash|zsh|fish|powershell|sh|pwsh>"),
-    FlagSpec::new(
-        "log-level",
-        "Sets the minimum log level",
-        ValueKind::Choice(LOG_LEVEL_CHOICES),
-        Count::Optional,
-    )
-    .metavar("<all|trace|debug|info|warn|warning|error|fatal|none>"),
 ];
 
 const ROOT_COMMANDS: &[CommandSpec] = &[

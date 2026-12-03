@@ -346,7 +346,6 @@ fn help_and_usage_errors_render_natively_without_touching_socket() {
 
     let usage_cases: &[&[&str]] = &[
         &["ls", "--bogus"],
-        &["ls", "--log-level", "bogus"],
         &["result", "-m", "mini", "ses_1"],
         &["result"],
         &["peek", "ses_1", "-n", "notanint"],

@@ -133,51 +133,6 @@ fn help_flags_render_natively_without_execing_cli() {
 }
 
 #[test]
-fn completions_flags_render_natively_without_execing_cli() {
-    let dir = TempDir::new("completions-native");
-    let missing_cli = dir.0.join("does-not-exist");
-
-    for (argv, expected_prefix) in [
-        (
-            &["--completions", "bash"][..],
-            "###-begin-vibest-completions-###\n",
-        ),
-        (&["--completions", "zsh"], "#compdef vibest\n"),
-        (
-            &["--completions", "fish"],
-            "###-begin-vibest-completions-###\n",
-        ),
-        (
-            &["--completions", "powershell"],
-            "###-begin-vibest-completions-###\n",
-        ),
-        (
-            &["--completions", "sh"],
-            "###-begin-vibest-completions-###\n",
-        ),
-        (
-            &["--completions", "pwsh"],
-            "###-begin-vibest-completions-###\n",
-        ),
-        (
-            &["--completions=fish"],
-            "###-begin-vibest-completions-###\n",
-        ),
-    ] {
-        let out = Command::new(BIN)
-            .args(argv)
-            .env("VIBEST_DAEMON_EXEC", &missing_cli)
-            .output()
-            .expect("run vibest completions");
-
-        assert!(out.status.success(), "{argv:?} failed: {:?}", out);
-        let stdout = String::from_utf8_lossy(&out.stdout);
-        assert!(stdout.starts_with(expected_prefix), "{argv:?}: {stdout}");
-        assert!(out.stderr.is_empty());
-    }
-}
-
-#[test]
 fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
     let dir = TempDir::new("usage-native");
     let missing_cli = dir.0.join("does-not-exist");
@@ -203,11 +158,6 @@ fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
             "  vibest peek [flags] <id>",
             "\nERROR\n  Missing required argument: id\n",
         ),
-        (
-            &["--completions"],
-            "  vibest <subcommand> [flags]",
-            "\nERROR\n  Missing value for flag --completions. Expected: bash | zsh | fish | powershell | sh | pwsh\n",
-        ),
     ] {
         let out = Command::new(BIN)
             .args(argv)
@@ -230,7 +180,7 @@ fn closed_stdout_pipe_exits_cleanly_without_panic() {
     let dir = TempDir::new("broken-pipe");
     let missing_cli = dir.0.join("does-not-exist");
 
-    for argv in [&["--help"][..], &["--completions", "fish"]] {
+    for argv in [&["--help"][..], &["completion", "fish"]] {
         let mut child = Command::new(BIN)
             .args(argv)
             .env("VIBEST_DAEMON_EXEC", &missing_cli)

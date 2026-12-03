@@ -1,6 +1,5 @@
 mod bash;
 mod fish;
-mod powershell;
 mod zsh;
 
 use crate::spec::{ArgSpec, CommandSpec, Count, FlagSpec, ROOT_SPEC};
@@ -10,9 +9,6 @@ pub enum Shell {
     Bash,
     Zsh,
     Fish,
-    Powershell,
-    Sh,
-    Pwsh,
 }
 
 impl Shell {
@@ -21,9 +17,6 @@ impl Shell {
             "bash" => Some(Self::Bash),
             "zsh" => Some(Self::Zsh),
             "fish" => Some(Self::Fish),
-            "powershell" => Some(Self::Powershell),
-            "sh" => Some(Self::Sh),
-            "pwsh" => Some(Self::Pwsh),
             _ => None,
         }
     }
@@ -63,10 +56,9 @@ pub fn render(shell: Shell) -> String {
     let program = ROOT_SPEC.name;
     let root = descriptor(&ROOT_SPEC, program);
     match shell {
-        Shell::Bash | Shell::Sh => bash::render(program, &root),
+        Shell::Bash => bash::render(program, &root),
         Shell::Zsh => zsh::render(program, &root),
         Shell::Fish => fish::render(program, &root),
-        Shell::Powershell | Shell::Pwsh => powershell::render(program, &root),
     }
 }
 
@@ -145,20 +137,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn renders_all_six_shells_omitting_hidden_commands() {
+    fn renders_each_shell_omitting_hidden_commands() {
         let bash = render(Shell::Bash);
-        let sh = render(Shell::Sh);
         let zsh = render(Shell::Zsh);
         let fish = render(Shell::Fish);
-        let ps = render(Shell::Powershell);
-        let pwsh = render(Shell::Pwsh);
 
-        assert_eq!(bash, sh);
-        assert_eq!(ps, pwsh);
         assert!(bash.starts_with("###-begin-vibest-completions-###\n"));
         assert!(zsh.starts_with("#compdef vibest\n"));
         assert!(fish.starts_with("###-begin-vibest-completions-###\n"));
-        assert!(ps.starts_with("###-begin-vibest-completions-###\n"));
 
         assert!(bash.contains("_vibest_upgrade()"));
         assert!(!bash.contains("_vibest_connect"));
@@ -166,7 +152,5 @@ mod tests {
         assert!(!zsh.contains("'connect:"));
         assert!(fish.contains("-a 'upgrade'"));
         assert!(!fish.contains("-a 'connect'"));
-        assert!(ps.contains("name = 'upgrade'"));
-        assert!(!ps.contains("name = 'connect'"));
     }
 }
