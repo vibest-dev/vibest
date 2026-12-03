@@ -16,7 +16,7 @@ export * as VibestApiTools from "./vibest-api-tools.ts"
 
 export const VIBEST_NAMESPACE = "vibest"
 
-export const ALLOWED_READ_ONLY_VIBEST_OPERATIONS: ReadonlySet<string> = new Set([
+export const ALLOWED_VIBEST_OPERATIONS: ReadonlySet<string> = new Set([
   "daemon.ping",
   "daemon.concurrency",
   "project.info",
@@ -45,8 +45,6 @@ export const ALLOWED_READ_ONLY_VIBEST_OPERATIONS: ReadonlySet<string> = new Set(
   "automation.get",
   "generate.decisions",
 ])
-
-const POST_OPERATIONS: ReadonlySet<string> = new Set(["mcp.read", "generate.decisions"])
 
 export const DEFAULT_VIBEST_API_OPERATIONS: ReadonlyArray<string> = [
   "project.info",
@@ -171,8 +169,8 @@ const readConfiguredAllowlist = (
       for (const entry of setting) {
         if (!Predicate.isString(entry)) continue
 
-        if (!ALLOWED_READ_ONLY_VIBEST_OPERATIONS.has(entry)) {
-          yield* Effect.logWarning("ignoring non-read-only operation in codemode.vibest allowlist", {
+        if (!ALLOWED_VIBEST_OPERATIONS.has(entry)) {
+          yield* Effect.logWarning("ignoring an operation CodeMode does not allow in codemode.vibest", {
             operationId: entry,
           })
           continue
@@ -205,12 +203,7 @@ const compileAllReadOnlyPlans = (): ReadonlyArray<OperationPlan> => {
     for (const [methodKey, method] of HTTP_METHODS) {
       const op = pathItem[methodKey]
 
-      if (
-        !isJsonObject(op) ||
-        !Predicate.isString(op.operationId) ||
-        !ALLOWED_READ_ONLY_VIBEST_OPERATIONS.has(op.operationId) ||
-        (method !== "GET" && !POST_OPERATIONS.has(op.operationId))
-      ) {
+      if (!isJsonObject(op) || !Predicate.isString(op.operationId) || !ALLOWED_VIBEST_OPERATIONS.has(op.operationId)) {
         continue
       }
 
