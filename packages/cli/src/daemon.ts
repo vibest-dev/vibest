@@ -68,10 +68,8 @@ const runForeground = () =>
         const fs = yield* FileSystem.FileSystem
         const overridden = harnesses !== "" && (yield* fs.exists(harnesses).pipe(Effect.orElseSucceed(() => false)))
 
-        if (harnesses && !overridden) {
+        if (harnesses && !overridden)
           yield* Effect.logWarning(`ignoring VIBEST_HARNESSES=${harnesses}: the directory does not exist`)
-          delete process.env.VIBEST_HARNESSES
-        }
 
         if (!overridden) yield* Effect.sync(() => materializeEmbedded(layout.home))
         yield* Console.log(`vibestd log: ${layout.log}`)
