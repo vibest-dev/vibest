@@ -125,6 +125,13 @@ const checks: ReadonlyArray<Check> = [
         s = await setup(w, { aProject: a.combo })
         await s.okA(["machine", "add", "mb", "b-host"])
 
+        const mb = async () =>
+          (
+            JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; since: number; loadError?: string }>
+          )[0]
+
+        const firstConnection = (await mb())?.since
+
         await stopVibestd(s.bEnv.VIBEST_HOME)
 
         for (const file of ["vibest.db", "vibest.db-wal", "vibest.db-shm"])
@@ -143,9 +150,12 @@ const checks: ReadonlyArray<Check> = [
         expect(addedOld.code === 0, `old B project add: ${addedOld.stderr}${addedOld.stdout}`)
 
         await until(
-          "mb reconnected",
-          async () =>
-            (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string }>)[0]?.state === "connected",
+          "mb reconnected to the old vibestd",
+          async () => {
+            const now = await mb()
+
+            return now?.state === "connected" && now.since !== firstConnection && now.loadError === undefined
+          },
           30_000,
         )
 
