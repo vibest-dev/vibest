@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use vibest_sock::{Method, encode_uri_component};
 
 use crate::ask::{ask_choice, is_interactive};
-use crate::caller::agent_session_from_env;
+use crate::caller::{command_line, refuse_to_agent};
 use crate::parse::Values;
 use crate::rpc::{RpcOutcome, request_json, write_stderr_line, write_stdout_line};
 
@@ -211,20 +211,11 @@ fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_default()
 }
 
-fn agent_login_refusal(target: Option<&str>) -> String {
-    let run = target.map_or_else(
-        || "vibest auth login".to_string(),
-        |target| format!("vibest auth login {target}"),
-    );
-    format!(
-        "Forbidden: vibest auth login is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  {run}"
-    )
-}
-
 fn login(target: Option<&str>, method: Option<&str>, answers: &[String]) -> Result<(), String> {
-    if agent_session_from_env().is_some() {
-        return Err(agent_login_refusal(target));
-    }
+    refuse_to_agent(
+        "vibest auth login",
+        &command_line("vibest auth login", &[target]),
+    )?;
     if target.is_none() {
         require_interactive(
             "Pass an integration ID or name when running without an interactive terminal",
@@ -403,7 +394,7 @@ fn pick_login_integration(integrations: &[Value]) -> Result<Value, String> {
     Ok(choices[picked].clone())
 }
 
-fn read_secret(prompt: &str) -> Result<String, String> {
+pub(crate) fn read_secret(prompt: &str) -> Result<String, String> {
     let fd = io::stdin().as_raw_fd();
     let mut original = std::mem::MaybeUninit::<libc::termios>::uninit();
     let saved = unsafe { libc::tcgetattr(fd, original.as_mut_ptr()) } == 0;
@@ -441,6 +432,11 @@ enum Account {
 }
 
 fn account(kind: Account, target: Option<&str>, credential: Option<&str>) -> Result<(), String> {
+    let command = match kind {
+        Account::Logout => "vibest auth logout",
+        Account::Switch => "vibest auth switch",
+    };
+    refuse_to_agent(command, &command_line(command, &[target, credential]))?;
     let interactive_needed =
         "Pass an integration ID or name when running without an interactive terminal";
     if target.is_none() {

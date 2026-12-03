@@ -56,6 +56,7 @@ import { PluginHandler } from "./handlers/plugin.ts"
 import { ProjectHandler } from "./handlers/project.ts"
 import { RemoteHandler, routingLayer } from "./handlers/remote.ts"
 import { RuntimeHandler } from "./handlers/runtime.ts"
+import { SecretHandler } from "./handlers/secret.ts"
 import { ServerHandler, ServerHandlers } from "./handlers/server.ts"
 import { SessionHandler } from "./handlers/session.ts"
 import { SubscriptionHandler } from "./handlers/subscription.ts"
@@ -93,6 +94,7 @@ export const handlersCore = Layer.mergeAll(
   AutomationHandler,
   IntegrationHandler,
   CredentialHandler,
+  SecretHandler,
   GenerateHandler,
   TaskHandler,
   AttentionHandler,

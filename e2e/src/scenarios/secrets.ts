@@ -1,0 +1,118 @@
+import fs from "node:fs/promises"
+import path from "node:path"
+
+import type { Check } from "../check.ts"
+import { expect } from "../world.ts"
+import { catalogServer, decisionServer, FAKE_KEY, localProvider, saveKey, start, writeConfig } from "./providers.ts"
+
+const VALUE = "vbe-secret-value-0123456789"
+
+const refusal = (command: string, run: string) =>
+  `Forbidden: ${command} is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  ${run}`
+
+const checks: ReadonlyArray<Check> = [
+  {
+    id: "SEC1",
+    title: "key logins and vibest secret set land in one encrypted secrets.enc; no other credential file exists",
+    run: async (w) => {
+      const decisions = decisionServer()
+      const catalog = catalogServer(decisions.url)
+
+      try {
+        await writeConfig(w, { providers: localProvider(decisions.url) })
+        await start(w, catalog.url)
+        await saveKey(w, "local")
+        await w.ok(["secret", "set", "stripe-key", "--description", "Stripe test key"], { stdin: `${VALUE}\n` })
+
+        const file = path.join(w.vibestHome, "secrets.enc")
+        const stat = await fs.stat(file)
+        expect((stat.mode & 0o777) === 0o600, `secrets.enc mode ${(stat.mode & 0o777).toString(8)}`)
+        const sealed = await fs.readFile(file, "utf8")
+        expect(!sealed.includes(VALUE) && !sealed.includes(FAKE_KEY), "secrets.enc holds no value in plain text")
+
+        const others = (await fs.readdir(w.vibestHome)).filter(
+          (name) => name.endsWith(".enc") || name.includes("credential") || name.includes("vault"),
+        )
+
+        expect(others.join(",") === "secrets.enc", `credential files in the vibest home: ${others.join(", ")}`)
+      } finally {
+        catalog.stop()
+        decisions.stop()
+      }
+    },
+  },
+  {
+    id: "SEC2",
+    title:
+      "the user stores and reveals secrets and integration keys, also piped; an agent session is refused every sensitive command and lists names without values",
+    run: async (w) => {
+      const decisions = decisionServer()
+      const catalog = catalogServer(decisions.url)
+
+      try {
+        await writeConfig(w, { providers: localProvider(decisions.url) })
+        await start(w, catalog.url)
+        await saveKey(w, "local")
+
+        const typed = await w.tty(["secret", "set", "stripe-key"], `${VALUE}\n`)
+        expect(
+          typed.code === 0 && !typed.stdout.includes(VALUE),
+          `secret set in a terminal echoes nothing: ${typed.stdout}`,
+        )
+
+        const revealed = await w.ok(["secret", "get", "stripe-key", "--reveal"])
+        expect(revealed.trim() === VALUE, `piped reveal: ${revealed}`)
+        const key = await w.ok(["secret", "get", "auth/local", "--reveal"])
+        expect(key.trim() === FAKE_KEY, `auth/local reveal: ${key}`)
+
+        const listed = await w.ok(["secret", "list"])
+
+        expect(/^stripe-key\s*$/m.test(listed) && /^auth\/local\s+Local judge$/m.test(listed), `secret list: ${listed}`)
+
+        const has = await w.vibest(["secret", "has", "stripe-key", "missing-one"])
+        expect(has.code !== 0 && has.stdout.includes("missing-one false"), `secret has: ${has.stdout}`)
+
+        await w.entry()
+
+        const asAgent = [
+          [["secret", "set", "other"], refusal("vibest secret set", "vibest secret set other")],
+          [
+            ["secret", "get", "stripe-key", "--reveal"],
+            refusal("vibest secret get --reveal", "vibest secret get stripe-key --reveal"),
+          ],
+          [["secret", "rm", "stripe-key"], refusal("vibest secret rm", "vibest secret rm stripe-key")],
+          [["auth", "login", "local"], refusal("vibest auth login", "vibest auth login local")],
+          [["auth", "logout", "local"], refusal("vibest auth logout", "vibest auth logout local")],
+        ] as const
+
+        for (const [args, text] of asAgent) {
+          const r = await w.viaEntry(args)
+          expect(r.code !== 0 && r.stdout.includes(text), `vibest ${args.join(" ")} from an agent: ${r.stdout}`)
+        }
+
+        const agentList = await w.viaEntry(["secret", "list", "--format", "json"])
+        const agentHas = await w.viaEntry(["secret", "has", "stripe-key", "auth/local"])
+        const agentAuth = await w.viaEntry(["auth", "list"])
+        const agentGet = await w.viaEntry(["secret", "get", "stripe-key"])
+
+        expect(
+          agentList.code === 0 && agentList.stdout.includes('"stripe-key"') && agentHas.code === 0,
+          `secret list and has from an agent: ${agentList.stdout} ${agentHas.stdout}`,
+        )
+
+        expect(agentAuth.code === 0 && agentGet.code === 0, `auth list and get from an agent: ${agentAuth.stdout}`)
+
+        for (const shown of [agentList, agentHas, agentAuth, agentGet])
+          expect(
+            !shown.stdout.includes(VALUE) && !shown.stdout.includes(FAKE_KEY),
+            `an agent saw a value: ${shown.stdout}`,
+          )
+      } finally {
+        catalog.stop()
+        decisions.stop()
+      }
+    },
+  },
+]
+
+export default checks

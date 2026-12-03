@@ -137,6 +137,76 @@ pub const AUTH: CommandSpec = CommandSpec::new("auth", "manage integrations and 
     .summary("Model provider integrations and saved keys")
     .commands(AUTH_COMMANDS);
 
+const SECRET_FORMATS: &[&str] = &["default", "json"];
+
+const SECRET_FORMAT: ParamSpec = ParamSpec::Flag(FlagSpec::new(
+    "format",
+    "Output format",
+    ValueKind::Choice(SECRET_FORMATS),
+    Count::Default(DefaultValue::Text("default")),
+));
+
+const SECRET_NAME: ParamSpec = ParamSpec::Arg(ArgSpec::required_string(
+    "name",
+    "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)",
+));
+
+const SECRET_LIST_PARAMS: &[ParamSpec] = &[SECRET_FORMAT];
+
+const SECRET_HAS_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Arg(
+        ArgSpec::required_string("names", "Secret names").count(Count::Repeated {
+            min: Some(1),
+            max: None,
+            optional: false,
+        }),
+    ),
+    SECRET_FORMAT,
+];
+
+const SECRET_GET_PARAMS: &[ParamSpec] = &[
+    SECRET_NAME,
+    ParamSpec::Flag(FlagSpec::boolean(
+        "reveal",
+        "Print the value (the user only; refused in agent sessions)",
+    )),
+];
+
+const SECRET_SET_PARAMS: &[ParamSpec] = &[
+    SECRET_NAME,
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "description",
+        "What the secret is for",
+    )),
+];
+
+const SECRET_RM_PARAMS: &[ParamSpec] = &[SECRET_NAME];
+
+const SECRET_IMPORT_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ArgSpec::required_string(
+    "file",
+    ".env file to import",
+))];
+
+const SECRET_COMMANDS: &[CommandSpec] = &[
+    CommandSpec::new("list", "list secret names, never values").params(SECRET_LIST_PARAMS),
+    CommandSpec::new("has", "check that secrets exist (exit 0 only when all do)")
+        .params(SECRET_HAS_PARAMS),
+    CommandSpec::new(
+        "get",
+        "show a secret's description; --reveal prints the value",
+    )
+    .params(SECRET_GET_PARAMS),
+    CommandSpec::new("set", "store a secret, read with echo off or from stdin")
+        .params(SECRET_SET_PARAMS),
+    CommandSpec::new("rm", "remove a secret").params(SECRET_RM_PARAMS),
+    CommandSpec::new("import", "import the values of a .env file").params(SECRET_IMPORT_PARAMS),
+];
+
+pub const SECRET: CommandSpec = CommandSpec::new("secret", "manage secrets agents use by name")
+    .group("System")
+    .summary("Secrets stored by the user and used by name")
+    .commands(SECRET_COMMANDS);
+
 pub const LOGIN: CommandSpec =
     CommandSpec::new("login", "Connect an integration (alias for auth login)")
         .hidden()

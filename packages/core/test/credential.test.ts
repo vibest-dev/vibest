@@ -7,7 +7,7 @@ import { Deferred, Effect, Exit, Fiber, Layer, Ref } from "effect"
 const memoryStore = Layer.effect(
   SecretStore.Service,
   Effect.gen(function* () {
-    const document = yield* Ref.make<SecretStore.Document>({ credentials: [] })
+    const document = yield* Ref.make<SecretStore.Document>({ credentials: [], secrets: [] })
 
     return SecretStore.Service.of({
       read: Ref.get(document),

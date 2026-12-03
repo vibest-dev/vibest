@@ -507,6 +507,30 @@ pub mod endpoints {
         path: "/api/runtime/doctor",
         sse: false,
     };
+    pub const SECRET_LIST: Endpoint = Endpoint {
+        id: "secret.list",
+        method: HttpMethod::Get,
+        path: "/api/secret",
+        sse: false,
+    };
+    pub const SECRET_SET: Endpoint = Endpoint {
+        id: "secret.set",
+        method: HttpMethod::Put,
+        path: "/api/secret/{name}",
+        sse: false,
+    };
+    pub const SECRET_REMOVE: Endpoint = Endpoint {
+        id: "secret.remove",
+        method: HttpMethod::Delete,
+        path: "/api/secret/{name}",
+        sse: false,
+    };
+    pub const SECRET_REVEAL: Endpoint = Endpoint {
+        id: "secret.reveal",
+        method: HttpMethod::Get,
+        path: "/api/secret/{name}/value",
+        sse: false,
+    };
     pub const SERVER_CONCURRENCY: Endpoint = Endpoint {
         id: "server.concurrency",
         method: HttpMethod::Get,
@@ -712,6 +736,10 @@ pub mod endpoints {
         REMOTE_SPAWN,
         REMOTE_UNLINK,
         RUNTIME_DOCTOR,
+        SECRET_LIST,
+        SECRET_SET,
+        SECRET_REMOVE,
+        SECRET_REVEAL,
         SERVER_CONCURRENCY,
         SESSION_LIST,
         SESSION_ATTACH,
@@ -2837,6 +2865,26 @@ pub struct RuntimeUnreachableEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretInfo {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(rename = "updatedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<f64>,
+}
+
+pub type SecretName = String;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretNotFoundErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub name: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServiceUnavailableErrorEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
@@ -4105,6 +4153,23 @@ pub struct RuntimeDoctorResponseItem {
 }
 
 pub type RuntimeDoctorResponse = Vec<RuntimeDoctorResponseItem>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretListResponse {
+    pub data: Vec<SecretInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretSetRequest {
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretRevealResponse {
+    pub value: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ServerConcurrencyResponse {

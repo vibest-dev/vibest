@@ -97,6 +97,21 @@ pub fn require_user(command: &str) -> Option<ExitCode> {
     }
 }
 
+pub fn refuse_to_agent(command: &str, run: &str) -> Result<(), String> {
+    if agent_session_from_env().is_none() {
+        return Ok(());
+    }
+    Err(format!(
+        "Forbidden: {command} is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  {run}"
+    ))
+}
+
+pub fn command_line(command: &str, args: &[Option<&str>]) -> String {
+    args.iter()
+        .flatten()
+        .fold(command.to_string(), |line, arg| format!("{line} {arg}"))
+}
+
 pub fn titled(value: Value) -> Option<Value> {
     let Value::Object(mut fields) = value else {
         return None;

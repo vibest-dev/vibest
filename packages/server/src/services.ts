@@ -23,6 +23,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Concurrency } from "@vibest/core/runtime/concurrency"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Archive } from "@vibest/core/session/archive"
 import { Delivery } from "@vibest/core/session/delivery"
@@ -76,6 +77,7 @@ export const services = LayerNode.group([
   Credential.node,
   Provider.node,
   Integrations.node,
+  Secret.node,
   Generate.node,
   ProjectArchive.node,
   TaskStore.node,

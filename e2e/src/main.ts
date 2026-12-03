@@ -33,6 +33,7 @@ import restartHc from "./scenarios/restart-hc.ts"
 import restart from "./scenarios/restart.ts"
 import rex from "./scenarios/rex.ts"
 import routing from "./scenarios/routing.ts"
+import secrets from "./scenarios/secrets.ts"
 import server from "./scenarios/server.ts"
 import sessions from "./scenarios/sessions.ts"
 import start from "./scenarios/start.ts"
@@ -78,6 +79,7 @@ const areas = {
   "terminal-status": terminalStatus,
   providers,
   auth,
+  secrets,
   codemode,
   automation,
 } satisfies Record<string, ReadonlyArray<Check>>

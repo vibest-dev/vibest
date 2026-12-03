@@ -18,6 +18,7 @@ import { PluginGroup } from "./groups/plugin.ts"
 import { ProjectGroup } from "./groups/project.ts"
 import { RemoteGroup } from "./groups/remote.ts"
 import { RuntimeGroup } from "./groups/runtime.ts"
+import { SecretGroup } from "./groups/secret.ts"
 import { ServerGroup } from "./groups/server.ts"
 import { SessionGroup } from "./groups/session.ts"
 import { SubscriptionGroup } from "./groups/subscription.ts"
@@ -42,6 +43,7 @@ export const VibestApi = HttpApi.make("server")
   .add(AutomationGroup)
   .add(IntegrationGroup)
   .add(CredentialGroup)
+  .add(SecretGroup)
   .add(GenerateGroup)
   .add(TaskGroup)
   .add(AttentionGroup)

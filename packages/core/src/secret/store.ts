@@ -1,5 +1,6 @@
 import { Layout } from "@vibest/schema/layout"
 import { Credential, ServiceUnavailableError } from "@vibest/schema/provider"
+import { Entry as SecretEntry } from "@vibest/schema/secret"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Option, Path, Ref, Schema, Semaphore } from "effect"
 
@@ -15,11 +16,14 @@ export const KEY_ENV = "VIBEST_SECRETS_KEY"
 
 const AAD = "vibest.secrets.v1"
 
-export const Document = Schema.Struct({ credentials: Schema.Array(Credential.Entry) })
+export const Document = Schema.Struct({
+  credentials: Schema.Array(Credential.Entry),
+  secrets: Schema.Array(SecretEntry).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+})
 
 export type Document = typeof Document.Type
 
-const EMPTY: Document = { credentials: [] }
+const EMPTY: Document = { credentials: [], secrets: [] }
 
 const decodeEnvelope = Schema.decodeUnknownEffect(Schema.fromJsonString(SealedFile.Envelope))
 const decodeDocument = Schema.decodeUnknownEffect(Schema.fromJsonString(Document))
