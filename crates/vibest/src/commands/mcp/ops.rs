@@ -54,8 +54,7 @@ fn build_add_payload(
     opts: &McpAddOptions,
     exposure: Option<McpExposureMode>,
 ) -> Result<McpServerConfig, &'static str> {
-    let local_command = opts.args.as_slice();
-    if opts.url.is_some() && !local_command.is_empty() {
+    if opts.url.is_some() && !opts.args.is_empty() {
         return Err("Provide either --url or a local command, not both");
     }
     let idle_timeout_ms = opts.idle_timeout.map(|ms| ms as f64);
@@ -76,11 +75,11 @@ fn build_add_payload(
             timeout: None,
         });
     }
-    if local_command.is_empty() {
+    if opts.args.is_empty() {
         return Err("Provide either --url or a local command (-- <cmd> <args...>)");
     }
     Ok(McpServerConfig::Local {
-        command: local_command.to_vec(),
+        command: opts.args.clone(),
         cwd: opts.cwd.clone(),
         environment: None,
         disabled: None,
