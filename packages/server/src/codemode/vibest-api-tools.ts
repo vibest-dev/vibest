@@ -43,7 +43,10 @@ export const ALLOWED_READ_ONLY_VIBEST_OPERATIONS: ReadonlySet<string> = new Set(
   "codemode.declarations",
   "automation.list",
   "automation.get",
+  "generate.decisions",
 ])
+
+const POST_OPERATIONS: ReadonlySet<string> = new Set(["mcp.read", "generate.decisions"])
 
 export const DEFAULT_VIBEST_API_OPERATIONS: ReadonlyArray<string> = [
   "project.info",
@@ -206,7 +209,7 @@ const compileAllReadOnlyPlans = (): ReadonlyArray<OperationPlan> => {
         !isJsonObject(op) ||
         !Predicate.isString(op.operationId) ||
         !ALLOWED_READ_ONLY_VIBEST_OPERATIONS.has(op.operationId) ||
-        (method !== "GET" && op.operationId !== "mcp.read")
+        (method !== "GET" && !POST_OPERATIONS.has(op.operationId))
       ) {
         continue
       }

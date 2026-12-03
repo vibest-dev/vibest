@@ -104,6 +104,12 @@ const decide = (w: World, providerID: string, modelID: string, questions: Readon
     questions: [...questions],
   })
 
+export const decisionCall = `tools.vibest.generate_decisions({
+  model: { providerID: "local", id: "judge" },
+  input: [{ type: "text", text: "CI is green." }],
+  questions: [{ type: "predicate", name: "is_ready", instructions: "Is the build ready to ship?" }],
+})`
+
 const checks: ReadonlyArray<Check> = [
   {
     id: "PRV1",

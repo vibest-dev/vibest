@@ -9,6 +9,8 @@ import { changedUserFiles, herdrSessionsLeft, historyNaming, userFileHashes } fr
 import { lastMs, pool, saveMs } from "./runner/pool.ts"
 import agents from "./scenarios/agents.ts"
 import agy from "./scenarios/agy.ts"
+import automation from "./scenarios/automation.ts"
+import codemode from "./scenarios/codemode.ts"
 import cursor from "./scenarios/cursor.ts"
 import daemon from "./scenarios/daemon.ts"
 import delivery from "./scenarios/delivery.ts"
@@ -74,6 +76,8 @@ const areas = {
   machines: [...machines, ...machinesRepositories, ...machinesHerdr],
   "terminal-status": terminalStatus,
   providers,
+  codemode,
+  automation,
 } satisfies Record<string, ReadonlyArray<Check>>
 
 const checks = Object.entries(areas).flatMap(([area, list]) => list.map((check) => ({ area, check, id: check.id })))
