@@ -189,12 +189,6 @@ pub mod endpoints {
         path: "/api/credential",
         sse: false,
     };
-    pub const CREDENTIAL_CREATE: Endpoint = Endpoint {
-        id: "credential.create",
-        method: HttpMethod::Post,
-        path: "/api/credential",
-        sse: false,
-    };
     pub const CREDENTIAL_REMOVE: Endpoint = Endpoint {
         id: "credential.remove",
         method: HttpMethod::Delete,
@@ -665,7 +659,6 @@ pub mod endpoints {
         CODEMODE_DECLARATIONS,
         CODEMODE_EXECUTE,
         CREDENTIAL_LIST,
-        CREDENTIAL_CREATE,
         CREDENTIAL_REMOVE,
         CREDENTIAL_ACTIVATE,
         DAEMON_CONCURRENCY,
@@ -1182,15 +1175,6 @@ pub enum CodeModeToolCallStatus {
     Cancelled,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ConflictErrorEncoded {
-    #[serde(rename = "_tag")]
-    pub tag: String,
-    pub message: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resource: Option<String>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ConnectionCredentialInfoMethod {
     #[serde(rename = "key")]
@@ -1258,89 +1242,15 @@ pub struct ConnectionStatus {
     pub url: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CredentialCreateInput {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<CredentialID>,
-    #[serde(rename = "integrationID")]
-    pub integration_id: IntegrationID,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
-    pub value: CredentialValue,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub activate: Option<bool>,
-}
+pub type CredentialID = String;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CredentialEntry {
+pub struct CredentialSummary {
     pub id: CredentialID,
     #[serde(rename = "integrationID")]
     pub integration_id: IntegrationID,
     pub label: String,
     pub active: bool,
-    pub value: CredentialValue,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CredentialExternal {
-    #[serde(rename = "type")]
-    pub r#type: String,
-    #[serde(rename = "methodID")]
-    pub method_id: IntegrationMethodID,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<BTreeMap<String, serde_json::Value>>,
-}
-
-pub type CredentialID = String;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CredentialKey {
-    #[serde(rename = "type")]
-    pub r#type: String,
-    pub key: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<BTreeMap<String, serde_json::Value>>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CredentialOAuth {
-    #[serde(rename = "type")]
-    pub r#type: String,
-    #[serde(rename = "methodID")]
-    pub method_id: IntegrationMethodID,
-    pub refresh: String,
-    pub access: String,
-    pub expires: i64,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub metadata: Option<BTreeMap<String, serde_json::Value>>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type")]
-pub enum CredentialValue {
-    #[serde(rename = "oauth")]
-    Oauth {
-        #[serde(rename = "methodID")]
-        method_id: IntegrationMethodID,
-        refresh: String,
-        access: String,
-        expires: i64,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, serde_json::Value>>,
-    },
-    #[serde(rename = "key")]
-    Key {
-        key: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, serde_json::Value>>,
-    },
-    #[serde(rename = "external")]
-    External {
-        #[serde(rename = "methodID")]
-        method_id: IntegrationMethodID,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        metadata: Option<BTreeMap<String, serde_json::Value>>,
-    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3134,14 +3044,7 @@ pub type CodemodeExecuteResponse = CodeModeExecutionResult;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CredentialListResponse {
-    pub data: Vec<CredentialEntry>,
-}
-
-pub type CredentialCreateRequest = CredentialCreateInput;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct CredentialCreateResponse {
-    pub data: CredentialEntry,
+    pub data: Vec<CredentialSummary>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

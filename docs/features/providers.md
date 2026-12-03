@@ -15,13 +15,14 @@ catalog once, and a catalog provider shows a key method and its environment vari
 
 ## PRV2. Saved keys and the `vibest auth` commands
 
-`vibest auth list [--format json]`, `login [target] [--method] [--answer]`, `logout [target] [credential]`,
-`switch [target] [credential]`, `export [target]` and `import [file]` take OpenCode's names, arguments and messages
-(`vibest login` is a hidden alias of `auth login`). Keys are saved in `~/.vibest/credentials.enc` (AES-256-GCM, mode
-0600, key in `~/.vibest/credentials.key` or `VIBEST_CREDENTIALS_KEY`), never in the database or ledger. Only `auth
-export` prints a key. These endpoints answer the user only, not an agent session. Working means a key typed into `auth
-login` is not echoed, is absent from `credentials.enc` as plain text, reaches the provider, and `import`, `switch` and
-`logout` report as OpenCode does.
+`vibest auth list [--format json]`, `login [target] [--method] [--answer]`, `logout [target] [credential]` and
+`switch [target] [credential]` take OpenCode's names, arguments and messages (`vibest login` is a hidden alias of
+`auth login`). Keys are saved in the `credentials` section of `~/.vibest/secrets.enc` (AES-256-GCM, mode 0600, key in
+`~/.vibest/secrets.key` or `VIBEST_SECRETS_KEY`), never in the database or ledger. No command or endpoint shows a saved
+key: `auth list` and `GET /api/credential` give labels only, and there is no export. These endpoints answer the user
+only, and `auth login` run from an agent's shell is refused with the command the user should run. Working means a key
+typed into `auth login` is not echoed, is absent from `secrets.enc` as plain text, reaches the provider, no listing
+carries it, an agent's `auth login` is refused, and `switch` and `logout` report as OpenCode does.
 
 ## PRV3. `generate.decisions`
 

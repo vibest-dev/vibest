@@ -1,10 +1,17 @@
-import { Schema } from "effect"
+import { Credential } from "@opencode/schema/credential"
+import { Schema, Struct } from "effect"
 
 export { ConfigProvider } from "@opencode/schema/config/provider"
 
 export { Connection } from "@opencode/schema/connection"
 
-export { Credential } from "@opencode/schema/credential"
+export { Credential }
+
+export const CredentialSummary = Credential.Entry.mapFields(Struct.omit(["value"])).annotate({
+  identifier: "Credential.Summary",
+})
+
+export type CredentialSummary = typeof CredentialSummary.Type
 
 export { Generate } from "@opencode/schema/generate"
 
@@ -18,12 +25,6 @@ export class IntegrationNotFoundError extends Schema.TaggedError<IntegrationNotF
   "IntegrationNotFoundError",
   { integrationID: Schema.String, message: Schema.String },
   { httpApiStatus: 404 },
-) {}
-
-export class ConflictError extends Schema.TaggedError<ConflictError>()(
-  "ConflictError",
-  { message: Schema.String, resource: Schema.optional(Schema.String) },
-  { httpApiStatus: 409 },
 ) {}
 
 export class ServiceUnavailableError extends Schema.TaggedError<ServiceUnavailableError>()(

@@ -196,12 +196,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         ],
         ["credential.list", c["server.credential"]["credential.list"]({})],
         [
-          "credential.create",
-          c["server.credential"]["credential.create"]({
-            payload: { integrationID: Integration.ID.make("x"), value: { type: "key", key: "k" } },
-          }),
-        ],
-        [
           "credential.activate",
           c["server.credential"]["credential.activate"]({ params: { credentialID: Credential.ID.make("cred_a") } }),
         ],

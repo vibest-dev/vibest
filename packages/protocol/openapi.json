@@ -148,7 +148,6 @@
     "integration.connectKey": "user",
     "generate.decisions": "agent",
     "credential.list": "user",
-    "credential.create": "user",
     "credential.activate": "user",
     "credential.remove": "user",
     "automation.create": "agent",
@@ -11799,7 +11798,7 @@
                       "data": {
                         "type": "array",
                         "items": {
-                          "$ref": "#/components/schemas/Credential.Entry"
+                          "$ref": "#/components/schemas/Credential.Summary"
                         }
                       }
                     },
@@ -11869,113 +11868,8 @@
               }
             }
           },
-          "description": "List every stored integration credential, including its secret value.",
+          "description": "List every stored integration credential without its secret value.",
           "summary": "List credentials"
-        },
-        "post": {
-          "tags": [
-            "credential"
-          ],
-          "operationId": "credential.create",
-          "parameters": [],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "Success",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "data": {
-                        "$ref": "#/components/schemas/Credential.Entry"
-                      }
-                    },
-                    "required": [
-                      "data"
-                    ],
-                    "additionalProperties": false
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequestError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "Forbidden | InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "NoSuchSession",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "ConflictError | ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/ConflictErrorEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "503": {
-              "description": "ServiceUnavailableError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "description": "Store an integration credential. It becomes the integration's active credential unless activate is false and the integration already has one. Fails with a conflict when the requested ID already exists.",
-          "summary": "Create credential",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Credential.CreateInput"
-                }
-              }
-            },
-            "required": true
-          }
         }
       },
       "/api/credential/{credentialID}/activate": {
@@ -19301,36 +19195,7 @@
         "Credential.ID": {
           "type": "string"
         },
-        "ConflictErrorEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "ConflictError"
-              ]
-            },
-            "message": {
-              "type": "string"
-            },
-            "resource": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "_tag",
-            "message"
-          ],
-          "additionalProperties": false
-        },
-        "Credential.Entry": {
+        "Credential.Summary": {
           "type": "object",
           "properties": {
             "id": {
@@ -19344,143 +19209,18 @@
             },
             "active": {
               "type": "boolean"
-            },
-            "value": {
-              "$ref": "#/components/schemas/Credential.Value"
             }
           },
           "required": [
             "id",
             "integrationID",
             "label",
-            "active",
-            "value"
-          ],
-          "additionalProperties": false
-        },
-        "Credential.Value": {
-          "anyOf": [
-            {
-              "$ref": "#/components/schemas/Credential.OAuth"
-            },
-            {
-              "$ref": "#/components/schemas/Credential.Key"
-            },
-            {
-              "$ref": "#/components/schemas/Credential.External"
-            }
-          ]
-        },
-        "Credential.External": {
-          "type": "object",
-          "properties": {
-            "type": {
-              "type": "string",
-              "enum": [
-                "external"
-              ]
-            },
-            "methodID": {
-              "$ref": "#/components/schemas/Integration.MethodID"
-            },
-            "metadata": {
-              "type": "object"
-            }
-          },
-          "required": [
-            "type",
-            "methodID"
-          ],
-          "additionalProperties": false
-        },
-        "Integration.MethodID": {
-          "type": "string"
-        },
-        "Credential.Key": {
-          "type": "object",
-          "properties": {
-            "type": {
-              "type": "string",
-              "enum": [
-                "key"
-              ]
-            },
-            "key": {
-              "type": "string"
-            },
-            "metadata": {
-              "type": "object"
-            }
-          },
-          "required": [
-            "type",
-            "key"
-          ],
-          "additionalProperties": false
-        },
-        "Credential.OAuth": {
-          "type": "object",
-          "properties": {
-            "type": {
-              "type": "string",
-              "enum": [
-                "oauth"
-              ]
-            },
-            "methodID": {
-              "$ref": "#/components/schemas/Integration.MethodID"
-            },
-            "refresh": {
-              "type": "string"
-            },
-            "access": {
-              "type": "string"
-            },
-            "expires": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            },
-            "metadata": {
-              "type": "object"
-            }
-          },
-          "required": [
-            "type",
-            "methodID",
-            "refresh",
-            "access",
-            "expires"
+            "active"
           ],
           "additionalProperties": false
         },
         "Integration.ID": {
           "type": "string"
-        },
-        "Credential.CreateInput": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "$ref": "#/components/schemas/Credential.ID"
-            },
-            "integrationID": {
-              "$ref": "#/components/schemas/Integration.ID"
-            },
-            "label": {
-              "type": "string"
-            },
-            "value": {
-              "$ref": "#/components/schemas/Credential.Value"
-            },
-            "activate": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "integrationID",
-            "value"
-          ],
-          "additionalProperties": false
         },
         "IntegrationNotFoundErrorEncoded": {
           "type": "object",
@@ -20162,6 +19902,9 @@
             "type"
           ],
           "additionalProperties": false
+        },
+        "Integration.MethodID": {
+          "type": "string"
         },
         "Integration.KeyMethod": {
           "type": "object",

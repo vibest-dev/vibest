@@ -84,7 +84,6 @@ export const ACCESS = {
   "integration.connectKey": "user",
   "generate.decisions": "agent",
   "credential.list": "user",
-  "credential.create": "user",
   "credential.activate": "user",
   "credential.remove": "user",
   "automation.create": "agent",

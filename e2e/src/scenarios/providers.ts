@@ -88,12 +88,10 @@ export const localProvider = (decisionURL: string) => ({
 export const start = (w: World, modelsURL: string) =>
   w.ok(["daemon"], { env: { VIBEST_MODELS_URL: modelsURL, TYPESAFE_API_KEY: "" } })
 
-export const exported = (credentials: ReadonlyArray<{ id: string; integrationID: string; label: string }>) =>
-  JSON.stringify(
-    credentials.map((c) => ({ ...c, active: true, value: { type: "key", key: FAKE_KEY } })),
-    null,
-    2,
-  )
+export const saveKey = async (w: World, integrationID: string) => {
+  const login = await w.tty(["auth", "login", integrationID], `${FAKE_KEY}\n`)
+  expect(login.code === 0, `auth login ${integrationID}: ${login.stdout}`)
+}
 
 const question = { type: "predicate", name: "is_ready", instructions: "Is the build ready to ship?" }
 
@@ -153,7 +151,7 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "PRV2",
-    title: "vibest auth saves keys encrypted, lists, switches, exports, imports and logs out like OpenCode",
+    title: "vibest auth saves keys encrypted, lists, switches and logs out like OpenCode, and never shows a key",
     run: async (w) => {
       const decisions = decisionServer()
       const catalog = catalogServer(decisions.url)
@@ -167,48 +165,53 @@ const checks: ReadonlyArray<Check> = [
           `login without a terminal: ${refused.stderr}`,
         )
 
+        const agent = await w.vibest(["auth", "login", "typesafe-ai"], { env: { VIBEST_SESSION_ID: "ses_agent" } })
+
+        expect(
+          agent.code !== 0 &&
+            agent.stderr.trim() ===
+              "Forbidden: vibest auth login is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  vibest auth login typesafe-ai",
+          `login from an agent: ${agent.stderr}`,
+        )
+
         const login = await w.tty(["auth", "login", "typesafe-ai"], `${FAKE_KEY}\n`)
         expect(login.code === 0 && login.stdout.includes("Connected to TypeSafe"), `auth login: ${login.stdout}`)
         expect(!login.stdout.includes(FAKE_KEY), "the typed key is not echoed")
 
-        const sealed = path.join(w.vibestHome, "credentials.enc")
+        const sealed = path.join(w.vibestHome, "secrets.enc")
         const stat = await fs.stat(sealed)
-        expect((stat.mode & 0o777) === 0o600, `credentials.enc mode ${(stat.mode & 0o777).toString(8)}`)
-        expect(!(await fs.readFile(sealed, "utf8")).includes(FAKE_KEY), "credentials.enc holds no plaintext key")
+        expect((stat.mode & 0o777) === 0o600, `secrets.enc mode ${(stat.mode & 0o777).toString(8)}`)
+        expect(!(await fs.readFile(sealed, "utf8")).includes(FAKE_KEY), "secrets.enc holds no plaintext key")
 
         const listed = await w.ok(["auth", "list"])
         expect(/^TypeSafe\s+TypeSafe\s+stored$/m.test(listed), `auth list: ${listed}`)
 
-        const dump = JSON.parse(await w.ok(["auth", "export", "typesafe-ai"])) as Array<{
-          id: string
-          label: string
-          value: { key: string }
-        }>
-
-        expect(dump.length === 1 && dump[0]!.value.key === FAKE_KEY, "auth export prints the saved key")
-
-        const again = await w.vibest(["auth", "import"], { stdin: JSON.stringify(dump) })
-        expect(again.stderr.trim() === "Imported 0 credentials, skipped 1 already present", `import: ${again.stderr}`)
-
-        const second = exported([{ id: "cred_e2esecond", integrationID: "typesafe-ai", label: "work" }])
-        const imported = await w.vibest(["auth", "import"], { stdin: second })
-        expect(imported.stderr.trim() === "Imported 1 credential", `import: ${imported.stderr}`)
-
-        const switched = await w.ok(["auth", "switch", "typesafe-ai", "work"])
+        const second = await w.tty(["auth", "login", "typesafe-ai"], `${FAKE_KEY}\n`)
+        expect(second.code === 0, `second auth login: ${second.stdout}`)
+        const switched = await w.ok(["auth", "switch", "typesafe-ai", "TypeSafe"])
         expect(switched.includes("Switched account for TypeSafe"), `switch: ${switched}`)
 
-        const json = JSON.parse(await w.ok(["auth", "list", "--format", "json"])) as Array<{
-          connections: Array<{ label: string }>
-        }>
+        const jsonText = await w.ok(["auth", "list", "--format", "json"])
+        const json = JSON.parse(jsonText) as Array<{ connections: Array<{ label: string }> }>
+        expect(json[0]?.connections[0]?.label === "TypeSafe", `active first: ${jsonText}`)
 
-        expect(json[0]?.connections[0]?.label === "work", `active first: ${JSON.stringify(json)}`)
+        const credentials = JSON.stringify(await w.api("/api/credential"))
+
+        for (const [where, text] of [
+          ["auth list --format json", jsonText],
+          ["credential.list", credentials],
+        ] as const)
+          expect(!text.includes(FAKE_KEY) && !text.includes('"value"'), `${where} carries no key: ${text}`)
+
+        const exported = await w.vibest(["auth", "export"])
+        expect(exported.code !== 0 && !exported.stdout.includes(FAKE_KEY), `auth export is gone: ${exported.stdout}`)
 
         const ambiguous = await w.vibest(["auth", "logout", "typesafe-ai"])
         expect(ambiguous.code !== 0, "logout without a credential needs a terminal")
-        const out = await w.ok(["auth", "logout", "typesafe-ai", "work"])
+        const out = await w.ok(["auth", "logout", "typesafe-ai", "TypeSafe 2"])
         expect(out.includes("Removed account from TypeSafe"), `logout: ${out}`)
         const left = await w.ok(["auth", "list"])
-        expect(/^TypeSafe\s+TypeSafe\s+stored$/m.test(left) && !left.includes("work"), `after logout: ${left}`)
+        expect(/^TypeSafe\s+TypeSafe\s+stored$/m.test(left) && !left.includes("TypeSafe 2"), `after logout: ${left}`)
       } finally {
         catalog.stop()
         decisions.stop()
@@ -224,9 +227,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         await start(w, catalog.url)
-        await w.vibest(["auth", "import"], {
-          stdin: exported([{ id: "cred_e2ejudge", integrationID: "typesafe-ai", label: "default" }]),
-        })
+        await saveKey(w, "typesafe-ai")
 
         const reply = await decide(w, "typesafe-ai", "judge-1", [question])
         expect("result" in reply, `generate.decisions: ${JSON.stringify(reply)}`)
@@ -276,12 +277,10 @@ const checks: ReadonlyArray<Check> = [
       try {
         await writeConfig(w, { providers: localProvider(decisions.url) })
         await start(w, UNREACHABLE)
-        await w.vibest(["auth", "import"], {
-          stdin: exported([{ id: "cred_e2elocal", integrationID: "local", label: "default" }]),
-        })
+        await saveKey(w, "local")
 
         const listed = await w.ok(["auth", "list"])
-        expect(/^Local judge\s+default\s+stored$/m.test(listed), `auth list offline: ${listed}`)
+        expect(/^Local judge\s+Local judge\s+stored$/m.test(listed), `auth list offline: ${listed}`)
         const reply = await decide(w, "local", "judge", [question])
         expect("result" in reply, `generate.decisions offline: ${JSON.stringify(reply)}`)
         expect(

@@ -1,11 +1,12 @@
-use std::io::{self, IsTerminal, Read, Write};
+use std::io::{self, Write};
 use std::os::fd::AsRawFd;
 use std::process::ExitCode;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use vibest_sock::{Method, encode_uri_component};
 
 use crate::ask::{ask_choice, is_interactive};
+use crate::caller::agent_session_from_env;
 use crate::parse::Values;
 use crate::rpc::{RpcOutcome, request_json, write_stderr_line, write_stdout_line};
 
@@ -27,12 +28,6 @@ pub enum AuthCommand {
         target: Option<String>,
         credential: Option<String>,
     },
-    Export {
-        target: Option<String>,
-    },
-    Import {
-        file: Option<String>,
-    },
 }
 
 pub fn from_values(sub: &str, values: &Values) -> Option<AuthCommand> {
@@ -48,12 +43,6 @@ pub fn from_values(sub: &str, values: &Values) -> Option<AuthCommand> {
         "switch" => Some(AuthCommand::Switch {
             target: values.arg_string("target"),
             credential: values.arg_string("credential"),
-        }),
-        "export" => Some(AuthCommand::Export {
-            target: values.arg_string("target"),
-        }),
-        "import" => Some(AuthCommand::Import {
-            file: values.arg_string("file"),
         }),
         _ => None,
     }
@@ -81,8 +70,6 @@ pub fn run(command: &AuthCommand) -> ExitCode {
         AuthCommand::Switch { target, credential } => {
             account(Account::Switch, target.as_deref(), credential.as_deref())
         }
-        AuthCommand::Export { target } => export(target.as_deref()),
-        AuthCommand::Import { file } => import(file.as_deref()),
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
@@ -217,7 +204,20 @@ fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_default()
 }
 
+fn agent_login_refusal(target: Option<&str>) -> String {
+    let run = target.map_or_else(
+        || "vibest auth login".to_string(),
+        |target| format!("vibest auth login {target}"),
+    );
+    format!(
+        "Forbidden: vibest auth login is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  {run}"
+    )
+}
+
 fn login(target: Option<&str>, method: Option<&str>, answers: &[String]) -> Result<(), String> {
+    if agent_session_from_env().is_some() {
+        return Err(agent_login_refusal(target));
+    }
     if target.is_none() {
         require_interactive(
             "Pass an integration ID or name when running without an interactive terminal",
@@ -467,102 +467,6 @@ fn choose_credential(
     let picked =
         ask_choice(&format!("Select {name} account to {action}"), &labels).ok_or("Cancelled")?;
     Ok(text(&credentials[picked], "id").to_string())
-}
-
-fn export(target: Option<&str>) -> Result<(), String> {
-    let integration_id = match target {
-        Some(target) => {
-            Some(text(&resolve_integration(&load_integrations()?, target)?, "id").to_string())
-        }
-        None => None,
-    };
-    let credentials: Vec<Value> = data(call(Method::Get, "/api/credential", None)?)
-        .into_iter()
-        .filter(|credential| {
-            integration_id
-                .as_deref()
-                .is_none_or(|id| text(credential, "integrationID") == id)
-        })
-        .collect();
-    if io::stdout().is_terminal() {
-        write_stderr_line(
-            "Warning: the output contains secrets; redirect it to a file or pipe it to auth import",
-        );
-    }
-    write_stdout_line(&pretty(&Value::Array(credentials)));
-    Ok(())
-}
-
-fn import(file: Option<&str>) -> Result<(), String> {
-    let source = match file {
-        Some(path) => std::fs::read_to_string(path).map_err(|error| error.to_string())?,
-        None => {
-            if io::stdin().is_terminal() {
-                return Err(
-                    "Pipe auth export output into stdin or pass a file to import".to_string(),
-                );
-            }
-            let mut buffer = String::new();
-            io::stdin()
-                .read_to_string(&mut buffer)
-                .map_err(|error| error.to_string())?;
-            buffer
-        }
-    };
-    let Ok(Value::Array(entries)) = serde_json::from_str::<Value>(&source) else {
-        return Err("Expected a JSON array of credentials exported by auth export".to_string());
-    };
-    let existing = data(call(Method::Get, "/api/credential", None)?);
-    let ids: Vec<&str> = existing
-        .iter()
-        .map(|credential| text(credential, "id"))
-        .collect();
-    let integrations: Vec<&str> = existing
-        .iter()
-        .map(|credential| text(credential, "integrationID"))
-        .collect();
-    let mut imported = 0usize;
-    for entry in &entries {
-        if ids.contains(&text(entry, "id")) {
-            continue;
-        }
-        let mut payload = Map::new();
-        for key in ["id", "integrationID", "label", "value"] {
-            if let Some(value) = entry.get(key) {
-                payload.insert(key.to_string(), value.clone());
-            }
-        }
-        let active = entry
-            .get("active")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-        payload.insert(
-            "activate".to_string(),
-            Value::Bool(active && !integrations.contains(&text(entry, "integrationID"))),
-        );
-        match call(
-            Method::Post,
-            "/api/credential",
-            Some(&Value::Object(payload)),
-        ) {
-            Ok(_) => imported += 1,
-            Err(error) if error.starts_with("ConflictError") => {}
-            Err(error) => return Err(error),
-        }
-    }
-    let noun = if imported == 1 {
-        "credential"
-    } else {
-        "credentials"
-    };
-    let skipped = entries.len() - imported;
-    let suffix = if skipped > 0 {
-        format!(", skipped {skipped} already present")
-    } else {
-        String::new()
-    };
-    write_stderr_line(&format!("Imported {imported} {noun}{suffix}"));
-    Ok(())
 }
 
 #[cfg(test)]

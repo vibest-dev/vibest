@@ -1,4 +1,4 @@
-import { ConflictError, Credential, ServiceUnavailableError } from "@vibest/schema/provider"
+import { Credential, CredentialSummary, ServiceUnavailableError } from "@vibest/schema/provider"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -10,27 +10,13 @@ const credentialParam = { credentialID: Credential.ID }
 export const CredentialGroup = HttpApiGroup.make("server.credential")
   .add(
     HttpApiEndpoint.get("credential.list", "/api/credential", {
-      success: Schema.Struct({ data: Schema.Array(Credential.Entry) }),
+      success: Schema.Struct({ data: Schema.Array(CredentialSummary) }),
       error: [Forbidden, ServiceUnavailableError],
     }).annotateMerge(
       OpenApi.annotations({
         identifier: "credential.list",
         summary: "List credentials",
-        description: "List every stored integration credential, including its secret value.",
-      }),
-    ),
-  )
-  .add(
-    HttpApiEndpoint.post("credential.create", "/api/credential", {
-      payload: Credential.CreateInput,
-      success: Schema.Struct({ data: Credential.Entry }),
-      error: [Forbidden, ConflictError, ServiceUnavailableError],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "credential.create",
-        summary: "Create credential",
-        description:
-          "Store an integration credential. It becomes the integration's active credential unless activate is false and the integration already has one. Fails with a conflict when the requested ID already exists.",
+        description: "List every stored integration credential without its secret value.",
       }),
     ),
   )

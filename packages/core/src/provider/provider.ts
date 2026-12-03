@@ -155,13 +155,11 @@ export const make = Effect.gen(function* () {
       ).find((candidate) => !labels.has(candidate)) ??
       entry.name
 
-    yield* credentials
-      .create({
-        integrationID: Integration.ID.make(integrationID),
-        label: chosen,
-        value: { type: "key", key },
-      })
-      .pipe(Effect.catchTag("ConflictError", Effect.die))
+    yield* credentials.create({
+      integrationID: Integration.ID.make(integrationID),
+      label: chosen,
+      value: { type: "key", key },
+    })
   })
 
   return Service.of({ configured, integrations, connectKey })

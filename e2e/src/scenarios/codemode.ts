@@ -1,6 +1,6 @@
 import type { Check } from "../check.ts"
 import { expect } from "../world.ts"
-import { decisionCall, decisionServer, exported, localProvider, start, UNREACHABLE, writeConfig } from "./providers.ts"
+import { decisionCall, decisionServer, localProvider, start, UNREACHABLE, writeConfig, saveKey } from "./providers.ts"
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -12,9 +12,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         await writeConfig(w, { providers: localProvider(decisions.url) })
         await start(w, UNREACHABLE)
-        await w.vibest(["auth", "import"], {
-          stdin: exported([{ id: "cred_e2ecodemode", integrationID: "local", label: "default" }]),
-        })
+        await saveKey(w, "local")
 
         const off = await w.vibest(["mcp", "exec", `return await ${decisionCall}`])
         expect(off.code !== 0 || !off.stdout.includes("0.875"), `generate_decisions without opt-in: ${off.stdout}`)

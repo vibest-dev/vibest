@@ -3,7 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { expect } from "../world.ts"
-import { decisionCall, decisionServer, exported, localProvider, start, UNREACHABLE, writeConfig } from "./providers.ts"
+import { decisionCall, decisionServer, localProvider, start, UNREACHABLE, writeConfig, saveKey } from "./providers.ts"
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -19,9 +19,7 @@ const checks: ReadonlyArray<Check> = [
         })
 
         await start(w, UNREACHABLE)
-        await w.vibest(["auth", "import"], {
-          stdin: exported([{ id: "cred_e2eautomation", integrationID: "local", label: "default" }]),
-        })
+        await saveKey(w, "local")
 
         const gate = path.join(w.root, "gate.js")
 

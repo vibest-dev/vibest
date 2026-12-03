@@ -1,5 +1,5 @@
 import { Layout } from "@vibest/schema/layout"
-import { ConflictError, Credential as Schemas, ServiceUnavailableError } from "@vibest/schema/provider"
+import { Credential as Schemas, ServiceUnavailableError } from "@vibest/schema/provider"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, FileSystem, Layer, Option, Path, Schema, Semaphore } from "effect"
 
@@ -9,18 +9,21 @@ import { SealedFile } from "../effect/sealed-file.ts"
 
 export * as Credential from "./credential.ts"
 
-export const FILE = "credentials.enc"
-export const KEY_FILE = "credentials.key"
-export const KEY_ENV = "VIBEST_CREDENTIALS_KEY"
+export const FILE = "secrets.enc"
+export const KEY_FILE = "secrets.key"
+export const KEY_ENV = "VIBEST_SECRETS_KEY"
 
-const AAD = "vibest.credentials.v1"
+const AAD = "vibest.secrets.v1"
 
 const decodeEnvelope = Schema.decodeUnknownEffect(Schema.fromJsonString(SealedFile.Envelope))
-const decodeEntries = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Schemas.Entry)))
+const Document = Schema.Struct({ credentials: Schema.Array(Schemas.Entry) })
+const decodeDocument = Schema.decodeUnknownEffect(Schema.fromJsonString(Document))
+
+export type CreateInput = Pick<Schemas.Entry, "integrationID" | "label" | "value">
 
 export interface Interface {
   readonly list: Effect.Effect<ReadonlyArray<Schemas.Entry>, ServiceUnavailableError>
-  readonly create: (input: Schemas.CreateInput) => Effect.Effect<Schemas.Entry, ConflictError | ServiceUnavailableError>
+  readonly create: (input: CreateInput) => Effect.Effect<void, ServiceUnavailableError>
   readonly activate: (id: Schemas.ID) => Effect.Effect<void, ServiceUnavailableError>
   readonly remove: (id: Schemas.ID) => Effect.Effect<void, ServiceUnavailableError>
 }
@@ -58,16 +61,18 @@ export const make = Effect.gen(function* () {
     if (Option.isNone(text)) return []
 
     const envelope = yield* decodeEnvelope(text.value).pipe(
-      Effect.mapError(() => unavailable({ message: `${file} is not a credentials file` })),
+      Effect.mapError(() => unavailable({ message: `${file} is not a secrets file` })),
     )
 
-    return yield* decodeEntries(yield* sealedFile.open(envelope, AAD)).pipe(
+    const document = yield* decodeDocument(yield* sealedFile.open(envelope, AAD)).pipe(
       Effect.mapError(() => unavailable({ message: `${file} holds unreadable credentials` })),
     )
+
+    return document.credentials
   }).pipe(Effect.catchTag("SealedFileError", (error) => Effect.fail(unavailable(error))))
 
   const write = (entries: ReadonlyArray<Schemas.Entry>) =>
-    sealedFile.seal(JSON.stringify(entries), AAD).pipe(
+    sealedFile.seal(JSON.stringify({ credentials: entries }), AAD).pipe(
       Effect.flatMap((envelope) => PrivateFile.writePrivateAtomic(fs, path, file, JSON.stringify(envelope, null, 2))),
       Effect.mapError(unavailable),
     )
@@ -84,25 +89,11 @@ export const make = Effect.gen(function* () {
       }),
     )
 
-  const create = Effect.fn("Credential.create")(function* (input: Schemas.CreateInput) {
-    return yield* update((entries) => {
-      const id = input.id ?? Schemas.ID.create()
+  const create = Effect.fn("Credential.create")(function* (input: CreateInput) {
+    yield* update((entries) => {
+      const created: Schemas.Entry = { ...input, id: Schemas.ID.create(), active: true }
 
-      if (entries.some((entry) => entry.id === id))
-        return Effect.fail(new ConflictError({ message: `Credential already exists: ${id}`, resource: "credential" }))
-      const activate = input.activate !== false || !entries.some((entry) => entry.integrationID === input.integrationID)
-
-      const created: Schemas.Entry = {
-        id,
-        integrationID: input.integrationID,
-        label: input.label ?? "default",
-        active: activate,
-        value: input.value,
-      }
-
-      const next = activate ? activateIn([...entries, created], created) : [...entries, created]
-
-      return Effect.succeed([next, created] as const)
+      return Effect.succeed([activateIn([...entries, created], created), undefined] as const)
     })
   })
 

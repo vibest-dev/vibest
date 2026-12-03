@@ -116,27 +116,10 @@ const AUTH_ACCOUNT_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(ArgSpec::optional_string("credential", AUTH_CREDENTIAL_DESC)),
 ];
 
-const AUTH_EXPORT_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ArgSpec::optional_string(
-    "target",
-    "Integration ID or name (exports every integration when omitted)",
-))];
-
-const AUTH_IMPORT_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ArgSpec::optional_string(
-    "file",
-    "JSON file to import (reads stdin when omitted)",
-))];
-
 const AUTH_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new("list", "list integrations and credentials").params(AUTH_LIST_PARAMS),
     CommandSpec::new("login", "connect an integration").params(AUTH_LOGIN_PARAMS),
     CommandSpec::new("logout", "log out of a saved account").params(AUTH_ACCOUNT_PARAMS),
-    CommandSpec::new(
-        "export",
-        "print stored credentials, including secrets, as JSON",
-    )
-    .params(AUTH_EXPORT_PARAMS),
-    CommandSpec::new("import", "import credentials exported by auth export")
-        .params(AUTH_IMPORT_PARAMS),
     CommandSpec::new("switch", "switch the active account for an integration")
         .params(AUTH_ACCOUNT_PARAMS),
 ];
