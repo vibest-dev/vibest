@@ -741,10 +741,16 @@ mod tests {
             })
         );
 
-        assert_eq!(
-            classify(&os_args(&["daemon", "--foreground"])),
-            Route::ExecDaemon
-        );
+        for daemon_exec in [
+            &["daemon", "--foreground"][..],
+            &["daemon", "--foreground", "--import"],
+        ] {
+            assert_eq!(
+                classify(&os_args(daemon_exec)),
+                Route::ExecDaemon,
+                "expected ExecDaemon for {daemon_exec:?}"
+            );
+        }
 
         assert_eq!(
             classify(&os_args(&["--version", "--extra"])),
