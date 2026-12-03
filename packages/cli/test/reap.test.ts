@@ -73,15 +73,17 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
     process.env.VIBEST_REAP_FILE = reapPath
     process.env.BUN_OPTIONS = [savedBunOptions, preload].filter(Boolean).join(" ")
 
-    const checkResult = await Effect.runPromise(
-      runVibest(home, { HOME: home, VIBEST_HOME: vibestHome }, ["daemon", "import-check"]).pipe(
-        Effect.provide(Platform.services),
-      ),
+    const fgRefused = await Effect.runPromise(
+      runVibest(home, { HOME: home, VIBEST_HOME: vibestHome, VIBEST_SESSION_ID: "ses_reap_test" }, [
+        "daemon",
+        "--foreground",
+      ]).pipe(Effect.provide(Platform.services)),
     )
 
-    assert.strictEqual(checkResult.code, 0)
+    assert.strictEqual(fgRefused.code, 1)
+    assert.include(fgRefused.stderr, "Forbidden")
     const afterCheck = fs.readFileSync(reapPath, "utf8")
-    assert.include(afterCheck, "import-check")
+    assert.include(afterCheck, "--foreground")
 
     const daemonResult = await Effect.runPromise(
       runVibest(home, { HOME: home, VIBEST_HOME: vibestHome }, ["daemon"]).pipe(Effect.provide(Platform.services)),

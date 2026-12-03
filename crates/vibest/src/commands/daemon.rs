@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use vibest_api::{ApiError, DaemonOptions, ensure_daemon, log_path_in, socket_path_in};
 use vibest_api_types::PingResult;
-use vibest_update::{UpdateError, probe_binary_version, run_import_check, shell_quote};
+use vibest_update::{UpdateError, probe_binary_version, shell_quote};
 
 use crate::VERSION;
 use crate::caller::check_user_only;
@@ -22,7 +22,6 @@ use crate::parse::Values;
 use crate::rpc::{write_stderr_line, write_stdout_line};
 
 const VERSION_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
-const IMPORT_CHECK_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DaemonCommand {
@@ -40,7 +39,6 @@ pub fn from_values(sub: Option<&str>, values: &Values) -> Option<DaemonCommand> 
             }
         }
         Some("restart") => Some(DaemonCommand::Restart),
-        Some("import-check") => None,
         Some(_) => None,
     }
 }
@@ -189,33 +187,11 @@ pub(crate) fn stop_by_hand(socket: &Path, pid: Option<u64>) -> String {
     )
 }
 
-pub(crate) fn replace_anyway(socket: &Path, pid: Option<u64>, next: &str) -> String {
-    let pid_text = pid
-        .map(|value| value.to_string())
-        .unwrap_or_else(|| "<pid in vibestd.pid>".to_string());
-    format!(
-        "To go on anyway: stop vibestd with `kill -TERM {pid_text}`, wait until `vibest status` shows it not running on {}, do what is said above, then run: {next}",
-        socket.display()
-    )
-}
-
 pub(crate) async fn probe_version_display(argv: &[String]) -> String {
     match probe_binary_version(argv, VERSION_PROBE_TIMEOUT).await {
         Ok(version) => version,
         Err(UpdateError::ProbeFailed(reason)) => format!("unreadable ({reason})"),
         Err(err) => format!("unreadable ({err})"),
-    }
-}
-
-pub(crate) async fn import_check_error(
-    argv: &[String],
-    home: &Path,
-    version: &str,
-) -> Option<String> {
-    match run_import_check(argv, home, version, IMPORT_CHECK_TIMEOUT).await {
-        Ok(()) => None,
-        Err(UpdateError::ImportCheckFailed { detail, .. }) => Some(detail),
-        Err(err) => Some(err.to_string()),
     }
 }
 

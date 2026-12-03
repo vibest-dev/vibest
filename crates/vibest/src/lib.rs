@@ -119,7 +119,6 @@ pub fn classify(args: &[OsString]) -> Route {
                 }
                 ["connect"] => return Route::Connect,
                 ["daemon"] if parsed.values.flag_bool("foreground") => return Route::ExecDaemon,
-                ["daemon", "import-check"] => return Route::ExecDaemon,
                 _ => {}
             }
             match commands::from_parsed_with_args(&parsed, &str_args) {
@@ -834,7 +833,6 @@ mod tests {
         for daemon_exec in [
             &["daemon", "--foreground"][..],
             &["daemon", "--foreground", "--import"],
-            &["daemon", "import-check"],
             &["daemon", "--foreground", "--log-level", "debug"],
         ] {
             assert_eq!(

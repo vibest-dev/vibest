@@ -438,7 +438,7 @@ manifest round-trips.
    symlink) whose last 14 characters without dashes are the suffix of exactly one `prj_` project is renamed to `projects/<prj_ id>` when that does
    not exist yet, and a relative symlink `<old id> -> <prj_ id>` is left in its place so an agent still running with the
    old `VIBEST_PROJECT_DIR` uses the same folder. It runs on every open, so a crash between the commit and the rename is
-   repaired next time; a failure is logged. `vibest daemon import-check` never touches the folders.
+   repaired next time; a failure is logged.
 4. An incremental migration is a module `packages/core/src/database/migration/<timestamp>_<name>.ts` with an `id` and an
    `up(tx)`, added to `migrations`. It modifies SQLite tables incrementally (`ALTER TABLE`, `CREATE TABLE`, `CREATE INDEX`,
    backfills) and imports only `effect`, never the event schema (an oxlint rule on the folder). There are no down
@@ -446,12 +446,6 @@ manifest round-trips.
 5. `journal_mode = WAL` writes the header, so it is set only after the file is accepted: a refused file keeps its
    database and WAL bytes (its `-shm` may change). `synchronous = NORMAL` cannot corrupt a WAL database; a power loss
    may drop only the last commits, and it saves an fsync per commit.
-
-`vibest update` and `vibest daemon restart` run the new binary's `vibest daemon import-check` (read-only, no lock) before
-they change anything. It copies the log and `kv` into a `:memory:` database, replays every event through the current
-projectors, and compares every read-model table against the source file; a difference, or a fact that does not decode or
-whose projector fails, fails it, naming the first differing row or the fact's aggregate and `seq`. E2E runs it on every
-world's database at the end of each check.
 
 ## Hot paths
 

@@ -15,7 +15,7 @@ pub use download::{
 pub use error::UpdateError;
 pub use method::{
     InstallMethod, PackageManager, detect_install_method, owner_of, probe_binary_version,
-    remove_command, run_import_check, shell_quote, stage_command, upgrade_command,
+    remove_command, shell_quote, stage_command, upgrade_command,
 };
 pub use release::{
     Channel, DEFAULT_GITHUB_RELEASES_URL, DEFAULT_HTTP_TIMEOUT, DEFAULT_NPM_REGISTRY_URL,

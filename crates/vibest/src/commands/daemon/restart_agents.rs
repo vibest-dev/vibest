@@ -3,17 +3,11 @@ use std::path::Path;
 use std::time::Duration;
 
 use vibest_api::{CallerHeaders, Client, socket_path_in, vibest_home};
-use vibest_api_types::{
-    AgentOutdatedResponse, AgentRestartRequest, PROTOCOL, PingResult, endpoints,
-};
+use vibest_api_types::{AgentOutdatedResponse, AgentRestartRequest, endpoints};
 
-use crate::commands::daemon::{
-    ask_yes_no, described, is_interactive, ping_pid, ping_protocol, quoted_argv, self_command,
-    stop_by_hand,
-};
-use crate::rpc::write_stdout_line;
+use crate::commands::daemon::{ask_yes_no, is_interactive};
+use crate::rpc::{format_incompatible_daemon, ping_matches_protocol, write_stdout_line};
 
-const MISMATCH_ACTION: &str = "vibest update";
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,46 +16,7 @@ pub(crate) enum RestartCaller {
     DaemonRestart,
 }
 
-pub(crate) fn incompatible_daemon_message(
-    socket: &Path,
-    ping: &PingResult,
-    client_version: &str,
-    client_command: &[String],
-) -> Option<String> {
-    let daemon_protocol = ping_protocol(ping);
-    if daemon_protocol == Some(PROTOCOL) {
-        return None;
-    }
-    let got = daemon_protocol
-        .map(|proto| format!("protocol {proto}"))
-        .unwrap_or_else(|| "no protocol".to_string());
-    let self_desc = format!("vibest {client_version} ({})", quoted_argv(client_command));
-    let by_hand = stop_by_hand(socket, ping_pid(ping));
-    let by_hand_tail = by_hand.strip_prefix("To replace it, ").unwrap_or(&by_hand);
-    let daemon_desc = described(ping);
-    let daemon_ver = if ping.version.is_empty() {
-        "unknown"
-    } else {
-        ping.version.as_str()
-    };
-
-    if let Some(proto) = daemon_protocol
-        && proto > PROTOCOL
-    {
-        return Some(format!(
-            "IncompatibleDaemon: {self_desc} speaks protocol {PROTOCOL}, older than {daemon_desc} on {}, which speaks {got}. Run {MISMATCH_ACTION} (again, if this was {MISMATCH_ACTION}): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest {client_version} instead (`vibest daemon restart` cannot, as vibestd refuses this older protocol): {by_hand_tail}.",
-            socket.display()
-        ));
-    }
-
-    let mismatch = format!("vibestd is older ({daemon_ver}); run {MISMATCH_ACTION}");
-    Some(format!(
-        "IncompatibleDaemon: {mismatch}. {daemon_desc} on {} speaks {got}; {self_desc} speaks protocol {PROTOCOL}. If `vibest daemon restart` cannot replace it: {by_hand_tail}. A package-version difference alone does not require a restart.",
-        socket.display()
-    ))
-}
-
-async fn connected_cli_client(home: &Path, version: &str) -> Result<Client, String> {
+async fn connected_cli_client(home: &Path) -> Result<Client, String> {
     let socket = socket_path_in(home);
     let cwd = env::current_dir()
         .map(|path| path.to_string_lossy().into_owned())
@@ -74,9 +29,8 @@ async fn connected_cli_client(home: &Path, version: &str) -> Result<Client, Stri
             socket.display()
         )
     })?;
-    let self_cmd = self_command().unwrap_or_else(|_| vec!["vibest".to_string()]);
-    if let Some(message) = incompatible_daemon_message(&socket, &ping, version, &self_cmd) {
-        return Err(message);
+    if !ping_matches_protocol(&ping) {
+        return Err(format_incompatible_daemon(&socket, &ping));
     }
     Ok(client)
 }
@@ -88,7 +42,7 @@ pub(crate) async fn restart_agents(
     after_pid: u32,
 ) -> Result<(), String> {
     let home = vibest_home();
-    let client = connected_cli_client(&home, version).await?;
+    let client = connected_cli_client(&home).await?;
     let outdated: AgentOutdatedResponse = client
         .get_json(endpoints::AGENT_OUTDATED.path)
         .await

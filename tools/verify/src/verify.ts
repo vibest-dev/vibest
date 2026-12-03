@@ -58,7 +58,6 @@ const NPM_CHECKS = [
   "S10-launch",
   "U1",
   "U2",
-  "U10",
   "U12",
   ...(process.platform === "darwin" ? ["H4"] : []),
 ]

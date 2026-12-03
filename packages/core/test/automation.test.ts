@@ -10,7 +10,7 @@ import {
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
-import { checkLedger, open } from "@vibest/core/database/migration"
+import { open } from "@vibest/core/database/migration"
 import {
   AUTOMATION_MIGRATION_ID,
   CORE_PROJECTION_SCHEMA,
@@ -172,7 +172,6 @@ const makeHarness = (options: HarnessOptions = {}) => {
     check: () => Effect.void,
     userPrompt: () => Effect.void,
     typeTaken: () => Effect.void,
-    republish: Effect.succeed(0),
     inMemory: Effect.succeed({ tracked: 0, locks: 0, reconciles: 0 }),
     outdated: Effect.succeed([]),
     restart: () => Effect.succeed([]),
@@ -750,7 +749,7 @@ describe("Automation core", () => {
   )
 
   it.effect(
-    "upgrades a pre-automation SQLite database cleanly via checkLedger and open() and preserves automation rows across Bus.rebuild",
+    "upgrades a pre-automation SQLite database cleanly via open() and preserves automation rows across Bus.rebuild",
     () =>
       Effect.gen(function* () {
         const preAutomationLayer = Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
@@ -769,10 +768,6 @@ describe("Automation core", () => {
           )
 
           assert.strictEqual(yield* inspectSchema(), "ready")
-
-          yield* checkLedger(sql).pipe(
-            Effect.provide(Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))),
-          )
 
           yield* open()
 

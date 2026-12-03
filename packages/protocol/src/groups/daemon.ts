@@ -24,13 +24,6 @@ export const DaemonGroup = HttpApiGroup.make("server.daemon")
       .annotateMerge(OpenApi.annotations({ identifier: "daemon.concurrency", summary: "Concurrency rules" })),
   )
   .add(
-    HttpApiEndpoint.post("daemon.republish", "/api/daemon/republish", {
-      success: Schema.Number,
-    })
-      .middleware(ProtocolMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "daemon.republish", summary: "Republish projections" })),
-  )
-  .add(
     HttpApiEndpoint.post("daemon.stop", "/api/daemon/stop", {
       payload: Schema.Struct({ instance: Schema.String }),
       success: Schema.Struct({ instance: Schema.String }),

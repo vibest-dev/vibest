@@ -203,46 +203,6 @@ pub async fn probe_binary_version(
     })
 }
 
-pub async fn run_import_check(
-    argv: &[String],
-    vibest_home: &Path,
-    version: &str,
-    timeout: Duration,
-) -> Result<(), UpdateError> {
-    let Some((program, rest)) = argv.split_first() else {
-        return Err(UpdateError::ImportCheckFailed {
-            version: version.to_string(),
-            detail: "empty command".to_string(),
-        });
-    };
-    let mut command = Command::new(program);
-    command
-        .args(rest)
-        .args(["daemon", "import-check"])
-        .current_dir("/")
-        .env("VIBEST_HOME", vibest_home)
-        .env_remove("VIBEST_SESSION_ID")
-        .kill_on_drop(true)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-
-    let output = tokio::time::timeout(timeout, command.output())
-        .await
-        .map_err(|_| UpdateError::ImportCheckFailed {
-            version: version.to_string(),
-            detail: format!("no answer in {}s", timeout.as_secs()),
-        })??;
-
-    if output.status.success() {
-        return Ok(());
-    }
-    Err(UpdateError::ImportCheckFailed {
-        version: version.to_string(),
-        detail: command_failure_detail(&output),
-    })
-}
-
 fn command_failure_detail(output: &std::process::Output) -> String {
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
     if !stderr.is_empty() {

@@ -208,12 +208,6 @@ pub mod endpoints {
         path: "/api/daemon/ping",
         sse: false,
     };
-    pub const DAEMON_REPUBLISH: Endpoint = Endpoint {
-        id: "daemon.republish",
-        method: HttpMethod::Post,
-        path: "/api/daemon/republish",
-        sse: false,
-    };
     pub const DAEMON_STOP: Endpoint = Endpoint {
         id: "daemon.stop",
         method: HttpMethod::Post,
@@ -520,12 +514,6 @@ pub mod endpoints {
         path: "/api/session/claim",
         sse: false,
     };
-    pub const SESSION_FOCUS: Endpoint = Endpoint {
-        id: "session.focus",
-        method: HttpMethod::Post,
-        path: "/api/session/focus",
-        sse: false,
-    };
     pub const SESSION_LAUNCH: Endpoint = Endpoint {
         id: "session.launch",
         method: HttpMethod::Post,
@@ -657,7 +645,6 @@ pub mod endpoints {
         DAEMON_CONCURRENCY,
         DAEMON_HANDOFF,
         DAEMON_PING,
-        DAEMON_REPUBLISH,
         DAEMON_STOP,
         EVENT_SUBSCRIBE,
         HARNESS_LIST,
@@ -709,7 +696,6 @@ pub mod endpoints {
         SESSION_LIST,
         SESSION_ATTACH,
         SESSION_CLAIM,
-        SESSION_FOCUS,
         SESSION_LAUNCH,
         SESSION_LINK,
         SESSION_SPAWN,
@@ -2253,8 +2239,6 @@ pub struct DaemonPingResponse {
     pub capabilities: Option<BTreeMap<String, bool>>,
 }
 
-pub type DaemonRepublishResponse = f64;
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DaemonStopRequest {
     pub instance: String,
@@ -3537,22 +3521,6 @@ pub struct SessionClaimResponse {
     pub routing: Option<String>,
     pub command: SessionClaimResponseCommand,
 }
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionFocusRequest {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub directory: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionFocusResponseValue {
-    #[serde(rename = "sessionId")]
-    pub session_id: String,
-    pub place: String,
-    pub focused: bool,
-}
-
-pub type SessionFocusResponse = Option<SessionFocusResponseValue>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionLaunchRequest {
