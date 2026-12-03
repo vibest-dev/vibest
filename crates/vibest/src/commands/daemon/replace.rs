@@ -179,7 +179,7 @@ pub(crate) async fn replace_daemon(
                 other => other.to_string(),
             };
             let hint = match old.command.as_deref() {
-                Some(old_cmd) if !same_path => {
+                Some(old_cmd) if confirm && !same_path => {
                     format!("To run the old one again: {} daemon", quoted_argv(old_cmd))
                 }
                 _ => format!(
