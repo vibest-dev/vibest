@@ -563,11 +563,7 @@ const checks: ReadonlyArray<Check> = [
         const pluginFile = path.join(w.vibestHome, "plugins", "see-files.ts")
         await fs.mkdir(path.dirname(pluginFile), { recursive: true })
         await fs.writeFile(pluginFile, filesPlugin(seenFile))
-        await until("the see-files plugin active", async () =>
-          (await w.api<Array<{ id: string; status: string }>>("/api/plugin")).some(
-            (plugin) => plugin.id === "see-files" && plugin.status === "active",
-          ),
-        )
+        await until("the see-files plugin active", async () => (await w.activePlugins()).includes("see-files"))
         const notes = path.join(w.root, "s57-notes.md")
         await fs.writeFile(notes, "the answer is s57-word-hazel\n")
 

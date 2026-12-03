@@ -52,10 +52,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         await until(
           "vibest.harness-cursor active",
-          async () =>
-            (await w.api<Array<{ id: string; status: string }>>("/api/plugin", { env })).some(
-              (p) => p.id === "vibest.harness-cursor" && p.status === "active",
-            ),
+          async () => (await w.activePlugins({ env })).includes("vibest.harness-cursor"),
           30_000,
         )
         const models = await w.json<Models>(["harness", "models", "cursor"], { env })
@@ -64,9 +61,7 @@ const checks: ReadonlyArray<Check> = [
           JSON.stringify(models),
         )
 
-        const subscriptions = await w.api<Array<{ harness: string; error?: string | null }>>("/api/subscription", {
-          env,
-        })
+        const subscriptions = await w.api<Array<{ harness: string; error?: string | null }>>("/api/subscription")
 
         expect(
           subscriptions.some((s) => s.harness === "cursor" && s.error?.includes("Library/Keychains")),
@@ -104,11 +99,9 @@ const checks: ReadonlyArray<Check> = [
       const env = { PATH: bin + ":/usr/bin:/bin" }
 
       try {
-        const plugins = await w.api<Array<{ id: string; status: string }>>("/api/plugin", { env })
+        const plugins = await w.activePlugins({ env })
         expect(
-          ["vibest.harness-cursor", "vibest.harness-agy", "vibest.harness-grok"].every((id) =>
-            plugins.some((p) => p.id === id && p.status === "active"),
-          ),
+          ["vibest.harness-cursor", "vibest.harness-agy", "vibest.harness-grok"].every((id) => plugins.includes(id)),
           `plugins: ${JSON.stringify(plugins)}`,
         )
         const missing = await w.json<Array<Listed>>(["harness", "ls"], { env, timeoutMs: 120_000 })

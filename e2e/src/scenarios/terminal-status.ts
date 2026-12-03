@@ -271,10 +271,7 @@ const statusCore = async (
     await fs.copyFile(path.join(checkout, "e2e/src/fixtures/status-runtime.ts"), plugin)
     await until(
       "the status-fixture plugin active",
-      async () =>
-        (await w.api<Array<{ id: string; status: string }>>("/api/plugin", { env })).some(
-          (p) => p.id === "status-fixture" && p.status === "active",
-        ),
+      async () => (await w.activePlugins({ env })).includes("status-fixture"),
       30_000,
     )
     await body({

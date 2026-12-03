@@ -5,12 +5,12 @@ is and when it counts as working.
 
 ## G1. Listing plugins
 
-Vibestd's plugin list (`GET /api/plugin`) lists a plugin from the plugins folder, one folder named in `vibest.json`, one named there by a `file://`
-URL whose path has an escaped space, and one single file named there, all active with zero counters.
+`vibest doctor` lists as active a plugin from the plugins folder, one folder named in `vibest.json`, one named there by a
+`file://` URL whose path has an escaped space, and one single file named there.
 
 ## G2. Reloading an edited plugin
 
-Editing a plugin file reloads it without a daemon restart: vibestd's plugin list (`GET /api/plugin`) shows the new version, and vibestd is the
+Editing a plugin file reloads it without a daemon restart: `vibest doctor` lists the new version active, and vibestd is the
 same process. An Effect plugin edited into the `{ id, setup }` form reloads the same way. A plugin whose teardown fails
 is logged as an error with its plugin id and cause, and its edited revision still runs.
 
@@ -85,7 +85,7 @@ plugin into the `setup` form reloads it like any edit (G2).
 `"-<id>"` in `vibest.json` removes the builtin plugin with that exact id (for example `"-vibest.harness-default"`); `"-*"` and
 `"-prefix.*"` never match builtins. The removal counts from the config text as soon as vibestd starts. While user plugins
 are still importing, a start is refused with `PluginsNotActive`, naming the plugins still loading, and does not run on
-a partial set. Once they are active, vibestd's plugin list (`GET /api/plugin`) shows the builtin gone, and deleting the line brings it back
+a partial set. Once they are active, `vibest doctor` no longer lists the builtin active, and deleting the line brings it back
 without restarting vibestd.
 
 ## G16. Moving a plugin keeps it running

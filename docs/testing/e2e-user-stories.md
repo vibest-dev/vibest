@@ -178,18 +178,18 @@ Fixture, beside `shop`:
 - `shop-copy`: a second clone of `shop`'s `origin`.
 - `shop-wt`: a linked worktree of `shop` (`git worktree add`).
 
-| Step                                                                                                          | Expect                                                                                                                               |
-| ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| in `shop`: write `docs/a.md` (`A-<nonce>`) in the folder project info names; project info in `admin`          | `admin`'s folder is another one, without `docs/a.md`                                                                                 |
-| project info in `shop/src` and in `shop-wt`                                                                   | `shop`'s folder both times: a subdirectory and a linked worktree are `shop`'s Project                                                |
-| project info in `shop/vendor/sdk`                                                                             | its own Project, without `docs/a.md`                                                                                                 |
-| in `notes`: write, then project info twice                                                                    | works without an `origin`; the same Project both times                                                                               |
-| move `notes` to `notes-moved`; project info                                                                   | a new, empty Project (no `origin` to recognize the move by)                                                                          |
-| project info in `shop-copy`                                                                                   | another folder: another clone of one `origin` is another Project                                                                     |
-| `vibest run cursor -- "<task>; reply DONE-<nonce1>"` in `shop` and `… DONE-<nonce2>` in `admin`, back to back | two rows in `vibest ls`, each with its own repository; each worktree is a checkout of its own `origin` (`git remote get-url origin`) |
-| wait for both                                                                                                 | `vibest result <id>` holds the right nonce for each; neither result reached the other's repository                                   |
-| the `shop` worktree                                                                                           | does not contain `vendor/sdk` (a nested repository is never copied)                                                                  |
-| `vibest archive` both                                                                                         | both panes closed, worktrees removed, branches kept                                                                                  |
+| Step                                                                                                                                  | Expect                                                                                                                               |
+| ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| in `shop`: write `docs/a.md` (`A-<nonce>`) in the project folder vibestd names for it (`GET /api/project/info`); the same for `admin` | `admin`'s folder is another one, without `docs/a.md`                                                                                 |
+| the project folder for `shop/src` and `shop-wt`                                                                                       | `shop`'s folder both times: a subdirectory and a linked worktree are `shop`'s Project                                                |
+| the project folder for `shop/vendor/sdk`                                                                                              | its own Project, without `docs/a.md`                                                                                                 |
+| in `notes`: write, then its project folder twice                                                                                      | works without an `origin`; the same Project both times                                                                               |
+| move `notes` to `notes-moved`; its project folder                                                                                     | a new, empty Project (no `origin` to recognize the move by)                                                                          |
+| the project folder for `shop-copy`                                                                                                    | another folder: another clone of one `origin` is another Project                                                                     |
+| `vibest run cursor -- "<task>; reply DONE-<nonce1>"` in `shop` and `… DONE-<nonce2>` in `admin`, back to back                         | two rows in `vibest ls`, each with its own repository; each worktree is a checkout of its own `origin` (`git remote get-url origin`) |
+| wait for both                                                                                                                         | `vibest result <id>` holds the right nonce for each; neither result reached the other's repository                                   |
+| the `shop` worktree                                                                                                                   | does not contain `vendor/sdk` (a nested repository is never copied)                                                                  |
+| `vibest archive` both                                                                                                                 | both panes closed, worktrees removed, branches kept                                                                                  |
 
 Status: now, except the M7 rows below.
 
@@ -198,7 +198,7 @@ After M7 (`plugin-git`), as its acceptance test:
 | Step                                                  | Expect                                                                                        |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `vibest project create work --from shop --from admin` | `work/shop` and `work/admin` are copies (local clones), not symlinks; the originals untouched |
-| `vibest` in `work`                                    | one entry session for the whole Project; project info lists both folders                      |
+| `vibest` in `work`                                    | one entry session for the whole Project; its project info lists both folders                  |
 | `vibest run … --in isolated`                          | one worktree per repository inside the Workspace, one branch each                             |
 | `admin`'s worktree dirty, `shop`'s clean; archive     | refused, naming `admin` and what would be lost                                                |
 | a plain directory as a Project                        | only the `root` Workspace; `isolated` is refused with a reason                                |

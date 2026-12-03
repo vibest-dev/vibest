@@ -62,11 +62,7 @@ const startWithHungPlugin = async (w: World) => {
   await fs.mkdir(path.dirname(file), { recursive: true })
   await fs.writeFile(file, hungTeardownPlugin)
   await w.daemon()
-  await until("the hung-teardown plugin active", async () =>
-    (await w.api<Array<{ id: string; status: string }>>("/api/plugin")).some(
-      (p) => p.id === "hung-teardown" && p.status === "active",
-    ),
-  )
+  await until("the hung-teardown plugin active", async () => (await w.activePlugins()).includes("hung-teardown"))
 
   return (await running(w)).pid!
 }

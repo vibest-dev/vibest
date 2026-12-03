@@ -667,6 +667,7 @@ const checks: ReadonlyArray<Check> = [
 
       type Info = { directory: string; preferences: string; memories: string; artifacts: string }
 
+      await w.ok(["daemon"])
       const own = await w.api<Info>("/api/project/info")
       await fs.mkdir(own.artifacts, { recursive: true })
       await fs.writeFile(path.join(own.artifacts, "guard-ok.md"), "ok-own\n")
