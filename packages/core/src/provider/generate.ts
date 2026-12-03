@@ -1,0 +1,306 @@
+import {
+  ai,
+  AI,
+  type AIError,
+  DecisionModel,
+  type DecisionResponse,
+  DecisionModelCompatibility,
+  Media,
+} from "@opencode/ai/effect"
+import { InvalidRequestError } from "@vibest/schema/error"
+import {
+  ConfigProvider,
+  Generate as Schemas,
+  type Model,
+  ModelNotFoundError,
+  Money,
+  ProviderFailure,
+  ProviderRequestError,
+  type ServiceUnavailableError,
+  UnsupportedModelError,
+} from "@vibest/schema/provider"
+import { LayerNode } from "@vibest/util/layer-node"
+import { Config, Context, Effect, Layer, Option, Predicate, Schema, Struct } from "effect"
+
+import { Credential } from "./credential.ts"
+import { DecisionPackages } from "./decision-packages.ts"
+import { ModelsDev } from "./models-dev.ts"
+import { Provider } from "./provider.ts"
+import { Retry } from "./retry.ts"
+
+export * as Generate from "./generate.ts"
+
+export type Error =
+  | ModelNotFoundError
+  | UnsupportedModelError
+  | InvalidRequestError
+  | ProviderRequestError
+  | ServiceUnavailableError
+
+export interface Interface {
+  readonly decisions: (input: Schemas.DecisionRequest) => Effect.Effect<Schemas.DecisionResult, Error>
+}
+
+export class Service extends Context.Service<Service, Interface>()("vibest/Generate") {}
+
+const PROVIDER_SETTINGS = new Set([
+  "timeout",
+  "headerTimeout",
+  "chunkTimeout",
+  "compaction",
+  "cache",
+  "transport",
+  "encoding",
+  "tls",
+])
+
+const CONFIGURED_AUTH = ["apiKey", "gatewayApiKey", "authToken", "accessToken"]
+const CREDENTIAL_SETTINGS = ["accessToken", "apiKey", "authToken"]
+const PROVIDER_VARIABLE = /\$\{([^}]+)\}/g
+
+const decodeJson = Schema.decodeUnknownOption(Schema.Json)
+const decodeString = Schema.decodeUnknownOption(Schema.String)
+const decodeMediaInput = Schema.decodeUnknownOption(Schema.Literals(["assets", "state", "root"]))
+
+const nativeSettings = (...layers: ReadonlyArray<ConfigProvider.Settings | undefined>): Schema.JsonObject =>
+  Object.fromEntries(
+    layers
+      .flatMap((layer) => Object.entries(layer ?? {}))
+      .flatMap(([key, value]) => {
+        const json = PROVIDER_SETTINGS.has(key) ? undefined : Option.getOrUndefined(decodeJson(value))
+
+        return json === undefined ? [] : [[key, json] as const]
+      }),
+  )
+
+const hasConfiguredAuth = (settings: Schema.JsonObject) =>
+  CONFIGURED_AUTH.some((name) => {
+    const value = settings[name]
+
+    return Predicate.isString(value) && value !== ""
+  })
+
+const plainJson = (metadata: NonNullable<DecisionResponse["providerMetadata"]>): Schema.JsonObject =>
+  Option.getOrElse(decodeJsonObject(JSON.parse(JSON.stringify(metadata))), (): Schema.JsonObject => ({}))
+
+const decodeJsonObject = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Json))
+
+const mergeHeaders = (...sets: ReadonlyArray<Readonly<Record<string, string>> | undefined>) => {
+  const merged = new Map<string, readonly [string, string]>()
+
+  for (const set of sets)
+    for (const [name, value] of Object.entries(set ?? {})) merged.set(name.toLowerCase(), [name, value])
+
+  return merged.size === 0 ? undefined : Object.fromEntries(merged.values())
+}
+
+const label = (ref: Model.Ref) => `${ref.providerID}/${ref.id}`
+
+const notFound = (ref: Model.Ref) =>
+  new ModelNotFoundError({ providerID: ref.providerID, modelID: ref.id, message: `Model not found: ${label(ref)}` })
+
+const unsupported = (ref: Model.Ref, message: string) =>
+  new UnsupportedModelError({ providerID: ref.providerID, modelID: ref.id, capability: "decision", message })
+
+const providerFailure = {
+  InvalidRequest: "invalid_request",
+  Authentication: "authentication",
+  RateLimit: "rate_limit",
+  QuotaExceeded: "rate_limit",
+  ContentPolicy: "content_filter",
+  ProviderInternal: "provider",
+  Transport: "provider",
+  InvalidProviderOutput: "provider",
+  UnknownProvider: "provider",
+  Timeout: "provider",
+} satisfies Record<Exclude<AIError["reason"]["_tag"], "UnsupportedOperation">, typeof ProviderFailure.Type>
+
+const providerError = (ref: Model.Ref, error: AIError) => {
+  const reason = error.reason
+
+  if (Predicate.isTagged(reason, "InvalidRequest") && reason.http === undefined)
+    return new InvalidRequestError({ message: reason.message })
+
+  if (Predicate.isTagged(reason, "UnsupportedOperation")) return new InvalidRequestError({ message: reason.message })
+  const status = "http" in reason ? reason.http?.status : undefined
+  const overloaded = Predicate.isTagged(reason, "ProviderInternal") && (status === 503 || status === 529)
+
+  return new ProviderRequestError({
+    providerID: ref.providerID,
+    reason: overloaded ? "overloaded" : providerFailure[reason._tag],
+    message: reason.message,
+    status,
+    retryAfterMs: "retryAfterMs" in reason ? reason.retryAfterMs : undefined,
+  })
+}
+
+export const make = Effect.gen(function* () {
+  const llm = yield* AI.Service
+  const provider = yield* Provider.Service
+  const modelsDev = yield* ModelsDev.Service
+  const credentials = yield* Credential.Service
+
+  const envValue = (names: ReadonlyArray<string>) =>
+    Effect.forEach(names, (name) => Config.String(name).pipe(Config.option, Effect.orElseSucceed(Option.none))).pipe(
+      Effect.map(
+        (values) => values.flatMap((value) => (Option.isSome(value) && value.value !== "" ? [value.value] : []))[0],
+      ),
+    )
+
+  const apiKey = Effect.fn("Generate.apiKey")(function* (providerID: string, env: ReadonlyArray<string>) {
+    const active = (yield* credentials.list).find((entry) => entry.integrationID === providerID && entry.active)
+
+    if (active?.value.type === "key") return active.value.key
+
+    return yield* envValue(env)
+  })
+
+  const runtimeInfo = Effect.fn("Generate.runtimeInfo")(function* (ref: Model.Ref) {
+    const item = (yield* provider.configured)[ref.providerID]
+    const config = item?.models?.[ref.id]
+    const complete = config?.type === "decision" && (config.package ?? item?.package) !== undefined
+    const source = complete ? undefined : (yield* modelsDev.catalog).get(item?.canonical ?? ref.providerID)
+    const base = source?.models.get(config?.modelID ?? ref.id) ?? source?.models.get(ref.id)
+
+    if ((config === undefined && base === undefined) || config?.disabled === true) return yield* notFound(ref)
+    const key = yield* apiKey(ref.providerID, item?.env ?? source?.env ?? [])
+
+    if (item === undefined && key === undefined) return yield* notFound(ref)
+    const settings = nativeSettings({ baseURL: base?.decision?.baseURL }, item?.settings, config?.settings)
+
+    return {
+      key,
+      modelID: config?.modelID ?? ref.id,
+      type: config?.type ?? base?.type ?? "chat",
+      package: DecisionPackages.packageName(config?.package ?? item?.package ?? base?.decision?.package ?? ""),
+      canonical: item?.canonical,
+      settings: settings.apiKey === "" ? Struct.omit(settings, ["apiKey"]) : settings,
+      headers: mergeHeaders(item?.headers, config?.headers),
+      body: item?.body === undefined && config?.body === undefined ? undefined : { ...item?.body, ...config?.body },
+      mediaInput: Option.getOrUndefined(
+        decodeMediaInput(config?.compatibility?.mediaInput ?? base?.decision?.mediaInput),
+      ),
+    }
+  })
+
+  const expandBaseURL = Effect.fn("Generate.expandBaseURL")(function* (ref: Model.Ref, settings: Schema.JsonObject) {
+    const baseURL = Option.getOrUndefined(decodeString(settings.baseURL))
+
+    if (baseURL === undefined || !baseURL.includes("${")) return settings
+    const names = [...new Set(Array.from(baseURL.matchAll(PROVIDER_VARIABLE), (match) => match[1] ?? ""))]
+    const region = Option.getOrUndefined(decodeString(settings.region))
+
+    const values = new Map(
+      yield* Effect.forEach(names, (name) =>
+        (name === "AWS_REGION" && region !== undefined
+          ? Effect.succeed(region)
+          : Config.String(name).pipe(
+              Config.option,
+              Effect.orElseSucceed(Option.none),
+              Effect.map(Option.getOrUndefined),
+            )
+        ).pipe(Effect.map((value) => [name, value] as const)),
+      ),
+    )
+
+    const missing = names.filter((name) => values.get(name) === undefined)
+
+    if (missing.length > 0)
+      return yield* new InvalidRequestError({
+        message: `Cannot initialize ${label(ref)}: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} required to resolve the provider endpoint`,
+        field: "model",
+      })
+
+    return { ...settings, baseURL: baseURL.replace(PROVIDER_VARIABLE, (_, name: string) => values.get(name) ?? "") }
+  })
+
+  const resolve = Effect.fn("Generate.resolve")(function* (ref: Model.Ref) {
+    const runtime = yield* runtimeInfo(ref)
+
+    if (runtime.type !== "decision")
+      return yield* unsupported(ref, `${label(ref)} is a ${runtime.type} model, not a decision model`)
+    const load = DecisionPackages.loaders.get(runtime.package)
+
+    const noRoute = unsupported(
+      ref,
+      `${label(ref)} has no decision API vibest can call (package ${runtime.package === "" ? "unknown" : runtime.package})`,
+    )
+
+    if (load === undefined) return yield* noRoute
+    const prepared = yield* expandBaseURL(ref, runtime.settings)
+
+    const keyless =
+      runtime.key === undefined && !hasConfiguredAuth(prepared) && DecisionPackages.USES_API_KEY.has(runtime.package)
+
+    const settings: DecisionPackages.Settings = {
+      ...(runtime.key === undefined ? prepared : Struct.omit(prepared, CREDENTIAL_SETTINGS)),
+      ...(runtime.canonical !== undefined && { provider: runtime.canonical }),
+      ...(runtime.headers !== undefined && { headers: runtime.headers }),
+      ...(runtime.body !== undefined && { body: runtime.body }),
+      ...(runtime.key !== undefined && { apiKey: runtime.key }),
+      ...(keyless && { apiKey: false }),
+    }
+
+    const invalid = (cause: unknown) =>
+      new InvalidRequestError({
+        message: cause instanceof globalThis.Error ? cause.message : String(cause),
+        field: "model",
+      })
+
+    const module = yield* Effect.tryPromise({ try: load, catch: invalid })
+
+    const built = yield* Effect.try({
+      try: () => DecisionPackages.construct(module, runtime.modelID, settings),
+      catch: invalid,
+    })
+
+    if (built === undefined) return yield* noRoute
+
+    return runtime.mediaInput === undefined
+      ? built
+      : new DecisionModel({
+          ...built,
+          compatibility: DecisionModelCompatibility.make({ ...built.compatibility, mediaInput: runtime.mediaInput }),
+        })
+  })
+
+  const decisions = Effect.fn("Generate.decisions")(function* (input: Schemas.DecisionRequest) {
+    const model = yield* resolve(input.model)
+
+    const response = yield* ai.decision
+      .generate({
+        model,
+        input: input.input.map((part) =>
+          part.type === "file"
+            ? { type: "media" as const, media: Media.base64(part.data, part.mime), filename: part.name }
+            : part,
+        ),
+        questions: input.questions,
+      })
+      .pipe(
+        Effect.provideService(AI.Service, llm),
+        Retry.retryOneShot,
+        Effect.mapError((error) => providerError(input.model, error)),
+      )
+
+    const usage = response.usage
+    const counted = usage?.inputTokens !== undefined || usage?.outputTokens !== undefined
+
+    return {
+      answers: response.answers,
+      cost: usage?.cost === undefined ? undefined : Money.USD.make(usage.cost),
+      tokens: counted ? { input: usage?.inputTokens, output: usage?.outputTokens } : undefined,
+      native: response.providerMetadata === undefined ? undefined : plainJson(response.providerMetadata),
+    } satisfies Schemas.DecisionResult
+  })
+
+  return Service.of({ decisions })
+})
+
+export const layer = Layer.effect(Service, make).pipe(Layer.provide(AI.fetchLayer))
+
+export const node = LayerNode.make({
+  service: Service,
+  layer,
+  deps: [Provider.node, ModelsDev.node, Credential.node],
+})

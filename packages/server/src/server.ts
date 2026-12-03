@@ -43,10 +43,13 @@ import { AttentionHandler } from "./handlers/attention.ts"
 import { AutomationHandler } from "./handlers/automation.ts"
 import * as CallerChecks from "./handlers/caller.ts"
 import { CodeModeHandler } from "./handlers/codemode.ts"
+import { CredentialHandler } from "./handlers/credential.ts"
 import { EventHandler } from "./handlers/event.ts"
+import { GenerateHandler } from "./handlers/generate.ts"
 import { HarnessHandler } from "./handlers/harness.ts"
 import { HookHandler } from "./handlers/hook.ts"
 import { InboxHandler } from "./handlers/inbox.ts"
+import { IntegrationHandler } from "./handlers/integration.ts"
 import { MachineHandler } from "./handlers/machine.ts"
 import { McpHandler } from "./handlers/mcp.ts"
 import { PluginHandler } from "./handlers/plugin.ts"
@@ -88,6 +91,9 @@ export const handlersCore = Layer.mergeAll(
   McpHandler,
   CodeModeHandler,
   AutomationHandler,
+  IntegrationHandler,
+  CredentialHandler,
+  GenerateHandler,
   TaskHandler,
   AttentionHandler,
   SubscriptionHandler,
