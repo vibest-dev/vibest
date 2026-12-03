@@ -142,9 +142,8 @@ const checks: ReadonlyArray<Check> = [
 
         const docs = await w.json<Item>(["attention", "open", "review the docs", "--task", "2"], cwd)
         await w.ok(["task", "update", "2", "--status", "canceled"], cwd)
-        const closed = (await w.json<Array<Item>>(["attention", "ls", "--all"], cwd)).find(
-          (item) => item.id === docs.id,
-        )
+        const items = await w.json<Array<Item>>(["attention", "ls", "--all"], cwd)
+        const closed = items.find((item) => item.id === docs.id)
         expect(
           closed !== undefined && closed.resolvedAt !== null,
           `a canceled task left its item open: ${JSON.stringify(closed)}`,
