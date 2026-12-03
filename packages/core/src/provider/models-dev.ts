@@ -10,6 +10,7 @@ import {
   Layer,
   Option,
   Path,
+  Ref,
   Schedule,
   Schema,
   Semaphore,
@@ -27,6 +28,7 @@ export const DEFAULT_SOURCE = "https://models.opencode.ai"
 export const SOURCE_ENV = "VIBEST_MODELS_URL"
 export const CACHE_FILE = "models-dev.json"
 export const TTL = Duration.minutes(5)
+export const RETRY_AFTER = Duration.seconds(30)
 
 const TYPES = ["chat", "decision", "image", "video", "realtime", "embedding", "transcription"]
 const SUBSCRIPTIONS = ["openai-codex", "openai-chatgpt"]
@@ -43,7 +45,6 @@ export interface CatalogModel {
   readonly id: string
   readonly name: string
   readonly type: string
-  readonly family?: string | undefined
   readonly decision?: DecisionRoute | undefined
 }
 
@@ -66,7 +67,6 @@ const SourceModel = Schema.Struct({
   id: Schema.String,
   type: Schema.String,
   name: Schema.String,
-  family: Schema.optional(Schema.String),
   api: Schema.Record(Schema.String, Schema.Unknown),
   recommended_api: Schema.optional(Schema.Unknown),
 })
@@ -124,9 +124,7 @@ export const normalize = (raw: Readonly<Record<string, Schema.Json>>): Catalog =
         if (model === undefined || !TYPES.includes(model.type)) return []
         const decision = model.type === "decision" ? decisionRoute(model) : undefined
 
-        return [
-          [model.id, { id: model.id, name: model.name, type: model.type, family: model.family, decision }] as const,
-        ]
+        return [[model.id, { id: model.id, name: model.name, type: model.type, decision }] as const]
       })
 
       if (!models.some(([, model]) => model.decision !== undefined)) return []
@@ -160,18 +158,12 @@ export const make = Effect.gen(function* () {
 
   const file = path.join(layout.home, "cache", CACHE_FILE)
   const lock = Semaphore.makeUnsafe(1)
-  const parsed = new Map<string, Catalog>()
+  const retryAt = yield* Ref.make(0)
 
-  const parse = (text: string): Catalog => {
-    const known = parsed.get(text)
-
-    if (known !== undefined) return known
-    const catalog = Option.match(decodeCatalogText(text), { onNone: () => new Map(), onSome: normalize })
-    parsed.clear()
-    parsed.set(text, catalog)
-
-    return catalog
-  }
+  const read = (body: string | undefined): Catalog =>
+    body === undefined
+      ? new Map()
+      : Option.match(decodeCatalogText(body), { onNone: (): Catalog => new Map(), onSome: normalize })
 
   const fetch = (etag: string | undefined) =>
     HttpClientRequest.get(`${source}${catalogPath}`).pipe(
@@ -201,8 +193,9 @@ export const make = Effect.gen(function* () {
       )
 
       const now = yield* Clock.currentTimeMillis
+      const fresh = cached !== undefined && now - cached.updatedAt < Duration.toMillis(TTL)
 
-      if (cached !== undefined && now - cached.updatedAt < Duration.toMillis(TTL)) return parse(cached.body)
+      if (fresh || now < (yield* Ref.get(retryAt))) return read(cached?.body)
 
       const fetched = yield* fetch(cached?.etag).pipe(
         Effect.tapError((error) =>
@@ -211,25 +204,31 @@ export const make = Effect.gen(function* () {
         Effect.option,
       )
 
-      if (Option.isNone(fetched)) return cached === undefined ? new Map() : parse(cached.body)
+      if (Option.isNone(fetched)) {
+        yield* Ref.set(retryAt, now + Duration.toMillis(RETRY_AFTER))
+
+        return read(cached?.body)
+      }
 
       if (Option.isNone(fetched.value)) {
         if (cached !== undefined) yield* store({ ...cached, updatedAt: now })
 
-        return cached === undefined ? new Map() : parse(cached.body)
+        return read(cached?.body)
       }
 
       const { text, etag } = fetched.value.value
+      const raw = decodeCatalogText(text)
 
-      if (Option.isNone(decodeCatalogText(text))) {
+      if (Option.isNone(raw)) {
         yield* Effect.logWarning("ignored an unreadable models.dev catalog")
+        yield* Ref.set(retryAt, now + Duration.toMillis(RETRY_AFTER))
 
-        return cached === undefined ? new Map() : parse(cached.body)
+        return read(cached?.body)
       }
 
       yield* store({ updatedAt: now, etag, body: text })
 
-      return parse(text)
+      return normalize(raw.value)
     }),
   )
 
