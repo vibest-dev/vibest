@@ -41,7 +41,7 @@ export const echoMcpServer = () => {
       const body = (await req.json()) as {
         id?: number
         method: string
-        params?: { protocolVersion?: string; arguments?: unknown }
+        params?: { protocolVersion?: string; name?: string; arguments?: unknown }
       }
 
       if (body.id === undefined) return new Response(null, { status: 202 })
