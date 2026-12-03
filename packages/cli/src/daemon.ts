@@ -10,27 +10,8 @@ import { materializeEmbedded } from "./embedded-assets.ts"
 import { updater } from "./update-check.ts"
 import { VERSION } from "./version.ts"
 
-const isForegroundDaemon = (argv: ReadonlyArray<string>): boolean => {
-  const positionals: Array<string> = []
-  let foreground = false
-  let afterDoubleDash = false
-
-  for (const arg of argv) {
-    if (afterDoubleDash) {
-      positionals.push(arg)
-    } else if (arg === "--") {
-      afterDoubleDash = true
-    } else if (arg === "--foreground") {
-      foreground = true
-    } else if (arg.startsWith("-")) {
-      return false
-    } else {
-      positionals.push(arg)
-    }
-  }
-
-  return positionals.length === 1 && positionals[0] === "daemon" && foreground
-}
+const isForegroundDaemon = (argv: ReadonlyArray<string>) =>
+  argv.length === 2 && argv[0] === "daemon" && argv[1] === "--foreground"
 
 const userOnlyRefusal = (command: string, sessionId: string) =>
   [
