@@ -2,7 +2,7 @@ import { InvalidRequestError } from "@vibest/schema/error"
 import type { Credential as Schemas, ServiceUnavailableError } from "@vibest/schema/provider"
 import { type Entry, type Info, SecretNotFoundError } from "@vibest/schema/secret"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Effect, FileSystem, Layer, Match, Path } from "effect"
+import { Clock, Context, Effect, FileSystem, Layer, Match, Option, Path, Schema } from "effect"
 import { Digest } from "effect/crypto"
 
 import { PlatformNode } from "../effect/platform.ts"
@@ -46,13 +46,21 @@ const missingMessage = (missing: ReadonlyArray<string>) =>
 const setCommand = (name: string) =>
   name.startsWith(AUTH_PREFIX) ? `vibest auth login ${name.slice(AUTH_PREFIX.length)}` : `vibest secret set ${name}`
 
+const clientSecretOf = Schema.decodeUnknownOption(
+  Schema.Struct({ clientInfo: Schema.Struct({ clientSecret: Schema.String }) }),
+)
+
 const valuesOf = (name: string, value: Schemas.Value): ReadonlyArray<Redact.Known> =>
   Match.value(value).pipe(
     Match.discriminatorsExhaustive("type")({
       key: ({ key }) => [{ name, value: key }],
-      oauth: ({ access, refresh }) => [
+      oauth: ({ access, refresh, metadata }) => [
         { name, value: access },
         { name, value: refresh },
+        ...Option.match(clientSecretOf(metadata), {
+          onNone: () => [],
+          onSome: ({ clientInfo }) => [{ name, value: clientInfo.clientSecret }],
+        }),
       ],
       external: () => [],
     }),
