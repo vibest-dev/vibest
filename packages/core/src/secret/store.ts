@@ -39,14 +39,17 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("vibest/SecretStore") {}
 
-const unavailable = (cause: { readonly message: string }) =>
-  new ServiceUnavailableError({ message: `Saved secrets are unavailable: ${cause.message}`, service: "secrets" })
-
 export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const layout = yield* Layout
   const file = path.join(layout.home, FILE)
+
+  const unavailable = (cause: { readonly message: string }) =>
+    new ServiceUnavailableError({
+      message: `Saved secrets are unavailable: ${cause.message}. Restore ${KEY_FILE} or ${KEY_ENV}, or remove ${file} and sign in again.`,
+      service: "secrets",
+    })
 
   const sealedFile = yield* SealedFile.make({
     dataFile: file,
@@ -102,7 +105,7 @@ export const make = Effect.gen(function* () {
     )
 
   const read = lock.withPermit(load)
-  yield* read
+  yield* read.pipe(Effect.catch((error) => Effect.logError(error.message)))
 
   return Service.of({ read, snapshot: () => Ref.getUnsafe(loaded) ?? EMPTY, update })
 })

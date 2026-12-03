@@ -122,21 +122,22 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   const saved = yield* input.session
   const scratchpadDir = layout.scratchpadDir(saved.projectId)
 
-  const promptText =
+  const promptText = (yield* Secret.Service).redact(
     input.systemPrompt ??
-    systemPrompt({
-      system: definition.system,
-      id: saved.sessionId,
-      checkout: true,
-      projectDir: layout.project(saved.projectId),
-      scratchpadDir,
-      agents: (yield* Agents.Service).all,
-      mcpServers,
-      preferences: text?.preferences ?? "",
-      memories: text?.memories ?? "",
-    })
+      systemPrompt({
+        system: definition.system,
+        id: saved.sessionId,
+        checkout: true,
+        projectDir: layout.project(saved.projectId),
+        scratchpadDir,
+        agents: (yield* Agents.Service).all,
+        mcpServers,
+        preferences: text?.preferences ?? "",
+        memories: text?.memories ?? "",
+      }),
+  )
 
-  const promptPath = yield* unsafeOnly(writeSystemPrompt(saved.sessionId, (yield* Secret.Service).redact(promptText)))
+  const promptPath = yield* unsafeOnly(writeSystemPrompt(saved.sessionId, promptText))
   const fs = yield* FileSystem.FileSystem
   yield* fs.makeDirectory(layout.artifacts(saved.projectId), { recursive: true }).pipe(Effect.ignore)
   yield* fs.makeDirectory(layout.scratchRoot, { recursive: true, mode: 0o700 }).pipe(Effect.ignore)

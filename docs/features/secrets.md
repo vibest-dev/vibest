@@ -63,8 +63,11 @@ When `VIBEST_SECRETS_KEY` holds the store's key, vibestd reads it once and remov
 every agent session starts with it empty, so no harness, MCP stdio server or `!command` inherits it. Working means
 with the key set for vibestd, neither an agent session nor an MCP stdio server sees it.
 
-## SEC8. vibestd does not run with secrets it cannot open
+## SEC8. Secrets that cannot be opened fail where they are used
 
-Redaction needs the stored values, so vibestd opens the secrets store when it starts and refuses to start when it
-cannot (a wrong or missing key), naming the file; it never runs as if the store were empty. Working means `vibest
-server start` fails with that message while the key is wrong, and starts with the secrets intact once the key is back.
+When vibestd cannot open the saved secrets (a wrong or missing key, a damaged file), it still starts and logs why, and
+every operation that needs them (`vibest secret` and `vibest auth` commands, credentials for providers, MCP servers
+and sessions) fails with an error naming the file and the way back: restore the key, or remove the file and sign in
+again. Redaction keeps every value vibestd already knows. Working means with a wrong key `vibest server start`
+succeeds, `vibest secret list`, `vibest secret has` and `vibest auth list` fail with that error, other commands
+work, and restoring the key brings the secrets back without a restart.

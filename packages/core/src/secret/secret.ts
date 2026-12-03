@@ -79,9 +79,9 @@ const redactStrings = (value: Schema.Json, redact: (text: string) => string): Sc
 
   if (value === null || Predicate.isNumber(value) || Predicate.isBoolean(value)) return value
   const pairs = Object.entries(value)
-  const redacted = pairs.map(([key, item]) => [key, redactStrings(item, redact)] as const)
+  const redacted = pairs.map(([key, item]) => [redact(key), redactStrings(item, redact)] as const)
 
-  if (redacted.every(([, item], index) => item === pairs[index]?.[1])) return value
+  if (redacted.every(([key, item], index) => key === pairs[index]?.[0] && item === pairs[index]?.[1])) return value
 
   return Array.isArray(value) ? redacted.map(([, item]) => item) : Object.fromEntries(redacted)
 }

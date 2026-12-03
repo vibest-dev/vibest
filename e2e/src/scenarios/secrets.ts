@@ -299,7 +299,8 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "SEC8",
-    title: "vibestd refuses to start while it cannot open the saved secrets, and starts again once the key is back",
+    title:
+      "while vibestd cannot open the saved secrets it still runs, every secret command fails naming the file and the way back, and the secrets return with the key",
     run: async (w) => {
       await w.ok(["server", "start"])
       await w.ok(["secret", "set", "deploy-token"], { stdin: `${VALUE}\n` })
@@ -307,16 +308,26 @@ const checks: ReadonlyArray<Check> = [
       const key = await fs.readFile(keyFile, "utf8")
       await w.stopServer()
       await fs.writeFile(keyFile, `${Buffer.alloc(32, 7).toString("base64")}\n`, { mode: 0o600 })
-
-      const refused = await w.vibest(["server", "start"])
-      expect(
-        refused.code !== 0 && refused.stderr.includes("Saved secrets are unavailable"),
-        `server start: ${refused.stderr}`,
-      )
-
-      await fs.writeFile(keyFile, key, { mode: 0o600 })
       await w.ok(["server", "start"])
-      expect((await w.ok(["secret", "has", "deploy-token"])).length > 0, "the secret survives")
+
+      for (const args of [
+        ["secret", "list"],
+        ["secret", "has", "deploy-token"],
+        ["auth", "list"],
+      ]) {
+        const refused = await w.vibest(args)
+        const said = refused.stderr + refused.stdout
+        expect(
+          refused.code !== 0 &&
+            said.includes("Saved secrets are unavailable") &&
+            said.includes("secrets.enc and sign in again"),
+          `vibest ${args.join(" ")}: ${said}`,
+        )
+      }
+
+      await w.ok(["mcp", "ls"])
+      await fs.writeFile(keyFile, key, { mode: 0o600 })
+      await w.ok(["secret", "has", "deploy-token"])
     },
   },
   {

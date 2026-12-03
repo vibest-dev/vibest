@@ -163,6 +163,14 @@ export interface TruncateCallInput {
 
 export type Redaction = (text: string) => string
 
+const unredacted: Redaction = (text) => text
+
+const TEXT_MIME = /^text\/|[+/](json|xml|yaml|javascript)$/
+
+const isTextMime = (mimeType: string) => TEXT_MIME.test(mimeType)
+
+const decoder = new TextDecoder()
+
 export interface TruncateResourceInput {
   readonly redact?: Redaction | undefined
   readonly server: string
@@ -308,16 +316,14 @@ export const layer = Layer.effect(
       return `[showing ${range} of ${totalLines}${lastLineCut ? " (last line cut)" : ""}; ${savedPart}]`
     }
 
-    const spillText = (spill: {
+    const spillText = (input: {
       readonly text: string
-      readonly redact: Redaction | undefined
       readonly maxBytes: number
       readonly maxLines: number
       readonly targetDir: string
       readonly label: string
     }) =>
       Effect.gen(function* () {
-        const input = { ...spill, text: spill.redact === undefined ? spill.text : spill.redact(spill.text) }
         const totalLines = countLines(input.text)
         const end = Math.min(afterLines(input.text, input.maxLines), byteBoundary(input.text, input.maxBytes))
         const shown = stripTrailingLineBreak(input.text, end)
@@ -341,6 +347,8 @@ export const layer = Layer.effect(
       const normalizedContent: Array<Mcp.CallContent> = []
       let savedMediaFile: string | undefined
 
+      const redact = input.redact ?? unredacted
+
       for (const item of input.result.content) {
         if (item.type === "media") {
           const bytes = decodeBase64(item.data)
@@ -353,14 +361,14 @@ export const layer = Layer.effect(
           continue
         }
 
-        normalizedContent.push(item)
+        normalizedContent.push({ ...item, text: redact(item.text) })
       }
 
       const textParts = normalizedContent.flatMap((item) => (item.type === "text" ? [item.text] : []))
       const baseText = joinParts(textParts)
 
       const structuredText =
-        input.result.structured !== undefined ? JSON.stringify(input.result.structured, null, 2) : undefined
+        input.result.structured !== undefined ? redact(JSON.stringify(input.result.structured, null, 2)) : undefined
 
       const structuredFits =
         structuredText === undefined ||
@@ -389,7 +397,6 @@ export const layer = Layer.effect(
         maxLines,
         targetDir,
         label: `${sanitizeSegment(input.server)}_${sanitizeSegment(input.tool)}`,
-        redact: input.redact,
       })
 
       const bounded = sliceTextItems({
@@ -419,10 +426,16 @@ export const layer = Layer.effect(
       const normalizedContents: Array<Mcp.ResourceContent> = []
       let savedBlobFile: string | undefined
 
+      const redact = input.redact ?? unredacted
+
       for (const item of input.result.contents) {
         if (item.blob !== undefined) {
           const mimeType = item.mimeType ?? "application/octet-stream"
-          const bytes = decodeBase64(item.blob)
+
+          const bytes = isTextMime(mimeType)
+            ? encoder.encode(redact(decoder.decode(decodeBase64(item.blob))))
+            : decodeBase64(item.blob)
+
           const savedPath = yield* save(bytes, extensionForMime(mimeType), targetDir)
           savedBlobFile ??= savedPath
           normalizedContents.push({
@@ -433,7 +446,7 @@ export const layer = Layer.effect(
           continue
         }
 
-        normalizedContents.push(item)
+        normalizedContents.push(item.text === undefined ? item : { ...item, text: redact(item.text) })
       }
 
       const textParts = normalizedContents.flatMap((item) => (item.text !== undefined ? [item.text] : []))
@@ -455,7 +468,6 @@ export const layer = Layer.effect(
         maxLines,
         targetDir,
         label: `${sanitizeSegment(input.server)}_resource`,
-        redact: input.redact,
       })
 
       const bounded = sliceTextItems({
@@ -483,7 +495,8 @@ export const layer = Layer.effect(
       const maxLines = options?.maxLines ?? MAX_LINES
       const targetDir = options?.scratchpadDir ?? defaultDir
 
-      const logsText = result.logs.join("\n")
+      const redact = options?.redact ?? unredacted
+      const logsText = redact(result.logs.join("\n"))
       const logsOver = countLines(logsText) > maxLines || utf8ByteLength(logsText) > maxBytes
       let nextLogs = result.logs
       let truncated = false
@@ -496,7 +509,6 @@ export const layer = Layer.effect(
           maxLines,
           targetDir,
           label: "codemode_logs",
-          redact: options?.redact,
         })
 
         nextLogs = shown.length > 0 ? [shown, marker] : [marker]
@@ -511,12 +523,13 @@ export const layer = Layer.effect(
           : result
       }
 
-      const serializedValue =
+      const serializedValue = redact(
         result.value === undefined
           ? ""
           : Predicate.isString(result.value)
             ? result.value
-            : JSON.stringify(result.value, null, 2)
+            : JSON.stringify(result.value, null, 2),
+      )
 
       const valueOver = countLines(serializedValue) > maxLines || utf8ByteLength(serializedValue) > maxBytes
 
@@ -532,7 +545,6 @@ export const layer = Layer.effect(
         maxLines,
         targetDir,
         label: "codemode",
-        redact: options?.redact,
       })
 
       const finalOutputFile = failure === undefined ? file : outputFile
