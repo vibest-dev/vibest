@@ -38,38 +38,9 @@ const buildDaemon = async (
   }
 }
 
-const buildCli = async (w: World, bin: string, cli?: { readonly version: string; readonly protocol: number }) => {
+const buildCli = async (bin: string) => {
   await fs.mkdir(path.dirname(bin), { recursive: true })
-
-  if (cli === undefined) {
-    await fs.copyFile(compiled, bin)
-    await fs.chmod(bin, 0o755)
-
-    return
-  }
-
-  const cargo = Bun.which("cargo")
-
-  const baseTarget = process.env.CARGO_TARGET_DIR
-    ? path.resolve(checkout, process.env.CARGO_TARGET_DIR)
-    : path.join(checkout, "target")
-
-  const cliTarget = path.join(baseTarget, "e2e-cli", `${cli.version.replace(/[^a-zA-Z0-9._-]/g, "_")}-p${cli.protocol}`)
-
-  const built = await w.run(checkout, [cargo ?? "cargo", "build", "--package", "vibest"], {
-    env: {
-      ...(cargo !== null && { PATH: `${path.dirname(cargo)}:${w.env().PATH}` }),
-      CARGO_TARGET_DIR: cliTarget,
-      ...(process.env.CARGO_HOME !== undefined && { CARGO_HOME: process.env.CARGO_HOME }),
-      ...(process.env.RUSTUP_HOME !== undefined && { RUSTUP_HOME: process.env.RUSTUP_HOME }),
-      VIBEST_VERSION: cli.version,
-      VIBEST_PROTOCOL: String(cli.protocol),
-    },
-    timeoutMs: 300_000,
-  })
-
-  expect(built.code === 0, `vibest cli build exited ${built.code}: ${outputOf(built)}`)
-  await fs.copyFile(path.join(cliTarget, "debug", "vibest"), bin)
+  await fs.copyFile(compiled, bin)
   await fs.chmod(bin, 0o755)
 }
 
@@ -79,7 +50,6 @@ export const buildPackagedVibest = async (
   options: {
     readonly harnessesDir?: string
     readonly patchDaemon?: (bytes: Buffer) => void
-    readonly cli?: { readonly version: string; readonly protocol: number }
   } = {},
 ) => {
   const bin = path.join(dir, "bin", "vibest")
@@ -87,7 +57,7 @@ export const buildPackagedVibest = async (
 
   await Promise.all([
     buildDaemon(w, dir, daemon, options.harnessesDir ?? harnesses, options.patchDaemon),
-    buildCli(w, bin, options.cli),
+    buildCli(bin),
   ])
 
   return bin

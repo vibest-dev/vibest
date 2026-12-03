@@ -48,11 +48,13 @@ the same harness. Moving the work to another harness or login is the creator's d
 `vibest daemon restart` onto another vibest offers to restart the agents still on an old integration, and restarts them
 in place: the same pane and conversation, a new harness process, and the new integration version.
 
-## U11. An update from an older protocol restarts the agents
+## U11. An older release updates itself
 
-One `vibest update` run by an older vibest on an older protocol ends with the agents on the old integration restarted
-by the vibest it installed: the old vibest exits 0, and the entry session and the subagent keep their session and
-conversation with a new harness process.
+An older release, installed with `install.sh`, with vibestd and Pi agents running, is updated by its own `vibest update`
+to this version: it exits 0, vibestd answers with the new version, the entry session and the subagent restart in their
+own panes with their session and conversation and a new harness process, and sessions and tasks are still listed. A
+second `vibest update` says vibest is up to date and keeps vibestd. The older release is a real build of an earlier
+commit, packed and installed the way a release is.
 
 ## U13. Installing a channel
 
@@ -60,9 +62,8 @@ conversation with a new harness process.
 `--beta`. `install.sh --beta` installs the newest release of either channel, beta or stable. Checked by
 `packages/cli/test/install-sh.test.ts` against a release list on disk.
 
-## U12. This vibest replaces an older-protocol daemon
+## U12. This vibest replaces an older release's daemon
 
-One `vibest update` run by this vibest, while vibestd is an older vibest on an older protocol, hands that vibestd over
-even when an agent's execution end lands while it drains, and restarts the agents on the old integration: the entry session and
-the subagent keep their session and conversation with a new harness process, and the new vibestd is no child of a
-vibest process.
+One `vibest update` run by this vibest, while vibestd is an older release installed with `install.sh`, replaces that
+vibestd and restarts the agents on the old integration: the entry session and the subagent keep their session,
+conversation and pane with a new harness process, and the new vibestd is no child of a vibest process.
