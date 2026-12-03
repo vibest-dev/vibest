@@ -125,7 +125,6 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         [group @ ("harness" | "agent" | "plugin" | "worktree"), "ls"] => {
             resources::from_values(group, values).map(Command::Resource)
         }
-        ["agent", "get"] => catalog::from_values("agent", "get", values).map(Command::Catalog),
         ["harness", sub @ ("models" | "usage")] => {
             catalog::from_values("harness", sub, values).map(Command::Catalog)
         }

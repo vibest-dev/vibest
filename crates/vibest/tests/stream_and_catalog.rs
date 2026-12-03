@@ -187,70 +187,13 @@ fn event_ls_follow_streams_chunked_sse_and_handles_broken_pipe_and_sigint() {
 }
 
 #[test]
-fn agent_get_and_harness_models_and_usage_match_http_contracts() {
+fn harness_models_and_usage_match_http_contracts() {
     let dir = TempDir::new("catalog");
     let sock = dir.0.join("vibest.sock");
     let sentinel = dir.0.join("cli-invoked");
     let stub = dir.0.join("stub-cli");
     write_executable(&stub, &forbid_cli_script(&sentinel));
 
-    let agent_payload = r#"{"agents":[{"id":"general","description":"Worker","plugin":"builtin","harness":"claude","provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"FULL SYSTEM"}],"invalid":[{"id":"broken","source":"/a.md","error":"first","plugin":"vibest.agent-files"},{"id":"broken","source":"/b.md","error":"second","plugin":"vibest.agent-files"}]}"#;
-
-    let server = spawn_scripted_server(
-        &sock,
-        vec![
-            Some(("200 OK", full_ping())),
-            Some(("200 OK", agent_payload.to_string())),
-        ],
-    );
-    let ok_agent = base_command(&dir.0, &stub, &dir.0)
-        .args(["agent", "get", "general", "--machine", "mini"])
-        .output()
-        .expect("agent get ok");
-    let reqs = server.join().expect("join");
-    assert!(ok_agent.status.success(), "{ok_agent:?}");
-    assert_eq!(reqs[1].route, "/api/agent?machine=mini");
-    assert_eq!(
-        String::from_utf8_lossy(&ok_agent.stdout),
-        "{\"id\":\"general\",\"description\":\"Worker\",\"plugin\":\"builtin\",\"harness\":\"claude\",\"system\":\"FULL SYSTEM\"}\n"
-    );
-
-    let _ = fs::remove_file(&sock);
-    let server = spawn_scripted_server(
-        &sock,
-        vec![
-            Some(("200 OK", full_ping())),
-            Some(("200 OK", agent_payload.to_string())),
-        ],
-    );
-    let invalid_agent = base_command(&dir.0, &stub, &dir.0)
-        .args(["agent", "get", "broken"])
-        .output()
-        .expect("agent get invalid");
-    let _ = server.join().expect("join");
-    assert_eq!(invalid_agent.status.code(), Some(1));
-    assert_eq!(
-        String::from_utf8_lossy(&invalid_agent.stderr),
-        "UnknownAgent: agent definition broken is invalid: /b.md: second\n"
-    );
-
-    let _ = fs::remove_file(&sock);
-    let server = spawn_scripted_server(
-        &sock,
-        vec![Some(("200 OK", ping_with_caps(r#""agents":false"#)))],
-    );
-    let no_cap_agent = base_command(&dir.0, &stub, &dir.0)
-        .args(["agent", "get", "general"])
-        .output()
-        .expect("agent get no cap");
-    let _ = server.join().expect("join");
-    assert_eq!(no_cap_agent.status.code(), Some(1));
-    assert_eq!(
-        String::from_utf8_lossy(&no_cap_agent.stderr),
-        "LaunchFailed: this vibestd does not list agent definitions; run vibest update\n"
-    );
-
-    let _ = fs::remove_file(&sock);
     let harnesses_payload = r#"[{"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"opus","name":"Opus","default":true}]},{"harness":"pi","binary":"pi","problem":null,"models":[]}]"#;
     let server = spawn_scripted_server(
         &sock,

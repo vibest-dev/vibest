@@ -61,10 +61,6 @@ pub const HARNESS: CommandSpec = CommandSpec::new("harness", "The harnesses vibe
     .commands(HARNESS_COMMANDS);
 
 const AGENT_LS_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(AGENT_MACHINE)];
-const AGENT_GET_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Arg(ArgSpec::required_string("id", "")),
-    ParamSpec::Flag(AGENT_MACHINE),
-];
 
 const AGENT_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
@@ -72,11 +68,6 @@ const AGENT_COMMANDS: &[CommandSpec] = &[
         "Each agent definition with its description, the plugin that added it and the harness, provider and model it starts on when a run names none; invalid lists each definition file that failed to load and why",
     )
     .params(AGENT_LS_PARAMS),
-    CommandSpec::new(
-        "get",
-        "One agent definition with the full prompt its sessions get before their session facts",
-    )
-    .params(AGENT_GET_PARAMS),
 ];
 
 pub const AGENT: CommandSpec = CommandSpec::new(

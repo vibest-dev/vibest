@@ -93,10 +93,9 @@ The user, or a session for a session it started.
 
 ### Agent definitions
 
-| Command                 | For                                                                                                                                                                                        | Who           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
-| `vibest agent ls`       | Each definition: description, who added it, and the harness, provider and model a run uses when it names none. Invalid files are listed with the reason. `--machine` asks another machine. | User or agent |
-| `vibest agent get <id>` | One definition, including the prompt its sessions get before their session facts.                                                                                                          | User or agent |
+| Command           | For                                                                                                                                                                                        | Who           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------- |
+| `vibest agent ls` | Each definition: description, who added it, and the harness, provider and model a run uses when it names none. Invalid files are listed with the reason. `--machine` asks another machine. | User or agent |
 
 Definitions are the builtin ones, one file `~/.vibest/agents/<id>.md` each, and any a plugin adds.
 

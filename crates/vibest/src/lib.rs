@@ -487,15 +487,6 @@ mod tests {
             }))
         ));
         assert_eq!(
-            classify(&os_args(&["agent", "get", "general"])),
-            Route::Command(Command::Catalog(
-                commands::catalog::CatalogCommand::AgentGet {
-                    id: "general".to_string(),
-                    machine: None,
-                }
-            ))
-        );
-        assert_eq!(
             classify(&os_args(&["harness", "models", "claude"])),
             Route::Command(Command::Catalog(
                 commands::catalog::CatalogCommand::HarnessModels {
