@@ -97,7 +97,7 @@ export const cursorWorld = async (w: World, runtime: Runtime, name: string, entr
 
   if (entry === "pi") await w.entry({ cwd: repo, processEnv: daemonEnv, ...placement })
   else {
-    await w.ok(["daemon"], { cwd: repo, env: daemonEnv })
+    await w.ok(["server", "start"], { cwd: repo, env: daemonEnv })
     await w.startEntry({ harness: "cursor", cwd: repo, processEnv: daemonEnv, timeoutMs: 120_000, ...placement })
   }
 

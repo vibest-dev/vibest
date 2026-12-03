@@ -17,7 +17,7 @@ pub use self::format::{
     runtime_sections,
 };
 use crate::VERSION;
-use crate::commands::daemon::{block_on, ping_pid, ping_protocol};
+use crate::commands::server::{block_on, ping_pid, ping_protocol};
 use crate::rpc::{write_stderr_line, write_stdout_line};
 
 const DOCTOR_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
@@ -92,7 +92,7 @@ async fn check_daemon(home: &Path, client: &Client) -> (Vec<Finding>, Option<Pin
                     "running {}{pid_suffix}, a build this vibest {VERSION} cannot talk to; runtimes and plugins are not checked",
                     info.version
                 ),
-                fix: Some("vibest daemon restart".to_string()),
+                fix: Some("vibest server restart".to_string()),
             });
         } else {
             findings.push(Finding {
@@ -104,7 +104,7 @@ async fn check_daemon(home: &Path, client: &Client) -> (Vec<Finding>, Option<Pin
                 findings.push(Finding {
                     mark: FindingMark::Note,
                     text: format!(
-                        "this vibest is {VERSION}; to run it instead: vibest daemon restart"
+                        "this vibest is {VERSION}; to run it instead: vibest server restart"
                     ),
                     fix: None,
                 });

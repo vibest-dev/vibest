@@ -52,7 +52,7 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
 
   if (entry === "pi") await w.entry({ cwd: repo, ...placement })
   else {
-    await w.ok(["daemon"], { cwd: repo })
+    await w.ok(["server", "start"], { cwd: repo })
     await w.startEntry({ harness: "agy", cwd: repo, timeoutMs: 240_000, ...placement })
   }
 
@@ -171,7 +171,7 @@ const checks: ReadonlyArray<Check> = [
       const binary = await signedIn(w)
       await w.stopDaemon()
       await useAgyBinary(w, binary)
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
 
       const list = await w.json<Array<{ harness: string; binary: string; available: boolean }>>(["harness", "ls"], {
         timeoutMs: 120_000,

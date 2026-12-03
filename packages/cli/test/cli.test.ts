@@ -93,7 +93,7 @@ describe("vibest CLI without vibestd", () => {
         "hi",
       ])
 
-      const status = vibest(home, { HOME: home, VIBEST_HOME: home }, ["status"])
+      const status = vibest(home, { HOME: home, VIBEST_HOME: home }, ["server", "status"])
 
       return { sends, send, status }
     })
@@ -111,9 +111,9 @@ describe("vibest CLI without vibestd", () => {
           const d = yield* fakeDaemon(capabilities, () => undefined, load)
           const r = yield* d.status.pipe(Effect.timeout("10 seconds"))
           assert.strictEqual(r.code, 0, `${load}: ${r.stderr}`)
-          const status = decodeJson(r.stdout) as { daemon: { status: string; load?: unknown } }
-          assert.strictEqual(status.daemon.status, "running", load)
-          assert.isUndefined(status.daemon.load, load)
+          const status = decodeJson(r.stdout) as { server: { status: string; load?: unknown } }
+          assert.strictEqual(status.server.status, "running", load)
+          assert.isUndefined(status.server.load, load)
         }
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     TIMEOUT,

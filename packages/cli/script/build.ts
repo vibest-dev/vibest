@@ -307,7 +307,7 @@ export const buildBinaries = async (
       const baseEnv = isolatedEnv(pgoHome)
       const fgOrderFile = path.join(tempDir, "order-foreground.txt")
 
-      const fgProc = Bun.spawn([probeBin, "daemon", "--foreground"], {
+      const fgProc = Bun.spawn([probeBin], {
         cwd: tempDir,
         env: { ...baseEnv, BUN_BYTECODE_ORDER_OUT: fgOrderFile },
         stdin: "ignore",
@@ -327,9 +327,7 @@ export const buildBinaries = async (
 
         if (fgProc.exitCode !== null) {
           const stderr = await new Response(fgProc.stderr).text()
-          process.stderr.write(
-            `PGO probe \`vibestd daemon --foreground\` exited early (${fgProc.exitCode}):\n${stderr}`,
-          )
+          process.stderr.write(`PGO probe \`vibestd\` exited early (${fgProc.exitCode}):\n${stderr}`)
 
           return fgProc.exitCode === 0 ? 1 : fgProc.exitCode
         }
@@ -341,9 +339,7 @@ export const buildBinaries = async (
 
           const [, stderr] = await Promise.all([fgProc.exited, new Response(fgProc.stderr).text()])
 
-          process.stderr.write(
-            `PGO probe \`vibestd daemon --foreground\` timed out waiting for ${sockPath}:\n${stderr}`,
-          )
+          process.stderr.write(`PGO probe \`vibestd\` timed out waiting for ${sockPath}:\n${stderr}`)
 
           return 1
         }
@@ -367,7 +363,7 @@ export const buildBinaries = async (
         const [exitCode, stderr] = result
 
         if (exitCode !== 0 && exitCode !== 130) {
-          process.stderr.write(`PGO probe \`vibestd daemon --foreground\` exited ${exitCode}:\n${stderr}`)
+          process.stderr.write(`PGO probe \`vibestd\` exited ${exitCode}:\n${stderr}`)
 
           return exitCode
         }

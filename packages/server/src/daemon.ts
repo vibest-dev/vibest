@@ -98,7 +98,7 @@ export const run = (host: Host, replacements: Replacements) =>
         orElse: () =>
           Effect.fail(
             new DaemonNotAnswering({
-              message: `another vibestd held ${layout.daemonInfo} for ${Duration.format(DAEMON_START_TIMEOUT)} without answering on ${layout.socket}. Nothing was changed; see vibestd.log and \`vibest status\`.`,
+              message: `another vibestd held ${layout.daemonInfo} for ${Duration.format(DAEMON_START_TIMEOUT)} without answering on ${layout.socket}. Nothing was changed; see vibestd.log and \`vibest server status\`.`,
             }),
           ),
       }),

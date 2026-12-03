@@ -17,7 +17,7 @@ type Info = {
   crashed: number
 }
 
-const list = (w: World) => w.ok(["daemon"]).then(() => w.api<Array<Info>>("/api/plugin"))
+const list = (w: World) => w.ok(["server", "start"]).then(() => w.api<Array<Info>>("/api/plugin"))
 
 const plugin = (
   id: string,
@@ -125,7 +125,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const file = path.join(w.vibestHome, "cursor-auto.ts")
       await write(file, plugin("late-config"))
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
       const pid = await w.daemonPid()
       expect(pid !== undefined, "vibestd did not start")
       expect(!(await w.activePlugins()).includes("late-config"), "the plugin was active before vibest.json existed")

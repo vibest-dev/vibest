@@ -76,7 +76,7 @@ export const withSession = async (
   const session = `${w.herdrSession}-${harness}`
   const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
   await w.stopDaemon()
-  await w.ok(["daemon"], { env: { CLAUDE_CONFIG_DIR: undefined } })
+  await w.ok(["server", "start"], { env: { CLAUDE_CONFIG_DIR: undefined } })
   await w.entry({ ...options, session, processEnv: { CLAUDE_CONFIG_DIR: undefined } })
   let id = ""
 
@@ -667,7 +667,7 @@ const checks: ReadonlyArray<Check> = [
 
       type Info = { directory: string; preferences: string; memories: string; artifacts: string }
 
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
       const own = await w.api<Info>("/api/project/info")
       await fs.mkdir(own.artifacts, { recursive: true })
       await fs.writeFile(path.join(own.artifacts, "guard-ok.md"), "ok-own\n")

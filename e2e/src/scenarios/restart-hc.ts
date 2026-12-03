@@ -13,7 +13,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-hc",
     covers: ["D7"],
     title:
-      "vibest daemon restart onto another vibest restarts an old Pi entry session in place in its herdr-core terminal, on the same session and conversation as a new process, restarts its subagent too, both show idle once their harnesses report ready, and a subagent result still reaches it",
+      "vibest server restart onto another vibest restarts an old Pi entry session in place in its herdr-core terminal, on the same session and conversation as a new process, restarts its subagent too, both show idle once their harnesses report ready, and a subagent result still reaches it",
     run: async (w) => {
       for (const bin of ["pi", "hc", "python3"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = holdsSlowMessageModel()
@@ -96,10 +96,10 @@ const checks: ReadonlyArray<Check> = [
         const before = entry()!
 
         await point(binary)
-        const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "daemon", "restart"]
+        const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "server", "restart"]
         const r = await w.run(repo, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
         const out = r.stdout.replace(/\r/g, "")
-        expect(r.code === 0, `vibest daemon restart exited ${r.code}: ${out}${r.stderr}`)
+        expect(r.code === 0, `vibest server restart exited ${r.code}: ${out}${r.stderr}`)
         expect(
           out.includes("Restarting ") && out.includes(before.id),
           `the entry session was not offered for a restart: ${out}`,

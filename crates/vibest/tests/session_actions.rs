@@ -314,7 +314,7 @@ fn mutating_errors_and_action_drops_never_retry_or_fallback_to_bun() {
             true,
             "503 Service Unavailable",
             r#"{"_tag":"DaemonStopping","method":"session.send"}"#,
-            "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest status)\n",
+            "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n",
         ),
         (
             &["interrupt", "ses_1"],

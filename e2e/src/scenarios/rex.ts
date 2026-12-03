@@ -348,8 +348,8 @@ const lifecycle = async (
   expect(replyOf(w, id).includes(CODEWORD), `the resumed session lost the codeword: ${replyOf(w, id)}`)
 
   const before = await w.daemonPid()
-  const restarted = await w.tty(["daemon", "restart"], "y\n", { cwd: repo, env: rex.env, timeoutMs: 120_000 })
-  expect(restarted.code === 0, `vibest daemon restart exited ${restarted.code}: ${restarted.stdout}${restarted.stderr}`)
+  const restarted = await w.tty(["server", "restart"], "y\n", { cwd: repo, env: rex.env, timeoutMs: 120_000 })
+  expect(restarted.code === 0, `vibest server restart exited ${restarted.code}: ${restarted.stdout}${restarted.stderr}`)
   const after = await w.daemonPid()
   expect(after !== undefined && after !== before, `vibestd was not replaced: ${before} -> ${after}`)
 
@@ -494,7 +494,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "RX2",
     title:
-      "Rex: vibest --runtime rex outside Rex starts the entry session in the project's Rex session; a session it runs answers, vibest stop closes its block, the next send resumes the same conversation in a new block, and after vibest daemon restart a send is still answered in that block; archive closes it",
+      "Rex: vibest --runtime rex outside Rex starts the entry session in the project's Rex session; a session it runs answers, vibest stop closes its block, the next send resumes the same conversation in a new block, and after vibest server restart a send is still answered in that block; archive closes it",
     run: async (w) => {
       if (!Bun.which("pi")) throw new Skip("pi not on PATH")
       const model = codewordModel()
@@ -654,7 +654,7 @@ const checks: ReadonlyArray<Check> = [
     id: "RX4",
     tier: "agent",
     title:
-      "Rex with a real model (the user's default Pi provider and model): a session started with --runtime rex keeps a codeword over vibest stop and resume, and answers after vibest daemon restart",
+      "Rex with a real model (the user's default Pi provider and model): a session started with --runtime rex keeps a codeword over vibest stop and resume, and answers after vibest server restart",
     run: async (w) => {
       if (!Bun.which("pi")) throw new Skip("pi not on PATH")
       const entry = recordingModel(() => reply("ok"))

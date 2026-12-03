@@ -286,7 +286,7 @@ const checks: ReadonlyArray<Check> = [
 
         await fs.mkdir(oldHome, { recursive: true })
 
-        const startedOld = await w.run(w.repository, [oldBin, "daemon"], {
+        const startedOld = await w.run(w.repository, [oldBin, "server", "start"], {
           env: { ...s.aEnv, VIBEST_HOME: oldHome },
         })
 

@@ -237,10 +237,7 @@ fn daemon_commands_exec_vibestd_with_exact_argv_and_vibest_cli() {
         let stdout = String::from_utf8_lossy(&out.stdout);
         let lines: Vec<&str> = stdout.lines().collect();
         assert_eq!(lines[0], format!("CLI:{}", expected_cli.display()));
-        assert_eq!(lines[1], format!("ARGC:{}", argv.len()));
-        for (idx, expected_arg) in argv.iter().enumerate() {
-            assert_eq!(lines[2 + idx], format!("ARG:{expected_arg}"));
-        }
+        assert_eq!(lines[1], "ARGC:0");
     }
 
     let preserved = run_output(
@@ -417,7 +414,7 @@ fn connect_autostarts_daemon_on_unavailable_and_reports_failure_with_clean_stdou
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stdout.is_empty());
     let recorded = fs::read_to_string(&record).expect("daemon should have been spawned");
-    assert_eq!(recorded.trim(), "daemon --foreground");
+    assert_eq!(recorded.trim(), "");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
         stderr.contains("BootFailed: mock daemon declined to bind"),
@@ -473,9 +470,7 @@ fn symlinked_bin_resolves_packaged_libexec_vibestd() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     let lines: Vec<&str> = stdout.lines().collect();
     assert_eq!(lines[0], format!("CLI:{}", expected_cli.display()));
-    assert_eq!(lines[1], "ARGC:2");
-    assert_eq!(lines[2], "ARG:daemon");
-    assert_eq!(lines[3], "ARG:--foreground");
+    assert_eq!(lines[1], "ARGC:0");
 }
 
 #[test]
@@ -484,7 +479,7 @@ fn exec_daemon_preserves_canonical_bin_path_as_argv0_in_packaged_layout() {
     let pkg_bin = dir.0.join("pkg").join("bin").join("vibest");
     let pkg_libexec = dir.0.join("pkg").join("libexec").join("vibestd");
     let usr_link = dir.0.join("usr-bin").join("vibest");
-    let script = dir.0.join("daemon");
+    let script = dir.0.join("probe.sh");
 
     fs::create_dir_all(pkg_libexec.parent().expect("pkg libexec parent"))
         .expect("mkdir pkg/libexec");
@@ -498,6 +493,7 @@ fn exec_daemon_preserves_canonical_bin_path_as_argv0_in_packaged_layout() {
         Command::new(&usr_link)
             .args(["daemon", "--foreground"])
             .current_dir(&dir.0)
+            .stdin(fs::File::open(&script).expect("open probe script"))
             .env_remove("VIBEST_CLI")
             .env_remove("VIBEST_DAEMON_EXEC"),
     );

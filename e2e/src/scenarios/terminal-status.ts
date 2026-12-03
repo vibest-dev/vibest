@@ -259,7 +259,7 @@ const statusCore = async (
 
   try {
     await hc("server", "start")
-    await w.ok(["daemon"], { env })
+    await w.ok(["server", "start"], { env })
     w.ownRuntimes.add("hc")
     await w.entry({
       runtime: "hc",

@@ -7,7 +7,7 @@ import { LOG_MAX_BYTES } from "@vibest/platform-bun/log-file"
 import { ID } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
-import { PATH_WITHOUT_HARNESS_CLIS, pingOf, recordedInfo, runVibest, tempDirectory } from "@vibest/testkit/fakes"
+import { PATH_WITHOUT_HARNESS_CLIS, pingOf, recordedInfo, runVibestd, tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, Fiber, FileSystem } from "effect"
 
 import * as Platform from "#platform"
@@ -15,10 +15,7 @@ import * as Platform from "#platform"
 const execFile = util.promisify(childProcess.execFile)
 
 const daemon = (home: string, extraEnv: Record<string, string> = {}) =>
-  runVibest(home, { HOME: home, VIBEST_HOME: home, PATH: PATH_WITHOUT_HARNESS_CLIS, ...extraEnv }, [
-    "daemon",
-    "--foreground",
-  ])
+  runVibestd(home, { HOME: home, VIBEST_HOME: home, PATH: PATH_WITHOUT_HARNESS_CLIS, ...extraEnv })
 
 describe.concurrent("vibestd.pid lock", () => {
   it.live("a lock file this user may only read: vibestd fails as unavailable, never as a second holder", () =>

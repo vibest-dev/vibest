@@ -330,7 +330,7 @@ export class World {
 
   async entry(options: Omit<Parameters<World["startEntry"]>[0], "harness" | "env" | "timeoutMs"> = {}) {
     if ((await this.entryOf(options.cwd ?? this.repository)) !== undefined) return
-    await this.ok(["daemon"], {
+    await this.ok(["server", "start"], {
       ...(options.cwd !== undefined && { cwd: options.cwd }),
       env: options.processEnv ?? {},
     })
@@ -478,7 +478,7 @@ export class World {
 
   async daemon(options: Parameters<World["vibest"]>[1] = {}) {
     await this.stopDaemon()
-    await this.ok(["daemon"], options)
+    await this.ok(["server", "start"], options)
   }
 
   async killDaemon(pid: number | undefined) {
@@ -545,7 +545,7 @@ export class World {
       return
     const marker = parsed.command.filter(Predicate.isString).join(" ")
 
-    if (marker === "" || !commandOf(parsed.pid).includes("daemon --foreground")) return
+    if (marker === "" || !commandOf(parsed.pid).includes(marker)) return
     note(parsed.pid, marker, this.root)
     this.daemons.set(home, parsed.pid)
   }

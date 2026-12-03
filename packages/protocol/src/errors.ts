@@ -57,7 +57,7 @@ export class DaemonStopping extends Schema.TaggedError<DaemonStopping>()(
   { httpApiStatus: 503 },
 ) {
   override get message() {
-    return `vibestd is stopping to be replaced; ${this.method} was not run and nothing was recorded. Run it again once vibestd is back (vibest status)`
+    return `vibestd is stopping to be replaced; ${this.method} was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)`
   }
 }
 

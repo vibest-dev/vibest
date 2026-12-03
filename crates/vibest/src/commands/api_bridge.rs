@@ -128,7 +128,7 @@ where
                 if !allow_start {
                     return Err(BridgeError::Api(ApiError::DaemonUnavailable {
                         message: format!(
-                            "vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest daemon",
+                            "vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start",
                             socket.display()
                         ),
                         socket,

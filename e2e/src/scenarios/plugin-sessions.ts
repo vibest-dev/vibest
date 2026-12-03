@@ -239,7 +239,7 @@ const reminderChecks: ReadonlyArray<Check> = [
         await completed(w, gap)
         await w.stopDaemon()
         await configurePlugins(w, (list) => [...list, REMINDER])
-        await w.ok(["daemon"], { cwd: m.repo })
+        await w.ok(["server", "start"], { cwd: m.repo })
         await active(true)
         await until(
           "the execution that ended while it was unloaded reported",

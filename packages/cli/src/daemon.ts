@@ -10,9 +10,6 @@ import { materializeEmbedded } from "./embedded-assets.ts"
 import { updater } from "./update-check.ts"
 import { VERSION } from "./version.ts"
 
-const isForegroundDaemon = (argv: ReadonlyArray<string>) =>
-  argv.length === 2 && argv[0] === "daemon" && argv[1] === "--foreground"
-
 const userOnlyRefusal = (command: string, sessionId: string) =>
   [
     `an agent may not run vibest ${command}; ask the user to.`,
@@ -59,7 +56,7 @@ const teardown: Runtime.Teardown = (exit, onExit) => {
 const replacements = [...Platform.replacements, Platform.app({ version: VERSION }), Platform.updateCheck(updater)]
 
 const runForeground = () =>
-  userOnly("daemon").pipe(
+  userOnly("server start").pipe(
     Effect.andThen(
       Effect.gen(function* () {
         const layout = yield* Layout
@@ -82,8 +79,8 @@ const runForeground = () =>
   )
 
 export const runDaemonMain = (argv: ReadonlyArray<string> = process.argv.slice(2)) => {
-  if (!isForegroundDaemon(argv)) {
-    process.stderr.write("vibestd accepts only `daemon --foreground`\n")
+  if (argv.length > 0) {
+    process.stderr.write("vibestd takes no arguments; start it with vibest server start\n")
     process.exitCode = 2
 
     return

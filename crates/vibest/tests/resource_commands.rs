@@ -338,7 +338,7 @@ fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() 
         &["attention", "reply", "att_1", "yes"],
         "503 Service Unavailable",
         r#"{"_tag":"DaemonStopping","method":"attention.reply"}"#,
-        "DaemonStopping: vibestd is stopping to be replaced; attention.reply was not run and nothing was recorded. Run it again once vibestd is back (vibest status)\n",
+        "DaemonStopping: vibestd is stopping to be replaced; attention.reply was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n",
     );
     check_err(
         &h,

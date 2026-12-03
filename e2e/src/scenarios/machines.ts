@@ -130,9 +130,7 @@ export const stopVibestd = async (home: string) => {
   if (parsed.socket !== path.join(home, "vibest.sock")) return
   const command = commandOf(pid)
 
-  if (!command.includes("daemon --foreground")) return
-
-  if (parsed.command?.some((part) => !command.includes(part))) return
+  if (!parsed.command?.length || parsed.command.some((part) => !command.includes(part))) return
   process.kill(pid, "SIGTERM")
 
   for (const deadline = Date.now() + 2_000; alive(pid) && Date.now() < deadline;) await Bun.sleep(50)
@@ -232,8 +230,8 @@ export const setup = async (
   for (const dir of ["a-r", "a-s", "a-c"]) await fs.mkdir(path.join(w.root, dir), { recursive: true })
   const hcA = await hcCore(w, "a", aEnv)
   await w.stopDaemon()
-  const daemonA = await w.run(w.repository, [options.aDaemonBinary ?? binary, "daemon"], { env: aEnv })
-  expect(daemonA.code === 0, `A: vibest daemon: ${daemonA.stderr}`)
+  const daemonA = await w.run(w.repository, [options.aDaemonBinary ?? binary, "server", "start"], { env: aEnv })
+  expect(daemonA.code === 0, `A: vibest server start: ${daemonA.stderr}`)
   await w.startEntry({
     harness: "pi",
     runtime: "hc",
@@ -339,13 +337,14 @@ export type Setup = Awaited<ReturnType<typeof setup>>
 const checks: ReadonlyArray<Check> = [
   {
     id: "M10",
-    title: "vibest status gives this machine's load: cores, CPU in use, total and available memory, working executions",
+    title:
+      "vibest server status gives this machine's load: cores, CPU in use, total and available memory, working executions",
     run: async (w) => {
-      await w.ok(["daemon"])
-      const status = await w.json<{ daemon: { status: string; load?: MachineLoad } }>(["status"])
+      await w.ok(["server", "start"])
+      const status = await w.json<{ server: { status: string; load?: MachineLoad } }>(["server", "status"])
       expect(
-        status.daemon.status === "running" && plausible(status.daemon.load),
-        `status: ${JSON.stringify(status.daemon)}`,
+        status.server.status === "running" && plausible(status.server.load),
+        `status: ${JSON.stringify(status.server)}`,
       )
     },
   },
@@ -567,7 +566,7 @@ const checks: ReadonlyArray<Check> = [
           () => s!.bDb<{ n: number }>("SELECT count(*) AS n FROM outbox WHERE acked_at IS NULL")?.n === 1,
           60_000,
         )
-        await s.okA(["daemon"])
+        await s.okA(["server", "start"])
         await until("the first notice", () => s!.notices(first, "heldone") === 1, 60_000)
 
         const second = await s.run("heldtwo")

@@ -83,7 +83,7 @@ describe("vibest.guard shell rules", () => {
       "VIBEST_SESSION_ID=; vibest ls",
       "sh -c 'env -u VIBEST_SESSION_ID vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd'",
       "echo $(VIBEST_SESSION_ID= vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd)",
-      "nohup env -i vibest daemon restart",
+      "nohup env -i vibest server restart",
       "echo a | VIBEST_SESSION_ID= xargs vibest archive",
     ])
       assert.strictEqual(

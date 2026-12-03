@@ -20,11 +20,11 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use tar::Builder;
 use vibest::VERSION;
-use vibest::commands::daemon::parse_yes_no_answer;
 use vibest::commands::doctor::{
     agent_definition_findings, doctor_verdict, plain_harness_problem, render_report,
     runtime_sections,
 };
+use vibest::commands::server::parse_yes_no_answer;
 use vibest::commands::update::{DaemonPlanAction, daemon_plan};
 use vibest_api_types::{
     AgentListResponse, AgentListResponseInvalidItem, PROTOCOL, PingResult,
@@ -240,7 +240,7 @@ fn doctor_formatting_and_verdict_match_typescript_unit_tests() {
         doctor_verdict(&[Finding {
             mark: FindingMark::Problem,
             text: "running an older build".to_string(),
-            fix: Some("vibest daemon restart".to_string()),
+            fix: Some("vibest server restart".to_string()),
         }]),
         "1 problem; run the fix lines above."
     );
@@ -326,7 +326,7 @@ fn daemon_start_and_restart_enforce_user_only_and_handle_running_and_stopped_sta
     write_executable(&stub, &forbid_cli_script(&sentinel));
 
     let agent_daemon = base_command(&home, &stub, &workdir)
-        .arg("daemon")
+        .args(["server", "start"])
         .env("VIBEST_SESSION_ID", "ses_agent")
         .output()
         .expect("run daemon as agent");
@@ -334,11 +334,11 @@ fn daemon_start_and_restart_enforce_user_only_and_handle_running_and_stopped_sta
     assert!(!sentinel.exists());
     assert!(
         String::from_utf8_lossy(&agent_daemon.stderr)
-            .contains("Forbidden: an agent may not run vibest daemon")
+            .contains("Forbidden: an agent may not run vibest server start")
     );
 
     let agent_restart = base_command(&home, &stub, &workdir)
-        .args(["daemon", "restart"])
+        .args(["server", "restart"])
         .env("VIBEST_SESSION_ID", "ses_agent")
         .output()
         .expect("run daemon restart as agent");
@@ -346,11 +346,11 @@ fn daemon_start_and_restart_enforce_user_only_and_handle_running_and_stopped_sta
     assert!(!sentinel.exists());
     assert!(
         String::from_utf8_lossy(&agent_restart.stderr)
-            .contains("Forbidden: an agent may not run vibest daemon restart")
+            .contains("Forbidden: an agent may not run vibest server restart")
     );
 
     let restart_stopped = base_command(&home, &stub, &workdir)
-        .args(["daemon", "restart"])
+        .args(["server", "restart"])
         .output()
         .expect("run daemon restart when stopped");
     assert_eq!(restart_stopped.status.code(), Some(1));
@@ -367,7 +367,7 @@ fn daemon_start_and_restart_enforce_user_only_and_handle_running_and_stopped_sta
     );
     let server = spawn_one_shot_server(&sock, "200 OK", Box::leak(ping_json.into_boxed_str()));
     let started = base_command(&home, &stub, &workdir)
-        .arg("daemon")
+        .args(["server", "start"])
         .output()
         .expect("run daemon when already running");
     let req = server.join().expect("join server");
@@ -409,7 +409,7 @@ fn daemon_restart_checks_interactive_terminal_before_stopping() {
     });
 
     let non_tty = base_command(&home, &stub, &workdir)
-        .args(["daemon", "restart"])
+        .args(["server", "restart"])
         .output()
         .expect("run daemon restart non-interactively");
     assert_eq!(non_tty.status.code(), Some(1));

@@ -93,8 +93,8 @@ export const claudeEntry = async (
   const repo = await project(w, name)
   const env = `PI_CODING_AGENT_DIR=${await piDir(w, `pi-${name}`, model.url)}`
   await w.stopDaemon()
-  const daemon = await w.run(repo, [install?.wrapper ?? binary, "daemon"], { env: install?.env ?? {} })
-  expect(daemon.code === 0, `vibest daemon exited ${daemon.code}: ${daemon.stderr}${daemon.stdout}`)
+  const daemon = await w.run(repo, [install?.wrapper ?? binary, "server", "start"], { env: install?.env ?? {} })
+  expect(daemon.code === 0, `vibest server start exited ${daemon.code}: ${daemon.stderr}${daemon.stdout}`)
   await w.startEntry({
     harness: "claude",
     session,
@@ -341,7 +341,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S15",
     covers: ["S11", "D7"],
     title:
-      "Claude entry session over HTTP: two subagents' lines and contexts match one to one, a result arriving mid-execution still arrives, curl --unix-socket take (a batch nobody accepts ends not_started and fails its row) / project and protocol mismatch, and delivery after `vibest daemon restart`; S11: a result still arrives as one line with its context after /clear, and after the entry session is stopped (SIGTERM) and `vibest` resumes it in the same pane",
+      "Claude entry session over HTTP: two subagents' lines and contexts match one to one, a result arriving mid-execution still arrives, curl --unix-socket take (a batch nobody accepts ends not_started and fails its row) / project and protocol mismatch, and delivery after `vibest server restart`; S11: a result still arrives as one line with its context after /clear, and after the entry session is stopped (SIGTERM) and `vibest` resumes it in the same pane",
     run: async (w) => {
       for (const bin of ["pi", "herdr", "claude", "curl"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = delegatingModel("pi")
@@ -511,7 +511,7 @@ const checks: ReadonlyArray<Check> = [
         stopped = []
 
         await until("the batch nobody accepted stays reserved", () => status(id) === "delivering", 60_000)
-        const restart = await w.tty(["daemon", "restart"], "y\n", { cwd: c.repo, timeoutMs: 60_000 })
+        const restart = await w.tty(["server", "restart"], "y\n", { cwd: c.repo, timeoutMs: 60_000 })
         expect(restart.code === 0, `daemon restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
         const after = c.delivered(b)
         await w.ok(["send", b, "--", ask("cmafter")], { cwd: c.repo })
@@ -527,7 +527,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S12",
     covers: ["D7"],
     title:
-      "Pi entry session: each result reaches the real Pi TUI as its own execution: a Claude subagent's first and second result, and one after `vibest daemon restart`",
+      "Pi entry session: each result reaches the real Pi TUI as its own execution: a Claude subagent's first and second result, and one after `vibest server restart`",
     run: async (w) => {
       for (const bin of ["pi", "herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
 
@@ -572,7 +572,7 @@ const checks: ReadonlyArray<Check> = [
         await reached("the entry session's execution on the first result", "done-zero")
         await reached("the entry session's execution on the Claude subagent's first result", "done-one")
         await reached("the entry session's execution on the Claude subagent's second result", "done-two")
-        const restart = await w.tty(["daemon", "restart"], "y\n", { cwd: repo, timeoutMs: 60_000 })
+        const restart = await w.tty(["server", "restart"], "y\n", { cwd: repo, timeoutMs: 60_000 })
         expect(restart.code === 0, `daemon restart exited ${restart.code}: ${restart.stdout}${restart.stderr}`)
         await w.ok(["send", model.sessionId(), ask("three")], { cwd: repo })
         await reached("the entry session's execution on a result after vibestd restarted", "done-three")
@@ -755,7 +755,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S19",
     covers: ["D7", "S4"],
     title:
-      "a Pi subagent with herdr's own Pi hook starts its first execution within seconds of vibest run: vibest daemon restart is not refused and vibest interrupt stops it while the model still holds the execution",
+      "a Pi subagent with herdr's own Pi hook starts its first execution within seconds of vibest run: vibest server restart is not refused and vibest interrupt stops it while the model still holds the execution",
     run: async (w) => {
       for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = heldModel()
@@ -793,14 +793,14 @@ const checks: ReadonlyArray<Check> = [
         await until("the subagent's first execution at the model", () => model.held() > 0, 15_000)
         const t0 = Date.now()
 
-        const restart = await w.tty(["daemon", "restart"], "y\n", {
+        const restart = await w.tty(["server", "restart"], "y\n", {
           cwd: repo,
           timeoutMs: 60_000,
         })
 
         expect(
           restart.code === 0,
-          `vibest daemon restart exited ${restart.code} after ${Date.now() - t0} ms: ${restart.stderr}${restart.stdout}\nvibestd.log:\n${await log()}`,
+          `vibest server restart exited ${restart.code} after ${Date.now() - t0} ms: ${restart.stderr}${restart.stdout}\nvibestd.log:\n${await log()}`,
         )
         const stop = await w.vibest(["interrupt", sub], { cwd: repo, timeoutMs: 60_000 })
         expect(

@@ -19,12 +19,12 @@ use self::support::{
 };
 use crate::VERSION;
 use crate::caller::check_user_only;
-use crate::commands::daemon::ping_protocol;
-use crate::commands::daemon::replace::{
+use crate::commands::server::ping_protocol;
+use crate::commands::server::replace::{
     DaemonTarget, ReplaceOutcome, left_message, replace_daemon,
 };
-use crate::commands::daemon::restart_agents::{RestartCaller, restart_agents};
-use crate::commands::daemon::{
+use crate::commands::server::restart_agents::{RestartCaller, restart_agents};
+use crate::commands::server::{
     block_on, daemon_options_for_target, described, probe_version_display, self_command,
 };
 use crate::parse::Values;
@@ -260,14 +260,14 @@ impl Rollback {
         if let Err(err) = link_version(&self.share_dir, &self.bin_dir, &self.previous_bin, VERSION)
         {
             return format!(
-                "Rolling back failed: {} could not link to vibest {VERSION} again ({err}). To go back by hand: {}, then vibest daemon",
+                "Rolling back failed: {} could not link to vibest {VERSION} again ({err}). To go back by hand: {}, then vibest server start",
                 link.display(),
                 self.by_hand()
             );
         }
         let Some(command) = old.and_then(|ping| ping.command.clone()) else {
             return format!(
-                "Rolled back: {} links to vibest {VERSION} again. Start vibestd with: vibest daemon",
+                "Rolled back: {} links to vibest {VERSION} again. Start vibestd with: vibest server start",
                 link.display()
             );
         };
@@ -282,7 +282,7 @@ impl Rollback {
                 described(&ping)
             ),
             Err(err) => format!(
-                "Rolled back: {} links to vibest {VERSION} again, but the old vibestd did not start either ({err}). Start it with: vibest daemon",
+                "Rolled back: {} links to vibest {VERSION} again, but the old vibestd did not start either ({err}). Start it with: vibest server start",
                 link.display()
             ),
         }
@@ -389,7 +389,7 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
                         rollback.by_hand()
                     ),
                     (None, _) => format!(
-                        "{head}. See {}/vibestd.log and vibest status; to start vibestd: vibest daemon",
+                        "{head}. See {}/vibestd.log and vibest server status; to start vibestd: vibest server start",
                         home.display()
                     ),
                 });

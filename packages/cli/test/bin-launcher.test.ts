@@ -77,9 +77,9 @@ it("bin/vibest self-heals via symlink so the platform binary resolves sibling li
       { mode: 0o755 },
     )
 
-    const first = childProcess.spawnSync(cliBin, ["status"], { encoding: "utf8" })
+    const first = childProcess.spawnSync(cliBin, ["server", "status"], { encoding: "utf8" })
     assert.strictEqual(first.status, 0, first.stderr)
-    assert.strictEqual(first.stdout.trim(), "LIBEXEC_OK:status")
+    assert.strictEqual(first.stdout.trim(), "LIBEXEC_OK:server status")
     assert.isTrue(fs.lstatSync(cliBin).isSymbolicLink())
 
     const second = childProcess.spawnSync(cliBin, ["ls"], { encoding: "utf8" })
@@ -123,9 +123,9 @@ it("bin/vibest resolves strict pnpm directory-symlink layouts using physical pat
     const invoked = path.join(topBinDir, "vibest")
     fs.symlinkSync("../@vibest/cli/bin/vibest", invoked)
 
-    const first = childProcess.spawnSync(invoked, ["status"], { encoding: "utf8" })
+    const first = childProcess.spawnSync(invoked, ["server", "status"], { encoding: "utf8" })
     assert.strictEqual(first.status, 0, first.stderr)
-    assert.strictEqual(first.stdout.trim(), "PNPM_LIBEXEC_OK:status")
+    assert.strictEqual(first.stdout.trim(), "PNPM_LIBEXEC_OK:server status")
     assert.isTrue(fs.lstatSync(storeCliBin).isSymbolicLink())
 
     const second = childProcess.spawnSync(invoked, ["ls"], { encoding: "utf8" })

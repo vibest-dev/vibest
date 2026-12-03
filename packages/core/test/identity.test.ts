@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { HOST_ID_TIMEOUT, ioregUuid, loadIdentity, readHostId, shortHostName } from "@vibest/core/identity"
 import { ID } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { runVibest, tempDirectory } from "@vibest/testkit/fakes"
+import { runVibestd, tempDirectory } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Duration, Effect, Fiber, FileSystem, Path } from "effect"
 import { TestClock } from "effect/testing"
@@ -100,11 +100,7 @@ describe("identity.json", () => {
       const layout = yield* Layout.make(yield* tempDirectory("vibest-home-"))
       yield* fs.writeFileString(layout.identity, "garbage")
 
-      const run = yield* runVibest(
-        layout.home,
-        { HOME: layout.home, VIBEST_HOME: layout.home, PATH: "/usr/bin:/bin" },
-        ["daemon", "--foreground"],
-      )
+      const run = yield* runVibestd(layout.home, { HOME: layout.home, VIBEST_HOME: layout.home, PATH: "/usr/bin:/bin" })
 
       assert.strictEqual(run.code, 1)
       assert.include(yield* fs.readFileString(layout.log), "is not a vibest identity file")

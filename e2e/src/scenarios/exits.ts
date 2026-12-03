@@ -14,7 +14,7 @@ export const piProject = async (w: World, name: string) => {
   const env = {}
   const repo = await project(w, name)
   const pi = `PI_CODING_AGENT_DIR=${await piDir(w, `pi-${name}`, model.url)}`
-  const startDaemon = () => w.ok(["daemon"], { env })
+  const startDaemon = () => w.ok(["server", "start"], { env })
   await w.stopDaemon()
   await startDaemon()
   await w.startEntry({
@@ -268,8 +268,8 @@ const checks: ReadonlyArray<Check> = [
 
         const a = await p.runSub("a")
         await until("(a) held", () => p.model.held() > 0, 60_000)
-        const restart = await w.tty(["daemon", "restart"], "y\n", { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
-        expect(restart.code === 0, `vibest daemon restart exited ${restart.code}: ${restart.stderr}${restart.stdout}`)
+        const restart = await w.tty(["server", "restart"], "y\n", { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
+        expect(restart.code === 0, `vibest server restart exited ${restart.code}: ${restart.stderr}${restart.stdout}`)
         p.model.releaseOne()
         await one(a, "(a)")
         const b = await p.runSub("b")

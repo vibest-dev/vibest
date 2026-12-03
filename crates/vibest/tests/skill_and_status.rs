@@ -142,19 +142,19 @@ fn status_reports_not_running_natively_without_starting_daemon() {
 
     let out = env
         .cmd()
-        .arg("status")
+        .args(["server", "status"])
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
-        .expect("run vibest status");
+        .expect("run vibest server status");
     assert!(out.status.success(), "status failed: {:?}", out);
     assert!(out.stderr.is_empty());
     assert!(!env.sentinel.exists());
 
     let parsed: Value = serde_json::from_slice(&out.stdout).expect("parse status json");
     assert_eq!(parsed["client"]["version"], vibest::VERSION);
-    assert_eq!(parsed["daemon"]["status"], "not running");
+    assert_eq!(parsed["server"]["status"], "not running");
     assert_eq!(
-        parsed["daemon"]["socket"],
+        parsed["server"]["socket"],
         env.sock().to_string_lossy().as_ref()
     );
     assert!(parsed["runtimes"].is_null());
@@ -188,10 +188,10 @@ fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
 
     let out = env
         .cmd()
-        .arg("status")
+        .args(["server", "status"])
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
-        .expect("run vibest status");
+        .expect("run vibest server status");
     let requests = server.join().expect("join server");
 
     assert!(out.status.success(), "status failed: {:?}", out);
@@ -212,11 +212,11 @@ fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
     );
 
     let parsed: Value = serde_json::from_slice(&out.stdout).expect("parse status json");
-    assert_eq!(parsed["daemon"]["status"], "running");
-    assert_eq!(parsed["daemon"]["pid"], 4242);
-    assert_eq!(parsed["daemon"]["recordedPid"], 4242);
-    assert_eq!(parsed["daemon"]["sameVersion"], true);
-    assert_eq!(parsed["daemon"]["load"]["cpu"]["count"], 8);
+    assert_eq!(parsed["server"]["status"], "running");
+    assert_eq!(parsed["server"]["pid"], 4242);
+    assert_eq!(parsed["server"]["recordedPid"], 4242);
+    assert_eq!(parsed["server"]["sameVersion"], true);
+    assert_eq!(parsed["server"]["load"]["cpu"]["count"], 8);
     assert_eq!(parsed["runtimes"][0]["kind"], "hc");
 }
 
@@ -231,11 +231,11 @@ fn status_omits_load_when_capability_absent_and_suppresses_notice_in_session() {
 
     let out = env
         .cmd()
-        .arg("status")
+        .args(["server", "status"])
         .env("VIBEST_SESSION_ID", "ses_test")
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
-        .expect("run vibest status");
+        .expect("run vibest server status");
     let captured = server.join().expect("join server");
 
     assert!(out.status.success(), "status failed: {:?}", out);
@@ -244,10 +244,10 @@ fn status_omits_load_when_capability_absent_and_suppresses_notice_in_session() {
     assert!(!env.sentinel.exists());
 
     let parsed: Value = serde_json::from_slice(&out.stdout).expect("parse status json");
-    assert_eq!(parsed["daemon"]["status"], "running");
-    assert_eq!(parsed["daemon"]["sameVersion"], false);
-    assert!(parsed["daemon"]["recordedPid"].is_null());
-    assert!(parsed["daemon"].get("load").is_none());
+    assert_eq!(parsed["server"]["status"], "running");
+    assert_eq!(parsed["server"]["sameVersion"], false);
+    assert!(parsed["server"]["recordedPid"].is_null());
+    assert!(parsed["server"].get("load").is_none());
 }
 
 #[test]
@@ -261,11 +261,11 @@ fn status_empty_suppression_env_vars_do_not_suppress_update_notice() {
 
     let out = env
         .cmd()
-        .arg("status")
+        .args(["server", "status"])
         .env("VIBEST_SESSION_ID", "")
         .env("VIBEST_NO_UPDATE_CHECK", "")
         .output()
-        .expect("run vibest status with empty env vars");
+        .expect("run vibest server status with empty env vars");
     let captured = server.join().expect("join server");
 
     assert!(out.status.success(), "status failed: {:?}", out);

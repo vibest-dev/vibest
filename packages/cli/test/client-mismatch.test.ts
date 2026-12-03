@@ -84,7 +84,7 @@ describe("vibest.sock legacy and edge cases", () => {
 
       assert.strictEqual(failureTag(refused), "IncompatibleDaemon")
       assert.match(String(Exit.isFailure(refused) && Cause.pretty(refused.cause)), new RegExp(`protocol ${PROTOCOL}`))
-      assert.match(String(Exit.isFailure(refused) && Cause.pretty(refused.cause)), /vibest daemon/)
+      assert.match(String(Exit.isFailure(refused) && Cause.pretty(refused.cause)), /vibest server start/)
       const said = String(Exit.isFailure(refused) && Cause.pretty(refused.cause))
       assert.include(
         said,
@@ -145,7 +145,7 @@ describe("vibest.sock legacy and edge cases", () => {
       const lackSaid = String(Exit.isFailure(lackRefused) && Cause.pretty(lackRefused.cause))
       assert.include(lackSaid, "vibestd is older (0.9.0); run vibest update")
       assert.include(lackSaid, "has no harness.list")
-      assert.include(lackSaid, "vibest daemon restart")
+      assert.include(lackSaid, "vibest server restart")
       assert.strictEqual(
         yield* withVibest(Claim.cli({ repositoryRoot: repo }), () => Effect.succeed("no need"), {
           start: false,

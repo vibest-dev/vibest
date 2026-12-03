@@ -101,7 +101,7 @@ pub fn format_tagged_error_message(tag: &str, obj: &Map<String, Value>) -> Optio
         "DaemonStopping" => {
             let method = obj.get("method")?.as_str()?;
             Some(format!(
-                "vibestd is stopping to be replaced; {method} was not run and nothing was recorded. Run it again once vibestd is back (vibest status)"
+                "vibestd is stopping to be replaced; {method} was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)"
             ))
         }
         "DaemonBusy" => {

@@ -17,7 +17,7 @@ use vibest_sock::{
 
 use crate::VERSION;
 use crate::caller::CallerContext;
-use crate::commands::daemon::{
+use crate::commands::server::{
     described, ping_pid, ping_protocol, quoted_argv, self_command, stop_by_hand,
 };
 pub use crate::{write_stderr_line, write_stdout_line};
@@ -74,7 +74,7 @@ pub fn expect_array(value: Value) -> Option<Value> {
 
 pub fn daemon_unreachable_for_agent(socket: &Path) -> String {
     format!(
-        "DaemonUnavailable: vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest daemon",
+        "DaemonUnavailable: vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start",
         socket.display()
     )
 }
@@ -112,7 +112,7 @@ pub fn format_incompatible_daemon(socket: &Path, ping: &PingResult) -> String {
 
     let detail = if daemon_protocol.is_some_and(|proto| proto > PROTOCOL) {
         format!(
-            "{self_desc} speaks protocol {PROTOCOL}, older than {daemon_desc} on {}, which speaks {got}. Run {MISMATCH_ACTION} (again, if this was {MISMATCH_ACTION}): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest {VERSION} instead (`vibest daemon restart` cannot, as vibestd refuses this older protocol): {by_hand}.",
+            "{self_desc} speaks protocol {PROTOCOL}, older than {daemon_desc} on {}, which speaks {got}. Run {MISMATCH_ACTION} (again, if this was {MISMATCH_ACTION}): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest {VERSION} instead (`vibest server restart` cannot, as vibestd refuses this older protocol): {by_hand}.",
             socket.display()
         )
     } else {
@@ -125,7 +125,7 @@ pub fn format_incompatible_daemon(socket: &Path, ping: &PingResult) -> String {
             )
         };
         format!(
-            "{mismatch}. {daemon_desc} on {} speaks {got}; {self_desc} speaks protocol {PROTOCOL}. If `vibest daemon restart` cannot replace it: {by_hand}. A package-version difference alone does not require a restart.",
+            "{mismatch}. {daemon_desc} on {} speaks {got}; {self_desc} speaks protocol {PROTOCOL}. If `vibest server restart` cannot replace it: {by_hand}. A package-version difference alone does not require a restart.",
             socket.display()
         )
     };
@@ -657,7 +657,7 @@ mod tests {
             (
                 503,
                 r#"{"_tag":"DaemonStopping","method":"session.send"}"#,
-                "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest status)",
+                "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)",
             ),
             (
                 422,

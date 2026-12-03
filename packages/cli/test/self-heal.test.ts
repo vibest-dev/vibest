@@ -17,7 +17,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
-import { pingOf, projectOf, runVibest, stopRecorded, tempDirectory } from "@vibest/testkit/fakes"
+import { pingOf, projectOf, runVibest, runVibestd, stopRecorded, tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, Exit, Fiber, Layer, Option, Predicate, Schedule, type Schema } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -147,11 +147,11 @@ layer(Platform.services)("daemon stop and ping socket handling", (it) => {
         )
 
         const env = { HOME: layout.home, VIBEST_HOME: layout.home }
-        const daemon = yield* Effect.forkScoped(runVibest(layout.home, env, ["daemon", "--foreground"]))
+        const daemon = yield* Effect.forkScoped(runVibestd(layout.home, env))
         yield* Effect.gen(function* () {
           const old = yield* pingOf(layout.socket)
 
-          const cli = yield* runVibest(layout.home, env, ["daemon", "restart"])
+          const cli = yield* runVibest(layout.home, env, ["server", "restart"])
           assert.notStrictEqual(cli.code, 0)
           assert.include(cli.stderr, "needs a yes on a terminal; nothing was stopped")
 
@@ -226,7 +226,7 @@ layer(Platform.services)("daemon stop and ping socket handling", (it) => {
   )
 
   it.effect(
-    "a Ping that a stopping vibestd interrupts is no answer, not an interrupt of the caller (vibest daemon restart polls Ping while the old vibestd stops)",
+    "a Ping that a stopping vibestd interrupts is no answer, not an interrupt of the caller (vibest server restart polls Ping while the old vibestd stops)",
     () =>
       Effect.gen(function* () {
         const socket = path.join(yield* tempDirectory("vibest-sock-"), "vibest.sock")

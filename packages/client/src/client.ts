@@ -54,7 +54,7 @@ export const stopByHand = (socket: string, pid: number | undefined) => {
 
   return [
     `To replace it, check that \`ps -p ${p} -o command=\` shows \`daemon --foreground\` run by vibest (\`…/bin/vibest\`, or \`…/libexec/vibestd\` after an update)${pid === undefined ? " (its PID is in vibestd.pid next to the socket, not verified)" : ""},`,
-    `stop it yourself with \`kill -TERM ${p}\`, wait until \`vibest status\` shows it not running on ${socket}, then run: vibest daemon`,
+    `stop it yourself with \`kill -TERM ${p}\`, wait until \`vibest server status\` shows it not running on ${socket}, then run: vibest server start`,
   ].join(" ")
 }
 
@@ -80,10 +80,10 @@ export class IncompatibleDaemon extends Schema.TaggedError<IncompatibleDaemon>()
     const byHand = stopByHand(this.socket, this.daemon.pid).replace(/^To replace it, /, "")
 
     if (this.missing !== undefined)
-      return `vibestd is older (${this.daemonVersion || "unknown"}); run ${MISMATCH_ACTION}. ${described(this.daemonVersion, this.daemon)} on ${this.socket} has no ${this.missing}, which ${self} needs. If \`vibest daemon restart\` cannot replace it: ${byHand}.`
+      return `vibestd is older (${this.daemonVersion || "unknown"}); run ${MISMATCH_ACTION}. ${described(this.daemonVersion, this.daemon)} on ${this.socket} has no ${this.missing}, which ${self} needs. If \`vibest server restart\` cannot replace it: ${byHand}.`
 
     if (this.daemonProtocol !== null && this.daemonProtocol > PROTOCOL)
-      return `${self} speaks protocol ${PROTOCOL}, older than ${described(this.daemonVersion, this.daemon)} on ${this.socket}, which speaks ${got}. Run ${MISMATCH_ACTION} (again, if this was ${MISMATCH_ACTION}): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest ${this.client.version} instead (\`vibest daemon restart\` cannot, as vibestd refuses this older protocol): ${byHand}.`
+      return `${self} speaks protocol ${PROTOCOL}, older than ${described(this.daemonVersion, this.daemon)} on ${this.socket}, which speaks ${got}. Run ${MISMATCH_ACTION} (again, if this was ${MISMATCH_ACTION}): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest ${this.client.version} instead (\`vibest server restart\` cannot, as vibestd refuses this older protocol): ${byHand}.`
 
     const mismatch = protocolMismatch(
       PROTOCOL,
@@ -92,7 +92,7 @@ export class IncompatibleDaemon extends Schema.TaggedError<IncompatibleDaemon>()
       this.client.version,
     )
 
-    return `${mismatch.message}. ${described(this.daemonVersion, this.daemon)} on ${this.socket} speaks ${got}; ${self} speaks protocol ${PROTOCOL}. If \`vibest daemon restart\` cannot replace it: ${byHand}. A package-version difference alone does not require a restart.`
+    return `${mismatch.message}. ${described(this.daemonVersion, this.daemon)} on ${this.socket} speaks ${got}; ${self} speaks protocol ${PROTOCOL}. If \`vibest server restart\` cannot replace it: ${byHand}. A package-version difference alone does not require a restart.`
   }
 }
 
@@ -263,8 +263,8 @@ export const spawnDaemon = (command: ReadonlyArray<string>) =>
             layout.home,
             layout.log,
             ...command,
-            "daemon",
-            "--foreground",
+            "server",
+            "start",
           ],
           {
             cwd: "/",
@@ -334,7 +334,7 @@ const withVibest =
         if (options?.start === false)
           return yield* new DaemonUnavailable({
             socket: layout.socket,
-            message: `vibestd is unreachable on ${layout.socket} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest daemon`,
+            message: `vibestd is unreachable on ${layout.socket} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start`,
           })
         yield* startDaemon
       }

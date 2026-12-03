@@ -246,9 +246,9 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
       `vibestd ${daemonAfter} is a child of ${parent} (${ps("command", parent)}), which may never reap it`,
     )
 
-    const status = await run(["status"])
-    const daemon = (JSON.parse(status.stdout) as { daemon: { version?: string } }).daemon
-    expect(daemon.version === buildVersion, `vibest status after the update: ${out(status)}`)
+    const status = await run(["server", "status"])
+    const daemon = (JSON.parse(status.stdout) as { server: { version?: string } }).server
+    expect(daemon.version === buildVersion, `vibest server status after the update: ${out(status)}`)
 
     for (const [name, row, now, pane] of [
       ["subagent", before.sub, () => read("s.id = ?", sub), panes.sub],
@@ -466,8 +466,8 @@ const checks: ReadonlyArray<Check> = [
       )
 
       try {
-        const started = await install.vibest(["daemon"], {})
-        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const started = await install.vibest(["server", "start"], {})
+        expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const daemon = await w.daemonPid()
         const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
         const said = out(updated)
@@ -503,8 +503,8 @@ const checks: ReadonlyArray<Check> = [
       const release = serve(routes)
 
       try {
-        const started = await install.vibest(["daemon"], {})
-        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const started = await install.vibest(["server", "start"], {})
+        expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const daemon = await w.daemonPid()
         const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
         const said = out(updated)
@@ -564,8 +564,8 @@ const checks: ReadonlyArray<Check> = [
       )
 
       try {
-        const started = await install.vibest(["daemon"], {})
-        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const started = await install.vibest(["server", "start"], {})
+        expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const before = await w.daemonPid()
         const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
         const said = out(updated)
@@ -585,11 +585,11 @@ const checks: ReadonlyArray<Check> = [
           version.stdout.trim() === `vibest v${buildVersion}`,
           `vibest --version after the rollback: ${out(version)}`,
         )
-        const status = await install.vibest(["status"], {})
-        const daemon = (JSON.parse(status.stdout) as { daemon: { status: string; version?: string } }).daemon
+        const status = await install.vibest(["server", "status"], {})
+        const daemon = (JSON.parse(status.stdout) as { server: { status: string; version?: string } }).server
         expect(
           daemon.status === "running" && daemon.version === buildVersion,
-          `vibest status after the rollback: ${out(status)}`,
+          `vibest server status after the rollback: ${out(status)}`,
         )
         const after = await w.daemonPid()
         expect(after !== undefined && after !== before && alive(after), `vibestd ${before} -> ${after}`)
@@ -620,8 +620,8 @@ const checks: ReadonlyArray<Check> = [
       const versions = path.join(install.share, "versions")
 
       try {
-        const started = await install.vibest(["daemon"], {})
-        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const started = await install.vibest(["server", "start"], {})
+        expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const daemon = await w.daemonPid()
 
         for (const dir of [versions, install.bin]) {
@@ -660,8 +660,8 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const env = { PATH: `${path.dirname(link)}:${w.env().PATH}`, npm_config_registry: release.url }
-        const started = await w.run(w.repository, [link, "daemon"], { env })
-        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const started = await w.run(w.repository, [link, "server", "start"], { env })
+        expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const daemon = await w.daemonPid()
         const updated = await w.run(w.repository, [link, "update", "--yes"], { env, timeoutMs: 120_000 })
         const said = out(updated)
@@ -706,8 +706,8 @@ const checks: ReadonlyArray<Check> = [
       )
 
       try {
-        const started = await install.vibest(["daemon"], {})
-        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const started = await install.vibest(["server", "start"], {})
+        expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const env = { VIBEST_DOWNLOAD_URL: release.url }
         const first = install.vibest(["update", "--yes"], env, 300_000)
         await until("the first vibest update to ask for the release", () => release.asked.includes("/version"), 60_000)

@@ -74,7 +74,7 @@ export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (h
           if (!Predicate.isTagged(c, "Cli"))
             return yield* new Forbidden({
               method: "daemon.stop",
-              message: "only the user stops vibestd (vibest daemon restart); an agent may not",
+              message: "only the user stops vibestd (vibest server restart); an agent may not",
             })
 
           if (instance !== identity.instance)

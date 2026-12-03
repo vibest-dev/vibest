@@ -159,7 +159,7 @@ if (method !== "build" && !(await Bun.file(path.join(harnesses, "pi/extension.mj
       ),
     )
 
-    const started = Bun.spawnSync([binary, "daemon"], {
+    const started = Bun.spawnSync([binary, "server", "start"], {
       cwd: probeHome,
       env: { ...env, VIBEST_HOME: probeHome, VIBEST_NO_UPDATE_CHECK: "1" },
       stdin: "ignore",

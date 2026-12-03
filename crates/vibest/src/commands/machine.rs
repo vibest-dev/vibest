@@ -18,7 +18,7 @@ use crate::rpc::{
     write_json_line, write_stderr_line, write_stdout_line,
 };
 
-const NO_LOAD_HERE: &str = "this vibestd cannot read machine load; run vibest daemon restart";
+const NO_LOAD_HERE: &str = "this vibestd cannot read machine load; run vibest server restart";
 const MACHINE_INFO_OPTIONAL_FIELDS: [&str; 7] = [
     "reason",
     "vibestd",

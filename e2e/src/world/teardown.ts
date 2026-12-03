@@ -161,13 +161,16 @@ export const stopRecordedDaemon = async (root: string) => {
     const text = await fs.readFile(file, "utf8").catch(() => "")
     let pid: number | undefined
     let socket = ""
+    let marker = ""
 
     try {
-      const parsed = JSON.parse(text) as { pid?: Schema.Json; socket?: Schema.Json }
+      const parsed = JSON.parse(text) as { pid?: Schema.Json; socket?: Schema.Json; command?: Schema.Json }
 
       if (Predicate.isNumber(parsed.pid)) pid = parsed.pid
 
       if (Predicate.isString(parsed.socket)) socket = parsed.socket
+
+      if (Array.isArray(parsed.command)) marker = parsed.command.filter(Predicate.isString).join(" ")
     } catch {
       continue
     }
@@ -179,7 +182,7 @@ export const stopRecordedDaemon = async (root: string) => {
 
     if (![root, realRoot].some((dir) => [socket, realSocket].some((target) => under(dir, target)))) continue
 
-    if (!commandOf(pid).includes("daemon --foreground")) continue
+    if (marker === "" || !commandOf(pid).includes(marker)) continue
 
     try {
       process.kill(pid, "SIGTERM")
@@ -190,7 +193,7 @@ export const stopRecordedDaemon = async (root: string) => {
 
     for (const deadline = Date.now() + 2_000; alive(pid) && Date.now() < deadline;) await Bun.sleep(50)
 
-    if (alive(pid)) endOwned(pid, "daemon --foreground")
+    if (alive(pid)) endOwned(pid, marker)
   }
 }
 

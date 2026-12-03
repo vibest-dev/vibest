@@ -2,13 +2,6 @@ use super::{ArgSpec, CommandSpec, Count, FlagSpec, ParamSpec, ValueKind};
 
 const COMPLETION_SHELLS: &[&str] = &["bash", "zsh", "fish"];
 
-pub const STATUS: CommandSpec = CommandSpec::new(
-    "status",
-    "This vibest, whether vibestd is running, this machine's load when vibestd is running, and the terminal runtimes it has. Does not start vibestd",
-)
-.group("System")
-.summary("This vibest, vibestd and the terminal runtimes");
-
 pub const ONBOARD: CommandSpec = CommandSpec::new(
     "onboard",
     "Set up where vibest runs agents and which coding agent it starts: pick a terminal runtime (offering to install herdr-core when none is found) and a harness, and save both as defaults in vibest.json; an installed harness that needs a change outside vibest is offered as in vibest harness setup. Works outside a git repository. Only the user runs this",
@@ -63,24 +56,32 @@ pub const UPDATE: CommandSpec = CommandSpec::new(
 .summary("Update vibest the way it was installed")
 .params(UPDATE_PARAMS);
 
-const DAEMON_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(FlagSpec::boolean(
-    "foreground",
-    "Run vibestd in this process. Its log is vibestd.log in the vibest home",
-))];
+const SERVER_COMMANDS: &[CommandSpec] = &[
+    CommandSpec::new(
+        "start",
+        "Start vibestd in the background. Exits 0 when it is already running",
+    ),
+    CommandSpec::new(
+        "stop",
+        "Stop vibestd. Agents keep running in their terminals. May refuse while work is still finishing. Exits 0 when it is not running",
+    ),
+    CommandSpec::new(
+        "status",
+        "This vibest, whether vibestd is running, this machine's load when vibestd is running, and the terminal runtimes it has. Does not start vibestd",
+    ),
+    CommandSpec::new(
+        "restart",
+        "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations",
+    ),
+];
 
-const DAEMON_COMMANDS: &[CommandSpec] = &[CommandSpec::new(
-    "restart",
-    "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations",
-)];
-
-pub const DAEMON: CommandSpec = CommandSpec::new(
-    "daemon",
-    "Start vibestd in the background. Exits 0 when it is already running",
+pub const SERVER: CommandSpec = CommandSpec::new(
+    "server",
+    "Start, stop, restart or inspect vibestd, the background process every vibest command talks to",
 )
 .group("System")
-.summary("Start or restart vibestd")
-.params(DAEMON_PARAMS)
-.commands(DAEMON_COMMANDS);
+.summary("Start, stop, restart or inspect vibestd")
+.commands(SERVER_COMMANDS);
 
 pub const CONNECT: CommandSpec = CommandSpec::new(
     "connect",

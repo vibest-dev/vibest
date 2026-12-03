@@ -37,17 +37,17 @@ pub enum Route {
     HarnessHook(Vec<String>),
     Connect,
     Command(Command),
-    ExecDaemon,
+    ExecVibestd,
 }
 
 #[derive(Debug)]
-pub enum DaemonExecError {
+pub enum VibestdExecError {
     CurrentExe(io::Error),
     NotFound { message: String },
     ExecFailed { path: PathBuf, source: io::Error },
 }
 
-impl fmt::Display for DaemonExecError {
+impl fmt::Display for VibestdExecError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::CurrentExe(error) => {
@@ -61,7 +61,7 @@ impl fmt::Display for DaemonExecError {
     }
 }
 
-impl std::error::Error for DaemonExecError {
+impl std::error::Error for VibestdExecError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::CurrentExe(error) | Self::ExecFailed { source: error, .. } => Some(error),
@@ -91,6 +91,10 @@ pub fn classify(args: &[OsString]) -> Route {
         }
     }
 
+    if str_args == ["daemon", "--foreground"] {
+        return Route::ExecVibestd;
+    }
+
     if str_args.len() >= 2
         && str_args[0] == "harness"
         && str_args[1] == "hook"
@@ -117,7 +121,6 @@ pub fn classify(args: &[OsString]) -> Route {
                     return Route::InvalidArgs("vibest: unknown shell for completion".to_string());
                 }
                 ["connect"] => return Route::Connect,
-                ["daemon"] if parsed.values.flag_bool("foreground") => return Route::ExecDaemon,
                 _ => {}
             }
             match commands::from_parsed_with_args(&parsed, &str_args) {
@@ -128,26 +131,25 @@ pub fn classify(args: &[OsString]) -> Route {
     }
 }
 
-pub fn canonical_current_exe() -> Result<PathBuf, DaemonExecError> {
-    vibest_api::daemon::canonical_current_exe().map_err(DaemonExecError::CurrentExe)
+pub fn canonical_current_exe() -> Result<PathBuf, VibestdExecError> {
+    vibest_api::daemon::canonical_current_exe().map_err(VibestdExecError::CurrentExe)
 }
 
 pub fn resolve_daemon_exec_from(
     self_exe: &Path,
     override_exec: Option<&OsStr>,
-) -> Result<PathBuf, DaemonExecError> {
+) -> Result<PathBuf, VibestdExecError> {
     vibest_api::daemon::resolve_daemon_exec_from(self_exe, override_exec)
-        .map_err(|message| DaemonExecError::NotFound { message })
+        .map_err(|message| VibestdExecError::NotFound { message })
 }
 
-fn build_daemon_command() -> Result<(ProcessCommand, PathBuf), DaemonExecError> {
+fn build_vibestd_command() -> Result<(ProcessCommand, PathBuf), VibestdExecError> {
     let self_exe = canonical_current_exe()?;
     let override_exec = vibest_api::daemon_exec_override();
     let target = resolve_daemon_exec_from(&self_exe, override_exec.as_deref())?;
 
     let mut command = ProcessCommand::new(&target);
     command.arg0(&self_exe);
-    command.args(["daemon", "--foreground"]);
     if env::var_os("VIBEST_CLI").is_none_or(|value| value.is_empty()) {
         command.env("VIBEST_CLI", &self_exe);
     }
@@ -205,7 +207,7 @@ pub fn write_stderr_line(text: &str) {
         .and_then(|()| stderr.flush());
 }
 
-fn report_exec_error(error: DaemonExecError, code: u8) -> ExitCode {
+fn report_exec_error(error: VibestdExecError, code: u8) -> ExitCode {
     write_stderr_line(&error.to_string());
     ExitCode::from(code)
 }
@@ -213,7 +215,7 @@ fn report_exec_error(error: DaemonExecError, code: u8) -> ExitCode {
 fn report_spawn_error(target: PathBuf, error: io::Error) -> ExitCode {
     let code = exit_code_from_io_error(&error);
     report_exec_error(
-        DaemonExecError::ExecFailed {
+        VibestdExecError::ExecFailed {
             path: target,
             source: error,
         },
@@ -221,8 +223,8 @@ fn report_spawn_error(target: PathBuf, error: io::Error) -> ExitCode {
     )
 }
 
-pub fn exec_daemon() -> ExitCode {
-    let (mut command, target) = match build_daemon_command() {
+pub fn exec_vibestd() -> ExitCode {
+    let (mut command, target) = match build_vibestd_command() {
         Ok(pair) => pair,
         Err(error) => return report_exec_error(error, 127),
     };
@@ -285,7 +287,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         Route::HarnessHook(tail) => ExitCode::from(vibest_harness_hook::run_from_stdio(&tail)),
         Route::Connect => run_connect(),
         Route::Command(command) => commands::run(&command),
-        Route::ExecDaemon => exec_daemon(),
+        Route::ExecVibestd => exec_vibestd(),
     }
 }
 
@@ -577,8 +579,8 @@ mod tests {
             }))
         );
         assert_eq!(
-            classify(&os_args(&["status"])),
-            Route::Command(Command::Status)
+            classify(&os_args(&["server", "status"])),
+            Route::Command(Command::Server(commands::server::ServerCommand::Status))
         );
         assert_eq!(
             classify(&os_args(&[])),
@@ -629,12 +631,16 @@ mod tests {
             })
         );
         assert_eq!(
-            classify(&os_args(&["daemon"])),
-            Route::Command(Command::Daemon(commands::daemon::DaemonCommand::Start))
+            classify(&os_args(&["server", "start"])),
+            Route::Command(Command::Server(commands::server::ServerCommand::Start))
         );
         assert_eq!(
-            classify(&os_args(&["daemon", "restart"])),
-            Route::Command(Command::Daemon(commands::daemon::DaemonCommand::Restart))
+            classify(&os_args(&["server", "stop"])),
+            Route::Command(Command::Server(commands::server::ServerCommand::Stop))
+        );
+        assert_eq!(
+            classify(&os_args(&["server", "restart"])),
+            Route::Command(Command::Server(commands::server::ServerCommand::Restart))
         );
         assert_eq!(
             classify(&os_args(&["doctor"])),
@@ -743,7 +749,7 @@ mod tests {
 
         assert_eq!(
             classify(&os_args(&["daemon", "--foreground"])),
-            Route::ExecDaemon
+            Route::ExecVibestd
         );
 
         assert_eq!(
@@ -794,7 +800,7 @@ mod tests {
         let missing = dir.0.join("missing-daemon");
         assert!(matches!(
             resolve_daemon_exec_from(&self_exe, Some(missing.as_os_str())),
-            Err(DaemonExecError::NotFound { .. })
+            Err(VibestdExecError::NotFound { .. })
         ));
     }
 }

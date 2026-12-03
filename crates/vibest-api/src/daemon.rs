@@ -118,7 +118,7 @@ impl DaemonOptions {
             log_path,
             program,
             arg0: self_exe.into_os_string(),
-            args: vec![OsString::from("daemon"), OsString::from("--foreground")],
+            args: Vec::new(),
             env: extra_env,
             timeout: DAEMON_START_TIMEOUT,
             poll_interval: DAEMON_POLL_INTERVAL,

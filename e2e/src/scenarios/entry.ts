@@ -295,7 +295,7 @@ const checks: ReadonlyArray<Check> = [
       await git(shop, "worktree", "add", "-q", "--detach", linked)
       await fs.mkdir(path.join(shop, "src"))
 
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
       const shopProject = await info(shop)
       const adminProject = await info(admin)
       expect(adminProject !== shopProject, "admin shares shop's Project")

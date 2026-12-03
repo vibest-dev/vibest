@@ -345,7 +345,7 @@ finally:
     );
 
     let status_out = Command::new(BIN)
-        .args(["status"])
+        .args(["server", "status"])
         .current_dir(&dir.0)
         .env("VIBEST_HOME", &dir.0)
         .env("VIBEST_DAEMON_EXEC", &daemon_script)
@@ -367,10 +367,7 @@ finally:
         String::from_utf8_lossy(&ls_out.stdout),
         "{\"sessions\":[],\"machines\":[]}\n"
     );
-    assert_eq!(
-        fs::read_to_string(&args_file).expect("read args"),
-        "daemon --foreground"
-    );
+    assert_eq!(fs::read_to_string(&args_file).expect("read args"), "");
 
     if let Ok(pid_text) = fs::read_to_string(&pid_file)
         && let Ok(pid) = pid_text.trim().parse::<i32>()

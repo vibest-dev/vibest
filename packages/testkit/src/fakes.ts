@@ -103,31 +103,32 @@ export const PATH_WITHOUT_HARNESS_CLIS = "/usr/bin:/bin"
 const mainTs = `${import.meta.dirname}/../../cli/src/main.ts`
 const vibestBin = `${import.meta.dirname}/../../cli/dist/vibest`
 
-const isDaemonEntry = (args: ReadonlyArray<string>) => args[0] === "daemon" && args.includes("--foreground")
-
 export const noteRecorded = (daemonInfo: string) =>
   Effect.gen(function* () {
     const running = Option.getOrUndefined(yield* readDaemonInfo(daemonInfo))
 
     if (!running) return
     const live = commandOf(running.pid).trim()
-
-    if (!live.includes("daemon --foreground")) return
     const recorded = running.command ?? []
-    const marker = recorded.length > 0 && recorded.every((part) => live.includes(part)) ? recorded.join(" ") : live
 
-    if (marker === "" || /[\t\n]/.test(marker)) return
+    if (recorded.length === 0 || !recorded.every((part) => live.includes(part))) return
+    const marker = recorded.join(" ")
+
+    if (/[\t\n]/.test(marker)) return
     note(running.pid, marker)
   }).pipe(Effect.ignore)
 
-export const runVibest = (cwd: string, env: Record<string, string>, args: ReadonlyArray<string>, stdin = "") =>
+const run = (
+  cwd: string,
+  env: Record<string, string>,
+  program: string,
+  args: ReadonlyArray<string>,
+  stdin: string,
+  vibestd: boolean,
+) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const daemonEntry = isDaemonEntry(args)
-
-    const command = daemonEntry
-      ? yield* withStdin(stdin, process.execPath, [mainTs, ...args])
-      : yield* withStdin(stdin, vibestBin, args)
+    const command = yield* withStdin(stdin, program, args)
 
     const handle = yield* spawner.spawn(
       ChildProcess.make("sh", command, {
@@ -143,7 +144,7 @@ export const runVibest = (cwd: string, env: Record<string, string>, args: Readon
       }),
     )
 
-    if (daemonEntry) note(Number(handle.pid), mainTs)
+    if (vibestd) note(Number(handle.pid), mainTs)
     const text = (s: Stream.Stream<Uint8Array, unknown>) => Stream.mkString(Stream.decodeText(s))
 
     const [stdout, stderr, code] = yield* Effect.all([text(handle.stdout), text(handle.stderr), handle.exitCode], {
@@ -154,6 +155,12 @@ export const runVibest = (cwd: string, env: Record<string, string>, args: Readon
 
     return { stdout, stderr, code }
   }).pipe(Effect.scoped, Effect.orDie)
+
+export const runVibest = (cwd: string, env: Record<string, string>, args: ReadonlyArray<string>, stdin = "") =>
+  run(cwd, env, vibestBin, args, stdin, false)
+
+export const runVibestd = (cwd: string, env: Record<string, string>) =>
+  run(cwd, env, process.execPath, [mainTs], "", true)
 
 export const processesOn = (platform: Processes.ProcessPlatform["Service"]) =>
   Processes.layer.pipe(Layer.provide(Layer.succeed(Processes.ProcessPlatform, platform)))
@@ -233,9 +240,7 @@ const endDaemonPid = async (pid: number) => {
 const ours = (pid: number, recorded: ReadonlyArray<string> | undefined) => {
   const live = commandOf(pid)
 
-  if (!live.includes("daemon --foreground")) return false
-
-  if (recorded !== undefined && recorded.every((part) => live.includes(part))) return true
+  if (recorded !== undefined && recorded.length > 0 && recorded.every((part) => live.includes(part))) return true
 
   return live.includes(mainTs)
 }

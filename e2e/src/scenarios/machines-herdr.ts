@@ -136,8 +136,8 @@ const setup = async (w: World, evidence: string) => {
   await okB(["project", "add"])
   const aEnv = herdrEnv.a
   await w.stopDaemon()
-  const daemonA = await w.run(w.repository, [binary, "daemon"], { env: aEnv })
-  expect(daemonA.code === 0, `A: vibest daemon: ${daemonA.stderr}`)
+  const daemonA = await w.run(w.repository, [binary, "server", "start"], { env: aEnv })
+  expect(daemonA.code === 0, `A: vibest server start: ${daemonA.stderr}`)
   await w.startEntry({
     harness: "pi",
     session: sessions.a,

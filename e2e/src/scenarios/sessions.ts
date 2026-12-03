@@ -228,7 +228,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S5",
     title:
-      "vibest result has no reply before a subagent's first execution ends and then holds its reply; vibest status names the running vibestd; vibest ls lists the entry session and the subagent with its latest reply; a worktree removed from outside leaves every session listed, that row's git unknown and the other complete; after archive only vibest ls --all lists it, exited",
+      "vibest result has no reply before a subagent's first execution ends and then holds its reply; vibest server status names the running vibestd; vibest ls lists the entry session and the subagent with its latest reply; a worktree removed from outside leaves every session listed, that row's git unknown and the other complete; after archive only vibest ls --all lists it, exited",
     run: async (w) => {
       const p = await piProject(w, "s5")
 
@@ -257,13 +257,13 @@ const checks: ReadonlyArray<Check> = [
           `execution.reply: ${JSON.stringify(projected)}, vibest result: ${JSON.stringify(after.reply)}`,
         )
 
-        const status = await w.json<{ daemon: { status: string; pid: number | null } }>(["status"], {
+        const status = await w.json<{ server: { status: string; pid: number | null } }>(["server", "status"], {
           cwd: p.repo,
           env: p.env,
         })
 
         expect(
-          status.daemon.status === "running" && status.daemon.pid === (await w.daemonPid()),
+          status.server.status === "running" && status.server.pid === (await w.daemonPid()),
           `status: ${JSON.stringify(status)}`,
         )
         await until("the subagent idle", () => p.idle(a), 30_000)

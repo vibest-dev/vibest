@@ -5,7 +5,7 @@ use std::time::Duration;
 use vibest_api::{CallerHeaders, Client, socket_path_in, vibest_home};
 use vibest_api_types::{AgentOutdatedResponse, AgentRestartRequest, endpoints};
 
-use crate::commands::daemon::{ask_yes_no, is_interactive};
+use crate::commands::server::{ask_yes_no, is_interactive};
 use crate::rpc::{format_incompatible_daemon, ping_matches_protocol, write_stdout_line};
 
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -25,7 +25,7 @@ async fn connected_cli_client(home: &Path) -> Result<Client, String> {
         .map_err(|error| error.to_string())?;
     let ping = client.ping().await.map_err(|_| {
         format!(
-            "DaemonUnavailable: vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest daemon",
+            "DaemonUnavailable: vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start",
             socket.display()
         )
     })?;
@@ -109,7 +109,7 @@ pub(crate) async fn restart_agents(
         if !is_interactive() {
             let how = match caller {
                 RestartCaller::Update => "vibest update --yes",
-                RestartCaller::DaemonRestart => "vibest daemon restart in a terminal",
+                RestartCaller::DaemonRestart => "vibest server restart in a terminal",
             };
             write_stdout_line(&format!(
                 "{lead} {list}. Not restarted without a terminal ({how} restarts them); {refused} until then."
