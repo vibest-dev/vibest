@@ -1,6 +1,5 @@
-use std::env;
-use std::fs;
-use std::io::{self, IsTerminal, Write};
+use std::fs::{self, File, OpenOptions, TryLockError};
+use std::io::{self, IsTerminal, Read, Seek, Write};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -73,19 +72,27 @@ impl Drop for ProgressLine {
 pub(crate) struct TempUpdateDir(PathBuf);
 
 impl TempUpdateDir {
-    pub(crate) fn create() -> io::Result<Self> {
+    pub(crate) fn create_in(parent: &Path) -> io::Result<Self> {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let dir = env::temp_dir().join(format!("vibest-update-{}-{stamp}", std::process::id()));
-        fs::create_dir_all(&dir)?;
+        fs::create_dir_all(parent)?;
+        let dir = parent.join(format!(".download.{}-{stamp}", std::process::id()));
+        fs::create_dir(&dir)?;
         Ok(Self(dir))
     }
 
     pub(crate) fn path(&self) -> &Path {
         &self.0
     }
+}
+
+pub(crate) fn check_writable(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let probe = dir.join(format!(".vibest.probe.{}", std::process::id()));
+    fs::File::create_new(&probe)?;
+    fs::remove_file(&probe)
 }
 
 impl Drop for TempUpdateDir {
@@ -108,35 +115,6 @@ pub(crate) fn resolve_curl_bin_dir(share_dir: &Path) -> PathBuf {
     PathBuf::from(home).join(".local").join("bin")
 }
 
-pub(crate) async fn run_captured(argv: &[String]) -> Result<(), String> {
-    let Some((program, rest)) = argv.split_first() else {
-        return Err("empty command".to_string());
-    };
-    let output = Command::new(program)
-        .args(rest)
-        .current_dir("/")
-        .env_remove("VIBEST_SESSION_ID")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .output()
-        .await
-        .map_err(|error| error.to_string())?;
-
-    if output.status.success() {
-        return Ok(());
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-    if !stderr.is_empty() {
-        return Err(stderr);
-    }
-    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if !stdout.is_empty() {
-        return Err(stdout);
-    }
-    Err(format!("exit {}", output.status.code().unwrap_or(1)))
-}
-
 pub(crate) async fn run_inherit(argv: &[String]) -> Result<(), String> {
     let Some((program, rest)) = argv.split_first() else {
         return Err("empty command".to_string());
@@ -157,4 +135,36 @@ pub(crate) async fn run_inherit(argv: &[String]) -> Result<(), String> {
         argv.join(" "),
         status.code().unwrap_or(1)
     ))
+}
+
+pub(crate) fn take_update_lock(home: &Path) -> Result<File, String> {
+    let path = home.join("update.lock");
+    let failed = |err: io::Error| format!("UpdateError: could not lock {}: {err}", path.display());
+    fs::create_dir_all(home).map_err(failed)?;
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(failed)?;
+    match file.try_lock() {
+        Ok(()) => {
+            file.set_len(0)
+                .and_then(|()| file.rewind())
+                .and_then(|()| write!(file, "{}", std::process::id()))
+                .map_err(failed)?;
+            Ok(file)
+        }
+        Err(TryLockError::WouldBlock) => {
+            let mut holder = String::new();
+            let _ = file.read_to_string(&mut holder);
+            let holder = holder.trim();
+            let pid = if holder.is_empty() { "unknown" } else { holder };
+            Err(format!(
+                "UpdateError: another vibest update (pid {pid}) is running; nothing was done. Run vibest update again once it has ended"
+            ))
+        }
+        Err(TryLockError::Error(err)) => Err(failed(err)),
+    }
 }

@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use vibest_api::{ApiError, DaemonOptions, ensure_daemon, log_path_in, socket_path_in};
+use vibest_api::{
+    ApiError, Client, DaemonOptions, ensure_daemon, log_path_in, socket_path_in, vibest_home,
+};
 use vibest_api_types::PingResult;
 use vibest_update::{UpdateError, probe_binary_version, shell_quote};
 
@@ -105,12 +107,27 @@ fn run_restart() -> ExitCode {
     };
 
     let result = block_on(async {
+        let home = vibest_home();
+        let old_command = match Client::unix(socket_path_in(&home)) {
+            Ok(client) => client.ping().await.ok().and_then(|ping| ping.command),
+            Err(_) => None,
+        };
         if let Err(err) = replace_daemon(&target, true).await {
             if err.outcome == ReplaceOutcome::Declined {
                 write_stdout_line(&format!("{}.", left_message(ReplaceOutcome::Declined)));
                 return Ok(());
             }
-            return Err(format!("ReplaceFailed: {}", err.message));
+            let next = match (err.outcome, old_command) {
+                (ReplaceOutcome::NotStarted, Some(old)) if old != target.command => {
+                    format!(". To run the old one again: {} daemon", quoted_argv(&old))
+                }
+                (ReplaceOutcome::NotStarted, _) => format!(
+                    ". See {}/vibestd.log; once that is fixed: vibest daemon",
+                    home.display()
+                ),
+                _ => String::new(),
+            };
+            return Err(format!("ReplaceFailed: {}{next}", err.message));
         }
 
         restart_agents(
@@ -218,6 +235,7 @@ pub(crate) fn daemon_options_for_target(
         return Err(ApiError::DaemonUnavailable {
             socket,
             message: "empty daemon command".to_string(),
+            exited: false,
         });
     };
 

@@ -1,0 +1,148 @@
+import fs from "node:fs/promises"
+import os from "node:os"
+import path from "node:path"
+
+import { detectPlatformTarget } from "@vibest/cli/platform-target"
+
+import { checkout } from "../world.ts"
+
+export const OLDER_COMMIT = "3d21eb816d32fb12db50d193250c4a2543d6dfd6"
+export const OLDER_VERSION = "0.0.1-beta.0"
+export const NEWER_VERSION = "99.0.0"
+
+const VERSIONED = ["packages", "skills", "tools/tsconfig", "tools/verify"]
+
+const run = async (cwd: string, argv: ReadonlyArray<string>, env: Record<string, string>) => {
+  const child = Bun.spawn([...argv], { cwd, env, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
+
+  const [out, err, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ])
+
+  if (code !== 0) throw new Error(`${argv.join(" ")} in ${cwd} exited ${code}:\n${(err + out).slice(-4000)}`)
+}
+
+const exists = (file: string) =>
+  fs.access(file).then(
+    () => true,
+    () => false,
+  )
+
+const buildEnv = () => ({
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(
+      (e): e is [string, string] => e[1] !== undefined && !e[0].startsWith("VIBEST_") && !e[0].startsWith("TURBO_"),
+    ),
+  ),
+  CARGO_TARGET_DIR: path.join(os.tmpdir(), "vibest-e2e-cargo-target"),
+})
+
+const setVersion = async (source: string, version: string) => {
+  const manifests = (
+    await Promise.all(
+      VERSIONED.map(async (top) => {
+        const dir = path.join(source, top)
+
+        if (await exists(path.join(dir, "package.json"))) return [path.join(dir, "package.json")]
+        const children = await fs.readdir(dir, { withFileTypes: true })
+
+        return children.filter((c) => c.isDirectory()).map((c) => path.join(dir, c.name, "package.json"))
+      }),
+    )
+  ).flat()
+
+  for (const manifest of manifests) {
+    if (!(await exists(manifest))) continue
+    const pkg = JSON.parse(await fs.readFile(manifest, "utf8")) as { version?: string }
+
+    if (pkg.version === undefined) continue
+    await fs.writeFile(manifest, `${JSON.stringify({ ...pkg, version }, null, 2)}\n`)
+  }
+}
+
+const build = async (commit: string, version: string, into: string) => {
+  const staging = await fs.mkdtemp(path.join(os.tmpdir(), "vibest-e2e-release-building-"))
+  const source = path.join(staging, "source")
+  const out = path.join(staging, "out")
+  const env = buildEnv()
+
+  try {
+    await fs.mkdir(source)
+    await run(checkout, ["sh", "-c", 'git archive "$1" | tar -x -C "$2"', "sh", commit, source], env)
+    await run(source, ["pnpm", "install", "--frozen-lockfile", "--prefer-offline"], env)
+    await setVersion(source, version)
+    await run(source, ["pnpm", "run", "build"], env)
+    await run(
+      path.join(source, "packages/cli"),
+      [
+        "bun",
+        "script/pack.ts",
+        "--target",
+        detectPlatformTarget(),
+        "--packs",
+        path.join(out, "npm"),
+        "--archives",
+        path.join(out, "github"),
+      ],
+      env,
+    )
+    await fs.copyFile(path.join(source, "packages/cli/install.sh"), path.join(out, "github", "install.sh"))
+    await fs.writeFile(path.join(out, "github", "version"), `${version}\n`)
+    await fs.rename(out, into).catch(async (error) => {
+      if (!(await exists(into))) throw error
+    })
+  } finally {
+    await fs.rm(staging, { recursive: true, force: true })
+  }
+}
+
+const take = (lock: string) =>
+  fs.writeFile(lock, String(process.pid), { flag: "wx" }).then(
+    () => true,
+    () => false,
+  )
+
+const UNWRITTEN_LOCK_GRACE_MS = 5000
+
+const stale = async (lock: string) => {
+  const pid = Number(await fs.readFile(lock, "utf8").catch(() => ""))
+
+  if (!(pid > 0)) {
+    const written = await fs.stat(lock).then(
+      (stat) => stat.mtimeMs,
+      () => Date.now(),
+    )
+
+    return Date.now() - written > UNWRITTEN_LOCK_GRACE_MS
+  }
+
+  try {
+    return !process.kill(pid, 0)
+  } catch {
+    return true
+  }
+}
+
+export const releaseBuild = async (version: string, commit = OLDER_COMMIT) => {
+  const dir = path.join(os.tmpdir(), `vibest-e2e-release-${commit}-${version}`)
+  const lock = `${dir}.lock`
+
+  for (;;) {
+    if (await exists(dir)) return dir
+
+    if (await take(lock)) break
+
+    if (await stale(lock)) await fs.rm(lock, { force: true })
+    else await Bun.sleep(2000)
+  }
+
+  try {
+    if (!(await exists(dir))) await build(commit, version, dir)
+
+    return dir
+  } finally {
+    await fs.rm(lock, { force: true })
+  }
+}

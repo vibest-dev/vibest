@@ -28,7 +28,8 @@ messages still arrive.
 ## U3. A refused stop leaves the old daemon serving
 
 When the old vibestd refuses to stop, it keeps serving as before and no new vibestd is started. When it stopped but the
-new one did not come up, `vibest update` says so and names `vibest daemon` to start it.
+new one did not come up, `vibest update` says so; for an `install.sh` install it rolls back (U16), otherwise it names
+`vibest daemon` to start one.
 Database schema changes are applied atomically in one SQLite transaction when the new vibestd starts.
 
 ## U4. A session does not update vibest
@@ -48,11 +49,17 @@ the same harness. Moving the work to another harness or login is the creator's d
 `vibest daemon restart` onto another vibest offers to restart the agents still on an old integration, and restarts them
 in place: the same pane and conversation, a new harness process, and the new integration version.
 
-## U11. An update from an older protocol restarts the agents
+## U11. An older release updates itself
 
-One `vibest update` run by an older vibest on an older protocol ends with the agents on the old integration restarted
-by the vibest it installed: the old vibest exits 0, and the entry session and the subagent keep their session and
-conversation with a new harness process.
+An older release, installed with `install.sh`, with vibestd and Pi agents running, is updated by its own `vibest update`
+to this version: it exits 0, vibestd answers with the new version, the entry session and the subagent restart in their
+own panes with their session and conversation and a new harness process, and sessions and tasks are still listed. A
+second `vibest update` says vibest is up to date and keeps vibestd. The older release is a real build of an earlier
+commit, packed and installed the way a release is.
+
+The checks that need a release newer than this one (U14 to U19) use a build of that same earlier commit labelled
+99.0.0. The commit (`OLDER_COMMIT` in `e2e/src/world/release-build.ts`) moves forward when a ledger migration or a
+protocol change lands after it, so the older release is one this version can still take over.
 
 ## U13. Installing a channel
 
@@ -60,9 +67,55 @@ conversation with a new harness process.
 `--beta`. `install.sh --beta` installs the newest release of either channel, beta or stable. Checked by
 `packages/cli/test/install-sh.test.ts` against a release list on disk.
 
-## U12. This vibest replaces an older-protocol daemon
+## U12. This vibest replaces an older release's daemon
 
-One `vibest update` run by this vibest, while vibestd is an older vibest on an older protocol, hands that vibestd over
-even when an agent's execution end lands while it drains, and restarts the agents on the old integration: the entry session and
-the subagent keep their session and conversation with a new harness process, and the new vibestd is no child of a
-vibest process.
+One `vibest update` run by this vibest, while vibestd is an older release installed with `install.sh`, replaces that
+vibestd and restarts the agents on the old integration: the entry session and the subagent keep their session,
+conversation and pane with a new harness process, and the new vibestd is no child of a vibest process.
+
+## U14. A download that fails installs nothing
+
+When the new version cannot be downloaded, `vibest update` exits 1 and says the new version cannot take over and that
+nothing was installed: the link still runs the version it ran, no new version directory is left, and vibestd keeps
+running untouched.
+
+## U15. A checksum that does not match installs nothing
+
+The archive's SHA-256 is checked against the release's `SHA256SUMS` (every release publishes one) before anything is
+unpacked. When it does not match, or the release has no `SHA256SUMS`, `vibest update` exits 1 naming the checksum file
+and installs nothing: the link, the version directories and vibestd stay as they were.
+
+## U16. A new vibestd that does not start is rolled back
+
+When the new version is installed and the old vibestd stopped, but the new vibestd exits without coming up, `vibest
+update` (an `install.sh` install) puts the old version back by itself: the link runs the old version again and the old
+vibestd is started again. It exits 1 saying the new vibestd did not start, where its log is, and that it rolled back.
+When the old vibestd does not start either, it says so and names `vibest daemon`. A new vibestd that is still starting
+when vibest stops waiting is not rolled back: `vibest update` exits 1 saying it may still be starting and names the
+command that links the old version by hand.
+
+## U17. An install the user cannot write is refused before the download
+
+For an `install.sh` install, `vibest update` stages the new version beside the installed ones (in `versions/`) and
+checks that it can write there and in the link's directory before it downloads anything. When it cannot, it exits 1
+naming the directory and how to go on (run it as the user who installed vibest, or install again where you can write),
+and the link, the version directories and vibestd stay as they were.
+
+## U18. An install owned by a package manager is updated by it
+
+`vibest update` does not replace a vibest that npm, pnpm or bun installed. When a newer version is out, it exits 1 and
+names the package manager's command that installs it (for npm, `npm install -g --prefix <prefix> @vibest/cli@<version>`)
+and then `vibest update`; it installs nothing and leaves vibestd running. Once the package manager installed the new
+version, `vibest update` says vibest is up to date, replaces vibestd and restarts the agents (U20).
+
+## U19. One update at a time
+
+`vibest update` holds a lock in the vibest home for its whole run. A second `vibest update` started meanwhile exits 1
+at once, names the pid of the one running and changes nothing; the first installs the new version and replaces vibestd
+as if it ran alone.
+
+## U20. An older npm install moves onto this version
+
+An older release installed by `npm install -g`, with vibestd and Pi agents running, is moved onto this version by
+`npm install -g` of this version and then `vibest update`: it exits 0, vibestd answers with the new version, and the entry
+session and the subagent restart in their panes with their session and conversation and a new harness process.

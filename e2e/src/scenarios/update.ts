@@ -1,6 +1,8 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { detectPlatformTarget } from "@vibest/cli/platform-target"
+
 import type { Check } from "../check.ts"
 import { ask, holdsSlowMessageModel, piDir } from "../fake-model.ts"
 import {
@@ -10,69 +12,21 @@ import {
   checkout,
   copyCompiled,
   expect,
-  harnesses,
   method,
+  packs,
+  paneOf,
   readDb,
   SESSIONS,
   Skip,
   until,
   type World,
 } from "../world.ts"
-import { buildPackagedVibest } from "../world/packaged.ts"
+import { NEWER_VERSION, OLDER_VERSION, releaseBuild } from "../world/release-build.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
-
-const swapOnce = (bytes: Buffer, from: string, to: string) => {
-  const at = bytes.indexOf(from)
-  expect(at >= 0 && bytes.indexOf(from, at + 1) < 0 && from.length === to.length, `cannot swap ${from} for ${to}`)
-  bytes.write(to, at)
-}
-
-const olderProtocol = (bytes: Buffer, protocol: number) => {
-  const found = [...bytes.toString("latin1").matchAll(new RegExp(`PROTOCOL\\d* = ${protocol}\\b`, "g"))]
-  expect(found.length === 1, `expected one PROTOCOL = ${protocol}, found ${found.length}`)
-  const from = found[0]![0]
-  swapOnce(bytes, from, from.replace(/\d+$/, String(protocol - 1).padStart(String(protocol).length)))
-}
-
-const olderVersion = (bytes: Buffer, version: string) => {
-  const found = [
-    ...bytes
-      .toString("latin1")
-      .matchAll(new RegExp(`var VERSION\\d* = "${buildVersion.replaceAll(".", "\\.")}";`, "g")),
-  ]
-
-  expect(found.length === 1, `expected one var VERSION = "${buildVersion}", found ${found.length}`)
-  const from = found[0]![0]
-
-  swapOnce(bytes, from, from.replace(buildVersion, version))
-}
-
-const olderVibest = async (w: World, share: string, version: string, protocol: number) => {
-  const dir = path.join(share, "versions", version)
-  const olderHarnesses = path.join(dir, "harnesses")
-  await fs.mkdir(dir, { recursive: true })
-  await fs.cp(harnesses, olderHarnesses, { recursive: true })
-  const extension = path.join(olderHarnesses, "pi", "extension.mjs")
-  const source = Buffer.from(await fs.readFile(extension))
-  olderProtocol(source, protocol)
-  const older = source.toString().replace(/var VERSION = "[^"]+";/, `var VERSION = "${version}";`)
-  expect(older !== source.toString(), `${extension}: its version was not found`)
-  await fs.writeFile(extension, older)
-
-  return buildPackagedVibest(w, dir, {
-    harnessesDir: olderHarnesses,
-    patchDaemon: (bytes) => {
-      olderProtocol(bytes, protocol)
-      olderVersion(bytes, version)
-    },
-    cli: { version, protocol: protocol - 1 },
-  })
-}
 
 const out = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
 
-const buildProtocol = async () =>
-  Number(/PROTOCOL = (\d+)/.exec(await fs.readFile(path.join(harnesses, "pi", "extension.mjs"), "utf8"))![1])
+const archive = `vibest-${detectPlatformTarget()}.tar.gz`
 
 const pathWithoutExtraVibests = async (w: World) => {
   const own = await fs.realpath(binary)
@@ -89,14 +43,137 @@ const pathWithoutExtraVibests = async (w: World) => {
   return kept.flat().join(":")
 }
 
-const olderAgents = async (
+const workDir = async (w: World, name: string) => {
+  await fs.mkdir(path.join(w.root, name), { recursive: true })
+
+  return fs.realpath(path.join(w.root, name))
+}
+
+const serve = (routes: Map<string, () => Response>) => {
+  const asked: Array<string> = []
+
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: (req) => {
+      const at = new URL(req.url).pathname
+      asked.push(at)
+      const route = routes.get(at)
+
+      return route === undefined ? new Response("not found", { status: 404 }) : route()
+    },
+  })
+
+  return { url: `http://127.0.0.1:${server.port}`, asked, stop: () => server.stop(true) }
+}
+
+const sha256 = async (file: string) =>
+  new Bun.CryptoHasher("sha256").update(await Bun.file(file).arrayBuffer()).digest("hex")
+
+const packThis = async (w: World, root: string) => {
+  const files = path.join(root, "this-release")
+  await copyCompiled(files)
+  const tarball = path.join(root, archive)
+  const packed = await w.run(root, ["tar", "-czf", tarball, "-C", files, "bin", "libexec"])
+  expect(packed.code === 0, `tar: ${out(packed)}`)
+
+  return tarball
+}
+
+const thisRelease = async (w: World, root: string) => {
+  const tarball = await packThis(w, root)
+  const sum = await sha256(tarball)
+
+  return serve(
+    new Map([
+      ["/version", () => new Response(`${buildVersion}\n`)],
+      [`/${archive}`, () => new Response(Bun.file(tarball))],
+      ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
+    ]),
+  )
+}
+
+const thisInstall = async (w: World, root: string) => {
+  await packThis(w, root)
+  const share = path.join(root, "share")
+  const bin = path.join(root, "bin")
+  const script = path.join(checkout, "packages", "cli", "install.sh")
+
+  const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${script}`], {
+    env: { VIBEST_DOWNLOAD_URL: `file://${root}`, VIBEST_INSTALL: share, VIBEST_BIN: bin },
+    timeoutMs: 120_000,
+  })
+
+  expect(installed.code === 0, `install.sh of this build exited ${installed.code}: ${out(installed)}`)
+  const link = path.join(bin, "vibest")
+  const linked = path.join(share, "versions", buildVersion, "bin", "vibest")
+
+  const vibest = (args: ReadonlyArray<string>, env: Record<string, string>, timeoutMs = 120_000) =>
+    w.run(w.repository, [link, ...args], { env: { PATH: `${bin}:${w.env().PATH}`, ...env }, timeoutMs })
+
+  return { link, linked, share, bin, vibest }
+}
+
+const unchanged = async (
   w: World,
-  tag: string,
-  link: string,
-  env: Record<string, string>,
-  modelUrl: string,
-  version: string,
+  install: Awaited<ReturnType<typeof thisInstall>>,
+  daemon: number | undefined,
+  said: string,
 ) => {
+  expect(
+    (await fs.readlink(install.link)) === install.linked,
+    `${install.link} no longer links to ${install.linked}: ${said}`,
+  )
+  const versions = await fs.readdir(path.join(install.share, "versions"))
+  expect(
+    versions.length === 1 && versions[0] === buildVersion,
+    `${install.share}/versions holds ${versions.join(", ")} after a failed update: ${said}`,
+  )
+  expect(
+    daemon !== undefined && (await w.daemonPid()) === daemon && alive(daemon),
+    `vibestd ${daemon} was touched: ${said}`,
+  )
+}
+
+const npmTarballs = (dir: string, version: string) => [
+  path.join(dir, `vibest-cli-${version}.tgz`),
+  path.join(dir, `vibest-cli-${detectPlatformTarget()}-${version}.tgz`),
+]
+
+const npmInstall = async (w: World, prefix: string, tarballs: ReadonlyArray<string>) => {
+  const installed = await w.run(
+    w.root,
+    ["npm", "install", "-g", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", prefix, ...tarballs],
+    { timeoutMs: 180_000 },
+  )
+
+  expect(installed.code === 0, `npm install -g --prefix ${prefix} exited ${installed.code}: ${out(installed)}`)
+
+  return path.join(prefix, "bin", "vibest")
+}
+
+const registry = (latest: string) =>
+  serve(new Map([["/-/package/@vibest/cli/dist-tags", () => Response.json({ latest, beta: latest })]]))
+
+const olderInstall = async (w: World, root: string) => {
+  const release = await releaseBuild(OLDER_VERSION)
+  const share = path.join(root, "share")
+  const bin = path.join(root, "bin")
+
+  const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${release}/github/install.sh`], {
+    env: { VIBEST_DOWNLOAD_URL: `file://${release}/github`, VIBEST_INSTALL: share, VIBEST_BIN: bin },
+    timeoutMs: 120_000,
+  })
+
+  expect(
+    installed.code === 0 && out(installed).includes(`vibest ${OLDER_VERSION} installed`),
+    `install.sh of vibest ${OLDER_VERSION} exited ${installed.code}: ${out(installed)}`,
+  )
+
+  return { link: path.join(bin, "vibest"), share, bin }
+}
+
+const olderAgents = async (w: World, tag: string, link: string, env: Record<string, string>, modelUrl: string) => {
   const session = `${w.herdrSession}-${tag}`
   const repo = await project(w, tag)
   const agentDir = await piDir(w, `pi-${tag}`, modelUrl)
@@ -144,13 +221,17 @@ const olderAgents = async (
   const sub = (JSON.parse(ran.stdout) as { id: string }).id
   await until(
     "both agents report the older integration and their conversations",
-    () => reported(entryRow(), version) && reported(read("s.id = ?", sub), version),
+    () => reported(entryRow(), OLDER_VERSION) && reported(read("s.id = ?", sub), OLDER_VERSION),
     120_000,
   )
+  const created = await vibest(["task", "create", "Ship login"])
+  expect(created.code === 0, `vibest task create exited ${created.code}: ${out(created)}`)
+  const task = (JSON.parse(created.stdout) as { id: string }).id
   const before = { entry: entryRow()!, sub: read("s.id = ?", sub)! }
+  const panes = { entry: paneOf(w, before.entry.id), sub: paneOf(w, sub) }
   const daemonBefore = await w.daemonPid()
 
-  const restartedOnBuild = async () => {
+  const restartedOnBuild = async (run: typeof vibest = vibest) => {
     const daemonAfter = await w.daemonPid()
     expect(daemonAfter !== undefined && daemonAfter !== daemonBefore, `vibestd ${daemonBefore} -> ${daemonAfter}`)
 
@@ -165,9 +246,13 @@ const olderAgents = async (
       `vibestd ${daemonAfter} is a child of ${parent} (${ps("command", parent)}), which may never reap it`,
     )
 
-    for (const [name, row, now] of [
-      ["subagent", before.sub, () => read("s.id = ?", sub)],
-      ["entry session", before.entry, entryRow],
+    const status = await run(["status"])
+    const daemon = (JSON.parse(status.stdout) as { daemon: { version?: string } }).daemon
+    expect(daemon.version === buildVersion, `vibest status after the update: ${out(status)}`)
+
+    for (const [name, row, now, pane] of [
+      ["subagent", before.sub, () => read("s.id = ?", sub), panes.sub],
+      ["entry session", before.entry, entryRow, panes.entry],
     ] as const) {
       await until(
         `the ${name} restarted on this integration`,
@@ -183,7 +268,17 @@ const olderAgents = async (
         `the ${name}'s conversation changed: ${row.harness_session_id} -> ${now()?.harness_session_id}`,
       )
       expect(!alive(row.pid!), `the ${name}'s old harness ${row.pid} still runs`)
+      expect(pane !== undefined && paneOf(w, row.id) === pane, `the ${name} left its pane ${pane}`)
     }
+
+    const listed = await run(["ls"])
+    const ids = (JSON.parse(listed.stdout) as { sessions: Array<{ id: string }> }).sessions.map((s) => s.id)
+    expect(ids.includes(before.entry.id) && ids.includes(sub), `vibest ls after the update: ${out(listed)}`)
+    const tasks = await run(["task", "ls"])
+    expect(
+      (JSON.parse(tasks.stdout) as Array<{ id: string }>).some((t) => t.id === task),
+      `vibest task ls after the update: ${out(tasks)}`,
+    )
   }
 
   return { repo, vibest, before, restartedOnBuild }
@@ -272,86 +367,52 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U11",
     title:
-      "one vibest update run by an older vibest that speaks an older protocol installs this build, replaces vibestd, and the installed vibest restarts the agents still on the old integration in place",
+      "an older release installed with install.sh, running vibestd and Pi agents, updates itself with one vibest update to this build: vibestd answers with this version, the agents restart in their panes on the same sessions and conversations, sessions and tasks are still listed, and a second vibest update keeps vibestd",
     run: async (w) => {
       for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-      const protocol = await buildProtocol()
-      const version = buildVersion.replace(/\d/g, "0")
       const model = holdsSlowMessageModel()
-      await fs.mkdir(path.join(w.root, "u11-install"), { recursive: true })
-      const root = await fs.realpath(path.join(w.root, "u11-install"))
-      const share = path.join(root, "share")
-      const bin = path.join(root, "bin")
-      const link = path.join(bin, "vibest")
-      const release = path.join(root, "release")
-      const archive = `vibest-${process.platform}-${process.arch}.tar.gz`
-      await copyCompiled(release)
-      await fs.cp(harnesses, path.join(release, "harnesses"), { recursive: true })
-
-      const packed = await w.run(root, [
-        "tar",
-        "-czf",
-        path.join(root, archive),
-        "-C",
-        release,
-        "bin",
-        "libexec",
-        "harnesses",
-      ])
-
-      expect(packed.code === 0, `tar: ${out(packed)}`)
-
-      const server = Bun.serve({
-        port: 0,
-        hostname: "127.0.0.1",
-        fetch: (req) => {
-          const url = new URL(req.url).pathname
-
-          if (url === "/version") return new Response(`${buildVersion}\n`)
-
-          if (url === "/install.sh") return new Response(Bun.file(path.join(checkout, "packages", "cli", "install.sh")))
-
-          if (url === `/${archive}`) return new Response(Bun.file(path.join(root, archive)))
-
-          return new Response("not found", { status: 404 })
-        },
-      })
+      const root = await workDir(w, "u11-install")
+      const release = await thisRelease(w, root)
 
       try {
-        const old = await olderVibest(w, share, version, protocol)
-        await fs.mkdir(bin, { recursive: true })
-        await fs.symlink(old, link)
-        await fs.writeFile(path.join(share, "bin"), `${bin}\n`)
-        await fs.writeFile(path.join(share, "current"), `${version}\n`)
+        const older = await olderInstall(w, root)
 
         const env = {
-          PATH: `${bin}:${w.env().PATH}`,
-          VIBEST_DOWNLOAD_URL: `http://127.0.0.1:${server.port}`,
+          PATH: `${older.bin}:${w.env().PATH}`,
+          VIBEST_DOWNLOAD_URL: release.url,
           npm_config_registry: "http://127.0.0.1:9",
         }
 
-        const agents = await olderAgents(w, "u11", link, env, model.url, version)
+        const agents = await olderAgents(w, "u11", older.link, env, model.url)
 
         const updated = await agents.vibest(["update", "--yes"], 300_000)
         const said = out(updated)
         expect(updated.code === 0, `vibest update exited ${updated.code}: ${said}`)
         expect(
-          said.includes(`vibest ${buildVersion} installed (was ${version})`) &&
+          said.includes(`vibest ${buildVersion} installed (was ${OLDER_VERSION})`) &&
             said.includes("vibestd replaced; agents kept running") &&
             said.includes("Restarting ") &&
             said.includes(agents.before.entry.id) &&
             said.includes(agents.before.sub.id),
           `unexpected: ${said}`,
         )
-        expect(!said.includes("IncompatibleDaemon"), `the older vibest talked to the new vibestd: ${said}`)
         expect(
-          (await fs.readlink(link)) === path.join(share, "versions", buildVersion, "bin", "vibest"),
-          `${link} does not point at ${buildVersion}`,
+          (await fs.readlink(older.link)) === path.join(older.share, "versions", buildVersion, "bin", "vibest"),
+          `${older.link} does not point at ${buildVersion}`,
         )
         await agents.restartedOnBuild()
+
+        const daemon = await w.daemonPid()
+        const again = await agents.vibest(["update", "--yes"], 120_000)
+        expect(
+          again.code === 0 &&
+            out(again).includes(`vibest ${buildVersion} is up to date`) &&
+            (await w.daemonPid()) === daemon,
+          `the second vibest update exited ${again.code}, vibestd ${daemon} -> ${await w.daemonPid()}: ${out(again)}`,
+        )
       } finally {
         model.stop()
-        await server.stop(true)
+        await release.stop()
         await w.stopDaemon()
         await dropHerdrSession(w, `${w.herdrSession}-u11`)
       }
@@ -360,18 +421,16 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U12",
     title:
-      "vibest update run by this build replaces a vibestd that an older vibest on an older protocol runs, and restarts the agents still on the old integration in place",
+      "vibest update run by this build replaces the vibestd of an older release installed with install.sh, and restarts its agents in their panes on the same sessions and conversations",
     run: async (w) => {
       for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-      const version = buildVersion.replace(/\d/g, "0")
       const model = holdsSlowMessageModel()
-      await fs.mkdir(path.join(w.root, "u12-install"), { recursive: true })
-      const root = await fs.realpath(path.join(w.root, "u12-install"))
+      const root = await workDir(w, "u12-install")
 
       try {
-        const old = await olderVibest(w, path.join(root, "share"), version, await buildProtocol())
-        const env = { PATH: `${path.dirname(old)}:${w.env().PATH}` }
-        const agents = await olderAgents(w, "u12", old, env, model.url, version)
+        const older = await olderInstall(w, root)
+        const env = { PATH: `${older.bin}:${w.env().PATH}` }
+        const agents = await olderAgents(w, "u12", older.link, env, model.url)
 
         const updated = await w.vibest(["update", "--yes"], { cwd: agents.repo, timeoutMs: 300_000 })
         const said = out(updated)
@@ -383,11 +442,339 @@ const checks: ReadonlyArray<Check> = [
             said.includes(agents.before.sub.id),
           `unexpected: ${said}`,
         )
-        await agents.restartedOnBuild()
+        await agents.restartedOnBuild((args) => w.vibest(args, { cwd: agents.repo }))
       } finally {
         model.stop()
         await w.stopDaemon()
         await dropHerdrSession(w, `${w.herdrSession}-u12`)
+      }
+    },
+  },
+  {
+    id: "U14",
+    title:
+      "a download that fails installs nothing: vibest update exits 1 saying nothing was installed, the link and the versions are as they were, and vibestd keeps running",
+    run: async (w) => {
+      const root = await workDir(w, "u14-install")
+      const install = await thisInstall(w, root)
+
+      const release = serve(
+        new Map([
+          ["/version", () => new Response(`${NEWER_VERSION}\n`)],
+          ["/SHA256SUMS", () => new Response(`${"0".repeat(64)}  ${archive}\n`)],
+        ]),
+      )
+
+      try {
+        const started = await install.vibest(["daemon"], {})
+        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const daemon = await w.daemonPid()
+        const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const said = out(updated)
+        expect(
+          updated.code === 1 &&
+            said.includes(`vibest ${NEWER_VERSION} cannot take over`) &&
+            said.includes(`Nothing was installed: vibest ${buildVersion} stays`),
+          `vibest update exited ${updated.code}: ${said}`,
+        )
+        expect(release.asked.includes(`/${archive}`), `the archive was never asked for: ${release.asked.join(" ")}`)
+        await unchanged(w, install, daemon, said)
+      } finally {
+        await release.stop()
+        await w.stopDaemon()
+      }
+    },
+  },
+  {
+    id: "U15",
+    title:
+      "an archive whose SHA-256 is not the one SHA256SUMS lists, or a release without SHA256SUMS, installs nothing: vibest update exits 1 naming the checksum file, the link and the versions are as they were, and vibestd keeps running",
+    run: async (w) => {
+      const root = await workDir(w, "u15-install")
+      const install = await thisInstall(w, root)
+      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+
+      const routes = new Map([
+        ["/version", () => new Response(`${NEWER_VERSION}\n`)],
+        [`/${archive}`, () => new Response(Bun.file(newer))],
+        ["/SHA256SUMS", () => new Response(`${"0".repeat(64)}  ${archive}\n`)],
+      ])
+
+      const release = serve(routes)
+
+      try {
+        const started = await install.vibest(["daemon"], {})
+        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const daemon = await w.daemonPid()
+        const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const said = out(updated)
+        expect(
+          updated.code === 1 &&
+            /checksum|sha-?256/i.test(said) &&
+            said.includes(`Nothing was installed: vibest ${buildVersion} stays`),
+          `vibest update exited ${updated.code}: ${said}`,
+        )
+        await unchanged(w, install, daemon, said)
+
+        routes.delete("/SHA256SUMS")
+        const unlisted = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const saidUnlisted = out(unlisted)
+        expect(
+          unlisted.code === 1 &&
+            saidUnlisted.includes("SHA256SUMS") &&
+            saidUnlisted.includes(`Nothing was installed: vibest ${buildVersion} stays`),
+          `vibest update without SHA256SUMS exited ${unlisted.code}: ${saidUnlisted}`,
+        )
+        await unchanged(w, install, daemon, saidUnlisted)
+      } finally {
+        await release.stop()
+        await w.stopDaemon()
+      }
+    },
+  },
+  {
+    id: "U16",
+    title:
+      "a new vibestd that does not start is rolled back: vibest update exits 1 saying so, the link runs this version again and this version's vibestd answers again",
+    run: async (w) => {
+      const root = await workDir(w, "u16-install")
+      const install = await thisInstall(w, root)
+      const unpacked = path.join(root, "broken-release")
+      await fs.mkdir(unpacked)
+      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const extracted = await w.run(root, ["tar", "-xzf", newer, "-C", unpacked])
+      expect(extracted.code === 0, `tar: ${out(extracted)}`)
+      await fs.writeFile(
+        path.join(unpacked, "libexec", "vibestd"),
+        "#!/bin/sh\necho 'vibestd: cannot open the catalog' >&2\nexit 1\n",
+        { mode: 0o755 },
+      )
+      const broken = path.join(root, "broken", archive)
+      await fs.mkdir(path.dirname(broken))
+      const packed = await w.run(root, ["tar", "-czf", broken, "-C", unpacked, "bin", "libexec"])
+      expect(packed.code === 0, `tar: ${out(packed)}`)
+      const sum = await sha256(broken)
+
+      const release = serve(
+        new Map([
+          ["/version", () => new Response(`${NEWER_VERSION}\n`)],
+          [`/${archive}`, () => new Response(Bun.file(broken))],
+          ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
+        ]),
+      )
+
+      try {
+        const started = await install.vibest(["daemon"], {})
+        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const before = await w.daemonPid()
+        const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const said = out(updated)
+        expect(
+          updated.code === 1 &&
+            said.includes(`vibest ${NEWER_VERSION} installed (was ${buildVersion})`) &&
+            said.includes("the new one did not start") &&
+            said.includes(
+              `Rolled back: ${install.link} links to vibest ${buildVersion} again, and vibestd ${buildVersion}`,
+            ) &&
+            said.includes("runs again"),
+          `vibest update exited ${updated.code}: ${said}`,
+        )
+        expect((await fs.readlink(install.link)) === install.linked, `${install.link} was not linked back: ${said}`)
+        const version = await install.vibest(["--version"], {})
+        expect(
+          version.stdout.trim() === `vibest v${buildVersion}`,
+          `vibest --version after the rollback: ${out(version)}`,
+        )
+        const status = await install.vibest(["status"], {})
+        const daemon = (JSON.parse(status.stdout) as { daemon: { status: string; version?: string } }).daemon
+        expect(
+          daemon.status === "running" && daemon.version === buildVersion,
+          `vibest status after the rollback: ${out(status)}`,
+        )
+        const after = await w.daemonPid()
+        expect(after !== undefined && after !== before && alive(after), `vibestd ${before} -> ${after}`)
+      } finally {
+        await release.stop()
+        await w.stopDaemon()
+      }
+    },
+  },
+  {
+    id: "U17",
+    title:
+      "an install whose version or link directory the user cannot write is refused before anything is downloaded: vibest update exits 1 naming the directory, and the link, the versions and vibestd stay as they were",
+    run: async (w) => {
+      const root = await workDir(w, "u17-install")
+      const install = await thisInstall(w, root)
+      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const sum = await sha256(newer)
+
+      const release = serve(
+        new Map([
+          ["/version", () => new Response(`${NEWER_VERSION}\n`)],
+          [`/${archive}`, () => new Response(Bun.file(newer))],
+          ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
+        ]),
+      )
+
+      const versions = path.join(install.share, "versions")
+
+      try {
+        const started = await install.vibest(["daemon"], {})
+        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const daemon = await w.daemonPid()
+
+        for (const dir of [versions, install.bin]) {
+          await fs.chmod(dir, 0o555)
+          const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+          await fs.chmod(dir, 0o755)
+          const said = out(updated)
+          expect(
+            updated.code === 1 &&
+              said.includes(`${dir} is not writable by you`) &&
+              said.includes("Nothing was installed"),
+            `vibest update with ${dir} read-only exited ${updated.code}: ${said}`,
+          )
+          await unchanged(w, install, daemon, said)
+        }
+
+        expect(!release.asked.includes(`/${archive}`), `the archive was downloaded: ${release.asked.join(" ")}`)
+      } finally {
+        await fs.chmod(versions, 0o755)
+        await fs.chmod(install.bin, 0o755)
+        await release.stop()
+        await w.stopDaemon()
+      }
+    },
+  },
+  {
+    id: "U18",
+    title:
+      "vibest installed by npm does not replace itself: vibest update exits 1 naming the npm command that installs the newer version and then vibest update, and installs nothing",
+    run: async (w) => {
+      if (method !== "npm" || packs === undefined)
+        throw new Skip("needs the npm install and its tarballs (pnpm verify)")
+      const prefix = path.join(await workDir(w, "u18-install"), "npm")
+      const link = await npmInstall(w, prefix, npmTarballs(packs, buildVersion))
+      const release = registry(NEWER_VERSION)
+
+      try {
+        const env = { PATH: `${path.dirname(link)}:${w.env().PATH}`, npm_config_registry: release.url }
+        const started = await w.run(w.repository, [link, "daemon"], { env })
+        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const daemon = await w.daemonPid()
+        const updated = await w.run(w.repository, [link, "update", "--yes"], { env, timeoutMs: 120_000 })
+        const said = out(updated)
+        expect(
+          updated.code === 1 &&
+            said.includes(`npm install -g --prefix ${prefix} @vibest/cli@${NEWER_VERSION}`) &&
+            said.includes("then run vibest update again") &&
+            said.includes("Nothing was installed"),
+          `vibest update exited ${updated.code}: ${said}`,
+        )
+        const version = await w.run(w.repository, [link, "--version"], { env })
+        expect(
+          version.stdout.trim() === `vibest v${buildVersion}`,
+          `vibest --version after the refusal: ${out(version)}`,
+        )
+        expect(
+          (await w.daemonPid()) === daemon && daemon !== undefined && alive(daemon),
+          `vibestd ${daemon} was touched`,
+        )
+      } finally {
+        await release.stop()
+        await w.stopDaemon()
+      }
+    },
+  },
+  {
+    id: "U19",
+    title:
+      "two vibest update runs at once: the second is refused at once naming the first, which installs the newer release and replaces vibestd",
+    run: async (w) => {
+      const root = await workDir(w, "u19-install")
+      const install = await thisInstall(w, root)
+      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const sum = await sha256(newer)
+
+      const release = serve(
+        new Map([
+          ["/version", () => new Response(`${NEWER_VERSION}\n`)],
+          [`/${archive}`, () => new Response(Bun.file(newer))],
+          ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
+        ]),
+      )
+
+      try {
+        const started = await install.vibest(["daemon"], {})
+        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const env = { VIBEST_DOWNLOAD_URL: release.url }
+        const first = install.vibest(["update", "--yes"], env, 300_000)
+        await until("the first vibest update to ask for the release", () => release.asked.includes("/version"), 60_000)
+        const second = await install.vibest(["update", "--yes"], env)
+        const firstDone = await first
+        expect(
+          second.code === 1 &&
+            out(second).includes("another vibest update (pid ") &&
+            out(second).includes("nothing was done"),
+          `the second vibest update exited ${second.code}: ${out(second)}`,
+        )
+        expect(
+          firstDone.code === 0 &&
+            out(firstDone).includes(`vibest ${NEWER_VERSION} installed (was ${buildVersion})`) &&
+            out(firstDone).includes("vibestd replaced"),
+          `the first vibest update exited ${firstDone.code}: ${out(firstDone)}`,
+        )
+        expect(
+          (await fs.readlink(install.link)) === path.join(install.share, "versions", NEWER_VERSION, "bin", "vibest"),
+          `${install.link} does not link to ${NEWER_VERSION}`,
+        )
+        expect(
+          release.asked.filter((at) => at === `/${archive}`).length === 1,
+          `the archive was downloaded more than once: ${release.asked.join(" ")}`,
+        )
+      } finally {
+        await release.stop()
+        await w.stopDaemon()
+      }
+    },
+  },
+  {
+    id: "U20",
+    title:
+      "an older release installed by npm, running vibestd and Pi agents, is moved onto this build by npm install -g and then vibest update: vibestd answers with this version and the agents restart in their panes on the same sessions and conversations",
+    run: async (w) => {
+      if (method !== "npm" || packs === undefined)
+        throw new Skip("needs the npm install and its tarballs (pnpm verify)")
+
+      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      const model = holdsSlowMessageModel()
+      const prefix = path.join(await workDir(w, "u20-install"), "npm")
+      const older = path.join(await releaseBuild(OLDER_VERSION), "npm")
+      const link = await npmInstall(w, prefix, npmTarballs(older, OLDER_VERSION))
+      const release = registry(buildVersion)
+
+      try {
+        const env = { PATH: `${path.dirname(link)}:${w.env().PATH}`, npm_config_registry: release.url }
+        const agents = await olderAgents(w, "u20", link, env, model.url)
+        await npmInstall(w, prefix, npmTarballs(packs, buildVersion))
+
+        const updated = await agents.vibest(["update", "--yes"], 300_000)
+        const said = out(updated)
+        expect(
+          updated.code === 0 &&
+            said.includes(`vibest ${buildVersion} is up to date`) &&
+            said.includes("vibestd replaced; agents kept running") &&
+            said.includes(agents.before.entry.id) &&
+            said.includes(agents.before.sub.id),
+          `vibest update exited ${updated.code}: ${said}`,
+        )
+        await agents.restartedOnBuild()
+      } finally {
+        model.stop()
+        await release.stop()
+        await w.stopDaemon()
+        await dropHerdrSession(w, `${w.herdrSession}-u20`)
       }
     },
   },

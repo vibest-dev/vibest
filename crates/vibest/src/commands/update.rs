@@ -4,22 +4,29 @@ use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use vibest_api::{Client, socket_path_in, vibest_home};
+use vibest_api::{Client, ensure_daemon, socket_path_in, vibest_home};
 use vibest_api_types::{PROTOCOL, PingResult};
 use vibest_update::{
-    Channel, DownloadProgress, FindingMark, InstallMethod, ReleaseConfig, ResolvedRelease,
-    build_http_client, channel_of, compare_versions, detect_install_method, detect_platform_target,
-    download_with_optional_checksum, extra_vibests, extract_tar_gz, format_megabytes,
-    install_versioned_layout, resolve_latest, shell_quote, stage_command, upgrade_command,
+    Channel, DownloadProgress, FindingMark, InstallMethod, PlatformTarget, ReleaseConfig,
+    ResolvedRelease, build_http_client, channel_of, compare_versions, detect_install_method,
+    detect_platform_target, download_and_verify, extra_vibests, extract_tar_gz, format_megabytes,
+    install_versioned_layout, link_version, resolve_latest, shell_quote, update_command,
 };
 
-use self::support::{ProgressLine, TempUpdateDir, resolve_curl_bin_dir, run_captured, run_inherit};
+use self::support::{
+    ProgressLine, TempUpdateDir, check_writable, resolve_curl_bin_dir, run_inherit,
+    take_update_lock,
+};
 use crate::VERSION;
 use crate::caller::check_user_only;
 use crate::commands::daemon::ping_protocol;
-use crate::commands::daemon::replace::{DaemonTarget, left_message, replace_daemon};
+use crate::commands::daemon::replace::{
+    DaemonTarget, ReplaceOutcome, left_message, replace_daemon,
+};
 use crate::commands::daemon::restart_agents::{RestartCaller, restart_agents};
-use crate::commands::daemon::{block_on, described, probe_version_display, self_command};
+use crate::commands::daemon::{
+    block_on, daemon_options_for_target, described, probe_version_display, self_command,
+};
 use crate::parse::Values;
 use crate::rpc::{write_stderr_line, write_stdout_line};
 
@@ -69,16 +76,13 @@ pub fn from_values(values: &Values) -> Option<UpdateCommand> {
     })
 }
 
-async fn stage_and_install(
+async fn newer_release(
     method: &InstallMethod,
-    self_cmd: &[String],
-    self_exe: &Path,
+    platform: &PlatformTarget,
     channel: Channel,
-    client: &Client,
     progress: &mut ProgressLine,
-) -> Result<Option<(DaemonTarget, String)>, String> {
+) -> Result<Option<ResolvedRelease>, String> {
     progress.stage("Checking for a newer vibest…");
-    let platform = detect_platform_target().map_err(|err| format!("UpdateError: {err}"))?;
     let config = ReleaseConfig::from_env();
     let http = build_http_client(config.timeout).map_err(|err| format!("UpdateError: {err}"))?;
     let found = resolve_latest(&http, method, channel, &config, platform)
@@ -86,70 +90,100 @@ async fn stage_and_install(
         .map_err(|err| format!("UpdateError: {err}"))?;
     let latest = found.version().to_string();
 
-    if compare_versions(VERSION, &latest) != Ordering::Less {
-        let detail = if latest == VERSION {
-            String::new()
-        } else {
-            let label = match channel {
-                Channel::Stable => "stable release",
-                Channel::Beta => "release",
-            };
-            format!(" (the newest {label} is {latest})")
-        };
-        progress.say(&format!("vibest {VERSION} is up to date{detail}"));
-        return Ok(None);
+    if compare_versions(VERSION, &latest) == Ordering::Less {
+        return Ok(Some(found));
     }
+    let detail = if latest == VERSION {
+        String::new()
+    } else {
+        let label = match channel {
+            Channel::Stable => "stable release",
+            Channel::Beta => "release",
+        };
+        format!(" (the newest {label} is {latest})")
+    };
+    progress.say(&format!("vibest {VERSION} is up to date{detail}"));
+    Ok(None)
+}
 
-    let temp_dir = TempUpdateDir::create()
-        .map_err(|err| format!("UpdateError: could not create temp dir: {err}"))?;
+async fn refuse_package_manager_update(
+    method: &InstallMethod,
+    platform: &PlatformTarget,
+    self_exe: &Path,
+    channel: Channel,
+    progress: &mut ProgressLine,
+) -> Result<(), String> {
+    let Some(found) = newer_release(method, platform, channel, progress).await? else {
+        return Ok(());
+    };
+    let latest = found.version();
+    Err(format!(
+        "UpdateError: vibest {latest} is out, and this vibest ({}) belongs to a package manager, so vibest does not replace it. Update it with: {}, then run vibest update again to move vibestd and the agents onto it. Nothing was installed",
+        self_exe.display(),
+        update_command(self_exe, latest, platform)
+    ))
+}
+
+async fn install_curl(
+    method: &InstallMethod,
+    platform: &PlatformTarget,
+    share_dir: &Path,
+    self_cmd: &[String],
+    channel: Channel,
+    client: &Client,
+    progress: &mut ProgressLine,
+) -> Result<Option<(DaemonTarget, Rollback)>, String> {
+    let Some(ResolvedRelease::Curl(info)) =
+        newer_release(method, platform, channel, progress).await?
+    else {
+        return Ok(None);
+    };
+    let latest = info.version.clone();
+    let config = ReleaseConfig::from_env();
+    let http = build_http_client(config.timeout).map_err(|err| format!("UpdateError: {err}"))?;
+
+    let bin_dir = resolve_curl_bin_dir(share_dir);
+    let versions_dir = share_dir.join("versions");
+    let not_writable = |dir: &Path, err: std::io::Error| {
+        format!(
+            "UpdateError: vibest {latest} is out, but {} is not writable by you ({err}), so vibest cannot install it there. Run vibest update as the user who installed vibest, or install vibest again with install.sh where you can write. Nothing was installed",
+            dir.display()
+        )
+    };
+    let temp_dir =
+        TempUpdateDir::create_in(&versions_dir).map_err(|err| not_writable(&versions_dir, err))?;
+    check_writable(&bin_dir).map_err(|err| not_writable(&bin_dir, err))?;
     let stage_dir = temp_dir.path().join("stage");
     progress.stage(&format!("Downloading vibest {latest}…"));
 
-    let stage_err = match &found {
-        ResolvedRelease::Npm { version } => {
-            let argv = stage_command(self_exe, temp_dir.path(), version, platform);
-            run_captured(&argv)
-                .await
-                .err()
-                .map(|detail| format!("it could not be fetched ({}: {detail})", argv.join(" ")))
-        }
-        ResolvedRelease::Curl(info) => {
-            let archive_path = temp_dir.path().join(&info.archive_name);
-            let version = info.version.clone();
-            let mut last_percent: Option<u64> = None;
-            let mut report_progress = |state: DownloadProgress| {
-                if let Some(total) = state.total_bytes.filter(|size| *size > 0) {
-                    let percent = (state.downloaded_bytes * 100) / total;
-                    if last_percent != Some(percent) {
-                        last_percent = Some(percent);
-                        progress.detail(&format!(
-                            "Downloading vibest {version}… {percent}% of {}",
-                            format_megabytes(total)
-                        ));
-                    }
-                }
-            };
-            download_with_optional_checksum(
-                &http,
-                &info.archive_url,
-                &info.checksums_url,
-                &info.archive_name,
-                &archive_path,
-                &mut report_progress,
-            )
-            .await
-            .and_then(|_| extract_tar_gz(&archive_path, &stage_dir).map(|_| ()))
-            .err()
-            .map(|error| format!("it could not be fetched ({error})"))
+    let archive_path = temp_dir.path().join(&info.archive_name);
+    let mut last_percent: Option<u64> = None;
+    let mut report_progress = |state: DownloadProgress| {
+        if let Some(total) = state.total_bytes.filter(|size| *size > 0) {
+            let percent = (state.downloaded_bytes * 100) / total;
+            if last_percent != Some(percent) {
+                last_percent = Some(percent);
+                progress.detail(&format!(
+                    "Downloading vibest {latest}… {percent}% of {}",
+                    format_megabytes(total)
+                ));
+            }
         }
     };
+    let stage_err = download_and_verify(
+        &http,
+        &info.archive_url,
+        &info.checksums_url,
+        &info.archive_name,
+        &archive_path,
+        &mut report_progress,
+    )
+    .await
+    .and_then(|_| extract_tar_gz(&archive_path, &stage_dir).map(|_| ()))
+    .err()
+    .map(|error| format!("it could not be fetched ({error})"));
 
-    let staged_bin = match &found {
-        ResolvedRelease::Npm { .. } => temp_dir.path().join("node_modules/.bin/vibest"),
-        ResolvedRelease::Curl(_) => stage_dir.join("bin/vibest"),
-    };
-    let staged_cmd = vec![staged_bin.to_string_lossy().into_owned()];
-
+    let staged_cmd = vec![stage_dir.join("bin/vibest").to_string_lossy().into_owned()];
     let cannot = match stage_err {
         Some(err) => Some(err),
         None => {
@@ -172,57 +206,86 @@ async fn stage_and_install(
     }
 
     progress.stage(&format!("Installing vibest {latest}…"));
-    match method {
-        InstallMethod::Curl { share_dir } => {
-            let bin_dir = resolve_curl_bin_dir(share_dir);
-            install_versioned_layout(&stage_dir, &latest, share_dir, &bin_dir, false)
-                .await
-                .map_err(|err| {
-                    format!(
-                        "UpdateError: installing vibest {latest} failed ({err}); vibestd not touched"
-                    )
-                })?;
-            progress.say(&format!("vibest {latest} installed (was {VERSION})"));
-            let target = DaemonTarget {
-                version: latest.clone(),
-                command: vec![
-                    share_dir
-                        .join("versions")
-                        .join(&latest)
-                        .join("bin")
-                        .join("vibest")
-                        .to_string_lossy()
-                        .into_owned(),
-                ],
-            };
-            let back = format!(
-                "ln -sfn {} \"$(cat {} 2>/dev/null || echo ~/.local/bin)/vibest\"",
-                shell_quote(&self_cmd[0]),
-                shell_quote(&share_dir.join("bin").to_string_lossy())
+    install_versioned_layout(&stage_dir, &latest, share_dir, &bin_dir, false)
+        .await
+        .map_err(|err| {
+            format!("UpdateError: installing vibest {latest} failed ({err}); vibestd not touched")
+        })?;
+    progress.say(&format!("vibest {latest} installed (was {VERSION})"));
+    let target = DaemonTarget {
+        version: latest.clone(),
+        command: vec![
+            share_dir
+                .join("versions")
+                .join(&latest)
+                .join("bin")
+                .join("vibest")
+                .to_string_lossy()
+                .into_owned(),
+        ],
+    };
+    let rollback = Rollback {
+        share_dir: share_dir.to_path_buf(),
+        bin_dir,
+        previous_bin: PathBuf::from(&self_cmd[0]),
+    };
+    Ok(Some((target, rollback)))
+}
+
+fn detected_platform() -> Result<&'static PlatformTarget, String> {
+    detect_platform_target().map_err(|err| format!("UpdateError: {err}"))
+}
+
+struct Rollback {
+    share_dir: PathBuf,
+    bin_dir: PathBuf,
+    previous_bin: PathBuf,
+}
+
+impl Rollback {
+    fn link(&self) -> PathBuf {
+        self.bin_dir.join("vibest")
+    }
+
+    fn by_hand(&self) -> String {
+        format!(
+            "ln -sfn {} {}",
+            shell_quote(&self.previous_bin.to_string_lossy()),
+            shell_quote(&self.link().to_string_lossy())
+        )
+    }
+
+    async fn undo(&self, old: Option<&PingResult>, home: &Path) -> String {
+        let link = self.link();
+        if let Err(err) = link_version(&self.share_dir, &self.bin_dir, &self.previous_bin, VERSION)
+        {
+            return format!(
+                "Rolling back failed: {} could not link to vibest {VERSION} again ({err}). To go back by hand: {}, then vibest daemon",
+                link.display(),
+                self.by_hand()
             );
-            Ok(Some((target, back)))
         }
-        InstallMethod::Npm(_) => {
-            let argv = upgrade_command(self_exe, &latest, platform);
-            if let Err(detail) = run_captured(&argv).await {
-                return Err(format!(
-                    "UpdateError: installing vibest {latest} failed ({}: {detail}); vibestd not touched",
-                    argv.join(" ")
-                ));
-            }
-            progress.say(&format!("vibest {latest} installed (was {VERSION})"));
-            let target = DaemonTarget {
-                version: latest,
-                command: self_cmd.to_vec(),
-            };
-            let back = upgrade_command(self_exe, VERSION, platform)
-                .iter()
-                .map(|arg| shell_quote(arg))
-                .collect::<Vec<_>>()
-                .join(" ");
-            Ok(Some((target, back)))
+        let Some(command) = old.and_then(|ping| ping.command.clone()) else {
+            return format!(
+                "Rolled back: {} links to vibest {VERSION} again. Start vibestd with: vibest daemon",
+                link.display()
+            );
+        };
+        let started = match daemon_options_for_target(home, &command) {
+            Ok(options) => ensure_daemon(&options).await.map_err(|err| err.to_string()),
+            Err(err) => Err(err.to_string()),
+        };
+        match started {
+            Ok(ping) => format!(
+                "Rolled back: {} links to vibest {VERSION} again, and {} runs again",
+                link.display(),
+                described(&ping)
+            ),
+            Err(err) => format!(
+                "Rolled back: {} links to vibest {VERSION} again, but the old vibestd did not start either ({err}). Start it with: vibest daemon",
+                link.display()
+            ),
         }
-        InstallMethod::DevCheckout => Ok(None),
     }
 }
 
@@ -239,11 +302,12 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
         return restart_agents(VERSION, command.yes, RestartCaller::Update, after_pid).await;
     }
 
+    let home = vibest_home();
+    let _lock = take_update_lock(&home)?;
     let mut progress = ProgressLine::new();
     let self_cmd = self_command()?;
     let self_exe = PathBuf::from(&self_cmd[0]);
     let method = detect_install_method(&self_cmd, Some(&self_exe));
-    let home = vibest_home();
     let socket = socket_path_in(&home);
     let client = Client::unix(&socket).map_err(|err| err.to_string())?;
 
@@ -251,33 +315,45 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
         version: VERSION.to_string(),
         command: self_cmd.clone(),
     };
-    let mut back: Option<String> = None;
+    let mut rollback: Option<Rollback> = None;
 
-    if method == InstallMethod::DevCheckout {
-        write_stdout_line(&format!(
+    let channel = if command.beta {
+        Channel::Beta
+    } else if command.stable {
+        Channel::Stable
+    } else {
+        channel_of(VERSION)
+    };
+    match &method {
+        InstallMethod::DevCheckout => write_stdout_line(&format!(
             "this vibest ({}) was not installed by npm or install.sh; nothing to install.",
             self_cmd.join(" ")
-        ));
-    } else {
-        let channel = if command.beta {
-            Channel::Beta
-        } else if command.stable {
-            Channel::Stable
-        } else {
-            channel_of(VERSION)
-        };
-        if let Some((installed_target, rollback_cmd)) = stage_and_install(
-            &method,
-            &self_cmd,
-            &self_exe,
-            channel,
-            &client,
-            &mut progress,
-        )
-        .await?
-        {
-            target = installed_target;
-            back = Some(rollback_cmd);
+        )),
+        InstallMethod::Npm(_) => {
+            refuse_package_manager_update(
+                &method,
+                detected_platform()?,
+                &self_exe,
+                channel,
+                &mut progress,
+            )
+            .await?;
+        }
+        InstallMethod::Curl { share_dir } => {
+            if let Some((installed_target, installed_rollback)) = install_curl(
+                &method,
+                detected_platform()?,
+                share_dir,
+                &self_cmd,
+                channel,
+                &client,
+                &mut progress,
+            )
+            .await?
+            {
+                target = installed_target;
+                rollback = Some(installed_rollback);
+            }
         }
     }
 
@@ -298,15 +374,25 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
         DaemonPlanAction::Replace => {
             progress.clear();
             if let Err(failed) = replace_daemon(&target, false).await {
-                let rollback = back
-                    .map(|cmd| format!(". To go back to vibest {VERSION} instead: {cmd}"))
-                    .unwrap_or_default();
-                return Err(format!(
-                    "UpdateError: vibest {}: {}. {}{rollback}",
+                let head = format!(
+                    "UpdateError: vibest {}: {}. {}",
                     target.version,
                     left_message(failed.outcome),
                     failed.message
-                ));
+                );
+                return Err(match (&rollback, failed.outcome) {
+                    (Some(rollback), ReplaceOutcome::NotStarted) => {
+                        format!("{head}. {}", rollback.undo(running.as_ref(), &home).await)
+                    }
+                    (Some(rollback), _) => format!(
+                        "{head}. To go back to vibest {VERSION} instead: {}",
+                        rollback.by_hand()
+                    ),
+                    (None, _) => format!(
+                        "{head}. See {}/vibestd.log and vibest status; to start vibestd: vibest daemon",
+                        home.display()
+                    ),
+                });
             }
             write_stdout_line("vibestd replaced; agents kept running");
         }

@@ -26,6 +26,7 @@ export const checkout = path.resolve(import.meta.dirname, "../..")
 
 export const method = (process.env.VIBEST_E2E_METHOD ?? "build") as "build" | "npm" | "curl"
 const install = process.env.VIBEST_E2E_INSTALL ?? ""
+export const packs = process.env.VIBEST_E2E_PACKS
 
 const target = () => {
   if (method === "npm") {

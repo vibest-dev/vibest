@@ -22,6 +22,7 @@ fn unavailable(socket: &Path, message: impl Into<String>) -> ApiError {
     ApiError::DaemonUnavailable {
         socket: socket.to_path_buf(),
         message: message.into(),
+        exited: false,
     }
 }
 
@@ -251,6 +252,7 @@ pub async fn start_daemon(options: &DaemonOptions) -> Result<PingResult, ApiErro
 
     let mut child = spawn_detached_daemon(options)?;
     let deadline = Instant::now() + options.timeout;
+    let mut exited = false;
 
     loop {
         if let Ok(ping) = client.ping().await {
@@ -261,6 +263,7 @@ pub async fn start_daemon(options: &DaemonOptions) -> Result<PingResult, ApiErro
             if let Ok(ping) = client.ping().await {
                 return Ok(ping);
             }
+            exited = true;
             break;
         }
 
@@ -279,7 +282,11 @@ pub async fn start_daemon(options: &DaemonOptions) -> Result<PingResult, ApiErro
         )
     });
 
-    Err(unavailable(&options.socket_path, message))
+    Err(ApiError::DaemonUnavailable {
+        socket: options.socket_path.clone(),
+        message,
+        exited,
+    })
 }
 
 pub async fn ensure_daemon(options: &DaemonOptions) -> Result<PingResult, ApiError> {
