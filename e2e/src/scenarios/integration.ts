@@ -514,6 +514,13 @@ const checks: ReadonlyArray<Check> = [
           expect(await Bun.file(besideRan).exists(), "I4: the installed plugin's SessionStart hook did not run")
           const aborted = async () => (await ends(w, id)).filter((e) => e.interrupted).length
 
+          const delivered = async () =>
+            row<{ n: number }>(
+              w,
+              "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND status = 'delivering'",
+              id,
+            )?.n === 0
+
           await w.ok(["send", id, HOLD])
           await until("the held execution at the model", () => held === 1, 60_000)
           await until("the held execution open", settled("open"), 60_000)
@@ -541,6 +548,7 @@ const checks: ReadonlyArray<Check> = [
           await w.ok(["send", id, HOLD])
           await until("the second held execution at the model", () => held === 2, 60_000)
           await until("the second held execution open", settled("open"), 60_000)
+          await until("the message after the Esc delivered", delivered, 30_000)
           await w.ok(["interrupt", id], { timeoutMs: 60_000 })
           await until("the interrupted execution's turn.complete", async () => (await aborted()) === 2, 30_000)
           await until("the execution interrupted", settled("interrupted"), 30_000)
@@ -553,6 +561,7 @@ const checks: ReadonlyArray<Check> = [
           await w.ok(["send", id, BACKGROUND])
           await until("the background execution held at the model", () => held === 3, 60_000)
           await until("the background execution open", settled("open"), 60_000)
+          await until("the message after vibest interrupt delivered", delivered, 30_000)
           await w.ok(["interrupt", id], { timeoutMs: 60_000 })
           await until("the background execution's turn.complete", async () => (await aborted()) === 3, 30_000)
           await until("the background execution interrupted", settled("interrupted"), 30_000)

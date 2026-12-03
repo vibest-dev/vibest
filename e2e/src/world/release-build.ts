@@ -62,6 +62,14 @@ const setVersion = async (source: string, version: string) => {
   }
 }
 
+const hasTree = (commit: string) =>
+  Bun.spawnSync(["git", "cat-file", "-e", `${commit}^{tree}`], { cwd: checkout, stdout: "ignore", stderr: "ignore" })
+    .exitCode === 0
+
+export const ensureCommit = async (commit: string) => {
+  if (!hasTree(commit)) await run(checkout, ["git", "fetch", "--no-tags", "--depth=1", "origin", commit], buildEnv())
+}
+
 const build = async (commit: string, version: string, into: string) => {
   const staging = await fs.mkdtemp(path.join(os.tmpdir(), "vibest-e2e-release-building-"))
   const source = path.join(staging, "source")
@@ -70,6 +78,7 @@ const build = async (commit: string, version: string, into: string) => {
 
   try {
     await fs.mkdir(source)
+    await ensureCommit(commit)
     await run(checkout, ["sh", "-c", 'git archive "$1" | tar -x -C "$2"', "sh", commit, source], env)
     await run(source, ["pnpm", "install", "--frozen-lockfile", "--prefer-offline"], env)
     await setVersion(source, version)

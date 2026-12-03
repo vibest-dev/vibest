@@ -1,24 +1,26 @@
 mod support;
 
 use std::cmp::Ordering;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use vibest_api::{Client, ensure_server, socket_path_in, vibest_home};
 use vibest_api_types::{PROTOCOL, PingResult};
 use vibest_update::{
-    Channel, DownloadProgress, FindingMark, InstallMethod, PlatformTarget, ReleaseConfig,
-    ResolvedRelease, build_http_client, channel_of, compare_versions, detect_install_method,
-    detect_platform_target, download_and_verify, extra_vibests, extract_tar_gz, format_megabytes,
-    install_versioned_layout, link_version, resolve_latest, shell_quote, update_command,
+    Channel, Checksum, DownloadProgress, FindingMark, GlobalBin, InstallMethod, PackageInstall,
+    PlatformTarget, ReleaseConfig, ResolvedRelease, build_http_client, channel_of,
+    compare_versions, detect_install_method, detect_platform_target, download_and_verify,
+    extra_vibests, extract_tar_gz, format_megabytes, install_command, install_versioned_layout,
+    link_version, resolve_latest, shell_quote,
 };
 
 use self::support::{
-    ProgressLine, TempUpdateDir, check_writable, resolve_curl_bin_dir, run_inherit,
-    take_update_lock,
+    ProgressLine, TempUpdateDir, check_writable, make_writable, resolve_curl_bin_dir, run_captured,
+    run_inherit, take_update_lock,
 };
 use crate::VERSION;
-use crate::caller::check_user_only;
+use crate::caller::{check_user_only, non_empty_env};
 use crate::commands::server::ping_protocol;
 use crate::commands::server::replace::{
     ReplaceOutcome, ServerTarget, left_message, replace_server,
@@ -106,22 +108,78 @@ async fn newer_release(
     Ok(None)
 }
 
-async fn refuse_package_manager_update(
+async fn install_with_package_manager(
     method: &InstallMethod,
     platform: &PlatformTarget,
     self_exe: &Path,
     channel: Channel,
+    client: &Client,
     progress: &mut ProgressLine,
-) -> Result<(), String> {
+) -> Result<Option<Handover>, String> {
     let Some(found) = newer_release(method, platform, channel, progress).await? else {
-        return Ok(());
+        return Ok(None);
     };
-    let latest = found.version();
-    Err(format!(
-        "UpdateError: vibest {latest} is out, and this vibest ({}) belongs to a package manager, so vibest does not replace it. Update it with: {}, then run vibest update again to move vibestd and the agents onto it. Nothing was installed",
-        self_exe.display(),
-        update_command(self_exe, latest, platform)
-    ))
+    let latest = found.version().to_string();
+    let install = install_command(self_exe, &latest, platform);
+    let shown = install.shown();
+    progress.stage(&format!("Installing vibest {latest}: {shown}…"));
+    let ran = run_captured(&install.program, &install.args, &install.env).await;
+    let entry = match ran {
+        Ok(_) => installed_entry(&install).await,
+        Err(output) => Err(format!("failed:\n{output}\n")),
+    };
+    match entry {
+        Ok(entry) => {
+            progress.say(&format!("vibest {latest} installed (was {VERSION})"));
+            Ok(Some(Handover { entry, latest }))
+        }
+        Err(reason) => {
+            let kept = match client.ping().await.ok() {
+                Some(info) => format!("{} was not stopped and keeps working", described(&info)),
+                None => "no vibestd was running, and none was started".to_string(),
+            };
+            let now = probe_version_display(&[self_exe.to_string_lossy().into_owned()]).await;
+            Err(format!(
+                "UpdateError: {shown} {reason}. {} reports {now}, and {kept}.{} Once that is fixed, run vibest update again",
+                self_exe.display(),
+                permission_fix(&shown, &reason)
+            ))
+        }
+    }
+}
+
+struct Handover {
+    entry: PathBuf,
+    latest: String,
+}
+
+const HANDED_OVER: &str = "VIBEST_UPDATE_INSTALLED";
+
+fn check_handed_over(self_cmd: &[String]) -> Result<(), String> {
+    let expected = non_empty_env(HANDED_OVER);
+    forget_handed_over();
+    match expected {
+        Some(expected) if expected != VERSION => Err(format!(
+            "UpdateError: the package manager finished installing vibest {expected}, but the vibest it links ({}) is {VERSION}, so it installed {expected} somewhere else. Nothing else was changed: vibestd was not touched",
+            self_cmd.join(" ")
+        )),
+        _ => Ok(()),
+    }
+}
+
+fn forget_handed_over() {
+    unsafe { std::env::remove_var(HANDED_OVER) }
+}
+
+fn permission_fix(shown: &str, output: &str) -> String {
+    let lower = output.to_ascii_lowercase();
+    if lower.contains("eacces") || lower.contains("permission denied") {
+        format!(
+            " It may not write there as you; install it as root with: sudo {shown}, then run vibest update to move vibestd and the agents onto it."
+        )
+    } else {
+        String::new()
+    }
 }
 
 async fn install_curl(
@@ -144,15 +202,21 @@ async fn install_curl(
 
     let bin_dir = resolve_curl_bin_dir(share_dir);
     let versions_dir = share_dir.join("versions");
-    let not_writable = |dir: &Path, err: std::io::Error| {
+    let not_writable = |dir: &Path, fix: String, err: std::io::Error| {
         format!(
-            "UpdateError: vibest {latest} is out, but {} is not writable by you ({err}), so vibest cannot install it there. Run vibest update as the user who installed vibest, or install vibest again with install.sh where you can write. Nothing was installed",
+            "UpdateError: vibest {latest} is out, but {} is not writable by you ({err}), so vibest cannot install it there. Fix it with: {fix}, then run vibest update again; or install vibest again where you can write: {REINSTALL}. Nothing was installed",
             dir.display()
         )
     };
-    let temp_dir =
-        TempUpdateDir::create_in(&versions_dir).map_err(|err| not_writable(&versions_dir, err))?;
-    check_writable(&bin_dir).map_err(|err| not_writable(&bin_dir, err))?;
+    let versions_owner = if versions_dir.exists() {
+        &versions_dir
+    } else {
+        share_dir
+    };
+    let temp_dir = TempUpdateDir::create_in(&versions_dir)
+        .map_err(|err| not_writable(&versions_dir, make_writable(versions_owner, true), err))?;
+    check_writable(&bin_dir)
+        .map_err(|err| not_writable(&bin_dir, make_writable(&bin_dir, false), err))?;
     let stage_dir = temp_dir.path().join("stage");
     progress.stage(&format!("Downloading vibest {latest}…"));
 
@@ -170,7 +234,7 @@ async fn install_curl(
             }
         }
     };
-    let stage_err = download_and_verify(
+    let fetched = download_and_verify(
         &http,
         &info.archive_url,
         &info.checksums_url,
@@ -179,9 +243,18 @@ async fn install_curl(
         &mut report_progress,
     )
     .await
-    .and_then(|_| extract_tar_gz(&archive_path, &stage_dir).map(|_| ()))
-    .err()
-    .map(|error| format!("it could not be fetched ({error})"));
+    .and_then(|(_, checksum)| extract_tar_gz(&archive_path, &stage_dir).map(|_| checksum));
+    let stage_err = match fetched {
+        Ok(Checksum::Verified) => None,
+        Ok(Checksum::Unpublished) => {
+            progress.say(&format!(
+                "{} lists no SHA-256 for {}, so vibest {latest} is installed without a checksum check",
+                info.checksums_url, info.archive_name
+            ));
+            None
+        }
+        Err(error) => Some(format!("it could not be fetched ({error})")),
+    };
 
     let staged_cmd = vec![stage_dir.join("bin/vibest").to_string_lossy().into_owned()];
     let cannot = match stage_err {
@@ -230,6 +303,53 @@ async fn install_curl(
         previous_bin: PathBuf::from(&self_cmd[0]),
     };
     Ok(Some((target, rollback)))
+}
+
+async fn installed_entry(install: &PackageInstall) -> Result<PathBuf, String> {
+    let dir = match &install.bin {
+        GlobalBin::Dir(dir) => dir.clone(),
+        GlobalBin::Ask { args, then } => {
+            let answer = run_captured(&install.program, args, &install.env)
+                .await
+                .map_err(|output| {
+                    format!(
+                        "{} {} did not say where it links vibest ({output})",
+                        install.program,
+                        args.join(" ")
+                    )
+                })?;
+            PathBuf::from(answer.trim()).join(then)
+        }
+    };
+    Ok(dir.join("vibest"))
+}
+
+const REINSTALL: &str =
+    "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh";
+
+async fn installed_vibest(method: &InstallMethod, self_exe: &Path) -> Option<PathBuf> {
+    match method {
+        InstallMethod::Curl { share_dir } => Some(resolve_curl_bin_dir(share_dir).join("vibest")),
+        InstallMethod::Npm(_) => {
+            let install = install_command(self_exe, VERSION, detect_platform_target().ok()?);
+            installed_entry(&install).await.ok()
+        }
+        InstallMethod::DevCheckout => None,
+    }
+}
+
+fn hand_over(handover: &Handover, yes: bool) -> String {
+    let entry = &handover.entry;
+    let mut handed = std::process::Command::new(entry);
+    handed.arg("update").env(HANDED_OVER, &handover.latest);
+    if yes {
+        handed.arg("--yes");
+    }
+    let error = handed.exec();
+    format!(
+        "UpdateError: the new vibest is installed, but {} could not be started ({error}); run vibest update again to move vibestd and the agents onto it",
+        entry.display()
+    )
 }
 
 fn detected_platform() -> Result<&'static PlatformTarget, String> {
@@ -304,11 +424,23 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
     }
 
     let home = vibest_home();
-    let _lock = take_update_lock(&home)?;
     let mut progress = ProgressLine::new();
+    let (lock, waited) = take_update_lock(&home, &mut progress)?;
     let self_cmd = self_command()?;
+    check_handed_over(&self_cmd)?;
     let self_exe = PathBuf::from(&self_cmd[0]);
     let method = detect_install_method(&self_cmd, Some(&self_exe));
+    if waited && let Some(entry) = installed_vibest(&method, &self_exe).await {
+        drop(lock);
+        progress.clear();
+        let mut again = std::process::Command::new(&entry);
+        again.args(std::env::args_os().skip(1));
+        let error = again.exec();
+        return Err(format!(
+            "UpdateError: the other vibest update ended, but {} could not be started ({error}); run vibest update again",
+            entry.display()
+        ));
+    }
     let socket = socket_path_in(&home);
     let client = Client::unix(&socket).map_err(|err| err.to_string())?;
 
@@ -331,14 +463,20 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
             self_cmd.join(" ")
         )),
         InstallMethod::Npm(_) => {
-            refuse_package_manager_update(
+            if let Some(handover) = install_with_package_manager(
                 &method,
                 detected_platform()?,
                 &self_exe,
                 channel,
+                &client,
                 &mut progress,
             )
-            .await?;
+            .await?
+            {
+                drop(lock);
+                progress.clear();
+                return Err(hand_over(&handover, command.yes));
+            }
         }
         InstallMethod::Curl { share_dir } => {
             if let Some((installed_target, installed_rollback)) = install_curl(
@@ -438,5 +576,22 @@ pub fn run(command: &UpdateCommand) -> ExitCode {
             write_stderr_line(&message);
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::permission_fix;
+
+    #[test]
+    fn a_denied_package_manager_names_the_sudo_command() {
+        let shown = "npm install -g --prefix /usr/local @vibest/cli@0.2.0";
+        assert_eq!(
+            permission_fix(shown, "npm error code EACCES\nnpm error syscall mkdir"),
+            format!(
+                " It may not write there as you; install it as root with: sudo {shown}, then run vibest update to move vibestd and the agents onto it."
+            )
+        );
+        assert_eq!(permission_fix(shown, "npm error code E404"), "");
     }
 }

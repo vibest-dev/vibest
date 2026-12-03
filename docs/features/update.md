@@ -17,7 +17,8 @@ its percent when the source gives a size, verifying, installing, replacing vibes
 outcome stays: the version installed and the one it replaced, and that vibestd was replaced. Elsewhere it prints one
 line per stage and no percent. Errors are printed in full. It downloads the new version once: the copy it verified is
 the one it installs. The download has no total time limit. An install either
-links the new version, a complete copy that runs, or leaves the old install as it was.
+links the new version, a complete copy that runs, or leaves the old install as it was; a directory of the new version
+left by an earlier attempt is replaced by the copy just downloaded.
 
 ## U2. Updating with a Pi entry session mid-execution
 
@@ -79,11 +80,12 @@ When the new version cannot be downloaded, `vibest update` exits 1 and says the 
 nothing was installed: the link still runs the version it ran, no new version directory is left, and vibestd keeps
 running untouched.
 
-## U15. A checksum that does not match installs nothing
+## U15. The archive is checked against SHA256SUMS when the release publishes it
 
-The archive's SHA-256 is checked against the release's `SHA256SUMS` (every release publishes one) before anything is
-unpacked. When it does not match, or the release has no `SHA256SUMS`, `vibest update` exits 1 naming the checksum file
-and installs nothing: the link, the version directories and vibestd stay as they were.
+When the release publishes `SHA256SUMS`, the archive's SHA-256 is checked against it before anything is unpacked; when
+it does not match, the archive is corrupt and `vibest update` exits 1 naming the checksum and installs nothing: the
+link, the version directories and vibestd stay as they were. When the release publishes no `SHA256SUMS` (or it lists no
+line for the archive), `vibest update` says so in one line and installs the archive unchecked.
 
 ## U16. A new vibestd that does not start is rolled back
 
@@ -94,25 +96,35 @@ When the old vibestd does not start either, it says so and names `vibest server 
 when vibest stops waiting is not rolled back: `vibest update` exits 1 saying it may still be starting and names the
 command that links the old version by hand.
 
-## U17. An install the user cannot write is refused before the download
+## U17. An install the user cannot write is stopped before the download, with the command that fixes it
 
 For an `install.sh` install, `vibest update` stages the new version beside the installed ones (in `versions/`) and
 checks that it can write there and in the link's directory before it downloads anything. When it cannot, it exits 1
-naming the directory and how to go on (run it as the user who installed vibest, or install again where you can write),
-and the link, the version directories and vibestd stay as they were.
+naming the directory and the exact command that makes it writable (`chmod u+w <dir>` for a directory the user owns,
+`sudo chown "$(id -un)" <dir>` for one another user owns, `-R` for the version directories), and the install.sh line
+that installs vibest again elsewhere; the link, the version directories and vibestd stay as they were.
 
-## U18. An install owned by a package manager is updated by it
+## U18. An npm, pnpm or bun install is updated by its package manager
 
-`vibest update` does not replace a vibest that npm, pnpm or bun installed. When a newer version is out, it exits 1 and
-names the package manager's command that installs it (for npm, `npm install -g --prefix <prefix> @vibest/cli@<version>`)
-and then `vibest update`; it installs nothing and leaves vibestd running. Once the package manager installed the new
-version, `vibest update` says vibest is up to date, replaces vibestd and restarts the agents (U20).
+When a newer version is out, `vibest update` on a vibest that npm, pnpm or bun installed runs that package manager once to
+install exactly that version (`npm install -g --prefix <prefix> @vibest/cli@<version>`, `pnpm add -g
+@vibest/cli@<version>`, `bun add -g @vibest/cli@<version> @vibest/cli-<target>@<version>`), so the new version is
+downloaded once. It runs the package manager that lives beside the install when there is one and otherwise the one on
+`PATH`, so an npm prefix set with `npm config set prefix`, which holds no npm of its own, is updated in place. Then the
+vibest it installed takes over the update: vibestd answers with the new version and the agents restart, as for an
+`install.sh` install. When the package manager fails, `vibest update` exits 1 with its output, says which version the
+installed vibest reports, and leaves vibestd running; when it was refused permission (an npm prefix such as `/usr/local`
+that root owns), it also names the command to run (`sudo` followed by that install), and then `vibest update`. When it succeeds but put the new version somewhere else, the vibest
+it links says so and does not touch vibestd. Checked for npm with node's own prefix, npm with a prefix of its own, pnpm
+and bun, on the npm install of `pnpm verify`: each is skipped without this build's npm tarballs, when that package
+manager is not on `PATH`, and (npm with node's own prefix) when node has no npm of its own.
 
 ## U19. One update at a time
 
-`vibest update` holds a lock in the vibest home for its whole run. A second `vibest update` started meanwhile exits 1
-at once, names the pid of the one running and changes nothing; the first installs the new version and replaces vibestd
-as if it ran alone.
+`vibest update` holds a lock in the vibest home for its whole run. A second `vibest update` started meanwhile says it is
+waiting for the one running (naming its pid), waits for it to end, and then runs the vibest now installed, which
+normally says vibest is up to date; the first installs the new version and replaces vibestd as if it ran alone, and the
+new version is downloaded once.
 
 ## U20. An older npm install moves onto this version
 

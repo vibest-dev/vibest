@@ -21,6 +21,7 @@ import {
   until,
   type World,
 } from "../world.ts"
+import { installers, packageRegistry, runnerDir } from "../world/package-managers.ts"
 import { NEWER_VERSION, OLDER_VERSION, releaseBuild } from "../world/release-build.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
@@ -144,7 +145,7 @@ const npmInstall = async (w: World, prefix: string, tarballs: ReadonlyArray<stri
   const installed = await w.run(
     w.root,
     ["npm", "install", "-g", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", prefix, ...tarballs],
-    { timeoutMs: 180_000 },
+    { timeoutMs: 180_000, env: { PATH: [runnerDir("npm"), w.env().PATH].join(":") } },
   )
 
   expect(installed.code === 0, `npm install -g --prefix ${prefix} exited ${installed.code}: ${out(installed)}`)
@@ -154,6 +155,67 @@ const npmInstall = async (w: World, prefix: string, tarballs: ReadonlyArray<stri
 
 const registry = (latest: string) =>
   serve(new Map([["/-/package/@vibest/cli/dist-tags", () => Response.json({ latest, beta: latest })]]))
+
+type ServerStatus = { server: { version?: string; command?: ReadonlyArray<string> } }
+
+const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
+  if (packs === undefined) throw new Skip("needs this build's npm tarballs (pnpm verify)")
+  const manager = kind.replace("-prefix", "")
+
+  if (!Bun.which(manager)) throw new Skip(`${manager} not on PATH`)
+  const root = await workDir(w, `u18-${kind}`)
+  const newer = path.join(await releaseBuild(NEWER_VERSION), "npm")
+  const registry = await packageRegistry([packs, newer], NEWER_VERSION)
+
+  try {
+    const installed = await installers[kind](w, root, registry.url)
+
+    const vibest = (args: ReadonlyArray<string>, timeoutMs = 120_000) =>
+      w.run(w.repository, [installed.link, ...args], { env: installed.env, timeoutMs })
+
+    const before = await vibest(["--version"])
+    expect(
+      before.stdout.trim() === `vibest v${buildVersion}`,
+      `vibest --version after ${manager} install: ${out(before)}`,
+    )
+    const started = await vibest(["server", "start"])
+    expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
+    const vibestd = await w.serverPid()
+
+    const updated = await vibest(["update", "--yes"], 300_000)
+    const said = out(updated)
+    expect(
+      updated.code === 0 &&
+        said.includes(`vibest ${NEWER_VERSION} installed (was ${buildVersion})`) &&
+        said.includes("vibestd replaced"),
+      `vibest update exited ${updated.code}: ${said}`,
+    )
+
+    const status = await w.vibest(["status"])
+    const running = (JSON.parse(status.stdout) as ServerStatus).server
+
+    const now = await w.serverPid()
+    expect(
+      running.version === NEWER_VERSION &&
+        running.command?.[0]?.startsWith(root) === true &&
+        now !== undefined &&
+        now !== vibestd,
+      `vibestd ${vibestd} -> ${now} after the update: ${out(status)}`,
+    )
+
+    const fetched = registry.asked.filter((at) =>
+      at.startsWith(`/tarballs/${NEWER_VERSION}/vibest-cli-${detectPlatformTarget()}`),
+    )
+
+    expect(
+      fetched.length === 1,
+      `vibest ${NEWER_VERSION} was downloaded ${fetched.length} times: ${registry.asked.join(" ")}`,
+    )
+  } finally {
+    await registry.stop()
+    await w.stopServer()
+  }
+}
 
 const olderInstall = async (w: World, root: string) => {
   const release = await releaseBuild(OLDER_VERSION)
@@ -488,7 +550,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U15",
     title:
-      "an archive whose SHA-256 is not the one SHA256SUMS lists, or a release without SHA256SUMS, installs nothing: vibest update exits 1 naming the checksum file, the link and the versions are as they were, and vibestd keeps running",
+      "an archive whose SHA-256 is not the one SHA256SUMS lists installs nothing: vibest update exits 1 naming the checksum, the link and the versions are as they were, and vibestd keeps running; a release without SHA256SUMS is installed with one line saying it was not checked",
     run: async (w) => {
       const root = await workDir(w, "u15-install")
       const install = await thisInstall(w, root)
@@ -520,12 +582,17 @@ const checks: ReadonlyArray<Check> = [
         const unlisted = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
         const saidUnlisted = out(unlisted)
         expect(
-          unlisted.code === 1 &&
-            saidUnlisted.includes("SHA256SUMS") &&
-            saidUnlisted.includes(`Nothing was installed: vibest ${buildVersion} stays`),
+          unlisted.code === 0 &&
+            saidUnlisted.includes(`${release.url}/SHA256SUMS lists no SHA-256 for ${archive}`) &&
+            saidUnlisted.includes(`vibest ${NEWER_VERSION} installed (was ${buildVersion})`) &&
+            saidUnlisted.includes("vibestd replaced"),
           `vibest update without SHA256SUMS exited ${unlisted.code}: ${saidUnlisted}`,
         )
-        await unchanged(w, install, vibestd, saidUnlisted)
+
+        expect(
+          (await fs.readlink(install.link)) === path.join(install.share, "versions", NEWER_VERSION, "bin", "vibest"),
+          `${install.link} does not link to ${NEWER_VERSION}: ${saidUnlisted}`,
+        )
       } finally {
         await release.stop()
         await w.stopServer()
@@ -602,7 +669,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U17",
     title:
-      "an install whose version or link directory the user cannot write is refused before anything is downloaded: vibest update exits 1 naming the directory, and the link, the versions and vibestd stay as they were",
+      "an install whose version or link directory the user cannot write is refused before anything is downloaded: vibest update exits 1 naming the directory and the command that makes it writable, and the link, the versions and vibestd stay as they were",
     run: async (w) => {
       const root = await workDir(w, "u17-install")
       const install = await thisInstall(w, root)
@@ -624,7 +691,10 @@ const checks: ReadonlyArray<Check> = [
         expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
         const vibestd = await w.serverPid()
 
-        for (const dir of [versions, install.bin]) {
+        for (const [dir, fix] of [
+          [versions, `chmod -R u+w ${versions}`],
+          [install.bin, `chmod u+w ${install.bin}`],
+        ] as const) {
           await fs.chmod(dir, 0o555)
           const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
           await fs.chmod(dir, 0o755)
@@ -632,6 +702,7 @@ const checks: ReadonlyArray<Check> = [
           expect(
             updated.code === 1 &&
               said.includes(`${dir} is not writable by you`) &&
+              said.includes(`Fix it with: ${fix}, then run vibest update again`) &&
               said.includes("Nothing was installed"),
             `vibest update with ${dir} read-only exited ${updated.code}: ${said}`,
           )
@@ -648,49 +719,33 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "U18",
+    id: "U18-npm",
     title:
-      "vibest installed by npm does not replace itself: vibest update exits 1 naming the npm command that installs the newer version and then vibest update, and installs nothing",
-    run: async (w) => {
-      if (method !== "npm" || packs === undefined)
-        throw new Skip("needs the npm install and its tarballs (pnpm verify)")
-      const prefix = path.join(await workDir(w, "u18-install"), "npm")
-      const link = await npmInstall(w, prefix, npmTarballs(packs, buildVersion))
-      const release = registry(NEWER_VERSION)
-
-      try {
-        const env = { PATH: `${path.dirname(link)}:${w.env().PATH}`, npm_config_registry: release.url }
-        const started = await w.run(w.repository, [link, "server", "start"], { env })
-        expect(started.code === 0, `vibest server start exited ${started.code}: ${out(started)}`)
-        const vibestd = await w.serverPid()
-        const updated = await w.run(w.repository, [link, "update", "--yes"], { env, timeoutMs: 120_000 })
-        const said = out(updated)
-        expect(
-          updated.code === 1 &&
-            said.includes(`npm install -g --prefix ${prefix} @vibest/cli@${NEWER_VERSION}`) &&
-            said.includes("then run vibest update again") &&
-            said.includes("Nothing was installed"),
-          `vibest update exited ${updated.code}: ${said}`,
-        )
-        const version = await w.run(w.repository, [link, "--version"], { env })
-        expect(
-          version.stdout.trim() === `vibest v${buildVersion}`,
-          `vibest --version after the refusal: ${out(version)}`,
-        )
-        expect(
-          (await w.serverPid()) === vibestd && vibestd !== undefined && alive(vibestd),
-          `vibestd ${vibestd} was touched`,
-        )
-      } finally {
-        await release.stop()
-        await w.stopServer()
-      }
-    },
+      "vibest installed by npm with node's own prefix updates through that npm: vibest update installs the newer release once and vibestd runs it from that install",
+    run: managerUpdate("npm"),
+  },
+  {
+    id: "U18-npm-prefix",
+    title:
+      "vibest installed by npm into a prefix set with npm config set prefix, which holds no npm, updates through the npm on PATH into that prefix: vibest update installs the newer release once and vibestd runs it from that install",
+    run: managerUpdate("npm-prefix"),
+  },
+  {
+    id: "U18-pnpm",
+    title:
+      "vibest installed by pnpm add -g updates through pnpm: vibest update installs the newer release once and vibestd runs it from that install",
+    run: managerUpdate("pnpm"),
+  },
+  {
+    id: "U18-bun",
+    title:
+      "vibest installed by bun add -g updates through bun: vibest update installs the newer release once and vibestd runs it from that install",
+    run: managerUpdate("bun"),
   },
   {
     id: "U19",
     title:
-      "two vibest update runs at once: the second is refused at once naming the first, which installs the newer release and replaces vibestd",
+      "two vibest update runs at once: the second waits for the first, which installs the newer release and replaces vibestd, and then says vibest is up to date",
     run: async (w) => {
       const root = await workDir(w, "u19-install")
       const install = await thisInstall(w, root)
@@ -714,9 +769,9 @@ const checks: ReadonlyArray<Check> = [
         const second = await install.vibest(["update", "--yes"], env)
         const firstDone = await first
         expect(
-          second.code === 1 &&
-            out(second).includes("another vibest update (pid ") &&
-            out(second).includes("nothing was done"),
+          second.code === 0 &&
+            out(second).includes("Waiting for another vibest update (pid ") &&
+            out(second).includes(`vibest ${NEWER_VERSION} is up to date`),
           `the second vibest update exited ${second.code}: ${out(second)}`,
         )
         expect(
@@ -747,7 +802,7 @@ const checks: ReadonlyArray<Check> = [
       if (method !== "npm" || packs === undefined)
         throw new Skip("needs the npm install and its tarballs (pnpm verify)")
 
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      for (const bin of ["pi", "herdr", "npm"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = holdsSlowMessageModel()
       const prefix = path.join(await workDir(w, "u20-install"), "npm")
       const older = path.join(await releaseBuild(OLDER_VERSION), "npm")
