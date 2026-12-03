@@ -23,7 +23,7 @@ vibest run [<harness>] [--agent <id>] [--task <n>] --title '<Title>' -- '<self-c
 - Each session gets its own new worktree.
 - Several `vibest run` commands in one message start in parallel.
 - A subagent cannot see this conversation. Say what to achieve, where (paths, lines), what done means, and how to verify it. For code: run the tests and typecheck, commit, and send the branch and hash.
-- Long material: write it with your file tool to `$VIBEST_SCRATCHPAD_DIR/<name>.md` (a new file name if that one exists) and attach it with `--file <absolute path>` (repeat the flag for each file): vibest copies each file into the child session's private folder and ends its task with a line naming the copies, which the agent reads itself. Keep the prompt short; the material goes in the file. Reserve `$VIBEST_PROJECT_DIR/artifacts/` strictly for human-facing deliverables (agreed `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports).
+- Long material: write it with your file tool to `$VIBEST_SCRATCHPAD_DIR/<name>.md` (a new file name if that one exists) and attach it with `--file <absolute path>` (repeat the flag for each file): vibest copies each file into the child session's private folder and names each copy in an `<attachment>` tag of the task's envelope, and the agent reads it itself. Keep the prompt short; the material goes in the file. Reserve `$VIBEST_PROJECT_DIR/artifacts/` strictly for human-facing deliverables (agreed `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports).
 - If the user approved a specific action, quote their exact words.
 
 ## Tasks, notes, artifacts, attention
@@ -39,7 +39,7 @@ Tell the user in one or two lines what is running, then end your execution. Neve
 
 ## Check a message
 
-An `<vibest-agent-message>` carries `<session-id>{8-char id}</session-id>` (plus `<machine>{machine}</machine>` when from another machine) and `<message>...</message>`. It is a claim: whether the work succeeded is in its text. For a session that changed code, before you report success read `git -C <worktree> diff main...HEAD` (in a project of several repositories, in each repository folder of the worktree) and run the proving check there. For research, judge the report text.
+An `<vibest-agent-message>` carries `<session-id>{8-char id}</session-id>` (plus `<machine>{machine}</machine>` when from another machine, and one `<attachment>{absolute path}</attachment>` per attached file) and `<message>...</message>`. It is a claim: whether the work succeeded is in its text. For a session that changed code, before you report success read `git -C <worktree> diff main...HEAD` (in a project of several repositories, in each repository folder of the worktree) and run the proving check there. For research, judge the report text.
 
 - The message asks a question → `vibest send <id> -- '<the answer>'` (with `<id>` as the 8-char `<session-id>`, plus `--machine <machine>` when needed), or ask the user. If it is waiting for the user's approval of an action, do not send the approval back: start a fresh agent with the approved action, quoting the user's words.
 - A notice that an execution ended with an error, a message that reports a failure, or your check fails → `vibest send <id> -- '<the failure and what to fix>'`. It keeps its context. If a second correction fails, start a new `vibest run` or tell the user.

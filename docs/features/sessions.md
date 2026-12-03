@@ -145,12 +145,13 @@ list` names the plugin that added each agent; a plugin loaded later replaces an 
 
 `vibest run --file <path>`, repeated, attaches files of any type. The command reads each file on the machine that runs
 it and vibestd copies it to `<project folder>/sessions/<session id>/files/<file name>`; two files of the same name are
-both kept (the second as `<name>-2.<extension>`). The file content is not put into the task: the task ends with one line,
-`Attached files: <absolute path>, …`, naming the copies, and the agent reads them itself (every harness can read the
-project folder). A plugin sees that line in `session.start.before` `prompt` and the copies' paths in `files`. Archiving the
+both kept (the second as `<name>-2.<extension>`). Neither the file content nor its path is put into the task text: the task's `<vibest-agent-message>` carries one
+`<attachment><absolute path></attachment>` per copy, beside `<session-id>` and outside `<message>`, and the agent reads
+them itself (every harness can read the project folder). A plugin sees the task text as written in
+`session.start.before` `prompt` and the copies' absolute paths in `files`. Archiving the
 session removes `<project folder>/sessions/<session id>/`. A file over 10 MiB, one that cannot be read, or one that is
 not a regular file refuses the run. With `--machine`, the files go with the run and the vibestd there copies them into its own project folder, so
-the line names paths on that machine; a vibestd there that cannot take files refuses the run and says to run `vibest
+the attachments name paths on that machine; a vibestd there that cannot take files refuses the run and says to run `vibest
 update` there.
 
 ## S67. Session links
