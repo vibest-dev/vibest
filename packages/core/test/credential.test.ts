@@ -11,6 +11,7 @@ const memoryStore = Layer.effect(
 
     return SecretStore.Service.of({
       read: Ref.get(document),
+      snapshot: () => Ref.getUnsafe(document),
       update: (change) =>
         Ref.get(document).pipe(
           Effect.flatMap(change),

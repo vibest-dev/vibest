@@ -73,6 +73,7 @@ const layer = Layer.effect(Generate.Service, Generate.make).pipe(
         set: () => Effect.die("unused"),
         remove: () => Effect.die("unused"),
         known: Effect.die("unused"),
+        redact: (text) => text,
         resolve: Effect.succeed,
         read: () => Effect.die("unused"),
         write: () => Effect.die("unused"),

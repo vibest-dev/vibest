@@ -26,6 +26,7 @@ export interface Interface {
   readonly set: (input: SetInput) => Effect.Effect<void, ServiceUnavailableError>
   readonly remove: (name: string) => Effect.Effect<void, SecretNotFoundError | ServiceUnavailableError>
   readonly known: Effect.Effect<ReadonlyArray<Redact.Known>, ServiceUnavailableError>
+  readonly redact: (text: string) => string
   readonly resolve: (text: string) => Effect.Effect<string, InvalidRequestError | ServiceUnavailableError>
   readonly read: (file: string) => Effect.Effect<string, InvalidRequestError | ServiceUnavailableError>
   readonly write: (
@@ -134,14 +135,16 @@ export const make = Effect.gen(function* () {
     )
   })
 
-  const known = Effect.gen(function* () {
-    const { secrets } = yield* store.read
-    const saved = yield* credentials.list
+  const knownIn = ({ secrets, credentials: saved }: SecretStore.Document): ReadonlyArray<Redact.Known> => [
+    ...secrets.map(({ name, value }) => ({ name, value })),
+    ...saved.flatMap((entry) => valuesOf(`${AUTH_PREFIX}${entry.integrationID}`, entry.value)),
+  ]
 
-    const credentialValues = saved.flatMap((entry) => valuesOf(`${AUTH_PREFIX}${entry.integrationID}`, entry.value))
+  const known = store.read.pipe(Effect.map(knownIn))
 
-    return [...secrets.map(({ name, value }) => ({ name, value })), ...credentialValues]
-  })
+  const redact = (text: string) => Redact.replaceKnown(text, knownIn(store.snapshot()))
+
+  yield* store.read.pipe(Effect.ignore)
 
   const absolute = (file: string) =>
     path.isAbsolute(file) ? Effect.succeed(file) : Effect.fail(invalid(`Expected an absolute path: ${file}`))
@@ -192,7 +195,7 @@ export const make = Effect.gen(function* () {
     return { restored: named.restored.length + unvaulted.restored }
   })
 
-  return Service.of({ list, reveal, set, remove, known, read, write, resolve })
+  return Service.of({ list, reveal, set, remove, known, redact, read, write, resolve })
 })
 
 export const layer = Layer.effect(Service, make)

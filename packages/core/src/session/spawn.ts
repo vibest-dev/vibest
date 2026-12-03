@@ -38,6 +38,7 @@ import type { RemoteStart } from "../remote/sql.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Drain } from "../runtime/drain.ts"
 import { machinesListing as machines, Runtimes } from "../runtime/registry.ts"
+import { Secret } from "../secret/secret.ts"
 import { TaskStore } from "../task/store.ts"
 import { allocationParentBlocked, mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
@@ -143,6 +144,7 @@ export const make = Effect.gen(function* () {
   const starts = yield* Starts.Service
   const taskStore = yield* TaskStore.Service
   const remoteStore = yield* RemoteStore.Service
+  const secrets = yield* Secret.Service
   const logged = Reactor.logFailure
 
   const provided = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service>) =>
@@ -295,7 +297,7 @@ export const make = Effect.gen(function* () {
           project: root,
           agent,
           parentSessionId: input.parentSessionId,
-          prompt: input.prompt,
+          prompt: secrets.redact(input.prompt),
           files,
           harness: ownLaunch?.choice.harness ?? input.harness ?? (from === undefined ? undefined : harnessIdOf(from)),
           provider: ownLaunch?.choice.provider ?? input.provider ?? from?.process?.provider ?? undefined,
@@ -568,6 +570,7 @@ export class Service extends Context.Service<Service, Interface>()("vibest/Spawn
 export const layer = Layer.effect(Service, make)
 
 export const deps = [
+  Secret.node,
   Agents.node,
   SessionStore.node,
   Drain.node,

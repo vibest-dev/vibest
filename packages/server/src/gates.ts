@@ -1,6 +1,7 @@
 import { App } from "@vibest/core/app"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
+import { Secret } from "@vibest/core/secret/secret"
 import { NoSuchSession } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { FORWARDED_CALLS, REMOTE_CALLS } from "@vibest/protocol/access"
@@ -39,6 +40,8 @@ import { PROTOCOL } from "@vibest/schema/version"
 import { Data, Effect, Layer, Option, Predicate } from "effect"
 import * as Headers from "effect/http/Headers"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
+
+import { redactResponse } from "./middleware/redact-response.ts"
 
 const SETTLEMENTS: ReadonlySet<string> = new Set(["hook.executionEnd", "hook.prompt"])
 
@@ -292,13 +295,17 @@ export const CallerMiddlewareLive = Layer.effect(
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
     const remoteStore = yield* RemoteStore.Service
+    const secrets = yield* Secret.Service
 
     return CallerMiddleware.of((effect, { endpoint }) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
         const caller = yield* resolveCaller(sessionStore, remoteStore, request.headers, endpoint.identifier)
+        const response = yield* Effect.provideService(effect, Caller, caller)
 
-        return yield* Effect.provideService(effect, Caller, caller)
+        return Predicate.isTagged(caller, "Session") || Predicate.isTagged(caller, "Remote")
+          ? redactResponse(response, secrets.redact)
+          : response
       }),
     )
   }),

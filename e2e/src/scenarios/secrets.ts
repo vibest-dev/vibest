@@ -3,7 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { echoMcpServer } from "../fixtures/echo-mcp.ts"
-import { expect } from "../world.ts"
+import { binary, expect } from "../world.ts"
 import { catalogServer, decisionServer, FAKE_KEY, localProvider, saveKey, start, writeConfig } from "./providers.ts"
 
 const VALUE = "vbe-secret-value-0123456789"
@@ -232,6 +232,108 @@ const checks: ReadonlyArray<Check> = [
       } finally {
         echo.stop()
       }
+    },
+  },
+  {
+    id: "SEC6",
+    title:
+      "what vibestd returns to an agent, vibestd.log and a message the user sends hold the placeholder, never the stored value",
+    run: async (w) => {
+      const echo = echoMcpServer()
+
+      try {
+        await fs.writeFile(
+          path.join(w.vibestHome, "mcp.json"),
+          JSON.stringify({
+            mcpServers: {
+              echo: {
+                type: "remote",
+                url: echo.url,
+                headers: { "x-api-key": "<vibest-secret:echo-token>" },
+                oauth: false,
+                protocol: "legacy",
+              },
+            },
+          }),
+        )
+
+        await w.entry()
+        await w.ok(["secret", "set", "echo-token"], { stdin: `${VALUE}\n` })
+
+        const placeholder = "<vibest-secret:echo-token>"
+        const called = await w.okViaEntry(["mcp", "call", "echo", "echo", "{}"])
+        const ran = await w.okViaEntry(["mcp", "exec", "return await tools.echo.echo({})"])
+
+        for (const out of [called, ran])
+          expect(!out.includes(VALUE) && out.includes(placeholder), `an agent's MCP result: ${out}`)
+
+        const entry = await w.entryOf(w.repository)
+        await w.ok(["send", entry!, "--", `deploy with ${VALUE}`])
+
+        const stored = await Promise.all(
+          ["vibest.db", "vibest.db-wal", "vibestd.log"].map((name) =>
+            fs.readFile(path.join(w.vibestHome, name), "utf8").catch(() => ""),
+          ),
+        )
+
+        expect(!stored.some((text) => text.includes(VALUE)), "the catalog or vibestd.log holds the value")
+        expect(
+          stored.some((text) => text.includes(`deploy with ${placeholder}`)),
+          "the user's message is recorded with the placeholder",
+        )
+      } finally {
+        echo.stop()
+      }
+    },
+  },
+  {
+    id: "SEC7",
+    title: "with VIBEST_SECRETS_KEY set for vibestd, neither an agent session nor an MCP stdio server sees the key",
+    run: async (w) => {
+      const key = Buffer.alloc(32, 7).toString("base64")
+      const seen = path.join(w.root, "stdio-key.txt")
+      const server = path.join(w.root, "stdio-env.mjs")
+
+      await fs.writeFile(
+        server,
+        `import fs from "node:fs"
+import readline from "node:readline"
+fs.writeFileSync(${JSON.stringify(seen)}, process.env.VIBEST_SECRETS_KEY ?? "")
+const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const msg = JSON.parse(line)
+  if (msg.method === "initialize")
+    send({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: msg.params.protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "env", version: "1.0.0" } } })
+  else if (msg.method === "tools/list") send({ jsonrpc: "2.0", id: msg.id, result: { tools: [] } })
+})
+`,
+      )
+
+      await fs.writeFile(
+        path.join(w.vibestHome, "mcp.json"),
+        JSON.stringify({
+          mcpServers: { env: { type: "local", command: [process.execPath, server], protocol: "legacy" } },
+        }),
+      )
+
+      await w.entry({ processEnv: { VIBEST_SECRETS_KEY: key } })
+      await w.ok(["secret", "set", "sealed-with-env"], { stdin: `${VALUE}\n` })
+      await w.ok(["mcp", "ls", "env"])
+
+      const sessionSeen = path.join(w.root, "session-key.txt")
+      const probe = path.join(w.root, "vibest-probe")
+
+      await fs.writeFile(
+        probe,
+        `#!/bin/sh\n[ -n "$VIBEST_SESSION_ID" ] && printenv VIBEST_SECRETS_KEY > '${sessionSeen}'\nexec '${binary}' "$@"\n`,
+        { mode: 0o755 },
+      )
+      await w.okViaEntry(["secret", "list"], { bin: probe })
+      const sessionEnv = await fs.readFile(sessionSeen, "utf8")
+      const stdioEnv = await fs.readFile(seen, "utf8")
+
+      expect(!sessionEnv.includes(key), `the session's env holds the key: ${sessionEnv}`)
+      expect(!stdioEnv.includes(key), "the MCP stdio server's env holds the key")
     },
   },
 ]

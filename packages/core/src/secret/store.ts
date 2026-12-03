@@ -7,6 +7,7 @@ import { Context, Effect, FileSystem, Layer, Option, Path, Ref, Schema, Semaphor
 import { PlatformNode } from "../effect/platform.ts"
 import { PrivateFile } from "../effect/private-file.ts"
 import { SealedFile } from "../effect/sealed-file.ts"
+import { HostEnv, hostEnvNode } from "../runtime/registry.ts"
 
 export * as SecretStore from "./store.ts"
 
@@ -30,6 +31,7 @@ const decodeDocument = Schema.decodeUnknownEffect(Schema.fromJsonString(Document
 
 export interface Interface {
   readonly read: Effect.Effect<Document, ServiceUnavailableError>
+  readonly snapshot: () => Document
   readonly update: <A, E>(
     change: (document: Document) => Effect.Effect<readonly [Document, A], E>,
   ) => Effect.Effect<A, E | ServiceUnavailableError>
@@ -51,6 +53,8 @@ export const make = Effect.gen(function* () {
     keyFile: path.join(layout.home, KEY_FILE),
     keyEnv: KEY_ENV,
   })
+
+  ;(yield* HostEnv).drop([KEY_ENV])
 
   const lock = Semaphore.makeUnsafe(1)
   const loaded = Ref.makeUnsafe<Document | undefined>(undefined)
@@ -93,7 +97,7 @@ export const make = Effect.gen(function* () {
       }),
     )
 
-  return Service.of({ read: lock.withPermit(load), update })
+  return Service.of({ read: lock.withPermit(load), snapshot: () => Ref.getUnsafe(loaded) ?? EMPTY, update })
 })
 
 export const layer = Layer.effect(Service, make)
@@ -101,5 +105,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [PlatformNode.layout, PlatformNode.fileSystem, PlatformNode.path],
+  deps: [PlatformNode.layout, PlatformNode.fileSystem, PlatformNode.path, hostEnvNode],
 })

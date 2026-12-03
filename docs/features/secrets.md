@@ -47,3 +47,18 @@ provider's `settings` and `headers` (`vibest.json`), may hold `<vibest-secret:NA
 `!command` form; vibestd puts the stored value in when it connects, so the files agents can read hold no token. A
 missing name fails the connection with the `vibest secret set` command for the user. Working means a server whose header
 is a placeholder receives the stored value, and vibestd's listing shows only the placeholder.
+
+## SEC6. Values never reach an agent
+
+Everything vibestd returns to an agent session or to another machine (command output, MCP and CodeMode results,
+streamed events) has each stored value (user secrets, keys, OAuth tokens; 8 characters or longer) replaced by its
+placeholder; so do `vibestd.log` and the text of messages, run prompts, automation prompts and plugin sends before they
+are recorded. The user's own commands in a terminal see what they asked for. Working means an MCP server that echoes its
+token gives an agent's `vibest mcp call` and `vibest mcp exec` the placeholder, `vibestd.log` holds no value, and a
+message the user sends with a stored value is recorded with the placeholder.
+
+## SEC7. The key stays with vibestd
+
+When `VIBEST_SECRETS_KEY` holds the store's key, vibestd reads it once and removes it from its own environment, and
+every agent session starts with it empty, so no harness, MCP stdio server or `!command` inherits it. Working means
+with the key set for vibestd, neither an agent session nor an MCP stdio server sees it.

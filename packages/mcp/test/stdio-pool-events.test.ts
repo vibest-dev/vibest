@@ -6,6 +6,7 @@ import { BunServices } from "@effect/platform-bun"
 import { Bus } from "@vibest/core/bus"
 import { Integrations } from "@vibest/core/integration/integration"
 import { Credential } from "@vibest/core/provider/credential"
+import { HostEnv } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { SecretStore } from "@vibest/core/secret/store"
 import { Layout } from "@vibest/schema/layout"
@@ -57,6 +58,7 @@ const withoutSecrets = Layer.merge(
       set: () => Effect.die("unused"),
       remove: () => Effect.die("unused"),
       known: Effect.die("unused"),
+      redact: (text) => text,
       resolve: () => Effect.die("unused"),
       read: () => Effect.die("unused"),
       write: () => Effect.die("unused"),
@@ -71,6 +73,7 @@ const testMcpEnv = (vibestHome: string) => {
   const secrets = Secret.layer.pipe(
     Layer.provideMerge(Credential.layer),
     Layer.provideMerge(SecretStore.layer),
+    Layer.provideMerge(Layer.succeed(HostEnv, { drop: () => {} })),
     Layer.provideMerge(Digest.layerWebCrypto),
   )
 
