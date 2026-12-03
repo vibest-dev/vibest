@@ -87,7 +87,7 @@ export const subModel = () => {
       const task = /done-(\w+)/.exec(text(messages.findLast((m) => m.role === "user")))?.[1]
       const headers = { "content-type": "text/event-stream" }
       const last = messages.at(-1)
-      const attached = /Attached files: ([^\s\\"]+)/.exec(text(last))?.[1]
+      const attached = /<attachment>([^<]+)<\/attachment>/.exec(text(last))?.[1]
 
       if (last?.role === "user" && attached !== undefined)
         return new Response(toolCall("call-cat", "bash", { command: `cat ${attached}` }), { headers })

@@ -76,9 +76,6 @@ export const attachmentNames = (names: ReadonlyArray<string>) => {
   })
 }
 
-export const withAttachedFiles = (prompt: string, paths: ReadonlyArray<string>) =>
-  paths.length === 0 ? prompt : `${prompt}${prompt.endsWith("\n") ? "\n" : "\n\n"}Attached files: ${paths.join(", ")}`
-
 export const resolveLiveTarget = (sessionStore: SessionStore.Interface, projectId: string) => (ref: string) =>
   Effect.gen(function* () {
     const id = yield* sessionStore.resolveSession(ref)
@@ -295,7 +292,7 @@ export const make = Effect.gen(function* () {
           project: root,
           agent,
           parentSessionId: input.parentSessionId,
-          prompt: withAttachedFiles(input.prompt, files),
+          prompt: input.prompt,
           files,
           harness: ownLaunch?.choice.harness ?? input.harness ?? (from === undefined ? undefined : harnessIdOf(from)),
           provider: ownLaunch?.choice.provider ?? input.provider ?? from?.process?.provider ?? undefined,
@@ -357,7 +354,9 @@ export const make = Effect.gen(function* () {
 
       const senderId = parent?.id ?? input.origin?.reportTo
 
-      const task = senderId === undefined ? decision.prompt : sessionEnvelope(senderId, decision.prompt)
+      const task =
+        senderId === undefined ? decision.prompt : sessionEnvelope(senderId, decision.prompt, undefined, files)
+
       const routing: Routing = { decidedBy: decision.decidedBy, trace: decision.trace }
       const now = yield* Clock.currentTimeMillis
       const held = yield* Deferred.make<void>()

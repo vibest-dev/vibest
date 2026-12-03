@@ -46,10 +46,19 @@ export const envelope = (
     `</${tag}>`,
   ].join("\n")
 
-export const sessionEnvelope = (id: string, message: string, machine?: string) =>
+export const sessionEnvelope = (
+  id: string,
+  message: string,
+  machine?: string,
+  attachments: ReadonlyArray<string> = [],
+) =>
   envelope(
     "vibest-agent-message",
-    [["session-id", id], ...(machine === undefined ? [] : ([["machine", machine]] as const))],
+    [
+      ["session-id", id],
+      ...(machine === undefined ? [] : ([["machine", machine]] as const)),
+      ...attachments.map((file) => ["attachment", file] as const),
+    ],
     ["message", message],
   )
 
