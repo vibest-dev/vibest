@@ -20,10 +20,7 @@ use crate::VERSION;
 use crate::caller::check_user_only;
 use crate::commands::daemon::replace::DaemonTarget;
 use crate::commands::daemon::restart_agents::{RestartCaller, restart_agents};
-use crate::commands::daemon::{
-    block_on, described, import_check_error, ping_pid, probe_version_display, replace_anyway,
-    self_command,
-};
+use crate::commands::daemon::{block_on, described, probe_version_display, self_command};
 use crate::parse::Values;
 use crate::rpc::{write_stderr_line, write_stdout_line};
 
@@ -53,11 +50,9 @@ async fn stage_and_install(
     self_cmd: &[String],
     self_exe: &Path,
     channel: Channel,
-    home: &Path,
     client: &Client,
     progress: &mut ProgressLine,
 ) -> Result<Option<(DaemonTarget, String)>, String> {
-    let socket = socket_path_in(home);
     progress.stage("Checking for a newer vibest…");
     let platform = detect_platform_target().map_err(|err| format!("UpdateError: {err}"))?;
     let config = ReleaseConfig::from_env();
@@ -136,13 +131,8 @@ async fn stage_and_install(
         None => {
             progress.stage(&format!("Verifying vibest {latest}…"));
             let reported = probe_version_display(&staged_cmd).await;
-            if reported != latest {
-                Some(format!(
-                    "the vibest fetched reports {reported}, not {latest}"
-                ))
-            } else {
-                import_check_error(&staged_cmd, home, &latest).await
-            }
+            (reported != latest)
+                .then(|| format!("the vibest fetched reports {reported}, not {latest}"))
         }
     };
 
@@ -152,15 +142,8 @@ async fn stage_and_install(
             Some(info) => format!("{} was not stopped and keeps working", described(info)),
             None => "no vibestd was running, and none was started".to_string(),
         };
-        let next = if let Some(ref info) = running
-            && reason.contains("SchemaMismatch")
-        {
-            replace_anyway(&socket, ping_pid(info), "vibest update")
-        } else {
-            "Once that is fixed, run vibest update again".to_string()
-        };
         return Err(format!(
-            "UpdateError: vibest {latest} cannot take over: {reason}. Nothing was installed: vibest {VERSION} stays, and {kept}. {next}"
+            "UpdateError: vibest {latest} cannot take over: {reason}. Nothing was installed: vibest {VERSION} stays, and {kept}. Once that is fixed, run vibest update again"
         ));
     }
 
@@ -264,7 +247,6 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
             &self_cmd,
             &self_exe,
             channel,
-            &home,
             &client,
             &mut progress,
         )

@@ -554,7 +554,7 @@ const firstDifference = (
   return undefined
 }
 
-export const copyWholeLog = (stored: SqlClient.SqlClient, scratch: SqlClient.SqlClient) =>
+const copyWholeLog = (stored: SqlClient.SqlClient, scratch: SqlClient.SqlClient) =>
   scratch.withTransaction(
     Effect.gen(function* () {
       for (const statement of LOG_SCHEMA) yield* scratch.unsafe(statement)
@@ -588,18 +588,6 @@ export const equalToReplay = (stored: SqlClient.SqlClient) =>
     }
 
     return undefined
-  })
-
-export class ReplayDiffers extends Schema.TaggedError<ReplayDiffers>()("ReplayDiffers", {
-  message: Schema.String,
-}) {}
-
-export const checkReplay = (stored: SqlClient.SqlClient) =>
-  Effect.gen(function* () {
-    const difference = yield* equalToReplay(stored)
-
-    if (difference !== undefined)
-      return yield* new ReplayDiffers({ message: `the read model differs from a replay of its log: ${difference}` })
   })
 
 export const awaitOn = <A, E, R>(

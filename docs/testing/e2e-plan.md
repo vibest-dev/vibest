@@ -249,8 +249,6 @@ a real model. No script can prove these, so the verifying agent does them by han
 
 Notes on particular checks:
 
-- U3 has no release path that reaches it while releases share a schema; `rpc.test.ts` (Daemon.Handoff with a failing
-  import check) proves it in `pnpm test`.
 - U2, U4, U6 and U11 start from an old install that is a copy of this build whose version is patched to an older one,
   until a published previous release shares this build's database schema; then they move to that release, downloaded
   once into an E2E cache. U11's old install also has its protocol patched one lower, since only an older binary that

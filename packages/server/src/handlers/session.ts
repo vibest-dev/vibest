@@ -578,12 +578,6 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           return { projectId: project.id, directory: project.directory, hasRoot, place, running }
         }),
       )
-      .handle("session.focus", ({ payload }) =>
-        userDirectory("session.focus", payload.directory).pipe(
-          Effect.flatMap(resolveAt),
-          Effect.flatMap((project) => sessionLaunch.focus(project.id)),
-        ),
-      )
       .handle(
         "session.claim",
         ({

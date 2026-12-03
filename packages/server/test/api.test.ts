@@ -1,4 +1,4 @@
-import { assert, describe, it } from "@effect/vitest"
+import { assert, describe } from "@effect/vitest"
 import { cliHeaders, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { executionStateOf } from "@vibest/core/database/rows"
@@ -10,7 +10,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { MISMATCH_ACTION, sessionHeaders } from "@vibest/protocol/protocol"
 import { PROTOCOL } from "@vibest/schema/version"
 import { authed, FakeRuntime, makeRepository, until, VERSION, writeEnd } from "@vibest/testkit/fakes"
-import { served, test, client, asCli, asEntry, asSession, failureTag } from "@vibest/testkit/rpc-helpers"
+import { test, client, asCli, asEntry, asSession, failureTag } from "@vibest/testkit/rpc-helpers"
 import { session as draftSession } from "@vibest/testkit/unit-helpers"
 import { Cause, Effect, Exit, Fiber, FileSystem, Path } from "effect"
 import { SqlClient } from "effect/sql"
@@ -80,32 +80,6 @@ describe("vibest.sock", () => {
         machines: [],
       })
     }),
-  )
-
-  it.effect(
-    "Daemon.Handoff to a vibest whose import check fails (a database it cannot open) refuses before the takeover, and this vibestd keeps serving",
-    () =>
-      Effect.gen(function* () {
-        const raw = yield* client
-        const c = asCli(raw, yield* makeRepository)
-        const instance = (yield* raw["server.daemon"]["daemon.ping"]({})).instance!
-        const cannotOpen = 'echo "vibest.db is not this vibest\'s schema" >&2; exit 1'
-
-        const refused = yield* Effect.flip(
-          c["server.daemon"]["daemon.handoff"]({
-            payload: { instance, command: ["sh", "-c", cannotOpen, "newer-vibest"] },
-          }),
-        )
-
-        assert.strictEqual(refused._tag, "LaunchFailed")
-        assert.include(refused.message, "cannot take over this vibestd (vibest.db is not this vibest's schema)")
-        assert.include(refused.message, "it keeps running")
-        assert.strictEqual((yield* raw["server.daemon"]["daemon.ping"]({})).instance, instance)
-        assert.deepStrictEqual(yield* c["server.session"]["session.list"]({ query: {} }), {
-          sessions: [],
-          machines: [],
-        })
-      }).pipe(Effect.provide(served({ identity: { instance: "vibestd-before" } }))),
   )
 
   test(

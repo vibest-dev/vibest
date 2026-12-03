@@ -148,7 +148,6 @@ export interface Interface {
   readonly check: (id: string, bound?: number) => Effect.Effect<void>
   readonly userPrompt: (id: string, text: string, at?: number, process?: number) => Effect.Effect<void>
   readonly typeTaken: (id: string, execution: number) => Effect.Effect<void>
-  readonly republish: Effect.Effect<number>
   readonly inMemory: Effect.Effect<{
     readonly tracked: number
     readonly locks: number
@@ -170,7 +169,7 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const git = yield* Git.Service
-  const { worktreeOf, republish } = yield* Placement.Service
+  const { worktreeOf } = yield* Placement.Service
   const { send, admit, interrupt, userPrompt, typeTaken } = yield* Delivery.Service
   const reconcile = yield* Reconcile.Service
   const { spawn } = yield* Spawn.Service
@@ -316,7 +315,6 @@ export const make = Effect.gen(function* () {
     check: reconcile.check,
     typeTaken,
     userPrompt,
-    republish: republish(),
     inMemory: Effect.gen(function* () {
       return {
         tracked: (yield* sessionLive.size).tracked,

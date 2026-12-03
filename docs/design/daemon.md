@@ -20,11 +20,7 @@ while it is held and a killed vibestd leaves no stale lock. It is written in pla
 would be unlocked) or unlinked (a contender may have the old inode open); release empties it. A failed `flock` is
 taken as held by another process without reading errno.
 A replacement never signals vibestd and never removes its socket or lock; the outcome is what Ping shows afterwards.
-Before it asks or sends anything, `daemon restart` has the new binary run `vibest daemon import-check` (as a handoff
-does); when that fails, the running vibestd is not stopped and the message names the cause and the steps to go on.
-One socket and one lock leave no way to have the new vibestd answer before the old one stops, so this check is what
-keeps a working vibestd from being stopped for one that cannot open the database; a new vibestd that fails after the
-stop for another reason gets the command that starts the old binary again, when it is another file.
+A new vibestd that fails after the stop gets the command that starts the old binary again, when it is another file.
 It sends one `Daemon.Stop` (the same call on every protocol since it was added, so in the running vibestd's
 protocol), never again: only one of vibestd's own refusals, decoded, changes nothing; an accepted, lost or
 undecodable reply, or none, is a hint and Ping decides. A vibestd before 0.0.1-beta.10 refuses while any agent or
@@ -85,8 +81,7 @@ every node in its `deps`, and the nodes the host supplies are replacements, so t
 same graph. The RPC and HTTP servers list the whole services group (`packages/server/src/services.ts`) in their
 `deps`, so the socket and the HTTP port bind only after every service is built, whatever the order of the roots. The entry sessions' `vibest --env` values live
 in vibestd's memory only (never stored, logged or sent); a handoff passes them to the next vibestd in its environment
-(`VIBEST_HANDOFF_ENV`), which `vibest daemon --import` reads and removes before anything starts, and a handoff first
-has the new binary check read-only that it can open the database (`vibest daemon import-check`, waited on for up to 120 s). The pairs go on the
+(`VIBEST_HANDOFF_ENV`), which `vibest daemon --import` reads and removes before anything starts. The pairs go on the
 pane's environment, not into the typed command, so they stay out of the shell history; the pane gets them in one
 variable a shell rc does not set, since an rc that exports the names themselves would win.
 

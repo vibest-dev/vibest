@@ -1,25 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
-import { importCheck, spawnDaemon } from "@vibest/client/client"
+import { spawnDaemon } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, FileSystem, Schedule } from "effect"
 
-const atRoot = '[ "$(pwd -P)" = / ]'
-
 describe("daemon children run from /, not the caller's directory", () => {
-  it.effect("importCheck", () =>
-    Effect.gen(function* () {
-      const home = yield* tempDirectory("vibest-cwd-")
-
-      const failed = yield* importCheck(["sh", "-c", atRoot]).pipe(
-        Effect.provideServiceEffect(Layout, Layout.make(home)),
-      )
-
-      assert.isUndefined(failed)
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
   it.live("spawnDaemon", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem

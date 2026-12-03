@@ -279,7 +279,7 @@ export class World {
         : result,
     })
 
-    if (!argv.includes("import-check")) await this.noteDaemon(env.VIBEST_HOME)
+    await this.noteDaemon(env.VIBEST_HOME)
 
     if (path.basename(argv[0]!) === "hc") this.noteHcCore(env)
 

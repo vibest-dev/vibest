@@ -11,9 +11,7 @@ import { materializeEmbedded } from "./embedded-assets.ts"
 import { updater } from "./update-check.ts"
 import { VERSION } from "./version.ts"
 
-type DaemonMode =
-  | { readonly kind: "foreground"; readonly handoff: boolean; readonly logLevel?: string }
-  | { readonly kind: "import-check"; readonly logLevel?: string }
+type DaemonMode = { readonly handoff: boolean; readonly logLevel?: string }
 
 const parseDaemonArgs = (argv: ReadonlyArray<string>): DaemonMode | undefined => {
   const positionals: Array<string> = []
@@ -49,17 +47,7 @@ const parseDaemonArgs = (argv: ReadonlyArray<string>): DaemonMode | undefined =>
   }
 
   if (positionals.length === 1 && positionals[0] === "daemon" && foreground) {
-    return { kind: "foreground", handoff, ...(logLevel !== undefined && { logLevel }) }
-  }
-
-  if (
-    positionals.length === 2 &&
-    positionals[0] === "daemon" &&
-    positionals[1] === "import-check" &&
-    !foreground &&
-    !handoff
-  ) {
-    return { kind: "import-check", ...(logLevel !== undefined && { logLevel }) }
+    return { handoff, ...(logLevel !== undefined && { logLevel }) }
   }
 
   return undefined
@@ -136,13 +124,11 @@ const runForeground = (handoff: boolean) =>
     ),
   )
 
-const runImportCheck = userOnly("daemon import-check").pipe(Effect.andThen(Daemon.checkImport(Platform.daemon)))
-
 export const runDaemonMain = (argv: ReadonlyArray<string> = process.argv.slice(2)) => {
   const mode = parseDaemonArgs(argv)
 
   if (mode === undefined) {
-    process.stderr.write("vibestd accepts only `daemon --foreground [--import]` and `daemon import-check`\n")
+    process.stderr.write("vibestd accepts only `daemon --foreground [--import]`\n")
     process.exitCode = 2
 
     return
@@ -152,11 +138,7 @@ export const runDaemonMain = (argv: ReadonlyArray<string> = process.argv.slice(2
     process.env.VIBEST_LOG_LEVEL = mode.logLevel
   }
 
-  const program = Effect.gen(function* () {
-    if (mode.kind === "foreground") return yield* runForeground(mode.handoff)
-
-    return yield* runImportCheck
-  }).pipe(
+  const program = runForeground(mode.handoff).pipe(
     printFailure,
     Effect.provideService(EmbeddedAssets, materializeEmbedded),
     Effect.provide(Layout.layer),

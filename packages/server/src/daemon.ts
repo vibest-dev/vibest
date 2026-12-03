@@ -1,11 +1,8 @@
 import { accepts, DAEMON_START_TIMEOUT, type HttpConnector, probe, stopByHand } from "@vibest/client/client"
 import type { SocketConnector } from "@vibest/client/socket-connector"
 import { App } from "@vibest/core/app"
-import type { ReplayDiffers } from "@vibest/core/bus"
-import type { DatabaseOpenFailed, SchemaMismatch } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
-import type { InvalidDurableEvent } from "@vibest/schema/event"
 import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -49,20 +46,11 @@ export interface Host extends ShutdownHost {
   readonly lock: (
     file: string,
   ) => Effect.Effect<((text: string) => Effect.Effect<void, LockFailed>) | undefined, LockFailed, Scope.Scope>
-  readonly checkDatabase: (
-    filename: string,
-  ) => Effect.Effect<void, DatabaseOpenFailed | SchemaMismatch | InvalidDurableEvent | ReplayDiffers>
   readonly trimLog: (file: string) => Effect.Effect<void>
 }
 
 const HANDOFF_TIMEOUT = Duration.seconds(30)
 const STOP_REPLY_GRACE = Duration.millis(200)
-
-export const checkImport = (host: Host) =>
-  Effect.gen(function* () {
-    const layout = yield* Layout
-    yield* host.checkDatabase(layout.database)
-  })
 
 export class DaemonLockUnavailable extends Schema.TaggedError<DaemonLockUnavailable>()("DaemonLockUnavailable", {
   message: Schema.String,

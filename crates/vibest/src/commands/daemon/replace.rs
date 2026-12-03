@@ -10,8 +10,8 @@ use vibest_api_types::{DaemonStopRequest, DaemonStopResponse, PingResult, endpoi
 use vibest_update::compare_versions;
 
 use crate::commands::daemon::{
-    ask_yes_no, daemon_options_for_target, described, import_check_error, is_interactive, ping_pid,
-    probe_version_display, quoted_argv, replace_anyway, stop_by_hand,
+    ask_yes_no, daemon_options_for_target, described, is_interactive, ping_pid,
+    probe_version_display, quoted_argv, stop_by_hand,
 };
 use crate::rpc::write_stdout_line;
 
@@ -126,23 +126,6 @@ pub(crate) async fn replace_daemon(target: &DaemonTarget) -> Result<(), ReplaceF
                 "`{} --version` reports {reported}, not {}; vibestd was not stopped",
                 quoted_argv(&target.command),
                 target.version
-            ),
-        });
-    }
-
-    if let Some(cannot) = import_check_error(&target.command, &home, &target.version).await {
-        let extra = if cannot.contains("SchemaMismatch") {
-            format!(" {}", replace_anyway(&socket, old_pid, "vibest daemon"))
-        } else {
-            String::new()
-        };
-        return Err(ReplaceFailed {
-            outcome: ReplaceOutcome::Unchanged,
-            message: format!(
-                "vibest {} ({}) cannot take over: {cannot}. {} was not stopped and keeps working.{extra}",
-                target.version,
-                quoted_argv(&target.command),
-                described(&old)
             ),
         });
     }
