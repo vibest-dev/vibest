@@ -10,7 +10,7 @@ use crate::target::PlatformTarget;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PackageManager {
-    Bun,
+    Bun { home: PathBuf },
     Pnpm,
     Npm { prefix: PathBuf },
     NpmDefault,
@@ -41,8 +41,10 @@ pub fn shell_quote(value: &str) -> String {
 
 pub fn owner_of(real_path: &Path) -> Option<PackageManager> {
     let text = real_path.to_string_lossy();
-    if text.contains("/install/global/node_modules/") {
-        return Some(PackageManager::Bun);
+    if let Some((home, _)) = text.split_once("/install/global/node_modules/") {
+        return Some(PackageManager::Bun {
+            home: PathBuf::from(home),
+        });
     }
     if text.contains("/.pnpm/")
         || text.contains("/pnpm/global/")
@@ -118,28 +120,17 @@ pub fn install_command(real_path: &Path, version: &str, target: &PlatformTarget)
     let package = format!("@vibest/cli@{version}");
     let text = real_path.to_string_lossy();
     match owner_of(real_path) {
-        Some(PackageManager::Bun) => {
-            let home = text
-                .split_once("/install/global/node_modules/")
-                .map(|(home, _)| PathBuf::from(home));
-            let platform_package = format!("@vibest/cli-{}@{version}", target.id);
-            let program = manager_in(home.as_ref().map(|dir| dir.join("bin")), "bun");
-            PackageInstall {
-                program,
-                args: vec!["add".into(), "-g".into(), package, platform_package],
-                env: home
-                    .as_ref()
-                    .map(|dir| vec![("BUN_INSTALL".into(), dir.to_string_lossy().into_owned())])
-                    .unwrap_or_default(),
-                bin: match home {
-                    Some(dir) => GlobalBin::Dir(dir.join("bin")),
-                    None => GlobalBin::Ask {
-                        args: vec!["pm".into(), "bin".into(), "-g".into()],
-                        then: "",
-                    },
-                },
-            }
-        }
+        Some(PackageManager::Bun { home }) => PackageInstall {
+            program: manager_in(Some(home.join("bin")), "bun"),
+            args: vec![
+                "add".into(),
+                "-g".into(),
+                package,
+                format!("@vibest/cli-{}@{version}", target.id),
+            ],
+            env: vec![("BUN_INSTALL".into(), home.to_string_lossy().into_owned())],
+            bin: GlobalBin::Dir(home.join("bin")),
+        },
         Some(PackageManager::Pnpm) => {
             let home = text
                 .split_once("/global/")
@@ -196,7 +187,7 @@ fn pnpm_home_env(home: PathBuf) -> Vec<(String, String)> {
 
 pub fn remove_command(link: &Path, real_path: &Path) -> String {
     match owner_of(real_path) {
-        Some(PackageManager::Bun) => "bun remove -g @vibest/cli".to_string(),
+        Some(PackageManager::Bun { .. }) => "bun remove -g @vibest/cli".to_string(),
         Some(PackageManager::Pnpm) => "pnpm remove -g @vibest/cli".to_string(),
         Some(PackageManager::Npm { prefix }) => format!(
             "npm uninstall -g --prefix {} @vibest/cli",
@@ -310,7 +301,9 @@ mod tests {
                     "/Users/me/.bun/install/global/node_modules/@vibest/cli/bin/vibest"
                 )),
             ),
-            InstallMethod::Npm(PackageManager::Bun)
+            InstallMethod::Npm(PackageManager::Bun {
+                home: PathBuf::from("/Users/me/.bun"),
+            })
         );
 
         assert_eq!(

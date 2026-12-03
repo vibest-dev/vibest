@@ -140,8 +140,9 @@ async fn install_with_package_manager(
             };
             let now = probe_version_display(&[self_exe.to_string_lossy().into_owned()]).await;
             Err(format!(
-                "UpdateError: {shown} {reason}. {} reports {now}, and {kept}. Once that is fixed, run vibest update again",
-                self_exe.display()
+                "UpdateError: {shown} {reason}. {} reports {now}, and {kept}.{} Once that is fixed, run vibest update again",
+                self_exe.display(),
+                permission_fix(&shown, &reason)
             ))
         }
     }
@@ -155,12 +156,29 @@ struct Handover {
 const HANDED_OVER: &str = "VIBEST_UPDATE_INSTALLED";
 
 fn check_handed_over(self_cmd: &[String]) -> Result<(), String> {
-    match non_empty_env(HANDED_OVER) {
+    let expected = non_empty_env(HANDED_OVER);
+    forget_handed_over();
+    match expected {
         Some(expected) if expected != VERSION => Err(format!(
             "UpdateError: the package manager finished installing vibest {expected}, but the vibest it links ({}) is {VERSION}, so it installed {expected} somewhere else. Nothing else was changed: vibestd was not touched",
             self_cmd.join(" ")
         )),
         _ => Ok(()),
+    }
+}
+
+fn forget_handed_over() {
+    unsafe { std::env::remove_var(HANDED_OVER) }
+}
+
+fn permission_fix(shown: &str, output: &str) -> String {
+    let lower = output.to_ascii_lowercase();
+    if lower.contains("eacces") || lower.contains("permission denied") {
+        format!(
+            " It may not write there as you; install it as root with: sudo {shown}, then run vibest update to move vibestd and the agents onto it."
+        )
+    } else {
+        String::new()
     }
 }
 
@@ -557,5 +575,22 @@ pub fn run(command: &UpdateCommand) -> ExitCode {
             write_stderr_line(&message);
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::permission_fix;
+
+    #[test]
+    fn a_denied_package_manager_names_the_sudo_command() {
+        let shown = "npm install -g --prefix /usr/local @vibest/cli@0.2.0";
+        assert_eq!(
+            permission_fix(shown, "npm error code EACCES\nnpm error syscall mkdir"),
+            format!(
+                " It may not write there as you; install it as root with: sudo {shown}, then run vibest update to move vibestd and the agents onto it."
+            )
+        );
+        assert_eq!(permission_fix(shown, "npm error code E404"), "");
     }
 }
