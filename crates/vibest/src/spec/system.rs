@@ -57,13 +57,10 @@ pub const UPDATE: CommandSpec = CommandSpec::new(
 .alias("upgrade")
 .params(UPDATE_PARAMS);
 
-const DAEMON_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Flag(FlagSpec::boolean(
-        "foreground",
-        "Run vibestd in this process. Its log is vibestd.log in the vibest home",
-    )),
-    ParamSpec::Flag(FlagSpec::boolean("import", "").hidden()),
-];
+const DAEMON_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(FlagSpec::boolean(
+    "foreground",
+    "Run vibestd in this process. Its log is vibestd.log in the vibest home",
+))];
 
 const DAEMON_COMMANDS: &[CommandSpec] = &[CommandSpec::new(
     "restart",

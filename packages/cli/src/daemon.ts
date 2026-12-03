@@ -11,18 +11,15 @@ import { materializeEmbedded } from "./embedded-assets.ts"
 import { updater } from "./update-check.ts"
 import { VERSION } from "./version.ts"
 
-type DaemonMode = { readonly handoff: boolean; readonly logLevel?: string }
+type DaemonMode = { readonly handoff: boolean }
 
 const parseDaemonArgs = (argv: ReadonlyArray<string>): DaemonMode | undefined => {
   const positionals: Array<string> = []
   let foreground = false
   let handoff = false
-  let logLevel: string | undefined
   let afterDoubleDash = false
 
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]!
-
+  for (const arg of argv) {
     if (afterDoubleDash) {
       positionals.push(arg)
     } else if (arg === "--") {
@@ -31,14 +28,6 @@ const parseDaemonArgs = (argv: ReadonlyArray<string>): DaemonMode | undefined =>
       foreground = true
     } else if (arg === "--import") {
       handoff = true
-    } else if (arg === "--log-level") {
-      const next = argv[i + 1]
-
-      if (next === undefined) return undefined
-      logLevel = next
-      i++
-    } else if (arg.startsWith("--log-level=")) {
-      logLevel = arg.slice("--log-level=".length)
     } else if (arg.startsWith("-")) {
       return undefined
     } else {
@@ -47,7 +36,7 @@ const parseDaemonArgs = (argv: ReadonlyArray<string>): DaemonMode | undefined =>
   }
 
   if (positionals.length === 1 && positionals[0] === "daemon" && foreground) {
-    return { handoff, ...(logLevel !== undefined && { logLevel }) }
+    return { handoff }
   }
 
   return undefined
@@ -132,10 +121,6 @@ export const runDaemonMain = (argv: ReadonlyArray<string> = process.argv.slice(2
     process.exitCode = 2
 
     return
-  }
-
-  if (mode.logLevel !== undefined) {
-    process.env.VIBEST_LOG_LEVEL = mode.logLevel
   }
 
   const program = runForeground(mode.handoff).pipe(

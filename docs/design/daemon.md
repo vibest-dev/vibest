@@ -81,7 +81,7 @@ every node in its `deps`, and the nodes the host supplies are replacements, so t
 same graph. The RPC and HTTP servers list the whole services group (`packages/server/src/services.ts`) in their
 `deps`, so the socket and the HTTP port bind only after every service is built, whatever the order of the roots. The entry sessions' `vibest --env` values live
 in vibestd's memory only (never stored, logged or sent); a handoff passes them to the next vibestd in its environment
-(`VIBEST_HANDOFF_ENV`), which `vibest daemon --import` reads and removes before anything starts. The pairs go on the
+(`VIBEST_HANDOFF_ENV`), which the new vibestd (`vibestd daemon --foreground --import`) reads and removes before anything starts. The pairs go on the
 pane's environment, not into the typed command, so they stay out of the shell history; the pane gets them in one
 variable a shell rc does not set, since an rc that exports the names themselves would win.
 

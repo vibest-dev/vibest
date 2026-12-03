@@ -820,8 +820,6 @@ mod tests {
 
         for daemon_exec in [
             &["daemon", "--foreground"][..],
-            &["daemon", "--foreground", "--import"],
-            &["daemon", "--foreground", "--log-level", "debug"],
         ] {
             assert_eq!(
                 classify(&os_args(daemon_exec)),
