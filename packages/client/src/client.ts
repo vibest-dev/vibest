@@ -248,11 +248,7 @@ export const incompatibleDaemon = (
       })
 }
 
-export const spawnDaemon = (
-  command: ReadonlyArray<string>,
-  args: ReadonlyArray<string> = [],
-  env?: Record<string, string>,
-) =>
+export const spawnDaemon = (command: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const layout = yield* Layout
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
@@ -269,12 +265,10 @@ export const spawnDaemon = (
             ...command,
             "daemon",
             "--foreground",
-            ...args,
           ],
           {
             cwd: "/",
             detached: true,
-            env,
             extendEnv: true,
             stdin: "ignore",
             stdout: "ignore",

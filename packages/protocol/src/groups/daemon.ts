@@ -1,9 +1,8 @@
-import { LaunchFailed } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { DaemonBusy, DaemonStopping, Forbidden, WrongInstance } from "../errors.ts"
-import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
+import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { PingResult } from "../schemas.ts"
 
 export const DaemonGroup = HttpApiGroup.make("server.daemon")
@@ -31,15 +30,5 @@ export const DaemonGroup = HttpApiGroup.make("server.daemon")
     })
       .middleware(CallerMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "daemon.stop", summary: "Stop daemon" })),
-  )
-  .add(
-    HttpApiEndpoint.post("daemon.handoff", "/api/daemon/handoff", {
-      payload: Schema.Struct({ instance: Schema.String, command: Schema.Array(Schema.String) }),
-      success: Schema.Struct({ instance: Schema.String }),
-      error: [Forbidden, WrongInstance, DaemonBusy, DaemonStopping, LaunchFailed],
-    })
-      .middleware(UserMiddleware)
-      .middleware(CallerMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "daemon.handoff", summary: "Hand off daemon" })),
   )
   .annotateMerge(OpenApi.annotations({ title: "daemon" }))

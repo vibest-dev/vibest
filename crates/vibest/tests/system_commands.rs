@@ -290,21 +290,13 @@ fn daemon_plan_and_yes_no_parser_match_typescript() {
     );
     assert_eq!(
         daemon_plan(Some(&ping), "2.0.0", &target_cmd),
-        DaemonPlanAction::Restart
-    );
-
-    let mut caps = BTreeMap::new();
-    caps.insert("handoff".to_string(), true);
-    ping.capabilities = Some(caps);
-    assert_eq!(
-        daemon_plan(Some(&ping), "2.0.0", &target_cmd),
-        DaemonPlanAction::Handoff
+        DaemonPlanAction::Replace
     );
 
     ping.version = "2.0.0".to_string();
     assert_eq!(
         daemon_plan(Some(&ping), "2.0.0", &target_cmd),
-        DaemonPlanAction::Handoff
+        DaemonPlanAction::Replace
     );
 
     ping.command = Some(target_cmd.clone());
@@ -823,8 +815,8 @@ fn update_falls_back_when_checksums_404_and_refuses_version_mismatch_without_ins
 }
 
 #[test]
-fn update_hands_off_running_daemon_and_checks_outdated_agents() {
-    let dir = TempDir::new("update-handoff");
+fn update_replaces_running_daemon_and_checks_outdated_agents() {
+    let dir = TempDir::new("update-replace");
     let home = dir.0.join("home");
     let workdir = dir.0.join("workdir");
     let sentinel = dir.0.join("cli-invoked");
@@ -834,33 +826,35 @@ fn update_hands_off_running_daemon_and_checks_outdated_agents() {
     write_executable(&stub, &forbid_cli_script(&sentinel));
 
     let sock = home.join("vibest.sock");
-    let handed_off = Arc::new(AtomicBool::new(false));
-    let handed_off_srv = Arc::clone(&handed_off);
+    let stopped = Arc::new(AtomicBool::new(false));
+    let stopped_srv = Arc::clone(&stopped);
+    let new_command = fs::canonicalize(BIN).expect("canonical vibest bin");
+    let new_command = new_command.to_string_lossy().into_owned();
     let restarted = Arc::new(AtomicBool::new(false));
     let restarted_srv = Arc::clone(&restarted);
 
     let (stop, handle) = spawn_router_daemon(&sock, move |method, route| {
         match (method, route) {
         ("GET", "/api/daemon/ping") => {
-            if handed_off_srv.load(Ordering::Relaxed) {
+            if stopped_srv.load(Ordering::Relaxed) {
                 (
                     "200 OK",
                     format!(
-                        r#"{{"protocol":{},"version":"{}","pid":2002,"instance":"inst_new","capabilities":{{"handoff":true}}}}"#,
-                        PROTOCOL, VERSION
+                        r#"{{"protocol":{},"version":"{}","pid":2002,"instance":"inst_new","command":["{}"]}}"#,
+                        PROTOCOL, VERSION, new_command
                     ),
                 )
             } else {
                 (
                     "200 OK",
-                    r#"{"protocol":19,"version":"0.0.0","pid":1001,"instance":"inst_old","command":["/old/bin/vibest"],"capabilities":{"handoff":true}}"#
+                    r#"{"protocol":19,"version":"0.0.0","pid":1001,"instance":"inst_old","command":["/old/bin/vibest"]}"#
                         .to_string(),
                 )
             }
         }
-        ("POST", "/api/daemon/handoff") => {
-            handed_off_srv.store(true, Ordering::Relaxed);
-            ("200 OK", r#"{"instance":"inst_new"}"#.to_string())
+        ("POST", "/api/daemon/stop") => {
+            stopped_srv.store(true, Ordering::Relaxed);
+            ("200 OK", r#"{"instance":"inst_old"}"#.to_string())
         }
         ("GET", "/api/agent/outdated") => (
             "200 OK",
@@ -878,17 +872,17 @@ fn update_hands_off_running_daemon_and_checks_outdated_agents() {
         .args(["update", "--yes"])
         .env("PATH", "/usr/bin:/bin")
         .output()
-        .expect("run update --yes with handoff");
+        .expect("run update --yes");
     stop.store(true, Ordering::Relaxed);
     let _ = handle.join();
 
-    assert!(out.status.success(), "handoff update failed: {:?}", out);
+    assert!(out.status.success(), "update failed: {:?}", out);
     assert!(!sentinel.exists());
-    assert!(handed_off.load(Ordering::Relaxed));
+    assert!(stopped.load(Ordering::Relaxed));
     assert!(restarted.load(Ordering::Relaxed));
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(
-        stdout.contains("vibestd handed over; agents kept running"),
+        stdout.contains("vibestd replaced; agents kept running"),
         "stdout: {stdout}"
     );
     assert!(

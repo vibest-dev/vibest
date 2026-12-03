@@ -15,7 +15,7 @@ export interface StopDeps {
 
 export const stopOnce =
   ({ drain, bus, shutdown }: StopDeps) =>
-  <E, R>(instance: string, method: string, takeOver: Effect.Effect<void, E, R>) =>
+  (instance: string, method: string) =>
     Effect.gen(function* () {
       if (!(yield* drain.begin)) return yield* new DaemonStopping({ method })
       let last: Array<Blocker> = []
@@ -49,7 +49,7 @@ export const stopOnce =
         ).pipe(Effect.provideService(Bus.Service, bus))
 
         if (!accepted) return yield* new DaemonBusy({ blockers: last })
-        yield* Effect.uninterruptible(takeOver.pipe(Effect.andThen(Deferred.succeed(shutdown, undefined))))
+        yield* Deferred.succeed(shutdown, undefined)
 
         return { instance }
       }).pipe(Effect.onError(() => reopenUnlessShuttingDown))

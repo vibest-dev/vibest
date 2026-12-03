@@ -74,8 +74,6 @@ import { WatchFeed } from "./watch-feed.ts"
 
 export * as Server from "./server.ts"
 
-export const HANDOFF_ENV = "VIBEST_HANDOFF_ENV"
-
 export const handlersCore = Layer.mergeAll(
   DaemonHandler,
   ProjectHandler,

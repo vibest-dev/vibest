@@ -272,7 +272,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U11",
     title:
-      "one vibest update run by an older vibest that speaks an older protocol installs this build, hands vibestd over, and the installed vibest restarts the agents still on the old integration in place",
+      "one vibest update run by an older vibest that speaks an older protocol installs this build, replaces vibestd, and the installed vibest restarts the agents still on the old integration in place",
     run: async (w) => {
       for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const protocol = await buildProtocol()
@@ -337,7 +337,7 @@ const checks: ReadonlyArray<Check> = [
         expect(updated.code === 0, `vibest update exited ${updated.code}: ${said}`)
         expect(
           said.includes(`vibest ${buildVersion} installed (was ${version})`) &&
-            said.includes("vibestd handed over; agents kept running") &&
+            said.includes("vibestd replaced; agents kept running") &&
             said.includes("Restarting ") &&
             said.includes(agents.before.entry.id) &&
             said.includes(agents.before.sub.id),
@@ -377,7 +377,7 @@ const checks: ReadonlyArray<Check> = [
         const said = out(updated)
         expect(updated.code === 0, `vibest update exited ${updated.code}: ${said}`)
         expect(
-          said.includes("vibestd handed over; agents kept running") &&
+          said.includes("vibestd replaced; agents kept running") &&
             said.includes("Restarting ") &&
             said.includes(agents.before.entry.id) &&
             said.includes(agents.before.sub.id),

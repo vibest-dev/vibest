@@ -12,7 +12,6 @@ export const ACCESS = {
   "daemon.ping": ["open", "remote"],
   "daemon.concurrency": "open",
   "daemon.stop": "cli",
-  "daemon.handoff": "cli",
   "project.open": ["user", "remote"],
   "project.create": "user",
   "project.move": "user",

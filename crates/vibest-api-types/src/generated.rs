@@ -30,7 +30,6 @@ pub mod capabilities {
     pub const AUTOMATION: &str = "automation";
     pub const CODEMODE: &str = "codemode";
     pub const EVENTS: &str = "events";
-    pub const HANDOFF: &str = "handoff";
     pub const HARNESS_SETUP: &str = "harnessSetup";
     pub const HTTP: &str = "http";
     pub const LOAD: &str = "load";
@@ -188,12 +187,6 @@ pub mod endpoints {
         id: "daemon.concurrency",
         method: HttpMethod::Get,
         path: "/api/daemon/concurrency",
-        sse: false,
-    };
-    pub const DAEMON_HANDOFF: Endpoint = Endpoint {
-        id: "daemon.handoff",
-        method: HttpMethod::Post,
-        path: "/api/daemon/handoff",
         sse: false,
     };
     pub const DAEMON_PING: Endpoint = Endpoint {
@@ -630,7 +623,6 @@ pub mod endpoints {
         CODEMODE_DECLARATIONS,
         CODEMODE_EXECUTE,
         DAEMON_CONCURRENCY,
-        DAEMON_HANDOFF,
         DAEMON_PING,
         DAEMON_STOP,
         EVENT_SUBSCRIBE,
@@ -2150,17 +2142,6 @@ pub struct DaemonConcurrencyResponse {
     pub max: Option<f64>,
     pub problems: Vec<String>,
     pub unsupported: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DaemonHandoffRequest {
-    pub instance: String,
-    pub command: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DaemonHandoffResponse {
-    pub instance: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

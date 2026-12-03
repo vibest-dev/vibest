@@ -49,7 +49,6 @@ export interface Host extends ShutdownHost {
   readonly trimLog: (file: string) => Effect.Effect<void>
 }
 
-const HANDOFF_TIMEOUT = Duration.seconds(30)
 const STOP_REPLY_GRACE = Duration.millis(200)
 
 export class DaemonLockUnavailable extends Schema.TaggedError<DaemonLockUnavailable>()("DaemonLockUnavailable", {
@@ -66,12 +65,11 @@ export class DaemonSocketInUse extends Schema.TaggedError<DaemonSocketInUse>()("
 
 export type Replacements = LayerNode.Replacements
 
-export const run = (host: Host, replacements: Replacements, options: { readonly handoff?: boolean } = {}) =>
+export const run = (host: Host, replacements: Replacements) =>
   Effect.gen(function* () {
     const layout = yield* Layout
     const fs = yield* FileSystem.FileSystem
     yield* fs.makeDirectory(layout.home, { recursive: true })
-    const startTimeout = options.handoff ? HANDOFF_TIMEOUT : DAEMON_START_TIMEOUT
 
     type LockWait =
       | { readonly held: true; readonly write: (text: string) => Effect.Effect<void, LockFailed> }
@@ -88,8 +86,6 @@ export const run = (host: Host, replacements: Replacements, options: { readonly 
         (writer): Effect.Effect<LockWait | undefined, never, SocketConnector.Service | HttpConnector.Service> => {
           if (writer) return Effect.succeed({ held: true, write: writer })
 
-          if (options.handoff) return Effect.succeed(undefined)
-
           return probe(layout.socket).pipe(Effect.map((up) => (up ? { held: false } : undefined)))
         },
       ),
@@ -98,11 +94,11 @@ export const run = (host: Host, replacements: Replacements, options: { readonly 
         schedule: Schedule.jittered(Schedule.spaced("100 millis")),
       }),
       Effect.timeoutOrElse({
-        duration: startTimeout,
+        duration: DAEMON_START_TIMEOUT,
         orElse: () =>
           Effect.fail(
             new DaemonNotAnswering({
-              message: `another vibestd held ${layout.daemonInfo} for ${Duration.format(startTimeout)} without answering on ${layout.socket}. Nothing was changed; see vibestd.log and \`vibest status\`.`,
+              message: `another vibestd held ${layout.daemonInfo} for ${Duration.format(DAEMON_START_TIMEOUT)} without answering on ${layout.socket}. Nothing was changed; see vibestd.log and \`vibest status\`.`,
             }),
           ),
       }),

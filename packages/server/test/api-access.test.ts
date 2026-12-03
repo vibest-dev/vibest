@@ -94,7 +94,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["session.peek", c["server.session"]["session.peek"]({ params: { id }, query: {} })],
         ["session.archive", c["server.session"]["session.archive"]({ params: { id }, payload: {} })],
         ["daemon.stop", c["server.daemon"]["daemon.stop"]({ payload: { instance: "x" } })],
-        ["daemon.handoff", c["server.daemon"]["daemon.handoff"]({ payload: { instance: "x", command: ["vibest"] } })],
         ["hook.ready", c["server.hook"]["hook.ready"]({ payload: {} })],
         ["agent.outdated", c["server.agent"]["agent.outdated"]({})],
         ["agent.restart", c["server.agent"]["agent.restart"]({ payload: { ids: [id] } })],
@@ -187,7 +186,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       for (const [method, call] of protectedCalls(bare))
         assert.strictEqual(
           failureTag(yield* Effect.exit(call)),
-          method === "daemon.stop" || method === "daemon.handoff" ? "InvalidCaller" : "ProtocolRejected",
+          method === "daemon.stop" ? "InvalidCaller" : "ProtocolRejected",
           method,
         )
       const w = yield* asSession(yield* client, id)

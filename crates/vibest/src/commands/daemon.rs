@@ -105,7 +105,7 @@ fn run_restart() -> ExitCode {
     };
 
     let result = block_on(async {
-        if let Err(err) = replace_daemon(&target).await {
+        if let Err(err) = replace_daemon(&target, true).await {
             if err.outcome == ReplaceOutcome::Declined {
                 write_stdout_line(&format!("{}.", left_message(ReplaceOutcome::Declined)));
                 return Ok(());
@@ -129,21 +129,6 @@ fn run_restart() -> ExitCode {
             ExitCode::FAILURE
         }
     }
-}
-
-pub(crate) fn daemon_exec_for(target_command: &[String]) -> Result<String, String> {
-    let program = Path::new(
-        target_command
-            .first()
-            .ok_or_else(|| "empty daemon command".to_string())?,
-    );
-    let self_exe = crate::canonical_current_exe().map_err(|error| error.to_string())?;
-    let override_exec = (program == self_exe)
-        .then(vibest_api::daemon_exec_override)
-        .flatten();
-    crate::resolve_daemon_exec_from(program, override_exec.as_deref())
-        .map(|path| path.to_string_lossy().into_owned())
-        .map_err(|error| error.to_string())
 }
 
 pub(crate) fn self_command() -> Result<Vec<String>, String> {

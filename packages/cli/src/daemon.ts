@@ -2,7 +2,6 @@ import * as Logging from "@vibest/client/logging"
 import { Forbidden } from "@vibest/protocol/errors"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import * as Daemon from "@vibest/server/daemon"
-import { HANDOFF_ENV } from "@vibest/server/server"
 import { Cause, Config, Console, Effect, Exit, FileSystem, Option, Predicate, type Runtime } from "effect"
 
 import * as Platform from "#platform"
@@ -11,36 +10,8 @@ import { materializeEmbedded } from "./embedded-assets.ts"
 import { updater } from "./update-check.ts"
 import { VERSION } from "./version.ts"
 
-type DaemonMode = { readonly handoff: boolean }
-
-const parseDaemonArgs = (argv: ReadonlyArray<string>): DaemonMode | undefined => {
-  const positionals: Array<string> = []
-  let foreground = false
-  let handoff = false
-  let afterDoubleDash = false
-
-  for (const arg of argv) {
-    if (afterDoubleDash) {
-      positionals.push(arg)
-    } else if (arg === "--") {
-      afterDoubleDash = true
-    } else if (arg === "--foreground") {
-      foreground = true
-    } else if (arg === "--import") {
-      handoff = true
-    } else if (arg.startsWith("-")) {
-      return undefined
-    } else {
-      positionals.push(arg)
-    }
-  }
-
-  if (positionals.length === 1 && positionals[0] === "daemon" && foreground) {
-    return { handoff }
-  }
-
-  return undefined
-}
+const isForegroundDaemon = (argv: ReadonlyArray<string>) =>
+  argv.length === 2 && argv[0] === "daemon" && argv[1] === "--foreground"
 
 const userOnlyRefusal = (command: string, sessionId: string) =>
   [
@@ -87,43 +58,38 @@ const teardown: Runtime.Teardown = (exit, onExit) => {
 
 const replacements = [...Platform.replacements, Platform.app({ version: VERSION }), Platform.updateCheck(updater)]
 
-const runForeground = (handoff: boolean) =>
+const runForeground = () =>
   userOnly("daemon").pipe(
     Effect.andThen(
       Effect.gen(function* () {
         const layout = yield* Layout
-        delete process.env[HANDOFF_ENV]
 
         const harnesses = yield* Config.String("VIBEST_HARNESSES").pipe(Config.withDefault(""), Effect.orDie)
         const fs = yield* FileSystem.FileSystem
         const overridden = harnesses !== "" && (yield* fs.exists(harnesses).pipe(Effect.orElseSucceed(() => false)))
 
-        if (harnesses && !overridden) {
+        if (harnesses && !overridden)
           yield* Effect.logWarning(`ignoring VIBEST_HARNESSES=${harnesses}: the directory does not exist`)
-          delete process.env.VIBEST_HARNESSES
-        }
 
         if (!overridden) yield* Effect.sync(() => materializeEmbedded(layout.home))
         yield* Console.log(`vibestd log: ${layout.log}`)
         yield* Platform.captureDaemonLog(layout.log)
         yield* Platform.restoreNormalJitPolicy
 
-        return yield* Daemon.run(Platform.daemon, replacements, { handoff })
+        return yield* Daemon.run(Platform.daemon, replacements)
       }),
     ),
   )
 
 export const runDaemonMain = (argv: ReadonlyArray<string> = process.argv.slice(2)) => {
-  const mode = parseDaemonArgs(argv)
-
-  if (mode === undefined) {
-    process.stderr.write("vibestd accepts only `daemon --foreground [--import]`\n")
+  if (!isForegroundDaemon(argv)) {
+    process.stderr.write("vibestd accepts only `daemon --foreground`\n")
     process.exitCode = 2
 
     return
   }
 
-  const program = runForeground(mode.handoff).pipe(
+  const program = runForeground().pipe(
     printFailure,
     Effect.provideService(EmbeddedAssets, materializeEmbedded),
     Effect.provide(Layout.layer),

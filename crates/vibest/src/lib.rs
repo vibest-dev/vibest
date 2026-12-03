@@ -140,14 +140,14 @@ pub fn resolve_daemon_exec_from(
         .map_err(|message| DaemonExecError::NotFound { message })
 }
 
-fn build_daemon_command(args: &[OsString]) -> Result<(ProcessCommand, PathBuf), DaemonExecError> {
+fn build_daemon_command() -> Result<(ProcessCommand, PathBuf), DaemonExecError> {
     let self_exe = canonical_current_exe()?;
     let override_exec = vibest_api::daemon_exec_override();
     let target = resolve_daemon_exec_from(&self_exe, override_exec.as_deref())?;
 
     let mut command = ProcessCommand::new(&target);
     command.arg0(&self_exe);
-    command.args(args);
+    command.args(["daemon", "--foreground"]);
     if env::var_os("VIBEST_CLI").is_none_or(|value| value.is_empty()) {
         command.env("VIBEST_CLI", &self_exe);
     }
@@ -221,8 +221,8 @@ fn report_spawn_error(target: PathBuf, error: io::Error) -> ExitCode {
     )
 }
 
-pub fn exec_daemon(args: &[OsString]) -> ExitCode {
-    let (mut command, target) = match build_daemon_command(args) {
+pub fn exec_daemon() -> ExitCode {
+    let (mut command, target) = match build_daemon_command() {
         Ok(pair) => pair,
         Err(error) => return report_exec_error(error, 127),
     };
@@ -285,7 +285,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         Route::HarnessHook(tail) => ExitCode::from(vibest_harness_hook::run_from_stdio(&tail)),
         Route::Connect => run_connect(),
         Route::Command(command) => commands::run(&command),
-        Route::ExecDaemon => exec_daemon(args),
+        Route::ExecDaemon => exec_daemon(),
     }
 }
 
@@ -741,16 +741,10 @@ mod tests {
             })
         );
 
-        for daemon_exec in [
-            &["daemon", "--foreground"][..],
-            &["daemon", "--foreground", "--import"],
-        ] {
-            assert_eq!(
-                classify(&os_args(daemon_exec)),
-                Route::ExecDaemon,
-                "expected ExecDaemon for {daemon_exec:?}"
-            );
-        }
+        assert_eq!(
+            classify(&os_args(&["daemon", "--foreground"])),
+            Route::ExecDaemon
+        );
 
         assert_eq!(
             classify(&os_args(&["--version", "--extra"])),

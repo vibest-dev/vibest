@@ -223,10 +223,7 @@ fn daemon_commands_exec_vibestd_with_exact_argv_and_vibest_cli() {
     write_executable(&stub, stub_cli_script());
     let expected_cli = canonical_bin();
 
-    let cases: &[&[&str]] = &[
-        &["daemon", "--foreground"],
-        &["daemon", "--foreground", "--import"],
-    ];
+    let cases: &[&[&str]] = &[&["daemon", "--foreground"]];
 
     for argv in cases {
         let out = run_output(

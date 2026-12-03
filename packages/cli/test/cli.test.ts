@@ -137,7 +137,7 @@ describe("vibest CLI without vibestd", () => {
     "send to a vibestd without request ids carries none and is not sent again when its connection drops",
     () =>
       Effect.gen(function* () {
-        const d = yield* fakeDaemon({ http: true, handoff: true }, (n) => (n === 1 ? undefined : { id }))
+        const d = yield* fakeDaemon({ http: true }, (n) => (n === 1 ? undefined : { id }))
         const r = yield* d.send
         assert.strictEqual(r.code, 1, r.stdout)
         assert.lengthOf(d.sends, 1)

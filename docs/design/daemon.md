@@ -29,17 +29,18 @@ queued message is active. The client waits 55 s for the reply (above an older vi
 proof it exited, so the new vibestd waits for the lock, boundedly. With `--version` (15 s) and the new start, a
 replacement ends in about two minutes whatever the other side does, not counting the wait for the yes.
 
-Every start of vibestd (`vibest daemon`, the auto-start of a CLI or a harness plugin, the new vibestd of a handoff)
+Every start of vibestd (`vibest daemon`, the auto-start of a CLI or a harness plugin, the new vibestd of a replacement)
 goes through `spawnDaemon`: a shell that starts vibestd in the background, appends that process's output to `vibestd.log` until the process captures the file itself, and exits, and that the caller waits for.
 vibestd is then adopted by launchd on macOS, and on Linux by the nearest subreaper (such as `systemd --user`) or
-init, so a long-lived caller such as a Pi process or an old vibestd never leaves it a zombie. A process is exited for vibest (`liveness`) when `kill(pid, 0)` fails or it is a
+init, so a long-lived caller such as a Pi process never leaves it a zombie. A process is exited for vibest (`liveness`) when `kill(pid, 0)` fails or it is a
 zombie (`sysctl` `KERN_PROC_PID` on macOS, `/proc/<pid>/stat` on Linux); every wait for an old vibestd or harness to
 exit uses it.
 
-`vibest update` sends `Daemon.Handoff` the same way, in the running vibestd's protocol, so a newer vibest hands over
-a vibestd of any older protocol that has the `handoff` capability. A handoff (like a Stop) accepts the stop in the
-same step that finds vibestd idle, and only then starts the new vibestd: from then on no execution end or other work is
-admitted, so a started new vibestd always takes over, and a refused handoff has started nothing.
+`vibest update` replaces vibestd the way `vibest daemon restart` does, without asking: once the new version is
+installed it sends `Daemon.Stop` (exempt from the protocol check, so a newer vibest stops a vibestd of any older
+protocol), waits until the old vibestd stops answering, and starts the new one through `spawnDaemon`. The old vibestd
+never starts its successor, and nothing crosses the restart beyond what the database and the runtime already hold;
+agents keep running in their terminals meanwhile. A refused Stop leaves the old vibestd serving and starts nothing.
 
 After `vibest update` installs another version and vibestd answers Ping with that version, the old process does not
 offer the agent restarts itself: across a protocol change vibestd refuses it (`IncompatibleDaemon`). It runs the
@@ -65,8 +66,7 @@ vibestd runs under a tracer (`packages/server/src/observability.ts`) that record
 
 In `packages/server/src/daemon.ts`: take the flock on `vibestd.pid`, retrying while it is busy (a
 vibestd whose socket closed may still run its finalizers, or another starter is mid-attempt; each attempt is a fresh
-connection) and exiting once a vibestd that holds it answers; a handoff's new vibestd waits for the old one's lock,
-not its socket, which answers until the old one has drained. With the lock held, whatever still answers on
+connection) and exiting once a vibestd that holds it answers. With the lock held, whatever still answers on
 `vibest.sock` took none (an older vibestd or another program): its socket stays and the start fails, after three
 Pings, since one can outlast its 1 s timeout on a loaded machine. Else the socket is unlinked, this vibestd opens and
 migrates the database the old one left, sessions are recovered and the socket served.
@@ -79,11 +79,7 @@ Db and Runtimes depend on, so a commit is visible to whoever subscribed first. T
 (`packages/server/src/app.ts`, see [architecture §5](architecture.md#5-service-composition)): a service is built after
 every node in its `deps`, and the nodes the host supplies are replacements, so the daemon and the tests compile the
 same graph. The RPC and HTTP servers list the whole services group (`packages/server/src/services.ts`) in their
-`deps`, so the socket and the HTTP port bind only after every service is built, whatever the order of the roots. The entry sessions' `vibest --env` values live
-in vibestd's memory only (never stored, logged or sent); a handoff passes them to the next vibestd in its environment
-(`VIBEST_HANDOFF_ENV`), which the new vibestd (`vibestd daemon --foreground --import`) reads and removes before anything starts. The pairs go on the
-pane's environment, not into the typed command, so they stay out of the shell history; the pane gets them in one
-variable a shell rc does not set, since an rc that exports the names themselves would win.
+`deps`, so the socket and the HTTP port bind only after every service is built, whatever the order of the roots.
 
 ## Admission while draining
 

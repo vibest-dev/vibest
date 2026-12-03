@@ -2,7 +2,6 @@
   "protocol": 20,
   "capabilities": {
     "http": true,
-    "handoff": true,
     "requests": true,
     "watch": true,
     "remoteWatch": true,
@@ -31,7 +30,6 @@
     ],
     "daemon.concurrency": "open",
     "daemon.stop": "cli",
-    "daemon.handoff": "cli",
     "project.open": [
       "user",
       "remote"
@@ -593,138 +591,6 @@
                   },
                   "required": [
                     "instance"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": true
-          }
-        }
-      },
-      "/api/daemon/handoff": {
-        "post": {
-          "tags": [
-            "daemon"
-          ],
-          "operationId": "daemon.handoff",
-          "parameters": [],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "Success",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "instance": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "instance"
-                    ],
-                    "additionalProperties": false
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequestError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "Forbidden | InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "NoSuchSession",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "WrongInstance | DaemonBusy",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/WrongInstanceEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/DaemonBusyEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "500": {
-              "description": "LaunchFailed",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/LaunchFailedEncoded"
-                  }
-                }
-              }
-            },
-            "503": {
-              "description": "DaemonStopping",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Hand off daemon",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "instance": {
-                      "type": "string"
-                    },
-                    "command": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "instance",
-                    "command"
                   ],
                   "additionalProperties": false
                 }

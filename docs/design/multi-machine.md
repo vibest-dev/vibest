@@ -18,7 +18,7 @@ Every machine runs its own vibestd. vibest mirrors herdr-core: each vibestd has 
   (`identity.json.<pid>.tmp`, fsynced) renamed over `identity.json`, so a reader sees the old file or the new one. A
   file that exists but does not parse, or has no valid UUID `id`, stops vibestd with "<path> is not a vibest identity
   file: move it aside and start again"; vibest never rewrites a file it cannot read.
-- It survives restarts, `vibest update` and a handoff. Replacing `vibest.db` alone keeps the identity; deleting
+- It survives restarts and `vibest update`. Replacing `vibest.db` alone keeps the identity; deleting
   `identity.json` gives a new one at the next start.
 - The host id is read by the platform layer (`packages/platform-bun/src/bun.ts`): on macOS `IOPlatformUUID` from
   `ioreg -rd1 -c IOPlatformExpertDevice` (the value hc stores); on Linux the first line of `/etc/machine-id`, else of
