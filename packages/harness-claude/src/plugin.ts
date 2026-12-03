@@ -132,6 +132,7 @@ export function register(on: On) {
   let timer: { cancel: () => void } | undefined
   let processId: string | undefined
   let bound: number | undefined
+  let retyped: Taken | undefined
   let initialPending: number | undefined
   let initialBoundRead = false
 
@@ -246,6 +247,24 @@ export function register(on: On) {
     while (full.size > FULL_MAX) full.delete(full.keys().next().value!)
   }
 
+  const takeFull = (text: string) => {
+    const list = full.get(text)
+    const taken = list?.shift()
+
+    if (list?.length === 0) full.delete(text)
+
+    return taken
+  }
+
+  const takeRetyped = (text: string) => {
+    const taken = retyped
+
+    if (taken === undefined || !text.trimEnd().endsWith(taken.content.trim())) return undefined
+    retyped = undefined
+
+    return taken
+  }
+
   const forget = (line: string, execution: number) => {
     const list = full.get(line)
     const at = list?.findLastIndex((taken) => taken.execution === execution) ?? -1
@@ -301,6 +320,7 @@ export function register(on: On) {
 
           if (r.drop !== undefined) {
             forget(line, batch.execution)
+            retyped = batch
             void report(host, hookRoute("claude", "prompt"), {
               hook_event_name: "PromptSubmit",
               origin: "vibest",
@@ -352,13 +372,12 @@ export function register(on: On) {
     const host = nativeHost($)
     idle = false
 
-    if (event.origin.kind === "plugin" && event.origin.name === host.plugin()) {
-      const list = full.get(event.text)
-      const taken = list?.shift()
+    const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
+    const taken = own ? takeFull(event.text) : event.origin.kind === "composer" ? takeRetyped(event.text) : undefined
 
-      if (list?.length === 0) full.delete(event.text)
+    if (own && taken === undefined) return next(event)
 
-      if (taken === undefined) return next(event)
+    if (taken !== undefined) {
       initialBoundRead = true
       initialPending = undefined
       bound = taken.execution

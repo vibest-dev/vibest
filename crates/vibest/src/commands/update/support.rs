@@ -1,10 +1,13 @@
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, IsTerminal, Read, Seek, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tokio::process::Command;
+
+use vibest_update::shell_quote;
 
 use crate::caller::non_empty_env;
 use crate::rpc::write_stdout_line;
@@ -95,6 +98,20 @@ pub(crate) fn check_writable(dir: &Path) -> io::Result<()> {
     fs::remove_file(&probe)
 }
 
+pub(crate) fn make_writable(dir: &Path, with_contents: bool) -> String {
+    let quoted = shell_quote(&dir.to_string_lossy());
+    let recursive = if with_contents { " -R" } else { "" };
+    match fs::metadata(dir) {
+        Ok(meta) if meta.uid() == effective_uid() => format!("chmod{recursive} u+w {quoted}"),
+        Ok(_) => format!("sudo chown{recursive} \"$(id -un)\" {quoted}"),
+        Err(_) => format!("sudo mkdir -p {quoted} && sudo chown \"$(id -un)\" {quoted}"),
+    }
+}
+
+fn effective_uid() -> u32 {
+    unsafe { libc::geteuid() }
+}
+
 impl Drop for TempUpdateDir {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
@@ -137,7 +154,37 @@ pub(crate) async fn run_inherit(argv: &[String]) -> Result<(), String> {
     ))
 }
 
-pub(crate) fn take_update_lock(home: &Path) -> Result<File, String> {
+pub(crate) async fn run_captured(
+    program: &str,
+    args: &[String],
+    env: &[(String, String)],
+) -> Result<String, String> {
+    let output = Command::new(program)
+        .args(args)
+        .envs(env.iter().map(|(name, value)| (name, value)))
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .map_err(|error| format!("{program}: {error}"))?;
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Err(format!(
+        "{}\n(exit {})",
+        text.trim_end(),
+        output.status.code().unwrap_or(1)
+    ))
+}
+
+pub(crate) fn take_update_lock(
+    home: &Path,
+    progress: &mut ProgressLine,
+) -> Result<(File, bool), String> {
     let path = home.join("update.lock");
     let failed = |err: io::Error| format!("UpdateError: could not lock {}: {err}", path.display());
     fs::create_dir_all(home).map_err(failed)?;
@@ -148,23 +195,24 @@ pub(crate) fn take_update_lock(home: &Path) -> Result<File, String> {
         .truncate(false)
         .open(&path)
         .map_err(failed)?;
-    match file.try_lock() {
-        Ok(()) => {
-            file.set_len(0)
-                .and_then(|()| file.rewind())
-                .and_then(|()| write!(file, "{}", std::process::id()))
-                .map_err(failed)?;
-            Ok(file)
-        }
+    let waited = match file.try_lock() {
+        Ok(()) => false,
         Err(TryLockError::WouldBlock) => {
             let mut holder = String::new();
             let _ = file.read_to_string(&mut holder);
             let holder = holder.trim();
             let pid = if holder.is_empty() { "unknown" } else { holder };
-            Err(format!(
-                "UpdateError: another vibest update (pid {pid}) is running; nothing was done. Run vibest update again once it has ended"
-            ))
+            progress.stage(&format!(
+                "Waiting for another vibest update (pid {pid}) to finish…"
+            ));
+            file.lock().map_err(failed)?;
+            true
         }
-        Err(TryLockError::Error(err)) => Err(failed(err)),
-    }
+        Err(TryLockError::Error(err)) => return Err(failed(err)),
+    };
+    file.set_len(0)
+        .and_then(|()| file.rewind())
+        .and_then(|()| write!(file, "{}", std::process::id()))
+        .map_err(failed)?;
+    Ok((file, waited))
 }
