@@ -8,6 +8,7 @@ import { checkout } from "../world.ts"
 
 export const OLDER_COMMIT = "3d21eb816d32fb12db50d193250c4a2543d6dfd6"
 export const OLDER_VERSION = "0.0.1-beta.0"
+export const NEWER_VERSION = "99.0.0"
 
 const VERSIONED = ["packages", "skills", "tools/tsconfig", "tools/verify"]
 
@@ -113,7 +114,7 @@ const stale = async (lock: string) => {
   }
 }
 
-export const olderRelease = async (commit = OLDER_COMMIT, version = OLDER_VERSION) => {
+export const releaseBuild = async (version: string, commit = OLDER_COMMIT) => {
   const dir = path.join(os.tmpdir(), `vibest-e2e-release-${commit}-${version}`)
   const lock = `${dir}.lock`
 

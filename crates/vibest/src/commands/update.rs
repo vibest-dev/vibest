@@ -9,8 +9,8 @@ use vibest_api_types::{PROTOCOL, PingResult};
 use vibest_update::{
     Channel, DownloadProgress, FindingMark, InstallMethod, ReleaseConfig, ResolvedRelease,
     build_http_client, channel_of, compare_versions, detect_install_method, detect_platform_target,
-    download_with_optional_checksum, extra_vibests, extract_tar_gz, format_megabytes,
-    install_versioned_layout, resolve_latest, shell_quote, stage_command, upgrade_command,
+    download_and_verify, extra_vibests, extract_tar_gz, format_megabytes, install_versioned_layout,
+    resolve_latest, shell_quote, stage_command, upgrade_command,
 };
 
 use self::support::{ProgressLine, TempUpdateDir, resolve_curl_bin_dir, run_captured, run_inherit};
@@ -129,7 +129,7 @@ async fn stage_and_install(
                     }
                 }
             };
-            download_with_optional_checksum(
+            download_and_verify(
                 &http,
                 &info.archive_url,
                 &info.checksums_url,

@@ -67,3 +67,15 @@ commit, packed and installed the way a release is.
 One `vibest update` run by this vibest, while vibestd is an older release installed with `install.sh`, replaces that
 vibestd and restarts the agents on the old integration: the entry session and the subagent keep their session,
 conversation and pane with a new harness process, and the new vibestd is no child of a vibest process.
+
+## U14. A download that fails installs nothing
+
+When the new version cannot be downloaded, `vibest update` exits 1 and says the new version cannot take over and that
+nothing was installed: the link still runs the version it ran, no new version directory is left, and vibestd keeps
+running untouched.
+
+## U15. A checksum that does not match installs nothing
+
+The archive's SHA-256 is checked against the release's `SHA256SUMS` (every release publishes one) before anything is
+unpacked. When it does not match, or the release has no `SHA256SUMS`, `vibest update` exits 1 naming the checksum file
+and installs nothing: the link, the version directories and vibestd stay as they were.

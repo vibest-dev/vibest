@@ -9,6 +9,7 @@ import {
   alive,
   binary,
   buildVersion,
+  checkout,
   copyCompiled,
   expect,
   method,
@@ -19,7 +20,7 @@ import {
   until,
   type World,
 } from "../world.ts"
-import { OLDER_VERSION, olderRelease } from "../world/older-release.ts"
+import { NEWER_VERSION, OLDER_VERSION, releaseBuild } from "../world/release-build.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
 const out = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
@@ -47,35 +48,94 @@ const workDir = async (w: World, name: string) => {
   return fs.realpath(path.join(w.root, name))
 }
 
-const thisRelease = async (w: World, root: string) => {
-  const files = path.join(root, "this-release")
-  await copyCompiled(files)
-  const tarball = path.join(root, archive)
-  const packed = await w.run(root, ["tar", "-czf", tarball, "-C", files, "bin", "libexec"])
-  expect(packed.code === 0, `tar: ${out(packed)}`)
-  const sum = new Bun.CryptoHasher("sha256").update(await Bun.file(tarball).arrayBuffer()).digest("hex")
-
-  const served = new Map([
-    ["/version", () => new Response(`${buildVersion}\n`)],
-    [`/${archive}`, () => new Response(Bun.file(tarball))],
-    ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
-  ])
+const serve = (routes: Map<string, () => Response>) => {
+  const asked: Array<string> = []
 
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
     fetch: (req) => {
-      const body = served.get(new URL(req.url).pathname)
+      const at = new URL(req.url).pathname
+      asked.push(at)
+      const route = routes.get(at)
 
-      return body === undefined ? new Response("not found", { status: 404 }) : body()
+      return route === undefined ? new Response("not found", { status: 404 }) : route()
     },
   })
 
-  return { url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) }
+  return { url: `http://127.0.0.1:${server.port}`, asked, stop: () => server.stop(true) }
+}
+
+const sha256 = async (file: string) =>
+  new Bun.CryptoHasher("sha256").update(await Bun.file(file).arrayBuffer()).digest("hex")
+
+const packThis = async (w: World, root: string) => {
+  const files = path.join(root, "this-release")
+  await copyCompiled(files)
+  const tarball = path.join(root, archive)
+  const packed = await w.run(root, ["tar", "-czf", tarball, "-C", files, "bin", "libexec"])
+  expect(packed.code === 0, `tar: ${out(packed)}`)
+
+  return tarball
+}
+
+const thisRelease = async (w: World, root: string) => {
+  const tarball = await packThis(w, root)
+  const sum = await sha256(tarball)
+
+  return serve(
+    new Map([
+      ["/version", () => new Response(`${buildVersion}\n`)],
+      [`/${archive}`, () => new Response(Bun.file(tarball))],
+      ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
+    ]),
+  )
+}
+
+const thisInstall = async (w: World, root: string) => {
+  await packThis(w, root)
+  const share = path.join(root, "share")
+  const bin = path.join(root, "bin")
+  const script = path.join(checkout, "packages", "cli", "install.sh")
+
+  const installed = await w.run(root, ["sh", "-c", 'curl -fsSL "$0" | sh', `file://${script}`], {
+    env: { VIBEST_DOWNLOAD_URL: `file://${root}`, VIBEST_INSTALL: share, VIBEST_BIN: bin },
+    timeoutMs: 120_000,
+  })
+
+  expect(installed.code === 0, `install.sh of this build exited ${installed.code}: ${out(installed)}`)
+  const link = path.join(bin, "vibest")
+  const linked = path.join(share, "versions", buildVersion, "bin", "vibest")
+
+  const vibest = (args: ReadonlyArray<string>, env: Record<string, string>, timeoutMs = 120_000) =>
+    w.run(w.repository, [link, ...args], { env: { PATH: `${bin}:${w.env().PATH}`, ...env }, timeoutMs })
+
+  return { link, linked, share, bin, vibest }
+}
+
+const unchanged = async (
+  w: World,
+  install: Awaited<ReturnType<typeof thisInstall>>,
+  daemon: number | undefined,
+  said: string,
+) => {
+  expect(
+    (await fs.readlink(install.link)) === install.linked,
+    `${install.link} no longer links to ${install.linked}: ${said}`,
+  )
+  const versions = await fs.readdir(path.join(install.share, "versions"))
+  expect(
+    versions.length === 1 && versions[0] === buildVersion,
+    `${install.share}/versions holds ${versions.join(", ")} after a failed update: ${said}`,
+  )
+  expect(
+    daemon !== undefined && (await w.daemonPid()) === daemon && alive(daemon),
+    `vibestd ${daemon} was touched: ${said}`,
+  )
 }
 
 const olderInstall = async (w: World, root: string) => {
-  const release = await olderRelease()
+  const release = await releaseBuild(OLDER_VERSION)
   const share = path.join(root, "share")
   const bin = path.join(root, "bin")
 
@@ -366,6 +426,88 @@ const checks: ReadonlyArray<Check> = [
         model.stop()
         await w.stopDaemon()
         await dropHerdrSession(w, `${w.herdrSession}-u12`)
+      }
+    },
+  },
+  {
+    id: "U14",
+    title:
+      "a download that fails installs nothing: vibest update exits 1 saying nothing was installed, the link and the versions are as they were, and vibestd keeps running",
+    run: async (w) => {
+      const root = await workDir(w, "u14-install")
+      const install = await thisInstall(w, root)
+
+      const release = serve(
+        new Map([
+          ["/version", () => new Response(`${NEWER_VERSION}\n`)],
+          ["/SHA256SUMS", () => new Response(`${"0".repeat(64)}  ${archive}\n`)],
+        ]),
+      )
+
+      try {
+        const started = await install.vibest(["daemon"], {})
+        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const daemon = await w.daemonPid()
+        const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const said = out(updated)
+        expect(
+          updated.code === 1 &&
+            said.includes(`vibest ${NEWER_VERSION} cannot take over`) &&
+            said.includes(`Nothing was installed: vibest ${buildVersion} stays`),
+          `vibest update exited ${updated.code}: ${said}`,
+        )
+        expect(release.asked.includes(`/${archive}`), `the archive was never asked for: ${release.asked.join(" ")}`)
+        await unchanged(w, install, daemon, said)
+      } finally {
+        await release.stop()
+        await w.stopDaemon()
+      }
+    },
+  },
+  {
+    id: "U15",
+    title:
+      "an archive whose SHA-256 is not the one SHA256SUMS lists, or a release without SHA256SUMS, installs nothing: vibest update exits 1 naming the checksum file, the link and the versions are as they were, and vibestd keeps running",
+    run: async (w) => {
+      const root = await workDir(w, "u15-install")
+      const install = await thisInstall(w, root)
+      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+
+      const routes = new Map([
+        ["/version", () => new Response(`${NEWER_VERSION}\n`)],
+        [`/${archive}`, () => new Response(Bun.file(newer))],
+        ["/SHA256SUMS", () => new Response(`${"0".repeat(64)}  ${archive}\n`)],
+      ])
+
+      const release = serve(routes)
+
+      try {
+        const started = await install.vibest(["daemon"], {})
+        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const daemon = await w.daemonPid()
+        const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const said = out(updated)
+        expect(
+          updated.code === 1 &&
+            /checksum|sha-?256/i.test(said) &&
+            said.includes(`Nothing was installed: vibest ${buildVersion} stays`),
+          `vibest update exited ${updated.code}: ${said}`,
+        )
+        await unchanged(w, install, daemon, said)
+
+        routes.delete("/SHA256SUMS")
+        const unlisted = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+        const saidUnlisted = out(unlisted)
+        expect(
+          unlisted.code === 1 &&
+            saidUnlisted.includes("SHA256SUMS") &&
+            saidUnlisted.includes(`Nothing was installed: vibest ${buildVersion} stays`),
+          `vibest update without SHA256SUMS exited ${unlisted.code}: ${saidUnlisted}`,
+        )
+        await unchanged(w, install, daemon, saidUnlisted)
+      } finally {
+        await release.stop()
+        await w.stopDaemon()
       }
     },
   },

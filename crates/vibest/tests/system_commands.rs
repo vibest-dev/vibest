@@ -680,7 +680,7 @@ fn update_handles_dev_checkout_flag_conflict_and_pinned_http_install_flows() {
 }
 
 #[test]
-fn update_falls_back_when_checksums_404_and_refuses_version_mismatch_without_installing() {
+fn update_refuses_version_mismatch_without_installing() {
     let dir = TempDir::new("update-optional-sha");
     let home = dir.0.join("home");
     let workdir = dir.0.join("workdir");
@@ -719,6 +719,14 @@ fn update_falls_back_when_checksums_404_and_refuses_version_mismatch_without_ins
     bad_routes.insert(
         format!("/{archive_name}"),
         fs::read(&bad_archive).expect("read bad archive"),
+    );
+    bad_routes.insert(
+        "/SHA256SUMS".to_string(),
+        format!(
+            "{}  {archive_name}\n",
+            sha256_file(&bad_archive).expect("sha256 bad archive")
+        )
+        .into_bytes(),
     );
     let (url_bad, stop_bad, handle_bad) = spawn_http_file_server(bad_routes);
 
@@ -776,41 +784,6 @@ fn update_falls_back_when_checksums_404_and_refuses_version_mismatch_without_ins
             .expect("read current")
             .trim(),
         VERSION
-    );
-
-    let ok_release = dir.0.join("release-no-sha");
-    write_executable(
-        &ok_release.join("bin").join("vibest"),
-        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'vibest v999.0.0'; exit 0; fi\nexit 0\n",
-    );
-    let ok_archive = dir.0.join(format!("ok-{archive_name}"));
-    make_tar_gz(&ok_release, &ok_archive);
-    let mut no_sha_routes = BTreeMap::new();
-    no_sha_routes.insert("/version".to_string(), b"999.0.0\n".to_vec());
-    no_sha_routes.insert(
-        format!("/{archive_name}"),
-        fs::read(&ok_archive).expect("read ok archive"),
-    );
-    let (url_no_sha, stop_no_sha, handle_no_sha) = spawn_http_file_server(no_sha_routes);
-
-    let ok = Command::new(&old_bin)
-        .arg("update")
-        .current_dir(&workdir)
-        .env("VIBEST_HOME", &home)
-        .env("VIBEST_DOWNLOAD_URL", &url_no_sha)
-        .env("PATH", "/usr/bin:/bin")
-        .env_remove("VIBEST_SESSION_ID")
-        .output()
-        .expect("run update without SHA256SUMS");
-    stop_no_sha.store(true, Ordering::Relaxed);
-    let _ = handle_no_sha.join();
-
-    assert!(ok.status.success(), "no-sha update failed: {:?}", ok);
-    assert_eq!(
-        fs::read_to_string(share.join("current"))
-            .expect("read current")
-            .trim(),
-        "999.0.0"
     );
 }
 
