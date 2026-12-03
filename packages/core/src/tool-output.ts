@@ -176,12 +176,19 @@ const UTF8_BOM = [0xef, 0xbb, 0xbf]
 const decodeKeepingBom = (bytes: Uint8Array) =>
   (UTF8_BOM.every((byte, index) => bytes[index] === byte) ? "\u{FEFF}" : "") + decoder.decode(bytes)
 
+const CHARSET = /;\s*charset\s*=\s*"?([^";\s]+)/i
+
+const isUtf8 = (mimeType: string) => /^utf-?8$/i.test(CHARSET.exec(mimeType)?.[1] ?? "utf-8")
+
+const withheld = (mimeType: string) =>
+  `[Text resource (${mimeType}) withheld: only UTF-8 text can be checked for stored secrets]`
+
 const blobBytes = (base64: string, mimeType: string, redact: Redaction | undefined) => {
   const bytes = decodeBase64(base64)
 
-  return redact !== undefined && TEXT_MIME.test(baseMime(mimeType))
-    ? encoder.encode(redact(decodeKeepingBom(bytes)))
-    : bytes
+  if (redact === undefined || !TEXT_MIME.test(baseMime(mimeType))) return bytes
+
+  return isUtf8(mimeType) ? encoder.encode(redact(decodeKeepingBom(bytes))) : undefined
 }
 
 export interface TruncateResourceInput {
@@ -365,6 +372,12 @@ export const layer = Layer.effect(
       for (const item of input.result.content) {
         if (item.type === "media") {
           const bytes = blobBytes(item.data, item.mimeType, input.redact)
+
+          if (bytes === undefined) {
+            normalizedContent.push({ type: "text", text: withheld(item.mimeType) })
+            continue
+          }
+
           const savedPath = yield* save(bytes, extensionForMime(item.mimeType), targetDir)
           savedMediaFile ??= savedPath
           normalizedContent.push({
@@ -446,6 +459,11 @@ export const layer = Layer.effect(
           const mimeType = item.mimeType ?? "application/octet-stream"
 
           const bytes = blobBytes(item.blob, mimeType, input.redact)
+
+          if (bytes === undefined) {
+            normalizedContents.push({ uri: item.uri, mimeType: "text/plain", text: withheld(mimeType) })
+            continue
+          }
 
           const savedPath = yield* save(bytes, extensionForMime(mimeType), targetDir)
           savedBlobFile ??= savedPath
