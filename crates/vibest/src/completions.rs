@@ -146,11 +146,11 @@ mod tests {
         assert!(zsh.starts_with("#compdef vibest\n"));
         assert!(fish.starts_with("###-begin-vibest-completions-###\n"));
 
-        assert!(bash.contains("_vibest_upgrade()"));
+        assert!(bash.contains("_vibest_update()"));
         assert!(!bash.contains("_vibest_connect"));
-        assert!(zsh.contains("'upgrade:"));
+        assert!(zsh.contains("'update:"));
         assert!(!zsh.contains("'connect:"));
-        assert!(fish.contains("-a 'upgrade'"));
+        assert!(fish.contains("-a 'update'"));
         assert!(!fish.contains("-a 'connect'"));
     }
 }

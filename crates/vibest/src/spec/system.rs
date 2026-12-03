@@ -54,7 +54,6 @@ pub const UPDATE: CommandSpec = CommandSpec::new(
 )
 .group("System")
 .summary("Update vibest the way it was installed")
-.alias("upgrade")
 .params(UPDATE_PARAMS);
 
 const DAEMON_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(FlagSpec::boolean(

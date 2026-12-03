@@ -70,10 +70,6 @@ fn parses_help_paths_aliases_short_clusters_and_precedence() {
         Some(vec!["vibest", "task", "update"])
     );
     assert_eq!(
-        help_names(&["upgrade", "--help"]),
-        Some(vec!["vibest", "update"])
-    );
-    assert_eq!(
         help_names(&["mcp", "rm", "--help"]),
         Some(vec!["vibest", "mcp", "remove"])
     );
@@ -215,7 +211,7 @@ fn renders_exact_usage_errors_and_suggestions() {
 
 #[test]
 fn parses_aliases_booleans_choices_ints_repeated_and_double_dash() {
-    let parsed = parse_command(&["upgrade", "--yes=true", "--no-beta"]).expect("upgrade");
+    let parsed = parse_command(&["update", "--yes=true", "--no-beta"]).expect("update");
     assert_eq!(parsed.subcommand_names(), vec!["update"]);
     assert!(parsed.values.flag_bool("yes"));
     assert!(!parsed.values.flag_bool("beta"));

@@ -650,7 +650,7 @@ mod tests {
             }))
         );
         assert_eq!(
-            classify(&os_args(&["upgrade", "--beta", "--yes"])),
+            classify(&os_args(&["update", "--beta", "--yes"])),
             Route::Command(Command::Update(commands::update::UpdateCommand {
                 beta: true,
                 stable: false,
@@ -683,7 +683,6 @@ mod tests {
             &["ls", "-ah"],
             &["project", "ls", "--help"],
             &["task", "update", "-h"],
-            &["upgrade", "--help"],
             &["mcp", "rm", "--help"],
             &["nonexistent", "--help"],
             &["skill", "list", "--help"],

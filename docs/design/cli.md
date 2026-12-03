@@ -16,7 +16,7 @@ A verb names what happens to the user's thing, as `docker stop` and `docker rm`,
 
 `vibest rm` is not a command. It used to be another name for `archive`, and `rm` says delete. An old `vibest rm` is an unknown command.
 
-One alias is still accepted, and is the same operation: `vibest upgrade` is `vibest update`. Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `list` alias.
+Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `list` alias.
 
 `vibest machine rm` is not a session command. It forgets a machine.
 
