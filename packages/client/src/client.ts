@@ -248,11 +248,9 @@ export const incompatibleDaemon = (
       })
 }
 
-export const spawnDaemon = (
-  command: ReadonlyArray<string>,
-  args: ReadonlyArray<string> = [],
-  env?: Record<string, string>,
-) =>
+export const HANDOFF_ENV = "VIBEST_HANDOFF"
+
+export const spawnDaemon = (command: ReadonlyArray<string>, env?: Record<string, string>) =>
   Effect.gen(function* () {
     const layout = yield* Layout
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
@@ -269,7 +267,6 @@ export const spawnDaemon = (
             ...command,
             "daemon",
             "--foreground",
-            ...args,
           ],
           {
             cwd: "/",

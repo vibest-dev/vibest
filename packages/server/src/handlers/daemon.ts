@@ -1,4 +1,4 @@
-import { spawnDaemon } from "@vibest/client/client"
+import { HANDOFF_ENV, spawnDaemon } from "@vibest/client/client"
 import { App } from "@vibest/core/app"
 import { Bus } from "@vibest/core/bus"
 import { Concurrency } from "@vibest/core/runtime/concurrency"
@@ -100,7 +100,7 @@ export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (h
           return yield* stopOnce(
             instance,
             "daemon.handoff",
-            spawnDaemon(command, ["--import"]).pipe(
+            spawnDaemon(command, { [HANDOFF_ENV]: "1" }).pipe(
               Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
               Effect.provideService(Layout, layout),
               Effect.mapError(

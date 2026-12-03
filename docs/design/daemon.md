@@ -65,7 +65,7 @@ vibestd runs under a tracer (`packages/server/src/observability.ts`) that record
 
 In `packages/server/src/daemon.ts`: take the flock on `vibestd.pid`, retrying while it is busy (a
 vibestd whose socket closed may still run its finalizers, or another starter is mid-attempt; each attempt is a fresh
-connection) and exiting once a vibestd that holds it answers; a handoff's new vibestd waits for the old one's lock,
+connection) and exiting once a vibestd that holds it answers; a handoff's new vibestd (`VIBEST_HANDOFF` set) waits for the old one's lock,
 not its socket, which answers until the old one has drained. With the lock held, whatever still answers on
 `vibest.sock` took none (an older vibestd or another program): its socket stays and the start fails, after three
 Pings, since one can outlast its 1 s timeout on a loaded machine. Else the socket is unlinked, this vibestd opens and
@@ -79,11 +79,10 @@ Db and Runtimes depend on, so a commit is visible to whoever subscribed first. T
 (`packages/server/src/app.ts`, see [architecture §5](architecture.md#5-service-composition)): a service is built after
 every node in its `deps`, and the nodes the host supplies are replacements, so the daemon and the tests compile the
 same graph. The RPC and HTTP servers list the whole services group (`packages/server/src/services.ts`) in their
-`deps`, so the socket and the HTTP port bind only after every service is built, whatever the order of the roots. The entry sessions' `vibest --env` values live
-in vibestd's memory only (never stored, logged or sent); a handoff passes them to the next vibestd in its environment
-(`VIBEST_HANDOFF_ENV`), which the new vibestd (`vibestd daemon --foreground --import`) reads and removes before anything starts. The pairs go on the
-pane's environment, not into the typed command, so they stay out of the shell history; the pane gets them in one
-variable a shell rc does not set, since an rc that exports the names themselves would win.
+`deps`, so the socket and the HTTP port bind only after every service is built, whatever the order of the roots.
+A handoff starts the new vibestd with `VIBEST_HANDOFF` in its environment; that is how the new vibestd knows it is
+taking over, so it waits for the old one's lock instead of exiting because the old socket still answers. It reads and
+removes the variable before anything starts, so nothing it starts inherits it; a plain `vibest daemon` never sets it.
 
 ## Admission while draining
 
