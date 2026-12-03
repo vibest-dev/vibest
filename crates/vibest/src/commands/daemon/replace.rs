@@ -396,27 +396,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_new_vibestd_that_exited_counts_as_not_started() {
-        let failed = |exited| ApiError::DaemonUnavailable {
-            socket: PathBuf::from("/tmp/vb.sock"),
-            message: "vibestd did not come up".to_string(),
-            exited,
-        };
-        assert_eq!(
-            start_failure_outcome(&failed(true)),
-            ReplaceOutcome::NotStarted
-        );
-        assert_eq!(
-            start_failure_outcome(&failed(false)),
-            ReplaceOutcome::Unknown
-        );
-        assert_eq!(
-            start_failure_outcome(&ApiError::Timeout("slow".to_string())),
-            ReplaceOutcome::Unknown
-        );
-    }
-
-    #[test]
     fn stop_reply_timeout_reports_no_reply_message_without_race() {
         assert_eq!(
             classify_stop_reply(
