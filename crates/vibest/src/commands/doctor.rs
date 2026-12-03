@@ -212,9 +212,11 @@ async fn check_harnesses(
                         row.harness,
                         plain_harness_problem(&row.harness, problem)
                     ),
-                    fix: is_outdated(row.version.as_deref(), row.min_version.as_deref())
-                        .then(|| row.update.as_ref().map(|argv| argv.join(" ")))
-                        .flatten(),
+                    fix: row
+                        .update
+                        .as_ref()
+                        .filter(|_| is_outdated(row.version.as_deref(), row.min_version.as_deref()))
+                        .map(|argv| argv.join(" ")),
                 },
             })
             .collect()
