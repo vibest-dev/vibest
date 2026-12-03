@@ -13,7 +13,7 @@ Every machine runs its own vibestd. vibest mirrors herdr-core: each vibestd has 
 - `id`: UUIDv4, what this vibestd presents to another one. `name`: the host name without a domain suffix when the id
   was made, fixed afterwards. `machine_id`: the host's hardware id when the id was made, or `null` when it could not be
   read.
-- vibestd reads it at start while holding its start lock (`host.lock(layout.daemonInfo)` in `daemon.ts`), before it
+- vibestd reads it at start while holding its start lock (`host.lock(layout.serverInfo)` in `serve.ts`), before it
   opens the database, so two starts at once never both make one. Writing is a temp file in the home
   (`identity.json.<pid>.tmp`, fsynced) renamed over `identity.json`, so a reader sees the old file or the new one. A
   file that exists but does not parse, or has no valid UUID `id`, stops vibestd with "<path> is not a vibest identity
@@ -61,7 +61,7 @@ guard refuses them in an agent's shell.
 
 ## Machine kind
 
-Each vibestd detects its own machine `kind` once in memory at startup (`packages/server/src/machine/kind.ts`, platform probe in `packages/platform-bun/src/host-kind.ts`) and caches it for the lifetime of the daemon. Nothing is stored in the database or event ledger.
+Each vibestd detects its own machine `kind` once in memory at startup (`packages/server/src/machine/kind.ts`, platform probe in `packages/platform-bun/src/host-kind.ts`) and caches it for the lifetime of vibestd. Nothing is stored in the database or event ledger.
 
 Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`.
 
@@ -72,7 +72,7 @@ Canonical kinds (`MachineKind` in `packages/schema/src/machine.ts`): `server`, `
 
 Exposure:
 
-- **Local machine**: `daemon.ping` (`machineKind`), `vibest status` (`daemon.machineKind`), and `watch.subscribe` `Snapshot` (`machineKind`).
+- **Local machine**: `daemon.ping` (`machineKind`), `vibest server status` (`server.machineKind`), and `watch.subscribe` `Snapshot` (`machineKind`).
 - **Remote machines**: B reports its detected `kind` in `remote.hello`. A keeps the last reported `kind` in memory per machine entry (omitted when B has not yet connected since A started, or cleared when a `different` vibestd answers) and exposes it on `machine.add`, `machine.list` (`vibest machine ls`), `session.list` (`machines`), and `watch.subscribe` (`Snapshot.machines` and `Machine` events).
 
 ## Machines: A dials B
@@ -83,7 +83,7 @@ this one, else `MachineIncompatible` "<name> runs vibest <v> (protocol <n>); run
 supervised one (add dials once); a failure records nothing. It is refused when B answers this vibestd's
 own id ("<name> is this vibestd") or an id another row already has (`AlreadyAdded`: "this is the vibestd already
 added as <name> (<id8>); use that name"), decided from the result of the `INSERT … ON CONFLICT DO NOTHING`.
-`vibest machine ls` shows each row with its connection state and its load, and `vibest status` shows this machine's load (`Machine.Load` with no machine). Another machine is asked over the remote link (capability `load`) and measures itself; one that is not connected, runs an older vibestd or does not answer in 3 s fails with `MachineUnavailable` or `MachineIncompatible`, which `machine ls` shows as `loadError` instead of `load`. A reading is cached for 5 seconds and not stored. `vibest
+`vibest machine ls` shows each row with its connection state and its load, and `vibest server status` shows this machine's load (`Machine.Load` with no machine). Another machine is asked over the remote link (capability `load`) and measures itself; one that is not connected, runs an older vibestd or does not answer in 3 s fails with `MachineUnavailable` or `MachineIncompatible`, which `machine ls` shows as `loadError` instead of `load`. A reading is cached for 5 seconds and not stored. `vibest
 machine rm` stops the connection and deletes the row (`UnknownMachine` when there is none), with no checks: agents and undelivered messages stay on B.
 
 The ssh command is `ssh -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 [-p <port>] <target>

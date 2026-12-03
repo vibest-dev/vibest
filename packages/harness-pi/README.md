@@ -11,7 +11,7 @@ is the harness's root session: print, RPC and JSON modes have no PTY, so a Pi ch
 `VIBEST_SESSION_ID`, takes no rows, reports nothing and does not change the TUI. Pi calls the extension factory once per
 session and awaits it, then awaits `session_shutdown`; the extension is built in a scope that lives as long as the
 session, its handlers registered before `session_start`, and `session_shutdown` (kept outside that scope) closes it.
-The extension never starts vibestd: during `vibest daemon restart` the replacement may be between sockets. The inbox
+The extension never starts vibestd: during `vibest server restart` the replacement may be between sockets. The inbox
 stream is subscribed again when the connection drops or vibestd closes it (rows not yet taken stay pending); anything
 else ends it with a notice to the user. A send that got no answer is unknown, not failed: vibestd may still apply it,
 and keeps the newest conversation id either way (the last report wins). A TUI `session_start` for `new`, `resume` or

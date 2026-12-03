@@ -25,11 +25,11 @@ links the new version, a complete copy that runs, or leaves the old install as i
 terminal: the same session, conversation and terminal, a new harness process, the interrupted execution continues, and
 messages still arrive.
 
-## U3. A refused stop leaves the old daemon serving
+## U3. A refused stop leaves the old vibestd serving
 
 When the old vibestd refuses to stop, it keeps serving as before and no new vibestd is started. When it stopped but the
 new one did not come up, `vibest update` says so; for an `install.sh` install it rolls back (U16), otherwise it names
-`vibest daemon` to start one.
+`vibest server start` to start one.
 Database schema changes are applied atomically in one SQLite transaction when the new vibestd starts.
 
 ## U4. A session does not update vibest
@@ -46,7 +46,7 @@ the same harness. Moving the work to another harness or login is the creator's d
 
 ## U6. Restarting agents on an old integration
 
-`vibest daemon restart` onto another vibest offers to restart the agents still on an old integration, and restarts them
+`vibest server restart` onto another vibest offers to restart the agents still on an old integration, and restarts them
 in place: the same pane and conversation, a new harness process, and the new integration version.
 
 ## U11. An older release updates itself
@@ -67,7 +67,7 @@ protocol change lands after it, so the older release is one this version can sti
 `--beta`. `install.sh --beta` installs the newest release of either channel, beta or stable. Checked by
 `packages/cli/test/install-sh.test.ts` against a release list on disk.
 
-## U12. This vibest replaces an older release's daemon
+## U12. This vibest replaces an older release's vibestd
 
 One `vibest update` run by this vibest, while vibestd is an older release installed with `install.sh`, replaces that
 vibestd and restarts the agents on the old integration: the entry session and the subagent keep their session,
@@ -90,7 +90,7 @@ and installs nothing: the link, the version directories and vibestd stay as they
 When the new version is installed and the old vibestd stopped, but the new vibestd exits without coming up, `vibest
 update` (an `install.sh` install) puts the old version back by itself: the link runs the old version again and the old
 vibestd is started again. It exits 1 saying the new vibestd did not start, where its log is, and that it rolled back.
-When the old vibestd does not start either, it says so and names `vibest daemon`. A new vibestd that is still starting
+When the old vibestd does not start either, it says so and names `vibest server start`. A new vibestd that is still starting
 when vibest stops waiting is not rolled back: `vibest update` exits 1 saying it may still be starting and names the
 command that links the old version by hand.
 

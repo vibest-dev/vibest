@@ -129,11 +129,11 @@ Status: now.
 
 ### S10. Crash and restart in the middle of delegation
 
-_If the daemon or a pane dies, I lose no result and nothing is sent twice._
+_If vibestd or a pane dies, I lose no result and nothing is sent twice._
 
 | Fault                                  | Expect                                                                             |
 | -------------------------------------- | ---------------------------------------------------------------------------------- |
-| kill the daemon while two workers work | next `vibest` command restarts it; both results still reach the entry session once |
+| kill vibestd while two workers work    | next `vibest` command restarts it; both results still reach the entry session once |
 | close a worker's pane mid-execution    | execution ends `lost` within about 10 s; the entry session is told                 |
 | model that does not exist              | a failed result with Claude's error, no screen text; `vibest peek` shows the pane  |
 | `vibest update` while workers are busy | the replacement waits or names its blockers; no running worker is cut off          |
@@ -157,7 +157,7 @@ _Workers share Project knowledge, and a plugin picks the harness for me._
 
 - The entry session writes `memories/decisions.md` and its one-line entry in `memories/MEMORY.md` in the project folder with its file tool; a worker's system prompt includes `memories/MEMORY.md` under `# Project memories`, and topic files in `memories/` are read and searched on demand with file tools.
 - A routing plugin in `$VIBEST_HOME/plugins` picks Cursor for `test`-related tasks; vibestd's plugin list (`GET /api/plugin`) shows its calls;
-  editing the plugin file changes the choice without a daemon restart; a plugin that refuses blocks the run with its
+  editing the plugin file changes the choice without a server restart; a plugin that refuses blocks the run with its
   reason.
 
 Status: now.

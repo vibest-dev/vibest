@@ -17,7 +17,7 @@ npm i -g @vibest/cli@beta   # beta
 ```
 
 `vibest update` updates it the same way it was installed, on the channel of the installed version (`--stable` or
-`--beta` to switch) and, after a yes, replaces the running vibestd while your agents keep running (queued messages wait for the new one; `vibest daemon restart` does the same on its own). `vibest`, `vibest status` and `vibest doctor` say once a day when a newer vibest is out (`VIBEST_NO_UPDATE_CHECK=1` turns that off). `vibest doctor` checks each harness.
+`--beta` to switch) and, after a yes, replaces the running vibestd while your agents keep running (queued messages wait for the new one; `vibest server restart` does the same on its own). `vibest`, `vibest server status` and `vibest doctor` say once a day when a newer vibest is out (`VIBEST_NO_UPDATE_CHECK=1` turns that off). `vibest doctor` checks each harness.
 
 ## Cursor shell approval
 

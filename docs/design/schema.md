@@ -459,7 +459,7 @@ manifest round-trips.
 - Live status: from the integration's events (working between `session.execution.started` and a terminal execution event, plus `blocked`), and
   from the runtime only for a harness with no integration.
 - On start, a `delivering` row (a hand-over that started and was not confirmed) stays `delivering`. It is not
-  delivered again, it is not recorded as a failure, and it does not keep the daemon from stopping: the result is
+  delivered again, it is not recorded as a failure, and it does not keep vibestd from stopping: the result is
   unknown. `take` and the launch arguments only reserve the batch (`session.inbox.delivering`). Delivery is the
   integration reporting that this execution's input was submitted, or a typed send that both wrote the batch and
   was accepted. A session that never launches does not receive its first message.

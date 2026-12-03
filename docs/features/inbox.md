@@ -48,7 +48,7 @@ conversation is cleared, and after the entry session is stopped and resumed in t
 
 ## S12. Pi entry session inbox and its screen
 
-A Pi entry session takes each message from a session when it is idle, in an execution of its own, also after a daemon restart; an execution of several tool calls
+A Pi entry session takes each message from a session when it is idle, in an execution of its own, also after a server restart; an execution of several tool calls
 shows on its screen as one collapsed group line.
 
 ## S13. Status changes reach vibestd at once
@@ -58,7 +58,7 @@ A change in an agent's terminal status reaches vibestd without waiting for a tim
 ## S15. Claude entry session across sessions and restarts
 
 A Claude entry session with two sessions gets each one's messages matched to it; a message that arrives mid-execution still
-arrives once the execution it interrupted ends; delivery continues after `vibest daemon restart`.
+arrives once the execution it interrupted ends; delivery continues after `vibest server restart`.
 
 ## S18. A long first execution keeps its terminal
 
@@ -67,7 +67,7 @@ reads it, and its reply can be read.
 
 ## S19. Pi under herdr's own Pi hook
 
-A Pi session with herdr's own Pi hook installed gets its first prompt within seconds; `vibest daemon restart` and
+A Pi session with herdr's own Pi hook installed gets its first prompt within seconds; `vibest server restart` and
 `vibest interrupt` work while its execution runs.
 
 ## S32. A send repeated with one request id

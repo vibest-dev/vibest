@@ -29,7 +29,7 @@ Run everything with its own environment under `/tmp/vbaccept-<slug>-*`: `HOME`, 
 `LANG=en_US.UTF-8` (without it macOS bash garbles typed CJK). A harness that needs its login uses the real `HOME` only
 when the demo is about that harness; say so in the report. Never touch the user's `~/.vibest` or herdr session.
 
-Stop every daemon, core and server you started by PID in a `finally` block, then check `ps -axo pid,command | grep
+Stop every vibestd, core and server you started by PID in a `finally` block, then check `ps -axo pid,command | grep
 /tmp/vbaccept-<slug>` and `lsof +D /tmp/vbaccept-<slug>-*` return nothing. Leftovers are a failed demo.
 
 ## Rule 3: the two-column 1920x1080 stage
@@ -42,7 +42,7 @@ tree. Fill the inspector from real commands run in the same isolated environment
 The terminal is rendered by `@wterm/dom` (vercel-labs/wterm, DOM text, crisp vector glyphs). It was checked on 24-bit
 colour, CJK with emoji (`🚀 核心服务重构`) and a full-screen alternate-screen TUI (vim) entering and leaving.
 
-Idle gaps longer than 1.5 s are shortened in playback, so waiting on a model or a daemon does not stall the video; the
+Idle gaps longer than 1.5 s are shortened in playback, so waiting on a model or vibestd does not stall the video; the
 tape keeps the real timings.
 
 ## Rule 4: fail-fast offscreen recording
@@ -99,13 +99,13 @@ const tape = openTape(["/bin/bash", "--noprofile", "--norc", "-i"], shell, root)
 try {
   tape.step("1/1", "vibest reports its state")
   await tape.wait("$ ")
-  await tape.type("vibest status\r")
+  await tape.type("vibest server status\r")
   await tape.wait("$ ")
-  tape.state("vibest status", await Bun.$`vibest status`.env(shell).nothrow().text())
+  tape.state("vibest server status", await Bun.$`vibest server status`.env(shell).nothrow().text())
   tape.keyframe("status")
 } finally {
   await tape.close()
-  await tape.save(`${root}/demo.json`, "vibest status acceptance")
+  await tape.save(`${root}/demo.json`, "vibest server status acceptance")
   const holders = (await Bun.$`lsof -t +D ${root}`.nothrow().text()).split("\n")
   const pids = holders.filter((pid) => pid && ![process.pid, process.ppid].includes(Number(pid)))
   if (pids.length > 0) await Bun.$`kill ${pids}`.quiet().nothrow()

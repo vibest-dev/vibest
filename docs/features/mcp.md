@@ -26,7 +26,7 @@ a literal `!`).
 A local stdio server is spawned with a 16 MiB frame guard, bounded outgoing queue, and stderr tail capture. When its
 command is `npx` or `npm exec`, `NpxResolver` resolves the cached `~/.npm/_npx/` binary or JS entrypoint directly (using
 a 24-hour cache in `<vibestHome>/cache/npx-bin-cache.json` invalidated on exact semver mismatch) to skip the outer `npm`
-parent process. Closing the connection or daemon terminates the entire child process group (`SIGTERM` escalating to
+parent process. Closing the connection or vibestd terminates the entire child process group (`SIGTERM` escalating to
 `SIGKILL`) so no grandchild processes leak.
 
 ## MCP3. Pooled connections and scale-to-zero idle eviction

@@ -5,7 +5,7 @@ capability below says what it is and when it counts as working.
 
 ## S8. Self-healing and a bad model
 
-A daemon killed mid-execution and a pane closed mid-execution are recovered as below (S21, S23). A run with a model its harness
+A vibestd killed mid-execution and a pane closed mid-execution are recovered as below (S21, S23). A run with a model its harness
 does not list is refused before any pane opens, naming the model, and no session is created.
 
 ## S21. Pane killed mid-execution
