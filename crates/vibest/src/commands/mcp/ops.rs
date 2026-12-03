@@ -30,7 +30,6 @@ pub struct McpAddOptions {
     pub server: String,
     pub args: Vec<String>,
     pub url: Option<String>,
-    pub command: Vec<String>,
     pub cwd: Option<String>,
     pub exposure: Option<String>,
     pub bearer_token: Option<String>,
@@ -55,14 +54,7 @@ fn build_add_payload(
     opts: &McpAddOptions,
     exposure: Option<McpExposureMode>,
 ) -> Result<McpServerConfig, &'static str> {
-    if !opts.args.is_empty() && !opts.command.is_empty() {
-        return Err("Specify local command either after -- or with --command, not both");
-    }
-    let local_command = if !opts.args.is_empty() {
-        opts.args.as_slice()
-    } else {
-        opts.command.as_slice()
-    };
+    let local_command = opts.args.as_slice();
     if opts.url.is_some() && !local_command.is_empty() {
         return Err("Provide either --url or a local command, not both");
     }
@@ -85,7 +77,7 @@ fn build_add_payload(
         });
     }
     if local_command.is_empty() {
-        return Err("Provide either --url or a local command (-- <cmd> <args...> or --command)");
+        return Err("Provide either --url or a local command (-- <cmd> <args...>)");
     }
     Ok(McpServerConfig::Local {
         command: local_command.to_vec(),
@@ -336,22 +328,11 @@ mod tests {
             server: "srv".to_string(),
             args: Vec::new(),
             url: None,
-            command: Vec::new(),
             cwd: None,
             exposure: None,
             bearer_token: None,
             idle_timeout: None,
         };
-        let both_local = McpAddOptions {
-            args: vec!["npx".to_string()],
-            command: vec!["node".to_string()],
-            ..base.clone()
-        };
-        assert_eq!(
-            build_add_payload(&both_local, None),
-            Err("Specify local command either after -- or with --command, not both")
-        );
-
         let both_kinds = McpAddOptions {
             args: vec!["npx".to_string()],
             url: Some("https://example.com".to_string()),
@@ -363,7 +344,7 @@ mod tests {
         );
         assert_eq!(
             build_add_payload(&base, None),
-            Err("Provide either --url or a local command (-- <cmd> <args...> or --command)")
+            Err("Provide either --url or a local command (-- <cmd> <args...>)")
         );
 
         let remote_opts = McpAddOptions {

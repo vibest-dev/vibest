@@ -103,10 +103,6 @@ const MCP_ADD_PARAMS: &[ParamSpec] = &[
         }),
     ),
     ParamSpec::Flag(FlagSpec::optional_string("url", "Remote MCP server URL")),
-    ParamSpec::Flag(FlagSpec::repeated_string(
-        "command",
-        "Local MCP server command and arguments (repeat for each arg)",
-    )),
     ParamSpec::Flag(FlagSpec::optional_string(
         "cwd",
         "Working directory for a local MCP server",
