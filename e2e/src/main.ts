@@ -9,6 +9,7 @@ import { changedUserFiles, herdrSessionsLeft, historyNaming, userFileHashes } fr
 import { lastMs, pool, saveMs } from "./runner/pool.ts"
 import agents from "./scenarios/agents.ts"
 import agy from "./scenarios/agy.ts"
+import auth from "./scenarios/auth.ts"
 import automation from "./scenarios/automation.ts"
 import codemode from "./scenarios/codemode.ts"
 import cursor from "./scenarios/cursor.ts"
@@ -76,6 +77,7 @@ const areas = {
   machines: [...machines, ...machinesRepositories, ...machinesHerdr],
   "terminal-status": terminalStatus,
   providers,
+  auth,
   codemode,
   automation,
 } satisfies Record<string, ReadonlyArray<Check>>

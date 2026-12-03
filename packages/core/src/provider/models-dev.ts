@@ -127,8 +127,6 @@ export const normalize = (raw: Readonly<Record<string, Schema.Json>>): Catalog =
         return [[model.id, { id: model.id, name: model.name, type: model.type, decision }] as const]
       })
 
-      if (!models.some(([, model]) => model.decision !== undefined)) return []
-
       return [
         [provider.id, { id: provider.id, name: provider.name, env: provider.env, models: new Map(models) }] as const,
       ]

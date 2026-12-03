@@ -34,7 +34,7 @@ export const decisionServer = () => {
   return { seen, url: `http://127.0.0.1:${server.port}/v1`, stop: () => server.stop(true) }
 }
 
-const catalogServer = (decisionURL: string) => {
+export const catalogServer = (decisionURL: string) => {
   const requests: Array<string> = []
 
   const server = Bun.serve({
@@ -119,8 +119,6 @@ const checks: ReadonlyArray<Check> = [
       try {
         await writeConfig(w, { providers: localProvider(decisions.url) })
         await start(w, catalog.url)
-        const empty = await w.ok(["auth", "list"])
-        expect(empty.trim() === "No authenticated integrations", `auth list before any key: ${empty}`)
 
         const integrations = await w.api<{
           data: Array<{ id: string; name: string; methods: Array<{ type: string }> }>
@@ -143,75 +141,6 @@ const checks: ReadonlyArray<Check> = [
 
         const cached = await fs.readFile(path.join(w.vibestHome, "cache", "models-dev.json"), "utf8")
         expect(cached.includes("typesafe-ai"), "models.dev catalog cached under the vibest home")
-      } finally {
-        catalog.stop()
-        decisions.stop()
-      }
-    },
-  },
-  {
-    id: "PRV2",
-    title: "vibest auth saves keys encrypted, lists, switches and logs out like OpenCode, and never shows a key",
-    run: async (w) => {
-      const decisions = decisionServer()
-      const catalog = catalogServer(decisions.url)
-
-      try {
-        await start(w, catalog.url)
-        const refused = await w.vibest(["auth", "login", "typesafe-ai"])
-
-        expect(
-          refused.code !== 0 && refused.stderr.includes("API key input requires an interactive terminal"),
-          `login without a terminal: ${refused.stderr}`,
-        )
-
-        const agent = await w.vibest(["auth", "login", "typesafe-ai"], { env: { VIBEST_SESSION_ID: "ses_agent" } })
-
-        expect(
-          agent.code !== 0 &&
-            agent.stderr.trim() ===
-              "Forbidden: vibest auth login is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  vibest auth login typesafe-ai",
-          `login from an agent: ${agent.stderr}`,
-        )
-
-        const login = await w.tty(["auth", "login", "typesafe-ai"], `${FAKE_KEY}\n`)
-        expect(login.code === 0 && login.stdout.includes("Connected to TypeSafe"), `auth login: ${login.stdout}`)
-        expect(!login.stdout.includes(FAKE_KEY), "the typed key is not echoed")
-
-        const sealed = path.join(w.vibestHome, "secrets.enc")
-        const stat = await fs.stat(sealed)
-        expect((stat.mode & 0o777) === 0o600, `secrets.enc mode ${(stat.mode & 0o777).toString(8)}`)
-        expect(!(await fs.readFile(sealed, "utf8")).includes(FAKE_KEY), "secrets.enc holds no plaintext key")
-
-        const listed = await w.ok(["auth", "list"])
-        expect(/^TypeSafe\s+TypeSafe\s+stored$/m.test(listed), `auth list: ${listed}`)
-
-        const second = await w.tty(["auth", "login", "typesafe-ai"], `${FAKE_KEY}\n`)
-        expect(second.code === 0, `second auth login: ${second.stdout}`)
-        const switched = await w.ok(["auth", "switch", "typesafe-ai", "TypeSafe"])
-        expect(switched.includes("Switched account for TypeSafe"), `switch: ${switched}`)
-
-        const jsonText = await w.ok(["auth", "list", "--format", "json"])
-        const json = JSON.parse(jsonText) as Array<{ connections: Array<{ label: string }> }>
-        expect(json[0]?.connections[0]?.label === "TypeSafe", `active first: ${jsonText}`)
-
-        const credentials = JSON.stringify(await w.api("/api/credential"))
-
-        for (const [where, text] of [
-          ["auth list --format json", jsonText],
-          ["credential.list", credentials],
-        ] as const)
-          expect(!text.includes(FAKE_KEY) && !text.includes('"value"'), `${where} carries no key: ${text}`)
-
-        const exported = await w.vibest(["auth", "export"])
-        expect(exported.code !== 0 && !exported.stdout.includes(FAKE_KEY), `auth export is gone: ${exported.stdout}`)
-
-        const ambiguous = await w.vibest(["auth", "logout", "typesafe-ai"])
-        expect(ambiguous.code !== 0, "logout without a credential needs a terminal")
-        const out = await w.ok(["auth", "logout", "typesafe-ai", "TypeSafe 2"])
-        expect(out.includes("Removed account from TypeSafe"), `logout: ${out}`)
-        const left = await w.ok(["auth", "list"])
-        expect(/^TypeSafe\s+TypeSafe\s+stored$/m.test(left) && !left.includes("TypeSafe 2"), `after logout: ${left}`)
       } finally {
         catalog.stop()
         decisions.stop()

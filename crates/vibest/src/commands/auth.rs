@@ -152,10 +152,7 @@ fn resolve_integration(integrations: &[Value], target: &str) -> Result<Value, St
 }
 
 fn list(as_json: bool) -> Result<(), String> {
-    let integrations: Vec<Value> = load_integrations()?
-        .into_iter()
-        .filter(|integration| !connections(integration).is_empty())
-        .collect();
+    let integrations = load_integrations()?;
     if as_json {
         let shown: Vec<Value> = integrations
             .iter()
@@ -163,6 +160,7 @@ fn list(as_json: bool) -> Result<(), String> {
                 json!({
                     "id": integration["id"],
                     "name": integration["name"],
+                    "methods": integration["methods"],
                     "connections": integration["connections"],
                 })
             })
@@ -173,19 +171,28 @@ fn list(as_json: bool) -> Result<(), String> {
     let rows: Vec<(String, String, &str)> = integrations
         .iter()
         .flat_map(|integration| {
-            connections(integration).into_iter().map(|connection| {
-                let stored = text(&connection, "type") == "credential";
-                let source = text(&connection, if stored { "label" } else { "name" }).to_string();
-                (
-                    text(integration, "name").to_string(),
-                    source,
-                    if stored { "stored" } else { "environment" },
-                )
-            })
+            let name = text(integration, "name").to_string();
+            let found = connections(integration);
+            if found.is_empty() {
+                return vec![(name, text(integration, "id").to_string(), "not connected")];
+            }
+            found
+                .into_iter()
+                .map(|connection| {
+                    let stored = text(&connection, "type") == "credential";
+                    let source =
+                        text(&connection, if stored { "label" } else { "name" }).to_string();
+                    (
+                        name.clone(),
+                        source,
+                        if stored { "stored" } else { "environment" },
+                    )
+                })
+                .collect()
         })
         .collect();
     if rows.is_empty() {
-        write_stdout_line("No authenticated integrations");
+        write_stdout_line("No integrations");
         return Ok(());
     }
     let width = rows

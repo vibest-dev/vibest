@@ -1,0 +1,24 @@
+# Integrations and sign-in
+
+An integration is anything vibest signs in to, as in OpenCode: every model provider (the models.dev catalog overlaid by
+`providers` in `vibest.json`). Each declares its login methods (`key`, `env`); a credential is one saved login, and
+a connection is a credential or a set environment variable the integration can use. Every credential lives in the
+`credentials` section of `~/.vibest/secrets.enc`. Each capability below says what it is and when it counts as working.
+
+## AUTH1. Every integration
+
+`vibest auth list [--format json]` and `GET /api/integration` show every integration, its methods and its connections
+(credential label and whether it is active, or the environment variable name), never a value. An integration with no
+connection is listed as `not connected` with the id to pass to `vibest auth login`. Agents may run it. Working means a
+catalog and a configured provider are both listed before and after a login, with methods, and no listing carries a key.
+
+## AUTH2. Key login
+
+`vibest auth login [integration] [--method]`, `logout [integration] [credential]` and `switch [integration]
+[credential]` take OpenCode's names, arguments and messages (`vibest login` is a hidden alias of `auth login`). A key is
+read with echo off and saved encrypted (AES-256-GCM, mode 0600, key in `~/.vibest/secrets.key` or
+`VIBEST_SECRETS_KEY`), never in the database or ledger. No command or endpoint shows a saved key: `auth list` and
+`GET /api/credential` give labels only, and there is no export. `auth login` run from an agent's shell is refused with the command
+the user should run. Working means a key typed into
+`auth login` is not echoed, is absent from `secrets.enc` as plain text, reaches the provider, no listing carries it, an
+agent's `auth login` is refused, and `switch` and `logout` report as OpenCode does.

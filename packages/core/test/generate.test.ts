@@ -45,8 +45,7 @@ const layer = Layer.effect(Generate.Service, Generate.make).pipe(
       Provider.Service,
       Provider.Service.of({
         configured: Effect.succeed({ local: configured }),
-        integrations: Effect.die("unused"),
-        connectKey: () => Effect.die("unused"),
+        definitions: Effect.die("unused"),
       }),
     ),
   ),
@@ -56,6 +55,7 @@ const layer = Layer.effect(Generate.Service, Generate.make).pipe(
       Credential.Service,
       Credential.Service.of({
         list: Effect.succeed([]),
+        get: () => Effect.die("unused"),
         create: () => Effect.die("unused"),
         activate: () => Effect.die("unused"),
         remove: () => Effect.die("unused"),

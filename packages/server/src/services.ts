@@ -9,6 +9,7 @@ import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
+import { Integrations } from "@vibest/core/integration/integration"
 import { Mcp } from "@vibest/core/mcp"
 import { Plugins } from "@vibest/core/plugin"
 import { Project } from "@vibest/core/project"
@@ -74,6 +75,7 @@ export const services = LayerNode.group([
   Automation.node,
   Credential.node,
   Provider.node,
+  Integrations.node,
   Generate.node,
   ProjectArchive.node,
   TaskStore.node,
