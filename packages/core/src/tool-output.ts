@@ -176,6 +176,13 @@ const UTF8_BOM = [0xef, 0xbb, 0xbf]
 const decodeKeepingBom = (bytes: Uint8Array) =>
   (UTF8_BOM.every((byte, index) => bytes[index] === byte) ? "\u{FEFF}" : "") + decoder.decode(bytes)
 
+const strictUtf8 = (bytes: Uint8Array) => {
+  const text = decodeKeepingBom(bytes)
+  const again = encoder.encode(text)
+
+  return again.length === bytes.length && again.every((byte, index) => byte === bytes[index]) ? text : undefined
+}
+
 const CHARSET = /;\s*charset\s*=\s*"?([^";\s]+)/i
 
 const isUtf8 = (mimeType: string) => /^utf-?8$/i.test(CHARSET.exec(mimeType)?.[1] ?? "utf-8")
@@ -188,7 +195,9 @@ const blobBytes = (base64: string, mimeType: string, redact: Redaction | undefin
 
   if (redact === undefined || !TEXT_MIME.test(baseMime(mimeType))) return bytes
 
-  return isUtf8(mimeType) ? encoder.encode(redact(decodeKeepingBom(bytes))) : undefined
+  const text = isUtf8(mimeType) ? strictUtf8(bytes) : undefined
+
+  return text === undefined ? undefined : encoder.encode(redact(text))
 }
 
 export interface TruncateResourceInput {
