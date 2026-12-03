@@ -81,8 +81,10 @@ const olderVersion = (bytes: Buffer, version: string) => {
 const olderVibest = async (w: World, share: string, version: string, protocol: number) => {
   const dir = path.join(share, "versions", version)
   const bin = path.join(dir, "bin", "vibest")
+  const daemon = path.join(dir, "libexec", "vibestd")
   const olderHarnesses = path.join(dir, "harnesses")
   await fs.mkdir(path.dirname(bin), { recursive: true })
+  await fs.mkdir(path.dirname(daemon), { recursive: true })
   await fs.cp(harnesses, olderHarnesses, { recursive: true })
   const extension = path.join(olderHarnesses, "pi", "extension.mjs")
   const source = Buffer.from(await fs.readFile(extension))
@@ -91,26 +93,48 @@ const olderVibest = async (w: World, share: string, version: string, protocol: n
   expect(older !== source.toString(), `${extension}: its version was not found`)
   await fs.writeFile(extension, older)
 
-  const built = await w.run(path.join(checkout, "packages", "cli"), [
+  const builtDaemon = await w.run(path.join(checkout, "packages", "cli"), [
     process.execPath,
     "script/build.ts",
-    bin,
+    daemon,
     `bun-${process.platform}-${process.arch}`,
     "--no-bytecode",
     "--prebuilt-harnesses",
     olderHarnesses,
   ])
 
-  expect(built.code === 0, `olderVibest build exited ${built.code}: ${out(built)}`)
-  const bytes = Buffer.from(await fs.readFile(bin))
+  expect(builtDaemon.code === 0, `olderVibest daemon build exited ${builtDaemon.code}: ${out(builtDaemon)}`)
+  const bytes = Buffer.from(await fs.readFile(daemon))
   olderProtocol(bytes, protocol)
   olderVersion(bytes, version)
-  await fs.writeFile(bin, bytes, { mode: 0o755 })
+  await fs.writeFile(daemon, bytes, { mode: 0o755 })
 
   if (process.platform === "darwin") {
-    const signed = await w.run(dir, ["codesign", "--force", "-s", "-", bin])
+    const signed = await w.run(dir, ["codesign", "--force", "-s", "-", daemon])
     expect(signed.code === 0, `codesign: ${out(signed)}`)
   }
+
+  const cargo = Bun.which("cargo")
+
+  const cargoTarget = process.env.CARGO_TARGET_DIR
+    ? path.resolve(checkout, process.env.CARGO_TARGET_DIR)
+    : path.join(checkout, "target")
+
+  const builtCli = await w.run(checkout, [cargo ?? "cargo", "build", "--package", "vibest"], {
+    env: {
+      ...(cargo !== null && { PATH: `${path.dirname(cargo)}:${w.env().PATH}` }),
+      ...(process.env.CARGO_TARGET_DIR !== undefined && { CARGO_TARGET_DIR: cargoTarget }),
+      ...(process.env.CARGO_HOME !== undefined && { CARGO_HOME: process.env.CARGO_HOME }),
+      ...(process.env.RUSTUP_HOME !== undefined && { RUSTUP_HOME: process.env.RUSTUP_HOME }),
+      VIBEST_VERSION: version,
+      VIBEST_PROTOCOL: String(protocol - 1),
+    },
+    timeoutMs: 300_000,
+  })
+
+  expect(builtCli.code === 0, `olderVibest cli build exited ${builtCli.code}: ${out(builtCli)}`)
+  await fs.copyFile(path.join(cargoTarget, "debug", "vibest"), bin)
+  await fs.chmod(bin, 0o755)
 
   return bin
 }
