@@ -197,7 +197,7 @@ pub(crate) fn stop_by_hand(socket: &Path, pid: Option<u64>) -> String {
         ""
     };
     format!(
-        "To replace it, check that `ps -p {pid_text} -o command=` shows an vibest daemon --foreground{unverified}, stop it yourself with `kill -TERM {pid_text}`, wait until `vibest status` shows it not running on {}, then run: vibest daemon",
+        "To replace it, check that `ps -p {pid_text} -o command=` shows `daemon --foreground` run by vibest (`…/bin/vibest`, or `…/libexec/vibestd` after an update){unverified}, stop it yourself with `kill -TERM {pid_text}`, wait until `vibest status` shows it not running on {}, then run: vibest daemon",
         socket.display()
     )
 }
