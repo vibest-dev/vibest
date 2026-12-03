@@ -8,6 +8,7 @@ import { CodeModeGroup } from "./groups/codemode.ts"
 import { CredentialGroup } from "./groups/credential.ts"
 import { DaemonGroup } from "./groups/daemon.ts"
 import { EventGroup } from "./groups/event.ts"
+import { GenerateGroup } from "./groups/generate.ts"
 import { HarnessGroup } from "./groups/harness.ts"
 import { HookGroup } from "./groups/hook.ts"
 import { InboxGroup } from "./groups/inbox.ts"
@@ -41,6 +42,7 @@ export const VibestApi = HttpApi.make("server")
   .add(AutomationGroup)
   .add(IntegrationGroup)
   .add(CredentialGroup)
+  .add(GenerateGroup)
   .add(TaskGroup)
   .add(AttentionGroup)
   .add(SubscriptionGroup)

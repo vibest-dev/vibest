@@ -22,3 +22,19 @@ catalog once, and a catalog provider shows a key method and its environment vari
 export` prints a key. These endpoints answer the user only, not an agent session. Working means a key typed into `auth
 login` is not echoed, is absent from `credentials.enc` as plain text, reaches the provider, and `import`, `switch` and
 `logout` report as OpenCode does.
+
+## PRV3. `generate.decisions`
+
+`POST /api/experimental/generate/decisions` takes OpenCode's `DecisionRequest` (a model ref, text, JSON or file input,
+and predicate, choice or score questions) and returns `{ data: DecisionResult }`: one answer per question, in order, with
+tokens, cost and provider metadata when the provider reports them. Nothing is stored. The saved key of the provider, or
+its environment variable, authenticates the call; failures carry OpenCode's errors (`ModelNotFoundError` 404,
+`UnsupportedModelError` 422, `InvalidRequestError` 400, `ProviderRequestError` 502). Working means a decision model
+answers through a saved key, a chat model is refused as not a decision model, an unknown model is not found, and
+repeated question names are refused.
+
+## PRV4. Working without models.dev
+
+A provider defined fully in `vibest.json` (its `package` and a model with `type: "decision"`) needs no catalog, and a
+catalog that cannot be downloaded falls back to the cached copy. Working means, with models.dev unreachable, a
+configured provider lists its saved key and answers `generate.decisions`.

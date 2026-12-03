@@ -82,6 +82,7 @@ export const ACCESS = {
   "watch.subscribe": ["user", "remote"],
   "integration.list": "user",
   "integration.connectKey": "user",
+  "generate.decisions": "agent",
   "credential.list": "user",
   "credential.create": "user",
   "credential.activate": "user",

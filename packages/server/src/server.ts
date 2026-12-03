@@ -46,6 +46,7 @@ import { CodeModeHandler } from "./handlers/codemode.ts"
 import { CredentialHandler } from "./handlers/credential.ts"
 import { DaemonHandler, DaemonHandlers } from "./handlers/daemon.ts"
 import { EventHandler } from "./handlers/event.ts"
+import { GenerateHandler } from "./handlers/generate.ts"
 import { HarnessHandler } from "./handlers/harness.ts"
 import { HookHandler } from "./handlers/hook.ts"
 import { InboxHandler } from "./handlers/inbox.ts"
@@ -92,6 +93,7 @@ export const handlersCore = Layer.mergeAll(
   AutomationHandler,
   IntegrationHandler,
   CredentialHandler,
+  GenerateHandler,
   TaskHandler,
   AttentionHandler,
   SubscriptionHandler,

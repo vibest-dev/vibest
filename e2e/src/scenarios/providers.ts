@@ -4,6 +4,7 @@ import path from "node:path"
 import type { Schema } from "effect"
 
 import type { Check } from "../check.ts"
+import { vibestd } from "../world-http.ts"
 import { expect, type World } from "../world.ts"
 
 export const FAKE_KEY = "vbe-fake-decision-key"
@@ -93,6 +94,15 @@ export const exported = (credentials: ReadonlyArray<{ id: string; integrationID:
     null,
     2,
   )
+
+const question = { type: "predicate", name: "is_ready", instructions: "Is the build ready to ship?" }
+
+const decide = (w: World, providerID: string, modelID: string, questions: ReadonlyArray<Schema.JsonObject>) =>
+  vibestd(w, w.repository, "POST", "/api/experimental/generate/decisions", {
+    model: { providerID, id: modelID },
+    input: [{ type: "text", text: "CI is green and the changelog is written." }],
+    questions: [...questions],
+  })
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -195,6 +205,84 @@ const checks: ReadonlyArray<Check> = [
         expect(/^TypeSafe\s+TypeSafe\s+stored$/m.test(left) && !left.includes("work"), `after logout: ${left}`)
       } finally {
         catalog.stop()
+        decisions.stop()
+      }
+    },
+  },
+  {
+    id: "PRV3",
+    title: "generate.decisions answers through a saved key and the models.dev route",
+    run: async (w) => {
+      const decisions = decisionServer()
+      const catalog = catalogServer(decisions.url)
+
+      try {
+        await start(w, catalog.url)
+        await w.vibest(["auth", "import"], {
+          stdin: exported([{ id: "cred_e2ejudge", integrationID: "typesafe-ai", label: "default" }]),
+        })
+
+        const reply = await decide(w, "typesafe-ai", "judge-1", [question])
+        expect("result" in reply, `generate.decisions: ${JSON.stringify(reply)}`)
+
+        const data = (
+          reply as {
+            result: { data: { answers: Array<{ name: string; probability: number }>; tokens?: { input?: number } } }
+          }
+        ).result.data
+
+        expect(
+          data.answers[0]?.name === "is_ready" && data.answers[0].probability === 0.875 && data.tokens?.input === 12,
+          `answers: ${JSON.stringify(data)}`,
+        )
+
+        expect(decisions.seen[0]?.authorization === `Bearer ${FAKE_KEY}`, "the saved key reaches the provider")
+
+        const chat = await decide(w, "typesafe-ai", "chat-1", [question])
+        expect(
+          JSON.stringify(chat).includes("is a chat model, not a decision model"),
+          `chat model: ${JSON.stringify(chat)}`,
+        )
+
+        const missing = await decide(w, "typesafe-ai", "nope", [question])
+        expect(
+          JSON.stringify(missing).includes("Model not found: typesafe-ai/nope"),
+          `missing: ${JSON.stringify(missing)}`,
+        )
+
+        const twice = await decide(w, "typesafe-ai", "judge-1", [question, question])
+        expect(
+          JSON.stringify(twice).includes("Decision question names must be unique"),
+          `duplicates: ${JSON.stringify(twice)}`,
+        )
+      } finally {
+        catalog.stop()
+        decisions.stop()
+      }
+    },
+  },
+  {
+    id: "PRV4",
+    title: "with models.dev unreachable, a provider from vibest.json still answers",
+    run: async (w) => {
+      const decisions = decisionServer()
+
+      try {
+        await writeConfig(w, { providers: localProvider(decisions.url) })
+        await start(w, UNREACHABLE)
+        await w.vibest(["auth", "import"], {
+          stdin: exported([{ id: "cred_e2elocal", integrationID: "local", label: "default" }]),
+        })
+
+        const listed = await w.ok(["auth", "list"])
+        expect(/^Local judge\s+default\s+stored$/m.test(listed), `auth list offline: ${listed}`)
+        const reply = await decide(w, "local", "judge", [question])
+        expect("result" in reply, `generate.decisions offline: ${JSON.stringify(reply)}`)
+        expect(
+          decisions.seen[0]?.authorization === `Bearer ${FAKE_KEY}`,
+          "the saved key reaches the configured provider",
+        )
+      } finally {
         decisions.stop()
       }
     },

@@ -231,6 +231,12 @@ pub mod endpoints {
         path: "/api/event",
         sse: true,
     };
+    pub const GENERATE_DECISIONS: Endpoint = Endpoint {
+        id: "generate.decisions",
+        method: HttpMethod::Post,
+        path: "/api/experimental/generate/decisions",
+        sse: false,
+    };
     pub const HARNESS_LIST: Endpoint = Endpoint {
         id: "harness.list",
         method: HttpMethod::Get,
@@ -666,6 +672,7 @@ pub mod endpoints {
         DAEMON_PING,
         DAEMON_STOP,
         EVENT_SUBSCRIBE,
+        GENERATE_DECISIONS,
         HARNESS_LIST,
         HARNESS_SETUP,
         HARNESS_INSTALL,
@@ -1698,6 +1705,278 @@ pub struct FormWhen {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateChoiceAnswerProbabilitiesItem {
+    pub value: GenerateChoiceValue,
+    pub probability: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateChoiceAnswer {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub choice: GenerateChoiceValue,
+    pub probabilities: Vec<GenerateChoiceAnswerProbabilitiesItem>,
+    pub confidence: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateChoiceQuestionChoicesItem {
+    pub value: GenerateChoiceValue,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateChoiceQuestion {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub instructions: String,
+    pub choices: Vec<GenerateChoiceQuestionChoicesItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GenerateChoiceValue {
+    String(String),
+    Bool(bool),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionAnswerChoiceProbabilitiesItem {
+    pub value: GenerateChoiceValue,
+    pub probability: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionAnswerScoreProbabilitiesItem {
+    pub value: i64,
+    pub label: String,
+    pub probability: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum GenerateDecisionAnswer {
+    #[serde(rename = "predicate")]
+    Predicate { name: String, probability: f64 },
+    #[serde(rename = "choice")]
+    Choice {
+        name: String,
+        choice: GenerateChoiceValue,
+        probabilities: Vec<GenerateDecisionAnswerChoiceProbabilitiesItem>,
+        confidence: f64,
+    },
+    #[serde(rename = "score")]
+    Score {
+        name: String,
+        score: f64,
+        probabilities: Vec<GenerateDecisionAnswerScoreProbabilitiesItem>,
+        confidence: f64,
+    },
+    #[serde(rename = "error")]
+    Error {
+        name: String,
+        reason: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionFilePart {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub data: PromptBase64,
+    pub mime: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionJsonPart {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub value: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum GenerateDecisionPart {
+    #[serde(rename = "text")]
+    Text { text: String },
+    #[serde(rename = "json")]
+    Json { value: serde_json::Value },
+    #[serde(rename = "file")]
+    File {
+        data: PromptBase64,
+        mime: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionQuestionPredicateCriteria {
+    #[serde(rename = "true")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#true: Option<String>,
+    #[serde(rename = "false")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#false: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionQuestionChoiceChoicesItem {
+    pub value: GenerateChoiceValue,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionQuestionScoreLevelsItem {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum GenerateDecisionQuestion {
+    #[serde(rename = "predicate")]
+    Predicate {
+        name: String,
+        instructions: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        criteria: Option<GenerateDecisionQuestionPredicateCriteria>,
+    },
+    #[serde(rename = "choice")]
+    Choice {
+        name: String,
+        instructions: String,
+        choices: Vec<GenerateDecisionQuestionChoiceChoicesItem>,
+    },
+    #[serde(rename = "score")]
+    Score {
+        name: String,
+        instructions: String,
+        levels: Vec<GenerateDecisionQuestionScoreLevelsItem>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionRequest {
+    pub model: ModelRef,
+    pub input: Vec<GenerateDecisionPart>,
+    pub questions: Vec<GenerateDecisionQuestion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionResult {
+    pub answers: Vec<GenerateDecisionAnswer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<MoneyUSD>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<GenerateUsage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native: Option<GenerateNative>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionTextPart {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateErrorAnswer {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+pub type GenerateNative = BTreeMap<String, serde_json::Value>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeneratePredicateAnswer {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub probability: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeneratePredicateQuestionCriteria {
+    #[serde(rename = "true")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#true: Option<String>,
+    #[serde(rename = "false")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#false: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeneratePredicateQuestion {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub instructions: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub criteria: Option<GeneratePredicateQuestionCriteria>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateScoreAnswerProbabilitiesItem {
+    pub value: i64,
+    pub label: String,
+    pub probability: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateScoreAnswer {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub score: f64,
+    pub probabilities: Vec<GenerateScoreAnswerProbabilitiesItem>,
+    pub confidence: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateScoreQuestionLevelsItem {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateScoreQuestion {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub instructions: String,
+    pub levels: Vec<GenerateScoreQuestionLevelsItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateUsage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionsResponse {
+    pub data: GenerateDecisionResult,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HarnessUnavailableEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
@@ -2375,6 +2654,28 @@ pub struct McpToolNotFoundErrorEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelRef {
+    pub id: String,
+    #[serde(rename = "providerID")]
+    pub provider_id: ProviderID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelNotFoundErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    #[serde(rename = "providerID")]
+    pub provider_id: String,
+    #[serde(rename = "modelID")]
+    pub model_id: String,
+    pub message: String,
+}
+
+pub type MoneyUSD = f64;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MoveRefusedEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
@@ -2481,6 +2782,8 @@ pub struct ProjectCreateFailedEncoded {
     pub message: String,
 }
 
+pub type PromptBase64 = String;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PromptTooLargeEncoded {
     #[serde(rename = "_tag")]
@@ -2500,6 +2803,39 @@ pub struct ProtocolRejectedEncoded {
     #[serde(rename = "callerProtocol")]
     #[serde(default)]
     pub caller_protocol: Option<String>,
+}
+
+pub type ProviderID = String;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ProviderRequestErrorEncodedReason {
+    #[serde(rename = "authentication")]
+    Authentication,
+    #[serde(rename = "rate_limit")]
+    RateLimit,
+    #[serde(rename = "content_filter")]
+    ContentFilter,
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "overloaded")]
+    Overloaded,
+    #[serde(rename = "provider")]
+    Provider,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderRequestErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    #[serde(rename = "providerID")]
+    pub provider_id: String,
+    pub reason: ProviderRequestErrorEncodedReason,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<i64>,
+    #[serde(rename = "retryAfterMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_after_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2632,6 +2968,18 @@ pub struct UnknownMachineEncoded {
     pub tag: String,
     pub machine: String,
     pub machines: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnsupportedModelErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    #[serde(rename = "providerID")]
+    pub provider_id: String,
+    #[serde(rename = "modelID")]
+    pub model_id: String,
+    pub capability: String,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2909,6 +3257,10 @@ pub struct EventSubscribeEvent {
     pub durable: EventSubscribeEventDurable,
     pub data: serde_json::Value,
 }
+
+pub type GenerateDecisionsRequest = GenerateDecisionRequest;
+
+pub type GenerateDecisionsResponse2 = GenerateDecisionsResponse;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HarnessListQuery {

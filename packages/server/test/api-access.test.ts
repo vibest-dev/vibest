@@ -6,10 +6,16 @@ import { SessionStore } from "@vibest/core/session/store"
 import { ACCESS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
 import { EdgeMutual } from "@vibest/protocol/schemas"
-import { Credential, Integration } from "@vibest/schema/provider"
+import { Credential, Generate, Integration } from "@vibest/schema/provider"
 import { FakeRuntime, makeRepository, until } from "@vibest/testkit/fakes"
 import { asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
-import { Effect, Stream } from "effect"
+import { Effect, Schema, Stream } from "effect"
+
+const decisionRequest = Schema.decodeUnknownSync(Generate.DecisionRequest)({
+  model: { providerID: "p", id: "m" },
+  input: [{ type: "text", text: "t" }],
+  questions: [{ type: "predicate", name: "q", instructions: "i" }],
+})
 
 describe("vibest.sock access and endpoint coverage", () => {
   test(
@@ -203,6 +209,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           "credential.remove",
           c["server.credential"]["credential.remove"]({ params: { credentialID: Credential.ID.make("cred_a") } }),
         ],
+        ["generate.decisions", c["server.generate"]["generate.decisions"]({ payload: decisionRequest })],
       ]
 
       const bare = yield* client
