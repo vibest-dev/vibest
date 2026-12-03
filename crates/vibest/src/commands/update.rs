@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use vibest_api::{Client, ensure_daemon, socket_path_in, vibest_home};
 use vibest_api_types::{PROTOCOL, PingResult};
 use vibest_update::{
-    Channel, DownloadProgress, FindingMark, GlobalBin, InstallMethod, PackageInstall,
+    Channel, Checksum, DownloadProgress, FindingMark, GlobalBin, InstallMethod, PackageInstall,
     PlatformTarget, ReleaseConfig, ResolvedRelease, build_http_client, channel_of,
     compare_versions, detect_install_method, detect_platform_target, download_and_verify,
     extra_vibests, extract_tar_gz, format_megabytes, install_command, install_versioned_layout,
@@ -210,7 +210,7 @@ async fn install_curl(
             }
         }
     };
-    let stage_err = download_and_verify(
+    let fetched = download_and_verify(
         &http,
         &info.archive_url,
         &info.checksums_url,
@@ -219,9 +219,18 @@ async fn install_curl(
         &mut report_progress,
     )
     .await
-    .and_then(|_| extract_tar_gz(&archive_path, &stage_dir).map(|_| ()))
-    .err()
-    .map(|error| format!("it could not be fetched ({error})"));
+    .and_then(|(_, checksum)| extract_tar_gz(&archive_path, &stage_dir).map(|_| checksum));
+    let stage_err = match fetched {
+        Ok(Checksum::Verified) => None,
+        Ok(Checksum::Unpublished) => {
+            progress.say(&format!(
+                "{} lists no SHA-256 for {}, so vibest {latest} is installed without a checksum check",
+                info.checksums_url, info.archive_name
+            ));
+            None
+        }
+        Err(error) => Some(format!("it could not be fetched ({error})")),
+    };
 
     let staged_cmd = vec![stage_dir.join("bin/vibest").to_string_lossy().into_owned()];
     let cannot = match stage_err {

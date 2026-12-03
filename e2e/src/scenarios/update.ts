@@ -550,7 +550,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U15",
     title:
-      "an archive whose SHA-256 is not the one SHA256SUMS lists, or a release without SHA256SUMS, installs nothing: vibest update exits 1 naming the checksum file, the link and the versions are as they were, and vibestd keeps running",
+      "an archive whose SHA-256 is not the one SHA256SUMS lists installs nothing: vibest update exits 1 naming the checksum, the link and the versions are as they were, and vibestd keeps running; a release without SHA256SUMS is installed with one line saying it was not checked",
     run: async (w) => {
       const root = await workDir(w, "u15-install")
       const install = await thisInstall(w, root)
@@ -582,12 +582,17 @@ const checks: ReadonlyArray<Check> = [
         const unlisted = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
         const saidUnlisted = out(unlisted)
         expect(
-          unlisted.code === 1 &&
-            saidUnlisted.includes("SHA256SUMS") &&
-            saidUnlisted.includes(`Nothing was installed: vibest ${buildVersion} stays`),
+          unlisted.code === 0 &&
+            saidUnlisted.includes(`${release.url}/SHA256SUMS lists no SHA-256 for ${archive}`) &&
+            saidUnlisted.includes(`vibest ${NEWER_VERSION} installed (was ${buildVersion})`) &&
+            saidUnlisted.includes("vibestd replaced"),
           `vibest update without SHA256SUMS exited ${unlisted.code}: ${saidUnlisted}`,
         )
-        await unchanged(w, install, daemon, saidUnlisted)
+
+        expect(
+          (await fs.readlink(install.link)) === path.join(install.share, "versions", NEWER_VERSION, "bin", "vibest"),
+          `${install.link} does not link to ${NEWER_VERSION}: ${saidUnlisted}`,
+        )
       } finally {
         await release.stop()
         await w.stopDaemon()

@@ -79,11 +79,12 @@ When the new version cannot be downloaded, `vibest update` exits 1 and says the 
 nothing was installed: the link still runs the version it ran, no new version directory is left, and vibestd keeps
 running untouched.
 
-## U15. A checksum that does not match installs nothing
+## U15. The archive is checked against SHA256SUMS when the release publishes it
 
-The archive's SHA-256 is checked against the release's `SHA256SUMS` (every release publishes one) before anything is
-unpacked. When it does not match, or the release has no `SHA256SUMS`, `vibest update` exits 1 naming the checksum file
-and installs nothing: the link, the version directories and vibestd stay as they were.
+When the release publishes `SHA256SUMS`, the archive's SHA-256 is checked against it before anything is unpacked; when
+it does not match, the archive is corrupt and `vibest update` exits 1 naming the checksum and installs nothing: the
+link, the version directories and vibestd stay as they were. When the release publishes no `SHA256SUMS` (or it lists no
+line for the archive), `vibest update` says so in one line and installs the archive unchecked.
 
 ## U16. A new vibestd that does not start is rolled back
 
