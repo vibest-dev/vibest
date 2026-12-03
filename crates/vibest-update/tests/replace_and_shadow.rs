@@ -232,16 +232,22 @@ async fn versioned_install_probes_before_move_and_rolls_back_non_symlink_bin_and
     let stage_v1_different = temp.path().join("stage-v1-different");
     write_executable(
         &stage_v1_different.join("bin/vibest"),
-        "#!/bin/sh\necho 'vibest v0.1.0-tampered'\n",
+        "#!/bin/sh\necho 'vibest v0.1.0-rebuilt'\n",
     );
-    let diff_err =
-        install_versioned_layout(&stage_v1_different, "0.1.0", &share_dir, &bin_dir, false)
-            .await
-            .unwrap_err();
-    assert!(matches!(
-        diff_err,
-        UpdateError::ExistingVersionDiffers { .. }
-    ));
+    install_versioned_layout(&stage_v1_different, "0.1.0", &share_dir, &bin_dir, false)
+        .await
+        .unwrap();
+    assert!(
+        fs::read_to_string(share_dir.join("versions/0.1.0/bin/vibest"))
+            .unwrap()
+            .contains("0.1.0-rebuilt")
+    );
+    assert!(!share_dir.join("versions/0.1.0/tsconfig.json").exists());
+    assert_eq!(
+        fs::read_dir(share_dir.join("versions")).unwrap().count(),
+        1,
+        "the replaced copy of 0.1.0 is left behind"
+    );
 }
 
 #[tokio::test]
