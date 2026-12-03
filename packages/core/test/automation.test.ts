@@ -115,10 +115,6 @@ const makeHarness = (options: HarnessOptions = {}) => {
     skills: () => Effect.succeed([]),
     read: ({ server, uri }) =>
       Effect.fail(new McpSchema.ToolCallError({ server, tool: "resources/read", message: `not implemented: ${uri}` })),
-    authStart: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: server })),
-    authComplete: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: server })),
-    authSetToken: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: server })),
-    authLogout: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: server })),
   }
 
   const fakeCodeMode: CodeMode.Interface = {

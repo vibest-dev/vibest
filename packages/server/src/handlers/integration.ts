@@ -22,5 +22,19 @@ export const IntegrationHandler = HttpApiBuilder.group(VibestApi, "server.integr
           Effect.andThen(integrations.connectKey(params.integrationID, payload.key, payload.label)),
         ),
       )
+      .handle("integration.oauthConnect", ({ params }) =>
+        userOnly("integration.oauthConnect").pipe(Effect.andThen(integrations.oauth.connect(params.integrationID))),
+      )
+      .handle("integration.oauthStatus", ({ params }) =>
+        userOnly("integration.oauthStatus").pipe(Effect.andThen(integrations.oauth.status(params))),
+      )
+      .handle("integration.oauthComplete", ({ params, payload }) =>
+        userOnly("integration.oauthComplete").pipe(
+          Effect.andThen(integrations.oauth.complete({ ...params, code: payload.code })),
+        ),
+      )
+      .handle("integration.oauthCancel", ({ params }) =>
+        userOnly("integration.oauthCancel").pipe(Effect.andThen(integrations.oauth.cancel(params))),
+      )
   }),
 )

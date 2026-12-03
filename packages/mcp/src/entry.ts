@@ -1,6 +1,7 @@
 import type { AuthProvider } from "@modelcontextprotocol/client"
 import { Bus } from "@vibest/core/bus"
 import { PrivateFile } from "@vibest/core/effect/private-file"
+import { Credential } from "@vibest/core/provider/credential"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { McpEvent } from "@vibest/schema/mcp-event"
 import type { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -9,13 +10,13 @@ import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
 import type { McpClient } from "./client.ts"
+import { McpCredential } from "./credential.ts"
 import { decodeConfigFile, toolAllowed, toToolInfo } from "./helpers.ts"
 import { McpMetadataCache } from "./metadata-cache.ts"
 import { McpOAuth } from "./oauth.ts"
 import { McpPool } from "./pool.ts"
 import { McpSecrets } from "./secrets.ts"
 import { McpStdio } from "./stdio.ts"
-import { McpVault } from "./vault.ts"
 
 export interface ServerEntry {
   readonly name: McpSchema.ServerName
@@ -39,7 +40,7 @@ export interface EntryContext {
   readonly fetch: typeof globalThis.fetch
   readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
   readonly pool: McpPool.Interface
-  readonly vault: McpVault.Interface
+  readonly credentials: Credential.Interface
   readonly metadataCache: McpMetadataCache.Interface
   readonly servers: Scope.Closeable
   readonly locks: ReturnType<typeof KeyedMutex.makeUnsafe<string>>
@@ -122,7 +123,7 @@ export const serverTools = (entry: ServerEntry): ReadonlyArray<McpSchema.ToolInf
 }
 
 export const cacheTools = (
-  ctx: Pick<EntryContext, "vault" | "metadataCache">,
+  ctx: Pick<EntryContext, "credentials" | "metadataCache">,
   entry: ServerEntry,
 ): Effect.Effect<ReadonlyArray<McpSchema.ToolInfo>> =>
   Effect.gen(function* () {
@@ -131,7 +132,7 @@ export const cacheTools = (
 
     const credId =
       entry.config.type === "remote"
-        ? (yield* ctx.vault.get(entry.name, entry.config.url).pipe(Effect.orElseSucceed(() => undefined)))?.id
+        ? (yield* McpCredential.active(ctx.credentials, entry.name, entry.config.url))?.id
         : undefined
 
     yield* ctx.metadataCache.set(entry.name, entry.config, {
@@ -152,7 +153,7 @@ export const cacheTools = (
   })
 
 export const cachedToolsFor = (
-  ctx: Pick<EntryContext, "heldEntries" | "vault" | "metadataCache">,
+  ctx: Pick<EntryContext, "heldEntries" | "credentials" | "metadataCache">,
   name: McpSchema.ServerName,
   config: McpSchema.ServerConfig,
   directory: string,
@@ -163,9 +164,7 @@ export const cachedToolsFor = (
     if (held?.connection.tools) return serverTools(held)
 
     const credId =
-      config.type === "remote"
-        ? (yield* ctx.vault.get(name, config.url).pipe(Effect.orElseSucceed(() => undefined)))?.id
-        : undefined
+      config.type === "remote" ? (yield* McpCredential.active(ctx.credentials, name, config.url))?.id : undefined
 
     const cached = yield* ctx.metadataCache.get(name, fingerprintFor(config, directory, credId))
 
@@ -173,7 +172,7 @@ export const cachedToolsFor = (
   })
 
 export const toServerInfo = (
-  ctx: Pick<EntryContext, "heldEntries" | "lastStatus" | "vault" | "metadataCache">,
+  ctx: Pick<EntryContext, "heldEntries" | "lastStatus" | "credentials" | "metadataCache">,
   name: McpSchema.ServerName,
   config: McpSchema.ServerConfig,
   directory: string,
@@ -208,7 +207,7 @@ export const toServerInfo = (
   })
 
 const makeAuthProvider = (
-  ctx: Pick<EntryContext, "spawner" | "fetch" | "vault">,
+  ctx: Pick<EntryContext, "spawner" | "fetch" | "credentials">,
   name: McpSchema.ServerName,
   config: McpSchema.ServerConfig,
 ): Effect.Effect<AuthProvider | undefined> =>
@@ -226,8 +225,8 @@ const makeAuthProvider = (
       customHeaders: resolvedHeaders,
     }).pipe(Effect.provideService(FetchHttpClient.Fetch, ctx.fetch))
 
-    return yield* McpOAuth.connectProvider({ server: name, config, vault: ctx.vault, fetchFn }).pipe(
-      Effect.provideService(McpVault.Service, ctx.vault),
+    return yield* McpOAuth.connectProvider({ server: name, config, fetchFn }).pipe(
+      Effect.provideService(Credential.Service, ctx.credentials),
       Effect.provideService(FetchHttpClient.Fetch, ctx.fetch),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, ctx.spawner),
     )
@@ -260,7 +259,7 @@ export const createServerEntry = (
       authProvider: makeAuthProvider(ctx, name, config),
       select: Effect.gen(function* () {
         if (config.type === "remote") {
-          const cred = yield* ctx.vault.get(name, config.url).pipe(Effect.orElseSucceed(() => undefined))
+          const cred = yield* McpCredential.active(ctx.credentials, name, config.url)
 
           return {
             key: McpPool.key({

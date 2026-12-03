@@ -1,6 +1,8 @@
 import { Bus } from "@vibest/core/bus"
 import { PlatformNode } from "@vibest/core/effect/platform"
+import { Integrations } from "@vibest/core/integration/integration"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
+import { Credential } from "@vibest/core/provider/credential"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -22,6 +24,7 @@ import {
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
+import { McpCredential } from "./credential.ts"
 import {
   cachedToolsFor,
   emitStatus,
@@ -38,13 +41,14 @@ import { decodeServerName, parseServerName, verifySkillDigest } from "./helpers.
 import { McpMetadataCache } from "./metadata-cache.ts"
 import { McpOAuth } from "./oauth.ts"
 import { McpPool } from "./pool.ts"
-import { McpVault } from "./vault.ts"
 
 export * as Mcp from "./index.ts"
 
 export { McpClient } from "./client.ts"
 
 export { McpConnection } from "./connection.ts"
+
+export { McpCredential } from "./credential.ts"
 
 export * from "./errors.ts"
 
@@ -60,8 +64,6 @@ export { McpSecrets } from "./secrets.ts"
 
 export { McpStdio } from "./stdio.ts"
 
-export { McpVault } from "./vault.ts"
-
 const STARTUP_GRACE_MS = 2_000
 
 export interface Options {
@@ -76,11 +78,11 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const fetch = yield* FetchHttpClient.Fetch
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const pool = yield* McpPool.Service
-  const vault = yield* McpVault.Service
+  const credentials = yield* Credential.Service
+  const integrations = yield* Integrations.Service
   const metadataCache = yield* McpMetadataCache.Service
   const root = yield* Effect.scope
-  const authManager = yield* McpOAuth.makeAuthManager()
-  yield* Scope.addFinalizer(root, authManager.closeAll.pipe(Effect.ignore))
+  const authorize = yield* McpOAuth.makeAuthorizer()
   const servers = yield* Scope.fork(root, "parallel")
   const fork = yield* FiberSet.makeRuntime<never, void, never>()
   const callbacks = yield* FiberSet.makeRuntime<never, void, never>()
@@ -99,7 +101,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     fetch,
     spawner,
     pool,
-    vault,
+    credentials,
     metadataCache,
     servers,
     locks,
@@ -113,6 +115,30 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     lastStatus,
     clientInfo: options?.clientInfo,
   }
+
+  const signsIn = (config: McpSchema.ServerConfig): config is McpSchema.RemoteServerConfig =>
+    config.type === "remote" && config.oauth !== false && config.bearerToken === undefined && URL.canParse(config.url)
+
+  yield* integrations.register(
+    loadConfiguredServers(ctx).pipe(
+      Effect.map((configured) =>
+        Object.entries(configured).flatMap(([name, config]) => {
+          if (!signsIn(config)) return []
+          const id = McpCredential.integrationID(name, config.url)
+
+          return [
+            {
+              id,
+              name,
+              metadata: { source: "mcp", server: name },
+              methods: [{ id: McpCredential.methodID(name, config.url), type: "oauth" as const, label: "OAuth" }],
+              authorize: authorize(name, config),
+            },
+          ]
+        }),
+      ),
+    ),
+  )
 
   const transition = <E>(effect: Effect.Effect<void, E>) =>
     Effect.forkIn(effect, root, { startImmediately: true }).pipe(Effect.flatMap(Fiber.join))
@@ -678,72 +704,6 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     )
   })
 
-  const requireRemote = Effect.fn("Mcp.requireRemote")(function* (
-    rawServer: string,
-  ): Effect.fn.Return<
-    { readonly name: McpSchema.ServerName; readonly config: McpSchema.RemoteServerConfig },
-    McpSchema.NotFoundError | McpSchema.AuthError
-  > {
-    const resolved = yield* resolveConfigured(rawServer)
-
-    if (resolved.config.type !== "remote") {
-      return yield* new McpSchema.AuthError({
-        server: rawServer,
-        message: `MCP server "${rawServer}" is a local server and does not use OAuth`,
-      })
-    }
-
-    return { name: resolved.name, config: resolved.config }
-  })
-
-  const authStart = Effect.fn("Mcp.authStart")(function* (
-    rawServer: string,
-  ): Effect.fn.Return<McpSchema.AuthStartResult, McpSchema.NotFoundError | McpSchema.AuthError> {
-    const { name, config } = yield* requireRemote(rawServer)
-
-    return yield* authManager
-      .authStart(name, config)
-      .pipe(Effect.mapError((error) => new McpSchema.AuthError({ server: rawServer, message: error.message })))
-  })
-
-  const authComplete = Effect.fn("Mcp.authComplete")(function* (
-    rawServer: string,
-    redirectUrlOrCode: string,
-    state?: string,
-  ): Effect.fn.Return<McpSchema.AuthCompleteResult, McpSchema.NotFoundError | McpSchema.AuthError> {
-    yield* requireRemote(rawServer)
-
-    return yield* authManager
-      .authComplete(rawServer, redirectUrlOrCode, state)
-      .pipe(Effect.mapError((error) => new McpSchema.AuthError({ server: rawServer, message: error.message })))
-  })
-
-  const authSetToken = Effect.fn("Mcp.authSetToken")(function* (
-    rawServer: string,
-    input: {
-      readonly accessToken: string
-      readonly refreshToken?: string | undefined
-      readonly expiresAt?: number | undefined
-      readonly scope?: string | undefined
-    },
-  ): Effect.fn.Return<McpSchema.AuthCompleteResult, McpSchema.NotFoundError | McpSchema.AuthError> {
-    const { name, config } = yield* requireRemote(rawServer)
-
-    return yield* authManager
-      .setToken(name, config, input.accessToken, input.refreshToken, input.expiresAt, input.scope)
-      .pipe(Effect.mapError((error) => new McpSchema.AuthError({ server: rawServer, message: error.message })))
-  })
-
-  const authLogout = Effect.fn("Mcp.authLogout")(function* (
-    rawServer: string,
-  ): Effect.fn.Return<void, McpSchema.NotFoundError | McpSchema.AuthError> {
-    const { name, config } = yield* requireRemote(rawServer)
-    yield* authManager
-      .logout(name, config)
-      .pipe(Effect.mapError((error) => new McpSchema.AuthError({ server: rawServer, message: error.message })))
-    yield* metadataCache.invalidate(name)
-  })
-
   return CoreMcp.Service.of({
     awaitStartup,
     list,
@@ -759,10 +719,6 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     eventStream,
     skills,
     read,
-    authStart,
-    authComplete,
-    authSetToken,
-    authLogout,
   })
 })
 
@@ -779,7 +735,8 @@ export const node = LayerNode.make({
     PlatformNode.fetch,
     Bus.node,
     McpPool.node,
-    McpVault.node,
+    Credential.node,
+    Integrations.node,
     McpMetadataCache.node,
   ],
 })

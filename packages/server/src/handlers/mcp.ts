@@ -110,13 +110,5 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
           ),
         ),
       )
-      .handle("mcp.authStart", ({ params }) => UserCaller.use(() => mcp.authStart(params.server)))
-      .handle("mcp.authComplete", ({ params, payload }) =>
-        UserCaller.use(() => mcp.authComplete(params.server, payload.redirectUrlOrCode, payload.state)),
-      )
-      .handle("mcp.authSetToken", ({ params, payload }) =>
-        UserCaller.use(() => mcp.authSetToken(params.server, payload)),
-      )
-      .handle("mcp.authLogout", ({ params }) => UserCaller.use(() => mcp.authLogout(params.server)))
   }),
 )

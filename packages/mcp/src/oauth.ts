@@ -20,25 +20,26 @@ import {
   type StoredOAuthTokens,
 } from "@modelcontextprotocol/client"
 import { OAuthMetadataSchema, OpenIdProviderDiscoveryMetadataSchema } from "@modelcontextprotocol/core"
+import type { Integrations } from "@vibest/core/integration/integration"
+import { Credential } from "@vibest/core/provider/credential"
+import { messageOf } from "@vibest/schema/error"
 import { Mcp } from "@vibest/schema/mcp"
-import { Clock, Duration, Effect, Fiber, FiberSet, Schema, type Scope } from "effect"
+import type { Credential as Schemas } from "@vibest/schema/provider"
+import { Clock, Deferred, Duration, Effect, Schema, Scope } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
+import { McpCredential } from "./credential.ts"
 import { OAuthFlowError } from "./errors.ts"
 import { startLoopbackListener } from "./oauth-callback.ts"
 import { createScopedFetch, loggedFetch, MAX_HTTP_RESPONSE_BYTES } from "./oauth-fetch.ts"
 import { McpSecrets } from "./secrets.ts"
-import { McpVault } from "./vault.ts"
 
 export * as McpOAuth from "./oauth.ts"
 
 export { createScopedFetch, loggedFetch, MAX_HTTP_RESPONSE_BYTES }
 
-const decodeServerName = Schema.decodeUnknownSync(Mcp.ServerName)
-
 const REFRESH_AHEAD_MS = Duration.toMillis(Duration.seconds(30))
-const PENDING_FLOW_TTL_MS = Duration.toMillis(Duration.minutes(5))
 
 const PERMANENT_REJECTIONS = new Set<string>([
   OAuthErrorCode.InvalidGrant,
@@ -124,54 +125,41 @@ const configuredDiscovery = async (
   }
 }
 
-const toVaultEntry = (input: {
-  readonly id?: string | undefined
+const toCredential = (input: {
+  readonly server: string
   readonly serverUrl: string
   readonly tokens: StoredOAuthTokens
   readonly clientInfo?: StoredOAuthClientInformation | undefined
-  readonly discovery?: McpVault.StoredDiscovery | undefined
+  readonly discovery?: McpCredential.Discovery | undefined
   readonly issuer?: string | undefined
   readonly now: number
-}): McpVault.CredentialEntry => ({
-  id: input.id ?? crypto.randomUUID(),
-  serverUrl: McpVault.canonicalServerUrl(input.serverUrl),
-  tokens: {
-    accessToken: input.tokens.access_token,
-    ...(input.tokens.refresh_token !== undefined && { refreshToken: input.tokens.refresh_token }),
-    ...(input.tokens.token_type !== undefined && { tokenType: input.tokens.token_type }),
-    ...(input.tokens.expires_in !== undefined && { expiresAt: input.now + input.tokens.expires_in * 1000 }),
-    ...(input.tokens.scope !== undefined && { scope: input.tokens.scope }),
+}): Schemas.OAuth => ({
+  type: "oauth",
+  methodID: McpCredential.methodID(input.server, input.serverUrl),
+  access: input.tokens.access_token,
+  refresh: input.tokens.refresh_token ?? "",
+  expires: input.tokens.expires_in === undefined ? 0 : input.now + input.tokens.expires_in * 1000,
+  metadata: {
+    ...(input.clientInfo !== undefined && {
+      clientInfo: {
+        clientId: input.clientInfo.client_id,
+        ...(input.clientInfo.client_secret !== undefined && { clientSecret: input.clientInfo.client_secret }),
+      },
+    }),
+    ...(input.discovery !== undefined && { discovery: input.discovery }),
     ...(input.issuer !== undefined && { issuer: input.issuer }),
+    ...(input.tokens.scope !== undefined && { scope: input.tokens.scope }),
   },
-  ...(input.clientInfo !== undefined && {
-    clientInfo: {
-      clientId: input.clientInfo.client_id,
-      ...(input.clientInfo.client_secret !== undefined && { clientSecret: input.clientInfo.client_secret }),
-      ...(input.clientInfo.client_id_issued_at !== undefined && {
-        clientIdIssuedAt: input.clientInfo.client_id_issued_at,
-      }),
-      ...(input.clientInfo.client_secret_expires_at !== undefined && {
-        clientSecretExpiresAt: input.clientInfo.client_secret_expires_at,
-      }),
-      ...(input.issuer !== undefined && { issuer: input.issuer }),
-    },
-  }),
-  ...(input.discovery !== undefined && { discovery: input.discovery }),
-  updatedAt: input.now,
 })
 
 const exchangeRefresh = (input: {
   readonly server: string
   readonly config: Mcp.RemoteServerConfig
   readonly fetchFn: FetchLike
-  readonly current: McpVault.CredentialEntry
+  readonly current: Schemas.OAuth
   readonly resourceMetadataUrl: URL | undefined
   readonly now: number
-}): Effect.Effect<
-  McpVault.CredentialEntry,
-  RefreshRejected | IssuerChanged | Error,
-  ChildProcessSpawner.ChildProcessSpawner
-> =>
+}): Effect.Effect<Schemas.OAuth, RefreshRejected | IssuerChanged | Error, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {
     const resolvedConfig = yield* resolveRemoteSecrets(input.server, input.config).pipe(
       Effect.mapError((error) => new Error(error.message)),
@@ -193,26 +181,27 @@ const exchangeRefresh = (input: {
         }
 
         const oauth = resolvedConfig.oauth || undefined
+        const metadata = McpCredential.metadataOf(input.current)
 
         const client: StoredOAuthClientInformation | undefined = oauth?.clientId
           ? {
               client_id: oauth.clientId,
               ...(oauth.clientSecret !== undefined && { client_secret: oauth.clientSecret }),
             }
-          : input.current.clientInfo
+          : metadata.clientInfo
             ? {
-                client_id: input.current.clientInfo.clientId,
-                ...(input.current.clientInfo.clientSecret !== undefined && {
-                  client_secret: input.current.clientInfo.clientSecret,
+                client_id: metadata.clientInfo.clientId,
+                ...(metadata.clientInfo.clientSecret !== undefined && {
+                  client_secret: metadata.clientInfo.clientSecret,
                 }),
               }
             : undefined
 
         if (!client) throw new RefreshRejected({ message: "no OAuth client information" })
-        const refreshToken = input.current.tokens?.refreshToken
+        const refreshToken = input.current.refresh
 
-        if (!refreshToken) throw new RefreshRejected({ message: "no refresh token available" })
-        const saved = input.current.discovery
+        if (refreshToken === "") throw new RefreshRejected({ message: "no refresh token available" })
+        const saved = metadata.discovery
         const configured = await configuredDiscovery(resolvedConfig, fetchFn)
 
         const server =
@@ -231,7 +220,7 @@ const exchangeRefresh = (input: {
               }))
 
         const foundIssuer = server.authorizationServerMetadata?.issuer ?? server.authorizationServerUrl
-        const savedIssuer = input.current.tokens?.issuer
+        const savedIssuer = metadata.issuer
 
         if (
           !oauth?.skipIssuerValidation &&
@@ -252,8 +241,8 @@ const exchangeRefresh = (input: {
           fetchFn,
         })
 
-        return toVaultEntry({
-          id: input.current.id,
+        return toCredential({
+          server: input.server,
           serverUrl: resolvedConfig.url,
           tokens: { refresh_token: refreshToken, ...tokens },
           clientInfo: client,
@@ -278,13 +267,14 @@ interface PresentedTokenState {
   presented: string | undefined
 }
 
+const REFRESH_REJECTED = (error: RefreshRejected | IssuerChanged | Error) => error instanceof RefreshRejected
+
 export const connectProvider = Effect.fn("McpOAuth.connectProvider")(function* (input: {
   readonly server: string
   readonly config: Mcp.RemoteServerConfig
-  readonly vault?: McpVault.Interface | undefined
   readonly fetchFn?: FetchLike | undefined
-}): Effect.fn.Return<AuthProvider, never, McpVault.Service | ChildProcessSpawner.ChildProcessSpawner> {
-  const vault = input.vault ?? (yield* McpVault.Service)
+}): Effect.fn.Return<AuthProvider, never, Credential.Service | ChildProcessSpawner.ChildProcessSpawner> {
+  const credentials = yield* Credential.Service
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const context = yield* Effect.context()
   const run = Effect.runPromiseWith(context)
@@ -317,52 +307,50 @@ export const connectProvider = Effect.fn("McpOAuth.connectProvider")(function* (
   const state: PresentedTokenState = { presented: undefined }
   const refused = () => new UnauthorizedError(`MCP server "${input.config.url}" requires user authorization`)
 
+  const exchange = (resourceMetadataUrl: URL | undefined, now: number) => (current: Schemas.OAuth) =>
+    exchangeRefresh({
+      server: input.server,
+      config: input.config,
+      fetchFn,
+      current,
+      resourceMetadataUrl,
+      now,
+    }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+
+  const accessOf = (entry: Schemas.Entry | undefined) =>
+    entry?.value.type === "oauth" ? entry.value.access : undefined
+
   return {
     token: () =>
       run(
         Effect.gen(function* () {
-          const entry = yield* vault.get(input.server, input.config.url).pipe(Effect.orElseSucceed(() => undefined))
+          const entry = yield* McpCredential.active(credentials, input.server, input.config.url)
 
-          if (!entry?.tokens) {
+          if (!entry) {
             state.presented = undefined
 
             return undefined
           }
 
           const now = yield* Clock.currentTimeMillis
+          const expiring = (value: Schemas.OAuth) => value.expires > 0 && now + REFRESH_AHEAD_MS >= value.expires
 
-          const expiringSoon =
-            entry.tokens.expiresAt !== undefined &&
-            entry.tokens.expiresAt > 0 &&
-            now + REFRESH_AHEAD_MS >= entry.tokens.expiresAt
-
-          if (expiringSoon && entry.tokens.refreshToken && entry.discovery !== undefined) {
-            const refreshed = yield* vault
-              .refresh(input.server, input.config.url, {
-                presentedAccess: entry.tokens.accessToken,
-                shouldRefresh: (cur) =>
-                  cur.tokens?.expiresAt !== undefined &&
-                  cur.tokens.expiresAt > 0 &&
-                  now + REFRESH_AHEAD_MS >= cur.tokens.expiresAt,
-                perform: (cur) =>
-                  exchangeRefresh({
-                    server: input.server,
-                    config: input.config,
-                    fetchFn,
-                    current: cur,
-                    resourceMetadataUrl: undefined,
-                    now,
-                  }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
-                shouldInvalidate: (error) => error instanceof RefreshRejected,
-              })
-              .pipe(Effect.orElseSucceed(() => entry))
-
-            state.presented = refreshed?.tokens?.accessToken
+          if (
+            expiring(entry.value) &&
+            entry.value.refresh !== "" &&
+            McpCredential.metadataOf(entry.value).discovery !== undefined
+          ) {
+            state.presented = yield* credentials
+              .refresh(entry.id, { stale: expiring, refresh: exchange(undefined, now), rejected: REFRESH_REJECTED })
+              .pipe(
+                Effect.map(accessOf),
+                Effect.orElseSucceed(() => entry.value.access),
+              )
 
             return state.presented
           }
 
-          state.presented = entry.tokens.accessToken
+          state.presented = entry.value.access
 
           return state.presented
         }),
@@ -373,20 +361,15 @@ export const connectProvider = Effect.fn("McpOAuth.connectProvider")(function* (
           const rejected = state.presented
           const wwwAuth = extractWWWAuthenticateParams(contextArg.response)
           const now = yield* Clock.currentTimeMillis
+          const entry = yield* McpCredential.active(credentials, input.server, input.config.url)
 
-          const refreshed = yield* vault
-            .refresh(input.server, input.config.url, {
-              presentedAccess: rejected,
-              perform: (cur) =>
-                exchangeRefresh({
-                  server: input.server,
-                  config: input.config,
-                  fetchFn,
-                  current: cur,
-                  resourceMetadataUrl: wwwAuth.resourceMetadataUrl,
-                  now,
-                }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
-              shouldInvalidate: (error) => error instanceof RefreshRejected,
+          if (!entry) return yield* Effect.fail(refused())
+
+          const refreshed = yield* credentials
+            .refresh(entry.id, {
+              stale: (value) => rejected === undefined || value.access === rejected,
+              refresh: exchange(wwwAuth.resourceMetadataUrl, now),
+              rejected: REFRESH_REJECTED,
             })
             .pipe(
               Effect.catch((error) => {
@@ -403,26 +386,11 @@ export const connectProvider = Effect.fn("McpOAuth.connectProvider")(function* (
               }),
             )
 
-          if (!refreshed?.tokens?.accessToken) return yield* Effect.fail(refused())
+          if (!accessOf(refreshed)) return yield* Effect.fail(refused())
         }),
       ),
   }
 })
-
-interface PendingFlow {
-  readonly server: string
-  readonly config: Mcp.RemoteServerConfig
-  readonly state: string
-  readonly expiresAt: number
-  readonly oauthProvider: OAuthClientProvider
-  readonly discovery: OAuthDiscoveryState
-  readonly fetchFn: FetchLike
-  readonly scope: string | undefined
-  readonly closeServer: () => void
-  readonly expiryFiber: Fiber.Fiber<void> | undefined
-  readonly getTokens: () => StoredOAuthTokens | undefined
-  readonly getClient: () => StoredOAuthClientInformation | undefined
-}
 
 interface FlowStoreState {
   tokens: StoredOAuthTokens | undefined
@@ -432,118 +400,47 @@ interface FlowStoreState {
   authorizationUrl: URL | undefined
 }
 
-export interface AuthManager {
-  readonly authStart: (
-    server: string,
-    config: Mcp.RemoteServerConfig,
-  ) => Effect.Effect<Mcp.AuthStartResult, OAuthFlowError>
-  readonly authComplete: (
-    server: string,
-    redirectUrlOrCode: string,
-    explicitState?: string,
-  ) => Effect.Effect<Mcp.AuthCompleteResult, OAuthFlowError>
-  readonly setToken: (
-    server: string,
-    config: Mcp.RemoteServerConfig,
-    accessToken: string,
-    refreshToken?: string,
-    expiresAt?: number,
-    scope?: string,
-  ) => Effect.Effect<Mcp.AuthCompleteResult, OAuthFlowError>
-  readonly logout: (server: string, config: Mcp.RemoteServerConfig) => Effect.Effect<void, OAuthFlowError>
-  readonly closeAll: Effect.Effect<void>
+interface PendingExchange {
+  oauthProvider: OAuthClientProvider | undefined
+  discovery: OAuthDiscoveryState | undefined
+  scope: string | undefined
 }
 
-export const makeAuthManager = Effect.fn("McpOAuth.makeAuthManager")(function* (options?: {
-  readonly vault?: McpVault.Interface | undefined
-  readonly baseFetch?: FetchLike | undefined
-  readonly enableLoopback?: boolean | undefined
-  readonly pendingFlowTtlMs?: number | undefined
-}): Effect.fn.Return<AuthManager, never, McpVault.Service | ChildProcessSpawner.ChildProcessSpawner | Scope.Scope> {
-  const vault = options?.vault ?? (yield* McpVault.Service)
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-  const contextFetch = yield* FetchHttpClient.Fetch
-  const expiryFibers = yield* FiberSet.makeRuntime<never, void, never>()
-  const pending = new Map<string, PendingFlow>()
-  const flowTtlMs = options?.pendingFlowTtlMs ?? PENDING_FLOW_TTL_MS
+const redirectParts = (server: string, redirect: string) =>
+  Effect.gen(function* () {
+    const trimmed = redirect.trim()
 
-  const cleanupFlow = (server: string): Effect.Effect<void> =>
-    Effect.suspend(() => {
-      const existing = pending.get(server)
+    if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://"))
+      return yield* new OAuthFlowError({ server, message: "Paste the full URL the browser was redirected to" })
 
-      if (!existing) return Effect.void
-      pending.delete(server)
-      existing.closeServer()
+    const parsed = yield* parseUrl(trimmed, server, "callback")
+    const errorParam = parsed.searchParams.get("error_description") ?? parsed.searchParams.get("error")
 
-      return existing.expiryFiber ? Fiber.interrupt(existing.expiryFiber) : Effect.void
-    })
+    if (errorParam) return yield* new OAuthFlowError({ server, message: `Authorization error: ${errorParam}` })
 
-  const finishExchange = Effect.fn("McpOAuth.finishExchange")(function* (
-    flow: PendingFlow,
-    code: string,
-    iss: string | undefined,
-  ): Effect.fn.Return<Mcp.AuthCompleteResult, OAuthFlowError> {
-    yield* Effect.tryPromise({
-      try: () =>
-        auth(flow.oauthProvider, {
-          serverUrl: flow.config.url,
-          authorizationCode: code,
-          ...(iss !== undefined && { iss }),
-          ...(flow.scope !== undefined && { scope: flow.scope }),
-          fetchFn: flow.fetchFn,
-        }),
-      catch: (error) =>
-        new OAuthFlowError({
-          server: flow.server,
-          message: error instanceof Error ? error.message : String(error),
-        }),
-    })
+    const code = parsed.searchParams.get("code")
 
-    const tokens = flow.getTokens()
-
-    if (!tokens) {
-      return yield* new OAuthFlowError({
-        server: flow.server,
-        message: `MCP server "${flow.server}" did not return OAuth tokens`,
-      })
-    }
-
-    const now = yield* Clock.currentTimeMillis
-    const oauth = flow.config.oauth || undefined
-    const issuer = flow.discovery.authorizationServerMetadata?.issuer ?? flow.discovery.authorizationServerUrl
-    const resource = selectResource(flow.config.url, flow.discovery.resourceMetadata?.resource).toString()
-
-    const entry = toVaultEntry({
-      serverUrl: flow.config.url,
-      tokens,
-      clientInfo: flow.getClient(),
-      issuer,
-      discovery: oauth?.authServerMetadataUrl
-        ? undefined
-        : { authorizationServer: flow.discovery.authorizationServerUrl, resource },
-      now,
-    })
-
-    yield* vault
-      .set(flow.server, flow.config.url, entry)
-      .pipe(Effect.mapError((error) => new OAuthFlowError({ server: flow.server, message: error.message })))
-
-    yield* cleanupFlow(flow.server)
+    if (!code) return yield* new OAuthFlowError({ server, message: "Missing authorization code" })
 
     return {
-      server: decodeServerName(flow.server),
-      authenticated: true,
-      ...(entry.tokens?.scope !== undefined && { scope: entry.tokens.scope }),
-      ...(entry.tokens?.expiresAt !== undefined && { expiresAt: entry.tokens.expiresAt }),
+      code,
+      state: parsed.searchParams.get("state") ?? undefined,
+      iss: parsed.searchParams.get("iss") ?? undefined,
     }
   })
 
-  const authStart = Effect.fn("McpOAuth.authStart")(function* (
+export const makeAuthorizer = Effect.fn("McpOAuth.makeAuthorizer")(function* (options?: {
+  readonly baseFetch?: FetchLike | undefined
+  readonly enableLoopback?: boolean | undefined
+}) {
+  const credentials = yield* Credential.Service
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const contextFetch = yield* FetchHttpClient.Fetch
+
+  return Effect.fn("McpOAuth.authorize")(function* (
     server: string,
     rawConfig: Mcp.RemoteServerConfig,
-  ): Effect.fn.Return<Mcp.AuthStartResult, OAuthFlowError> {
-    yield* cleanupFlow(server)
-
+  ): Effect.fn.Return<Integrations.OAuthAuthorization, OAuthFlowError, Scope.Scope> {
     if (rawConfig.oauth === false) {
       return yield* new OAuthFlowError({ server, message: "OAuth is disabled for this server" })
     }
@@ -567,8 +464,7 @@ export const makeAuthManager = Effect.fn("McpOAuth.makeAuthManager")(function* (
     }).pipe(Effect.provideService(FetchHttpClient.Fetch, contextFetch))
 
     const state = crypto.randomBytes(32).toString("base64url")
-    const now = yield* Clock.currentTimeMillis
-    const expiresAt = now + flowTtlMs
+    const signedIn = yield* Deferred.make<Schemas.OAuth>()
 
     const storeState: FlowStoreState = {
       tokens: undefined,
@@ -578,38 +474,89 @@ export const makeAuthManager = Effect.fn("McpOAuth.makeAuthManager")(function* (
       authorizationUrl: undefined,
     }
 
-    const existing = yield* vault.get(server, config.url).pipe(Effect.orElseSucceed(() => undefined))
+    const existing = yield* McpCredential.active(credentials, server, config.url)
+    const existingClient = existing === undefined ? undefined : McpCredential.metadataOf(existing.value).clientInfo
 
-    if (existing?.clientInfo) {
+    if (existingClient) {
       storeState.client = {
-        client_id: existing.clientInfo.clientId,
-        ...(existing.clientInfo.clientSecret !== undefined && { client_secret: existing.clientInfo.clientSecret }),
+        client_id: existingClient.clientId,
+        ...(existingClient.clientSecret !== undefined && { client_secret: existingClient.clientSecret }),
       }
     }
+
+    const staticClient = oauth?.clientId
+      ? {
+          client_id: oauth.clientId,
+          ...(oauth.clientSecret !== undefined && { client_secret: oauth.clientSecret }),
+        }
+      : undefined
+
+    const flow: PendingExchange = { oauthProvider: undefined, discovery: undefined, scope: undefined }
+
+    const finish = (code: string, iss: string | undefined) =>
+      Effect.gen(function* () {
+        const oauthProvider = flow.oauthProvider
+        const discovery = flow.discovery
+
+        if (oauthProvider === undefined || discovery === undefined || (yield* Deferred.isDone(signedIn)))
+          return yield* new OAuthFlowError({ server, message: "OAuth sign-in expired or already completed" })
+
+        yield* Effect.tryPromise({
+          try: () =>
+            auth(oauthProvider, {
+              serverUrl: config.url,
+              authorizationCode: code,
+              ...(iss !== undefined && { iss }),
+              ...(flow.scope !== undefined && { scope: flow.scope }),
+              fetchFn,
+            }),
+          catch: (error) => new OAuthFlowError({ server, message: messageOf(error) }),
+        })
+
+        const tokens = storeState.tokens
+
+        if (!tokens) {
+          return yield* new OAuthFlowError({ server, message: `MCP server "${server}" did not return OAuth tokens` })
+        }
+
+        const issuer = discovery.authorizationServerMetadata?.issuer ?? discovery.authorizationServerUrl
+        const resource = selectResource(config.url, discovery.resourceMetadata?.resource).toString()
+
+        yield* Deferred.succeed(
+          signedIn,
+          toCredential({
+            server,
+            serverUrl: config.url,
+            tokens,
+            clientInfo: staticClient ?? storeState.client,
+            issuer,
+            discovery: oauth?.authServerMetadataUrl
+              ? undefined
+              : { authorizationServer: discovery.authorizationServerUrl, resource },
+            now: yield* Clock.currentTimeMillis,
+          }),
+        )
+      })
 
     const redirectPath = redirectParsed?.pathname ?? "/callback"
     const callbackHost = { reached: "127.0.0.1" }
 
     const loopback =
       options?.enableLoopback !== false
-        ? yield* startLoopbackListener({
-            redirectPath,
-            requestedPort: oauth?.callbackPort ?? (Number(redirectParsed?.port) || 0),
-            expectedState: state,
-            onCallback: (code, iss, host) => {
-              callbackHost.reached = host
-              const active = pending.get(server)
+        ? yield* Effect.acquireRelease(
+            startLoopbackListener({
+              redirectPath,
+              requestedPort: oauth?.callbackPort ?? (Number(redirectParsed?.port) || 0),
+              expectedState: state,
+              onCallback: (code, iss, host) => {
+                callbackHost.reached = host
 
-              if (!active) return Effect.fail({ message: "OAuth flow expired or already completed" })
-
-              return finishExchange(active, code, iss).pipe(Effect.asVoid)
-            },
-          })
+                return finish(code, iss)
+              },
+            }),
+            (handle) => Effect.sync(() => handle?.close()),
+          )
         : undefined
-
-    const closeServer = () => {
-      loopback?.close()
-    }
 
     const challenge = yield* Effect.tryPromise({
       try: () =>
@@ -639,12 +586,8 @@ export const makeAuthManager = Effect.fn("McpOAuth.makeAuthManager")(function* (
           ...(challenge.resourceMetadataUrl !== undefined && { resourceMetadataUrl: challenge.resourceMetadataUrl }),
           fetchFn,
         }),
-      catch: (error) =>
-        new OAuthFlowError({
-          server,
-          message: error instanceof Error ? error.message : String(error),
-        }),
-    }).pipe(Effect.tapError(() => Effect.sync(closeServer)))
+      catch: (error) => new OAuthFlowError({ server, message: messageOf(error) }),
+    })
 
     storeState.discovery = {
       ...discovery,
@@ -667,13 +610,6 @@ export const makeAuthManager = Effect.fn("McpOAuth.makeAuthManager")(function* (
 
     const redirectUris =
       oauth?.redirectUri !== undefined ? [oauth.redirectUri] : [loopbackUrl("127.0.0.1"), loopbackUrl("localhost")]
-
-    const staticClient = oauth?.clientId
-      ? {
-          client_id: oauth.clientId,
-          ...(oauth.clientSecret !== undefined && { client_secret: oauth.clientSecret }),
-        }
-      : undefined
 
     const oauthProvider: OAuthClientProvider = {
       get redirectUrl() {
@@ -734,162 +670,35 @@ export const makeAuthManager = Effect.fn("McpOAuth.makeAuthManager")(function* (
           ...(effectiveScope !== undefined && { scope: effectiveScope }),
           fetchFn,
         }),
-      catch: (error) =>
-        new OAuthFlowError({
-          server,
-          message: error instanceof Error ? error.message : String(error),
-        }),
-    }).pipe(Effect.tapError(() => Effect.sync(closeServer)))
+      catch: (error) => new OAuthFlowError({ server, message: messageOf(error) }),
+    })
 
     if (!storeState.authorizationUrl) {
-      closeServer()
-
       return yield* new OAuthFlowError({
         server,
         message: `MCP server "${server}" did not produce an authorization URL`,
       })
     }
 
-    const expiryFiber = expiryFibers(
-      Effect.sleep(Duration.millis(flowTtlMs)).pipe(
-        Effect.andThen(
-          Effect.sync(() => {
-            const current = pending.get(server)
-
-            if (current && current.state === state) {
-              pending.delete(server)
-              current.closeServer()
-            }
-          }),
-        ),
-      ),
-    )
-
-    const flow: PendingFlow = {
-      server,
-      config,
-      state,
-      expiresAt,
-      oauthProvider,
-      discovery,
-      fetchFn,
-      scope: effectiveScope,
-      closeServer,
-      expiryFiber,
-      getTokens: () => storeState.tokens,
-      getClient: () => staticClient ?? storeState.client,
-    }
-
-    pending.set(server, flow)
+    flow.oauthProvider = oauthProvider
+    flow.discovery = discovery
+    flow.scope = effectiveScope
 
     return {
-      server: decodeServerName(server),
-      authorizationUrl: storeState.authorizationUrl.toString(),
-      state,
-      expiresAt,
-      ...(loopback !== undefined && { callbackUrl: redirectUrlFor() }),
+      url: storeState.authorizationUrl.toString(),
+      instructions:
+        loopback === undefined
+          ? "Open the URL to sign in, then paste the URL the browser was redirected to."
+          : "Open the URL to sign in. If the browser cannot reach this machine, paste the URL it was redirected to.",
+      callback: Deferred.await(signedIn),
+      submit: (redirect: string) =>
+        Effect.gen(function* () {
+          const parts = yield* redirectParts(server, redirect)
+
+          if (parts.state !== state) return yield* new OAuthFlowError({ server, message: "OAuth state mismatch" })
+
+          yield* finish(parts.code, parts.iss)
+        }),
     }
   })
-
-  const authComplete = Effect.fn("McpOAuth.authComplete")(function* (
-    server: string,
-    redirectUrlOrCode: string,
-    explicitState?: string,
-  ): Effect.fn.Return<Mcp.AuthCompleteResult, OAuthFlowError> {
-    const flow = pending.get(server)
-
-    if (!flow) {
-      return yield* new OAuthFlowError({ server, message: `No pending OAuth flow for server "${server}"` })
-    }
-
-    const now = yield* Clock.currentTimeMillis
-
-    if (now > flow.expiresAt) {
-      yield* cleanupFlow(server)
-
-      return yield* new OAuthFlowError({ server, message: `OAuth flow for server "${server}" has expired` })
-    }
-
-    let code: string | undefined
-    let returnedState: string | undefined = explicitState
-    let iss: string | undefined
-    const trimmed = redirectUrlOrCode.trim()
-
-    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-      const parsed = yield* parseUrl(trimmed, server, "callback")
-      const errorParam = parsed.searchParams.get("error_description") ?? parsed.searchParams.get("error")
-
-      if (errorParam) {
-        yield* cleanupFlow(server)
-
-        return yield* new OAuthFlowError({ server, message: `Authorization error: ${errorParam}` })
-      }
-
-      code = parsed.searchParams.get("code") ?? undefined
-      returnedState = parsed.searchParams.get("state") ?? returnedState
-      iss = parsed.searchParams.get("iss") ?? undefined
-    } else {
-      code = trimmed
-    }
-
-    if (!code) {
-      return yield* new OAuthFlowError({ server, message: "Missing authorization code" })
-    }
-
-    if (returnedState !== flow.state) {
-      return yield* new OAuthFlowError({ server, message: "OAuth state mismatch" })
-    }
-
-    return yield* finishExchange(flow, code, iss)
-  })
-
-  const setToken = Effect.fn("McpOAuth.setToken")(function* (
-    server: string,
-    config: Mcp.RemoteServerConfig,
-    accessToken: string,
-    refreshToken?: string,
-    expiresAt?: number,
-    scope?: string,
-  ): Effect.fn.Return<Mcp.AuthCompleteResult, OAuthFlowError> {
-    yield* parseUrl(config.url, server, "server")
-    const now = yield* Clock.currentTimeMillis
-
-    const entry: McpVault.CredentialEntry = {
-      id: crypto.randomUUID(),
-      serverUrl: McpVault.canonicalServerUrl(config.url),
-      tokens: {
-        accessToken,
-        ...(refreshToken !== undefined && { refreshToken }),
-        ...(expiresAt !== undefined && { expiresAt }),
-        ...(scope !== undefined && { scope }),
-      },
-      updatedAt: now,
-    }
-
-    yield* vault
-      .set(server, config.url, entry)
-      .pipe(Effect.mapError((error) => new OAuthFlowError({ server, message: error.message })))
-
-    return {
-      server: decodeServerName(server),
-      authenticated: true,
-      ...(scope !== undefined && { scope }),
-      ...(expiresAt !== undefined && { expiresAt }),
-    }
-  })
-
-  const logout = Effect.fn("McpOAuth.logout")(function* (
-    server: string,
-    config: Mcp.RemoteServerConfig,
-  ): Effect.fn.Return<void, OAuthFlowError> {
-    yield* cleanupFlow(server)
-    yield* parseUrl(config.url, server, "server")
-    yield* vault
-      .remove(server, config.url)
-      .pipe(Effect.mapError((error) => new OAuthFlowError({ server, message: error.message })))
-  })
-
-  const closeAll = Effect.suspend(() => Effect.forEach(Array.from(pending.keys()), cleanupFlow, { discard: true }))
-
-  return { authStart, authComplete, setToken, logout, closeAll }
 })

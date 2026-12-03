@@ -1,6 +1,7 @@
 import { Credential as Schemas, type ServiceUnavailableError } from "@vibest/schema/provider"
+import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer } from "effect"
+import { Cause, Context, Effect, Exit, Layer, Option } from "effect"
 
 import { SecretStore } from "../secret/store.ts"
 
@@ -8,12 +9,22 @@ export * as Credential from "./credential.ts"
 
 export type CreateInput = Pick<Schemas.Entry, "integrationID" | "label" | "value">
 
+export interface RefreshOptions<E> {
+  readonly stale: (value: Schemas.OAuth) => boolean
+  readonly refresh: (value: Schemas.OAuth) => Effect.Effect<Schemas.OAuth, E>
+  readonly rejected: (error: E) => boolean
+}
+
 export interface Interface {
   readonly list: Effect.Effect<ReadonlyArray<Schemas.Entry>, ServiceUnavailableError>
   readonly get: (id: Schemas.ID) => Effect.Effect<Schemas.Entry | undefined, ServiceUnavailableError>
   readonly create: (input: CreateInput) => Effect.Effect<Schemas.Entry, ServiceUnavailableError>
   readonly activate: (id: Schemas.ID) => Effect.Effect<void, ServiceUnavailableError>
   readonly remove: (id: Schemas.ID) => Effect.Effect<void, ServiceUnavailableError>
+  readonly refresh: <E>(
+    id: Schemas.ID,
+    options: RefreshOptions<E>,
+  ) => Effect.Effect<Schemas.Entry | undefined, E | ServiceUnavailableError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Credential") {}
@@ -66,7 +77,34 @@ export const make = Effect.gen(function* () {
     })
   })
 
-  return Service.of({ list, get, create, activate, remove })
+  const refreshing = KeyedMutex.makeUnsafe<Schemas.ID>()
+
+  const replaceValue = (id: Schemas.ID, value: Schemas.OAuth) =>
+    change((entries) => {
+      const next = entries.map((entry) => (entry.id === id ? { ...entry, value } : entry))
+
+      return [next, next.find((entry) => entry.id === id)] as const
+    })
+
+  const refresh = <E>(id: Schemas.ID, options: RefreshOptions<E>) =>
+    refreshing.withLock(id)(
+      Effect.gen(function* () {
+        const current = yield* get(id)
+
+        if (current?.value.type !== "oauth" || !options.stale(current.value)) return current
+        const exit = yield* Effect.exit(options.refresh(current.value))
+
+        if (Exit.isSuccess(exit)) return yield* replaceValue(id, exit.value)
+
+        const failure = Cause.findErrorOption(exit.cause)
+
+        if (Option.isSome(failure) && options.rejected(failure.value)) yield* remove(id)
+
+        return yield* Effect.failCause(exit.cause)
+      }),
+    )
+
+  return Service.of({ list, get, create, activate, remove, refresh })
 })
 
 export const layer = Layer.effect(Service, make)

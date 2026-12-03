@@ -4,6 +4,9 @@ import path from "node:path"
 
 import { BunServices } from "@effect/platform-bun"
 import { Bus } from "@vibest/core/bus"
+import { Integrations } from "@vibest/core/integration/integration"
+import { Credential } from "@vibest/core/provider/credential"
+import { SecretStore } from "@vibest/core/secret/store"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { Deferred, Effect, Exit, Fiber, FiberSet, Layer, Scope, Stream } from "effect"
@@ -13,7 +16,6 @@ import { McpClient } from "../src/client.ts"
 import { Mcp } from "../src/index.ts"
 import { McpMetadataCache } from "../src/metadata-cache.ts"
 import { McpPool } from "../src/pool.ts"
-import { McpVault } from "../src/vault.ts"
 
 const noopBusLayer = Layer.succeed(
   Bus.Service,
@@ -28,11 +30,27 @@ const noopBusLayer = Layer.succeed(
   }),
 )
 
+const noIntegrationsLayer = Layer.succeed(
+  Integrations.Service,
+  Integrations.Service.of({
+    register: () => Effect.void,
+    list: Effect.die("unused"),
+    connectKey: () => Effect.die("unused"),
+    oauth: {
+      connect: () => Effect.die("unused"),
+      status: () => Effect.die("unused"),
+      complete: () => Effect.die("unused"),
+      cancel: () => Effect.die("unused"),
+    },
+  }),
+)
+
 const testMcpEnv = (vibestHome: string) => {
   const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(BunServices.layer))
   const base = Layer.mergeAll(BunServices.layer, layoutLayer, noopBusLayer)
+  const credentials = Credential.layer.pipe(Layer.provide(SecretStore.layer))
 
-  return Layer.mergeAll(McpPool.layer(), McpVault.layer({ vibestHome }), McpMetadataCache.layer(vibestHome)).pipe(
+  return Layer.mergeAll(McpPool.layer(), credentials, noIntegrationsLayer, McpMetadataCache.layer(vibestHome)).pipe(
     Layer.provideMerge(base),
   )
 }

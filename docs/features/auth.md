@@ -1,7 +1,8 @@
 # Integrations and sign-in
 
 An integration is anything vibest signs in to, as in OpenCode: every model provider (the models.dev catalog overlaid by
-`providers` in `vibest.json`). Each declares its login methods (`key`, `env`); a credential is one saved login, and
+`providers` in `vibest.json`) and every remote MCP server that signs in with OAuth. Each declares its login methods
+(`key`, `oauth`, `env`); a credential is one saved login, and
 a connection is a credential or a set environment variable the integration can use. Every credential lives in the
 `credentials` section of `~/.vibest/secrets.enc`. Each capability below says what it is and when it counts as working.
 
@@ -22,3 +23,12 @@ read with echo off and saved encrypted (AES-256-GCM, mode 0600, key in `~/.vibes
 the user should run. Working means a key typed into
 `auth login` is not echoed, is absent from `secrets.enc` as plain text, reaches the provider, no listing carries it, an
 agent's `auth login` is refused, and `switch` and `logout` report as OpenCode does.
+
+## AUTH3. OAuth login for an MCP server
+
+`vibest auth login <server>` signs in to a remote MCP server: it prints the authorization URL (and opens the browser in
+a terminal), then finishes through the loopback callback or through the redirect URL the user pastes. The server
+connects with the saved token, which vibestd refreshes; a refresh the authorization server rejects removes the login,
+and calls name `vibest auth login <server>` for the user. `vibest mcp auth` no longer exists. Working means both the
+loopback and the pasted sign-in connect the server, a revoked grant leaves it signed out, and no token is in plain text
+on disk.

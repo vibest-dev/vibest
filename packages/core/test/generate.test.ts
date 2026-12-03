@@ -59,6 +59,7 @@ const layer = Layer.effect(Generate.Service, Generate.make).pipe(
         create: () => Effect.die("unused"),
         activate: () => Effect.die("unused"),
         remove: () => Effect.die("unused"),
+        refresh: () => Effect.die("unused"),
       }),
     ),
   ),

@@ -74,8 +74,8 @@ fn parses_help_paths_aliases_short_clusters_and_precedence() {
         Some(vec!["vibest", "mcp", "remove"])
     );
     assert_eq!(
-        help_names(&["mcp", "auth", "start", "-h"]),
-        Some(vec!["vibest", "mcp", "auth", "start"])
+        help_names(&["auth", "login", "-h"]),
+        Some(vec!["vibest", "auth", "login"])
     );
     assert_eq!(
         help_names(&["connect", "--help"]),

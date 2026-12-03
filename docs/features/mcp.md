@@ -40,24 +40,23 @@ holders all leave while it is still connecting finishes connecting and then idle
 falls back to legacy or is closed by its server is invalidated only while it is still the live slot for its key, so a
 late failure never evicts a newer slot.
 
-## MCP4. Encrypted credential vault and OAuth 2.1
+## MCP4. OAuth tokens are integration credentials
 
-OAuth tokens and dynamically registered clients are stored fail-closed in `<vibestHome>/mcp-credentials.enc` (`0o600`
-atomic temp-write + rename, `AES-256-GCM` with `canonicalServerUrl` bound as AEAD AAD, key from `VIBEST_MCP_VAULT_KEY`
-or `0o600` `<vibestHome>/mcp-vault.key`, plus optional macOS Keychain backend). Concurrent 401 refreshes serialize behind
-a per-server single-flight mutex comparing `presentedAccess === currentAccess`; transient `408`/`429`/`5xx` failures keep
-credentials intact while `invalid_grant`/`invalid_client` invalidate them; `logout` increments a monotonic generation
-counter so in-flight refreshes discard their result.
+A remote server that signs in with OAuth (any `remote` server without `oauth: false` or a `bearerToken`) is an
+integration (id `mcp_<first 16 hex of sha1(name \0 url)>`, see [auth.md](auth.md) AUTH3), and its tokens and
+dynamically registered client are an OAuth credential in `~/.vibest/secrets.enc` beside every other credential.
+Concurrent 401 refreshes of one credential run once (the second caller sees the stored token changed); transient
+`408`/`429`/`5xx` failures keep the credential while `invalid_grant`/`invalid_client` remove it, so the server reports
+`needs_auth` with the `vibest auth login <server>` command; a logout during a refresh drops the refreshed token. A static
+token is configured as `bearerToken` in `mcp.json`.
 
-## MCP5. Headless 2-step OAuth and security boundaries
+## MCP5. OAuth sign-in and security boundaries
 
-`vibest mcp auth start <server>` runs discovery (Pre-registered -> CIMD SEP-991 -> DCR RFC 7591), starts a loopback
-callback listener when available, and returns `{ authorizationUrl, state, expiresAt }` while holding the PKCE verifier
-in memory (5-minute TTL). `vibest mcp auth complete <server> <redirect-url-or-code>` validates `state` and completes the
-token exchange for headless/SSH workflows. `vibest mcp auth set-token` and `vibest mcp auth logout` manage static
-tokens and revocation. Custom headers are sent only to the exact `new URL(config.url).origin`, credentialed requests use
-`redirect: "manual"`, RFC 8707 `resource` and SEP-2352 `issuer` are enforced, and `403` `insufficient_scope` challenges
-surface `needs_auth` with the required scope.
+`vibest auth login <server>` runs discovery (pre-registered, CIMD SEP-991, DCR RFC 7591) and PKCE, prints the
+authorization URL, and completes through the loopback callback or the redirect URL the user pastes when the browser
+cannot reach this machine (an attempt lives 10 minutes). Custom headers are sent only to the exact
+`new URL(config.url).origin`, credentialed requests use `redirect: "manual"`, RFC 8707 `resource` and SEP-2352 `issuer`
+are enforced, and `403` `insufficient_scope` challenges surface `needs_auth` with the required scope.
 
 ## MCP6. Safe fingerprint metadata cache and TypeScript signatures
 

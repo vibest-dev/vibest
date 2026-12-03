@@ -2,8 +2,64 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { expect } from "../world.ts"
+import { oauthMcpServer } from "../fixtures/oauth-mcp.ts"
+import { binary, expect, type World } from "../world.ts"
 import { catalogServer, decisionServer, FAKE_KEY, localProvider, start, writeConfig } from "./providers.ts"
+
+const startLogin = (w: World, target: string) => {
+  const login = Bun.spawn([binary, "auth", "login", target], {
+    cwd: w.repository,
+    env: w.env(),
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+
+  const out = { text: "" }
+
+  const reading = (async () => {
+    const decoder = new TextDecoder()
+
+    for await (const chunk of login.stdout) out.text += decoder.decode(chunk)
+  })()
+
+  const url = async () => {
+    const until = Date.now() + 30_000
+
+    while (Date.now() < until) {
+      const found = /Go to: (\S+)/.exec(out.text)?.[1]
+
+      if (found !== undefined) return found
+      await Bun.sleep(100)
+    }
+
+    throw new Error(`auth login printed no URL: ${out.text}`)
+  }
+
+  const done = async () => {
+    const code = await login.exited
+    await reading
+
+    return { code, stdout: out.text, stderr: await new Response(login.stderr).text() }
+  }
+
+  const paste = (line: string) => {
+    login.stdin.write(`${line}\n`)
+    void login.stdin.flush()
+  }
+
+  return { url, done, paste }
+}
+
+const redirectOf = async (url: string) => {
+  const response = await fetch(url, { redirect: "manual" })
+  const location = response.headers.get("location")
+  expect(location !== null, `the authorization server redirects back: ${response.status}`)
+
+  return location!
+}
+
+const mcpCall = (w: World) => w.vibest(["mcp", "call", "linear", "whoami", "{}"])
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -123,6 +179,79 @@ const checks: ReadonlyArray<Check> = [
       } finally {
         catalog.stop()
         decisions.stop()
+      }
+    },
+  },
+  {
+    id: "AUTH3",
+    title:
+      "vibest auth login signs in to a remote MCP server through the loopback or a pasted redirect; a rejected refresh asks for sign-in again",
+    run: async (w) => {
+      const fake = oauthMcpServer()
+
+      try {
+        await fs.writeFile(
+          path.join(w.vibestHome, "mcp.json"),
+          JSON.stringify({ mcpServers: { linear: { type: "remote", url: fake.url, protocol: "legacy" } } }),
+        )
+
+        await w.freshServer()
+        const before = await w.ok(["auth", "list"])
+        expect(/^linear\s+mcp_[0-9a-f]{16}\s+not connected$/m.test(before), `auth list before sign-in: ${before}`)
+
+        const signedOut = await mcpCall(w)
+
+        expect(
+          signedOut.code !== 0 && `${signedOut.stdout}${signedOut.stderr}`.includes("vibest auth login linear"),
+          `a call before sign-in names the command for the user: ${signedOut.stdout}${signedOut.stderr}`,
+        )
+
+        const loopback = startLogin(w, "linear")
+        const callback = await redirectOf(await loopback.url())
+        await fetch(callback)
+        const first = await loopback.done()
+        expect(
+          first.code === 0 && first.stdout.includes("Connected to linear"),
+          `loopback login: ${first.stdout}${first.stderr}`,
+        )
+
+        const called = await mcpCall(w)
+        expect(
+          called.stdout.includes("signed in through OAuth"),
+          `call after sign-in: ${called.stdout}${called.stderr}`,
+        )
+
+        const listed = await w.ok(["auth", "list"])
+        expect(/^linear\s+linear\s+stored$/m.test(listed) && !listed.includes("vbe-oauth"), `auth list: ${listed}`)
+
+        fake.revoke()
+        const rejected = await mcpCall(w)
+        expect(rejected.code !== 0, `a call with a revoked grant fails: ${rejected.stdout}`)
+        const afterReject = await w.ok(["auth", "list"])
+        expect(
+          /^linear\s+mcp_\S+\s+not connected$/m.test(afterReject),
+          `a rejected refresh removes the login: ${afterReject}`,
+        )
+
+        fake.state.rejectRefresh = false
+        const pasted = startLogin(w, "linear")
+        pasted.paste(await redirectOf(await pasted.url()))
+        const second = await pasted.done()
+        expect(
+          second.code === 0 && second.stdout.includes("Connected to linear"),
+          `pasted login: ${second.stdout}${second.stderr}`,
+        )
+        expect((await mcpCall(w)).stdout.includes("signed in through OAuth"), "call after the pasted sign-in")
+
+        const sealed = await fs.readFile(path.join(w.vibestHome, "secrets.enc"), "utf8")
+        expect(!sealed.includes("vbe-oauth"), "secrets.enc holds no plaintext token")
+        const files = await fs.readdir(w.vibestHome)
+        expect(!files.includes("mcp-credentials.enc"), `no separate MCP credential file: ${files.join(", ")}`)
+
+        const gone = await w.vibest(["mcp", "auth", "start", "linear"])
+        expect(gone.code !== 0, `vibest mcp auth no longer exists: ${gone.stdout}`)
+      } finally {
+        fake.stop()
       }
     },
   },
