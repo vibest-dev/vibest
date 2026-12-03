@@ -80,6 +80,13 @@ The archive's SHA-256 is checked against the release's `SHA256SUMS` (every relea
 unpacked. When it does not match, or the release has no `SHA256SUMS`, `vibest update` exits 1 naming the checksum file
 and installs nothing: the link, the version directories and vibestd stay as they were.
 
+## U17. An install the user cannot write is refused before the download
+
+For an `install.sh` install, `vibest update` stages the new version beside the installed ones (in `versions/`) and
+checks that it can write there and in the link's directory before it downloads anything. When it cannot, it exits 1
+naming the directory and how to go on (run it as the user who installed vibest, or install again where you can write),
+and the link, the version directories and vibestd stay as they were.
+
 ## U18. An install owned by a package manager is updated by it
 
 `vibest update` does not replace a vibest that npm, pnpm or bun installed. When a newer version is out, it exits 1 and

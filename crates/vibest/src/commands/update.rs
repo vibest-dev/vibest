@@ -13,7 +13,9 @@ use vibest_update::{
     install_versioned_layout, resolve_latest, shell_quote, update_command,
 };
 
-use self::support::{ProgressLine, TempUpdateDir, resolve_curl_bin_dir, run_inherit};
+use self::support::{
+    ProgressLine, TempUpdateDir, check_writable, resolve_curl_bin_dir, run_inherit,
+};
 use crate::VERSION;
 use crate::caller::check_user_only;
 use crate::commands::daemon::ping_protocol;
@@ -142,8 +144,17 @@ async fn install_curl(
     let config = ReleaseConfig::from_env();
     let http = build_http_client(config.timeout).map_err(|err| format!("UpdateError: {err}"))?;
 
-    let temp_dir = TempUpdateDir::create()
-        .map_err(|err| format!("UpdateError: could not create temp dir: {err}"))?;
+    let bin_dir = resolve_curl_bin_dir(share_dir);
+    let versions_dir = share_dir.join("versions");
+    let not_writable = |dir: &Path, err: std::io::Error| {
+        format!(
+            "UpdateError: vibest {latest} is out, but {} is not writable by you ({err}), so vibest cannot install it there. Run vibest update as the user who installed vibest, or install vibest again with install.sh where you can write. Nothing was installed",
+            dir.display()
+        )
+    };
+    let temp_dir =
+        TempUpdateDir::create_in(&versions_dir).map_err(|err| not_writable(&versions_dir, err))?;
+    check_writable(&bin_dir).map_err(|err| not_writable(&bin_dir, err))?;
     let stage_dir = temp_dir.path().join("stage");
     progress.stage(&format!("Downloading vibest {latest}…"));
 
@@ -197,7 +208,6 @@ async fn install_curl(
     }
 
     progress.stage(&format!("Installing vibest {latest}…"));
-    let bin_dir = resolve_curl_bin_dir(share_dir);
     install_versioned_layout(&stage_dir, &latest, share_dir, &bin_dir, false)
         .await
         .map_err(|err| {

@@ -1,4 +1,3 @@
-use std::env;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
@@ -73,19 +72,27 @@ impl Drop for ProgressLine {
 pub(crate) struct TempUpdateDir(PathBuf);
 
 impl TempUpdateDir {
-    pub(crate) fn create() -> io::Result<Self> {
+    pub(crate) fn create_in(parent: &Path) -> io::Result<Self> {
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let dir = env::temp_dir().join(format!("vibest-update-{}-{stamp}", std::process::id()));
-        fs::create_dir_all(&dir)?;
+        fs::create_dir_all(parent)?;
+        let dir = parent.join(format!(".download.{}-{stamp}", std::process::id()));
+        fs::create_dir(&dir)?;
         Ok(Self(dir))
     }
 
     pub(crate) fn path(&self) -> &Path {
         &self.0
     }
+}
+
+pub(crate) fn check_writable(dir: &Path) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let probe = dir.join(format!(".vibest.probe.{}", std::process::id()));
+    fs::File::create_new(&probe)?;
+    fs::remove_file(&probe)
 }
 
 impl Drop for TempUpdateDir {

@@ -533,6 +533,54 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "U17",
+    title:
+      "an install whose version or link directory the user cannot write is refused before anything is downloaded: vibest update exits 1 naming the directory, and the link, the versions and vibestd stay as they were",
+    run: async (w) => {
+      const root = await workDir(w, "u17-install")
+      const install = await thisInstall(w, root)
+      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const sum = await sha256(newer)
+
+      const release = serve(
+        new Map([
+          ["/version", () => new Response(`${NEWER_VERSION}\n`)],
+          [`/${archive}`, () => new Response(Bun.file(newer))],
+          ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
+        ]),
+      )
+
+      const versions = path.join(install.share, "versions")
+
+      try {
+        const started = await install.vibest(["daemon"], {})
+        expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
+        const daemon = await w.daemonPid()
+
+        for (const dir of [versions, install.bin]) {
+          await fs.chmod(dir, 0o555)
+          const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
+          await fs.chmod(dir, 0o755)
+          const said = out(updated)
+          expect(
+            updated.code === 1 &&
+              said.includes(`${dir} is not writable by you`) &&
+              said.includes("Nothing was installed"),
+            `vibest update with ${dir} read-only exited ${updated.code}: ${said}`,
+          )
+          await unchanged(w, install, daemon, said)
+        }
+
+        expect(!release.asked.includes(`/${archive}`), `the archive was downloaded: ${release.asked.join(" ")}`)
+      } finally {
+        await fs.chmod(versions, 0o755)
+        await fs.chmod(install.bin, 0o755)
+        await release.stop()
+        await w.stopDaemon()
+      }
+    },
+  },
+  {
     id: "U18",
     title:
       "vibest installed by npm does not replace itself: vibest update exits 1 naming the npm command that installs the newer version and then vibest update, and installs nothing",
