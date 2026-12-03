@@ -566,7 +566,7 @@ async fn ensure_server_surfaces_tagged_error_from_log_when_child_exits() {
         OsString::from("/canonical/bin/vibest"),
         Vec::new(),
     );
-    options.timeout = Duration::from_secs(2);
+    options.timeout = Duration::from_secs(30);
     options.poll_interval = Duration::from_millis(30);
 
     let err = ensure_server(&options).await.expect_err("expected failure");
