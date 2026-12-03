@@ -20,7 +20,7 @@ import {
   UnsupportedModelError,
 } from "@vibest/schema/provider"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Config, Context, Effect, Layer, Option, Predicate, Schema } from "effect"
+import { Config, Context, Effect, Layer, Option, Predicate, Schema, Struct } from "effect"
 
 import { Credential } from "./credential.ts"
 import { DecisionPackages } from "./decision-packages.ts"
@@ -54,6 +54,10 @@ const PROVIDER_SETTINGS = new Set([
   "tls",
 ])
 
+const CONFIGURED_AUTH = ["apiKey", "gatewayApiKey", "authToken", "accessToken"]
+const CREDENTIAL_SETTINGS = ["accessToken", "apiKey", "authToken"]
+const PROVIDER_VARIABLE = /\$\{([^}]+)\}/g
+
 const decodeJson = Schema.decodeUnknownOption(Schema.Json)
 const decodeString = Schema.decodeUnknownOption(Schema.String)
 const decodeMediaInput = Schema.decodeUnknownOption(Schema.Literals(["assets", "state", "root"]))
@@ -68,6 +72,13 @@ const nativeSettings = (...layers: ReadonlyArray<ConfigProvider.Settings | undef
         return json === undefined ? [] : [[key, json] as const]
       }),
   )
+
+const hasConfiguredAuth = (settings: Schema.JsonObject) =>
+  CONFIGURED_AUTH.some((name) => {
+    const value = settings[name]
+
+    return Predicate.isString(value) && value !== ""
+  })
 
 const plainJson = (metadata: NonNullable<DecisionResponse["providerMetadata"]>): Schema.JsonObject =>
   Option.getOrElse(decodeJsonObject(JSON.parse(JSON.stringify(metadata))), (): Schema.JsonObject => ({}))
@@ -129,10 +140,13 @@ export const make = Effect.gen(function* () {
   const modelsDev = yield* ModelsDev.Service
   const credentials = yield* Credential.Service
 
-  const envValue = (names: ReadonlyArray<string>) =>
+  const envValue = (names: ReadonlyArray<string>, allowEmpty = false) =>
     Effect.forEach(names, (name) => Config.String(name).pipe(Config.option, Effect.orElseSucceed(Option.none))).pipe(
       Effect.map(
-        (values) => values.flatMap((value) => (Option.isSome(value) && value.value !== "" ? [value.value] : []))[0],
+        (values) =>
+          values.flatMap((value) =>
+            Option.isSome(value) && (allowEmpty || value.value !== "") ? [value.value] : [],
+          )[0],
       ),
     )
 
@@ -144,7 +158,7 @@ export const make = Effect.gen(function* () {
     return yield* envValue(env)
   })
 
-  const resolve = Effect.fn("Generate.resolve")(function* (ref: Model.Ref) {
+  const runtimeInfo = Effect.fn("Generate.runtimeInfo")(function* (ref: Model.Ref) {
     const item = (yield* provider.configured)[ref.providerID]
     const config = item?.models?.[ref.id]
     const complete = config?.type === "decision" && (config.package ?? item?.package) !== undefined
@@ -155,33 +169,75 @@ export const make = Effect.gen(function* () {
     const key = yield* apiKey(ref.providerID, item?.env ?? source?.env ?? [])
 
     if (item === undefined && key === undefined) return yield* notFound(ref)
-    const type = config?.type ?? base?.type ?? "chat"
+    const settings = nativeSettings({ baseURL: base?.decision?.baseURL }, item?.settings, config?.settings)
 
-    if (type !== "decision") return yield* unsupported(ref, `${label(ref)} is a ${type} model, not a decision model`)
-    const entry = DecisionPackages.packageName(config?.package ?? item?.package ?? base?.decision?.package ?? "")
-    const load = DecisionPackages.loaders.get(entry)
+    return {
+      key,
+      modelID: config?.modelID ?? ref.id,
+      type: config?.type ?? base?.type ?? "chat",
+      package: DecisionPackages.packageName(config?.package ?? item?.package ?? base?.decision?.package ?? ""),
+      canonical: item?.canonical,
+      settings: settings.apiKey === "" ? Struct.omit(settings, ["apiKey"]) : settings,
+      headers: mergeHeaders(item?.headers, config?.headers),
+      body: item?.body === undefined && config?.body === undefined ? undefined : { ...item?.body, ...config?.body },
+      mediaInput: Option.getOrUndefined(
+        decodeMediaInput(config?.compatibility?.mediaInput ?? base?.decision?.mediaInput),
+      ),
+    }
+  })
+
+  const expandBaseURL = Effect.fn("Generate.expandBaseURL")(function* (ref: Model.Ref, settings: Schema.JsonObject) {
+    const baseURL = Option.getOrUndefined(decodeString(settings.baseURL))
+
+    if (baseURL === undefined || !baseURL.includes("${")) return settings
+    const names = [...new Set(Array.from(baseURL.matchAll(PROVIDER_VARIABLE), (match) => match[1] ?? ""))]
+    const region = Option.getOrUndefined(decodeString(settings.region))
+
+    const values = new Map(
+      yield* Effect.forEach(names, (name) =>
+        (name === "AWS_REGION" && region !== undefined ? Effect.succeed(region) : envValue([name], true)).pipe(
+          Effect.map((value) => [name, value] as const),
+        ),
+      ),
+    )
+
+    const missing = names.filter((name) => values.get(name) === undefined)
+
+    if (missing.length > 0)
+      return yield* new InvalidRequestError({
+        message: `Cannot initialize ${label(ref)}: ${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} required to resolve the provider endpoint`,
+        field: "model",
+      })
+
+    return { ...settings, baseURL: baseURL.replace(PROVIDER_VARIABLE, (_, name: string) => values.get(name) ?? "") }
+  })
+
+  const resolve = Effect.fn("Generate.resolve")(function* (ref: Model.Ref) {
+    const runtime = yield* runtimeInfo(ref)
+
+    if (runtime.type !== "decision")
+      return yield* unsupported(ref, `${label(ref)} is a ${runtime.type} model, not a decision model`)
+    const load = DecisionPackages.loaders.get(runtime.package)
 
     const noRoute = unsupported(
       ref,
-      `${label(ref)} has no decision API vibest can call (package ${entry === "" ? "unknown" : entry})`,
+      `${label(ref)} has no decision API vibest can call (package ${runtime.package === "" ? "unknown" : runtime.package})`,
     )
 
     if (load === undefined) return yield* noRoute
-    const native = nativeSettings(item?.settings, config?.settings)
-    const settings: DecisionPackages.Settings = { ...native }
-    const baseURL = Option.getOrUndefined(decodeString(native.baseURL)) ?? base?.decision?.baseURL
-    const headers = mergeHeaders(item?.headers, config?.headers)
+    const prepared = yield* expandBaseURL(ref, runtime.settings)
 
-    if (baseURL !== undefined) settings.baseURL = baseURL
+    const keyless =
+      runtime.key === undefined && !hasConfiguredAuth(prepared) && DecisionPackages.USES_API_KEY.has(runtime.package)
 
-    if (item?.canonical !== undefined) settings.provider = item.canonical
-
-    if (key !== undefined) settings.apiKey = key
-    else if (DecisionPackages.USES_API_KEY.has(entry)) settings.apiKey = false
-
-    if (headers !== undefined) settings.headers = headers
-
-    if (item?.body !== undefined || config?.body !== undefined) settings.body = { ...item?.body, ...config?.body }
+    const settings: DecisionPackages.Settings = {
+      ...(runtime.key === undefined ? prepared : Struct.omit(prepared, CREDENTIAL_SETTINGS)),
+      ...(runtime.canonical !== undefined && { provider: runtime.canonical }),
+      ...(runtime.headers !== undefined && { headers: runtime.headers }),
+      ...(runtime.body !== undefined && { body: runtime.body }),
+      ...(runtime.key !== undefined && { apiKey: runtime.key }),
+      ...(keyless && { apiKey: false }),
+    }
 
     const invalid = (cause: unknown) =>
       new InvalidRequestError({
@@ -192,21 +248,17 @@ export const make = Effect.gen(function* () {
     const module = yield* Effect.tryPromise({ try: load, catch: invalid })
 
     const built = yield* Effect.try({
-      try: () => DecisionPackages.construct(module, config?.modelID ?? ref.id, settings),
+      try: () => DecisionPackages.construct(module, runtime.modelID, settings),
       catch: invalid,
     })
 
     if (built === undefined) return yield* noRoute
 
-    const mediaInput = Option.getOrUndefined(
-      decodeMediaInput(config?.compatibility?.mediaInput ?? base?.decision?.mediaInput),
-    )
-
-    return mediaInput === undefined
+    return runtime.mediaInput === undefined
       ? built
       : new DecisionModel({
           ...built,
-          compatibility: DecisionModelCompatibility.make({ ...built.compatibility, mediaInput }),
+          compatibility: DecisionModelCompatibility.make({ ...built.compatibility, mediaInput: runtime.mediaInput }),
         })
   })
 
