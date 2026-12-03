@@ -2,10 +2,11 @@ import crypto from "node:crypto"
 
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { PrivateFile } from "@vibest/core/effect/private-file"
+import { SealedFile } from "@vibest/core/effect/sealed-file"
 import { Layout } from "@vibest/schema/layout"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Config, Context, Effect, FileSystem, Layer, Option, Path, Schema, Semaphore } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Path, Schema, Semaphore } from "effect"
 
 import { VaultError } from "./errors.ts"
 
@@ -57,23 +58,13 @@ export const CredentialEntry = Schema.Struct({
 
 export type CredentialEntry = typeof CredentialEntry.Type
 
-const EncryptedRecord = Schema.Struct({
-  version: Schema.Literal(ENVELOPE_VERSION),
-  algorithm: Schema.Literal("aes-256-gcm"),
-  iv: Schema.String,
-  ciphertext: Schema.String,
-  tag: Schema.String,
-})
-
-type EncryptedRecord = typeof EncryptedRecord.Type
-
 const VaultStoreSchema = Schema.Struct({
   version: Schema.Literal(ENVELOPE_VERSION),
-  entries: Schema.Record(Schema.String, EncryptedRecord),
+  entries: Schema.Record(Schema.String, SealedFile.Envelope),
 })
 
-const decodeVaultStore = Schema.decodeUnknownOption(VaultStoreSchema)
-const decodeCredentialEntry = Schema.decodeUnknownOption(CredentialEntry)
+const decodeVaultStore = Schema.decodeUnknownEffect(Schema.fromJsonString(VaultStoreSchema))
+const decodeCredentialEntry = Schema.decodeUnknownEffect(Schema.fromJsonString(CredentialEntry))
 
 export const canonicalServerUrl = (rawUrl: string): string => {
   const parsed = new URL(rawUrl)
@@ -88,110 +79,7 @@ const entryKey = (server: string, serverUrl: string): string =>
     .update(`${server}\0${canonicalServerUrl(serverUrl)}`, "utf8")
     .digest("hex")
 
-const aadFor = (serverUrl: string): Buffer => Buffer.from(`${AAD_PREFIX}\0${canonicalServerUrl(serverUrl)}`, "utf8")
-
-const ensurePrivateFile = (fs: FileSystem.FileSystem, filePath: string): Effect.Effect<boolean> =>
-  fs.lstat(filePath).pipe(
-    Effect.map((info) => {
-      if (info.type !== "File") return false
-
-      if (process.platform !== "win32" && (info.mode & 0o077) !== 0) return false
-
-      return true
-    }),
-    Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(true)),
-    Effect.orElseSucceed(() => false),
-  )
-
-const resolveVaultKey = (
-  fs: FileSystem.FileSystem,
-  path: Path.Path,
-  vibestHome: string,
-  fromEnv: string,
-): Effect.Effect<Buffer, VaultError> =>
-  Effect.gen(function* () {
-    if (fromEnv.trim().length > 0) {
-      const decoded = Buffer.from(fromEnv.trim(), "base64")
-
-      if (decoded.length !== 32) {
-        return yield* new VaultError({
-          operation: "unlock",
-          message: `${VAULT_KEY_ENV} must decode to exactly 32 bytes`,
-        })
-      }
-
-      return decoded
-    }
-
-    const keyPath = path.join(vibestHome, VAULT_KEY_FILE)
-    const isPrivate = yield* ensurePrivateFile(fs, keyPath)
-
-    if (!isPrivate) {
-      return yield* new VaultError({
-        operation: "unlock",
-        message: `Vault key at ${keyPath} is not a private regular file (0o600 required)`,
-      })
-    }
-
-    const existingText = yield* fs.readFileString(keyPath).pipe(
-      Effect.map(Option.some),
-      Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(Option.none<string>())),
-      Effect.mapError((error) => new VaultError({ operation: "unlock", message: error.message })),
-    )
-
-    if (Option.isSome(existingText)) {
-      const existing = Buffer.from(existingText.value.trim(), "base64")
-
-      if (existing.length !== 32) {
-        return yield* new VaultError({
-          operation: "unlock",
-          message: `Vault key at ${keyPath} is corrupted`,
-        })
-      }
-
-      return existing
-    }
-
-    const generated = crypto.randomBytes(32)
-
-    yield* PrivateFile.writePrivateAtomic(fs, path, keyPath, generated.toString("base64")).pipe(
-      Effect.mapError((error) => new VaultError({ operation: "unlock", message: error.message })),
-    )
-
-    return generated
-  })
-
-const encryptEntry = (key: Buffer, serverUrl: string, entry: CredentialEntry): EncryptedRecord => {
-  const iv = crypto.randomBytes(12)
-  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv)
-  cipher.setAAD(aadFor(serverUrl))
-  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(entry), "utf8"), cipher.final()])
-
-  return {
-    version: ENVELOPE_VERSION,
-    algorithm: "aes-256-gcm",
-    iv: iv.toString("base64"),
-    ciphertext: ciphertext.toString("base64"),
-    tag: cipher.getAuthTag().toString("base64"),
-  }
-}
-
-const decryptEntry = (key: Buffer, serverUrl: string, record: EncryptedRecord): CredentialEntry => {
-  const iv = Buffer.from(record.iv, "base64")
-  const ciphertext = Buffer.from(record.ciphertext, "base64")
-  const tag = Buffer.from(record.tag, "base64")
-  const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv)
-  decipher.setAAD(aadFor(serverUrl))
-  decipher.setAuthTag(tag)
-  const plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8")
-  const decoded = decodeCredentialEntry(JSON.parse(plaintext))
-
-  if (Option.isNone(decoded)) {
-    throw new Error("Decrypted vault credential entry has invalid schema")
-  }
-
-  return decoded.value
-}
+const aadFor = (serverUrl: string): string => `${AAD_PREFIX}\0${canonicalServerUrl(serverUrl)}`
 
 export interface RefreshOptions<E> {
   readonly presentedAccess: string | undefined
@@ -224,50 +112,36 @@ export const make = Effect.fn("McpVault.make")(function* (
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const vaultPath = path.join(options.vibestHome, VAULT_FILE)
-  const envKey = yield* Config.String(VAULT_KEY_ENV).pipe(Config.withDefault(""), Effect.orDie)
+
+  const sealedFile = yield* SealedFile.make({
+    dataFile: vaultPath,
+    keyFile: path.join(options.vibestHome, VAULT_KEY_FILE),
+    keyEnv: VAULT_KEY_ENV,
+  })
+
+  const failed = (operation: "read" | "write") => (error: { readonly message: string }) =>
+    new VaultError({ operation, message: error.message })
+
   const cache = new Map<string, CredentialEntry | undefined>()
   const generations = new Map<string, number>()
   const refreshLocks = KeyedMutex.makeUnsafe<string>()
   const storeLock = Semaphore.makeUnsafe(1)
 
-  const readStoreFile = (): Effect.Effect<Record<string, EncryptedRecord>, VaultError> =>
+  const readStoreFile = (): Effect.Effect<Record<string, SealedFile.Envelope>, VaultError> =>
     Effect.gen(function* () {
-      const isPrivate = yield* ensurePrivateFile(fs, vaultPath)
-
-      if (!isPrivate) {
-        return yield* new VaultError({
-          operation: "read",
-          message: `Vault file at ${vaultPath} is not a private regular file (0o600 required)`,
-        })
-      }
-
-      const raw = yield* fs.readFileString(vaultPath).pipe(
-        Effect.map(Option.some),
-        Effect.catchReason("PlatformError", "NotFound", () => Effect.succeed(Option.none<string>())),
-        Effect.mapError((error) => new VaultError({ operation: "read", message: error.message })),
-      )
+      const raw = yield* sealedFile.readPrivate(vaultPath).pipe(Effect.mapError(failed("read")))
 
       if (Option.isNone(raw)) return {}
 
-      return yield* Effect.try({
-        try: () => {
-          const decoded = decodeVaultStore(JSON.parse(raw.value))
-
-          if (Option.isNone(decoded)) {
-            throw new Error(`Vault file at ${vaultPath} is corrupted or has unsupported version`)
-          }
-
-          return { ...decoded.value.entries }
-        },
-        catch: (error) =>
-          new VaultError({
-            operation: "read",
-            message: error instanceof Error ? error.message : String(error),
-          }),
-      })
+      return yield* decodeVaultStore(raw.value).pipe(
+        Effect.map((store) => ({ ...store.entries })),
+        Effect.mapError(() =>
+          failed("read")({ message: `Vault file at ${vaultPath} is corrupted or has unsupported version` }),
+        ),
+      )
     })
 
-  const writeStoreFile = (entries: Readonly<Record<string, EncryptedRecord>>): Effect.Effect<void, VaultError> =>
+  const writeStoreFile = (entries: Readonly<Record<string, SealedFile.Envelope>>): Effect.Effect<void, VaultError> =>
     PrivateFile.writePrivateAtomic(
       fs,
       path,
@@ -287,7 +161,6 @@ export const make = Effect.fn("McpVault.make")(function* (
       return cached ? structuredClone(cached) : undefined
     }
 
-    const encryptionKey = yield* resolveVaultKey(fs, path, options.vibestHome, envKey)
     const store = yield* readStoreFile()
     const record = store[key]
 
@@ -297,14 +170,14 @@ export const make = Effect.fn("McpVault.make")(function* (
       return undefined
     }
 
-    const entry = yield* Effect.try({
-      try: () => decryptEntry(encryptionKey, serverUrl, record),
-      catch: (error) =>
-        new VaultError({
-          operation: "read",
-          message: error instanceof Error ? error.message : String(error),
-        }),
-    })
+    const entry = yield* sealedFile.open(record, aadFor(serverUrl)).pipe(
+      Effect.mapError(failed("read")),
+      Effect.flatMap((plaintext) =>
+        decodeCredentialEntry(plaintext).pipe(
+          Effect.mapError(() => failed("read")({ message: "Decrypted vault credential entry has invalid schema" })),
+        ),
+      ),
+    )
 
     cache.set(key, entry)
 
@@ -320,9 +193,12 @@ export const make = Effect.fn("McpVault.make")(function* (
 
     yield* storeLock.withPermit(
       Effect.gen(function* () {
-        const encryptionKey = yield* resolveVaultKey(fs, path, options.vibestHome, envKey)
         const store = yield* readStoreFile()
-        const encrypted = encryptEntry(encryptionKey, serverUrl, entry)
+
+        const encrypted = yield* sealedFile
+          .seal(JSON.stringify(entry), aadFor(serverUrl))
+          .pipe(Effect.mapError(failed("write")))
+
         yield* writeStoreFile({ ...store, [key]: encrypted })
         cache.set(key, structuredClone(entry))
       }),

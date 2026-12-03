@@ -5,6 +5,12 @@ declare var TextEncoder: {
   }
 }
 
+declare var TextDecoder: {
+  new (): {
+    decode(input?: Uint8Array): string
+  }
+}
+
 declare function queueMicrotask(callback: () => void): void
 
 declare function structuredClone<T>(value: T): T

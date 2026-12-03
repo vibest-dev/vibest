@@ -28,7 +28,7 @@ export class SecretResolutionError extends Schema.TaggedError<SecretResolutionEr
 }) {}
 
 export class VaultError extends Schema.TaggedError<VaultError>()("MCP.VaultError", {
-  operation: Schema.Literals(["read", "write", "remove", "unlock"]),
+  operation: Schema.Literals(["read", "write", "remove"]),
   message: Schema.String,
 }) {}
 
