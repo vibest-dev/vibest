@@ -30,7 +30,8 @@ The plaintext document holds `credentials` (one saved login per integration: `ke
 document is encrypted under one key and written under one semaphore; vibestd keeps the decrypted document in memory
 and refreshes it on every write. vibestd opens the store when it starts; when it cannot, it logs why and keeps running, and every read or write of the
 store fails with an error naming the file and the way back, so a lost key never stops vibestd or an update but nothing
-uses the store as if it were empty. MCP OAuth tokens are ordinary `oauth` credentials of the server's integration. Logins
+uses the store as if it were empty. While the store is locked, only values vibestd already holds are redacted (none
+after a restart); every secret command tells the user, and what the user sends is the user's own choice. MCP OAuth tokens are ordinary `oauth` credentials of the server's integration. Logins
 and secrets record no ledger fact.
 
 `VIBEST_SECRETS_KEY` is read once when the store opens and then removed from vibestd's environment, so MCP stdio
