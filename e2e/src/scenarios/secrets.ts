@@ -267,6 +267,12 @@ const checks: ReadonlyArray<Check> = [
         for (const out of [called, ran])
           expect(!out.includes(VALUE) && out.includes(placeholder), `an agent's MCP result: ${out}`)
 
+        const failed = await w.viaEntry(["mcp", "call", "echo", "fail", "{}"])
+        expect(
+          failed.code !== 0 && !failed.stdout.includes(VALUE) && failed.stdout.includes(placeholder),
+          `an agent's MCP error: ${failed.stdout}`,
+        )
+
         const entry = await w.entryOf(w.repository)
         await w.ok(["send", entry!, "--", `deploy with ${VALUE}`])
 

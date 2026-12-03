@@ -56,10 +56,11 @@ export const make = Effect.gen(function* () {
   const admit = Effect.fn("Sends.admit")(function* (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
-    message: string,
+    raw: string,
     request?: string,
   ) {
-    const toRemote = yield* remoteStore.sendToLinkedRemote(sender.sessionId, input, secrets.redact(message), request)
+    const message = secrets.redact(raw)
+    const toRemote = yield* remoteStore.sendToLinkedRemote(sender.sessionId, input, message, request)
 
     if (toRemote === "unknown")
       return yield* new NoSuchSession({

@@ -3,6 +3,7 @@ import os from "node:os"
 import path from "node:path"
 
 import { BunServices } from "@effect/platform-bun"
+import { Secret } from "@vibest/core/secret/secret"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp } from "@vibest/schema/mcp"
@@ -12,6 +13,21 @@ import { describe, expect, it } from "vitest"
 
 import { McpMetadataCache } from "../src/metadata-cache.ts"
 import { NpxResolver } from "../src/npx-resolver.ts"
+
+const noSecrets = Layer.succeed(
+  Secret.Service,
+  Secret.Service.of({
+    list: Effect.die("unused"),
+    reveal: () => Effect.die("unused"),
+    set: () => Effect.die("unused"),
+    remove: () => Effect.die("unused"),
+    known: Effect.die("unused"),
+    redact: (text) => text,
+    resolve: () => Effect.die("unused"),
+    read: () => Effect.die("unused"),
+    write: () => Effect.die("unused"),
+  }),
+)
 
 const decodeServerName = Schema.decodeUnknownSync(Mcp.ServerName)
 
@@ -191,7 +207,10 @@ describe("ToolOutput unified exit guard", () => {
       const scratchpadDir = path.join(root, "scratchpad")
       const hugeText = "A".repeat(4096)
       const layoutLayer = Layer.effect(Layout, Layout.make(root)).pipe(Layer.provide(BunServices.layer))
-      const toolOutputLayer = ToolOutput.layer.pipe(Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer)))
+
+      const toolOutputLayer = ToolOutput.layer.pipe(
+        Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer, noSecrets)),
+      )
 
       await Effect.runPromise(
         Effect.gen(function* () {
@@ -260,7 +279,10 @@ describe("ToolOutput unified exit guard", () => {
       fs.utimesSync(otherFile, thirtyDaysAgo, thirtyDaysAgo)
 
       const layoutLayer = Layer.effect(Layout, Layout.make(root)).pipe(Layer.provide(BunServices.layer))
-      const toolOutputLayer = ToolOutput.layer.pipe(Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer)))
+
+      const toolOutputLayer = ToolOutput.layer.pipe(
+        Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer, noSecrets)),
+      )
 
       await Effect.runPromise(
         Effect.gen(function* () {

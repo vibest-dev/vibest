@@ -5,6 +5,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Duration, Effect, FiberSet, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
+import { Secret } from "./secret/secret.ts"
 
 export * as ToolOutput from "./tool-output.ts"
 
@@ -194,6 +195,7 @@ export const layer = Layer.effect(
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const layout = yield* Layout
+    const secrets = yield* Secret.Service
     const defaultDir = path.join(layout.home, DIRECTORY)
     const cleanupFibers = yield* FiberSet.makeRuntime<never, void, never>()
     const state = { lastCleanupAt: yield* Clock.currentTimeMillis }
@@ -264,7 +266,7 @@ export const layer = Layer.effect(
         const file = path.join(dir, name)
 
         const failure = yield* ensurePrivateDir(dir).pipe(
-          Effect.andThen(fs.writeFileString(file, text, { mode: 0o600 })),
+          Effect.andThen(fs.writeFileString(file, secrets.redact(text), { mode: 0o600 })),
           Effect.andThen(fs.chmod(file, 0o600).pipe(Effect.ignore)),
           Effect.as(undefined),
           Effect.catch((error) =>
@@ -542,5 +544,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [PlatformNode.fileSystem, PlatformNode.path, PlatformNode.layout],
+  deps: [PlatformNode.fileSystem, PlatformNode.path, PlatformNode.layout, Secret.node],
 })

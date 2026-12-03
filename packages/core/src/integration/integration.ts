@@ -43,7 +43,7 @@ export interface Interface {
     integrationID: string,
     key: string,
     label: string | undefined,
-  ) => Effect.Effect<void, IntegrationNotFoundError | ListError>
+  ) => Effect.Effect<void, IntegrationNotFoundError | InvalidRequestError | ListError>
   readonly oauth: {
     readonly connect: (
       integrationID: string,
@@ -167,6 +167,9 @@ export const make = Effect.gen(function* () {
     label: string | undefined,
   ) {
     const definition = yield* find(integrationID)
+
+    if (!definition.methods.some((method) => method.type === "key"))
+      return yield* new InvalidRequestError({ message: `${definition.name} has no API key sign-in` })
 
     yield* label === undefined
       ? save(definition, { type: "key", key })

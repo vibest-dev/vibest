@@ -32,19 +32,17 @@ const keyMethod = (label?: string): Integration.Method =>
 
 export const entries = (catalog: ModelsDev.Catalog, configured: Configured): ReadonlyArray<Entry> => {
   const found = new Map<string, Entry>(
-    [...catalog.values()].flatMap((provider) =>
-      provider.env.length === 0
-        ? []
-        : [
-            [
-              provider.id,
-              {
-                id: provider.id,
-                name: provider.name,
-                methods: [keyMethod(), { type: "env", names: [...provider.env] }],
-              },
-            ] as const,
-          ],
+    [...catalog.values()].map(
+      (provider) =>
+        [
+          provider.id,
+          {
+            id: provider.id,
+            name: provider.name,
+            methods:
+              provider.env.length === 0 ? [keyMethod()] : [keyMethod(), { type: "env", names: [...provider.env] }],
+          },
+        ] as const,
     ),
   )
 

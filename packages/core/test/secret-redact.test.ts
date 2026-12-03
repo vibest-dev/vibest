@@ -19,6 +19,7 @@ const env = [
   "STRIPE=sk_live_known_value_123456",
   "OPENAI=sk-openai-known-key-0000000000",
   "UNKNOWN=sk-unvaulted-AbCdEfGhIjKlMnOpQrSt",
+  'QUOTED="sk-unvaulted-QuOtEdAbCdEfGhIjKlMn"',
   "URL=https://example.com/some/long/path",
   "PORT=3000",
   "NAME=production-database",
@@ -33,7 +34,8 @@ describe("Redact", () => {
     assert.strictEqual(lines[0], "STRIPE=<vibest-secret:stripe-key>")
     assert.strictEqual(lines[1], "OPENAI=<vibest-secret:auth/openai>")
     assert.match(lines[2]!, /^UNKNOWN=<vibest-secret:UNVAULTED:sha256:[a-f0-9]{8}>$/)
-    assert.deepStrictEqual(lines.slice(3), [
+    assert.match(lines[3]!, /^QUOTED="<vibest-secret:UNVAULTED:sha256:[a-f0-9]{8}>"$/)
+    assert.deepStrictEqual(lines.slice(4), [
       "URL=https://example.com/some/long/path",
       "PORT=3000",
       "NAME=production-database",
@@ -45,7 +47,7 @@ describe("Redact", () => {
     const read = redact(env)
     const values = new Map(known.map(({ name, value }) => [name, value]))
     const named = Redact.restore(read, (name) => values.get(name))
-    const restored = Redact.restoreUnvaulted(named.content, env, hash)
+    const restored = Redact.restoreUnvaulted(named.content, Redact.unvaultedValues(env), hash)
 
     assert.deepStrictEqual(named.missing, [])
     assert.deepStrictEqual(restored.unmatched, [])
@@ -57,7 +59,11 @@ describe("Redact", () => {
 
     assert.deepStrictEqual(named.missing, ["absent", "auth/x"])
 
-    const unvaulted = Redact.restoreUnvaulted("C=<vibest-secret:UNVAULTED:sha256:00000000>", "C=other", hash)
+    const unvaulted = Redact.restoreUnvaulted(
+      "C=<vibest-secret:UNVAULTED:sha256:00000000>",
+      Redact.unvaultedValues("C=other"),
+      hash,
+    )
 
     assert.deepStrictEqual(unvaulted.unmatched, ["00000000"])
   })

@@ -71,6 +71,7 @@ import { Machines } from "./machine/machines.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
 import { Remote } from "./machine/remote.ts"
 import { defectResponseLayer } from "./middleware/defect-response.ts"
+import { redactResponseLayer } from "./middleware/redact-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import { services } from "./services.ts"
 import { UpdateCheck } from "./update-check.ts"
@@ -117,6 +118,7 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.provide(ProtocolMiddlewareLive),
   Layer.provide(schemaErrorLayer),
   Layer.merge(defectResponseLayer),
+  Layer.merge(redactResponseLayer),
 )
 
 const unixServerLayer = HttpRouter.serve(apiRoutes).pipe(Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)))

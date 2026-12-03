@@ -1,5 +1,9 @@
-import { Predicate, Stream } from "effect"
-import { HttpBody, HttpServerResponse } from "effect/http"
+import { Secret } from "@vibest/core/secret/secret"
+import { CALLER_HEADER } from "@vibest/protocol/protocol"
+import { Cause, Effect, Predicate, Stream } from "effect"
+import { HttpBody, HttpRouter, HttpServerError, HttpServerRequest, HttpServerResponse } from "effect/http"
+
+const AGENT_CALLERS: ReadonlySet<string | undefined> = new Set(["session", "remote"])
 
 const decoder = new TextDecoder()
 
@@ -34,3 +38,28 @@ export const redactResponse = (
 
   return response
 }
+
+export const redactResponseLayer = HttpRouter.middleware(
+  Effect.gen(function* () {
+    const secrets = yield* Secret.Service
+
+    return (effect) =>
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest
+
+        if (!AGENT_CALLERS.has(request.headers[CALLER_HEADER])) return yield* effect
+
+        return yield* effect.pipe(
+          Effect.map((response) => redactResponse(response, secrets.redact)),
+          Effect.catchCause((cause) =>
+            HttpServerError.causeResponse(cause).pipe(
+              Effect.flatMap(([response]) =>
+                Effect.failCause(Cause.combine(cause, Cause.die(redactResponse(response, secrets.redact)))),
+              ),
+            ),
+          ),
+        )
+      })
+  }),
+  { global: true },
+)

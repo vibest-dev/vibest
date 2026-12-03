@@ -4,7 +4,6 @@ import type { SocketConnector } from "@vibest/client/socket-connector"
 import { App } from "@vibest/core/app"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
-import { Credential } from "@vibest/core/provider/credential"
 import { Secret } from "@vibest/core/secret/secret"
 import { SecretStore } from "@vibest/core/secret/store"
 import { randomId } from "@vibest/schema/id"
@@ -165,13 +164,9 @@ export const run = (host: Host, replacements: Replacements) =>
 
     const withLayout = [...replacements, PlatformNode.layout.replace(Layer.succeed(Layout, layout))]
 
-    const vault = yield* Effect.all({
-      store: SecretStore.Service,
-      credentials: Credential.Service,
-      secret: Secret.Service,
-    }).pipe(
+    const vault = yield* Effect.all({ store: SecretStore.Service, secret: Secret.Service }).pipe(
       Effect.provide(
-        LayerNode.compile(LayerNode.group([SecretStore.node, Credential.node, Secret.node]), {
+        LayerNode.compile(LayerNode.group([SecretStore.node, Secret.node]), {
           replacements: withLayout,
         }),
       ),
@@ -183,7 +178,6 @@ export const run = (host: Host, replacements: Replacements) =>
         replacements: [
           ...withLayout,
           SecretStore.node.replace(Layer.succeed(SecretStore.Service, vault.store)),
-          Credential.node.replace(Layer.succeed(Credential.Service, vault.credentials)),
           Secret.node.replace(Layer.succeed(Secret.Service, vault.secret)),
           ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, identity)),
           ServerHandlers.shutdownNode.replace(Layer.succeed(ServerHandlers.Shutdown, shutdown)),
@@ -193,6 +187,6 @@ export const run = (host: Host, replacements: Replacements) =>
 
     yield* fs.chmod(layout.socket, 0o600)
     yield* Effect.log(`vibestd listening on ${layout.socket}`)
-    yield* Deferred.await(shutdown).pipe(Effect.provideService(LogRedaction, vault.secret.redact))
+    yield* Deferred.await(shutdown)
     yield* Effect.sleep(STOP_REPLY_GRACE)
   }).pipe(Effect.scoped, Effect.provide(Observability.layer))

@@ -118,7 +118,8 @@ export const redactUnvaulted = (text: string, hash: Hash) =>
       line.includes(PREFIX)
         ? line
         : unvaultedIn(line).reduce(
-            (result, { candidate, value }) => result.replace(candidate, `${PREFIX}UNVAULTED:sha256:${hash(value)}>`),
+            (result, { candidate, value }) =>
+              result.replace(candidate, candidate.replace(value, `${PREFIX}UNVAULTED:sha256:${hash(value)}>`)),
             line,
           ),
     )
@@ -147,8 +148,8 @@ export const restore = (content: string, lookup: (name: string) => string | unde
 
 export const hasUnvaulted = (content: string) => content.search(UNVAULTED) >= 0
 
-export const restoreUnvaulted = (content: string, existing: string, hash: Hash) => {
-  const byHash = new Map(unvaultedValues(existing).map((value) => [hash(value), value] as const))
+export const restoreUnvaulted = (content: string, candidates: ReadonlyArray<string>, hash: Hash) => {
+  const byHash = new Map(candidates.map((value) => [hash(value), value] as const))
 
   const unmatched: Array<string> = []
   let restored = 0

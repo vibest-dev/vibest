@@ -38,6 +38,7 @@ import {
 } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
+import { KEY_ENV } from "../secret/store.ts"
 import { TaskStore } from "../task/store.ts"
 import { addWorktree, copyIncluded, mainCheckout, removeWorktree, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
@@ -137,6 +138,7 @@ export const make = Effect.gen(function* () {
     VIBEST_HARNESS: harnessIdOf(session),
     VIBEST_RUNTIME: runtimeEnv(runtimeOf(session)),
     VIBEST_HOME: layout.home,
+    [KEY_ENV]: "",
   })
 
   const boardFor = Effect.fn("Placement.boardFor")(function* (session: SessionRow) {

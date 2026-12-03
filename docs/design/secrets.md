@@ -32,7 +32,7 @@ and refreshes it on every write. MCP OAuth tokens are ordinary `oauth` credentia
 and secrets record no ledger fact.
 
 `VIBEST_SECRETS_KEY` is read once when the store opens and then removed from vibestd's environment, so MCP stdio
-servers and `!command` values never inherit it; every agent session starts with it set empty, which also overrides a
+servers and `!command` values never inherit it; every harness launch (entry, spawn, resume) starts with it set empty, which also overrides a
 value the runtime's own server (herdr) passes on.
 
 ## Who may do what
@@ -47,7 +47,7 @@ value.
 ## Placeholders
 
 `<vibest-secret:NAME>`, where NAME is a user secret or `auth/<integrationID>` (the active key credential). OAuth
-tokens redact to `auth/<integrationID>` but are never restored, since they rotate. `vibest secret read` also replaces
+tokens, client secrets and inactive keys read as UNVAULTED placeholders in files, so writing back keeps the file's own value rather than switching it to the active key. `vibest secret read` also replaces
 unstored secret-like values (known formats, high-entropy values in assignments) with
 `<vibest-secret:UNVAULTED:sha256:HASH>`, and `vibest secret write` puts the file's own value back for each, so a
 read-modify-write round-trips. Placeholders are restored in files the agent writes through `vibest secret write` and
@@ -60,11 +60,12 @@ in vibestd's own config (`mcp.json` headers, `bearerToken`, `environment`, `oaut
 secrets, 8 characters or longer, longest first, exact match. The UNVAULTED detector runs only in `secret.read`; on API
 responses it would mangle ids and SHAs.
 
-| Where                                       | How                                                                                                                                                                                    |
-| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Responses to `Session` and `Remote` callers | `CallerMiddlewareLive` (`packages/server/src/gates.ts`) passes every body through `redactResponse`; streams are redacted per line (one JSON event each)                                |
-| `vibestd.log`                               | the logfmt logger reads the `LogRedaction` reference, which vibestd sets to `Secret.redact`                                                                                            |
-| Messages                                    | `Sends` redacts `session.send`, agent and plugin sends and automation sends before the inbox records them; `Spawn` redacts a new session's prompt before plugins and the ledger see it |
+| Where                                          | How                                                                                                                                                                                                                                                                          |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Responses to agent sessions and other machines | a global router middleware (`packages/server/src/middleware/redact-response.ts`) redacts every response, errors included, whose request names the `session` or `remote` caller; streams are redacted per line (one JSON event each). Values are matched raw and JSON-escaped |
+| MCP and CodeMode results for agents            | redacted before `ToolOutput` truncates them, so a spilled file holds placeholders too                                                                                                                                                                                        |
+| `vibestd.log`                                  | the logfmt logger reads the `LogRedaction` reference, which vibestd sets to `Secret.redact`                                                                                                                                                                                  |
+| Messages                                       | the `session.send` and `session.spawn` handlers redact the text before naming a session or choosing a local or remote route; `Sends` and `Spawn` redact again for plugin and automation sends and prompts                                                                    |
 
 The user's own CLI and the herdr-app UI are not redacted: they are the user.
 
