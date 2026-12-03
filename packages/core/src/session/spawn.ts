@@ -35,6 +35,7 @@ import { Plugins, type Routing } from "../plugin.ts"
 import { listProjectRepositories, type PinnedFolder } from "../project/create.ts"
 import * as Reactor from "../reactor.ts"
 import type { RemoteStart } from "../remote/sql.ts"
+import { RemoteStore } from "../remote/store.ts"
 import { Drain } from "../runtime/drain.ts"
 import { machinesListing as machines, Runtimes } from "../runtime/registry.ts"
 import { TaskStore } from "../task/store.ts"
@@ -63,7 +64,7 @@ export const attachmentNames = (names: ReadonlyArray<string>) => {
   const taken = new Set<string>()
 
   return names.map((given) => {
-    const name = UNNAMED.has(given) ? "file" : given
+    const name = UNNAMED.has(given) ? "file" : given.replace(/\p{Cc}/gu, "_")
     const dot = name.lastIndexOf(".")
     const stem = dot > 0 ? name.slice(0, dot) : name
     const extension = dot > 0 ? name.slice(dot) : ""
@@ -75,9 +76,6 @@ export const attachmentNames = (names: ReadonlyArray<string>) => {
     return unique
   })
 }
-
-export const withAttachedFiles = (prompt: string, paths: ReadonlyArray<string>) =>
-  paths.length === 0 ? prompt : `${prompt}${prompt.endsWith("\n") ? "\n" : "\n\n"}Attached files: ${paths.join(", ")}`
 
 export const resolveLiveTarget = (sessionStore: SessionStore.Interface, projectId: string) => (ref: string) =>
   Effect.gen(function* () {
@@ -144,6 +142,7 @@ export const make = Effect.gen(function* () {
   const { worktreeOf, launch } = yield* Placement.Service
   const starts = yield* Starts.Service
   const taskStore = yield* TaskStore.Service
+  const remoteStore = yield* RemoteStore.Service
   const logged = Reactor.logFailure
 
   const provided = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service>) =>
@@ -223,8 +222,9 @@ export const make = Effect.gen(function* () {
 
   const spawn = Effect.fn("Session.spawn")(
     function* (input: SpawnInput) {
-      if (input.parentSessionId === undefined && input.origin?.reportTo === undefined)
-        return yield* new NoCallingSession()
+      const senderId = input.parentSessionId ?? input.origin?.reportTo
+
+      if (senderId === undefined) return yield* new NoCallingSession()
       const root = input.root
       const agent = input.agent
       const definition = agents.find(agent)
@@ -295,7 +295,7 @@ export const make = Effect.gen(function* () {
           project: root,
           agent,
           parentSessionId: input.parentSessionId,
-          prompt: withAttachedFiles(input.prompt, files),
+          prompt: input.prompt,
           files,
           harness: ownLaunch?.choice.harness ?? input.harness ?? (from === undefined ? undefined : harnessIdOf(from)),
           provider: ownLaunch?.choice.provider ?? input.provider ?? from?.process?.provider ?? undefined,
@@ -355,9 +355,13 @@ export const make = Effect.gen(function* () {
       )
       const adapter = yield* harnesses.get(harnessId)
 
-      const senderId = parent?.id ?? input.origin?.reportTo
+      const senderMachine =
+        input.parentSessionId === undefined && input.origin !== undefined
+          ? ((yield* remoteStore.nameForRemote(input.origin.remote)) ?? input.origin.remote)
+          : undefined
 
-      const task = senderId === undefined ? decision.prompt : sessionEnvelope(senderId, decision.prompt)
+      const task = sessionEnvelope(senderId, decision.prompt, { machine: senderMachine, attachments: files })
+
       const routing: Routing = { decidedBy: decision.decidedBy, trace: decision.trace }
       const now = yield* Clock.currentTimeMillis
       const held = yield* Deferred.make<void>()
@@ -576,6 +580,7 @@ export const deps = [
   SessionLocks.node,
   Starts.node,
   TaskStore.node,
+  RemoteStore.node,
   PlatformNode.secureRandom,
   PlatformNode.fileSystem,
   PlatformNode.layout,

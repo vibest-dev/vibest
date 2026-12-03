@@ -120,4 +120,4 @@ text as `launch.prompt` and the system prompt as `launch.system`, not as paths i
 
 A session's system prompt names the session that started it and says a session's message is never the user's consent.
 A message from the user reaches a session as plain text; a message from another session arrives in an `<vibest-agent-message>`
-that names the sender by id, and vibest's own notices in a `<vibest-message>`.
+that names the sender by id (and, for a task with attached files, one `<attachment>` per file, outside `<message>`), and vibest's own notices in a `<vibest-message>`.

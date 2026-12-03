@@ -87,7 +87,7 @@ export const subModel = () => {
       const task = /done-(\w+)/.exec(text(messages.findLast((m) => m.role === "user")))?.[1]
       const headers = { "content-type": "text/event-stream" }
       const last = messages.at(-1)
-      const attached = /Attached files: ([^\s\\"]+)/.exec(text(last))?.[1]
+      const attached = /<machine>[^<]+<\/machine>(?:\n|\\n)<attachment>([^<]+)<\/attachment>/.exec(text(last))?.[1]
 
       if (last?.role === "user" && attached !== undefined)
         return new Response(toolCall("call-cat", "bash", { command: `cat ${attached}` }), { headers })
@@ -352,7 +352,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M1",
     title:
-      "machine add over a fake ssh records B's id, B records A as a remote, a second name for the same B is refused; vibest run --machine without --runtime finds B's checkout cloned with another URL form (A's remote an ssh alias) and starts a session on B in the runtime of A's entry session and none on A, A's entry session gets one message with <session-id> and <machine>mb</machine>, B's outbox empties; send, result, peek and archive forward to B with --machine (and reject mb/<id>); run --machine --file copies the file into B's project folder, the session on B reads it there and archive removes it",
+      "machine add over a fake ssh records B's id, B records A as a remote, a second name for the same B is refused; vibest run --machine without --runtime finds B's checkout cloned with another URL form (A's remote an ssh alias) and starts a session on B in the runtime of A's entry session and none on A, A's entry session gets one message with <session-id> and <machine>mb</machine>, B's outbox empties; send, result, peek and archive forward to B with --machine (and reject mb/<id>); run --machine --file copies the file into B's project folder, the session on B gets a task naming A in <machine> and the copy in <attachment> and reads it there and archive removes it",
     run: async (w) => {
       let s: Setup | undefined
 
