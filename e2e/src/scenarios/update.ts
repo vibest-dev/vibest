@@ -21,7 +21,7 @@ import {
   until,
   type World,
 } from "../world.ts"
-import { installers, packageRegistry } from "../world/package-managers.ts"
+import { installers, packageRegistry, runnerDir } from "../world/package-managers.ts"
 import { NEWER_VERSION, OLDER_VERSION, releaseBuild } from "../world/release-build.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
@@ -145,7 +145,7 @@ const npmInstall = async (w: World, prefix: string, tarballs: ReadonlyArray<stri
   const installed = await w.run(
     w.root,
     ["npm", "install", "-g", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", prefix, ...tarballs],
-    { timeoutMs: 180_000 },
+    { timeoutMs: 180_000, env: { PATH: [runnerDir("npm"), w.env().PATH].join(":") } },
   )
 
   expect(installed.code === 0, `npm install -g --prefix ${prefix} exited ${installed.code}: ${out(installed)}`)
@@ -802,7 +802,7 @@ const checks: ReadonlyArray<Check> = [
       if (method !== "npm" || packs === undefined)
         throw new Skip("needs the npm install and its tarballs (pnpm verify)")
 
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      for (const bin of ["pi", "herdr", "npm"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = holdsSlowMessageModel()
       const prefix = path.join(await workDir(w, "u20-install"), "npm")
       const older = path.join(await releaseBuild(OLDER_VERSION), "npm")

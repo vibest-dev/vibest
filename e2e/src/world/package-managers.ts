@@ -91,6 +91,8 @@ const execPrefix = async (w: World) => {
 
 type Installer = (w: World, root: string, registry: string) => Promise<Installed>
 
+export const runnerDir = (tool: string) => path.dirname(Bun.which(tool)!)
+
 export const installers = {
   npm: async (w, root, registry) => {
     const system = await execPrefix(w)
@@ -126,7 +128,7 @@ export const installers = {
     await fs.writeFile(path.join(root, "npmrc"), "")
 
     const env = {
-      PATH: `${path.join(prefix, "bin")}:${w.env().PATH}`,
+      PATH: [path.join(prefix, "bin"), runnerDir("npm"), w.env().PATH].join(":"),
       NPM_CONFIG_USERCONFIG: path.join(root, "npmrc"),
       npm_config_cache: path.join(root, "npm-cache"),
       npm_config_registry: registry,
@@ -143,7 +145,7 @@ export const installers = {
 
     const env = {
       PNPM_HOME: home,
-      PATH: [path.join(home, "bin"), path.dirname(Bun.which("pnpm")!), w.env().PATH].join(":"),
+      PATH: [path.join(home, "bin"), runnerDir("pnpm"), w.env().PATH].join(":"),
       NPM_CONFIG_USERCONFIG: path.join(root, "npmrc"),
       pnpm_config_store_dir: path.join(root, "pnpm-store"),
       pnpm_config_registry: registry,
@@ -160,7 +162,7 @@ export const installers = {
     const env = {
       BUN_INSTALL: home,
       BUN_INSTALL_CACHE_DIR: path.join(root, "bun-cache"),
-      PATH: `${path.join(home, "bin")}:${w.env().PATH}`,
+      PATH: [path.join(home, "bin"), runnerDir("bun"), w.env().PATH].join(":"),
       npm_config_registry: registry,
       BUN_CONFIG_REGISTRY: registry,
     }
