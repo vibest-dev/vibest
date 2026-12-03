@@ -90,7 +90,10 @@ fn is_target_ping(ping: &PingResult, old: &PingResult, target: &DaemonTarget) ->
         && ping.command.as_deref() == Some(target.command.as_slice())
 }
 
-pub(crate) async fn replace_daemon(target: &DaemonTarget) -> Result<(), ReplaceFailed> {
+pub(crate) async fn replace_daemon(
+    target: &DaemonTarget,
+    confirm: bool,
+) -> Result<(), ReplaceFailed> {
     let home = vibest_home();
     let socket = socket_path_in(&home);
     let client = Client::unix(&socket).map_err(|error| ReplaceFailed {
@@ -144,40 +147,8 @@ pub(crate) async fn replace_daemon(target: &DaemonTarget) -> Result<(), ReplaceF
         ));
     }
 
-    if !is_interactive() {
-        return Err(ReplaceFailed {
-            outcome: ReplaceOutcome::Unchanged,
-            message: "replacing vibestd needs a yes on a terminal; nothing was stopped".to_string(),
-        });
-    }
-
-    let quiet_only = old.version.is_empty()
-        || compare_versions(&old.version, FIRST_VERSION_RESTARTABLE_WITH_AGENTS) == Ordering::Less;
-    let old_ver = if old.version.is_empty() {
-        "unknown"
-    } else {
-        old.version.as_str()
-    };
-    let old_pid_str = old_pid
-        .map(|value| value.to_string())
-        .unwrap_or_else(|| "unknown".to_string());
-    let question = if quiet_only {
-        format!(
-            "Replace vibestd {old_ver} (pid {old_pid_str}) with {}? This old vibestd refuses while any agent is open. [y/N]: ",
-            target.version
-        )
-    } else {
-        format!(
-            "Replace vibestd {old_ver} (pid {old_pid_str}) with {}? Agents keep running. [y/N]: ",
-            target.version
-        )
-    };
-
-    if !ask_yes_no(&question, PROMPT_TIMEOUT, false).await {
-        return Err(ReplaceFailed {
-            outcome: ReplaceOutcome::Declined,
-            message: "not confirmed; nothing was stopped".to_string(),
-        });
+    if confirm {
+        confirm_replace(&old, old_pid, target).await?;
     }
 
     if let Some(note) = send_stop_request(&client, &old_instance, STOP_REPLY_TIMEOUT).await? {
@@ -267,6 +238,50 @@ pub(crate) async fn replace_daemon(target: &DaemonTarget) -> Result<(), ReplaceF
         socket.display(),
         now.instance.as_deref().unwrap_or("unknown")
     ));
+    Ok(())
+}
+
+async fn confirm_replace(
+    old: &PingResult,
+    old_pid: Option<u64>,
+    target: &DaemonTarget,
+) -> Result<(), ReplaceFailed> {
+    if !is_interactive() {
+        return Err(ReplaceFailed {
+            outcome: ReplaceOutcome::Unchanged,
+            message: "replacing vibestd needs a yes on a terminal; nothing was stopped".to_string(),
+        });
+    }
+
+    let quiet_only = old.version.is_empty()
+        || compare_versions(&old.version, FIRST_VERSION_RESTARTABLE_WITH_AGENTS) == Ordering::Less;
+    let old_ver = if old.version.is_empty() {
+        "unknown"
+    } else {
+        old.version.as_str()
+    };
+    let old_pid_str = old_pid
+        .map(|value| value.to_string())
+        .unwrap_or_else(|| "unknown".to_string());
+    let question = if quiet_only {
+        format!(
+            "Replace vibestd {old_ver} (pid {old_pid_str}) with {}? This old vibestd refuses while any agent is open. [y/N]: ",
+            target.version
+        )
+    } else {
+        format!(
+            "Replace vibestd {old_ver} (pid {old_pid_str}) with {}? Agents keep running. [y/N]: ",
+            target.version
+        )
+    };
+
+    if !ask_yes_no(&question, PROMPT_TIMEOUT, false).await {
+        return Err(ReplaceFailed {
+            outcome: ReplaceOutcome::Declined,
+            message: "not confirmed; nothing was stopped".to_string(),
+        });
+    }
+
     Ok(())
 }
 

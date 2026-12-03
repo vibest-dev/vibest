@@ -152,7 +152,7 @@ const checks: ReadonlyArray<Check> = [
     id: "U2",
     covers: ["D8"],
     title:
-      "vibest update: vibestd hands over; No keeps an old Pi entry session mid-execution (its old protocol is told to run vibest update), Yes restarts its Pi subagent in its pane and then it in its pane on the same session and conversation, its inbox continues the execution, and messages still arrive",
+      "vibest update: vibestd is replaced; No keeps an old Pi entry session mid-execution (its old protocol is told to run vibest update), Yes restarts its Pi subagent in its pane and then it in its pane on the same session and conversation, its inbox continues the execution, and messages still arrive",
     run: async (w) => {
       for (const bin of ["pi", "herdr", "python3"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = holdsSlowMessageModel()
@@ -259,7 +259,7 @@ const checks: ReadonlyArray<Check> = [
         }
 
         const no = await update("n")
-        expect(no.includes("vibestd handed over; agents kept running"), `vibestd was not handed over: ${no}`)
+        expect(no.includes("vibestd replaced; agents kept running"), `vibestd was not replaced: ${no}`)
         expect(no.includes("They keep the old integration"), `No did not keep the agent: ${no}`)
         const daemonAfter = await w.daemonPid()
         expect(daemonAfter !== undefined && daemonAfter !== daemonBefore, `vibestd ${daemonBefore} -> ${daemonAfter}`)

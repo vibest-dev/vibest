@@ -1,4 +1,3 @@
-import { HANDOFF_ENV } from "@vibest/client/client"
 import * as Logging from "@vibest/client/logging"
 import { Forbidden } from "@vibest/protocol/errors"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
@@ -32,13 +31,6 @@ const isForegroundDaemon = (argv: ReadonlyArray<string>): boolean => {
 
   return positionals.length === 1 && positionals[0] === "daemon" && foreground
 }
-
-const takeHandoff = Effect.sync(() => {
-  const handoff = process.env[HANDOFF_ENV] !== undefined
-  delete process.env[HANDOFF_ENV]
-
-  return handoff
-})
 
 const userOnlyRefusal = (command: string, sessionId: string) =>
   [
@@ -90,7 +82,6 @@ const runForeground = () =>
     Effect.andThen(
       Effect.gen(function* () {
         const layout = yield* Layout
-        const handoff = yield* takeHandoff
 
         const harnesses = yield* Config.String("VIBEST_HARNESSES").pipe(Config.withDefault(""), Effect.orDie)
         const fs = yield* FileSystem.FileSystem
@@ -106,7 +97,7 @@ const runForeground = () =>
         yield* Platform.captureDaemonLog(layout.log)
         yield* Platform.restoreNormalJitPolicy
 
-        return yield* Daemon.run(Platform.daemon, replacements, { handoff })
+        return yield* Daemon.run(Platform.daemon, replacements)
       }),
     ),
   )

@@ -260,8 +260,8 @@ Notes on particular checks:
   inherited SSH session variables, which H4 checks in a spawned process.
 - The guard rules themselves are `guard.test.ts`; when vibestd is unreachable or rejects a guard call,
   the harness hook script fails closed (`plugin.test.ts`). Cursor's and agy's deny and allow answers through vibestd are
-  `guard.test.ts` and `http.test.ts`; a stop refused with each unsettled daemon operation or delivery named (D7, and D8, whose handoff
-  drains the same way) is `stop.test.ts`; an entry session restarting through
+  `guard.test.ts` and `http.test.ts`; a stop refused with each unsettled daemon operation or delivery named (D7, and D8, whose update
+  stops vibestd the same way) is `stop.test.ts`; an entry session restarting through
   `VIBEST_CLI` (I11) is `restart.test.ts`.
 - The machines checks run two vibest homes on one host: A's vibestd dials B through a fake `ssh` first on its PATH,
   which runs the line with B's environment; agents on both sides run in isolated hc cores on fake models.

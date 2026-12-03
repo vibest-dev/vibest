@@ -1,4 +1,3 @@
-pub mod handoff;
 mod support;
 
 use std::cmp::Ordering;
@@ -6,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use vibest_api::{Client, socket_path_in, vibest_home};
+use vibest_api_types::{PROTOCOL, PingResult};
 use vibest_update::{
     Channel, DownloadProgress, FindingMark, InstallMethod, ReleaseConfig, ResolvedRelease,
     build_http_client, channel_of, compare_versions, detect_install_method, detect_platform_target,
@@ -13,16 +13,40 @@ use vibest_update::{
     install_versioned_layout, resolve_latest, shell_quote, stage_command, upgrade_command,
 };
 
-pub use self::handoff::{DaemonPlanAction, daemon_plan};
-use self::handoff::{handoff_daemon, replace_for_update};
 use self::support::{ProgressLine, TempUpdateDir, resolve_curl_bin_dir, run_captured, run_inherit};
 use crate::VERSION;
 use crate::caller::check_user_only;
-use crate::commands::daemon::replace::DaemonTarget;
+use crate::commands::daemon::ping_protocol;
+use crate::commands::daemon::replace::{DaemonTarget, left_message, replace_daemon};
 use crate::commands::daemon::restart_agents::{RestartCaller, restart_agents};
 use crate::commands::daemon::{block_on, described, probe_version_display, self_command};
 use crate::parse::Values;
 use crate::rpc::{write_stderr_line, write_stdout_line};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DaemonPlanAction {
+    None,
+    Keep,
+    Replace,
+}
+
+pub fn daemon_plan(
+    ping: Option<&PingResult>,
+    target_version: &str,
+    target_command: &[String],
+) -> DaemonPlanAction {
+    let Some(info) = ping else {
+        return DaemonPlanAction::None;
+    };
+    if ping_protocol(info) == Some(PROTOCOL)
+        && info.version == target_version
+        && info.command.as_deref() == Some(target_command)
+    {
+        DaemonPlanAction::Keep
+    } else {
+        DaemonPlanAction::Replace
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpdateCommand {
@@ -268,38 +292,24 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
     }
 
     let running = client.ping().await.ok();
-    let plan = daemon_plan(running.as_ref(), &target.version, &target.command);
-    if plan == DaemonPlanAction::None {
-        return Ok(());
-    }
-
-    let daemon_failure = match plan {
-        DaemonPlanAction::Handoff => {
-            progress.stage("Handing over vibestd…");
-            let running_ping = running.as_ref().expect("running ping for handoff");
-            match handoff_daemon(&home, &client, running_ping, &target).await {
-                Ok(()) => {
-                    progress.say("vibestd handed over; agents kept running");
-                    None
-                }
-                Err(message) => Some(message),
-            }
-        }
-        DaemonPlanAction::Restart => {
+    match daemon_plan(running.as_ref(), &target.version, &target.command) {
+        DaemonPlanAction::None => return Ok(()),
+        DaemonPlanAction::Keep => {}
+        DaemonPlanAction::Replace => {
             progress.clear();
-            replace_for_update(&target).await.err()
+            if let Err(failed) = replace_daemon(&target, false).await {
+                let rollback = back
+                    .map(|cmd| format!(". To go back to vibest {VERSION} instead: {cmd}"))
+                    .unwrap_or_default();
+                return Err(format!(
+                    "UpdateError: vibest {}: {}. {}{rollback}",
+                    target.version,
+                    left_message(failed.outcome),
+                    failed.message
+                ));
+            }
+            write_stdout_line("vibestd replaced; agents kept running");
         }
-        DaemonPlanAction::Keep | DaemonPlanAction::None => None,
-    };
-
-    if let Some(failed) = daemon_failure {
-        let rollback = back
-            .map(|cmd| format!(". To go back to vibest {VERSION} instead: {cmd}"))
-            .unwrap_or_default();
-        return Err(format!(
-            "UpdateError: vibest {}: {failed}{rollback}",
-            target.version
-        ));
     }
 
     let serving = client.ping().await.ok();

@@ -248,9 +248,7 @@ export const incompatibleDaemon = (
       })
 }
 
-export const HANDOFF_ENV = "VIBEST_HANDOFF"
-
-export const spawnDaemon = (command: ReadonlyArray<string>, env?: Record<string, string>) =>
+export const spawnDaemon = (command: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const layout = yield* Layout
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
@@ -271,7 +269,6 @@ export const spawnDaemon = (command: ReadonlyArray<string>, env?: Record<string,
           {
             cwd: "/",
             detached: true,
-            env,
             extendEnv: true,
             stdin: "ignore",
             stdout: "ignore",

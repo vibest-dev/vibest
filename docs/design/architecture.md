@@ -1137,9 +1137,9 @@ Plugins add subcommands through the `command` catalog.
 `<Tag>: <message>` on stderr; exit codes 0, 1 failure, 2 usage, 130 interrupted; text is a literal argument or
 `-` for stdin, empty text is `EmptyInput`, `@file` is not expanded.
 
-**Protocol** (`packages/protocol/src/api.ts`, `groups/*.ts`, `protocol.ts`, `server.ts`, `client.ts`): unified `effect/http-api` over the Unix socket (`vibest.sock`), with SSE (`text/event-stream`) for streaming endpoints (`watch`, `event.stream`, `inbox.subscribe`) and a loopback HTTP UI listener (`127.0.0.1:<port>` with `vibest-token`). Every endpoint except `daemon.ping`, `daemon.stop`, and `daemon.handoff` checks the `vibest-protocol` header; each command pings once first and stops with `IncompatibleDaemon` on a mismatch; the package version is informational. `PROTOCOL` is the only version (HTTP paths carry none); old versions are not served. An additive feature does not bump it:
+**Protocol** (`packages/protocol/src/api.ts`, `groups/*.ts`, `protocol.ts`, `server.ts`, `client.ts`): unified `effect/http-api` over the Unix socket (`vibest.sock`), with SSE (`text/event-stream`) for streaming endpoints (`watch`, `event.stream`, `inbox.subscribe`) and a loopback HTTP UI listener (`127.0.0.1:<port>` with `vibest-token`). Every endpoint except `daemon.ping` and `daemon.stop` checks the `vibest-protocol` header; each command pings once first and stops with `IncompatibleDaemon` on a mismatch; the package version is informational. `PROTOCOL` is the only version (HTTP paths carry none); old versions are not served. An additive feature does not bump it:
 Ping's `capabilities` gets a boolean flag, and a client uses the feature only when the flag is there. Flags: `http`,
-`handoff`, `requests` (`Send` and `Spawn` take an optional `request` id: `vibest send` and `vibest run` make one per
+`requests` (`Send` and `Spawn` take an optional `request` id: `vibest send` and `vibest run` make one per
 invocation and send a call whose connection dropped once more with it, and vibestd answers a repeat as the first;
 only to a vibestd that has the flag, since an older one would act on a repeat twice, and never after an answer, a
 refusal included). A mismatch is
@@ -1152,7 +1152,7 @@ compile time: open (integration notifications), subagent (`Report`), entry sessi
 `Interrupt`, `Stop`, …, only on Runs of its Project), user only (daemon, update). Socket mode 0600 is
 the authentication; roles prevent mistakes, not attackers.
 
-**HttpApi endpoints** (`packages/protocol/src/api.ts` and `groups/<domain>.ts`). Three middlewares: `ProtocolGate` (every endpoint except `daemon.ping`, `daemon.stop`, `daemon.handoff`),
+**HttpApi endpoints** (`packages/protocol/src/api.ts` and `groups/<domain>.ts`). Three middlewares: `ProtocolGate` (every endpoint except `daemon.ping` and `daemon.stop`),
 `CallerGate` on scoped methods (resolves the caller for that request only, from its headers and the stored row; a
 session never declares itself entry session), and `Admission` on methods that change something (see
 [drain admission](daemon.md#admission-while-draining)). Protocol-only methods take no caller: `Plugins`,
@@ -1197,9 +1197,8 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   pages (`Bus.log`) and uses the Bus subscription only to wake, so no fact is skipped or repeated whatever order the Bus published commits in;
   A read without `follow` stops at the latest `seq` (or log position) captured when it starts; `follow` continues past it and keeps the stream open for facts committed later, and only a following read subscribes to the Bus. `after` (valid only with `session`) starts after that `seq` with no gap or repeat; the whole log has no resume cursor, and the log position never leaves vibestd.
 - `Daemon.Stop` (user only, naming the instance from Ping): accepted, not exited; a client sends it once and
-  watches Ping. `Daemon.Handoff` (`handoff` capability) takes `command`, the new vibestd (`libexec/vibestd` beside the
-  new `bin/vibest`; an older `bin/vibest` sends itself), drains as `Daemon.Stop` does, starts `command daemon --foreground` with `VIBEST_HANDOFF` set in its environment, which tells the new vibestd it is taking over, then hands over its sockets and lock; a
-  failure before that leaves it serving. `spawnDaemon`'s `env` reaches only the new vibestd's environment.
+  watches Ping. `vibest update` and `vibest daemon restart` replace vibestd with it: the old vibestd never starts the
+  new one; the CLI starts it once the old one has stopped answering.
 - A restart in place types the entry session's harness command into its shell with the identity variables as an env prefix, so the shell does not keep them.
   `Session.Ready` is the integration saying the harness takes input, with the harness's own `pid` (or, with `conversation`, the
   conversation id a harness made for the session, the last report wins); vibestd hands over a
@@ -1225,7 +1224,7 @@ signals it.
 **Daemon:** only the user starts vibestd; replacement drains daemon operations, not running agents.
 See [daemon lifecycle and replacement](daemon.md#lifecycle-and-replacement).
 
-**Daemon start:** a start lock serializes startup and handoff; a successor never removes a live daemon's socket.
+**Daemon start:** a start lock serializes startup; a successor never removes a live daemon's socket.
 See [daemon start](daemon.md#daemon-start).
 
 **Admission while draining:** new changes are refused while already-started work can settle.

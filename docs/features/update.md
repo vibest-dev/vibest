@@ -13,21 +13,22 @@ running one, it says vibest is up to date, names the newest release of that chan
 nothing. A build from source says it cannot update and installs nothing.
 
 It says within a second that it is checking for a newer version. On a terminal each stage (checking, downloading with
-its percent when the source gives a size, verifying, installing, handing vibestd over) rewrites one line, and only the
-outcome stays: the version installed and the one it replaced, and that vibestd was handed over. Elsewhere it prints one
+its percent when the source gives a size, verifying, installing, replacing vibestd) rewrites one line, and only the
+outcome stays: the version installed and the one it replaced, and that vibestd was replaced. Elsewhere it prints one
 line per stage and no percent. Errors are printed in full. It downloads the new version once: the copy it verified is
 the one it installs. The download has no total time limit. An install either
 links the new version, a complete copy that runs, or leaves the old install as it was.
 
-## U2. Handing over with a Pi entry session mid-execution
+## U2. Updating with a Pi entry session mid-execution
 
-`vibest update` hands vibestd over to the new version and restarts an old Pi entry session that is mid-execution, in its own
+`vibest update` replaces vibestd with the new version and restarts an old Pi entry session that is mid-execution, in its own
 terminal: the same session, conversation and terminal, a new harness process, the interrupted execution continues, and
 messages still arrive.
 
-## U3. A refused handoff leaves the old daemon serving
+## U3. A refused stop leaves the old daemon serving
 
-When a handoff cannot start the new vibestd or is refused before the takeover, the old vibestd keeps serving as before.
+When the old vibestd refuses to stop, it keeps serving as before and no new vibestd is started. When it stopped but the
+new one did not come up, `vibest update` says so and names `vibest daemon` to start it.
 Database schema changes are applied atomically in one SQLite transaction when the new vibestd starts.
 
 ## U4. A session does not update vibest
