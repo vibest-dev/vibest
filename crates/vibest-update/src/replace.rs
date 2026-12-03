@@ -31,6 +31,7 @@ struct InstallRollback {
     bin_record_file: PathBuf,
     previous_bin_record: Option<String>,
     created_version_dir: Option<PathBuf>,
+    replaced_version_dir: Option<PathBuf>,
 }
 
 impl InstallRollback {
@@ -59,12 +60,18 @@ impl InstallRollback {
         }
         if let Some(dir) = &self.created_version_dir {
             let _ = fs::remove_dir_all(dir);
+            if let Some(replaced) = &self.replaced_version_dir {
+                let _ = fs::rename(replaced, dir);
+            }
         }
     }
 
     fn discard_backup(&self) {
         if let PreviousBin::File(backup) = &self.previous_bin {
             let _ = fs::remove_file(backup);
+        }
+        if let Some(replaced) = &self.replaced_version_dir {
+            let _ = fs::remove_dir_all(replaced);
         }
     }
 }
@@ -98,13 +105,19 @@ pub async fn install_versioned_layout(
     fs::create_dir_all(bin_dir)?;
 
     let version_dir = versions_dir.join(version);
-    let created_version_dir = if version_dir.exists() {
-        verify_existing_version_matches(staged_dir, &version_dir, version)?;
-        false
+    let replaced_version_dir = if version_dir.exists() {
+        let aside = versions_dir.join(unique_temp_name(".replaced"));
+        fs::rename(&version_dir, &aside)?;
+        Some(aside)
     } else {
-        move_directory_atomic(staged_dir, &version_dir, &versions_dir)?;
-        true
+        None
     };
+    if let Err(err) = move_directory_atomic(staged_dir, &version_dir, &versions_dir) {
+        if let Some(aside) = &replaced_version_dir {
+            let _ = fs::rename(aside, &version_dir);
+        }
+        return Err(err);
+    }
 
     let target_bin = version_dir.join("bin/vibest");
     let bin_link = bin_dir.join("vibest");
@@ -114,8 +127,9 @@ pub async fn install_versioned_layout(
     let previous_bin = match snapshot_existing_bin(&bin_link, bin_dir) {
         Ok(snapshot) => snapshot,
         Err(err) => {
-            if created_version_dir {
-                let _ = fs::remove_dir_all(&version_dir);
+            let _ = fs::remove_dir_all(&version_dir);
+            if let Some(aside) = &replaced_version_dir {
+                let _ = fs::rename(aside, &version_dir);
             }
             return Err(UpdateError::ReplaceFailed {
                 message: format!("could not back up {}: {err}", bin_link.display()),
@@ -131,7 +145,8 @@ pub async fn install_versioned_layout(
         previous_version: read_trimmed_record(&current_file),
         bin_record_file: bin_record_file.clone(),
         previous_bin_record: read_trimmed_record(&bin_record_file),
-        created_version_dir: created_version_dir.then(|| version_dir.clone()),
+        created_version_dir: Some(version_dir.clone()),
+        replaced_version_dir,
     };
 
     let tmp_link = bin_dir.join(unique_temp_name(".vibest.new"));
@@ -245,55 +260,6 @@ fn restore_record(path: &Path, previous: Option<&str>) {
             let _ = fs::remove_file(path);
         }
     }
-}
-
-fn collect_files_recursive(
-    root: &Path,
-    dir: &Path,
-    out: &mut Vec<PathBuf>,
-) -> Result<(), UpdateError> {
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        let file_type = entry.file_type()?;
-        if file_type.is_dir() {
-            collect_files_recursive(root, &path, out)?;
-        } else if file_type.is_file() {
-            let relative = path
-                .strip_prefix(root)
-                .map_err(|err| UpdateError::Archive(err.to_string()))?;
-            out.push(relative.to_path_buf());
-        }
-    }
-    Ok(())
-}
-
-fn verify_existing_version_matches(
-    staged_dir: &Path,
-    existing_dir: &Path,
-    version: &str,
-) -> Result<(), UpdateError> {
-    let mut staged_files = Vec::new();
-    collect_files_recursive(staged_dir, staged_dir, &mut staged_files)?;
-    for relative in staged_files {
-        let staged_file = staged_dir.join(&relative);
-        let existing_file = existing_dir.join(&relative);
-        if !existing_file.is_file() {
-            return Err(UpdateError::ExistingVersionDiffers {
-                dir: existing_dir.to_path_buf(),
-                version: version.to_string(),
-            });
-        }
-        let staged_bytes = fs::read(&staged_file)?;
-        let existing_bytes = fs::read(&existing_file)?;
-        if staged_bytes != existing_bytes {
-            return Err(UpdateError::ExistingVersionDiffers {
-                dir: existing_dir.to_path_buf(),
-                version: version.to_string(),
-            });
-        }
-    }
-    Ok(())
 }
 
 fn move_directory_atomic(

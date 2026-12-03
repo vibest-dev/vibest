@@ -271,6 +271,12 @@ where
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Checksum {
+    Verified,
+    Unpublished,
+}
+
 pub async fn download_and_verify<F>(
     client: &reqwest::Client,
     archive_url: &str,
@@ -278,17 +284,24 @@ pub async fn download_and_verify<F>(
     asset_name: &str,
     dest: &Path,
     on_progress: F,
-) -> Result<DownloadedFile, UpdateError>
+) -> Result<(DownloadedFile, Checksum), UpdateError>
 where
     F: FnMut(DownloadProgress),
 {
-    let expected = fetch_expected_checksum(client, checksum_url, asset_name).await?;
+    let expected = match fetch_expected_checksum(client, checksum_url, asset_name).await {
+        Ok(expected) => Some(expected),
+        Err(UpdateError::ChecksumMissing { .. }) => None,
+        Err(err) => return Err(err),
+    };
     let downloaded = download_file(client, archive_url, dest, on_progress).await?;
+    let Some(expected) = expected else {
+        return Ok((downloaded, Checksum::Unpublished));
+    };
     if let Err(err) = verify_sha256(&downloaded.sha256, &expected, asset_name) {
         let _ = tokio::fs::remove_file(dest).await;
         return Err(err);
     }
-    Ok(downloaded)
+    Ok((downloaded, Checksum::Verified))
 }
 
 pub fn extract_tar_gz(archive_path: &Path, dest_dir: &Path) -> Result<Vec<PathBuf>, UpdateError> {

@@ -32,10 +32,6 @@ pub enum UpdateError {
     InvalidChecksumFormat(String),
     UnsafeArchivePath(PathBuf),
     Archive(String),
-    ExistingVersionDiffers {
-        dir: PathBuf,
-        version: String,
-    },
     ProbeFailed(String),
     VerificationFailed {
         expected: String,
@@ -98,11 +94,6 @@ impl fmt::Display for UpdateError {
                 write!(f, "refusing unsafe archive entry path: {}", path.display())
             }
             Self::Archive(detail) => write!(f, "archive extraction failed: {detail}"),
-            Self::ExistingVersionDiffers { dir, version } => write!(
-                f,
-                "{} differs from the {version} download; nothing was changed (remove it and install again)",
-                dir.display()
-            ),
             Self::ProbeFailed(detail) => write!(f, "{detail}"),
             Self::VerificationFailed { expected, actual } => {
                 write!(f, "the downloaded vibest reports {actual}, not {expected}")
