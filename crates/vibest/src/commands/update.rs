@@ -16,8 +16,8 @@ use vibest_update::{
 };
 
 use self::support::{
-    ProgressLine, TempUpdateDir, check_writable, resolve_curl_bin_dir, run_captured, run_inherit,
-    take_update_lock,
+    ProgressLine, TempUpdateDir, check_writable, make_writable, resolve_curl_bin_dir, run_captured,
+    run_inherit, take_update_lock,
 };
 use crate::VERSION;
 use crate::caller::{check_user_only, non_empty_env};
@@ -184,15 +184,21 @@ async fn install_curl(
 
     let bin_dir = resolve_curl_bin_dir(share_dir);
     let versions_dir = share_dir.join("versions");
-    let not_writable = |dir: &Path, err: std::io::Error| {
+    let not_writable = |dir: &Path, fix: String, err: std::io::Error| {
         format!(
-            "UpdateError: vibest {latest} is out, but {} is not writable by you ({err}), so vibest cannot install it there. Run vibest update as the user who installed vibest, or install vibest again with install.sh where you can write. Nothing was installed",
+            "UpdateError: vibest {latest} is out, but {} is not writable by you ({err}), so vibest cannot install it there. Fix it with: {fix}, then run vibest update again; or install vibest again where you can write: {REINSTALL}. Nothing was installed",
             dir.display()
         )
     };
-    let temp_dir =
-        TempUpdateDir::create_in(&versions_dir).map_err(|err| not_writable(&versions_dir, err))?;
-    check_writable(&bin_dir).map_err(|err| not_writable(&bin_dir, err))?;
+    let versions_owner = if versions_dir.exists() {
+        &versions_dir
+    } else {
+        share_dir
+    };
+    let temp_dir = TempUpdateDir::create_in(&versions_dir)
+        .map_err(|err| not_writable(&versions_dir, make_writable(versions_owner, true), err))?;
+    check_writable(&bin_dir)
+        .map_err(|err| not_writable(&bin_dir, make_writable(&bin_dir, false), err))?;
     let stage_dir = temp_dir.path().join("stage");
     progress.stage(&format!("Downloading vibest {latest}…"));
 
@@ -299,6 +305,9 @@ async fn installed_entry(install: &PackageInstall) -> Result<PathBuf, String> {
     };
     Ok(dir.join("vibest"))
 }
+
+const REINSTALL: &str =
+    "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh";
 
 async fn installed_vibest(method: &InstallMethod, self_exe: &Path) -> Option<PathBuf> {
     match method {

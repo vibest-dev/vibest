@@ -1,10 +1,13 @@
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, IsTerminal, Read, Seek, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use tokio::process::Command;
+
+use vibest_update::shell_quote;
 
 use crate::caller::non_empty_env;
 use crate::rpc::write_stdout_line;
@@ -93,6 +96,20 @@ pub(crate) fn check_writable(dir: &Path) -> io::Result<()> {
     let probe = dir.join(format!(".vibest.probe.{}", std::process::id()));
     fs::File::create_new(&probe)?;
     fs::remove_file(&probe)
+}
+
+pub(crate) fn make_writable(dir: &Path, with_contents: bool) -> String {
+    let quoted = shell_quote(&dir.to_string_lossy());
+    let recursive = if with_contents { " -R" } else { "" };
+    match fs::metadata(dir) {
+        Ok(meta) if meta.uid() == effective_uid() => format!("chmod{recursive} u+w {quoted}"),
+        Ok(_) => format!("sudo chown{recursive} \"$(id -un)\" {quoted}"),
+        Err(_) => format!("sudo mkdir -p {quoted} && sudo chown \"$(id -un)\" {quoted}"),
+    }
+}
+
+fn effective_uid() -> u32 {
+    unsafe { libc::geteuid() }
 }
 
 impl Drop for TempUpdateDir {

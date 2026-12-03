@@ -95,12 +95,13 @@ When the old vibestd does not start either, it says so and names `vibest daemon`
 when vibest stops waiting is not rolled back: `vibest update` exits 1 saying it may still be starting and names the
 command that links the old version by hand.
 
-## U17. An install the user cannot write is refused before the download
+## U17. An install the user cannot write is stopped before the download, with the command that fixes it
 
 For an `install.sh` install, `vibest update` stages the new version beside the installed ones (in `versions/`) and
 checks that it can write there and in the link's directory before it downloads anything. When it cannot, it exits 1
-naming the directory and how to go on (run it as the user who installed vibest, or install again where you can write),
-and the link, the version directories and vibestd stay as they were.
+naming the directory and the exact command that makes it writable (`chmod u+w <dir>` for a directory the user owns,
+`sudo chown "$(id -un)" <dir>` for one another user owns, `-R` for the version directories), and the install.sh line
+that installs vibest again elsewhere; the link, the version directories and vibestd stay as they were.
 
 ## U18. An npm, pnpm or bun install is updated by its package manager
 

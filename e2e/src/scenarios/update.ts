@@ -669,7 +669,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U17",
     title:
-      "an install whose version or link directory the user cannot write is refused before anything is downloaded: vibest update exits 1 naming the directory, and the link, the versions and vibestd stay as they were",
+      "an install whose version or link directory the user cannot write is refused before anything is downloaded: vibest update exits 1 naming the directory and the command that makes it writable, and the link, the versions and vibestd stay as they were",
     run: async (w) => {
       const root = await workDir(w, "u17-install")
       const install = await thisInstall(w, root)
@@ -691,7 +691,10 @@ const checks: ReadonlyArray<Check> = [
         expect(started.code === 0, `vibest daemon exited ${started.code}: ${out(started)}`)
         const daemon = await w.daemonPid()
 
-        for (const dir of [versions, install.bin]) {
+        for (const [dir, fix] of [
+          [versions, `chmod -R u+w ${versions}`],
+          [install.bin, `chmod u+w ${install.bin}`],
+        ] as const) {
           await fs.chmod(dir, 0o555)
           const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url })
           await fs.chmod(dir, 0o755)
@@ -699,6 +702,7 @@ const checks: ReadonlyArray<Check> = [
           expect(
             updated.code === 1 &&
               said.includes(`${dir} is not writable by you`) &&
+              said.includes(`Fix it with: ${fix}, then run vibest update again`) &&
               said.includes("Nothing was installed"),
             `vibest update with ${dir} read-only exited ${updated.code}: ${said}`,
           )
