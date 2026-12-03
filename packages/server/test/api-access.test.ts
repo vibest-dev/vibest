@@ -62,7 +62,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["project.open", c["server.project"]["project.open"]({ payload: {} })],
         ["project.move", c["server.project"]["project.move"]({ payload: { from: "x" } })],
         ["project.archive", c["server.project"]["project.archive"]({ payload: { project: "prj_x" } })],
-        ["project.unarchive", c["server.project"]["project.unarchive"]({ payload: { project: "prj_x" } })],
         ["project.list", c["server.project"]["project.list"]({ query: {} })],
         ["session.attach", c["server.session"]["session.attach"]({ payload: { callerEnv: {} } })],
         ["session.list", c["server.session"]["session.list"]({ query: { stopped: true } })],

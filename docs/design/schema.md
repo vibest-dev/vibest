@@ -86,8 +86,8 @@ vibestd once at start for a project whose directory is gone while its parent dir
 is left alone) and that has no live session. Archiving pauses the project's active automations and archives any exited
 unarchived sessions first (a worktree with changes is kept); without `--force` a live session refuses it, while
 `--force` archives live sessions too. The repository and `projects/<project id>/` are never touched. An archived project leaves the project list
-and Watch (`ProjectRemoved`); resolving its directory again (`vibest` there, `project.open`), moving it with `vibest project move`, or `vibest project
-unarchive` records `project.unarchived`; its paused automations stay paused.
+and Watch (`ProjectRemoved`); resolving its directory again (`vibest` there, `project.open`), or moving it with `vibest project move`
+records `project.unarchived`; its paused automations stay paused.
 
 Agents read and write the project folder with their own file tools; vibestd only names its paths and searches its
 text. Search reads every file per query; an index is the next step once a project folder grows past a few hundred

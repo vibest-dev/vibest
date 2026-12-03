@@ -39,7 +39,6 @@
     "project.create": "user",
     "project.move": "user",
     "project.archive": "user",
-    "project.unarchive": "user",
     "project.list": "user",
     "project.info": "agent",
     "project.search": "agent",
@@ -1333,116 +1332,6 @@
                           "type": "null"
                         }
                       ]
-                    }
-                  },
-                  "required": [
-                    "project"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": true
-          }
-        }
-      },
-      "/api/project/unarchive": {
-        "post": {
-          "tags": [
-            "project"
-          ],
-          "operationId": "project.unarchive",
-          "parameters": [],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "Success",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "id": {
-                        "type": "string",
-                        "pattern": "^prj_"
-                      },
-                      "directory": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "id",
-                      "directory"
-                    ],
-                    "additionalProperties": false
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequestError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "Forbidden | InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "NoSuchProject | NoSuchSession",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/NoSuchProjectEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Unarchive project",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "project": {
-                      "type": "string"
                     }
                   },
                   "required": [

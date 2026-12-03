@@ -395,8 +395,6 @@ describe("local UI HTTP+SSE server", () => {
 
         assert.notInclude(yield* listed(""), other.projectId)
         assert.include(yield* listed("?all=true"), other.projectId)
-        yield* call("POST", "/api/project/unarchive", { project: other.projectId })
-        assert.include(yield* listed(""), other.projectId)
       }),
     ).pipe(Effect.provide(servedWithUi())),
   )

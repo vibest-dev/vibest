@@ -25,7 +25,7 @@ const failureMessage = <A, E extends { readonly message: string }>(exit: Exit.Ex
 
 describe("project archive", () => {
   test(
-    "archiving hides the project but keeps its folder; opening it again or unarchive brings it back",
+    "archiving hides the project but keeps its folder; opening it again brings it back",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const layout = yield* Layout
@@ -49,16 +49,7 @@ describe("project archive", () => {
       assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
 
       yield* cli["server.project"]["project.archive"]({ payload: { project: projectId.slice(0, 12) } })
-
-      for (const project of ["", "prj_", "x"])
-        assert.strictEqual(
-          failureTag(yield* Effect.exit(cli["server.project"]["project.unarchive"]({ payload: { project } }))),
-          "NoSuchProject",
-        )
-
-      const back = yield* cli["server.project"]["project.unarchive"]({ payload: { project: projectId } })
-      assert.strictEqual(back.id, projectId)
-      assert.deepStrictEqual(yield* listed(cli, false), [[projectId, true]])
+      assert.deepStrictEqual(yield* listed(cli, false), [])
     }),
   )
 

@@ -135,14 +135,6 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           return yield* archives.archive(target.id, { force: payload.force })
         }),
       )
-      .handle("project.unarchive", ({ payload }) =>
-        Effect.gen(function* () {
-          const target = yield* byId(payload.project)
-          yield* projectStore.setArchived(target.id, false)
-
-          return { id: target.id, directory: target.directory }
-        }),
-      )
       .handle("project.list", ({ query }) => projectStore.listProjects({ includeArchived: query.all === true }))
       .handle("project.create", ({ payload: { directory, from } }) =>
         Effect.gen(function* () {

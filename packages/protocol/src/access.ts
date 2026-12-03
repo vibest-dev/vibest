@@ -17,7 +17,6 @@ export const ACCESS = {
   "project.create": "user",
   "project.move": "user",
   "project.archive": "user",
-  "project.unarchive": "user",
   "project.list": "user",
   "project.info": "agent",
   "project.search": "agent",

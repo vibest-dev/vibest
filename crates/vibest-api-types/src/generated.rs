@@ -442,12 +442,6 @@ pub mod endpoints {
         path: "/api/project/search",
         sse: false,
     };
-    pub const PROJECT_UNARCHIVE: Endpoint = Endpoint {
-        id: "project.unarchive",
-        method: HttpMethod::Post,
-        path: "/api/project/unarchive",
-        sse: false,
-    };
     pub const REMOTE_ACK: Endpoint = Endpoint {
         id: "remote.ack",
         method: HttpMethod::Post,
@@ -678,7 +672,6 @@ pub mod endpoints {
         PROJECT_MOVE,
         PROJECT_OPEN,
         PROJECT_SEARCH,
-        PROJECT_UNARCHIVE,
         REMOTE_ACK,
         REMOTE_HELLO,
         REMOTE_LINK,
@@ -2891,17 +2884,6 @@ pub struct ProjectSearchQuery {
 }
 
 pub type ProjectSearchResponse = Vec<String>;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ProjectUnarchiveRequest {
-    pub project: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ProjectUnarchiveResponse {
-    pub id: String,
-    pub directory: String,
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteAckRequest {
