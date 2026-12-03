@@ -15,9 +15,10 @@ describe("delivery detail", () => {
   })
 
   it("attachments stay outside the message text", () => {
-    assert.deepStrictEqual(detailOf([row(sessionEnvelope(A, "read it", "b", ["/p/a.md", "/p/x&y.md"]), alpha)]), [
-      { sender: alpha, message: "read it" },
-    ])
+    assert.deepStrictEqual(
+      detailOf([row(sessionEnvelope(A, "read it", { machine: "b", attachments: ["/p/a.md", "/p/x&y.md"] }), alpha)]),
+      [{ sender: alpha, message: "read it" }],
+    )
   })
 
   it("a notice is from vibest; a send with no session is from the user and stays as typed", () => {

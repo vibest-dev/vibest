@@ -49,8 +49,10 @@ export const envelope = (
 export const sessionEnvelope = (
   id: string,
   message: string,
-  machine?: string,
-  attachments: ReadonlyArray<string> = [],
+  {
+    machine,
+    attachments = [],
+  }: { readonly machine?: string | undefined; readonly attachments?: ReadonlyArray<string> } = {},
 ) =>
   envelope(
     "vibest-agent-message",
@@ -73,7 +75,7 @@ export const envelopeFrom = (sender: Sender, message: string) => {
     case "plugin":
       return envelope("vibest-message", [["plugin", sender.plugin]], ["message", message])
     case "agent":
-      return sessionEnvelope(sender.session, message, sender.machine)
+      return sessionEnvelope(sender.session, message, { machine: sender.machine })
   }
 }
 
