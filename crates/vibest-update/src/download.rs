@@ -166,15 +166,25 @@ pub async fn fetch_expected_checksum(
     checksum_url: &str,
     asset_name: &str,
 ) -> Result<String, UpdateError> {
-    let response = get_ok(client, checksum_url, Some(DEFAULT_HTTP_TIMEOUT))
+    let http_error = |message: String| UpdateError::Http {
+        url: checksum_url.to_string(),
+        message,
+    };
+    let response = client
+        .get(checksum_url)
+        .timeout(DEFAULT_HTTP_TIMEOUT)
+        .send()
         .await
-        .map_err(|err| match err {
-            UpdateError::Http { url, .. } if url == checksum_url => UpdateError::ChecksumMissing {
-                asset: asset_name.to_string(),
-                url,
-            },
-            other => other,
-        })?;
+        .map_err(|err| http_error(err.to_string()))?;
+    if response.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(UpdateError::ChecksumMissing {
+            asset: asset_name.to_string(),
+            url: checksum_url.to_string(),
+        });
+    }
+    if !response.status().is_success() {
+        return Err(http_error(format!("HTTP {}", response.status())));
+    }
     let body = response.text().await.map_err(|err| UpdateError::Http {
         url: checksum_url.to_string(),
         message: err.to_string(),
