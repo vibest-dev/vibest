@@ -90,7 +90,9 @@ const build = async (commit: string, version: string, into: string) => {
     )
     await fs.copyFile(path.join(source, "packages/cli/install.sh"), path.join(out, "github", "install.sh"))
     await fs.writeFile(path.join(out, "github", "version"), `${version}\n`)
-    await fs.rename(out, into)
+    await fs.rename(out, into).catch(async (error) => {
+      if (!(await exists(into))) throw error
+    })
   } finally {
     await fs.rm(staging, { recursive: true, force: true })
   }
@@ -102,10 +104,19 @@ const take = (lock: string) =>
     () => false,
   )
 
+const UNWRITTEN_LOCK_GRACE_MS = 5000
+
 const stale = async (lock: string) => {
   const pid = Number(await fs.readFile(lock, "utf8").catch(() => ""))
 
-  if (!(pid > 0)) return false
+  if (!(pid > 0)) {
+    const written = await fs.stat(lock).then(
+      (stat) => stat.mtimeMs,
+      () => Date.now(),
+    )
+
+    return Date.now() - written > UNWRITTEN_LOCK_GRACE_MS
+  }
 
   try {
     return !process.kill(pid, 0)
