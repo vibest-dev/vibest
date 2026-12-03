@@ -142,10 +142,10 @@ fn status_reports_not_running_natively_without_starting_server() {
 
     let out = env
         .cmd()
-        .args(["server", "status"])
+        .args(["status"])
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
-        .expect("run vibest server status");
+        .expect("run vibest status");
     assert!(out.status.success(), "status failed: {:?}", out);
     assert!(out.stderr.is_empty());
     assert!(!env.sentinel.exists());
@@ -188,10 +188,10 @@ fn status_reports_running_server_load_recorded_pid_and_update_notice() {
 
     let out = env
         .cmd()
-        .args(["server", "status"])
+        .args(["status"])
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
-        .expect("run vibest server status");
+        .expect("run vibest status");
     let requests = server.join().expect("join server");
 
     assert!(out.status.success(), "status failed: {:?}", out);
@@ -231,11 +231,11 @@ fn status_omits_load_when_capability_absent_and_suppresses_notice_in_session() {
 
     let out = env
         .cmd()
-        .args(["server", "status"])
+        .args(["status"])
         .env("VIBEST_SESSION_ID", "ses_test")
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
-        .expect("run vibest server status");
+        .expect("run vibest status");
     let captured = server.join().expect("join server");
 
     assert!(out.status.success(), "status failed: {:?}", out);
@@ -261,11 +261,11 @@ fn status_empty_suppression_env_vars_do_not_suppress_update_notice() {
 
     let out = env
         .cmd()
-        .args(["server", "status"])
+        .args(["status"])
         .env("VIBEST_SESSION_ID", "")
         .env("VIBEST_NO_UPDATE_CHECK", "")
         .output()
-        .expect("run vibest server status with empty env vars");
+        .expect("run vibest status with empty env vars");
     let captured = server.join().expect("join server");
 
     assert!(out.status.success(), "status failed: {:?}", out);

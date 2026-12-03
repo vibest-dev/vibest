@@ -6,7 +6,9 @@ it counts as working.
 
 ## D1. Status without a server
 
-`vibest server status` when no vibestd runs prints this client and says vibestd is not running. It starts nothing.
+`vibest status` when no vibestd runs prints this client and says vibestd is not running; `vibest server status` says it
+is not running and names its socket and log file. Neither starts anything. Once vibestd runs, `vibest server status`
+gives its pid and version as well.
 
 ## D2. Starting the server
 

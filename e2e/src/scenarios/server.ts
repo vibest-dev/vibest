@@ -9,10 +9,9 @@ import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { alive, compiledCli, expect, until, type World } from "../world.ts"
 
-type Status = { server: { status: string; pid?: number | null; protocol?: number | null } }
+type ServerStatus = { status: string; pid?: number | null; version?: string; socket: string; log: string }
 
-const status = (w: World) => w.json<Status>(["server", "status"])
-const running = async (w: World) => (await status(w)).server
+const running = (w: World) => w.json<ServerStatus>(["server", "status"])
 
 const raw = (
   w: World,
@@ -88,17 +87,28 @@ const checks: ReadonlyArray<Check> = [
     id: "D1",
     covers: ["D2", "D3", "D4"],
     title:
-      "D1 status without a vibestd reports not running and starts nothing; D2 server start starts vibestd in the background; a second server start starts no other; D3 a foreground vibestd while one runs does not take over: it says so and exits; the first keeps running; D4 server restart when idle replaces vibestd",
+      "D1 vibest status and vibest server status without a vibestd report it not running and start nothing; D2 server start starts vibestd in the background; a second server start starts no other; D3 a foreground vibestd while one runs does not take over: it says so and exits; the first keeps running; D4 server restart when idle replaces vibestd",
     run: async (w) => {
       {
-        expect((await running(w)).status === "not running", "status says running before any start")
+        const stopped = await running(w)
+        expect(
+          stopped.status === "not running" &&
+            stopped.socket.endsWith("vibest.sock") &&
+            stopped.log.endsWith("vibestd.log"),
+          `server status before any start: ${JSON.stringify(stopped)}`,
+        )
+        const overall = await w.json<{ server: { status: string } }>(["status"])
+        expect(overall.server.status === "not running", `status before any start: ${JSON.stringify(overall)}`)
         expect((await w.serverPid()) === undefined, "a vibestd.pid appeared")
       }
 
       {
         await w.ok(["server", "start"])
         const first = await running(w)
-        expect(first.status === "running" && Predicate.isNumber(first.pid), `not running: ${JSON.stringify(first)}`)
+        expect(
+          first.status === "running" && Predicate.isNumber(first.pid) && Predicate.isString(first.version),
+          `not running: ${JSON.stringify(first)}`,
+        )
         await w.ok(["server", "start"])
         const second = await running(w)
         expect(second.pid === first.pid, `pid changed: ${first.pid} → ${second.pid}`)

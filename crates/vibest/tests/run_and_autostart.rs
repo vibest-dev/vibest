@@ -345,7 +345,7 @@ finally:
     );
 
     let status_out = Command::new(BIN)
-        .args(["server", "status"])
+        .args(["status"])
         .current_dir(&dir.0)
         .env("VIBEST_HOME", &dir.0)
         .env("VIBEST_SERVER_EXEC", &vibestd_script)

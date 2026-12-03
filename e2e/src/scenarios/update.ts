@@ -246,9 +246,9 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
       `vibestd ${serverAfter} is a child of ${parent} (${ps("command", parent)}), which may never reap it`,
     )
 
-    const status = await run(["server", "status"])
+    const status = await run(["status"])
     const vibestd = (JSON.parse(status.stdout) as { server: { version?: string } }).server
-    expect(vibestd.version === buildVersion, `vibest server status after the update: ${out(status)}`)
+    expect(vibestd.version === buildVersion, `vibest status after the update: ${out(status)}`)
 
     for (const [name, row, now, pane] of [
       ["subagent", before.sub, () => read("s.id = ?", sub), panes.sub],
@@ -585,11 +585,11 @@ const checks: ReadonlyArray<Check> = [
           version.stdout.trim() === `vibest v${buildVersion}`,
           `vibest --version after the rollback: ${out(version)}`,
         )
-        const status = await install.vibest(["server", "status"], {})
+        const status = await install.vibest(["status"], {})
         const vibestd = (JSON.parse(status.stdout) as { server: { status: string; version?: string } }).server
         expect(
           vibestd.status === "running" && vibestd.version === buildVersion,
-          `vibest server status after the rollback: ${out(status)}`,
+          `vibest status after the rollback: ${out(status)}`,
         )
         const after = await w.serverPid()
         expect(after !== undefined && after !== before && alive(after), `vibestd ${before} -> ${after}`)

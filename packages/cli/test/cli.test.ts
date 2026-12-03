@@ -93,7 +93,7 @@ describe("vibest CLI without vibestd", () => {
         "hi",
       ])
 
-      const status = vibest(home, { HOME: home, VIBEST_HOME: home }, ["server", "status"])
+      const status = vibest(home, { HOME: home, VIBEST_HOME: home }, ["status"])
 
       return { sends, send, status }
     })

@@ -56,6 +56,13 @@ pub const UPDATE: CommandSpec = CommandSpec::new(
 .summary("Update vibest the way it was installed")
 .params(UPDATE_PARAMS);
 
+pub const STATUS: CommandSpec = CommandSpec::new(
+    "status",
+    "This vibest, whether vibestd is running, this machine's load when vibestd is running, and the terminal runtimes it has. Does not start vibestd",
+)
+.group("System")
+.summary("This vibest, vibestd and the terminal runtimes");
+
 const SERVER_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
         "start",
@@ -67,7 +74,7 @@ const SERVER_COMMANDS: &[CommandSpec] = &[
     ),
     CommandSpec::new(
         "status",
-        "This vibest, whether vibestd is running, this machine's load when vibestd is running, and the terminal runtimes it has. Does not start vibestd",
+        "Whether vibestd is running, with its pid, version, socket and log file. Does not start vibestd",
     ),
     CommandSpec::new(
         "restart",

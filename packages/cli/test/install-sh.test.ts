@@ -224,9 +224,9 @@ it("install.sh unpacks both bin/vibest and libexec/vibestd and runs through the 
     assert.strictEqual(out.status, 0, out.stderr)
     assert.isTrue(fs.existsSync(path.join(share, "versions", "9.9.9", "libexec", "vibestd")))
 
-    const ran = childProcess.spawnSync(path.join(bin, "vibest"), ["server", "status"], { encoding: "utf8" })
+    const ran = childProcess.spawnSync(path.join(bin, "vibest"), ["status"], { encoding: "utf8" })
     assert.strictEqual(ran.status, 0, ran.stderr)
-    assert.strictEqual(ran.stdout.trim(), "LIBEXEC:server status")
+    assert.strictEqual(ran.stdout.trim(), "LIBEXEC:status")
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

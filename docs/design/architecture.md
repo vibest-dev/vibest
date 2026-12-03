@@ -1126,7 +1126,7 @@ vibest wait | resume <run>
 vibest ls [--run …] [--all]             Runs and their Agents
 vibest read <agent> · attach <agent> · result <run|agent> · events [--run …]
 vibest send <agent> -- <text|->             from the user, the entry session or any subagent
-vibest server start · stop · status · restart · update · doctor
+vibest status · server start | stop | status | restart · update · doctor
 vibest harness ls | models [<harness>] | usage
 vibest project | workspace | definition | subscription | machine …
 ```

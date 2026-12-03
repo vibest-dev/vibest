@@ -361,6 +361,7 @@ const ROOT_COMMANDS: &[CommandSpec] = &[
     tools::AUTOMATION,
     tools::MACHINE,
     tools::SKILL,
+    system::STATUS,
     system::ONBOARD,
     system::DOCTOR,
     system::COMPLETION,

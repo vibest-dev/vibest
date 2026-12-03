@@ -337,11 +337,10 @@ export type Setup = Awaited<ReturnType<typeof setup>>
 const checks: ReadonlyArray<Check> = [
   {
     id: "M10",
-    title:
-      "vibest server status gives this machine's load: cores, CPU in use, total and available memory, working executions",
+    title: "vibest status gives this machine's load: cores, CPU in use, total and available memory, working executions",
     run: async (w) => {
       await w.ok(["server", "start"])
-      const status = await w.json<{ server: { status: string; load?: MachineLoad } }>(["server", "status"])
+      const status = await w.json<{ server: { status: string; load?: MachineLoad } }>(["status"])
       expect(
         status.server.status === "running" && plausible(status.server.load),
         `status: ${JSON.stringify(status.server)}`,

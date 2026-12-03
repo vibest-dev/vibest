@@ -18,6 +18,7 @@ pub mod server;
 pub mod session_actions;
 pub mod session_links;
 pub mod skill;
+pub mod status;
 pub mod task;
 pub mod update;
 
@@ -83,6 +84,7 @@ pub enum Command {
         harness: Option<String>,
     },
     Server(server::ServerCommand),
+    Status,
     Doctor,
     Update(update::UpdateCommand),
 }
@@ -126,6 +128,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
             harness: values.arg_string("harness"),
         }),
         ["server", sub] => server::from_values(sub).map(Command::Server),
+        ["status"] => Some(Command::Status),
         ["doctor"] => Some(Command::Doctor),
         ["update"] => update::from_values(values).map(Command::Update),
         _ => None,
@@ -170,6 +173,7 @@ pub fn run(command: &Command) -> ExitCode {
         Command::Onboard => onboard::run(),
         Command::HarnessSetup { harness } => harness_setup::run_setup(harness.as_deref()),
         Command::Server(cmd) => server::run(cmd),
+        Command::Status => status::run(),
         Command::Doctor => doctor::run(),
         Command::Update(cmd) => update::run(cmd),
     }
