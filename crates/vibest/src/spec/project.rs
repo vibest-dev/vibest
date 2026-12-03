@@ -222,7 +222,6 @@ const ATTENTION_LS_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(FlagSpec::boolean(
     "Resolved items too",
 ))];
 
-
 const ATTENTION_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
         "open",

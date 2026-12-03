@@ -293,7 +293,6 @@ fn resource_lists_harness_and_agent_match_queries_and_transforms() {
         ),
         "{\"agents\":[{\"id\":\"general\",\"description\":\"Worker\",\"plugin\":\"builtin\"}],\"invalid\":[{\"source\":\"/bad.md\",\"error\":\"invalid frontmatter\",\"plugin\":\"vibest.agent-files\"}]}\n"
     );
-
 }
 
 #[test]

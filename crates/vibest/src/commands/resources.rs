@@ -11,12 +11,8 @@ const INVALID_AGENT_OPTIONAL_FIELDS: [&str; 1] = ["id"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResourceCommand {
-    HarnessLs {
-        machine: Option<String>,
-    },
-    AgentLs {
-        machine: Option<String>,
-    },
+    HarnessLs { machine: Option<String> },
+    AgentLs { machine: Option<String> },
 }
 
 pub fn from_values(group: &str, values: &Values) -> Option<ResourceCommand> {
@@ -186,7 +182,6 @@ mod tests {
         );
         assert_eq!(parse("agent", &["ls", "-m", "studio"]), None);
         assert_eq!(parse("agent", &["get", "general"]), None);
-
     }
 
     #[test]

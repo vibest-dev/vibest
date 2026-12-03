@@ -232,7 +232,6 @@ fn project_ls_and_get_enforce_user_only_and_format_json_and_errors() {
         String::from_utf8_lossy(&listed.stdout),
         format!("{list_body}\n")
     );
-
 }
 
 #[test]

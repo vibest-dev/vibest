@@ -15,7 +15,7 @@ use vibest_api::{
     resolve_daemon_exec_from, socket_path_in,
 };
 use vibest_api_types::{
-    DaemonStopRequest, DaemonStopResponse,     PROTOCOL, PingResult, StoredEvent, endpoints, headers,
+    DaemonStopRequest, DaemonStopResponse, PROTOCOL, PingResult, StoredEvent, endpoints, headers,
 };
 
 struct TempDir(PathBuf);
