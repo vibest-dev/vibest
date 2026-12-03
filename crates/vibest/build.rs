@@ -38,15 +38,6 @@ fn frontmatter_field(markdown: &str, field: &str) -> String {
         .unwrap_or_default()
 }
 
-fn fnv1a_hex_16(input: &[u8]) -> String {
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for &byte in input {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    format!("{hash:016x}")
-}
-
 fn generate_builtin_skills(skills_dir: &Path, out_dir: &Path) {
     println!("cargo:rerun-if-env-changed=VIBEST_SKILLS_DIR");
     println!("cargo:rerun-if-changed={}", skills_dir.display());
@@ -66,7 +57,6 @@ fn generate_builtin_skills(skills_dir: &Path, out_dir: &Path) {
     let mut generated = String::from(
         "pub struct BuiltinSkill {\n    pub name: &'static str,\n    pub description: &'static str,\n    pub body: &'static str,\n}\n\npub const BUILTIN_SKILLS: &[BuiltinSkill] = &[\n",
     );
-    let mut hash_input = Vec::new();
     let mut count = 0usize;
 
     for name in names {
@@ -78,10 +68,6 @@ fn generate_builtin_skills(skills_dir: &Path, out_dir: &Path) {
         let body = fs::read_to_string(&skill_md)
             .unwrap_or_else(|error| panic!("read {}: {error}", skill_md.display()));
         let description = frontmatter_field(&body, "description");
-        hash_input.extend_from_slice(&(name.len() as u64).to_be_bytes());
-        hash_input.extend_from_slice(name.as_bytes());
-        hash_input.extend_from_slice(&(body.len() as u64).to_be_bytes());
-        hash_input.extend_from_slice(body.as_bytes());
         let _ = writeln!(
             generated,
             "    BuiltinSkill {{\n        name: {name:?},\n        description: {description:?},\n        body: {body:?},\n    }},"
@@ -94,11 +80,7 @@ fn generate_builtin_skills(skills_dir: &Path, out_dir: &Path) {
         "no built-in skills found in {}",
         skills_dir.display()
     );
-    let hash = fnv1a_hex_16(&hash_input);
-    let _ = writeln!(
-        generated,
-        "];\n\npub const BUILTIN_SKILLS_HASH: &str = {hash:?};"
-    );
+    generated.push_str("];\n");
 
     let out_file = out_dir.join("builtin_skills.rs");
     fs::write(&out_file, generated)

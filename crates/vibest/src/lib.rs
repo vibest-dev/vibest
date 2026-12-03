@@ -629,18 +629,6 @@ mod tests {
             }))
         );
         assert_eq!(
-            classify(&os_args(&["skill", "path"])),
-            Route::Command(Command::Skill(commands::skill::SkillCommand::Path {
-                name: None,
-            }))
-        );
-        assert_eq!(
-            classify(&os_args(&["skill", "path", "core"])),
-            Route::Command(Command::Skill(commands::skill::SkillCommand::Path {
-                name: Some("core".to_string()),
-            }))
-        );
-        assert_eq!(
             classify(&os_args(&["status"])),
             Route::Command(Command::Status)
         );

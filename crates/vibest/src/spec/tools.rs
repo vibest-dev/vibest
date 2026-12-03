@@ -463,16 +463,10 @@ pub const EVENT: CommandSpec = CommandSpec::new("event", "The event log vibestd 
     .commands(EVENT_COMMANDS);
 
 const SKILL_GET_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(SKILL_NAME)];
-const SKILL_PATH_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(SKILL_NAME.count(Count::Optional))];
 
 const SKILL_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new("ls", "Each built-in skill with its description, as JSON"),
     CommandSpec::new("get", "Print a skill's SKILL.md as Markdown").params(SKILL_GET_PARAMS),
-    CommandSpec::new(
-        "path",
-        "Print the directory the built-in skills are in, or one skill's directory",
-    )
-    .params(SKILL_PATH_PARAMS),
 ];
 
 pub const SKILL: CommandSpec = CommandSpec::new(
@@ -480,5 +474,5 @@ pub const SKILL: CommandSpec = CommandSpec::new(
     "The skills built into this vibest, the same version as the CLI: how agents use vibest. Works without vibestd and outside a repository",
 )
 .group("Agents & Tools")
-.summary("Built-in skills: list, read and locate them")
+.summary("Built-in skills: list and read them")
 .commands(SKILL_COMMANDS);

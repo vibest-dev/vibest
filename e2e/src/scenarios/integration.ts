@@ -351,10 +351,6 @@ const checks: ReadonlyArray<Check> = [
           `skill get core: ${core.stdout}${core.stderr}`,
         )
 
-        const dir = (await vibest("skill", "path", "core")).stdout.trim()
-        expect(await Bun.file(path.join(dir, "SKILL.md")).exists(), `skill path core: ${dir}`)
-        expect(dir.startsWith(path.join(home, "cache", "skills")), `not the embedded skills: ${dir}`)
-
         const traversal = await vibest("skill", "get", "../core")
         expect(
           traversal.code === 1 && traversal.stderr.startsWith('UnknownSkill: no built-in skill "../core"'),

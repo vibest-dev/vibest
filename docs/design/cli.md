@@ -161,11 +161,10 @@ mkdir -p ~/.config/fish/completions && vibest completion fish > ~/.config/fish/c
 
 ### Skills
 
-| Command                    | For                                                                                                                                                | Who           |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
-| `vibest skill ls`          | The built-in skills with their descriptions, as JSON. Needs no vibestd and no repository.                                                          | User or agent |
-| `vibest skill get <name>`  | A skill's `SKILL.md` as Markdown.                                                                                                                  | User or agent |
-| `vibest skill path [name]` | The directory the skills are in, or one skill's. The compiled binary materializes them under `<VIBEST_HOME>/cache/assets/<version>-<hash>/skills`. | User or agent |
+| Command                   | For                                                                                       | Who           |
+| ------------------------- | ----------------------------------------------------------------------------------------- | ------------- |
+| `vibest skill ls`         | The built-in skills with their descriptions, as JSON. Needs no vibestd and no repository. | User or agent |
+| `vibest skill get <name>` | A skill's `SKILL.md` as Markdown.                                                         | User or agent |
 
 `skills/` is the one source. `core` is the overview that routes to `delegate`, `pipeline` and `mcp`; like them it
 is also copied into each harness plugin, where only its description is in context until an agent reads it.
