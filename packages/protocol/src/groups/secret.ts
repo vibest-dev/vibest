@@ -1,3 +1,4 @@
+import { InvalidRequestError } from "@vibest/schema/error"
 import { ServiceUnavailableError } from "@vibest/schema/provider"
 import { Info, Name, SecretNotFoundError } from "@vibest/schema/secret"
 import { Schema } from "effect"
@@ -59,6 +60,34 @@ export const SecretGroup = HttpApiGroup.make("server.secret")
         identifier: "secret.reveal",
         summary: "Reveal secret",
         description: "Return a stored secret value or the active key of auth/<integration>; the user only.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("secret.read", "/api/secret/read", {
+      payload: Schema.Struct({ path: Schema.String }),
+      success: Schema.Struct({ content: Schema.String }),
+      error: [Forbidden, InvalidRequestError, ServiceUnavailableError],
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "secret.read",
+        summary: "Read a file with placeholders",
+        description:
+          "Read a file with stored values replaced by <vibest-secret:NAME> and unvaulted secret-like values by <vibest-secret:UNVAULTED:sha256:HASH>.",
+      }),
+    ),
+  )
+  .add(
+    HttpApiEndpoint.post("secret.write", "/api/secret/write", {
+      payload: Schema.Struct({ path: Schema.String, content: Schema.String }),
+      success: Schema.Struct({ restored: Schema.Number }),
+      error: [Forbidden, InvalidRequestError, ServiceUnavailableError],
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "secret.write",
+        summary: "Write a file restoring placeholders",
+        description:
+          "Write a file with <vibest-secret:NAME> placeholders replaced by stored values and UNVAULTED placeholders by the values the file holds.",
       }),
     ),
   )

@@ -35,6 +35,13 @@ pub enum SecretCommand {
     Import {
         file: String,
     },
+    Read {
+        file: String,
+    },
+    Write {
+        file: String,
+        content: Option<String>,
+    },
 }
 
 pub fn from_values(sub: &str, values: &Values) -> Option<SecretCommand> {
@@ -58,6 +65,13 @@ pub fn from_values(sub: &str, values: &Values) -> Option<SecretCommand> {
         "import" => Some(SecretCommand::Import {
             file: values.arg_string("file").unwrap_or_default(),
         }),
+        "read" => Some(SecretCommand::Read {
+            file: values.arg_string("file").unwrap_or_default(),
+        }),
+        "write" => Some(SecretCommand::Write {
+            file: values.arg_string("file").unwrap_or_default(),
+            content: values.flag_string("content"),
+        }),
         _ => None,
     }
 }
@@ -70,6 +84,8 @@ pub fn run(command: &SecretCommand) -> ExitCode {
         SecretCommand::Set { name, description } => set(name, description.as_deref()),
         SecretCommand::Remove { name } => remove(name),
         SecretCommand::Import { file } => import(file),
+        SecretCommand::Read { file } => read(file),
+        SecretCommand::Write { file, content } => write(file, content.as_deref()),
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
@@ -303,9 +319,65 @@ fn import(file: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn absolute(file: &str) -> Result<String, String> {
+    std::path::absolute(file)
+        .map(|path| path.to_string_lossy().into_owned())
+        .map_err(|error| format!("Could not resolve {file}: {error}"))
+}
+
+fn numbered(content: &str) -> String {
+    let lines: Vec<&str> = content
+        .strip_suffix('\n')
+        .unwrap_or(content)
+        .split('\n')
+        .collect();
+    let width = lines.len().to_string().len().max(6);
+    lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| format!("{:>width$}\t{line}", index + 1))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn read(file: &str) -> Result<(), String> {
+    let body = json!({ "path": absolute(file)? });
+    let read = call(Method::Post, "/api/secret/read", Some(&body))?;
+    write_stdout_line(&numbered(text(&read, "content")));
+    Ok(())
+}
+
+fn write(file: &str, content: Option<&str>) -> Result<(), String> {
+    let content = match content {
+        Some(content) => content.to_string(),
+        None if !io::stdin().is_terminal() => {
+            let mut content = String::new();
+            io::stdin()
+                .read_to_string(&mut content)
+                .map_err(|error| format!("Could not read the content from stdin: {error}"))?;
+            content
+        }
+        None => return Err("Provide the content with --content or on stdin".to_string()),
+    };
+    let body = json!({ "path": absolute(file)?, "content": content });
+    let written = call(Method::Post, "/api/secret/write", Some(&body))?;
+    let restored = written
+        .get("restored")
+        .and_then(Value::as_u64)
+        .unwrap_or_default();
+    write_stdout_line(&format!("Wrote {file} ({restored} secrets restored)"));
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn numbers_lines_like_cat_n() {
+        assert_eq!(numbered("a\nb\n"), "     1\ta\n     2\tb");
+        assert_eq!(numbered("a"), "     1\ta");
+    }
 
     #[test]
     fn parses_env_files_into_secret_names() {

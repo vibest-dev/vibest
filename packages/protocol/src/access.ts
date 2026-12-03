@@ -90,6 +90,8 @@ export const ACCESS = {
   "secret.set": "user",
   "secret.remove": "user",
   "secret.reveal": "user",
+  "secret.read": "agent",
+  "secret.write": "agent",
   "automation.create": "agent",
   "automation.list": "agent",
   "automation.get": "agent",

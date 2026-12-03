@@ -513,6 +513,18 @@ pub mod endpoints {
         path: "/api/secret",
         sse: false,
     };
+    pub const SECRET_READ: Endpoint = Endpoint {
+        id: "secret.read",
+        method: HttpMethod::Post,
+        path: "/api/secret/read",
+        sse: false,
+    };
+    pub const SECRET_WRITE: Endpoint = Endpoint {
+        id: "secret.write",
+        method: HttpMethod::Post,
+        path: "/api/secret/write",
+        sse: false,
+    };
     pub const SECRET_SET: Endpoint = Endpoint {
         id: "secret.set",
         method: HttpMethod::Put,
@@ -737,6 +749,8 @@ pub mod endpoints {
         REMOTE_UNLINK,
         RUNTIME_DOCTOR,
         SECRET_LIST,
+        SECRET_READ,
+        SECRET_WRITE,
         SECRET_SET,
         SECRET_REMOVE,
         SECRET_REVEAL,
@@ -4157,6 +4171,27 @@ pub type RuntimeDoctorResponse = Vec<RuntimeDoctorResponseItem>;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SecretListResponse {
     pub data: Vec<SecretInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretReadRequest {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretReadResponse {
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretWriteRequest {
+    pub path: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretWriteResponse {
+    pub restored: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

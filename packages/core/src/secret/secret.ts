@@ -1,9 +1,13 @@
-import type { ServiceUnavailableError } from "@vibest/schema/provider"
+import { InvalidRequestError } from "@vibest/schema/error"
+import type { Credential as Schemas, ServiceUnavailableError } from "@vibest/schema/provider"
 import { type Entry, type Info, SecretNotFoundError } from "@vibest/schema/secret"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Effect, Layer } from "effect"
+import { Clock, Context, Effect, FileSystem, Layer, Match, Path } from "effect"
+import { Digest } from "effect/crypto"
 
+import { PlatformNode } from "../effect/platform.ts"
 import { Credential } from "../provider/credential.ts"
+import { Redact } from "./redact.ts"
 import { SecretStore } from "./store.ts"
 
 export * as Secret from "./secret.ts"
@@ -21,15 +25,60 @@ export interface Interface {
   readonly reveal: (name: string) => Effect.Effect<string, SecretNotFoundError | ServiceUnavailableError>
   readonly set: (input: SetInput) => Effect.Effect<void, ServiceUnavailableError>
   readonly remove: (name: string) => Effect.Effect<void, SecretNotFoundError | ServiceUnavailableError>
+  readonly known: Effect.Effect<ReadonlyArray<Redact.Known>, ServiceUnavailableError>
+  readonly read: (file: string) => Effect.Effect<string, InvalidRequestError | ServiceUnavailableError>
+  readonly write: (
+    file: string,
+    content: string,
+  ) => Effect.Effect<{ readonly restored: number }, InvalidRequestError | ServiceUnavailableError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Secret") {}
+
+const missingMessage = (missing: ReadonlyArray<string>) =>
+  [
+    `Secret "${missing[0]}" not found. Ask the user to run in a terminal of their own: ${setCommand(missing[0]!)}`,
+    ...missing.slice(1).map((name) => `Also missing: "${name}": ${setCommand(name)}`),
+  ].join("\n")
+
+const setCommand = (name: string) =>
+  name.startsWith(AUTH_PREFIX) ? `vibest auth login ${name.slice(AUTH_PREFIX.length)}` : `vibest secret set ${name}`
+
+const valuesOf = (name: string, value: Schemas.Value): ReadonlyArray<Redact.Known> =>
+  Match.value(value).pipe(
+    Match.discriminatorsExhaustive("type")({
+      key: ({ key }) => [{ name, value: key }],
+      oauth: ({ access, refresh }) => [
+        { name, value: access },
+        { name, value: refresh },
+      ],
+      external: () => [],
+    }),
+  )
+
+const invalid = (message: string) => new InvalidRequestError({ message })
 
 const notFound = (name: string) => new SecretNotFoundError({ name, message: `Secret not found: ${name}` })
 
 export const make = Effect.gen(function* () {
   const store = yield* SecretStore.Service
   const credentials = yield* Credential.Service
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const digest = yield* Digest.Digest
+
+  const hashesOf = (values: ReadonlyArray<string>) =>
+    Effect.forEach(values, (value) =>
+      digest
+        .digestHex(Digest.sha256, new TextEncoder().encode(value))
+        .pipe(Effect.map((hex) => [value, hex.slice(0, 8)] as const)),
+    ).pipe(
+      Effect.map((pairs) => {
+        const byValue = new Map(pairs)
+
+        return (value: string) => byValue.get(value) ?? ""
+      }),
+    )
 
   const activeKeys = credentials.list.pipe(
     Effect.map((entries) =>
@@ -84,9 +133,62 @@ export const make = Effect.gen(function* () {
     )
   })
 
-  return Service.of({ list, reveal, set, remove })
+  const known = Effect.gen(function* () {
+    const { secrets } = yield* store.read
+    const saved = yield* credentials.list
+
+    const credentialValues = saved.flatMap((entry) => valuesOf(`${AUTH_PREFIX}${entry.integrationID}`, entry.value))
+
+    return [...secrets.map(({ name, value }) => ({ name, value })), ...credentialValues]
+  })
+
+  const absolute = (file: string) =>
+    path.isAbsolute(file) ? Effect.succeed(file) : Effect.fail(invalid(`Expected an absolute path: ${file}`))
+
+  const readFile = (file: string) =>
+    fs.readFileString(file).pipe(Effect.mapError(() => invalid(`Could not read ${file}`)))
+
+  const read = Effect.fn("Secret.read")(function* (file: string) {
+    const content = yield* readFile(yield* absolute(file))
+
+    const replaced = Redact.replaceKnown(content, yield* known)
+
+    return Redact.redactUnvaulted(replaced, yield* hashesOf(Redact.unvaultedValues(replaced)))
+  })
+
+  const write = Effect.fn("Secret.write")(function* (file: string, content: string) {
+    const target = yield* absolute(file)
+    const restorable = new Map((yield* store.read).secrets.map(({ name, value }) => [name, value] as const))
+
+    for (const { name, value } of yield* activeKeys) restorable.set(name, value)
+
+    const named = Redact.restore(content, (name) => restorable.get(name))
+
+    if (named.missing.length > 0) return yield* invalid(missingMessage(named.missing))
+
+    const existing = Redact.hasUnvaulted(named.content) ? yield* readFile(target) : ""
+    const hash = yield* hashesOf(Redact.unvaultedValues(existing))
+    const unvaulted = Redact.restoreUnvaulted(named.content, existing, hash)
+
+    if (unvaulted.unmatched.length > 0)
+      return yield* invalid(
+        `${target} no longer holds the value of UNVAULTED:sha256:${unvaulted.unmatched[0]}. Ask the user to store it with vibest secret set <name>, then use its placeholder`,
+      )
+
+    yield* fs
+      .writeFileString(target, unvaulted.content)
+      .pipe(Effect.mapError(() => invalid(`Could not write ${target}`)))
+
+    return { restored: named.restored.length + unvaulted.restored }
+  })
+
+  return Service.of({ list, reveal, set, remove, known, read, write })
 })
 
 export const layer = Layer.effect(Service, make)
 
-export const node = LayerNode.make({ service: Service, layer, deps: [SecretStore.node, Credential.node] })
+export const node = LayerNode.make({
+  service: Service,
+  layer,
+  deps: [SecretStore.node, Credential.node, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.digest],
+})

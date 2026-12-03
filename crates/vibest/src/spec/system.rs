@@ -187,6 +187,19 @@ const SECRET_IMPORT_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ArgSpec::required_st
     ".env file to import",
 ))];
 
+const SECRET_READ_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ArgSpec::required_string(
+    "file",
+    "File to read",
+))];
+
+const SECRET_WRITE_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Arg(ArgSpec::required_string("file", "File to write")),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "content",
+        "Content with <vibest-secret:NAME> placeholders (default: stdin)",
+    )),
+];
+
 const SECRET_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new("list", "list secret names, never values").params(SECRET_LIST_PARAMS),
     CommandSpec::new("has", "check that secrets exist (exit 0 only when all do)")
@@ -200,6 +213,16 @@ const SECRET_COMMANDS: &[CommandSpec] = &[
         .params(SECRET_SET_PARAMS),
     CommandSpec::new("rm", "remove a secret").params(SECRET_RM_PARAMS),
     CommandSpec::new("import", "import the values of a .env file").params(SECRET_IMPORT_PARAMS),
+    CommandSpec::new(
+        "read",
+        "print a file with stored values shown as <vibest-secret:NAME> placeholders",
+    )
+    .params(SECRET_READ_PARAMS),
+    CommandSpec::new(
+        "write",
+        "write a file, replacing <vibest-secret:NAME> placeholders with stored values",
+    )
+    .params(SECRET_WRITE_PARAMS),
 ];
 
 pub const SECRET: CommandSpec = CommandSpec::new("secret", "manage secrets agents use by name")

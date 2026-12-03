@@ -113,6 +113,87 @@ const checks: ReadonlyArray<Check> = [
       }
     },
   },
+  {
+    id: "SEC3",
+    title:
+      "an agent writes a file through placeholders: the file holds the values, secret read shows placeholders, the agent sees no value, a missing name asks the user",
+    run: async (w) => {
+      const decisions = decisionServer()
+      const catalog = catalogServer(decisions.url)
+
+      try {
+        await writeConfig(w, { providers: localProvider(decisions.url) })
+        await start(w, catalog.url)
+        await saveKey(w, "local")
+        await w.ok(["secret", "set", "stripe-key"], { stdin: `${VALUE}\n` })
+        await w.entry()
+
+        const content = "STRIPE=<vibest-secret:stripe-key>\nJUDGE=<vibest-secret:auth/local>\nPORT=3000\n"
+        const wrote = await w.viaEntry(["secret", "write", ".env", "--content", content])
+        expect(
+          wrote.code === 0 && wrote.stdout.includes("Wrote .env (2 secrets restored)"),
+          `agent write: ${wrote.stdout}`,
+        )
+
+        const env = path.join(w.repository, ".env")
+        const written = await fs.readFile(env, "utf8")
+        expect(written === `STRIPE=${VALUE}\nJUDGE=${FAKE_KEY}\nPORT=3000\n`, `.env on disk: ${written}`)
+
+        const read = await w.viaEntry(["secret", "read", ".env"])
+
+        expect(
+          read.code === 0 &&
+            read.stdout.includes("1\tSTRIPE=<vibest-secret:stripe-key>") &&
+            read.stdout.includes("2\tJUDGE=<vibest-secret:auth/local>") &&
+            read.stdout.includes("3\tPORT=3000"),
+          `agent read: ${read.stdout}`,
+        )
+
+        const missing = await w.viaEntry(["secret", "write", ".env", "--content", "X=<vibest-secret:absent-key>\n"])
+
+        expect(
+          missing.code !== 0 &&
+            missing.stdout.includes("Ask the user to run in a terminal of their own: vibest secret set absent-key"),
+          `missing name: ${missing.stdout}`,
+        )
+
+        expect((await fs.readFile(env, "utf8")) === written, "a failed write leaves the file alone")
+
+        for (const seen of [wrote, read, missing])
+          expect(
+            !seen.stdout.includes(VALUE) && !seen.stdout.includes(FAKE_KEY),
+            `the agent saw a value: ${seen.stdout}`,
+          )
+      } finally {
+        catalog.stop()
+        decisions.stop()
+      }
+    },
+  },
+  {
+    id: "SEC4",
+    title: "an unvaulted secret-like value reads as UNVAULTED and survives writing back what was read",
+    run: async (w) => {
+      await w.freshServer()
+      const unvaulted = "sk-unvaulted-AbCdEfGhIjKlMnOpQrStUvWx"
+      const file = path.join(w.repository, "config.env")
+      const original = `OPENAI_API_KEY=${unvaulted}\nURL=https://example.com/a/b\nPORT=3000\n`
+      await fs.writeFile(file, original)
+
+      const read = await w.ok(["secret", "read", "config.env"])
+      expect(/1\tOPENAI_API_KEY=<vibest-secret:UNVAULTED:sha256:[a-f0-9]{8}>/.test(read), `read: ${read}`)
+      expect(!read.includes(unvaulted) && read.includes("2\tURL=https://example.com/a/b"), `read: ${read}`)
+
+      const back = `${read
+        .trimEnd()
+        .split("\n")
+        .map((line) => line.replace(/^\s*\d+\t/, ""))
+        .join("\n")}\n`
+
+      await w.ok(["secret", "write", "config.env"], { stdin: back })
+      expect((await fs.readFile(file, "utf8")) === original, "the file round-trips through read and write")
+    },
+  },
 ]
 
 export default checks
