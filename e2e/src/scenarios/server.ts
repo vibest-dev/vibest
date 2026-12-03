@@ -88,7 +88,7 @@ const checks: ReadonlyArray<Check> = [
     id: "D1",
     covers: ["D2", "D3", "D4"],
     title:
-      "D1 status without a vibestd reports not running and starts nothing; D2 vibestd starts vibestd in the background; a second vibestd starts no other; D3 a foreground vibestd while one runs does not take over: it says so and exits; the first keeps running; D4 server restart when idle replaces vibestd",
+      "D1 status without a vibestd reports not running and starts nothing; D2 server start starts vibestd in the background; a second server start starts no other; D3 a foreground vibestd while one runs does not take over: it says so and exits; the first keeps running; D4 server restart when idle replaces vibestd",
     run: async (w) => {
       {
         expect((await running(w)).status === "not running", "status says running before any start")

@@ -5,6 +5,7 @@ use std::io;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 use vibest_api_types::PingResult;
@@ -27,8 +28,13 @@ fn unavailable(socket: &Path, message: impl Into<String>) -> ApiError {
 }
 
 pub fn canonical_current_exe() -> io::Result<PathBuf> {
+    static STARTED_FROM: OnceLock<PathBuf> = OnceLock::new();
+    if let Some(exe) = STARTED_FROM.get() {
+        return Ok(exe.clone());
+    }
     let raw = env::current_exe()?;
-    Ok(fs::canonicalize(&raw).unwrap_or(raw))
+    let exe = fs::canonicalize(&raw).unwrap_or(raw);
+    Ok(STARTED_FROM.get_or_init(|| exe).clone())
 }
 
 pub fn vibestd_exec_override() -> Option<OsString> {
