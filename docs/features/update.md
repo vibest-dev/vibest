@@ -101,12 +101,18 @@ checks that it can write there and in the link's directory before it downloads a
 naming the directory and how to go on (run it as the user who installed vibest, or install again where you can write),
 and the link, the version directories and vibestd stay as they were.
 
-## U18. An install owned by a package manager is updated by it
+## U18. An npm, pnpm or bun install is updated by its package manager
 
-`vibest update` does not replace a vibest that npm, pnpm or bun installed. When a newer version is out, it exits 1 and
-names the package manager's command that installs it (for npm, `npm install -g --prefix <prefix> @vibest/cli@<version>`)
-and then `vibest update`; it installs nothing and leaves vibestd running. Once the package manager installed the new
-version, `vibest update` says vibest is up to date, replaces vibestd and restarts the agents (U20).
+When a newer version is out, `vibest update` on a vibest that npm, pnpm or bun installed runs that package manager once to
+install exactly that version (`npm install -g --prefix <prefix> @vibest/cli@<version>`, `pnpm add -g
+@vibest/cli@<version>`, `bun add -g @vibest/cli@<version> @vibest/cli-<target>@<version>`), so the new version is
+downloaded once. It runs the package manager that lives beside the install when there is one and otherwise the one on
+`PATH`, so an npm prefix set with `npm config set prefix`, which holds no npm of its own, is updated in place. Then the
+vibest it installed takes over the update: vibestd answers with the new version and the agents restart, as for an
+`install.sh` install. When the package manager fails, `vibest update` exits 1 with its output, says which version the
+installed vibest reports, and leaves vibestd running. When it succeeds but put the new version somewhere else, the vibest
+it links says so and does not touch vibestd. Checked for npm with node's own prefix, npm with a prefix of its own, pnpm
+and bun, each skipped only when that package manager is not on `PATH`.
 
 ## U19. One update at a time
 

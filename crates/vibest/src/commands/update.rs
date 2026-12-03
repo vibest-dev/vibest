@@ -1,24 +1,26 @@
 mod support;
 
 use std::cmp::Ordering;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use vibest_api::{Client, ensure_daemon, socket_path_in, vibest_home};
 use vibest_api_types::{PROTOCOL, PingResult};
 use vibest_update::{
-    Channel, DownloadProgress, FindingMark, InstallMethod, PlatformTarget, ReleaseConfig,
-    ResolvedRelease, build_http_client, channel_of, compare_versions, detect_install_method,
-    detect_platform_target, download_and_verify, extra_vibests, extract_tar_gz, format_megabytes,
-    install_versioned_layout, link_version, resolve_latest, shell_quote, update_command,
+    Channel, DownloadProgress, FindingMark, GlobalBin, InstallMethod, PackageInstall,
+    PlatformTarget, ReleaseConfig, ResolvedRelease, build_http_client, channel_of,
+    compare_versions, detect_install_method, detect_platform_target, download_and_verify,
+    extra_vibests, extract_tar_gz, format_megabytes, install_command, install_versioned_layout,
+    link_version, resolve_latest, shell_quote,
 };
 
 use self::support::{
-    ProgressLine, TempUpdateDir, check_writable, resolve_curl_bin_dir, run_inherit,
+    ProgressLine, TempUpdateDir, check_writable, resolve_curl_bin_dir, run_captured, run_inherit,
     take_update_lock,
 };
 use crate::VERSION;
-use crate::caller::check_user_only;
+use crate::caller::{check_user_only, non_empty_env};
 use crate::commands::daemon::ping_protocol;
 use crate::commands::daemon::replace::{
     DaemonTarget, ReplaceOutcome, left_message, replace_daemon,
@@ -106,22 +108,60 @@ async fn newer_release(
     Ok(None)
 }
 
-async fn refuse_package_manager_update(
+async fn install_with_package_manager(
     method: &InstallMethod,
     platform: &PlatformTarget,
     self_exe: &Path,
     channel: Channel,
+    client: &Client,
     progress: &mut ProgressLine,
-) -> Result<(), String> {
+) -> Result<Option<Handover>, String> {
     let Some(found) = newer_release(method, platform, channel, progress).await? else {
-        return Ok(());
+        return Ok(None);
     };
-    let latest = found.version();
-    Err(format!(
-        "UpdateError: vibest {latest} is out, and this vibest ({}) belongs to a package manager, so vibest does not replace it. Update it with: {}, then run vibest update again to move vibestd and the agents onto it. Nothing was installed",
-        self_exe.display(),
-        update_command(self_exe, latest, platform)
-    ))
+    let latest = found.version().to_string();
+    let install = install_command(self_exe, &latest, platform);
+    let shown = install.shown();
+    progress.stage(&format!("Installing vibest {latest}: {shown}…"));
+    let ran = run_captured(&install.program, &install.args, &install.env).await;
+    let entry = match ran {
+        Ok(_) => installed_entry(&install).await,
+        Err(output) => Err(format!("failed:\n{output}\n")),
+    };
+    match entry {
+        Ok(entry) => {
+            progress.say(&format!("vibest {latest} installed (was {VERSION})"));
+            Ok(Some(Handover { entry, latest }))
+        }
+        Err(reason) => {
+            let kept = match client.ping().await.ok() {
+                Some(info) => format!("{} was not stopped and keeps working", described(&info)),
+                None => "no vibestd was running, and none was started".to_string(),
+            };
+            let now = probe_version_display(&[self_exe.to_string_lossy().into_owned()]).await;
+            Err(format!(
+                "UpdateError: {shown} {reason}. {} reports {now}, and {kept}. Once that is fixed, run vibest update again",
+                self_exe.display()
+            ))
+        }
+    }
+}
+
+struct Handover {
+    entry: PathBuf,
+    latest: String,
+}
+
+const HANDED_OVER: &str = "VIBEST_UPDATE_INSTALLED";
+
+fn check_handed_over(self_cmd: &[String]) -> Result<(), String> {
+    match non_empty_env(HANDED_OVER) {
+        Some(expected) if expected != VERSION => Err(format!(
+            "UpdateError: the package manager finished installing vibest {expected}, but the vibest it links ({}) is {VERSION}, so it installed {expected} somewhere else. Nothing else was changed: vibestd was not touched",
+            self_cmd.join(" ")
+        )),
+        _ => Ok(()),
+    }
 }
 
 async fn install_curl(
@@ -232,6 +272,39 @@ async fn install_curl(
     Ok(Some((target, rollback)))
 }
 
+async fn installed_entry(install: &PackageInstall) -> Result<PathBuf, String> {
+    let dir = match &install.bin {
+        GlobalBin::Dir(dir) => dir.clone(),
+        GlobalBin::Ask { args, then } => {
+            let answer = run_captured(&install.program, args, &install.env)
+                .await
+                .map_err(|output| {
+                    format!(
+                        "{} {} did not say where it links vibest ({output})",
+                        install.program,
+                        args.join(" ")
+                    )
+                })?;
+            PathBuf::from(answer.trim()).join(then)
+        }
+    };
+    Ok(dir.join("vibest"))
+}
+
+fn hand_over(handover: &Handover, yes: bool) -> String {
+    let entry = &handover.entry;
+    let mut handed = std::process::Command::new(entry);
+    handed.arg("update").env(HANDED_OVER, &handover.latest);
+    if yes {
+        handed.arg("--yes");
+    }
+    let error = handed.exec();
+    format!(
+        "UpdateError: the new vibest is installed, but {} could not be started ({error}); run vibest update again to move vibestd and the agents onto it",
+        entry.display()
+    )
+}
+
 fn detected_platform() -> Result<&'static PlatformTarget, String> {
     detect_platform_target().map_err(|err| format!("UpdateError: {err}"))
 }
@@ -303,9 +376,10 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
     }
 
     let home = vibest_home();
-    let _lock = take_update_lock(&home)?;
+    let lock = take_update_lock(&home)?;
     let mut progress = ProgressLine::new();
     let self_cmd = self_command()?;
+    check_handed_over(&self_cmd)?;
     let self_exe = PathBuf::from(&self_cmd[0]);
     let method = detect_install_method(&self_cmd, Some(&self_exe));
     let socket = socket_path_in(&home);
@@ -330,14 +404,20 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
             self_cmd.join(" ")
         )),
         InstallMethod::Npm(_) => {
-            refuse_package_manager_update(
+            if let Some(handover) = install_with_package_manager(
                 &method,
                 detected_platform()?,
                 &self_exe,
                 channel,
+                &client,
                 &mut progress,
             )
-            .await?;
+            .await?
+            {
+                drop(lock);
+                progress.clear();
+                return Err(hand_over(&handover, command.yes));
+            }
         }
         InstallMethod::Curl { share_dir } => {
             if let Some((installed_target, installed_rollback)) = install_curl(

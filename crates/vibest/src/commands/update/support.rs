@@ -137,6 +137,33 @@ pub(crate) async fn run_inherit(argv: &[String]) -> Result<(), String> {
     ))
 }
 
+pub(crate) async fn run_captured(
+    program: &str,
+    args: &[String],
+    env: &[(String, String)],
+) -> Result<String, String> {
+    let output = Command::new(program)
+        .args(args)
+        .envs(env.iter().map(|(name, value)| (name, value)))
+        .stdin(Stdio::null())
+        .output()
+        .await
+        .map_err(|error| format!("{program}: {error}"))?;
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Err(format!(
+        "{}\n(exit {})",
+        text.trim_end(),
+        output.status.code().unwrap_or(1)
+    ))
+}
+
 pub(crate) fn take_update_lock(home: &Path) -> Result<File, String> {
     let path = home.join("update.lock");
     let failed = |err: io::Error| format!("UpdateError: could not lock {}: {err}", path.display());

@@ -59,7 +59,10 @@ const NPM_CHECKS = [
   "U1",
   "U2",
   "U12",
-  "U18",
+  "U18-npm",
+  "U18-npm-prefix",
+  "U18-pnpm",
+  "U18-bun",
   "U20",
   ...(process.platform === "darwin" ? ["H4"] : []),
 ]

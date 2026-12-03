@@ -41,10 +41,13 @@ pub fn shell_quote(value: &str) -> String {
 
 pub fn owner_of(real_path: &Path) -> Option<PackageManager> {
     let text = real_path.to_string_lossy();
-    if text.contains("/.bun/install/global/node_modules/") {
+    if text.contains("/install/global/node_modules/") {
         return Some(PackageManager::Bun);
     }
-    if text.contains("/.pnpm/") || text.contains("/pnpm/global/") {
+    if text.contains("/.pnpm/")
+        || text.contains("/pnpm/global/")
+        || text.contains("/links/@vibest/cli")
+    {
         return Some(PackageManager::Pnpm);
     }
     if let Some(index) = text.find("/lib/node_modules/@vibest/")
@@ -80,19 +83,115 @@ pub fn detect_install_method(self_argv: &[String], real_path: Option<&Path>) -> 
     InstallMethod::DevCheckout
 }
 
-pub fn update_command(real_path: &Path, version: &str, target: &PlatformTarget) -> String {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GlobalBin {
+    Dir(PathBuf),
+    Ask {
+        args: Vec<String>,
+        then: &'static str,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PackageInstall {
+    pub program: String,
+    pub args: Vec<String>,
+    pub env: Vec<(String, String)>,
+    pub bin: GlobalBin,
+}
+
+impl PackageInstall {
+    pub fn shown(&self) -> String {
+        let env = self
+            .env
+            .iter()
+            .filter(|(name, _)| name != "PATH")
+            .map(|(name, value)| format!("{name}={}", shell_quote(value)));
+        let argv = std::iter::once(&self.program)
+            .chain(&self.args)
+            .map(|arg| shell_quote(arg));
+        env.chain(argv).collect::<Vec<_>>().join(" ")
+    }
+}
+
+pub fn install_command(real_path: &Path, version: &str, target: &PlatformTarget) -> PackageInstall {
     let package = format!("@vibest/cli@{version}");
+    let text = real_path.to_string_lossy();
     match owner_of(real_path) {
         Some(PackageManager::Bun) => {
-            format!("bun add -g {package} @vibest/cli-{}@{version}", target.id)
+            let home = text
+                .split_once("/install/global/node_modules/")
+                .map(|(home, _)| PathBuf::from(home));
+            let platform_package = format!("@vibest/cli-{}@{version}", target.id);
+            let program = manager_in(home.as_ref().map(|dir| dir.join("bin")), "bun");
+            PackageInstall {
+                program,
+                args: vec!["add".into(), "-g".into(), package, platform_package],
+                env: home
+                    .as_ref()
+                    .map(|dir| vec![("BUN_INSTALL".into(), dir.to_string_lossy().into_owned())])
+                    .unwrap_or_default(),
+                bin: match home {
+                    Some(dir) => GlobalBin::Dir(dir.join("bin")),
+                    None => GlobalBin::Ask {
+                        args: vec!["pm".into(), "bin".into(), "-g".into()],
+                        then: "",
+                    },
+                },
+            }
         }
-        Some(PackageManager::Pnpm) => format!("pnpm add -g {package}"),
-        Some(PackageManager::Npm { prefix }) => format!(
-            "npm install -g --prefix {} {package}",
-            shell_quote(&prefix.to_string_lossy())
-        ),
-        Some(PackageManager::NpmDefault) | None => format!("npm install -g {package}"),
+        Some(PackageManager::Pnpm) => {
+            let home = text
+                .split_once("/global/")
+                .map(|(home, _)| PathBuf::from(home));
+            PackageInstall {
+                program: manager_in(home.clone(), "pnpm"),
+                args: vec!["add".into(), "-g".into(), package],
+                env: home.map(pnpm_home_env).unwrap_or_default(),
+                bin: GlobalBin::Ask {
+                    args: vec!["bin".into(), "-g".into()],
+                    then: "",
+                },
+            }
+        }
+        Some(PackageManager::Npm { prefix }) => PackageInstall {
+            program: manager_in(Some(prefix.join("bin")), "npm"),
+            args: vec![
+                "install".into(),
+                "-g".into(),
+                "--prefix".into(),
+                prefix.to_string_lossy().into_owned(),
+                package,
+            ],
+            env: Vec::new(),
+            bin: GlobalBin::Dir(prefix.join("bin")),
+        },
+        Some(PackageManager::NpmDefault) | None => PackageInstall {
+            program: "npm".into(),
+            args: vec!["install".into(), "-g".into(), package],
+            env: Vec::new(),
+            bin: GlobalBin::Ask {
+                args: vec!["prefix".into(), "-g".into()],
+                then: "bin",
+            },
+        },
     }
+}
+
+fn manager_in(dir: Option<PathBuf>, name: &str) -> String {
+    dir.map(|dir| dir.join(name))
+        .filter(|path| path.is_file())
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|| name.to_string())
+}
+
+fn pnpm_home_env(home: PathBuf) -> Vec<(String, String)> {
+    let home = home.to_string_lossy().into_owned();
+    let path = std::env::var("PATH").unwrap_or_default();
+    vec![
+        ("PNPM_HOME".into(), home.clone()),
+        ("PATH".into(), format!("{home}/bin:{home}:{path}")),
+    ]
 }
 
 pub fn remove_command(link: &Path, real_path: &Path) -> String {
@@ -226,6 +325,16 @@ mod tests {
 
         assert_eq!(
             detect_install_method(
+                &["/Users/me/Library/pnpm/bin/vibest".to_string()],
+                Some(Path::new(
+                    "/Users/me/Library/pnpm/store/v11/links/@vibest/cli-darwin-arm64/0.1.0/6a5f/node_modules/@vibest/cli-darwin-arm64/bin/vibest"
+                )),
+            ),
+            InstallMethod::Npm(PackageManager::Pnpm)
+        );
+
+        assert_eq!(
+            detect_install_method(
                 &["bun".to_string(), "packages/cli/src/main.ts".to_string()],
                 None,
             ),
@@ -239,12 +348,19 @@ mod tests {
     }
 
     #[test]
-    fn builds_package_manager_update_and_remove_commands() {
+    fn builds_package_manager_install_and_remove_commands() {
         let target = find_target("darwin-arm64").unwrap();
         let bun_real = Path::new("/u/.bun/install/global/node_modules/@vibest/cli/bin/vibest");
         assert_eq!(
-            update_command(bun_real, "0.2.0", target),
-            "bun add -g @vibest/cli@0.2.0 @vibest/cli-darwin-arm64@0.2.0"
+            install_command(bun_real, "0.2.0", target).shown(),
+            "BUN_INSTALL=/u/.bun bun add -g @vibest/cli@0.2.0 @vibest/cli-darwin-arm64@0.2.0"
+        );
+        let pnpm_real = Path::new(
+            "/u/Library/pnpm/global/5/.pnpm/@vibest+cli@0.1.0/node_modules/@vibest/cli/bin/vibest",
+        );
+        assert_eq!(
+            install_command(pnpm_real, "0.2.0", target).shown(),
+            "PNPM_HOME=/u/Library/pnpm pnpm add -g @vibest/cli@0.2.0"
         );
         assert_eq!(
             remove_command(Path::new("/u/.bun/bin/vibest"), bun_real),
@@ -253,7 +369,7 @@ mod tests {
 
         let npm_real = Path::new("/opt/my node/lib/node_modules/@vibest/cli/bin/vibest");
         assert_eq!(
-            update_command(npm_real, "0.2.0", target),
+            install_command(npm_real, "0.2.0", target).shown(),
             "npm install -g --prefix '/opt/my node' @vibest/cli@0.2.0"
         );
         assert_eq!(

@@ -13,8 +13,8 @@ pub use download::{
 };
 pub use error::UpdateError;
 pub use method::{
-    InstallMethod, PackageManager, detect_install_method, owner_of, probe_binary_version,
-    remove_command, shell_quote, update_command,
+    GlobalBin, InstallMethod, PackageInstall, PackageManager, detect_install_method,
+    install_command, owner_of, probe_binary_version, remove_command, shell_quote,
 };
 pub use release::{
     Channel, DEFAULT_GITHUB_RELEASES_URL, DEFAULT_HTTP_TIMEOUT, DEFAULT_NPM_REGISTRY_URL,
