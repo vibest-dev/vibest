@@ -2,29 +2,10 @@ import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
 import { api, type HcFailure, type HcClient, HcTransportError, type Notice } from "@vibest/herdr-core-sdk"
 import type * as VibestPlugin from "@vibest/plugin/effect"
 import { Runtime as RuntimeApi } from "@vibest/plugin/effect"
-import {
-  follow,
-  inLoginShell,
-  isInteractiveShell,
-  isShellHandoff,
-  launchLine,
-  shellWaiters,
-  typedLine,
-} from "@vibest/plugin/effect/launch"
+import { isInteractiveShell, isShellHandoff } from "@vibest/plugin/effect/launch"
+import { shellRuntime } from "@vibest/plugin/effect/shell-terminal"
 import { SessionPrefix } from "@vibest/schema/id"
-import {
-  Config,
-  Duration,
-  Effect,
-  type FileSystem,
-  Option,
-  type Path,
-  Predicate,
-  PubSub,
-  type Scope,
-  Schema,
-  Stream,
-} from "effect"
+import { Config, type Duration, Effect, Layer, Option, Predicate, type Scope, Schema, Stream } from "effect"
 
 export const HcTerminal = Schema.Struct({
   address: Schema.NonEmptyString,
@@ -63,22 +44,6 @@ export const LABEL = {
   seen: "herdr.seen",
   typed: "vibest.typed",
 } as const
-
-export const TYPED_LAUNCH_MS = 120_000
-
-export const shellTypedRecently = (
-  labels: Readonly<Record<string, string>> | undefined,
-  atShellNow: boolean,
-  now: number,
-  windowMs: number,
-): boolean => {
-  if (!atShellNow) return false
-  const typed = labels?.[LABEL.typed]
-
-  if (typed === undefined || !/^\d+$/.test(typed)) return false
-
-  return now - Number(typed) < windowMs
-}
 
 const SEEN_EVENTS = new Set(["turn", "labels"])
 
@@ -161,11 +126,10 @@ const decodeCreated = Schema.decodeUnknownSync(api.Terminal)
 const decodeStatus = Schema.decodeUnknownSync(Schema.Struct({ status: Schema.optional(Schema.NullOr(api.Status)) }))
 const decodeForeground = Schema.decodeUnknownSync(Schema.NullishOr(api.Foreground))
 
-type Core = {
-  readonly hc: HcClient
-  readonly busy: Set<string>
-  readonly waiters: ReturnType<typeof shellWaiters>
-}
+const runsProgram = (t: api.Terminal) =>
+  t.state === "live" && t.argv.length > 0 && !atShell(t.foreground ?? { name: t.argv[0]!, argv: t.argv })
+
+const INCOMPATIBLE = ["HcGenerationMismatch", "HcCoreTooOld", "HcMethodsMissing"] as const
 
 export const make = (deps: {
   readonly connect: (socketPath: string) => Effect.Effect<HcClient>
@@ -178,399 +142,275 @@ export const make = (deps: {
   readonly locate?: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["locate"]
 }): Effect.Effect<Runtime> =>
   Effect.gen(function* () {
-    const { connect, scope } = deps
-    const typedLaunchMs = Duration.toMillis(deps.typedLaunch ?? Duration.millis(TYPED_LAUNCH_MS))
-    const events = yield* PubSub.unbounded<RuntimeEvent>()
-    const cores = new Map<string, Core>()
-    const home = yield* connect(deps.socket)
+    const home = yield* deps.connect(deps.socket)
+    const clients = new Map<string, HcClient>([[deps.socket, home]])
 
     const shell =
       Option.getOrElse(yield* Config.option(Config.String("SHELL")).pipe(Effect.orDie), () => "") || "/bin/sh"
 
-    const exited = (socket: string, core: Core, address: string) => {
-      core.busy.delete(address)
+    const at = (socket: string, address: string) => hcTerminal(socket, address, deps.socket)
 
-      return core.waiters
-        .wake(address)
-        .pipe(
-          Effect.andThen(
-            PubSub.publish(events, { type: "exited", terminal: hcTerminal(socket, address, deps.socket) }),
-          ),
-        )
-    }
+    return yield* shellRuntime<HcTerminal>(
+      {
+        scope: deps.scope,
+        shell,
+        platform: Layer.mergeAll(NodeFileSystem.layer, NodePath.layer),
+        typedLaunch: deps.typedLaunch,
+      },
+      (kit) =>
+        Effect.sync(() => {
+          const clientAt = (socket: string) =>
+            Effect.gen(function* () {
+              const client = clients.get(socket) ?? (yield* deps.connect(socket))
+              clients.set(socket, client)
+              yield* kit.follow(socket)
 
-    const track = (core: Core, t: api.Terminal) => {
-      if (t.state === "live" && t.argv.length > 0 && !atShell(t.foreground ?? { name: t.argv[0]!, argv: t.argv }))
-        core.busy.add(t.address)
-    }
-
-    const onNotice = (socket: string, core: Core, notice: Notice): Effect.Effect<void, HcFailure> => {
-      if (Predicate.isTagged(notice, "Subscribed"))
-        return Effect.gen(function* () {
-          core.busy.clear()
-
-          for (const t of notice.result.terminals) track(core, t)
-
-          for (const t of notice.result.terminals) if (!core.busy.has(t.address)) yield* core.waiters.wake(t.address)
-          yield* PubSub.publish(events, { type: "reset" })
-        })
-
-      if (Predicate.isTagged(notice, "Notification"))
-        return notice.method === "missed"
-          ? Effect.fail(new HcTransportError({ method: "events.subscribe", message: "missed events" }))
-          : Effect.void
-      const { type, terminal, data } = notice.event
-
-      if (type === "created") {
-        track(core, decodeCreated(data))
-
-        return Effect.void
-      }
-
-      if (EXIT_EVENTS.has(type)) return exited(socket, core, terminal)
-
-      if (type === "status") {
-        const state = agentStateOf(decodeStatus(data).status)
-
-        return state === "unknown"
-          ? Effect.void
-          : PubSub.publish(events, {
-              type: "state",
-              terminal: hcTerminal(socket, terminal, deps.socket),
-              state,
+              return client
             })
-      }
 
-      if (SEEN_EVENTS.has(type))
-        return PubSub.publish(events, {
-          type: "seen",
-          terminal: hcTerminal(socket, terminal, deps.socket),
-        })
+          const reach = (terminal: HcTerminal) =>
+            clientAt(terminal.socket ?? deps.socket).pipe(Effect.map((hc) => ({ hc, address: terminal.address })))
 
-      if (type === "foreground") {
-        if (!atShell(decodeForeground(data))) {
-          core.busy.add(terminal)
+          const on = <A>(terminal: HcTerminal, use: (hc: HcClient, address: string) => Effect.Effect<A, HcFailure>) =>
+            reach(terminal).pipe(Effect.flatMap(({ hc, address }) => failWith(use(hc, address))))
 
-          return core.hc
-            .call("terminal.label", { terminal, labels: { [LABEL.typed]: "" } })
-            .pipe(Effect.asVoid, Effect.ignore)
-        }
+          const get = (terminal: HcTerminal) =>
+            on(terminal, (hc, address) => hc.call("terminal.get", { terminal: address }))
 
-        return core.busy.has(terminal) ? exited(socket, core, terminal) : core.waiters.wake(terminal)
-      }
+          const label = (terminal: HcTerminal, labels: Record<string, string>) =>
+            on(terminal, (hc, address) => hc.call("terminal.label", { terminal: address, labels })).pipe(Effect.asVoid)
 
-      return Effect.void
-    }
+          const onNotice = (socket: string, notice: Notice): Effect.Effect<void, HcFailure> => {
+            if (Predicate.isTagged(notice, "Subscribed"))
+              return kit.reset(
+                socket,
+                notice.result.terminals.map((t) => [at(socket, t.address), runsProgram(t)] as const),
+              )
 
-    const subscribeOnce = (socket: string, core: Core) =>
-      Effect.suspend(() => {
-        let subscribed = false
+            if (Predicate.isTagged(notice, "Notification"))
+              return notice.method === "missed"
+                ? Effect.fail(new HcTransportError({ method: "events.subscribe", message: "missed events" }))
+                : Effect.void
+            const { type, data } = notice.event
+            const terminal = at(socket, notice.event.terminal)
 
-        return core.hc.subscribe({ labels: { [LABEL.runtime]: KIND } }).pipe(
-          Stream.runForEach((notice) =>
-            onNotice(socket, core, notice).pipe(
-              Effect.tap(() =>
-                Effect.sync(() => {
-                  if (Predicate.isTagged(notice, "Subscribed")) subscribed = true
-                }),
-              ),
-            ),
-          ),
-          Effect.ignore,
-          Effect.map(() => subscribed),
-        )
-      })
+            if (type === "created") {
+              if (runsProgram(decodeCreated(data))) kit.running(terminal)
 
-    const coreAt = (socket: string) =>
-      Effect.gen(function* () {
-        const known = cores.get(socket)
+              return Effect.void
+            }
 
-        if (known !== undefined) return known
+            if (EXIT_EVENTS.has(type)) return kit.exited(terminal)
 
-        const core: Core = {
-          hc: socket === deps.socket ? home : yield* connect(socket),
-          busy: new Set(),
-          waiters: shellWaiters(),
-        }
+            if (type === "status") {
+              const state = agentStateOf(decodeStatus(data).status)
 
-        cores.set(socket, core)
-        yield* follow(
-          subscribeOnce(socket, core),
-          PubSub.publish(events, { type: "reset" }),
-          socket === deps.socket ? Number.POSITIVE_INFINITY : FOLLOW_ATTEMPTS,
-        ).pipe(Effect.ensuring(Effect.sync(() => cores.delete(socket))), Effect.forkIn(scope))
+              return state === "unknown" ? Effect.void : kit.publish({ type: "state", terminal, state })
+            }
 
-        return core
-      })
+            if (SEEN_EVENTS.has(type)) return kit.publish({ type: "seen", terminal })
 
-    const reach = (terminal: HcTerminal) =>
-      Effect.gen(function* () {
-        const socket = terminal.socket ?? deps.socket
-        const core = yield* coreAt(socket)
+            if (type === "foreground")
+              return kit.foreground(terminal, atShell(decodeForeground(data)) ? "shell" : "program")
 
-        return { hc: core.hc, core, socket, address: terminal.address }
-      })
+            return Effect.void
+          }
 
-    const get = (terminal: Terminal) =>
-      reach(terminal).pipe(
-        Effect.flatMap(({ hc, address }) => failWith(hc.call("terminal.get", { terminal: address }))),
-      )
+          const subscribe = (socket: string) =>
+            Effect.suspend(() => {
+              let subscribed = false
+              const hc = clients.get(socket) ?? home
 
-    const blocked = (e: { readonly message: string }) =>
-      Effect.succeed({ status: "blocked" as const, reason: e.message })
-
-    const status: Runtime["status"] = () =>
-      home.hello.pipe(
-        Effect.as({ status: "online" as const }),
-        Effect.catchTag(["HcGenerationMismatch", "HcCoreTooOld", "HcMethodsMissing"], blocked),
-        Effect.catch(() =>
-          Effect.succeed({
-            status: "offline" as const,
-            reason: `no herdr-core answers at ${home.socketPath} (start one with hc server start)`,
-          }),
-        ),
-      )
-
-    const report = (
-      name: string,
-      checks: ReadonlyArray<VibestPlugin.Runtime.RuntimeCheck> = [],
-    ): VibestPlugin.Runtime.RuntimeReport => ({ name, checks })
-
-    const incompatible = () => Effect.succeed(report("herdr-core"))
-
-    const doctor: NonNullable<Runtime["doctor"]> = () =>
-      home.hello.pipe(
-        Effect.map((hello) => report(`herdr-core ${hello.version.replace(/^hc /, "")}`)),
-        Effect.catchTag(["HcGenerationMismatch", "HcCoreTooOld", "HcMethodsMissing"], incompatible),
-        Effect.catch(() =>
-          Effect.succeed(
-            report("herdr-core", [{ ok: false, text: "herdr-core is not running", fix: "hc server start" }]),
-          ),
-        ),
-      )
-
-    const typeLine = (hc: HcClient, address: string, text: string) =>
-      failWith(hc.call("terminal.send", { terminal: address, text })).pipe(Effect.asVoid)
-
-    const written = <A>(line: Effect.Effect<A, { readonly message: string }, FileSystem.FileSystem | Path.Path>) =>
-      line.pipe(
-        Effect.mapError((e) => new RuntimeApi.RuntimeError({ code: "failed", message: e.message })),
-        Effect.provide(NodeFileSystem.layer),
-        Effect.provide(NodePath.layer),
-      )
-
-    const typed = (launch: VibestPlugin.Launch) => written(typedLine(launch))
-
-    const argvOf = (launch: VibestPlugin.Launch) =>
-      launch.argv.length === 0 || isShellHandoff(launch)
-        ? Effect.succeed([])
-        : written(launchLine(launch)).pipe(Effect.map((argv) => inLoginShell(shell, argv)))
-
-    const open: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["open"] = (input) =>
-      Effect.gen(function* () {
-        const targetSocket = input.parent?.socket ?? input.near?.socket ?? deps.socket
-        const parentAddress = input.parent?.address
-        const project = input.launch.env["VIBEST_PROJECT_ID"]
-        const session = input.launch.env["VIBEST_SESSION_ID"]
-        const argv = yield* argvOf(input.launch)
-        const { VIBEST_EXECUTION: _, ...shellEnv } = input.launch.env
-
-        const runOn = (socket: string, parent: string | undefined) =>
-          Effect.gen(function* () {
-            const core = yield* coreAt(socket)
-            let attempt = 0
-
-            const started = yield* failWith(
-              Effect.suspend(() =>
-                core.hc.call("terminal.run", {
-                  argv: [...argv],
-                  name: terminalName(input, attempt++),
-                  cwd: input.cwd,
-                  env: shellEnv,
-                  labels: {
-                    [LABEL.runtime]: KIND,
-                    [LABEL.seen]: "0",
-                    ...(project !== undefined && { [LABEL.project]: project }),
-                    ...(session !== undefined && { [LABEL.session]: session }),
-                  },
-                  keep: true,
-                  no_notify: true,
-                  ...(parent !== undefined ? { parent, outlive_parent: true } : { no_parent: true }),
-                }),
-              ).pipe(
-                Effect.retry({
-                  while: (e) => Predicate.isTagged(e, "HcError") && e.kind === "name_taken",
-                  times: 8,
-                }),
-              ),
-            )
-
-            return hcTerminal(socket, started.address, deps.socket)
-          })
-
-        if (parentAddress === undefined && targetSocket === deps.socket) return yield* runOn(deps.socket, undefined)
-
-        return yield* runOn(targetSocket, parentAddress).pipe(
-          Effect.catchIf(
-            (e) =>
-              (parentAddress !== undefined && e.code === "not_found") ||
-              (targetSocket !== deps.socket && e.code === "unreachable"),
-            (e) => runOn(e.code === "unreachable" ? deps.socket : targetSocket, undefined),
-          ),
-        )
-      })
-
-    const send: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["send"] = (terminal, { text, keys }) =>
-      Effect.gen(function* () {
-        const { hc, address } = yield* reach(terminal)
-
-        if (text !== undefined) yield* failWith(hc.call("terminal.send", { terminal: address, text }))
-
-        if (keys !== undefined && keys.length > 0)
-          yield* failWith(hc.call("terminal.keys", { terminal: address, keys: [...keys] }))
-      })
-
-    const read: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["read"] = (terminal, lines) =>
-      reach(terminal).pipe(
-        Effect.flatMap(({ hc, address }) => failWith(hc.call("terminal.read", { terminal: address, lines }))),
-        Effect.map((r) => r.text),
-      )
-
-    const state: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["state"]> = (terminal) =>
-      get(terminal).pipe(
-        Effect.flatMap((t) =>
-          t.state === "live"
-            ? Effect.succeed(agentStateOf(t.status))
-            : Effect.fail(
-                new RuntimeApi.RuntimeError({
-                  code: "not_found",
-                  message: `terminal ${formatHcTerminal(terminal)} has finished`,
-                }),
-              ),
-        ),
-      )
-
-    const process: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["process"] = (terminal) =>
-      get(terminal).pipe(
-        Effect.map((t) => {
-          if (t.state !== "live")
-            return t.exit_code === null || t.exit_code === undefined
-              ? { running: false }
-              : { running: false, exitCode: t.exit_code }
-
-          if (!atShell(t.foreground)) return { running: true }
-
-          return { running: shellTypedRecently(t.labels, true, Date.now(), typedLaunchMs) }
-        }),
-      )
-
-    const close: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["close"] = (terminal) =>
-      Effect.gen(function* () {
-        const { hc, address } = yield* reach(terminal)
-        const t = yield* failWith(hc.call("terminal.get", { terminal: address }))
-
-        if (t.state === "live") yield* failWith(hc.call("terminal.kill", { terminal: address }))
-        yield* failWith(hc.call("terminal.rm", { terminal: address }))
-      }).pipe(
-        Effect.catchIf(
-          (e) => e.code === "not_found",
-          () => Effect.void,
-        ),
-      )
-
-    const backToShell = (core: Core, address: string, terminal: HcTerminal) =>
-      core.waiters.backToShell(
-        address,
-        formatHcTerminal(terminal),
-        failWith(core.hc.call("terminal.get", { terminal: address })).pipe(
-          Effect.flatMap((t) =>
-            t.state === "live"
-              ? Effect.succeed(atShell(t.foreground))
-              : Effect.fail(
-                  new RuntimeApi.RuntimeError({
-                    code: "not_found",
-                    message: `terminal ${formatHcTerminal(terminal)} has finished`,
-                  }),
+              return hc.subscribe({ labels: { [LABEL.runtime]: KIND } }).pipe(
+                Stream.runForEach((notice) =>
+                  onNotice(socket, notice).pipe(
+                    Effect.tap(() =>
+                      Effect.sync(() => {
+                        if (Predicate.isTagged(notice, "Subscribed")) subscribed = true
+                      }),
+                    ),
+                  ),
                 ),
-          ),
-        ),
-      )
+                Effect.ignore,
+                Effect.map(() => subscribed),
+              )
+            })
 
-    const run: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["run"]> = (terminal, launch) =>
-      Effect.gen(function* () {
-        const { hc, core, address } = yield* reach(terminal)
-        yield* backToShell(core, address, terminal)
-        yield* typeLine(hc, address, yield* typed(launch))
-        yield* failWith(
-          hc.call("terminal.label", { terminal: address, labels: { [LABEL.typed]: String(Date.now()) } }),
-        ).pipe(Effect.asVoid)
-      })
+          const report = (
+            name: string,
+            checks: ReadonlyArray<VibestPlugin.Runtime.RuntimeCheck> = [],
+          ): VibestPlugin.Runtime.RuntimeReport => ({ name, checks })
 
-    const seen: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["seen"]> = (terminal) =>
-      get(terminal).pipe(Effect.map(seenOf))
+          const open: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["open"] = (input) =>
+            Effect.gen(function* () {
+              const targetSocket = input.parent?.socket ?? input.near?.socket ?? deps.socket
+              const parentAddress = input.parent?.address
+              const project = input.launch.env["VIBEST_PROJECT_ID"]
+              const session = input.launch.env["VIBEST_SESSION_ID"]
+              const argv = isShellHandoff(input.launch) ? [] : ((yield* kit.program(input.launch)) ?? [])
+              const { VIBEST_EXECUTION: _, ...shellEnv } = input.launch.env
 
-    const see: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["see"]> = (terminal, finished) =>
-      reach(terminal).pipe(
-        Effect.flatMap(({ hc, address }) =>
-          failWith(hc.call("terminal.label", { terminal: address, labels: { [LABEL.seen]: String(finished) } })),
-        ),
-        Effect.asVoid,
-      )
+              const runOn = (socket: string, parent: string | undefined) =>
+                Effect.gen(function* () {
+                  const hc = yield* clientAt(socket)
+                  let attempt = 0
 
-    const present: VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["present"] = (terminal, info) => {
-      const session = info[PRESENT_SESSION]
-      const project = info[PRESENT_PROJECT_ID]
+                  const started = yield* failWith(
+                    Effect.suspend(() =>
+                      hc.call("terminal.run", {
+                        argv: [...argv],
+                        name: terminalName(input, attempt++),
+                        cwd: input.cwd,
+                        env: shellEnv,
+                        labels: {
+                          [LABEL.runtime]: KIND,
+                          [LABEL.seen]: "0",
+                          ...(project !== undefined && { [LABEL.project]: project }),
+                          ...(session !== undefined && { [LABEL.session]: session }),
+                        },
+                        keep: true,
+                        no_notify: true,
+                        ...(parent !== undefined ? { parent, outlive_parent: true } : { no_parent: true }),
+                      }),
+                    ).pipe(
+                      Effect.retry({
+                        while: (e) => Predicate.isTagged(e, "HcError") && e.kind === "name_taken",
+                        times: 8,
+                      }),
+                    ),
+                  )
 
-      if (session === undefined || session === "" || project === undefined || project === "") return Effect.void
+                  return at(socket, started.address)
+                })
 
-      return reach(terminal).pipe(
-        Effect.flatMap(({ hc, address }) =>
-          failWith(
-            hc.call("terminal.label", {
-              terminal: address,
-              labels: {
-                [LABEL.runtime]: KIND,
-                [LABEL.project]: project,
-                [LABEL.session]: session,
-                "herdr.space": "",
-                "herdr.tab": "",
-                [LABEL.typed]: String(Date.now()),
+              if (parentAddress === undefined && targetSocket === deps.socket)
+                return yield* runOn(deps.socket, undefined)
+
+              return yield* runOn(targetSocket, parentAddress).pipe(
+                Effect.catchIf(
+                  (e) =>
+                    (parentAddress !== undefined && e.code === "not_found") ||
+                    (targetSocket !== deps.socket && e.code === "unreachable"),
+                  (e) => runOn(e.code === "unreachable" ? deps.socket : targetSocket, undefined),
+                ),
+              )
+            })
+
+          const finished = (terminal: HcTerminal) => `terminal ${formatHcTerminal(terminal)} has finished`
+
+          return {
+            channel: (terminal) => terminal.socket ?? deps.socket,
+            attempts: (socket) => (socket === deps.socket ? Number.POSITIVE_INFINITY : FOLLOW_ATTEMPTS),
+            subscribe,
+            info: (terminal) =>
+              get(terminal).pipe(
+                Effect.map((t) => {
+                  const typed = t.labels[LABEL.typed]
+
+                  return {
+                    ...(t.state !== "live" && {
+                      ended: { reason: finished(terminal), exitCode: t.exit_code ?? undefined },
+                    }),
+                    foreground:
+                      t.foreground === null || t.foreground === undefined
+                        ? "starting"
+                        : atShell(t.foreground)
+                          ? "shell"
+                          : "program",
+                    typedAt: typed === undefined || !/^\d+$/.test(typed) ? undefined : Number(typed),
+                  }
+                }),
+              ),
+            type: (terminal, text) =>
+              on(terminal, (hc, address) => hc.call("terminal.send", { terminal: address, text })).pipe(Effect.asVoid),
+            typed: (terminal, typedAt) =>
+              label(terminal, { [LABEL.typed]: typedAt === undefined ? "" : String(typedAt) }),
+            close: (terminal) =>
+              Effect.gen(function* () {
+                const t = yield* get(terminal)
+
+                if (t.state === "live")
+                  yield* on(terminal, (hc, address) => hc.call("terminal.kill", { terminal: address }))
+                yield* on(terminal, (hc, address) => hc.call("terminal.rm", { terminal: address }))
+              }),
+            definition: {
+              id: KIND,
+              ...(deps.name !== undefined && { name: deps.name }),
+              ...(deps.caller !== undefined && { caller: deps.caller }),
+              ...(deps.link !== undefined && { link: deps.link }),
+              ...(deps.locate !== undefined && { locate: deps.locate }),
+              terminal: HcTerminal,
+              format: formatHcTerminal,
+              status: () =>
+                home.hello.pipe(
+                  Effect.as({ status: "online" as const }),
+                  Effect.catchTag(INCOMPATIBLE, (e) =>
+                    Effect.succeed({ status: "blocked" as const, reason: e.message }),
+                  ),
+                  Effect.catch(() =>
+                    Effect.succeed({
+                      status: "offline" as const,
+                      reason: `no herdr-core answers at ${home.socketPath} (start one with hc server start)`,
+                    }),
+                  ),
+                ),
+              doctor: () =>
+                home.hello.pipe(
+                  Effect.map((hello) => report(`herdr-core ${hello.version.replace(/^hc /, "")}`)),
+                  Effect.catchTag(INCOMPATIBLE, () => Effect.succeed(report("herdr-core"))),
+                  Effect.catch(() =>
+                    Effect.succeed(
+                      report("herdr-core", [{ ok: false, text: "herdr-core is not running", fix: "hc server start" }]),
+                    ),
+                  ),
+                ),
+              open,
+              send: (terminal, { text, keys }) =>
+                Effect.gen(function* () {
+                  if (text !== undefined)
+                    yield* on(terminal, (hc, address) => hc.call("terminal.send", { terminal: address, text }))
+
+                  if (keys !== undefined && keys.length > 0)
+                    yield* on(terminal, (hc, address) =>
+                      hc.call("terminal.keys", { terminal: address, keys: [...keys] }),
+                    )
+                }),
+              read: (terminal, lines) =>
+                on(terminal, (hc, address) => hc.call("terminal.read", { terminal: address, lines })).pipe(
+                  Effect.map((r) => r.text),
+                ),
+              state: (terminal) =>
+                get(terminal).pipe(
+                  Effect.flatMap((t) =>
+                    t.state === "live"
+                      ? Effect.succeed(agentStateOf(t.status))
+                      : Effect.fail(new RuntimeApi.RuntimeError({ code: "not_found", message: finished(terminal) })),
+                  ),
+                ),
+              seen: (terminal) => get(terminal).pipe(Effect.map(seenOf)),
+              see: (terminal, finishedTurn) => label(terminal, { [LABEL.seen]: String(finishedTurn) }),
+              present: (terminal, info) => {
+                const session = info[PRESENT_SESSION]
+                const project = info[PRESENT_PROJECT_ID]
+
+                if (session === undefined || session === "" || project === undefined || project === "")
+                  return Effect.void
+
+                return label(terminal, {
+                  [LABEL.runtime]: KIND,
+                  [LABEL.project]: project,
+                  [LABEL.session]: session,
+                  "herdr.space": "",
+                  "herdr.tab": "",
+                  [LABEL.typed]: String(Date.now()),
+                })
               },
-            }),
-          ),
-        ),
-        Effect.asVoid,
-      )
-    }
-
-    const attach: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["attach"]> = (_target, terminal) => {
-      if (terminal === undefined) return []
-      const socket = terminal.socket ?? deps.socket
-
-      return ["env", `HC_SOCKET=${socket}`, "hc", "attach", terminal.address]
-    }
-
-    return RuntimeApi.define({
-      id: KIND,
-      ...(deps.name !== undefined && { name: deps.name }),
-      ...(deps.caller !== undefined && { caller: deps.caller }),
-      ...(deps.link !== undefined && { link: deps.link }),
-      ...(deps.locate !== undefined && { locate: deps.locate }),
-      terminal: HcTerminal,
-      format: formatHcTerminal,
-      status,
-      open,
-      send,
-      read,
-      process,
-      state,
-      close,
-      run,
-      present,
-      doctor,
-      attach,
-      seen,
-      see,
-      events: RuntimeApi.eventsFrom(events),
-    })
+              attach: (_target, terminal) =>
+                terminal === undefined
+                  ? []
+                  : ["env", `HC_SOCKET=${terminal.socket ?? deps.socket}`, "hc", "attach", terminal.address],
+            },
+          }
+        }),
+    )
   })

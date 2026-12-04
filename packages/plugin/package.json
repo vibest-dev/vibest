@@ -17,6 +17,7 @@
     ".": "./src/promise/index.ts",
     "./effect": "./src/effect/index.ts",
     "./effect/launch": "./src/effect/launch.ts",
+    "./effect/shell-terminal": "./src/effect/shell-terminal.ts",
     "./host": "./src/host.ts",
     "./promise/adapter": "./src/promise/adapter.ts",
     "./testing": "./src/testing.ts"

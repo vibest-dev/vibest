@@ -2,6 +2,7 @@ import { BunServices, BunSocket, BunSocketServer } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { hcClient } from "@vibest/herdr-core-sdk"
 import type * as VibestPlugin from "@vibest/plugin/effect"
+import { TYPED_LAUNCH_MS } from "@vibest/plugin/effect/shell-terminal"
 import {
   Cause,
   Deferred,
@@ -18,7 +19,7 @@ import {
 } from "effect"
 import * as Socket from "effect/socket/Socket"
 
-import { hcTerminal, LABEL, TYPED_LAUNCH_MS, make } from "../src/terminal-runtime.ts"
+import { hcTerminal, LABEL, make } from "../src/terminal-runtime.ts"
 
 const shell = { argv: ["/bin/zsh"], cwd: "/tmp", name: "zsh", pid: 100 }
 const sleeping = { argv: ["sleep", "5"], cwd: "/tmp", name: "sleep", pid: 101 }

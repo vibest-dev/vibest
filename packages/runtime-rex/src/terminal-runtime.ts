@@ -1,16 +1,9 @@
 import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
 import type * as VibestPlugin from "@vibest/plugin/effect"
 import { Runtime as RuntimeApi } from "@vibest/plugin/effect"
-import {
-  follow,
-  inLoginShell,
-  isInteractiveShell,
-  launchLine,
-  programName,
-  shellWaiters,
-  typedLine,
-} from "@vibest/plugin/effect/launch"
-import { Clock, Duration, Effect, type FileSystem, Option, type Path, PubSub, Schema, type Scope, Stream } from "effect"
+import { isInteractiveShell, programName } from "@vibest/plugin/effect/launch"
+import { shellRuntime } from "@vibest/plugin/effect/shell-terminal"
+import { type Duration, Effect, Layer, Option, Schema, type Scope, Stream } from "effect"
 
 import { API_REVISION, type Connection, type Pushed, type RexError } from "./client.ts"
 import { keyEvents } from "./keys.ts"
@@ -39,8 +32,6 @@ export const MIN_API_REVISION = API_REVISION
 export const FLAVOR = "com.superlogical.terminal.shell"
 
 export const MAX_FORMAT_BYTES = 983_040
-
-export const TYPED_LAUNCH_MS = 120_000
 
 const LABEL_LIMIT = 128
 
@@ -185,545 +176,444 @@ export const make = (deps: {
   readonly typedLaunch?: Duration.Input
   readonly caller?: VibestPlugin.Runtime.RuntimeCaller<RexTerminal>
 }): Effect.Effect<Runtime> =>
-  Effect.gen(function* () {
-    const typedLaunchMs = Duration.toMillis(deps.typedLaunch ?? Duration.millis(TYPED_LAUNCH_MS))
-    const events = yield* PubSub.unbounded<RuntimeEvent>()
-    const busy = new Set<string>()
-    const known = new Map<string, RexTerminal>()
-    const typedAt = new Map<string, number>()
-    const waiters = shellWaiters()
-    let following = false
+  shellRuntime<RexTerminal>(
+    {
+      scope: deps.scope,
+      shell: deps.shell,
+      platform: Layer.mergeAll(NodeFileSystem.layer, NodePath.layer),
+      typedLaunch: deps.typedLaunch,
+    },
+    (kit) =>
+      Effect.sync(() => {
+        const known = new Map<string, RexTerminal>()
 
-    const tooOld = (revision: number) =>
-      `the Rex server at ${deps.socket} speaks API revision ${revision}, vibest needs ${MIN_API_REVISION} or newer: restart Rex Server (quit Rex and open it again) or update Rex`
+        const tooOld = (revision: number) =>
+          `the Rex server at ${deps.socket} speaks API revision ${revision}, vibest needs ${MIN_API_REVISION} or newer: restart Rex Server (quit Rex and open it again) or update Rex`
 
-    const compatible = Effect.gen(function* () {
-      const connection = yield* deps.connect.pipe(Effect.mapError(failure))
+        const compatible = Effect.gen(function* () {
+          const connection = yield* deps.connect.pipe(Effect.mapError(failure))
 
-      if (connection.revision < MIN_API_REVISION)
-        return yield* new RuntimeApi.RuntimeError({ code: "incompatible", message: tooOld(connection.revision) })
+          if (connection.revision < MIN_API_REVISION)
+            return yield* new RuntimeApi.RuntimeError({ code: "incompatible", message: tooOld(connection.revision) })
 
-      return connection
-    })
-
-    const exited = (terminal: RexTerminal) => {
-      const key = keyOf(terminal)
-      busy.delete(key)
-      typedAt.delete(key)
-
-      return waiters.wake(key).pipe(Effect.andThen(PubSub.publish(events, { type: "exited", terminal })))
-    }
-
-    const foregroundChanged = (terminal: RexTerminal, foreground: Foreground | null | undefined) => {
-      if (beforeTheProgram(foreground)) return Effect.void
-      const key = keyOf(terminal)
-
-      if (!atShell(foreground)) {
-        busy.add(key)
-        typedAt.delete(key)
-
-        return Effect.void
-      }
-
-      return busy.has(key) ? exited(terminal) : waiters.wake(key)
-    }
-
-    const onBlockEvent = (sessionId: string, event: typeof BlockEvent.Type) => {
-      const terminal: RexTerminal = { session: sessionId, block: event.block_id }
-      known.set(keyOf(terminal), terminal)
-
-      if (event.name === "process_changed") {
-        const changed = Schema.decodeUnknownOption(ProcessChanged)(event.payload)
-
-        return Option.isSome(changed) ? foregroundChanged(terminal, changed.value.foreground) : Effect.void
-      }
-
-      if (event.name === "child_exited") return exited(terminal)
-
-      if (event.name === "program_status_changed") {
-        const changed = Schema.decodeUnknownOption(StatusChanged)(event.payload)
-
-        if (Option.isNone(changed) || (changed.value.id ?? "") !== "") return Effect.void
-
-        return PubSub.publish(events, {
-          type: "state",
-          terminal,
-          state: agentStateOf(changed.value.record.state),
+          return connection
         })
-      }
 
-      return Effect.void
-    }
+        const foregroundOf = (foreground: Foreground | null | undefined) =>
+          beforeTheProgram(foreground) ? "starting" : atShell(foreground) ? "shell" : "program"
 
-    const onPushed = (pushed: Pushed): Effect.Effect<void> => {
-      const event = Schema.decodeUnknownOption(ServerEvent)(pushed.payload)
+        const exited = (terminal: RexTerminal) => {
+          known.delete(keyOf(terminal))
 
-      if (pushed.type !== "event" || Option.isNone(event)) return Effect.void
+          return kit.exited(terminal)
+        }
 
-      if (event.value.type === "session_destroyed") {
-        const destroyed = Schema.decodeUnknownOption(Destroyed)(event.value.payload)
-
-        if (Option.isNone(destroyed)) return Effect.void
-
-        return Effect.forEach(
-          [...known.entries()].filter(([, t]) => t.session === destroyed.value.session_id),
-          ([key, t]) => {
-            known.delete(key)
-
-            return exited(t)
-          },
-          { discard: true },
-        )
-      }
-
-      if (event.value.type !== "session_event") return Effect.void
-      const inSession = Schema.decodeUnknownOption(SessionEvent)(event.value.payload)
-
-      if (Option.isNone(inSession)) return Effect.void
-      const { session_id: sessionId, event: inner } = inSession.value
-
-      if (inner.type === "block_closed") {
-        const closed = Schema.decodeUnknownOption(Schema.Struct({ block_id: Schema.String }))(inner.payload)
-
-        if (Option.isNone(closed)) return Effect.void
-        const terminal: RexTerminal = { session: sessionId, block: closed.value.block_id }
-        known.delete(keyOf(terminal))
-
-        return exited(terminal)
-      }
-
-      if (inner.type !== "block_event") return Effect.void
-      const block = Schema.decodeUnknownOption(BlockEvent)(inner.payload)
-
-      return Option.isSome(block) ? onBlockEvent(sessionId, block.value) : Effect.void
-    }
-
-    const subscribeOnce = Effect.suspend(() => {
-      let subscribed = false
-
-      return Effect.gen(function* () {
-        const connection = yield* compatible
-        yield* connection.call("session.attach_all", { event_scope: "all" }).pipe(Effect.mapError(failure))
-        subscribed = true
-        yield* PubSub.publish(events, { type: "reset" })
-        yield* connection.pushed.pipe(Stream.runForEach(onPushed), Effect.mapError(failure))
-      }).pipe(
-        Effect.scoped,
-        Effect.ignore,
-        Effect.map(() => subscribed),
-      )
-    })
-
-    const startFollowing = Effect.suspend(() => {
-      if (following) return Effect.void
-      following = true
-
-      return follow(subscribeOnce, PubSub.publish(events, { type: "reset" })).pipe(
-        Effect.ensuring(Effect.sync(() => (following = false))),
-        Effect.forkIn(deps.scope),
-        Effect.asVoid,
-      )
-    })
-
-    const withConnection = <A>(use: (connection: Connection) => Effect.Effect<A, RuntimeApi.RuntimeError>) =>
-      startFollowing.pipe(
-        Effect.andThen(compatible),
-        Effect.tap((connection) => call(connection, "session.attach_all", { event_scope: "session" })),
-        Effect.flatMap(use),
-        Effect.scoped,
-      )
-
-    const call = (connection: Connection, method: string, payload: Schema.JsonObject) =>
-      connection.call(method, payload).pipe(Effect.mapError(failure))
-
-    const rpc = (method: string, payload: Schema.JsonObject) => withConnection((c) => call(c, method, payload))
-
-    const blockMethod = (connection: Connection, terminal: RexTerminal, method: string, args: Schema.JsonObject = {}) =>
-      call(connection, "block.method", { session_id: terminal.session, block_id: terminal.block, method, args })
-
-    const status: Runtime["status"] = () =>
-      Effect.scoped(deps.connect).pipe(
-        Effect.map((connection): VibestPlugin.Runtime.RuntimeStatus =>
-          connection.revision < MIN_API_REVISION
-            ? { status: "blocked", reason: tooOld(connection.revision) }
-            : { status: "online" },
-        ),
-        Effect.catch((e): Effect.Effect<VibestPlugin.Runtime.RuntimeStatus> =>
-          Effect.succeed(
-            e.code === "incompatible"
-              ? {
-                  status: "blocked",
-                  reason: `${e.message}: restart Rex Server (quit Rex and open it again) or update Rex`,
-                }
-              : {
-                  status: "offline",
-                  reason: `no Rex server answers at ${deps.socket} (open Rex, or run rex server start)`,
-                },
-          ),
-        ),
-      )
-
-    const written = <A>(line: Effect.Effect<A, { readonly message: string }, FileSystem.FileSystem | Path.Path>) =>
-      line.pipe(
-        Effect.mapError((e) => new RuntimeApi.RuntimeError({ code: "failed", message: e.message })),
-        Effect.provide(NodeFileSystem.layer),
-        Effect.provide(NodePath.layer),
-      )
-
-    const commandOf = (launch: VibestPlugin.Launch) =>
-      Effect.gen(function* () {
-        const { VIBEST_EXECUTION: _, ...env } = launch.env
-
-        const program =
-          launch.argv.length === 0 ? [deps.shell, "-li"] : inLoginShell(deps.shell, yield* written(launchLine(launch)))
-
-        return withEnv(env, program)
-      })
-
-    const firstBlock = (ids: ReadonlyArray<string | null> | null): Effect.Effect<string, RuntimeApi.RuntimeError> => {
-      const id = ids?.find((b) => b !== null)
-
-      return id === undefined || id === null
-        ? Effect.fail(new RuntimeApi.RuntimeError({ code: "failed", message: "Rex created no block" }))
-        : Effect.succeed(id)
-    }
-
-    const sessionNamed = (connection: Connection, label: string) =>
-      call(connection, "session.list", {}).pipe(
-        decoded(Sessions),
-        Effect.map((r) => r.sessions?.find((s) => s.label === label || s.session_id === label)?.session_id),
-      )
-
-    const isMissing = (e: RuntimeApi.RuntimeError) => e.code === "not_found"
-
-    const open: VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["open"] = (input) =>
-      withConnection((connection) =>
-        Effect.gen(function* () {
-          const command = yield* commandOf(input.launch)
-          const focus = input.focus ?? false
-
-          const layout = {
-            block: {
-              flavor: FLAVOR,
-              label: clip(input.label),
-              options: { shell: "none", command, cwd: input.cwd, close_on_exit: false },
-            },
-          }
-
-          const inWindow = (sessionId: string) =>
-            call(connection, "session.new_window", {
-              session_id: sessionId,
-              window_label: clip(input.label),
-              focus,
-              layout,
-            }).pipe(
-              decoded(Opened),
-              Effect.flatMap((r) => firstBlock(r.block_ids)),
-              Effect.map((blockId): RexTerminal => ({ session: sessionId, block: blockId })),
-            )
-
-          const near = input.near
-
-          const beside =
-            near !== undefined && input.split === true
-              ? call(connection, "session.new_split", {
-                  session_id: near.session,
-                  anchor_id: near.block,
-                  direction: "horizontal",
-                  side: "after",
-                  focus,
-                  layout,
-                }).pipe(
-                  decoded(Opened),
-                  Effect.flatMap((r) => firstBlock(r.block_ids)),
-                  Effect.map((blockId): RexTerminal => ({ session: near.session, block: blockId })),
-                )
-              : near !== undefined
-                ? inWindow(near.session)
-                : !input.remote && input.target !== undefined && input.target !== ""
-                  ? sessionNamed(connection, input.target).pipe(
-                      Effect.flatMap((sessionId) =>
-                        sessionId === undefined
-                          ? Effect.fail(new RuntimeApi.RuntimeError({ code: "not_found", message: input.target ?? "" }))
-                          : inWindow(sessionId),
-                      ),
-                    )
-                  : Effect.fail(new RuntimeApi.RuntimeError({ code: "not_found", message: "no session to open in" }))
-
-          const label = projectLabel(input.project)
-
-          const ownSession = sessionNamed(connection, label).pipe(
-            Effect.flatMap((sessionId) =>
-              sessionId !== undefined
-                ? inWindow(sessionId)
-                : call(connection, "session.create", {
-                    label,
-                    initial_windows: [{ window_label: clip(input.label), layout }],
-                  }).pipe(
-                    decoded(Created),
-                    Effect.flatMap((r) =>
-                      firstBlock(r.initial_windows?.[0]?.block_ids ?? null).pipe(
-                        Effect.map((blockId): RexTerminal => ({ session: r.session_id, block: blockId })),
-                      ),
-                    ),
-                  ),
-            ),
-          )
-
-          const terminal = yield* beside.pipe(Effect.catchIf(isMissing, () => ownSession))
+        const onBlockEvent = (sessionId: string, event: typeof BlockEvent.Type) => {
+          const terminal: RexTerminal = { session: sessionId, block: event.block_id }
           known.set(keyOf(terminal), terminal)
 
-          return terminal
-        }),
-      )
+          if (event.name === "process_changed") {
+            const changed = Schema.decodeUnknownOption(ProcessChanged)(event.payload)
 
-    const event = (connection: Connection, terminal: RexTerminal, type: string, payload: Schema.JsonObject) =>
-      call(connection, "block.event", {
-        session_id: terminal.session,
-        block_id: terminal.block,
-        event: { type, payload },
-      })
-
-    const pressKeys = (connection: Connection, terminal: Terminal, keys: ReadonlyArray<string>) =>
-      Effect.forEach(
-        keys,
-        (key) => {
-          const presses = keyEvents(key)
-
-          return presses === undefined
-            ? Effect.fail(new RuntimeApi.RuntimeError({ code: "failed", message: `Rex has no key named ${key}` }))
-            : Effect.forEach(presses, (press) => event(connection, terminal, "key", press), { discard: true })
-        },
-        { discard: true },
-      )
-
-    const typeText = (connection: Connection, terminal: Terminal, text: string, keys: ReadonlyArray<string>) =>
-      event(connection, terminal, "paste", { text }).pipe(
-        Effect.andThen(pressKeys(connection, terminal, ["enter", ...keys])),
-      )
-
-    const send: VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["send"] = (terminal, { text, keys }) =>
-      withConnection((connection) =>
-        text === undefined
-          ? pressKeys(connection, terminal, keys ?? [])
-          : typeText(connection, terminal, text, keys ?? []),
-      )
-
-    const read: VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["read"] = (terminal, lines) =>
-      withConnection((connection) =>
-        Effect.gen(function* () {
-          const first = yield* blockMethod(connection, terminal, "format", {
-            format: "text",
-            trim: true,
-            max_bytes: MAX_FORMAT_BYTES,
-          }).pipe(decoded(Formatted))
-
-          const id = first.id
-
-          if (id === undefined || first.eof === true) return lastLines(first.content, lines)
-          const encoder = new TextEncoder()
-          const parts = [first.content]
-          let offset = encoder.encode(first.content).length
-          let more = true
-
-          while (more) {
-            const blob = yield* blockMethod(connection, terminal, "blob_read", {
-              id,
-              offset,
-              max_bytes: MAX_FORMAT_BYTES,
-            }).pipe(decoded(Blob))
-
-            parts.push(blob.data)
-            offset += encoder.encode(blob.data).length
-            more = !blob.eof && blob.data !== ""
+            return Option.isSome(changed)
+              ? kit.foreground(terminal, foregroundOf(changed.value.foreground))
+              : Effect.void
           }
 
-          return lastLines(parts.join(""), lines)
-        }),
-      )
+          if (event.name === "child_exited") return kit.exited(terminal)
 
-    const processOf = (connection: Connection, terminal: Terminal) =>
-      blockMethod(connection, terminal, "process").pipe(decoded(Process))
+          if (event.name === "program_status_changed") {
+            const changed = Schema.decodeUnknownOption(StatusChanged)(event.payload)
 
-    const process: VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["process"] = (terminal) =>
-      withConnection((connection) =>
-        processOf(connection, terminal).pipe(
-          Effect.flatMap((p) =>
-            Clock.currentTimeMillis.pipe(
-              Effect.map((now) => {
-                if (p.last_exit !== null) return { running: false, exitCode: p.last_exit.exit_code }
+            if (Option.isNone(changed) || (changed.value.id ?? "") !== "") return Effect.void
 
-                if (beforeTheProgram(p.foreground)) return { running: true }
-                const key = keyOf(terminal)
+            return kit.publish({ type: "state", terminal, state: agentStateOf(changed.value.record.state) })
+          }
 
-                if (!atShell(p.foreground)) {
-                  busy.add(key)
-                  known.set(key, terminal)
-                  typedAt.delete(key)
+          return Effect.void
+        }
 
-                  return { running: true }
-                }
+        const onPushed = (pushed: Pushed): Effect.Effect<void> => {
+          const event = Schema.decodeUnknownOption(ServerEvent)(pushed.payload)
 
-                const typed = typedAt.get(key)
+          if (pushed.type !== "event" || Option.isNone(event)) return Effect.void
 
-                return { running: typed !== undefined && now - typed < typedLaunchMs }
+          if (event.value.type === "session_destroyed") {
+            const destroyed = Schema.decodeUnknownOption(Destroyed)(event.value.payload)
+
+            if (Option.isNone(destroyed)) return Effect.void
+
+            return Effect.forEach(
+              [...known.values()].filter((t) => t.session === destroyed.value.session_id),
+              exited,
+              { discard: true },
+            )
+          }
+
+          if (event.value.type !== "session_event") return Effect.void
+          const inSession = Schema.decodeUnknownOption(SessionEvent)(event.value.payload)
+
+          if (Option.isNone(inSession)) return Effect.void
+          const { session_id: sessionId, event: inner } = inSession.value
+
+          if (inner.type === "block_closed") {
+            const closed = Schema.decodeUnknownOption(Schema.Struct({ block_id: Schema.String }))(inner.payload)
+
+            return Option.isNone(closed) ? Effect.void : exited({ session: sessionId, block: closed.value.block_id })
+          }
+
+          if (inner.type !== "block_event") return Effect.void
+          const block = Schema.decodeUnknownOption(BlockEvent)(inner.payload)
+
+          return Option.isSome(block) ? onBlockEvent(sessionId, block.value) : Effect.void
+        }
+
+        const subscribe = () =>
+          Effect.suspend(() => {
+            let subscribed = false
+
+            return Effect.gen(function* () {
+              const connection = yield* compatible
+              yield* connection.call("session.attach_all", { event_scope: "all" }).pipe(Effect.mapError(failure))
+              subscribed = true
+              yield* kit.reset("")
+              yield* connection.pushed.pipe(Stream.runForEach(onPushed), Effect.mapError(failure))
+            }).pipe(
+              Effect.scoped,
+              Effect.ignore,
+              Effect.map(() => subscribed),
+            )
+          })
+
+        const call = (connection: Connection, method: string, payload: Schema.JsonObject) =>
+          connection.call(method, payload).pipe(Effect.mapError(failure))
+
+        const withConnection = <A>(use: (connection: Connection) => Effect.Effect<A, RuntimeApi.RuntimeError>) =>
+          kit.follow("").pipe(
+            Effect.andThen(compatible),
+            Effect.tap((connection) => call(connection, "session.attach_all", { event_scope: "session" })),
+            Effect.flatMap(use),
+            Effect.scoped,
+          )
+
+        const rpc = (method: string, payload: Schema.JsonObject) => withConnection((c) => call(c, method, payload))
+
+        const blockMethod = (
+          connection: Connection,
+          terminal: RexTerminal,
+          method: string,
+          args: Schema.JsonObject = {},
+        ) => call(connection, "block.method", { session_id: terminal.session, block_id: terminal.block, method, args })
+
+        const firstBlock = (
+          ids: ReadonlyArray<string | null> | null,
+        ): Effect.Effect<string, RuntimeApi.RuntimeError> => {
+          const id = ids?.find((b) => b !== null)
+
+          return id === undefined || id === null
+            ? Effect.fail(new RuntimeApi.RuntimeError({ code: "failed", message: "Rex created no block" }))
+            : Effect.succeed(id)
+        }
+
+        const sessionNamed = (connection: Connection, label: string) =>
+          call(connection, "session.list", {}).pipe(
+            decoded(Sessions),
+            Effect.map((r) => r.sessions?.find((s) => s.label === label || s.session_id === label)?.session_id),
+          )
+
+        const isMissing = (e: RuntimeApi.RuntimeError) => e.code === "not_found"
+
+        const open: VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["open"] = (input) =>
+          withConnection((connection) =>
+            Effect.gen(function* () {
+              const { VIBEST_EXECUTION: _, ...env } = input.launch.env
+              const command = withEnv(env, (yield* kit.program(input.launch)) ?? [deps.shell, "-li"])
+              const focus = input.focus ?? false
+
+              const layout = {
+                block: {
+                  flavor: FLAVOR,
+                  label: clip(input.label),
+                  options: { shell: "none", command, cwd: input.cwd, close_on_exit: false },
+                },
+              }
+
+              const opened = (session: string) => (r: typeof Opened.Type) =>
+                firstBlock(r.block_ids).pipe(Effect.map((block): RexTerminal => ({ session, block })))
+
+              const inWindow = (sessionId: string) =>
+                call(connection, "session.new_window", {
+                  session_id: sessionId,
+                  window_label: clip(input.label),
+                  focus,
+                  layout,
+                }).pipe(decoded(Opened), Effect.flatMap(opened(sessionId)))
+
+              const near = input.near
+
+              const beside =
+                near !== undefined && input.split === true
+                  ? call(connection, "session.new_split", {
+                      session_id: near.session,
+                      anchor_id: near.block,
+                      direction: "horizontal",
+                      side: "after",
+                      focus,
+                      layout,
+                    }).pipe(decoded(Opened), Effect.flatMap(opened(near.session)))
+                  : near !== undefined
+                    ? inWindow(near.session)
+                    : !input.remote && input.target !== undefined && input.target !== ""
+                      ? sessionNamed(connection, input.target).pipe(
+                          Effect.flatMap((sessionId) =>
+                            sessionId === undefined
+                              ? Effect.fail(
+                                  new RuntimeApi.RuntimeError({ code: "not_found", message: input.target ?? "" }),
+                                )
+                              : inWindow(sessionId),
+                          ),
+                        )
+                      : Effect.fail(
+                          new RuntimeApi.RuntimeError({ code: "not_found", message: "no session to open in" }),
+                        )
+
+              const label = projectLabel(input.project)
+
+              const ownSession = sessionNamed(connection, label).pipe(
+                Effect.flatMap((sessionId) =>
+                  sessionId !== undefined
+                    ? inWindow(sessionId)
+                    : call(connection, "session.create", {
+                        label,
+                        initial_windows: [{ window_label: clip(input.label), layout }],
+                      }).pipe(
+                        decoded(Created),
+                        Effect.flatMap((r) =>
+                          opened(r.session_id)({ block_ids: r.initial_windows?.[0]?.block_ids ?? null }),
+                        ),
+                      ),
+                ),
+              )
+
+              const terminal = yield* beside.pipe(Effect.catchIf(isMissing, () => ownSession))
+              known.set(keyOf(terminal), terminal)
+
+              return terminal
+            }),
+          )
+
+        const event = (connection: Connection, terminal: RexTerminal, type: string, payload: Schema.JsonObject) =>
+          call(connection, "block.event", {
+            session_id: terminal.session,
+            block_id: terminal.block,
+            event: { type, payload },
+          })
+
+        const pressKeys = (connection: Connection, terminal: Terminal, keys: ReadonlyArray<string>) =>
+          Effect.forEach(
+            keys,
+            (key) => {
+              const presses = keyEvents(key)
+
+              return presses === undefined
+                ? Effect.fail(new RuntimeApi.RuntimeError({ code: "failed", message: `Rex has no key named ${key}` }))
+                : Effect.forEach(presses, (press) => event(connection, terminal, "key", press), { discard: true })
+            },
+            { discard: true },
+          )
+
+        const typeText = (connection: Connection, terminal: Terminal, text: string, keys: ReadonlyArray<string>) =>
+          event(connection, terminal, "paste", { text }).pipe(
+            Effect.andThen(pressKeys(connection, terminal, ["enter", ...keys])),
+          )
+
+        const read = (connection: Connection, terminal: RexTerminal, lines: number) =>
+          Effect.gen(function* () {
+            const first = yield* blockMethod(connection, terminal, "format", {
+              format: "text",
+              trim: true,
+              max_bytes: MAX_FORMAT_BYTES,
+            }).pipe(decoded(Formatted))
+
+            const id = first.id
+
+            if (id === undefined || first.eof === true) return lastLines(first.content, lines)
+            const encoder = new TextEncoder()
+            const parts = [first.content]
+            let offset = encoder.encode(first.content).length
+            let more = true
+
+            while (more) {
+              const blob = yield* blockMethod(connection, terminal, "blob_read", {
+                id,
+                offset,
+                max_bytes: MAX_FORMAT_BYTES,
+              }).pipe(decoded(Blob))
+
+              parts.push(blob.data)
+              offset += encoder.encode(blob.data).length
+              more = !blob.eof && blob.data !== ""
+            }
+
+            return lastLines(parts.join(""), lines)
+          })
+
+        const status: Runtime["status"] = () =>
+          Effect.scoped(deps.connect).pipe(
+            Effect.map((connection): VibestPlugin.Runtime.RuntimeStatus =>
+              connection.revision < MIN_API_REVISION
+                ? { status: "blocked", reason: tooOld(connection.revision) }
+                : { status: "online" },
+            ),
+            Effect.catch((e): Effect.Effect<VibestPlugin.Runtime.RuntimeStatus> =>
+              Effect.succeed(
+                e.code === "incompatible"
+                  ? {
+                      status: "blocked",
+                      reason: `${e.message}: restart Rex Server (quit Rex and open it again) or update Rex`,
+                    }
+                  : {
+                      status: "offline",
+                      reason: `no Rex server answers at ${deps.socket} (open Rex, or run rex server start)`,
+                    },
+              ),
+            ),
+          )
+
+        const doctor: NonNullable<Runtime["doctor"]> = () =>
+          Effect.gen(function* () {
+            const connection = yield* deps.connect
+
+            const version = yield* connection.call("server.version", {}).pipe(
+              decoded(Version),
+              Effect.map((v) => v.rex_version),
+              Effect.orElseSucceed(() => "unknown version"),
+            )
+
+            const checks: ReadonlyArray<VibestPlugin.Runtime.RuntimeCheck> = [
+              { ok: true, text: `a Rex server answers at ${deps.socket}` },
+              connection.revision >= MIN_API_REVISION
+                ? { ok: true, text: `it speaks API revision ${connection.revision}` }
+                : {
+                    ok: false,
+                    text: `it speaks API revision ${connection.revision}, vibest needs ${MIN_API_REVISION} or newer`,
+                    fix: "restart Rex Server (quit Rex and open it again) or update Rex",
+                  },
+            ]
+
+            return { name: `rex ${version}`, checks } satisfies VibestPlugin.Runtime.RuntimeReport
+          }).pipe(
+            Effect.scoped,
+            Effect.catch(() =>
+              Effect.succeed({
+                name: "rex",
+                checks: [
+                  {
+                    ok: false,
+                    text: `no Rex server answers at ${deps.socket}`,
+                    fix: "open Rex, or run rex server start",
+                  },
+                ],
               }),
             ),
-          ),
-        ),
-      )
-
-    const state: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["state"]> = (terminal) =>
-      withConnection((connection) =>
-        blockMethod(connection, terminal, "program_status").pipe(
-          decoded(Status),
-          Effect.map((r) => agentStateOf(r.records.find((record) => (record.id ?? "") === "")?.state)),
-        ),
-      )
-
-    const close: VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["close"] = (terminal) =>
-      rpc("block.close", { session_id: terminal.session, block_id: terminal.block }).pipe(
-        Effect.asVoid,
-        Effect.catchIf(isMissing, () => Effect.void),
-      )
-
-    const backToShell = (connection: Connection, terminal: RexTerminal) =>
-      waiters.backToShell(
-        keyOf(terminal),
-        formatRexTerminal(terminal),
-        processOf(connection, terminal).pipe(
-          Effect.flatMap((p) =>
-            p.last_exit === null
-              ? Effect.succeed(atShell(p.foreground))
-              : Effect.fail(
-                  new RuntimeApi.RuntimeError({
-                    code: "not_found",
-                    message: `the program of ${formatRexTerminal(terminal)} has ended and left no shell`,
-                  }),
-                ),
-          ),
-        ),
-      )
-
-    const run: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["run"]> = (terminal, launch) =>
-      withConnection((connection) =>
-        Effect.gen(function* () {
-          yield* backToShell(connection, terminal)
-          const line = yield* written(typedLine(launch))
-          const key = keyOf(terminal)
-          typedAt.set(key, yield* Clock.currentTimeMillis)
-          yield* typeText(connection, terminal, line, []).pipe(
-            Effect.tapError(() => Effect.sync(() => typedAt.delete(key))),
           )
-        }),
-      )
 
-    const focus: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["focus"]> = (terminal) =>
-      rpc("session.focus_block", { session_id: terminal.session, block_id: terminal.block }).pipe(Effect.asVoid)
+        const NONE: ReadonlyMap<string, RexTerminal> = new Map()
 
-    const present: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["present"]> = (terminal, info) => {
-      const label = info["title"] || info["agent"]
+        const locate: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["locate"]> = (remote) =>
+          rpc("hosts.list", {}).pipe(
+            decoded(Hosts),
+            Effect.map((r): VibestPlugin.Runtime.Located<RexTerminal> => {
+              const host = r.hosts?.find((h) => h.host_id !== undefined && h.host_id === remote.link["host"])
 
-      if (label === undefined || label === "") return Effect.void
+              return host === undefined
+                ? {
+                    missing: false,
+                    terminals: NONE,
+                    note: `no Rex host here is ${remote.id}; add it with rex hosts to open its terminals`,
+                  }
+                : {
+                    missing: false,
+                    terminals: NONE,
+                    as: host.label,
+                    note: `${remote.id}'s terminals are on Rex host ${host.label}: rex -S ${host.label}`,
+                  }
+            }),
+            Effect.orElseSucceed(() => ({
+              missing: false,
+              terminals: NONE,
+              note: `Rex here cannot look for ${remote.id}`,
+            })),
+          )
 
-      return rpc("session.set_block_label", {
-        session_id: terminal.session,
-        block_id: terminal.block,
-        label: clip(label),
-      }).pipe(Effect.asVoid)
-    }
+        return {
+          subscribe,
+          info: (terminal) =>
+            withConnection((connection) => blockMethod(connection, terminal, "process").pipe(decoded(Process))).pipe(
+              Effect.map((p) => {
+                const foreground = foregroundOf(p.foreground)
 
-    const doctor: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["doctor"]> = () =>
-      Effect.gen(function* () {
-        const connection = yield* deps.connect
+                if (foreground === "program") known.set(keyOf(terminal), terminal)
 
-        const version = yield* connection.call("server.version", {}).pipe(
-          decoded(Version),
-          Effect.map((v) => v.rex_version),
-          Effect.orElseSucceed(() => "unknown version"),
-        )
+                return {
+                  ...(p.last_exit !== null && {
+                    ended: {
+                      reason: `the program of ${formatRexTerminal(terminal)} has ended and left no shell`,
+                      exitCode: p.last_exit.exit_code,
+                    },
+                  }),
+                  foreground,
+                }
+              }),
+            ),
+          type: (terminal, line) => withConnection((connection) => typeText(connection, terminal, line, [])),
+          close: (terminal) =>
+            rpc("block.close", { session_id: terminal.session, block_id: terminal.block }).pipe(Effect.asVoid),
+          definition: {
+            id: KIND,
+            ...(deps.caller !== undefined && { caller: deps.caller }),
+            terminal: RexTerminal,
+            format: formatRexTerminal,
+            status,
+            open,
+            send: (terminal, { text, keys }) =>
+              withConnection((connection) =>
+                text === undefined
+                  ? pressKeys(connection, terminal, keys ?? [])
+                  : typeText(connection, terminal, text, keys ?? []),
+              ),
+            read: (terminal, lines) => withConnection((connection) => read(connection, terminal, lines)),
+            state: (terminal) =>
+              withConnection((connection) =>
+                blockMethod(connection, terminal, "program_status").pipe(
+                  decoded(Status),
+                  Effect.map((r) => agentStateOf(r.records.find((record) => (record.id ?? "") === "")?.state)),
+                ),
+              ),
+            focus: (terminal) =>
+              rpc("session.focus_block", { session_id: terminal.session, block_id: terminal.block }).pipe(
+                Effect.asVoid,
+              ),
+            present: (terminal, info) => {
+              const label = info["title"] || info["agent"]
 
-        const checks: ReadonlyArray<VibestPlugin.Runtime.RuntimeCheck> = [
-          { ok: true, text: `a Rex server answers at ${deps.socket}` },
-          connection.revision >= MIN_API_REVISION
-            ? { ok: true, text: `it speaks API revision ${connection.revision}` }
-            : {
-                ok: false,
-                text: `it speaks API revision ${connection.revision}, vibest needs ${MIN_API_REVISION} or newer`,
-                fix: "restart Rex Server (quit Rex and open it again) or update Rex",
-              },
-        ]
+              if (label === undefined || label === "") return Effect.void
 
-        return { name: `rex ${version}`, checks } satisfies VibestPlugin.Runtime.RuntimeReport
-      }).pipe(
-        Effect.scoped,
-        Effect.catch(() =>
-          Effect.succeed({
-            name: "rex",
-            checks: [
-              {
-                ok: false,
-                text: `no Rex server answers at ${deps.socket}`,
-                fix: "open Rex, or run rex server start",
-              },
-            ],
-          }),
-        ),
-      )
-
-    const link: NonNullable<Runtime["link"]> = () =>
-      rpc("server.status", {}).pipe(
-        decoded(ServerStatus),
-        Effect.map((s) => ({ host: s.host_id })),
-        Effect.orElseSucceed(() => undefined),
-      )
-
-    const NONE: ReadonlyMap<string, RexTerminal> = new Map()
-
-    const locate: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<RexTerminal>["locate"]> = (remote) =>
-      rpc("hosts.list", {}).pipe(
-        decoded(Hosts),
-        Effect.map((r): VibestPlugin.Runtime.Located<RexTerminal> => {
-          const host = r.hosts?.find((h) => h.host_id !== undefined && h.host_id === remote.link["host"])
-
-          return host === undefined
-            ? {
-                missing: false,
-                terminals: NONE,
-                note: `no Rex host here is ${remote.id}; add it with rex hosts to open its terminals`,
-              }
-            : {
-                missing: false,
-                terminals: NONE,
-                as: host.label,
-                note: `${remote.id}'s terminals are on Rex host ${host.label}: rex -S ${host.label}`,
-              }
-        }),
-        Effect.orElseSucceed(() => ({
-          missing: false,
-          terminals: NONE,
-          note: `Rex here cannot look for ${remote.id}`,
-        })),
-      )
-
-    return RuntimeApi.define({
-      id: KIND,
-      ...(deps.caller !== undefined && { caller: deps.caller }),
-      terminal: RexTerminal,
-      format: formatRexTerminal,
-      status,
-      open,
-      send,
-      read,
-      process,
-      state,
-      close,
-      run,
-      focus,
-      present,
-      doctor,
-      link,
-      locate,
-      events: RuntimeApi.eventsFrom(events),
-    })
-  })
+              return rpc("session.set_block_label", {
+                session_id: terminal.session,
+                block_id: terminal.block,
+                label: clip(label),
+              }).pipe(Effect.asVoid)
+            },
+            doctor,
+            link: () =>
+              rpc("server.status", {}).pipe(
+                decoded(ServerStatus),
+                Effect.map((s) => ({ host: s.host_id })),
+                Effect.orElseSucceed(() => undefined),
+              ),
+            locate,
+          },
+        }
+      }),
+  )
