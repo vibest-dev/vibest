@@ -456,8 +456,9 @@ const antiSlopCases = [
   {
     rule: "anti-slop/no-array-filter-map",
     reported: `export const f = (xs: number[]) => xs.filter((x) => x > 1).map((x) => x * 2)
+export const g = (xs: number[]) => xs.map((x) => x * 2).filter((x) => x > 1)
 `,
-    findings: ["1 anti-slop(no-array-filter-map)"],
+    findings: ["1 anti-slop(no-array-filter-map)", "2 anti-slop(no-array-filter-map)"],
     accepted: `export const f = (xs: number[]) => xs.flatMap((x) => (x > 1 ? [x * 2] : []))
 `,
   },
