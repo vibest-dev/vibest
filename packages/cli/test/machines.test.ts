@@ -2,15 +2,17 @@ import childProcess from "node:child_process"
 import fs from "node:fs"
 import os from "node:os"
 import path from "node:path"
+import stream from "node:stream"
 
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders, connect } from "@vibest/client/client"
-import { connectPipe } from "@vibest/client/pipe"
+import { connectPipe, stdioSocket } from "@vibest/client/pipe"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
+import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
@@ -29,7 +31,6 @@ import {
   repoStack,
   sendersTo,
   served,
-  vibestConnect,
 } from "@vibest/testkit/machines-fakes"
 import { Cause, type Context, Duration, Effect, Exit, Fiber, Layer, Option, Queue, Stream } from "effect"
 import { SqlClient } from "effect/sql"
@@ -50,7 +51,19 @@ const stack = (net: Net) =>
     return { context, run, layout, raw, cli, id: (yield* run(Identity.Service)).id }
   })
 
-const pipeToSocket = (path: string) => vibestConnect(path).pipe(Effect.flatMap(({ socket }) => connectPipe(socket)))
+const pipeToSocket = (path: string) =>
+  Effect.gen(function* () {
+    const c2s = new stream.PassThrough()
+    const s2c = new stream.PassThrough()
+    yield* servePipe(path, { stdin: c2s, stdout: s2c }).pipe(Effect.ignore, Effect.forkScoped)
+
+    const sock = yield* stdioSocket({
+      writable: stream.Writable.toWeb(c2s) as WritableStream<Uint8Array>,
+      readable: stream.Readable.toWeb(s2c) as ReadableStream<Uint8Array>,
+    })
+
+    return yield* connectPipe(sock)
+  })
 
 describe("the remote caller", () => {
   it.effect("Remote.Hello over a stdin and stdout pipe records the remote; only Hello is allowed before it", () =>

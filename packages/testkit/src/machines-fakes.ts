@@ -1,5 +1,3 @@
-import childProcess from "node:child_process"
-import path from "node:path"
 import stream from "node:stream"
 
 import { cliHeaders, connect, withHeaders } from "@vibest/client/client"
@@ -14,6 +12,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import type { SpawnInput, Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
+import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Sender } from "@vibest/schema/event"
 import { randomId } from "@vibest/schema/id"
@@ -24,7 +23,7 @@ import { Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema,
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
 
-import { FakeGit, newSessionId, tempDirectory, testLayer, type TestOptions, until, vibestBin } from "./fakes.ts"
+import { FakeGit, newSessionId, tempDirectory, testLayer, type TestOptions, until } from "./fakes.ts"
 
 export const served = (options?: TestOptions) =>
   Server.layer.pipe(
@@ -32,34 +31,6 @@ export const served = (options?: TestOptions) =>
     Layer.provideMerge(Project.layer),
     Layer.provideMerge(testLayer(options)),
   )
-
-const theExitSaysWhyTheLineEnded = () => undefined
-
-const withoutVibestEnv = () =>
-  Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("VIBEST_")))
-
-export const vibestConnect = (socket: string) =>
-  Effect.gen(function* () {
-    const home = path.dirname(socket)
-
-    const child = childProcess.spawn(vibestBin, ["connect"], {
-      env: { ...withoutVibestEnv(), VIBEST_HOME: home, VIBEST_SERVER_EXEC: path.join(home, "no-vibestd") },
-      stdio: ["pipe", "pipe", "ignore"],
-    })
-
-    child.stdin.on("error", theExitSaysWhyTheLineEnded)
-    yield* Effect.addFinalizer(() => Effect.sync(() => child.kill()))
-
-    const ended = yield* Deferred.make<{ readonly code: number; readonly stderr: string }>()
-    child.once("exit", (code) => Deferred.doneUnsafe(ended, Exit.succeed({ code: code ?? 255, stderr: "" })))
-
-    const socketOverPipe = yield* stdioSocket({
-      readable: stream.Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
-      writable: stream.Writable.toWeb(child.stdin) as WritableStream<Uint8Array>,
-    })
-
-    return { socket: socketOverPipe, exited: Deferred.await(ended) }
-  })
 
 type Pipes = {
   readonly cut: Effect.Effect<void>
@@ -118,9 +89,26 @@ export class Net {
           }
         }
 
-        const { socket: inner, exited } = yield* vibestConnect(route.socket)
+        const clientToServer = new stream.PassThrough()
+        const serverToClient = new stream.PassThrough()
+        yield* Effect.forkScoped(
+          servePipe(route.socket, { stdin: clientToServer, stdout: serverToClient }).pipe(Effect.ignore),
+        )
+
+        const inner = yield* stdioSocket({
+          readable: stream.Readable.toWeb(serverToClient) as ReadableStream<Uint8Array>,
+          writable: stream.Writable.toWeb(clientToServer) as WritableStream<Uint8Array>,
+        })
+
         const cut = yield* Deferred.make<void>()
-        yield* Effect.addFinalizer(() => Effect.sync(() => Deferred.doneUnsafe(cut, Exit.void)))
+
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            Deferred.doneUnsafe(cut, Exit.void)
+            clientToServer.destroy()
+            serverToClient.destroy()
+          }),
+        )
 
         const held = { on: false }
         route.pipes.push({
@@ -147,10 +135,7 @@ export class Net {
 
         return {
           socket,
-          exited: Deferred.await(cut).pipe(
-            Effect.as({ code: 255, stderr: `Connection to ${host} closed.` }),
-            Effect.raceFirst(exited),
-          ),
+          exited: Deferred.await(cut).pipe(Effect.as({ code: 255, stderr: `Connection to ${host} closed.` })),
         }
       })
   }

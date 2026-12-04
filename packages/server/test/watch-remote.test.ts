@@ -68,7 +68,7 @@ const fakeRemoteSocket = (options: {
 }) =>
   Effect.gen(function* () {
     const dir = yield* tempDirectory("vibest-fake-remote-")
-    const socket = `${dir}/vibest.sock`
+    const socket = `${dir}/remote.sock`
     const remoteId = options.id ?? randomId()
 
     const serverHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.server", (handlers) =>
