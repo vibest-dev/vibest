@@ -112,8 +112,9 @@ const checks: ReadonlyArray<Check> = [
           const deadline = Date.now() + 60_000
           let id: string | undefined
           const stopped: Array<number> = []
+          let settledAt = deadline
 
-          while (stopped.length === 0 && Date.now() < deadline) {
+          while (Date.now() < Math.min(deadline, settledAt)) {
             id ??= rows<{ id: string }>(w, "SELECT id FROM session").find((r) => !known.has(r.id))?.id
 
             if (id !== undefined && (current(id)?.ready ?? null) !== null) break
@@ -124,9 +125,12 @@ const checks: ReadonlyArray<Check> = [
               for (const line of listed.stdout.split("\n").filter((l) => l.includes(`vibest/${id}/`))) {
                 const pid = Number(line.trim().split(/\s+/)[0])
 
+                if (stopped.includes(pid)) continue
+
                 try {
                   process.kill(pid, "SIGSTOP")
                   stopped.push(pid)
+                  settledAt = Math.min(settledAt, Date.now() + 2_000)
                 } catch {}
               }
             }
@@ -136,7 +140,15 @@ const checks: ReadonlyArray<Check> = [
 
           await starting
 
-          if (id !== undefined && stopped.length > 0 && current(id)?.ready === null) return id
+          if (id === undefined || stopped.length === 0) return undefined
+          const tried = id
+          await until(
+            `${tried}'s start given up or confirmed`,
+            () => current(tried)?.ended !== null || current(tried)?.ready !== null,
+            180_000,
+          ).catch((e: Error) => failing("unconfirmed start", e))
+
+          if (current(tried)?.ready === null) return tried
 
           for (const pid of stopped)
             try {
@@ -149,14 +161,7 @@ const checks: ReadonlyArray<Check> = [
         let b: string | undefined
 
         for (let attempt = 0; b === undefined && attempt < 5; attempt++) {
-          const tried = await hungBeforeReady(`three-${attempt}`)
-
-          if (tried === undefined) continue
-          await until(`${tried}'s start given up`, () => current(tried)?.ended !== null, 180_000).catch((e: Error) =>
-            failing("unconfirmed start", e),
-          )
-
-          if (current(tried)?.ready === null) b = tried
+          b = await hungBeforeReady(`three-${attempt}`)
         }
 
         if (b === undefined) throw new Error("every new subagent reported ready before its harness could be stopped")
