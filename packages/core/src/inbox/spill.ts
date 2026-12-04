@@ -14,9 +14,7 @@ const LINE_LIMIT = 120
 export const content = (batch: ReadonlyArray<InboxRow>) => batch.map((r) => r.message).join("\n\n")
 
 export const spills = (batch: ReadonlyArray<InboxRow>) =>
-  batch.length >= 2 &&
-  batch[0]!.sender.type !== "user" &&
-  (batch.length >= SPILL_COUNT || new TextEncoder().encode(content(batch)).length > SPILL_BYTES)
+  batch.length >= 2 && (batch.length >= SPILL_COUNT || new TextEncoder().encode(content(batch)).length > SPILL_BYTES)
 
 const senderLabel = (sender: Sender) => {
   switch (sender.type) {
