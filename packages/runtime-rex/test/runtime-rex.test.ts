@@ -3,6 +3,7 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
+import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest"
 import type * as VibestPlugin from "@vibest/plugin/effect"
 import { runtimeContract } from "@vibest/plugin/testing"
@@ -70,7 +71,7 @@ const withRuntime = <A, E>(
 ) =>
   Effect.gen(function* () {
     const runtime = yield* make({
-      connect: connect(at),
+      connect: connect((endpoint) => NodeSocket.makeNet({ path: endpoint }), at),
       socket: at,
       scope: yield* Effect.scope,
       shell: "/bin/zsh",
