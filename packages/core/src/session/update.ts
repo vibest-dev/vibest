@@ -4,11 +4,12 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Duration, Effect, Layer, Schedule } from "effect"
 
 import { App } from "../app.ts"
+import { Bus } from "../bus.ts"
 import { archived, executionStateOf, exitedAt, pidOf, type SessionRow, terminalOf } from "../database/rows.ts"
 import { Harnesses } from "../harness/registry.ts"
+import { InboxStore } from "../inbox/store.ts"
 import { Processes } from "../runtime/processes.ts"
 import { SessionLocks } from "./locks.ts"
-import { Sends } from "./sends.ts"
 import { SessionStore } from "./store.ts"
 
 export * as Update from "./update.ts"
@@ -37,7 +38,8 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const harnesses = yield* Harnesses.Service
   const processes = yield* Processes.Service
-  const sends = yield* Sends.Service
+  const inboxStore = yield* InboxStore.Service
+  const bus = yield* Bus.Service
   const scope = yield* Effect.scope
   const { locked } = yield* SessionLocks.Service
   const version = (yield* App.Service).version
@@ -99,19 +101,26 @@ export const make = Effect.gen(function* () {
         const pid = pidOf(session)!
 
         if ((yield* processes.terminate(pid)) === "denied") return false
-        const execution = yield* sessionStore.openExecution(id)
 
-        if (execution !== undefined) yield* sessionStore.closeExecution(id, execution, "interrupted")
+        return yield* bus
+          .transaction(
+            Effect.gen(function* () {
+              const execution = yield* sessionStore.openExecution(id)
 
-        return yield* sessionStore.endProcess(id, "restart", session.process?.id)
+              if (execution !== undefined) yield* sessionStore.closeExecution(id, execution, "interrupted")
+
+              if (!(yield* sessionStore.endProcess(id, "restart", session.process?.id))) return false
+              yield* inboxStore.sendOnce(id, continueText(version), { type: "vibest" })
+
+              return true
+            }),
+          )
+          .pipe(Effect.orDie)
       }),
     ).pipe(
       Effect.flatMap((stopped) =>
-        stopped
-          ? sends.send(id, continueText(version), { type: "vibest" })
-          : Effect.logWarning("not restarted for the update", { "session.id": id }),
+        stopped ? Effect.void : Effect.logWarning("not restarted for the update", { "session.id": id }),
       ),
-      Effect.catchTag("NoSuchSession", () => Effect.void),
     )
 
   const restart = Effect.fn("Update.restart")((ids: ReadonlyArray<string>, after: number | undefined) =>
@@ -142,5 +151,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [App.node, SessionStore.node, Harnesses.node, Processes.node, SessionLocks.node, Sends.node],
+  deps: [App.node, SessionStore.node, Harnesses.node, Processes.node, SessionLocks.node, InboxStore.node, Bus.node],
 })

@@ -25,6 +25,7 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
 export const make = Effect.gen(function* () {
   const tracked = yield* SynchronizedRef.make(HashMap.empty<string, Tracked>())
   const statuses = new Map<string, AgentStatus>()
+  const handing = new Set<string>()
 
   const track = Effect.fn("SessionLive.track")((id: string) =>
     SynchronizedRef.modifyEffect(tracked, (map) =>
@@ -112,8 +113,27 @@ export const make = Effect.gen(function* () {
       ),
     )
 
+  const beginHandoff = Effect.fn("SessionLive.beginHandoff")((id: string) =>
+    Effect.sync(() => {
+      if (handing.has(id)) return false
+      handing.add(id)
+
+      return true
+    }),
+  )
+
+  const endHandoff = Effect.fn("SessionLive.endHandoff")((id: string) =>
+    Effect.sync(() => {
+      handing.delete(id)
+    }),
+  )
+
   const size = Effect.gen(function* () {
-    return { tracked: HashMap.size(yield* SynchronizedRef.get(tracked)), statuses: statuses.size }
+    return {
+      tracked: HashMap.size(yield* SynchronizedRef.get(tracked)),
+      statuses: statuses.size,
+      handing: handing.size,
+    }
   })
 
   return {
@@ -126,6 +146,8 @@ export const make = Effect.gen(function* () {
     setStatus,
     forgetProcess,
     ended,
+    beginHandoff,
+    endHandoff,
     size,
   }
 })

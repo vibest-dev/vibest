@@ -22,6 +22,7 @@ import { Runtimes, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
 import { Executions } from "../session/executions.ts"
 import { Launcher } from "../session/launcher.ts"
+import { SessionLive } from "../session/live.ts"
 import { SessionLocks } from "../session/locks.ts"
 import { unwrapped } from "../session/replies.ts"
 import { senderLabel } from "../session/sql-reads.ts"
@@ -34,6 +35,7 @@ import type * as Start from "./start.ts"
 export const make = (start: Effect.Success<typeof Start.make>) =>
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
+    const sessionLive = yield* SessionLive.Service
     const runtimes = yield* Runtimes.Service
     const harness = yield* Harness.Service
     const harnesses = yield* Harnesses.Service
@@ -47,8 +49,6 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const issueStore = yield* IssueStore.Service
     const secrets = yield* Secret.Service
     const { startOf, provided, machinesListing, chosenRuntime, prepare } = start
-
-    const handing = new Set<string>()
 
     const isHere = (machine: string) => machine === "" || machine === "local" || machine === identity.name
 
@@ -205,8 +205,8 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           message: `${id} is the entry session; run bare vibest --harness in its terminal to switch it`,
         })
 
-      if (handing.has(id)) return yield* new SessionBusy({ id, message: `${id}: a handoff is in progress` })
-      handing.add(id)
+      if (!(yield* sessionLive.beginHandoff(id)))
+        return yield* new SessionBusy({ id, message: `${id}: a handoff is in progress` })
 
       return yield* Effect.gen(function* () {
         const from = session.choice
@@ -405,7 +405,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             ? `${id} now runs on ${carrierLabel(choice)}${resumed ? ", resuming its earlier conversation there" : ""}`
             : `${id} will run on ${carrierLabel(choice)} when its next input starts it`,
         }
-      }).pipe(Effect.ensuring(Effect.sync(() => handing.delete(id))))
+      }).pipe(Effect.ensuring(sessionLive.endHandoff(id)))
     }, provided)
 
     return handoff

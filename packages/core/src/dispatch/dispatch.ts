@@ -39,6 +39,7 @@ import { Secret } from "../secret/secret.ts"
 import { Delivery } from "../session/delivery.ts"
 import { Executions } from "../session/executions.ts"
 import { Launcher, type StartNow } from "../session/launcher.ts"
+import { SessionLive } from "../session/live.ts"
 import { directoryLock, SessionLocks } from "../session/locks.ts"
 import { sessionEnvelope } from "../session/replies.ts"
 import { SessionStore } from "../session/store.ts"
@@ -651,6 +652,7 @@ export const node = LayerNode.make({
     Plugins.node,
     Runtimes.node,
     SessionLocks.node,
+    SessionLive.node,
     IssueStore.node,
     RemoteStore.node,
     PlatformNode.secureRandom,
