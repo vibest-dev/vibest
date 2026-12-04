@@ -449,7 +449,7 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "S71",
+    id: "S75",
     title:
       "an agent file's mcpServers scopes Session facts and vibestd MCP routing while Claude Code inline objects and unconfigured names produce non-blocking warnings",
     run: async (w) => {
