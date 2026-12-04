@@ -389,27 +389,43 @@ export const make = Effect.gen(function* () {
       ),
     )
 
-  const placing = (
+  const ownTerminalLocked =
+    (h: Runtime, terminal: Terminal) =>
+    <A, E, R>(session: SessionRow, owned: Effect.Effect<A, E, R>, other: Effect.Effect<A, E, R>) =>
+      locks.withLock(terminalLock(h.id, terminal))(
+        Effect.flatMap(sessionStore.lastSessionAt(h.id, terminal), (last) => (last === session.id ? owned : other)),
+      )
+
+  const closeOwn = (h: Runtime, session: SessionRow, terminal: Terminal) =>
+    ownTerminalLocked(h, terminal)(session, closeGone(h, terminal), Effect.void)
+
+  const placing = Effect.fnUntraced(function* (
     h: Runtime,
-    reuse: Terminal | undefined,
+    session: SessionRow,
+    reuse: boolean,
     launch: Launch,
     opening: Effect.Effect<Terminal, RuntimeError>,
-  ) => {
-    if (reuse === undefined) return opening
+  ) {
+    const place = (terminal: Terminal) => Effect.as(sessionStore.placeProcess(session.id, terminal), terminal)
+    const fresh = Effect.flatMap(opening, place)
+    const left = reuse ? yield* sessionStore.lastTerminal(session.id) : undefined
+
+    if (left === undefined || left.runtime !== h.id) return yield* fresh
+    const target = left.target
 
     const inPlace =
       h.run === undefined
-        ? Effect.andThen(closeGone(h, reuse), opening)
-        : h.run(reuse, launch).pipe(
-            Effect.as(reuse),
+        ? Effect.andThen(closeGone(h, target), fresh)
+        : h.run(target, launch).pipe(
+            Effect.andThen(place(target)),
             Effect.catchIf(
               (e) => e.code === "not_found",
-              () => opening,
+              () => fresh,
             ),
           )
 
-    return locks.withLock(terminalLock(h.id, reuse))(inPlace)
-  }
+    return yield* ownTerminalLocked(h, target)(session, inPlace, fresh)
+  })
 
   const openTerminal = Effect.fn("Placement.openTerminal")(function* (
     h: Runtime,
@@ -424,7 +440,7 @@ export const make = Effect.gen(function* () {
       readonly env?: Readonly<Record<string, string>> | undefined
       readonly endedByCaller?: boolean
       readonly beforeStart?: Effect.Effect<void>
-      readonly reuse?: Terminal | undefined
+      readonly reuse?: boolean
     },
   ) {
     const remote = yield* sessionStore.startedByRemote(session.id)
@@ -457,13 +473,9 @@ export const make = Effect.gen(function* () {
       ...(target !== undefined && { target }),
     })
 
-    const opened = yield* placing(h, input.reuse, launch, opening).pipe(
+    return yield* placing(h, session, input.reuse === true, launch, opening).pipe(
       Effect.onError(() => (input.endedByCaller ? Effect.void : sessionStore.endProcess(session.id, "launch_failed"))),
     )
-
-    yield* sessionStore.placeProcess(session.id, opened)
-
-    return opened
   }, provided)
 
   const shareRow = (session: SessionRow, splitFrom: string) =>
@@ -605,7 +617,6 @@ export const make = Effect.gen(function* () {
     function* (h: Runtime, session: SessionRow, first?: FirstInput) {
       const { root, cwd } = yield* locate(session)
       const plan = yield* launching(session, true, first)
-      const reuse = yield* ownTerminal(session)
 
       const terminal = yield* plan.starting(
         undoOnFailure(
@@ -614,9 +625,9 @@ export const make = Effect.gen(function* () {
             cwd,
             launch: plan.launch,
             beforeStart: plan.beforeStart,
-            reuse,
+            reuse: true,
           }),
-          (terminal) => h.close(terminal).pipe(Effect.ignore),
+          (terminal) => closeOwn(h, session, terminal).pipe(Effect.ignore),
         ).pipe(Effect.tap((terminal) => show(h, session, terminal, root))),
       )
 
