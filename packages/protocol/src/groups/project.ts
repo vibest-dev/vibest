@@ -20,92 +20,81 @@ import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddlewa
 import { ProjectCreateSuccess } from "../payloads.ts"
 import { BooleanFromQuery } from "../schemas.ts"
 
-export const ProjectGroup = HttpApiGroup.make("server.project")
-  .add(
-    HttpApiEndpoint.post("project.open", "/api/project/open", {
-      payload: Schema.Struct({
-        directory: Schema.optional(Schema.String),
-        machine: Schema.optional(MachineName),
-      }),
-      success: Schema.Struct({ projectId: ProjectId, directory: Schema.String }),
-      error: [Forbidden, NotInRepository, UnknownMachine, MachineUnavailable, MachineIncompatible],
-    }).pipe(described("Open project")),
-  )
-  .add(
-    HttpApiEndpoint.post("project.create", "/api/project/create", {
-      payload: Schema.Struct({ directory: Schema.String, from: Schema.Array(Schema.String) }),
-      success: ProjectCreateSuccess,
-      error: [Forbidden, ProjectCreateFailed],
-    })
-      .middleware(UserMiddleware)
-      .middleware(AdmissionMiddleware)
-      .pipe(described("Create multi-repo project")),
-  )
-  .add(
-    HttpApiEndpoint.post("project.move", "/api/project/move", {
-      payload: Schema.Struct({ from: Schema.String, directory: Schema.optional(Schema.String) }),
-      success: Schema.Struct({
-        projectId: ProjectId,
-        directory: Schema.String,
-        from: Schema.String,
-        repaired: Schema.Array(Schema.String),
-        manual: Schema.Array(Schema.String),
-      }),
-      error: [Forbidden, NotInRepository, MoveRefused],
-    })
-      .middleware(UserMiddleware)
-      .pipe(described("Move project")),
-  )
-  .add(
-    HttpApiEndpoint.post("project.archive", "/api/project/archive", {
-      payload: Schema.Struct({ project: Schema.String, force: Schema.optional(Schema.Boolean) }),
-      success: Schema.Struct({
-        id: ProjectId,
-        archivedSessions: Schema.Array(SessionId),
-        keptWorktrees: Schema.Array(Schema.String),
-        pausedAutomations: Schema.Array(Schema.String),
-      }),
-      error: [Forbidden, NoSuchProject, ProjectArchiveRefused],
-    })
-      .middleware(UserMiddleware)
-      .pipe(described("Archive project")),
-  )
-  .add(
-    HttpApiEndpoint.get("project.list", "/api/project/list", {
-      query: Schema.Struct({ all: Schema.optional(BooleanFromQuery) }),
-      success: Schema.Array(
-        Schema.Struct({ id: ProjectId, directory: Schema.String, archivedAt: Schema.NullOr(Schema.Number) }),
-      ),
-      error: [Forbidden],
-    })
-      .middleware(UserMiddleware)
-      .pipe(described("List projects")),
-  )
-  .add(
-    HttpApiEndpoint.get("project.info", "/api/project/info", {
-      success: ProjectInfoResult,
-      error: [Forbidden, NotInRepository],
-    }).pipe(described("Project info")),
-  )
-  .add(
-    HttpApiEndpoint.get("project.search", "/api/project/search", {
-      query: Schema.Struct({
-        query: Schema.String,
-        kind: Schema.optional(ProjectKind),
-      }),
-      success: Schema.Array(Schema.String),
-      error: [Forbidden, NotInRepository],
-    }).pipe(described("Search project folder")),
-  )
-  .add(
-    HttpApiEndpoint.post("project.clone", "/api/project/clone", {
-      payload: Schema.Struct(CloneRequest),
-      success: HttpApiSchema.StreamSse({ data: CloneStep, error: Schema.Union([Forbidden, CloneFailed]) }),
-      error: [Forbidden, CloneFailed],
-    })
-      .middleware(AdmissionMiddleware)
-      .pipe(described("Clone project")),
-  )
+const endpoints = HttpApiGroup.make("server.project").add(
+  HttpApiEndpoint.post("project.open", "/api/project/open", {
+    payload: Schema.Struct({
+      directory: Schema.optional(Schema.String),
+      machine: Schema.optional(MachineName),
+    }),
+    success: Schema.Struct({ projectId: ProjectId, directory: Schema.String }),
+    error: [Forbidden, NotInRepository, UnknownMachine, MachineUnavailable, MachineIncompatible],
+  }).pipe(described("Open project", ["user", "remote"])),
+  HttpApiEndpoint.post("project.create", "/api/project/create", {
+    payload: Schema.Struct({ directory: Schema.String, from: Schema.Array(Schema.String) }),
+    success: ProjectCreateSuccess,
+    error: [Forbidden, ProjectCreateFailed],
+  })
+    .middleware(UserMiddleware)
+    .middleware(AdmissionMiddleware)
+    .pipe(described("Create multi-repo project", "user")),
+  HttpApiEndpoint.post("project.move", "/api/project/move", {
+    payload: Schema.Struct({ from: Schema.String, directory: Schema.optional(Schema.String) }),
+    success: Schema.Struct({
+      projectId: ProjectId,
+      directory: Schema.String,
+      from: Schema.String,
+      repaired: Schema.Array(Schema.String),
+      manual: Schema.Array(Schema.String),
+    }),
+    error: [Forbidden, NotInRepository, MoveRefused],
+  })
+    .middleware(UserMiddleware)
+    .pipe(described("Move project", "user")),
+  HttpApiEndpoint.post("project.archive", "/api/project/archive", {
+    payload: Schema.Struct({ project: Schema.String, force: Schema.optional(Schema.Boolean) }),
+    success: Schema.Struct({
+      id: ProjectId,
+      archivedSessions: Schema.Array(SessionId),
+      keptWorktrees: Schema.Array(Schema.String),
+      pausedAutomations: Schema.Array(Schema.String),
+    }),
+    error: [Forbidden, NoSuchProject, ProjectArchiveRefused],
+  })
+    .middleware(UserMiddleware)
+    .pipe(described("Archive project", "user")),
+  HttpApiEndpoint.get("project.list", "/api/project/list", {
+    query: Schema.Struct({ all: Schema.optional(BooleanFromQuery) }),
+    success: Schema.Array(
+      Schema.Struct({ id: ProjectId, directory: Schema.String, archivedAt: Schema.NullOr(Schema.Number) }),
+    ),
+    error: [Forbidden],
+  })
+    .middleware(UserMiddleware)
+    .pipe(described("List projects", "user")),
+  HttpApiEndpoint.get("project.info", "/api/project/info", {
+    success: ProjectInfoResult,
+    error: [Forbidden, NotInRepository],
+  }).pipe(described("Project info", "agent", { codemode: "default" })),
+  HttpApiEndpoint.get("project.search", "/api/project/search", {
+    query: Schema.Struct({
+      query: Schema.String,
+      kind: Schema.optional(ProjectKind),
+    }),
+    success: Schema.Array(Schema.String),
+    error: [Forbidden, NotInRepository],
+  }).pipe(described("Search project folder", "agent", { codemode: "default" })),
+  HttpApiEndpoint.post("project.clone", "/api/project/clone", {
+    payload: Schema.Struct(CloneRequest),
+    success: HttpApiSchema.StreamSse({ data: CloneStep, error: Schema.Union([Forbidden, CloneFailed]) }),
+    error: [Forbidden, CloneFailed],
+  })
+    .middleware(AdmissionMiddleware)
+    .pipe(described("Clone project", ["agent", "remote"])),
+)
+
+export type ProjectEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
+
+export const ProjectGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "project" }))

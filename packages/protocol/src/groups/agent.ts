@@ -8,44 +8,43 @@ import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 
-export const AgentGroup = HttpApiGroup.make("server.agent")
-  .add(
-    HttpApiEndpoint.get("agent.list", "/api/agent", {
-      query: Schema.Struct({ machine: Schema.optional(MachineName) }),
-      success: AgentListing,
-      error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],
-    }).pipe(described("List agent definitions")),
-  )
-  .add(
-    HttpApiEndpoint.get("agent.outdated", "/api/agent/outdated", {
-      success: Schema.Array(
-        Schema.Struct({
-          id: Schema.String,
-          agent: Schema.String,
-          harness: Schema.String,
-          integration: Schema.NullOr(Schema.String),
-          working: Schema.Boolean,
-          blocked: Schema.NullOr(Schema.String),
-        }),
-      ),
-      error: [Forbidden],
-    })
-      .middleware(UserMiddleware)
-      .middleware(CallerMiddleware)
-      .pipe(described("List outdated agents")),
-  )
-  .add(
-    HttpApiEndpoint.post("agent.restart", "/api/agent/restart", {
-      payload: Schema.Struct({
-        ids: Schema.Array(Schema.String),
-        after: Schema.optional(Schema.Number),
+const endpoints = HttpApiGroup.make("server.agent").add(
+  HttpApiEndpoint.get("agent.list", "/api/agent", {
+    query: Schema.Struct({ machine: Schema.optional(MachineName) }),
+    success: AgentListing,
+    error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],
+  }).pipe(described("List agent definitions", ["open", "remote"], { codemode: "default" })),
+  HttpApiEndpoint.get("agent.outdated", "/api/agent/outdated", {
+    success: Schema.Array(
+      Schema.Struct({
+        id: Schema.String,
+        agent: Schema.String,
+        harness: Schema.String,
+        integration: Schema.NullOr(Schema.String),
+        working: Schema.Boolean,
+        blocked: Schema.NullOr(Schema.String),
       }),
-      success: HttpApiSchema.NoContent,
-      error: [Forbidden],
-    })
-      .middleware(UserMiddleware)
-      .middleware(CallerMiddleware)
-      .pipe(described("Restart outdated agents")),
-  )
+    ),
+    error: [Forbidden],
+  })
+    .middleware(UserMiddleware)
+    .middleware(CallerMiddleware)
+    .pipe(described("List outdated agents", "user", { codemode: "offered" })),
+  HttpApiEndpoint.post("agent.restart", "/api/agent/restart", {
+    payload: Schema.Struct({
+      ids: Schema.Array(Schema.String),
+      after: Schema.optional(Schema.Number),
+    }),
+    success: HttpApiSchema.NoContent,
+    error: [Forbidden],
+  })
+    .middleware(UserMiddleware)
+    .middleware(CallerMiddleware)
+    .pipe(described("Restart outdated agents", "user")),
+)
+
+export type AgentEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
+
+export const AgentGroup = endpoints
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "agent" }))
