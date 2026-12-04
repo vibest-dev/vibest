@@ -515,7 +515,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S70",
     title:
-      "three sends from the entry session to a busy Pi subagent wake it once: one more execution with all three rows delivered on it, its prompt one <vibest-message> naming a scratchpad file that holds all three in full",
+      "three sends from the entry session and three from the user to a busy Pi subagent: the entry session's three are delivered in one execution and the user's three in another, each prompt one <vibest-message> naming a scratchpad file that holds its three in full",
     run: async (w) => {
       needs()
       const entryModel = heldModel()
@@ -523,13 +523,30 @@ const checks: ReadonlyArray<Check> = [
       const model = heldModel()
       let session = ""
       const tasks = ["first", "second", "third"]
+      const userTasks = ["ufirst", "usecond", "uthird"]
 
-      const sends = (sub: string) =>
+      const sendsFrom = (sub: string, sender: "agent" | "user") =>
         rows<{ status: string; execution: number | null }>(
           w,
-          "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type = 'agent' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
+          "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type = ? AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
           sub,
+          sender,
         )
+
+      const allSends = (sub: string) => [...sendsFrom(sub, "agent"), ...sendsFrom(sub, "user")]
+
+      const expectSpilled = async (first: string, batch: ReadonlyArray<string>) => {
+        const prompt = model.promptOf(first) ?? ""
+        const file = /written to (\S+) so/.exec(prompt)?.[1]
+        expect(
+          prompt.includes("<vibest-message>") && file !== undefined && !prompt.includes("<vibest-agent-message>"),
+          `the merged prompt is not one vibest message naming a file: ${prompt}`,
+        )
+        const spilled = await fs.readFile(file!, "utf8")
+
+        for (const task of batch)
+          expect(spilled.includes(ask(task)), `${file} does not hold the send "${task}" in full:\n${spilled}`)
+      }
 
       try {
         const m = await piEntry(w, "spill", entryModel.url)
@@ -538,38 +555,38 @@ const checks: ReadonlyArray<Check> = [
         await until("the subagent's execution held", () => model.held() > 0, 60_000)
 
         for (const task of tasks) await w.okViaEntry(["send", sub, "--", ask(task)], { cwd: m.repo })
+
+        for (const task of userTasks) await w.ok(["send", sub, "--", ask(task)], { cwd: m.repo })
         expect(
-          sends(sub).filter((s) => s.status === "pending").length === 3,
-          `the three sends are not all pending while the subagent is busy: ${JSON.stringify(sends(sub))}`,
+          allSends(sub).filter((s) => s.status === "pending").length === 6,
+          `the six sends are not all pending while the subagent is busy: ${JSON.stringify(allSends(sub))}`,
         )
         model.release()
-        await until("all three sends delivered", () => sends(sub).every((s) => s.status === "delivered"), 60_000)
+        await until("all six sends delivered", () => allSends(sub).every((s) => s.status === "delivered"), 60_000)
         await until(
-          "the merged execution's reply",
-          async () => (await replyOf(w, sub, m.repo)).includes("done-first"),
+          "both merged executions' replies",
+          () => model.asked("first") === 1 && model.asked("ufirst") === 1 && executionStarts(w, sub) === 3,
           60_000,
         )
 
-        const last = row<{ id: number }>(w, "SELECT id FROM execution WHERE session_id = ? ORDER BY id DESC", sub)
-        expect(executionStarts(w, sub) === 2, `${executionStarts(w, sub)} executions, not the first and one merged`)
+        for (const sender of ["agent", "user"] as const) {
+          const batch = sendsFrom(sub, sender)
+          expect(
+            batch.every((s) => s.execution !== null && s.execution === batch[0]?.execution),
+            `the ${sender} sends ${JSON.stringify(batch)} are not all on one execution`,
+          )
+        }
+
         expect(
-          sends(sub).every((s) => s.execution === last?.id),
-          `the sends ${JSON.stringify(sends(sub))} are not all on execution ${last?.id}`,
+          sendsFrom(sub, "agent")[0]?.execution !== sendsFrom(sub, "user")[0]?.execution,
+          "the user's sends share an execution with the entry session's",
         )
 
-        const prompt = model.promptOf("first") ?? ""
-        const file = /written to (\S+) so/.exec(prompt)?.[1]
+        await expectSpilled("first", tasks)
+        await expectSpilled("ufirst", userTasks)
         expect(
-          prompt.includes("<vibest-message>") && file !== undefined && !prompt.includes("<vibest-agent-message>"),
-          `the merged prompt is not one vibest message naming a file: ${prompt}`,
-        )
-        const spilled = await fs.readFile(file!, "utf8")
-
-        for (const task of tasks)
-          expect(spilled.includes(ask(task)), `${file} does not hold the send "${task}" in full:\n${spilled}`)
-        expect(
-          tasks.every((task) => model.asked(task) === (task === "first" ? 1 : 0)),
-          `the model was asked ${tasks.map((task) => `${task} ${model.asked(task)}`).join(", ")} times`,
+          [...tasks, ...userTasks].every((task) => model.asked(task) === (task.endsWith("first") ? 1 : 0)),
+          `the model was asked ${[...tasks, ...userTasks].map((task) => `${task} ${model.asked(task)}`).join(", ")} times`,
         )
       } finally {
         entryModel.stop()

@@ -5,18 +5,18 @@ import type { Taken, InboxRow } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Path, Queue, Stream } from "effect"
+import { Context, Effect, Layer, Queue, Stream } from "effect"
 
 import { Bus } from "../bus.ts"
 import { type NewInboxRow, type SessionRow, harnessIdOf, localSessionOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { PrivateFile } from "../effect/private-file.ts"
 import { Harnesses } from "../harness/registry.ts"
 import * as Reactor from "../reactor.ts"
 import { Drain } from "../runtime/drain.ts"
 import { agentState, alive, RuntimeError, type Runtime } from "../runtime/registry.ts"
 import { detailOf } from "../session/replies.ts"
 import { SessionStore } from "../session/store.ts"
+import { Spill } from "../spill.ts"
 import { content, spillFile, spillNotice, spills } from "./spill.ts"
 import { InboxStore } from "./store.ts"
 
@@ -61,8 +61,7 @@ export const layer = Layer.effect(
     const drain = yield* Drain.Service
     const harnesses = yield* Harnesses.Service
     const reactor = yield* Reactor.make
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
+    const spill = yield* Spill.Service
     const layout = yield* Layout
 
     const pulls = (harnessId: string) => harnesses.find(harnessId)?.delivery === "pull"
@@ -117,16 +116,14 @@ export const layer = Layer.effect(
     const render = Effect.fn("Inbox.render")(function* (session: SessionRow, batch: ReadonlyArray<InboxRow>) {
       if (!spills(batch)) return content(batch)
 
-      const file = path.join(layout.scratchpadDir(session.projectId), `inbox-${session.id}-${batch[0]!.id}.md`)
+      const saved = yield* spill.save({
+        directory: layout.scratchpadDir(session.projectId),
+        label: `inbox-${session.id}`,
+        extension: ".md",
+        content: spillFile(batch),
+      })
 
-      return yield* PrivateFile.writePrivateAtomic(fs, path, file, spillFile(batch)).pipe(
-        Effect.as(spillNotice(batch, file)),
-        Effect.catch((error) =>
-          Effect.logWarning(`could not write ${file}; delivering the batch inline`, error).pipe(
-            Effect.as(content(batch)),
-          ),
-        ),
-      )
+      return saved.failure === undefined ? spillNotice(batch, saved.file) : content(batch)
     })
 
     const take = Effect.fn("Inbox.take")(function* (sessionId: string, process: number | undefined) {
@@ -214,14 +211,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [
-    Bus.node,
-    SessionStore.node,
-    InboxStore.node,
-    Drain.node,
-    Harnesses.node,
-    PlatformNode.fileSystem,
-    PlatformNode.path,
-    PlatformNode.layout,
-  ],
+  deps: [Bus.node, SessionStore.node, InboxStore.node, Drain.node, Harnesses.node, Spill.node, PlatformNode.layout],
 })

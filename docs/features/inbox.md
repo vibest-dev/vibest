@@ -91,9 +91,11 @@ Two sends from the same session that are waiting together reach the entry sessio
 ## S70. A backlog reaches a session once, in one file
 
 Messages from sessions, plugins and vibest that wait together are delivered in one execution, whoever sent them; a
-message the user sent is never in the same execution as them. Three or more of them (or two over 16 KiB) are written to
+message the user sent is never in the same execution as them, and the user's own messages that wait together go in one
+execution of their own. Whoever sent them, three or more messages in one execution (or two over 16 KiB) are written to
 one file in the Project scratchpad, and the session gets one short vibest message naming that file with one line per
-message; every message is in the file in full, and all of them are delivered in that one execution.
+message; every message is in the file in full, and all of them are delivered in that one execution. A single message is
+delivered as it is. When the file cannot be written, the messages are delivered inline instead.
 
 ## S45. A session sends to the entry session
 
