@@ -53,7 +53,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "a script that does not fit the current CodeMode API is refused at create, and a saved one pauses when vibestd restarts",
     run: async (w) => {
-      await w.entry()
+      await w.ok(["server", "start"])
 
       const missing = path.join(w.root, "missing.js")
       await fs.writeFile(missing, "return await tools.vibest.no_such_tool({})")
@@ -167,6 +167,21 @@ const checks: ReadonlyArray<Check> = [
         ran.status === "active" && ran.lastOutcome === "fired" && ran.state?.repaired === true,
         `automation after the repaired run: ${JSON.stringify(ran)}`,
       )
+
+      const failing = path.join(w.root, "failing.js")
+
+      await fs.writeFile(failing, 'throw new Error("not yet")')
+
+      const retried = JSON.parse(
+        await w.ok(["automation", "create", "retried", "--every", "1 second", "--code-file", failing]),
+      ) as { id: string }
+
+      const read = async () =>
+        JSON.parse(await w.ok(["automation", "get", retried.id])) as { failures?: number; runCount?: number }
+
+      await until("the automation to fail once and back off", async () => (await read()).failures === 1)
+      await w.ok(["automation", "update", retried.id, "--code-file", fixed])
+      await until("the updated automation to run on its schedule", async () => ((await read()).runCount ?? 0) >= 1)
     },
   },
 ]

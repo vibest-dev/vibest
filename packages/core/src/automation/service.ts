@@ -392,8 +392,11 @@ export const make = Effect.gen(function* () {
     const now = yield* Clock.currentTimeMillis
 
     yield* runLocks.withLock(info.id)(store.replaceAction(info.id, action, now))
+    const resumed = yield* resume(info.id)
 
-    return yield* resume(info.id)
+    yield* armNext
+
+    return resumed
   })
 
   const remove = Effect.fn("Automation.remove")(function* (id: string) {
