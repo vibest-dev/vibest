@@ -273,7 +273,10 @@ A (HEAD of the session's own worktree, each repository folder of it for a multi-
 nothing on A. Ownership: under the session lock A writes `session.handoff` with the new machine, choice and `start`
 and puts the handoff input, built from A's records and what the session reported from its old machine, in A's inbox.
 Start: A pushes the current sync with `wait`, so the handoff input and every input still pending travel to C, and C
-answers once its process is ready. Retirement: then a session that ran on A closes its terminal and ends its process
+answers once its process is ready. When C refuses, or does not answer within the start timeout, A pushes `retired` to
+C (a failure is left to reconcile), writes `session.handoff` back to the previous choice and machine, whose process
+never stopped, and drops the handoff input; inputs still pending stay for the old carrier, and the handoff fails with
+the reason. Retirement: then a session that ran on A closes its terminal and ends its process
 with reason `handoff` (an open execution is recorded `interrupted`); when the terminal cannot be closed the process is
 kept live and the answer says so. One that ran on another machine B gets a `retired` push to B. A handoff to the
 machine the session already runs on, changing only harness, provider or model, is that machine's own handoff.

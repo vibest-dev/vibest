@@ -226,7 +226,10 @@ const make = Effect.gen(function* () {
     sending.withLock(machine)(
       pushNow(machine, id, extra).pipe(
         Effect.tap((pushed) =>
-          extra.handoff === undefined && extra.archived !== true && extra.retired !== true
+          extra.handoff === undefined &&
+          extra.archived !== true &&
+          extra.retired !== true &&
+          !(extra.wait === true && pushed.answer.refused !== undefined)
             ? settle(machine, id, pushed)
             : Effect.void,
         ),

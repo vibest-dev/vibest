@@ -8,12 +8,13 @@ import {
   LaunchFailed,
   SessionBusy,
 } from "@vibest/schema/session"
-import { Cause, Effect, Predicate, Ref, Result } from "effect"
+import { Cause, Effect, Option, Predicate, Ref, Result } from "effect"
 
 import { type SessionRow, archived, exitedAt, terminalOf } from "../database/rows.ts"
 import { harnessOptions, Harness, preflight } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
+import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { Plugins, type Routing } from "../plugin.ts"
 import { listProjectRepositories } from "../project/create.ts"
@@ -24,6 +25,7 @@ import { Executions } from "../session/executions.ts"
 import { Launcher } from "../session/launcher.ts"
 import { SessionLive } from "../session/live.ts"
 import { SessionLocks } from "../session/locks.ts"
+import { START_TIMEOUT } from "../session/reconcile.ts"
 import { unwrapped } from "../session/replies.ts"
 import { senderLabel } from "../session/sql-reads.ts"
 import { SessionStore } from "../session/store.ts"
@@ -53,6 +55,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const projectStore = yield* ProjectStore.Service
     const identity = yield* Identity.Service
     const issueStore = yield* IssueStore.Service
+    const inboxStore = yield* InboxStore.Service
     const secrets = yield* Secret.Service
     const { startOf, provided, machinesListing, chosenRuntime, prepare } = start
 
@@ -262,13 +265,43 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
 
         if (target === here) return { id, ...carrier, message: `${id} now runs on ${target} (${label})` }
 
-        const answer = yield* Effect.result(remotePort.push(target, id, { wait: true }))
+        const answer = yield* Effect.result(
+          remotePort.push(target, id, { wait: true }).pipe(Effect.timeoutOption(START_TIMEOUT)),
+        )
 
-        const answered = Result.isFailure(answer)
-          ? `; ${target} has not answered yet (${answer.failure.message}); vibest sends it when ${target} is connected`
-          : answer.success.refused !== undefined
-            ? `; ${target} did not start it: ${answer.success.refused}`
-            : ""
+        const notStarted = Result.isFailure(answer)
+          ? answer.failure.message
+          : Option.isNone(answer.success)
+            ? "it did not answer in time"
+            : answer.success.value.refused
+
+        if (notStarted !== undefined) {
+          yield* remotePort.push(target, id, { retired: true }).pipe(Effect.ignore)
+          yield* locks.withLock(id)(
+            Effect.gen(function* () {
+              yield* sessionStore.switchCarrier(
+                id,
+                {
+                  harness: from.harness,
+                  ...(from.provider !== null && { provider: from.provider }),
+                  ...(from.model !== null && { model: from.model }),
+                  runtime: from.runtime,
+                  machine: here,
+                  by,
+                },
+                undefined,
+                `${target} did not start it`,
+              )
+
+              if (switched.input !== undefined)
+                yield* inboxStore.handOver(id, [switched.input], `${target} did not start it`)
+            }),
+          )
+
+          return yield* new LaunchFailed({
+            message: `${target} did not start ${id}: ${notStarted}; it stays on ${carrierLabel(from)}${here === "" ? "" : ` on ${here}`}`,
+          })
+        }
 
         const failed =
           here === ""
@@ -282,7 +315,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
                 Effect.catch(() => Effect.succeed(undefined)),
               )
 
-        return { id, ...carrier, message: `${id} now runs on ${target} (${label})${answered}${keptNote(failed)}` }
+        return { id, ...carrier, message: `${id} now runs on ${target} (${label})${keptNote(failed)}` }
       })
 
     const toHere = (session: SessionRow, input: HandoffInput, by: Sender, requested: Requested) =>

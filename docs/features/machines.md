@@ -130,7 +130,8 @@ A no longer has on B: it ends its process and keeps the copy, unlisted, so the s
 commit, agent, harness, runtime) without starting anything; a machine that cannot run it refuses, and the session stays
 where it was. Then A records the move, sends the session to C with the handoff message first and every message still
 waiting on A after it, and the handoff answers once C's process is ready; each of those messages is delivered once, on
-C. Only then is the old carrier ended: on A its terminal is closed, and when it cannot be closed the process is kept and
+C. When C refuses to start it or does not answer ready in time, the handoff fails with C's reason, the session goes back
+to its old carrier, which kept running and gets nothing it already had, and C retires its copy. Only once C is ready is the old carrier ended: on A its terminal is closed, and when it cannot be closed the process is kept and
 the answer says so; another machine keeps a retired copy of the session that a later handoff back brings to life. C
 starts from A's recorded commit (for a session that ran on A, the commit its worktree was at). The handoff message
 includes what the session reported from the old machine and says that changes not committed there did not come along.

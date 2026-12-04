@@ -47,18 +47,21 @@ export const carrierSql = (
       if (execution !== undefined)
         yield* session.finishExecution(id, execution, { outcome: "interrupted", failure: { message: interrupted } }, at)
 
-      if (input !== undefined)
-        yield* queueInbox(sql, publish, {
-          recipient: id,
-          sender: { type: "vibest" },
-          content: noticeEnvelope(input.text),
-          request: `${HANDOFF_REQUEST}${at}`,
-          transfer: input.transfer,
-          at,
-        })
+      const queued =
+        input === undefined
+          ? undefined
+          : yield* queueInbox(sql, publish, {
+              recipient: id,
+              sender: { type: "vibest" },
+              content: noticeEnvelope(input.text),
+              request: `${HANDOFF_REQUEST}${at}`,
+              transfer: input.transfer,
+              at,
+            })
+
       yield* bus.afterCommit(() => Effect.runSync(sessionLive.forgetProcess(id)))
 
-      return { old: row.current }
+      return { old: row.current, input: queued }
     })
 
   const noteEntryChoice = (id: string, start: ProcessStart, at: number) =>

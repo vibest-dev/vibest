@@ -1,4 +1,5 @@
 import { assert, describe, it } from "@effect/vitest"
+import { exitedAt } from "@vibest/core/database/rows"
 import { Session } from "@vibest/core/session"
 import { noticeEnvelope } from "@vibest/core/session/replies"
 import type { RemoteSessionSync } from "@vibest/protocol/payloads"
@@ -9,7 +10,7 @@ import { FakeGit, until } from "@vibest/testkit/fakes"
 import { COMMIT, REMOTE, REPOSITORY, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { readyCandidates } from "@vibest/testkit/sessions-helpers"
-import { Effect, Exit, FileSystem } from "effect"
+import { Cause, Effect, Exit, Fiber, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 
 const real = { sessions: <S>(s: S) => s, hooked: ["pi"] } as const
@@ -246,6 +247,33 @@ describe("remote.sessionSync on the receiving machine", () => {
       const rows = yield* b.run(inbox(id))
       assert.include(rows.at(-1)?.content, "HANDED-BACK")
       assert.strictEqual(rows.at(-1)?.transferId, `${remote}:${id}:2`)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a handoff mb does not start leaves the session on its live local carrier", () =>
+    Effect.gen(function* () {
+      const { a, b, asEntry } = yield* stacks
+      const ran = yield* asEntry(a.raw["server.session"]["session.run"](runPayload("STAYS")))
+      yield* placed(a.db.session.getSession(ran.id))
+      const before = (yield* a.db.session.getSession(ran.id))!
+      const held = yield* b.run(Effect.flatMap(FakeRuntime, (rt) => rt.hold("open")))
+      const handing = yield* Effect.forkChild(a.run(handoff(ran.id, { machine: "mb" })))
+      yield* held.reached
+      yield* held.release("failed")
+      const exit = yield* Fiber.await(handing)
+
+      assert.isTrue(Exit.isFailure(exit))
+      assert.include(String(Exit.isFailure(exit) && Cause.squash(exit.cause)), "did not start")
+      const after = (yield* a.db.session.getSession(ran.id))!
+      assert.strictEqual(after.choice.machine, "")
+      assert.strictEqual(after.process?.id, before.process?.id)
+      assert.isNull(exitedAt(after))
+      assert.isTrue(
+        (yield* a.run(inbox(ran.id))).every(
+          (row) => !row.content.includes("is handed over to you") || row.status === "dropped",
+        ),
+      )
+      assert.notStrictEqual((yield* b.db.session.getSession(ran.id))?.choice.machine, "", "mb retired its copy")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })
