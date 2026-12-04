@@ -3,12 +3,11 @@ mod http;
 mod json;
 
 use std::collections::HashMap;
-use std::env;
 use std::fmt;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -26,7 +25,6 @@ const MALFORMED_REQ_HEAD: &[u8] = b"malformed request head";
 
 #[derive(Debug)]
 pub enum ConnectError {
-    AgentForbidden { session_id: String },
     ServerUnavailable(io::Error),
     IncompatiblePeerMagic,
     Io(io::Error),
@@ -35,10 +33,6 @@ pub enum ConnectError {
 impl fmt::Display for ConnectError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::AgentForbidden { session_id } => write!(
-                f,
-                "Forbidden: an agent may not run vibest connect; ask the user to. This shell carries agent session {session_id}. If you are the user, run it as env -u VIBEST_SESSION_ID vibest connect, or open a terminal that was not started from an agent."
-            ),
             Self::ServerUnavailable(error) => write!(f, "vibestd unavailable: {error}"),
             Self::IncompatiblePeerMagic => write!(f, "incompatible peer magic"),
             Self::Io(error) => write!(f, "{error}"),
@@ -50,26 +44,9 @@ impl std::error::Error for ConnectError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::ServerUnavailable(error) | Self::Io(error) => Some(error),
-            Self::AgentForbidden { .. } | Self::IncompatiblePeerMagic => None,
+            Self::IncompatiblePeerMagic => None,
         }
     }
-}
-
-pub fn resolve_socket_path() -> PathBuf {
-    let vibest_home = match env::var_os("VIBEST_HOME") {
-        Some(value) if !value.is_empty() => PathBuf::from(value),
-        _ => {
-            let user_home = env::var_os("HOME").unwrap_or_default();
-            PathBuf::from(user_home).join(".vibest")
-        }
-    };
-    vibest_home.join("vibest.sock")
-}
-
-fn agent_session_from_env() -> Option<String> {
-    env::var("VIBEST_SESSION_ID")
-        .ok()
-        .filter(|value| !value.is_empty())
 }
 
 fn probe_socket(socket_path: &Path) -> Result<(), ConnectError> {
@@ -462,7 +439,7 @@ where
     let mut outcome: Result<(), ConnectError> = Ok(());
 
     thread::scope(|scope| {
-        let mut parser = FrameParser::new();
+        let mut parser = FrameParser::default();
         let mut next_token: u64 = 1;
 
         while let Ok(event) = events_rx.recv() {
@@ -504,10 +481,7 @@ where
 }
 
 pub fn run_from_stdio() -> Result<(), ConnectError> {
-    if let Some(session_id) = agent_session_from_env() {
-        return Err(ConnectError::AgentForbidden { session_id });
-    }
-    let socket_path = resolve_socket_path();
+    let socket_path = vibest_api::socket_path_in(&vibest_api::vibest_home());
     serve_pipe(&socket_path, io::stdin(), io::stdout())
 }
 

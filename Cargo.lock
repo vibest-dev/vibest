@@ -1645,7 +1645,6 @@ dependencies = [
  "uuid",
  "vibest-api",
  "vibest-api-types",
- "vibest-connect",
  "vibest-update",
 ]
 
@@ -1671,10 +1670,6 @@ dependencies = [
  "serde",
  "serde_json",
 ]
-
-[[package]]
-name = "vibest-connect"
-version = "0.1.0"
 
 [[package]]
 name = "vibest-update"

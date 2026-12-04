@@ -44,27 +44,14 @@ pub fn encode_frame(kind: u8, stream_id: u32, payload: &[u8]) -> Vec<u8> {
     out
 }
 
+#[derive(Default)]
 pub struct FrameParser {
     buffer: Vec<u8>,
     offset: usize,
     magic_checked: bool,
 }
 
-impl Default for FrameParser {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl FrameParser {
-    pub fn new() -> Self {
-        Self {
-            buffer: Vec::new(),
-            offset: 0,
-            magic_checked: false,
-        }
-    }
-
     pub fn push(&mut self, chunk: &[u8]) -> PushResult {
         if !chunk.is_empty() {
             self.buffer.extend_from_slice(chunk);
@@ -145,7 +132,7 @@ mod tests {
 
     #[test]
     fn constants_match_typescript_pipe_frame() {
-        let ts = include_str!("../../../packages/client/src/pipe-frame.ts");
+        let ts = include_str!("../../../../packages/client/src/pipe-frame.ts");
         let magic = std::str::from_utf8(PIPE_MAGIC).expect("utf8 magic");
         assert!(ts.contains(&format!("encode(\"{magic}\")")));
         assert!(ts.contains(&format!("FRAME_REQ_HEAD = {FRAME_REQ_HEAD}")));
@@ -167,7 +154,7 @@ mod tests {
         wire.extend_from_slice(&encode_frame(FRAME_PING, 0, &[]));
         wire.extend_from_slice(&encode_frame(FRAME_REQ_DATA, 42, b"hello"));
 
-        let mut parser = FrameParser::new();
+        let mut parser = FrameParser::default();
         let mut frames = Vec::new();
         let mut saw_ok = false;
 
@@ -203,17 +190,17 @@ mod tests {
 
     #[test]
     fn detects_magic_mismatch_immediately() {
-        let mut parser = FrameParser::new();
+        let mut parser = FrameParser::default();
         assert_eq!(parser.push(b"VBHT").magic, MagicStatus::Pending);
         assert_eq!(parser.push(b"X").magic, MagicStatus::Mismatch);
 
-        let mut parser_first = FrameParser::new();
+        let mut parser_first = FrameParser::default();
         assert_eq!(parser_first.push(b"{").magic, MagicStatus::Mismatch);
     }
 
     #[test]
     fn shrinks_buffer_capacity_after_large_frame() {
-        let mut parser = FrameParser::new();
+        let mut parser = FrameParser::default();
         let mut wire = Vec::new();
         wire.extend_from_slice(PIPE_MAGIC);
         let big = vec![0xABu8; 256 * 1024];

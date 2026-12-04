@@ -2,6 +2,7 @@ pub mod ask;
 pub mod caller;
 pub mod cli;
 pub mod commands;
+pub mod connect;
 pub mod endpoint;
 mod hook;
 pub mod rpc;
@@ -14,7 +15,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, ExitCode};
 
-use vibest_connect::ConnectError;
+use connect::ConnectError;
 
 pub const VERSION: &str = env!("VIBEST_VERSION");
 
@@ -150,7 +151,10 @@ pub fn exec_vibestd() -> ExitCode {
 }
 
 pub fn run_connect() -> ExitCode {
-    match vibest_connect::run_from_stdio() {
+    if let Some(refused) = caller::require_user("connect") {
+        return refused;
+    }
+    match connect::run_from_stdio() {
         Ok(()) => ExitCode::SUCCESS,
         Err(ConnectError::ServerUnavailable(_)) => {
             let started = rpc::block_on(async {
@@ -161,7 +165,7 @@ pub fn run_connect() -> ExitCode {
                 write_stderr_line(&error.to_string());
                 return ExitCode::FAILURE;
             }
-            match vibest_connect::run_from_stdio() {
+            match connect::run_from_stdio() {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     write_stderr_line(&error.to_string());
