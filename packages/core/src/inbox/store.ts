@@ -117,44 +117,53 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
-    handBack: Effect.fn("InboxStore.handBack")((id: string, own: string, reason: string) =>
-      tx(
-        Effect.gen(function* () {
-          const rows = yield* sql<{ id: number; transferId: string | null; content: string }>`SELECT id, transfer_id,
+    handBack: Effect.fn("InboxStore.handBack")(
+      (id: string, own: string, acked: ReadonlyArray<string>, reason: string) =>
+        tx(
+          Effect.gen(function* () {
+            const pending = yield* sql<{
+              id: number
+              transferId: string | null
+              content: string
+            }>`SELECT id, transfer_id,
               content FROM inbox WHERE recipient_session_id = ${id} AND status = 'pending'
                 AND coalesce(request_id, '') NOT LIKE ${`${HANDOFF_REQUEST}%`} ORDER BY id`
 
-          if (rows.length > 0)
-            yield* moveInbox(
-              sql,
-              bus,
-              sql`recipient_session_id = ${id} AND ${sql.in(
-                "id",
-                rows.map((row) => row.id),
-              )}`,
-              "dropped",
-              { reason },
-            )
+            const taken = new Set(acked)
+            const done = pending.filter((row) => taken.has(transferKey(own, id, row)))
+            const rows = pending.filter((row) => !taken.has(transferKey(own, id, row)))
 
-          const executions = yield* sql<{
-            bookedAt: number
-            endedAt: number
-            outcome: Handback["executions"][number]["outcome"]
-            failure: string | null
-            reply: string | null
-          }>`SELECT booked_at, ended_at, outcome, failure, reply FROM execution
+            if (done.length > 0)
+              yield* moveInbox(
+                sql,
+                bus,
+                sql`recipient_session_id = ${id} AND ${sql.in(
+                  "id",
+                  done.map((row) => row.id),
+                )}`,
+                "dropped",
+                { reason },
+              )
+
+            const executions = yield* sql<{
+              bookedAt: number
+              endedAt: number
+              outcome: Handback["executions"][number]["outcome"]
+              failure: string | null
+              reply: string | null
+            }>`SELECT booked_at, ended_at, outcome, failure, reply FROM execution
               WHERE session_id = ${id} AND outcome IS NOT NULL AND ended_at IS NOT NULL ORDER BY id`
 
-          return {
-            executions: executions.map(({ failure, reply, ...rest }) => ({
-              ...rest,
-              ...(failure !== null && { failure }),
-              ...(reply !== null && { reply }),
-            })),
-            inputs: rows.map((row) => ({ key: transferKey(own, id, row), content: row.content })),
-          } satisfies Handback
-        }),
-      ).pipe(Effect.orDie),
+            return {
+              executions: executions.map(({ failure, reply, ...rest }) => ({
+                ...rest,
+                ...(failure !== null && { failure }),
+                ...(reply !== null && { reply }),
+              })),
+              inputs: rows.map((row) => ({ key: transferKey(own, id, row), content: row.content })),
+            } satisfies Handback
+          }),
+        ).pipe(Effect.orDie),
     ),
 
     carry: Effect.fn("InboxStore.carry")((id: string, executions: Handback["executions"]) =>

@@ -15688,6 +15688,19 @@
                         }
                       ]
                     },
+                    "acked": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "retired": {
                       "anyOf": [
                         {

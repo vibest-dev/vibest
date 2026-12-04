@@ -185,6 +185,7 @@ const make = Effect.gen(function* () {
         ...(extra.handoff !== undefined && { handoff: extra.handoff }),
         ...(extra.wait === true && { wait: true }),
         ...(extra.release === true && { release: true }),
+        ...(extra.acked !== undefined && { acked: extra.acked }),
         ...(extra.retired === true && { retired: true }),
         ...(extra.archived === true && { archived: true }),
       }
@@ -212,13 +213,20 @@ const make = Effect.gen(function* () {
 
   const sending = yield* KeyedMutex.make<string>()
 
-  const takeBack = (id: string, handback: Handback | undefined) =>
-    handback === undefined
-      ? Effect.void
-      : Effect.andThen(
-          inboxStore.carry(id, handback.executions),
-          inboxStore.receiveInputs(id, self.id, handback.inputs),
-        )
+  const takeBack = (machine: string, id: string, handback: Handback | undefined): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      if (handback === undefined) return
+      yield* inboxStore.carry(id, handback.executions)
+      yield* inboxStore.receiveInputs(id, self.id, handback.inputs)
+
+      if (handback.inputs.length === 0) return
+
+      const acked = yield* Effect.result(
+        pushNow(machine, id, { release: true, acked: handback.inputs.map((input) => input.key) }),
+      )
+
+      if (Result.isSuccess(acked)) yield* takeBack(machine, id, acked.success.answer.handback)
+    })
 
   const settle = (
     machine: string,
@@ -228,7 +236,7 @@ const make = Effect.gen(function* () {
     answer.archived === true
       ? sessionStore.archive(id)
       : Effect.andThen(
-          takeBack(id, answer.handback),
+          takeBack(machine, id, answer.handback),
           answer.refused === undefined ? inboxStore.handOver(id, sent, `handed to ${machine}`) : Effect.void,
         )
 
@@ -278,7 +286,7 @@ const make = Effect.gen(function* () {
           )
 
           for (const { session: id, handback, kept } of retired) {
-            yield* takeBack(id, handback)
+            yield* takeBack(machine, id, handback)
             const row = yield* sessionStore.getSession(id)
 
             if (kept === undefined && row !== undefined && row.endedAt !== null && row.choice.machine === machine)

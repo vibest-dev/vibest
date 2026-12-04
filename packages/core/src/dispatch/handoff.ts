@@ -151,28 +151,38 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         if (before.choice.machine === "")
           yield* sessionStore.switchCarrier(id, same(before.choice, machine, by), undefined, `handed off to ${machine}`)
 
-        return { before, handback: yield* inboxStore.handBack(id, identity.id, `handed back to ${machine}`) }
+        return before
       })
 
-    const release = Effect.fn("Dispatch.release")((id: string, machine: string, by: Sender) =>
-      locks.withLock(id)(
-        Effect.map(stopCarrying(id, machine, by), (stopped) =>
-          stopped === undefined ? nothing : { handback: stopped.handback },
+    const handBack = (id: string, machine: string, acked: ReadonlyArray<string>) =>
+      inboxStore.handBack(id, identity.id, acked, `handed back to ${machine}`)
+
+    const release = Effect.fn("Dispatch.release")(
+      (id: string, machine: string, by: Sender, acked: ReadonlyArray<string>) =>
+        locks.withLock(id)(
+          Effect.gen(function* () {
+            if ((yield* stopCarrying(id, machine, by)) === undefined) return nothing
+
+            return { handback: yield* handBack(id, machine, acked) } satisfies Released
+          }),
         ),
-      ),
     )
 
-    const retire = Effect.fn("Dispatch.retire")((id: string, machine: string, by: Sender) =>
-      locks.withLock(id)(
-        Effect.gen(function* () {
-          const stopped = yield* stopCarrying(id, machine, by)
+    const retire = Effect.fn("Dispatch.retire")(
+      (id: string, machine: string, by: Sender, acked: ReadonlyArray<string>) =>
+        locks.withLock(id)(
+          Effect.gen(function* () {
+            const before = yield* stopCarrying(id, machine, by)
 
-          if (stopped === undefined) return nothing
-          const kept = yield* retireLive(id, stopped.before, `handed off to ${machine}`)
+            if (before === undefined) return nothing
+            const kept = yield* retireLive(id, before, `handed off to ${machine}`)
 
-          return { handback: stopped.handback, ...(kept !== undefined && { kept }) } satisfies Released
-        }),
-      ),
+            return {
+              handback: yield* handBack(id, machine, acked),
+              ...(kept !== undefined && { kept }),
+            } satisfies Released
+          }),
+        ),
     )
 
     const resume = Effect.fn("Dispatch.resume")((id: string, by: Sender) =>

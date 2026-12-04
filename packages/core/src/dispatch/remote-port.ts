@@ -18,6 +18,7 @@ export interface SyncExtra {
   readonly start?: SessionStart | undefined
   readonly wait?: boolean | undefined
   readonly release?: boolean | undefined
+  readonly acked?: ReadonlyArray<string> | undefined
   readonly retired?: boolean | undefined
   readonly archived?: boolean | undefined
 }

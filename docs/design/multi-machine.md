@@ -160,9 +160,11 @@ B handles one sync per session id at a time (`server/src/machine/inbound.ts`):
 - An id B has from another vibestd: refused ("<B> already has another session <id>").
 - An id B has from A and carries: the new inputs are taken; a `handoff` to another harness, provider or model is B's
   own local handoff, make before break, and one to the current choice answers that choice. `release` (the session is
-  moving away) records `session.handoff` naming A's machine and keeps the process running, drops every input it has
-  not taken ("handed back to <A>") and answers them in `handback` with every execution's outcome, reply and failure.
-  `retired` does the same and then closes the terminal and ends the process with reason `handoff`; when the terminal
+  moving away) records `session.handoff` naming A's machine and keeps the process running, and answers in `handback`
+  every execution's outcome, reply and failure and every input it has not taken. Those inputs stay pending on the
+  inert replica, which never delivers them, so a repeated handback returns them again; B drops one ("handed back to
+  <A>") only when a later `release` or `retired` names its key in `acked`. `retired` first closes the terminal and
+  ends the process with reason `handoff`, so the execution it interrupts is in the same handback; when the terminal
   cannot be closed the process stays live and the answer says so in `kept`, and each later `retired` or reconcile
   tries again. A replica whose machine is not B's own is inert, left out of B's listings and never started or delivered
   to. `archived` archives the replica.
@@ -174,7 +176,10 @@ B handles one sync per session id at a time (`server/src/machine/inbound.ts`):
 - The answer is `choice` (the harness, provider and model B's hooks chose, with their routing), `refused` with the
   reason, `archived`, or for `release` and `retired` the `handback` and `kept`. A takes every `handback` it gets:
   each execution it does not have yet as `session.execution.carried`, and the inputs into its inbox by the key rule,
-  pushed on to the machine the session runs on now. B's refusals, a failed match, a missing commit or a failed start included, are answers, not
+  pushed on to the machine the session runs on now. Once they are in its inbox A acknowledges their keys with a
+  `release` carrying `acked`; a lost answer or acknowledgement only means the next retire or reconcile hands them
+  back again. A carried execution is history: it has no process on A, and it never counts as the
+  session's latest result once an execution A ran ended or was booked after it. B's refusals, a failed match, a missing commit or a failed start included, are answers, not
   errors.
 
 `remote.sessionReconcile { sessions }` names every session A has on B that is not archived; B retires each unarchived

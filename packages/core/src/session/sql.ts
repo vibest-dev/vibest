@@ -311,6 +311,10 @@ export const sessionSql = (
 
   const running = sql`p_ended IS NULL`
 
+  const current = sql`NOT (execution.process_id IS NULL AND EXISTS (SELECT 1 FROM execution later
+      WHERE later.session_id = execution.session_id AND later.process_id IS NOT NULL
+        AND coalesce(later.ended_at, later.booked_at) > execution.ended_at))`
+
   const selectRaw = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment, process?: number) =>
     sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id AS project, s.agent, s.name,
         s.created_at, s.ended_at, s.active_at, s.parent_session_id AS parent,
@@ -325,7 +329,7 @@ export const sessionSql = (
           AND p.id = ${process === undefined ? sql`s.process_id` : process}
         LEFT JOIN execution o ON o.session_id = s.id AND o.owner = 1
         LEFT JOIN execution l ON l.session_id = s.id AND l.id = (SELECT id FROM execution
-          WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)
+          WHERE session_id = s.id AND outcome IS NOT NULL AND ${current} ORDER BY id DESC LIMIT 1)
       ${where.length === 0 ? sql`` : sql`WHERE ${sql.and(where)}`})
     ${filter === undefined ? sql`` : sql`WHERE ${filter}`} ORDER BY created_at, id`
 
@@ -344,7 +348,8 @@ export const sessionSql = (
       }>`SELECT s.id,
           (SELECT i.content FROM inbox i WHERE i.recipient_session_id = s.id AND i.id = s.message_id) AS task,
           t.id AS execution_id, t.outcome, t.ended_at, t.reply, t.owner AS owner
-        FROM session s LEFT JOIN execution t ON t.session_id = s.id AND t.id = (SELECT max(id) FROM execution WHERE session_id = s.id)
+        FROM session s LEFT JOIN execution t ON t.session_id = s.id AND t.id = (SELECT id FROM execution
+          WHERE session_id = s.id AND ${current} ORDER BY id DESC LIMIT 1)
         WHERE ${sql.in("s.id", ids)}`
 
       const found = new Map<string, SessionBrief>()
@@ -916,7 +921,7 @@ export const sessionSql = (
       failure: string | null
       endedAt: number | null
     }>`SELECT id AS execution, outcome AS status, reply AS text, failure, ended_at FROM execution
-      WHERE session_id = ${sessionId} AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1`.pipe(
+      WHERE session_id = ${sessionId} AND outcome IS NOT NULL AND ${current} ORDER BY id DESC LIMIT 1`.pipe(
       Effect.map((rows) => rows[0]),
       Effect.orDie,
     )

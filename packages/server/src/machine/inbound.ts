@@ -430,9 +430,9 @@ const make = Effect.gen(function* () {
                 ? { type: "user" }
                 : { type: "agent", session: reportTo, ...(machine !== undefined && { machine }) }
 
-            if (input.release === true) return yield* dispatch.release(id, machine ?? remote, by)
+            if (input.release === true) return yield* dispatch.release(id, machine ?? remote, by, input.acked ?? [])
 
-            if (input.retired === true) return yield* dispatch.retire(id, machine ?? remote, by)
+            if (input.retired === true) return yield* dispatch.retire(id, machine ?? remote, by, input.acked ?? [])
 
             const inert = existing.choice.machine !== ""
             const { handoff } = input
@@ -496,7 +496,7 @@ const make = Effect.gen(function* () {
       const unlisted = (yield* sessionStore.replicasFrom(remote)).filter((id) => !keep.has(id))
 
       const retired = yield* Effect.forEach(unlisted, (id) =>
-        Effect.map(dispatch.retire(id, machine, { type: "vibest" }), (answer) =>
+        Effect.map(dispatch.retire(id, machine, { type: "vibest" }, []), (answer) =>
           answer.handback === undefined
             ? []
             : [{ session: id, handback: answer.handback, ...(answer.kept !== undefined && { kept: answer.kept }) }],

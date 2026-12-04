@@ -131,7 +131,9 @@ taken comes back to A.
 `vibest handoff <id> --machine <C>` moves a session to another machine. C first checks that it could run it (project,
 commit, agent, harness, runtime) without starting anything; a machine that cannot run it refuses, and the session stays
 where it was. A session running on another machine B then stops taking input there, its process still running, and B
-hands back to A the replies and failures of its executions and every message it had not taken. A records the move and
+hands back to A the replies and failures of its executions and every message it had not taken, keeping those messages
+until A confirms it has them (a lost answer hands them back again at the next connection). An execution A learns about
+this way never replaces a result that ended later. A records the move and
 sends the session to C with the handoff message first and every message still waiting on A after it, and the handoff
 answers once C's process is ready; each of those messages is delivered once, on C. When C refuses to start it or does
 not answer ready in time, the handoff fails with C's reason, the session goes back to its old carrier, which kept

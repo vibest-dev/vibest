@@ -8,14 +8,16 @@ import { randomId } from "@vibest/schema/id"
 import type { HarnessId } from "@vibest/schema/session"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { FakeGit, until } from "@vibest/testkit/fakes"
-import { COMMIT, REMOTE, REPOSITORY, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
-import { writeEnd } from "@vibest/testkit/observe"
+import { COMMIT, type Net, REMOTE, REPOSITORY, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
+import { untilVirtual, writeEnd } from "@vibest/testkit/observe"
 import * as Platform from "@vibest/testkit/platform"
 import { readyCandidates } from "@vibest/testkit/sessions-helpers"
 import { Cause, Effect, Exit, Fiber, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { Inbound } from "../src/machine/inbound.ts"
+
+type Cut = { net: Net | undefined; done: boolean }
 
 const real = { sessions: <S>(s: S) => s, hooked: ["pi"] } as const
 
@@ -298,6 +300,78 @@ describe("handoff between machines", () => {
       assert.isNotNull(exitedAt((yield* b.db.session.getSession(ran.id))!))
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
+
+  it.effect("an input handed back in an answer that was lost comes back once on the next connect", () =>
+    Effect.gen(function* () {
+      const cut: Cut = { net: undefined, done: false }
+
+      const machines = yield* twoMachines({
+        a: real,
+        b: {
+          ...real,
+          inboxStore: (store) => ({
+            ...store,
+            handBack: (id: string, own: string, acked: ReadonlyArray<string>, reason: string) =>
+              store.handBack(id, own, acked, reason).pipe(
+                Effect.tap((handback) =>
+                  cut.done || cut.net === undefined || handback.inputs.length === 0
+                    ? Effect.void
+                    : Effect.suspend(() => {
+                        cut.done = true
+                        cut.net!.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
+
+                        return cut.net!.cutAll("b-host")
+                      }),
+                ),
+              ),
+          }),
+        },
+      })
+
+      cut.net = machines.net
+      const { a, b, asEntry, net } = machines
+      yield* a.run(readyCandidates)
+      yield* b.run(readyCandidates)
+      const ran = yield* asEntry(a.raw["server.session"]["session.run"](runPayload("FIRST-TASK", { machine: "mb" })))
+      yield* placed(b.db.session.getSession(ran.id))
+      yield* asEntry(
+        a.raw["server.session"]["session.send"]({ params: { id: ran.id }, payload: { message: "NEVER-ACKED" } }),
+      )
+
+      const live = (rows: ReadonlyArray<{ readonly content: string; readonly status: string }>) =>
+        rows.flatMap((row) =>
+          row.content.includes("NEVER-ACKED") && row.status !== "failed" && row.status !== "dropped" ? [row] : [],
+        )
+
+      assert.lengthOf(live(yield* b.run(inbox(ran.id))), 1)
+
+      yield* a.run(handoff(ran.id, { machine: "local" }))
+      assert.isTrue(cut.done)
+      net.route("b-host", b.layout.socket)
+
+      yield* untilVirtual(b.run(inbox(ran.id)), (rows) => live(rows).length === 0)
+      assert.lengthOf(live(yield* a.run(inbox(ran.id))), 1)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("an execution learned about later does not replace a newer result", () =>
+    Effect.gen(function* () {
+      const { a, b, asEntry } = yield* stacks
+      const ran = yield* asEntry(a.raw["server.session"]["session.run"](runPayload("FIRST-TASK", { machine: "mb" })))
+      yield* placed(b.db.session.getSession(ran.id))
+      yield* a.run(handoff(ran.id, { machine: "local" }))
+      yield* until(a.db.session.openExecution(ran.id), (execution) => execution !== undefined)
+      yield* a.run(writeEnd(ran.id, "pi", { text: "NEWEST-RESULT-ON-A" }))
+
+      const latest = asEntry(a.raw["server.session"]["session.get"]({ params: { id: ran.id } })).pipe(
+        Effect.map((got) => got.reply?.text),
+      )
+
+      assert.strictEqual(yield* latest, "NEWEST-RESULT-ON-A")
+      yield* a.db.inbox.carry(ran.id, [{ bookedAt: 0, endedAt: 1, outcome: "interrupted" }])
+      assert.strictEqual(yield* latest, "NEWEST-RESULT-ON-A")
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
 })
 
 describe("remote.sessionSync on the receiving machine", () => {
@@ -347,7 +421,13 @@ describe("remote.sessionSync on the receiving machine", () => {
       assert.isUndefined(ran.refused)
       yield* placed(b.db.session.getSession(id))
 
-      assert.deepStrictEqual(yield* sync(b, call, id, { retired: true }), { handback: { executions: [], inputs: [] } })
+      const retiredAnswer = yield* sync(b, call, id, { retired: true })
+      assert.deepStrictEqual([retiredAnswer.handback?.inputs, retiredAnswer.kept], [[], undefined])
+      assert.deepStrictEqual(
+        retiredAnswer.handback?.executions.map((e) => e.outcome),
+        ["interrupted"],
+        "the retirement's own interruption comes back in the same answer",
+      )
       const retired = (yield* b.db.session.getSession(id))!
       assert.strictEqual(retired.choice.machine, `a-${remote.slice(0, 4)}`)
       assert.strictEqual(retired.process?.endReason, "handoff")

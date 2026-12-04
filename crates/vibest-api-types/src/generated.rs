@@ -4389,6 +4389,8 @@ pub struct RemoteSessionSyncRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub acked: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retired: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<bool>,

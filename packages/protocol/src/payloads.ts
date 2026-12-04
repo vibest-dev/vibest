@@ -204,6 +204,7 @@ export const RemoteSessionSync = Schema.Struct({
   ),
   wait: Schema.optional(Schema.Boolean),
   release: Schema.optional(Schema.Boolean),
+  acked: Schema.optional(Schema.Array(Schema.String)),
   retired: Schema.optional(Schema.Boolean),
   archived: Schema.optional(Schema.Boolean),
 })
