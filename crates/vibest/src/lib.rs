@@ -728,6 +728,7 @@ mod tests {
                 id: "ses_1".to_string(),
                 machine: None,
                 message: "--help".to_string(),
+                steer: false,
             })
         );
 

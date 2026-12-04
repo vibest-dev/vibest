@@ -19,6 +19,14 @@ reply, no message has the session as sender, and the entry session's model gets 
 `vibest interrupt` stops a session's running execution, which sends and notifies nothing, and the next `vibest send` is
 delivered and its execution's reply can be read.
 
+## S71. Steer a working session
+
+`vibest send --steer` speaks to a session now instead of after its execution: the running execution ends interrupted, as
+with `vibest interrupt`, and the message keeps its place in the queue, so the execution that follows takes it together
+with the messages queued before it, batched as in S2 and S70 (a message from the user goes apart from messages from
+sessions, plugins and vibest, which can put it in a later execution). It needs the right to interrupt that session as
+well as to send to it, and reaches only sessions on this machine. On an idle session it is a plain send.
+
 ## S53. A Claude session takes its messages when idle
 
 A Claude session takes a send when it is idle: the send is one inbox row delivered into one execution of its own, a send

@@ -195,7 +195,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       params: Schema.Struct({ id: Schema.String }),
       payload: SendBody,
       success: SessionRef,
-      error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
+      error: [...PROCESS_ERRORS],
     })
       .middleware(AdmissionMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "session.send", summary: "Send message to session" })),

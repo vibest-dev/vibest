@@ -77,6 +77,7 @@ export const SendBody = Schema.Struct({
   message: Schema.String,
   request: Schema.optional(RequestId),
   from: Schema.optional(AgentFrom),
+  steer: Schema.optional(Schema.Boolean),
 })
 
 export type SendBody = typeof SendBody.Type
