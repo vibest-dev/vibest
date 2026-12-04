@@ -120,35 +120,17 @@ export const toInfo = (row: AutomationRow): Automation.Info => {
   }
 }
 
-const COLUMNS = `id, project_id, session_id, directory, name, trigger, tz, action,
-  status, next_due_at, expires_at, run_count, failures, last_run_at, last_message_id,
-  last_outcome, last_output, retry_at, state, event_position, time_created, time_updated`
+const encodeNullableJson = (value: Schema.Json | Automation.EventPosition | null | undefined) =>
+  value === undefined || value === null ? value : JSON.stringify(value)
 
-const encodeNullableJson = (value: Schema.Json | Automation.EventPosition | null): string | null =>
-  value === null ? null : JSON.stringify(value)
-
-interface SettleColumn {
-  readonly column: string
-  readonly read: (patch: SettlePatch) => string | number | null | undefined
-}
-
-const SETTLE_COLUMNS: ReadonlyArray<SettleColumn> = [
-  { column: "status", read: (p) => p.status },
-  { column: "next_due_at", read: (p) => p.nextDueAt },
-  { column: "run_count", read: (p) => p.runCount },
-  { column: "failures", read: (p) => p.failures },
-  { column: "last_run_at", read: (p) => p.lastRunAt },
-  { column: "last_message_id", read: (p) => p.lastMessageId },
-  { column: "last_outcome", read: (p) => p.lastOutcome },
-  { column: "last_output", read: (p) => p.lastOutput },
-  { column: "retry_at", read: (p) => p.retryAt },
-  { column: "state", read: (p) => (p.state === undefined ? undefined : encodeNullableJson(p.state)) },
-  {
-    column: "event_position",
-    read: (p) => (p.eventPosition === undefined ? undefined : encodeNullableJson(p.eventPosition)),
-  },
-  { column: "time_updated", read: (p) => p.timeUpdated },
-]
+const settleColumns = ({ state, eventPosition, ...rest }: SettlePatch) =>
+  Object.fromEntries(
+    Object.entries({
+      ...rest,
+      state: encodeNullableJson(state),
+      eventPosition: encodeNullableJson(eventPosition),
+    }).filter(([, value]) => value !== undefined),
+  )
 
 export interface ListFilter {
   readonly projectId?: string | undefined
@@ -157,81 +139,32 @@ export interface ListFilter {
 }
 
 export const automationSql = (sql: SqlClient.SqlClient) => ({
-  get: (id: string) =>
-    sql.unsafe<AutomationRow>(`SELECT ${COLUMNS} FROM automation WHERE id = ?`, [id]).pipe(Effect.map((r) => r[0])),
+  get: (id: string) => sql<AutomationRow>`SELECT * FROM automation WHERE id = ${id}`.pipe(Effect.map((r) => r[0])),
 
-  list: (filter: ListFilter = {}) => {
-    const clauses: Array<string> = []
-    const params: Array<string> = []
-
-    if (filter.projectId !== undefined) {
-      clauses.push("project_id = ?")
-      params.push(filter.projectId)
-    }
-
-    if (filter.sessionId !== undefined) {
-      clauses.push("session_id = ?")
-      params.push(filter.sessionId)
-    }
-
-    if (filter.status !== undefined) {
-      clauses.push("status = ?")
-      params.push(filter.status)
-    }
-
-    const where = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : ""
-
-    return sql.unsafe<AutomationRow>(
-      `SELECT ${COLUMNS} FROM automation ${where} ORDER BY time_created ASC, id ASC`,
-      params,
-    )
-  },
+  list: (filter: ListFilter = {}) =>
+    sql<AutomationRow>`SELECT * FROM automation WHERE ${sql.and([
+      ...(filter.projectId === undefined ? [] : [sql`project_id = ${filter.projectId}`]),
+      ...(filter.sessionId === undefined ? [] : [sql`session_id = ${filter.sessionId}`]),
+      ...(filter.status === undefined ? [] : [sql`status = ${filter.status}`]),
+    ])} ORDER BY time_created ASC, id ASC`,
 
   insert: (row: InsertAutomationRow) =>
-    sql`INSERT INTO automation (
-      id, project_id, session_id, directory, name, trigger, tz, action,
-      status, next_due_at, expires_at, run_count, failures, event_position,
-      time_created, time_updated
-    ) VALUES (
-      ${row.id},
-      ${row.projectId},
-      ${row.sessionId},
-      ${row.directory},
-      ${row.name},
-      ${JSON.stringify(row.trigger)},
-      ${row.tz},
-      ${JSON.stringify(row.action)},
-      'active',
-      ${row.nextDueAt},
-      ${row.expiresAt},
-      0,
-      0,
-      ${row.eventPosition === null ? null : JSON.stringify(row.eventPosition)},
-      ${row.timeCreated},
-      ${row.timeUpdated}
-    )`.pipe(Effect.asVoid),
+    sql`INSERT INTO automation ${sql.insert({
+      ...row,
+      trigger: JSON.stringify(row.trigger),
+      action: JSON.stringify(row.action),
+      eventPosition: encodeNullableJson(row.eventPosition),
+    })}`.pipe(Effect.asVoid),
 
   settle: (row: Pick<AutomationRow, "id" | "runCount">, patch: SettlePatch, options?: SettleOptions) => {
-    const sets: Array<string> = []
-    const params: Array<string | number | null> = []
+    const columns = settleColumns(patch)
 
-    for (const entry of SETTLE_COLUMNS) {
-      const value = entry.read(patch)
+    if (Object.keys(columns).length === 0) return Effect.void
 
-      if (value !== undefined) {
-        sets.push(`${entry.column} = ?`)
-        params.push(value)
-      }
-    }
+    const statusGuard = options?.evenIfPaused ? sql`status <> 'done'` : sql`status = 'active'`
 
-    if (sets.length === 0) return Effect.void
-
-    const statusGuard = options?.evenIfPaused ? "status <> 'done'" : "status = 'active'"
-    params.push(row.id, row.runCount)
-
-    return sql
-      .unsafe(`UPDATE automation SET ${sets.join(", ")} WHERE id = ? AND run_count = ? AND ${statusGuard}`, params)
-      .pipe(Effect.asVoid)
+    return sql`UPDATE automation SET ${sql.update(columns)}
+      WHERE id = ${row.id} AND run_count = ${row.runCount} AND ${statusGuard}`.pipe(Effect.asVoid)
   },
 
   pause: (id: string, now: number) =>
@@ -269,20 +202,13 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
     ),
 
   dueAt: (now: number) =>
-    sql.unsafe<AutomationRow>(
-      `SELECT ${COLUMNS} FROM automation
-        WHERE status = 'active'
-          AND next_due_at IS NOT NULL
-          AND next_due_at <= ?
-          AND (retry_at IS NULL OR retry_at <= ?)
-        ORDER BY next_due_at ASC, id ASC`,
-      [now, now],
-    ),
+    sql<AutomationRow>`SELECT * FROM automation
+      WHERE status = 'active' AND next_due_at IS NOT NULL AND next_due_at <= ${now}
+        AND (retry_at IS NULL OR retry_at <= ${now})
+      ORDER BY next_due_at ASC, id ASC`,
 
   activeEvents: () =>
-    sql.unsafe<AutomationRow>(
-      `SELECT ${COLUMNS} FROM automation WHERE status = 'active' AND next_due_at IS NULL ORDER BY time_created ASC, id ASC`,
-    ),
+    sql<AutomationRow>`SELECT * FROM automation WHERE status = 'active' AND next_due_at IS NULL ORDER BY time_created ASC, id ASC`,
 
   hasPendingInboxMessage: (sessionId: string, requestId: string) =>
     sql<{ found: number }>`SELECT 1 AS found FROM inbox
