@@ -253,6 +253,7 @@ export const CORE_PROJECTION_SCHEMA = [
     status                 TEXT    NOT NULL CHECK (status IN ('pending', 'delivering', 'delivered', 'failed', 'dropped')),
     sender_execution_id    INTEGER,
     recipient_execution_id INTEGER,
+    enqueued_at            INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (recipient_session_id, id)
   ) STRICT`,
   `CREATE INDEX inbox_status ON inbox (status, recipient_session_id)`,

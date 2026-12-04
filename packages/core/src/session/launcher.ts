@@ -17,6 +17,7 @@ import {
   terminalOf,
   exitedAt,
   archived,
+  isRoot,
   limitFailure,
   type ExecutionFailure,
   type LimitAbout,
@@ -530,7 +531,7 @@ export const make = Effect.gen(function* () {
             ...(sharedFrom !== undefined && { split: true }),
             reuse: true,
           }),
-          (terminal) => closeOwn(h, session, terminal).pipe(Effect.ignore),
+          (terminal) => (isRoot(session) ? Effect.void : closeOwn(h, session, terminal).pipe(Effect.ignore)),
         ).pipe(Effect.tap((terminal) => show(h, session, terminal, root))),
       )
 

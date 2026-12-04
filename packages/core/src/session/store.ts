@@ -110,10 +110,13 @@ export const make = Effect.gen(function* () {
     })
 
   const startable = sql`s.machine = '' AND s.ended_at IS NULL
-    AND (s.parent_session_id IS NOT NULL OR s.origin_remote IS NOT NULL)
+    AND (s.parent_session_id IS NOT NULL OR s.origin_remote IS NOT NULL
+      OR (SELECT p.end_reason FROM process p WHERE p.session_id = s.id ORDER BY p.id DESC LIMIT 1) = 'restart')
     AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id AND p.ended_at IS NULL)`
 
-  const pendingInput = sql`EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = s.id AND m.status = 'pending')`
+  const pendingInput = sql`EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = s.id AND m.status = 'pending'
+    AND m.enqueued_at > coalesce((SELECT max(p.ended_at) FROM process p
+      WHERE p.session_id = s.id AND p.end_reason = 'stopped'), -1))`
 
   const edges = sessionEdges(sql, bus)
   const queries = sessionReads(sql)

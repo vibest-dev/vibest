@@ -11,9 +11,9 @@ export const piProject = async (w: World, name: string) => {
   const model = heldModel()
   const session = `${w.herdrSession}-${name}`
   const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
-  const env = {}
   const repo = await project(w, name)
   const pi = `PI_CODING_AGENT_DIR=${await piDir(w, `pi-${name}`, model.url)}`
+  const env = { PI_CODING_AGENT_DIR: pi.slice("PI_CODING_AGENT_DIR=".length) }
   const startServer = () => w.ok(["server", "start"], { env })
   await w.stopServer()
   await startServer()

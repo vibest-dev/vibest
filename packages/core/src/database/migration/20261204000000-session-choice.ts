@@ -53,6 +53,16 @@ const rewriteLedger = (tx: SqlClient.SqlClient) =>
     }
   })
 
+const recordEnqueuedAt = (tx: SqlClient.SqlClient) =>
+  Effect.gen(function* () {
+    const enqueued = yield* tx<{ aggregate: string; created: number; data: string }>`SELECT aggregate_id AS aggregate,
+        created, data FROM event WHERE type = 'session.inbox.enqueued.1'`
+
+    for (const event of enqueued)
+      yield* tx`UPDATE inbox SET enqueued_at = ${event.created}
+        WHERE recipient_session_id = ${event.aggregate} AND id = ${JSON.parse(event.data).messageId}`
+  })
+
 type Waiting = {
   readonly id: string
   readonly name: string
@@ -134,8 +144,9 @@ const recordNotStarted = (tx: SqlClient.SqlClient) =>
         content,
         aboutSessionId: session.id,
       })
-      yield* tx`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_key, about_session_id, content, status)
-        VALUES (${session.heir}, ${message!.id}, 'vibest', 'vibest', ${session.id}, ${content}, 'pending')`
+      yield* tx`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_key, about_session_id, content, status,
+          enqueued_at)
+        VALUES (${session.heir}, ${message!.id}, 'vibest', 'vibest', ${session.id}, ${content}, 'pending', ${at})`
     }
   })
 
@@ -149,12 +160,14 @@ export const sessionChoiceMigration: Migration = {
       yield* tx`ALTER TABLE session ADD COLUMN runtime TEXT NOT NULL DEFAULT ''`
       yield* tx`ALTER TABLE session ADD COLUMN machine TEXT NOT NULL DEFAULT ''`
       yield* tx`ALTER TABLE session ADD COLUMN start TEXT`
+      yield* tx`ALTER TABLE inbox ADD COLUMN enqueued_at INTEGER NOT NULL DEFAULT 0`
       yield* tx.unsafe(SESSION_WAITING_INDEX)
       yield* tx`UPDATE session SET (harness, provider, model, runtime) = (SELECT p.harness, p.provider, p.model, p.runtime
         FROM process p WHERE p.session_id = session.id ORDER BY p.id DESC LIMIT 1)
         WHERE EXISTS (SELECT 1 FROM process p WHERE p.session_id = session.id)`
       yield* tx`UPDATE process SET end_reason = 'handoff' WHERE end_reason = 'move'`
       yield* rewriteLedger(tx)
+      yield* recordEnqueuedAt(tx)
       yield* recordNotStarted(tx)
     }),
 }

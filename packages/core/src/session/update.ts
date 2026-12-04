@@ -4,7 +4,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Duration, Effect, Layer, Schedule } from "effect"
 
 import { App } from "../app.ts"
-import { archived, executionStateOf, exitedAt, isRoot, pidOf, type SessionRow, terminalOf } from "../database/rows.ts"
+import { archived, executionStateOf, exitedAt, pidOf, type SessionRow, terminalOf } from "../database/rows.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Processes } from "../runtime/processes.ts"
 import { SessionLocks } from "./locks.ts"
@@ -53,9 +53,6 @@ export const make = Effect.gen(function* () {
 
     if (adapter.ready !== "integration")
       return "its harness has no integration that reports its pid and when it is ready; quit it and start it again yourself"
-
-    if (isRoot(row) && row.choice.machine === "")
-      return "it is the entry session; quit its harness and run vibest again in its terminal"
 
     if (pidOf(row) === undefined) return "its harness never reported its pid; quit it and start it again yourself"
 

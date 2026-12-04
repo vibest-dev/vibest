@@ -241,7 +241,6 @@ export const make = Effect.gen(function* () {
             execution,
             (yield* sessionStore.executionAccepted(id)) ? "lost" : "not_started",
           )
-        yield* dropQueue(session, "it was stopped; send it again to resume it")
         yield* sessionStore.stopProcess(id, by)
         yield* recount(runtimeOf(session), session.projectId).pipe(Effect.ignore)
         const before = working ? interruptNote(interrupted) : ""

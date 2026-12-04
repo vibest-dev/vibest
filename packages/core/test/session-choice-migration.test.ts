@@ -55,6 +55,7 @@ const seedBeforeChoice = Effect.gen(function* () {
 
   for (const column of ["harness", "provider", "model", "runtime", "machine", "start"])
     yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
+  yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-session-choice')`
 
   for (const migration of migrations.filter((m) => m.id !== SESSION_CHOICE_MIGRATION_ID))
@@ -123,6 +124,9 @@ describe("20261204000000_session_choice", () => {
             { recipient: RAN, status: "pending" },
           ],
         )
+        assert.deepStrictEqual(yield* sql`SELECT enqueued_at FROM inbox WHERE recipient_session_id = ${QUEUED}`, [
+          { enqueuedAt: 1000 },
+        ])
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
       }).pipe(Effect.provide(replaying())),
   )

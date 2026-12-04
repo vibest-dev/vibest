@@ -781,6 +781,7 @@ describe("Automation core", () => {
 
           for (const column of ["harness", "provider", "model", "runtime", "machine", "start"])
             yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
+          yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
 
           yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', ${randomId()})`
           yield* bus.transaction(

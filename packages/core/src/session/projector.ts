@@ -199,15 +199,16 @@ export const layer = Layer.effectDiscard(
         readonly transferId?: string | undefined
         readonly aboutSessionId?: string | undefined
       },
+      at: number,
     ) => {
       const sender = senderColumns(row.sender)
 
       return sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_session_id, sender_agent, sender_title,
           sender_machine, sender_plugin, sender_key, about_session_id, content, request_id, transfer_id, status,
-          sender_execution_id)
+          sender_execution_id, enqueued_at)
         VALUES (${session}, ${id}, ${sender.type}, ${sender.session}, ${sender.agent}, ${sender.title},
           ${sender.machine}, ${sender.plugin}, ${senderKey(row.sender)}, ${row.aboutSessionId ?? null}, ${row.content},
-          ${row.requestId ?? null}, ${row.transferId ?? null}, ${row.status}, ${row.senderExecutionId ?? null})`
+          ${row.requestId ?? null}, ${row.transferId ?? null}, ${row.status}, ${row.senderExecutionId ?? null}, ${at})`
     }
 
     yield* bus.project(
@@ -221,7 +222,9 @@ export const layer = Layer.effectDiscard(
     )
     yield* bus.project(
       SessionEvent.InboxEnqueued,
-      active((event) => inboxRow(event.data.sessionId, event.data.messageId, { ...event.data, status: "pending" })),
+      active((event) =>
+        inboxRow(event.data.sessionId, event.data.messageId, { ...event.data, status: "pending" }, event.created),
+      ),
     )
     yield* bus.project(
       SessionEvent.InboxDelivering,

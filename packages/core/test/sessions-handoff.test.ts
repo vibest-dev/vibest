@@ -280,3 +280,24 @@ test(
   }),
   { hooked: ["pi"] },
 )
+
+test(
+  "a message left pending by a stop does not start the session again; one sent after the stop does",
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    const { id, sessions, sessionStore } = yield* idleSession(yield* makeRepository)
+    assert.isTrue((yield* sessions.stop(id, { type: "user" })).stopped)
+
+    const [stopped] = yield* sql<{ at: number }>`SELECT ended_at AS at FROM process WHERE session_id = ${id}
+      AND end_reason = 'stopped'`
+
+    yield* sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_key, content, status, enqueued_at)
+      VALUES (${id}, 99, 'user', 'user', 'before the stop', 'pending', ${stopped!.at - 1})`
+    assert.deepStrictEqual(yield* sessionStore.waitingToStart(id), [])
+    yield* sql`DELETE FROM inbox WHERE recipient_session_id = ${id} AND id = 99`
+    yield* TestClock.adjust("1 millis")
+    yield* sessions.send(id, "after the stop")
+    yield* until(sessionStore.getSession(id), (s) => s?.process?.endReason == null && (s?.process?.id ?? 0) > 1)
+  }),
+  { hooked: ["pi"] },
+)
