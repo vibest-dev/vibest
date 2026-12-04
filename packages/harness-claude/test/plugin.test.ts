@@ -404,6 +404,30 @@ describe("Claude plugin inbox", () => {
     )
   })
 
+  it("the refused batch vibestd types into the pane is reported as that batch, after the draft Claude put back", async () => {
+    const h = host()
+    const takes = [batch(1, [{ sender: { type: "vibest" }, message: "same" }], "first")]
+    h.state.answer = (r) => (r.url.endsWith("/take") ? (takes.shift() ?? { status: 204 }) : { status: 204 })
+    await h.start()
+    await h.tick()
+    h.state.submit = async () => ({ drop: "the session was stopped and nobody has sent input since" })
+    await h.draw()
+    await settle()
+    await h.prompt("an unrelated question", { kind: "composer" })
+    await h.prompt("the interrupted draftfirst", { kind: "composer" })
+    await h.prompt("first", { kind: "composer" })
+    await settle()
+    assert.deepStrictEqual(
+      h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
+      [
+        { hook_event_name: "PromptSubmit", origin: "vibest", execution: 1, refused: true },
+        { hook_event_name: "PromptSubmit", text: "an unrelated question", origin: "composer" },
+        { hook_event_name: "PromptSubmit", origin: "vibest", execution: 1, ids: [1] },
+        { hook_event_name: "PromptSubmit", text: "first", origin: "composer" },
+      ],
+    )
+  })
+
   it("says so once vibestd stops answering, and clears it when it answers again", async () => {
     const h = host()
     let down = true

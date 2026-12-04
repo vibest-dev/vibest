@@ -14,9 +14,9 @@ export const piProject = async (w: World, name: string) => {
   const env = {}
   const repo = await project(w, name)
   const pi = `PI_CODING_AGENT_DIR=${await piDir(w, `pi-${name}`, model.url)}`
-  const startDaemon = () => w.ok(["daemon"], { env })
-  await w.stopDaemon()
-  await startDaemon()
+  const startServer = () => w.ok(["server", "start"], { env })
+  await w.stopServer()
+  await startServer()
   await w.startEntry({
     harness: "pi",
     session,
@@ -106,7 +106,7 @@ export const piProject = async (w: World, name: string) => {
     socket,
     repo,
     env,
-    startDaemon,
+    startServer,
     runSub,
     vibestSend,
     pane,
@@ -268,8 +268,8 @@ const checks: ReadonlyArray<Check> = [
 
         const a = await p.runSub("a")
         await until("(a) held", () => p.model.held() > 0, 60_000)
-        const restart = await w.tty(["daemon", "restart"], "y\n", { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
-        expect(restart.code === 0, `vibest daemon restart exited ${restart.code}: ${restart.stderr}${restart.stdout}`)
+        const restart = await w.tty(["server", "restart"], "y\n", { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
+        expect(restart.code === 0, `vibest server restart exited ${restart.code}: ${restart.stderr}${restart.stdout}`)
         p.model.releaseOne()
         await one(a, "(a)")
         const b = await p.runSub("b")
@@ -281,9 +281,9 @@ const checks: ReadonlyArray<Check> = [
           async () => (await p.log()).slice(from).includes(`execution end ${b}`),
           30_000,
         )
-        const pid = await w.daemonPid()
-        await w.killDaemon(pid)
-        await p.startDaemon()
+        const pid = await w.serverPid()
+        await w.killServer(pid)
+        await p.startServer()
         await one(b, "(b)")
       } finally {
         await p.close()
@@ -327,8 +327,8 @@ const checks: ReadonlyArray<Check> = [
         )
 
         expect(open !== undefined && open.accepted === null, `the taken execution: ${JSON.stringify(open)}`)
-        await w.killDaemon(await w.daemonPid())
-        await p.startDaemon()
+        await w.killServer(await w.serverPid())
+        await p.startServer()
         await until(
           "the execution ends not_started",
           () =>
@@ -414,12 +414,12 @@ const checks: ReadonlyArray<Check> = [
         let sub = ""
 
         for (let attempt = 1; sub === "" && attempt <= killWindowTries; attempt++) {
-          const daemon = await w.daemonPid()
+          const vibestd = await w.serverPid()
           const id = await p.runSub(`cut${attempt}`)
           const now = startTerminal(id)
 
           if (now?.t === "" && now.ended === 0) {
-            await w.killDaemon(daemon)
+            await w.killServer(vibestd)
             sub = id
           } else await until(`${id} idle`, () => p.idle(id), 60_000)
         }
@@ -427,7 +427,7 @@ const checks: ReadonlyArray<Check> = [
         expect(sub !== "", "every try opened its terminal before vibestd could be killed")
         const worktree = row<{ d: string }>(w, "SELECT directory AS d FROM session WHERE id = ?", sub)?.d ?? ""
         expect(worktree !== "", `no worktree recorded for ${sub}`)
-        await p.startDaemon()
+        await p.startServer()
         await until("the cut-off start's notice", () => p.notices(sub, "never finished starting") === 1, 30_000)
 
         const end = row<{ reason: string }>(
@@ -469,7 +469,7 @@ const checks: ReadonlyArray<Check> = [
       const p = await piProject(w, "s29")
 
       try {
-        const daemon = await w.daemonPid()
+        const vibestd = await w.serverPid()
         const sub = await p.runSub("t1")
 
         const placed = () =>
@@ -481,8 +481,8 @@ const checks: ReadonlyArray<Check> = [
 
         for (const deadline = Date.now() + 60_000; !placed(); await Bun.sleep(1))
           expect(Date.now() < deadline, `${sub}: its terminal never opened`)
-        await w.killDaemon(daemon)
-        await p.startDaemon()
+        await w.killServer(vibestd)
+        await p.startServer()
         p.model.release()
         await until("its one execution ended", () => p.executionEnds(sub) === 1, 60_000)
         await nothingMoreComesWithin(3_000)
@@ -536,16 +536,16 @@ const checks: ReadonlyArray<Check> = [
           const tab = p.pane(id)
           const dir = row<{ d: string }>(w, "SELECT directory AS d FROM session WHERE id = ?", id)?.d ?? ""
           expect(tab !== "" && dir !== "", `no pane or worktree recorded for ${id}`)
-          const daemon = await w.daemonPid()
+          const vibestd = await w.serverPid()
           const archiving = w.vibest(["archive", id], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
 
           for (const deadline = Date.now() + 60_000; !marked(id); await Bun.sleep(1))
             expect(Date.now() < deadline, `${id}: vibest archive never set its mark`)
-          await w.killDaemon(daemon)
+          await w.killServer(vibestd)
           await archiving
 
           if (!processEnded(id)) [sub, pane, worktree] = [id, tab, dir]
-          await p.startDaemon()
+          await p.startServer()
         }
 
         expect(sub !== "", "every try finished the archive before vibestd was killed")

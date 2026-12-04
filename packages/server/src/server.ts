@@ -13,6 +13,7 @@ import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { Identity } from "@vibest/core/identity"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
+import { IssueStore } from "@vibest/core/issue/store"
 import { Mcp } from "@vibest/core/mcp"
 import { Plugins } from "@vibest/core/plugin"
 import { Project } from "@vibest/core/project"
@@ -28,7 +29,6 @@ import { Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
-import { TaskStore } from "@vibest/core/task/store"
 import { Git } from "@vibest/core/worktree/git"
 import { VibestApi } from "@vibest/protocol/api"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -43,20 +43,24 @@ import { AttentionHandler } from "./handlers/attention.ts"
 import { AutomationHandler } from "./handlers/automation.ts"
 import * as CallerChecks from "./handlers/caller.ts"
 import { CodeModeHandler } from "./handlers/codemode.ts"
-import { DaemonHandler, DaemonHandlers } from "./handlers/daemon.ts"
+import { CredentialHandler } from "./handlers/credential.ts"
 import { EventHandler } from "./handlers/event.ts"
+import { GenerateHandler } from "./handlers/generate.ts"
 import { HarnessHandler } from "./handlers/harness.ts"
 import { HookHandler } from "./handlers/hook.ts"
 import { InboxHandler } from "./handlers/inbox.ts"
+import { IntegrationHandler } from "./handlers/integration.ts"
+import { IssueHandler } from "./handlers/issue.ts"
 import { MachineHandler } from "./handlers/machine.ts"
 import { McpHandler } from "./handlers/mcp.ts"
 import { PluginHandler } from "./handlers/plugin.ts"
 import { ProjectHandler } from "./handlers/project.ts"
 import { RemoteHandler, routingLayer } from "./handlers/remote.ts"
 import { RuntimeHandler } from "./handlers/runtime.ts"
+import { SecretHandler } from "./handlers/secret.ts"
+import { ServerHandler, ServerHandlers } from "./handlers/server.ts"
 import { SessionHandler } from "./handlers/session.ts"
 import { SubscriptionHandler } from "./handlers/subscription.ts"
-import { TaskHandler } from "./handlers/task.ts"
 import { WatchHandler } from "./handlers/watch.ts"
 import { WorktreeHandler } from "./handlers/worktree.ts"
 import * as Listing from "./listing.ts"
@@ -67,6 +71,7 @@ import { Machines } from "./machine/machines.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
 import { Remote } from "./machine/remote.ts"
 import { defectResponseLayer } from "./middleware/defect-response.ts"
+import { redactResponseLayer } from "./middleware/redact-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
 import { Requests } from "./requests.ts"
 import { services } from "./services.ts"
@@ -75,10 +80,8 @@ import { WatchFeed } from "./watch-feed.ts"
 
 export * as Server from "./server.ts"
 
-export const HANDOFF_ENV = "VIBEST_HANDOFF_ENV"
-
 export const handlersCore = Layer.mergeAll(
-  DaemonHandler,
+  ServerHandler,
   ProjectHandler,
   SessionHandler,
   InboxHandler,
@@ -91,7 +94,11 @@ export const handlersCore = Layer.mergeAll(
   McpHandler,
   CodeModeHandler,
   AutomationHandler,
-  TaskHandler,
+  IntegrationHandler,
+  CredentialHandler,
+  SecretHandler,
+  GenerateHandler,
+  IssueHandler,
   AttentionHandler,
   SubscriptionHandler,
   MachineHandler,
@@ -112,6 +119,7 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.provide(ProtocolMiddlewareLive),
   Layer.provide(schemaErrorLayer),
   Layer.merge(defectResponseLayer),
+  Layer.merge(redactResponseLayer),
 )
 
 export const errorResponseLogger = HttpMiddleware.make((app) =>
@@ -152,7 +160,7 @@ export const handlerDeps = [
   Git.node,
   Harness.node,
   Harnesses.node,
-  DaemonHandlers.identityNode,
+  ServerHandlers.identityNode,
   Inbox.node,
   Integration.node,
   SessionLaunch.node,
@@ -168,14 +176,14 @@ export const handlerDeps = [
   AutomationStore.node,
   Automation.node,
   ProjectArchive.node,
-  TaskStore.node,
+  IssueStore.node,
   AttentionStore.node,
   Processes.node,
   Project.node,
   Remote.node,
   Runtimes.node,
   Session.node,
-  DaemonHandlers.shutdownNode,
+  ServerHandlers.shutdownNode,
   RepositoryUrl.node,
   Subscriptions.node,
   UpdateCheck.node,

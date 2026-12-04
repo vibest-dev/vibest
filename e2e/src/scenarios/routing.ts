@@ -150,7 +150,7 @@ const checks: ReadonlyArray<Check> = [
       const { model, dir } = await fakePi(w, "route")
 
       try {
-        await w.daemon({ env: { PI_CODING_AGENT_DIR: dir } })
+        await w.freshServer({ env: { PI_CODING_AGENT_DIR: dir } })
         await w.entry({ processEnv: { PI_CODING_AGENT_DIR: dir } })
         await writePlugin(
           w,
@@ -184,9 +184,9 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(path.join(bin, "pi-wrapped"), `#!/bin/sh\necho ran >> '${marker}'\nexec pi "$@"\n`, {
           mode: 0o755,
         })
-        const daemonEnv = { PI_CODING_AGENT_DIR: dir, PATH: `${bin}:${w.env().PATH}` }
-        await w.daemon({ env: daemonEnv })
-        await w.entry({ processEnv: daemonEnv })
+        const serverEnv = { PI_CODING_AGENT_DIR: dir, PATH: `${bin}:${w.env().PATH}` }
+        await w.freshServer({ env: serverEnv })
+        await w.entry({ processEnv: serverEnv })
 
         const piBinary = async () =>
           (await w.json<Array<Listed>>(["harness", "ls"], { timeoutMs: 60_000 })).find((h) => h.harness === "pi")
@@ -218,7 +218,7 @@ const checks: ReadonlyArray<Check> = [
       const { model, dir } = await fakePi(w, "inherit")
 
       try {
-        await w.daemon({ env: { PI_CODING_AGENT_DIR: dir } })
+        await w.freshServer({ env: { PI_CODING_AGENT_DIR: dir } })
         await w.startEntry({
           harness: "pi",
           extra: ["--provider", "second", "--model", "m2"],
@@ -254,7 +254,7 @@ const checks: ReadonlyArray<Check> = [
       const { model, dir } = await fakePi(w, "reuse")
 
       try {
-        await w.daemon({ env: { PI_CODING_AGENT_DIR: dir } })
+        await w.freshServer({ env: { PI_CODING_AGENT_DIR: dir } })
         await withoutDefaultHarness(w)
         const first = await w.vibest(["--detach"], { timeoutMs: 60_000 })
         expect(
@@ -318,7 +318,7 @@ const checks: ReadonlyArray<Check> = [
       }
 
       try {
-        await w.daemon()
+        await w.freshServer()
         const claude = await startedIn("dflt-claude", await claudeEnv(w, "dflt", anthropic.url, w.config.claude))
         expect(claude.harness === "claude", `first start without --harness: ${JSON.stringify(claude)}`)
 
@@ -379,8 +379,8 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
       }
 
       await configurePlugins(w, () => ["-*", "-vibest.harness-default", ...users])
-      await w.daemon()
-      const pid = await w.daemonPid()
+      await w.freshServer()
+      const pid = await w.serverPid()
 
       const active = () => w.activePlugins()
 
@@ -400,7 +400,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         async () => (await active()).includes("vibest.harness-default"),
         60_000,
       )
-      expect((await w.daemonPid()) === pid, "vibestd restarted")
+      expect((await w.serverPid()) === pid, "vibestd restarted")
     },
   },
   {
@@ -440,7 +440,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
       }
 
       try {
-        await w.daemon({ env: { PI_CODING_AGENT_DIR: dir } })
+        await w.freshServer({ env: { PI_CODING_AGENT_DIR: dir } })
         await w.entry({ processEnv: { PI_CODING_AGENT_DIR: dir } })
         await save(observer(first, JSON.stringify({ types: ordered })))
         await until("the observer active", async () => (await w.activePlugins()).includes("observer"))
@@ -497,7 +497,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
       const file = path.join(w.vibestHome, "plugins", "promised.ts")
 
       try {
-        await w.daemon({ env: { PI_CODING_AGENT_DIR: dir } })
+        await w.freshServer({ env: { PI_CODING_AGENT_DIR: dir } })
         await w.entry({ processEnv: { PI_CODING_AGENT_DIR: dir } })
         await fs.mkdir(path.dirname(file), { recursive: true })
         await fs.writeFile(`${file}.tmp`, promised(facts, cleanup))

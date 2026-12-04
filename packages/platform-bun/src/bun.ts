@@ -32,10 +32,10 @@ import * as VibestPluginHost from "@vibest/plugin/host"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, UserUid } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
-import { type Host, LockFailed } from "@vibest/server/daemon"
 import { Kind } from "@vibest/server/machine/kind"
 import { Load } from "@vibest/server/machine/load"
 import { Machines } from "@vibest/server/machine/machines"
+import { type Host, LockFailed } from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
 import * as Ui from "@vibest/server/ui"
 import { UpdateCheck } from "@vibest/server/update-check"
@@ -536,7 +536,7 @@ const onSignals: Host["onSignals"] = (onSignal) =>
     (off) => Effect.sync(off),
   ).pipe(Effect.asVoid)
 
-export const daemon: Host = {
+export const server: Host = {
   lock,
   onSignals,
   exit: (code) => Effect.sync(() => process.exit(code)),

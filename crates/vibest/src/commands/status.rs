@@ -195,7 +195,7 @@ fn build_status_value(
     load: Option<Value>,
 ) -> Value {
     let socket_str = socket.to_string_lossy().into_owned();
-    let (daemon, runtimes) = match ping {
+    let (server, runtimes) = match ping {
         None => (
             json!({ "status": "not running", "socket": socket_str }),
             Value::Null,
@@ -206,7 +206,7 @@ fn build_status_value(
                 .get("version")
                 .and_then(Value::as_str)
                 .unwrap_or("");
-            let mut daemon = json!({
+            let mut server = json!({
                 "status": "running",
                 "pid": field("pid"),
                 "instance": field("instance"),
@@ -220,16 +220,16 @@ fn build_status_value(
                 "socket": socket_str,
                 "recordedPid": recorded_pid.unwrap_or(Value::Null),
             });
-            if let (Some(obj), Some(load_value)) = (daemon.as_object_mut(), load) {
+            if let (Some(obj), Some(load_value)) = (server.as_object_mut(), load) {
                 obj.insert("load".to_string(), load_value);
             }
-            (daemon, field("runtimes"))
+            (server, field("runtimes"))
         }
     };
 
     json!({
         "client": { "version": version, "command": command },
-        "daemon": daemon,
+        "server": server,
         "runtimes": runtimes,
     })
 }
@@ -238,7 +238,7 @@ pub fn run() -> ExitCode {
     let home = vibest_home();
     let socket = socket_path_in(&home);
     let recorded_pid = read_recorded_pid(&home.join("vibestd.pid"));
-    let ping = super::probe_ping(&socket);
+    let ping = crate::commands::probe_ping(&socket);
 
     if let Some(notice) = update_notice_line(
         ping.as_ref(),
@@ -331,7 +331,7 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&stopped).expect("json"),
-            r#"{"client":{"version":"0.1.0","command":["/usr/local/bin/vibest"]},"daemon":{"status":"not running","socket":"/tmp/vb/vibest.sock"},"runtimes":null}"#
+            r#"{"client":{"version":"0.1.0","command":["/usr/local/bin/vibest"]},"server":{"status":"not running","socket":"/tmp/vb/vibest.sock"},"runtimes":null}"#
         );
 
         let ping: Map<String, Value> = serde_json::from_value(json!({
@@ -362,7 +362,7 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_string(&running).expect("json"),
-            r#"{"client":{"version":"0.1.0","command":["/usr/local/bin/vibest"]},"daemon":{"status":"running","pid":123,"instance":"ins_1","command":["/usr/local/bin/vibest"],"startedAt":1000,"version":"0.1.0","sameVersion":true,"protocol":20,"machineKind":"mac-mini","update":{"checked":null,"latest":null,"checking":false},"socket":"/tmp/vb/vibest.sock","recordedPid":123,"load":{"sampledAt":2000,"cpu":{"count":8,"utilization":0.25},"memory":{"total":1000,"available":500},"executions":{"working":1}}},"runtimes":[{"kind":"hc","status":"online"}]}"#
+            r#"{"client":{"version":"0.1.0","command":["/usr/local/bin/vibest"]},"server":{"status":"running","pid":123,"instance":"ins_1","command":["/usr/local/bin/vibest"],"startedAt":1000,"version":"0.1.0","sameVersion":true,"protocol":20,"machineKind":"mac-mini","update":{"checked":null,"latest":null,"checking":false},"socket":"/tmp/vb/vibest.sock","recordedPid":123,"load":{"sampledAt":2000,"cpu":{"count":8,"utilization":0.25},"memory":{"total":1000,"available":500},"executions":{"working":1}}},"runtimes":[{"kind":"hc","status":"online"}]}"#
         );
     }
 }

@@ -174,48 +174,6 @@ const MCP_EXEC_PARAMS: &[ParamSpec] = &[
     )),
 ];
 
-const MCP_AUTH_COMPLETE_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Arg(ArgSpec::required_string("server", "Server name")),
-    ParamSpec::Arg(ArgSpec::required_string(
-        "redirect-url-or-code",
-        "Full callback URL or authorization code",
-    )),
-    ParamSpec::Flag(FlagSpec::optional_string(
-        "state",
-        "Explicit OAuth state when passing only the code",
-    )),
-];
-
-const MCP_AUTH_SET_TOKEN_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Arg(ArgSpec::required_string("server", "Server name")),
-    ParamSpec::Arg(ArgSpec::required_string("token", "Access token")),
-    ParamSpec::Flag(FlagSpec::optional_string("refresh-token", "")),
-    ParamSpec::Flag(FlagSpec::optional_string("scope", "")),
-];
-
-const MCP_AUTH_COMMANDS: &[CommandSpec] = &[
-    CommandSpec::new(
-        "start",
-        "Start an OAuth 2.1 PKCE login flow for a remote MCP server",
-    )
-    .params(MCP_SERVER_PARAMS),
-    CommandSpec::new(
-        "complete",
-        "Complete a pending OAuth flow by pasting the callback URL or authorization code",
-    )
-    .params(MCP_AUTH_COMPLETE_PARAMS),
-    CommandSpec::new(
-        "set-token",
-        "Store an access token in the encrypted MCP credential vault",
-    )
-    .params(MCP_AUTH_SET_TOKEN_PARAMS),
-    CommandSpec::new(
-        "logout",
-        "Remove stored OAuth credentials for a remote MCP server",
-    )
-    .params(MCP_SERVER_PARAMS),
-];
-
 const MCP_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
         "ls",
@@ -253,16 +211,11 @@ const MCP_COMMANDS: &[CommandSpec] = &[
         "Execute JavaScript in the confined Psychoscript CodeMode sandbox with mounted MCP tools",
     )
     .params(MCP_EXEC_PARAMS),
-    CommandSpec::new(
-        "auth",
-        "Manage OAuth and static token credentials for remote MCP servers",
-    )
-    .commands(MCP_AUTH_COMMANDS),
 ];
 
 pub const MCP: CommandSpec = CommandSpec::new(
     "mcp",
-    "Manage MCP servers, tools, SEP-2640 skills, SEP-3415 events, resources, and OAuth credentials",
+    "Manage MCP servers, tools, SEP-2640 skills, SEP-3415 events, and resources",
 )
 .group("Agents & Tools")
 .summary("MCP servers, tools, resources and CodeMode")

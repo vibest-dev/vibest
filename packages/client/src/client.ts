@@ -7,7 +7,7 @@ import {
   REPOSITORY_HEADER,
   sessionHeaders,
 } from "@vibest/protocol/protocol"
-import type { DaemonIdentity, Ping } from "@vibest/protocol/schemas"
+import type { ServerIdentity, Ping } from "@vibest/protocol/schemas"
 import { Layout, VibestCommand, shellQuote } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
 import {
@@ -42,9 +42,9 @@ export type ClientServices =
 
 export const SHUTDOWN_DEADLINE = Duration.seconds(10)
 export const SHUTDOWN_FLUSH = Duration.millis(1_500)
-export const DAEMON_START_TIMEOUT = Duration.sum(Duration.sum(SHUTDOWN_DEADLINE, SHUTDOWN_FLUSH), Duration.seconds(10))
+export const SERVER_START_TIMEOUT = Duration.sum(Duration.sum(SHUTDOWN_DEADLINE, SHUTDOWN_FLUSH), Duration.seconds(10))
 
-export class DaemonUnavailable extends Schema.TaggedError<DaemonUnavailable>()("DaemonUnavailable", {
+export class ServerUnavailable extends Schema.TaggedError<ServerUnavailable>()("ServerUnavailable", {
   socket: Schema.String,
   message: Schema.String,
 }) {}
@@ -53,19 +53,19 @@ export const stopByHand = (socket: string, pid: number | undefined) => {
   const p = pid === undefined ? "<pid>" : String(pid)
 
   return [
-    `To replace it, check that \`ps -p ${p} -o command=\` shows \`daemon --foreground\` run by vibest (\`…/bin/vibest\`, or \`…/libexec/vibestd\` after an update)${pid === undefined ? " (its PID is in vibestd.pid next to the socket, not verified)" : ""},`,
-    `stop it yourself with \`kill -TERM ${p}\`, wait until \`vibest status\` shows it not running on ${socket}, then run: vibest daemon`,
+    `To replace it, check that \`ps -p ${p} -o command=\` shows vibestd run by vibest (\`…/bin/vibest\` or \`…/libexec/vibestd\`, with \`daemon --foreground\` for an older vibest)${pid === undefined ? " (its PID is in vibestd.pid next to the socket, not verified)" : ""},`,
+    `stop it yourself with \`kill -TERM ${p}\`, wait until \`vibest server status\` shows it not running on ${socket}, then run: vibest server start`,
   ].join(" ")
 }
 
-export const described = (version: string, identity: DaemonIdentity) =>
+export const described = (version: string, identity: ServerIdentity) =>
   `vibestd ${version || "unknown"} (pid ${identity.pid ?? "unknown"}, ${identity.command ? identity.command.map(shellQuote).join(" ") : "command unknown"})`
 
-export class IncompatibleDaemon extends Schema.TaggedError<IncompatibleDaemon>()("IncompatibleDaemon", {
+export class IncompatibleServer extends Schema.TaggedError<IncompatibleServer>()("IncompatibleServer", {
   socket: Schema.String,
-  daemonVersion: Schema.String,
-  daemonProtocol: Schema.NullOr(Schema.Number),
-  daemon: Schema.Struct({
+  serverVersion: Schema.String,
+  serverProtocol: Schema.NullOr(Schema.Number),
+  server: Schema.Struct({
     pid: Schema.optional(Schema.Number),
     instance: Schema.optional(Schema.String),
     command: Schema.optional(Schema.Array(Schema.String)),
@@ -75,24 +75,24 @@ export class IncompatibleDaemon extends Schema.TaggedError<IncompatibleDaemon>()
   missing: Schema.optional(Schema.String),
 }) {
   override get message() {
-    const got = this.daemonProtocol === null ? "no protocol" : `protocol ${this.daemonProtocol}`
+    const got = this.serverProtocol === null ? "no protocol" : `protocol ${this.serverProtocol}`
     const self = `vibest ${this.client.version} (${this.client.command.map(shellQuote).join(" ")})`
-    const byHand = stopByHand(this.socket, this.daemon.pid).replace(/^To replace it, /, "")
+    const byHand = stopByHand(this.socket, this.server.pid).replace(/^To replace it, /, "")
 
     if (this.missing !== undefined)
-      return `vibestd is older (${this.daemonVersion || "unknown"}); run ${MISMATCH_ACTION}. ${described(this.daemonVersion, this.daemon)} on ${this.socket} has no ${this.missing}, which ${self} needs. If \`vibest daemon restart\` cannot replace it: ${byHand}.`
+      return `vibestd is older (${this.serverVersion || "unknown"}); run ${MISMATCH_ACTION}. ${described(this.serverVersion, this.server)} on ${this.socket} has no ${this.missing}, which ${self} needs. If \`vibest server restart\` cannot replace it: ${byHand}.`
 
-    if (this.daemonProtocol !== null && this.daemonProtocol > PROTOCOL)
-      return `${self} speaks protocol ${PROTOCOL}, older than ${described(this.daemonVersion, this.daemon)} on ${this.socket}, which speaks ${got}. Run ${MISMATCH_ACTION} (again, if this was ${MISMATCH_ACTION}): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest ${this.client.version} instead (\`vibest daemon restart\` cannot, as vibestd refuses this older protocol): ${byHand}.`
+    if (this.serverProtocol !== null && this.serverProtocol > PROTOCOL)
+      return `${self} speaks protocol ${PROTOCOL}, older than ${described(this.serverVersion, this.server)} on ${this.socket}, which speaks ${got}. Run ${MISMATCH_ACTION} (again, if this was ${MISMATCH_ACTION}): the newest vibest finishes the update and restarts the agents still on the old integration. To keep vibest ${this.client.version} instead (\`vibest server restart\` cannot, as vibestd refuses this older protocol): ${byHand}.`
 
     const mismatch = protocolMismatch(
       PROTOCOL,
-      this.daemonProtocol ?? 0,
-      this.daemonVersion || "unknown",
+      this.serverProtocol ?? 0,
+      this.serverVersion || "unknown",
       this.client.version,
     )
 
-    return `${mismatch.message}. ${described(this.daemonVersion, this.daemon)} on ${this.socket} speaks ${got}; ${self} speaks protocol ${PROTOCOL}. If \`vibest daemon restart\` cannot replace it: ${byHand}. A package-version difference alone does not require a restart.`
+    return `${mismatch.message}. ${described(this.serverVersion, this.server)} on ${this.socket} speaks ${got}; ${self} speaks protocol ${PROTOCOL}. If \`vibest server restart\` cannot replace it: ${byHand}. A package-version difference alone does not require a restart.`
   }
 }
 
@@ -194,7 +194,7 @@ export const hookCall = <A = void>(
 
 const pinged = (socket: string) =>
   connect(socket).pipe(
-    Effect.flatMap((client) => Effect.map(client["server.daemon"]["daemon.ping"](), (ping) => ({ client, ping }))),
+    Effect.flatMap((client) => Effect.map(client["server.server"]["daemon.ping"](), (ping) => ({ client, ping }))),
     Effect.timeout("1 second"),
     Effect.option,
     Effect.catchDefect(() => Effect.succeed(Option.none<{ readonly client: VibestClient; readonly ping: Ping }>())),
@@ -208,10 +208,10 @@ export const probe = (socket: string) =>
     Effect.orElseSucceed(() => false),
   )
 
-export const awaitDaemon = (socket: string) =>
+export const awaitServer = (socket: string) =>
   probe(socket).pipe(
     Effect.repeat({ until: (up) => up, schedule: Schedule.spaced("200 millis") }),
-    Effect.timeoutOrElse({ duration: DAEMON_START_TIMEOUT, orElse: () => Effect.succeed(false) }),
+    Effect.timeoutOrElse({ duration: SERVER_START_TIMEOUT, orElse: () => Effect.succeed(false) }),
   )
 
 export const accepts = (socket: string) =>
@@ -228,7 +228,7 @@ export interface Needs {
   readonly method: string
 }
 
-export const incompatibleDaemon = (
+export const incompatibleServer = (
   socket: string,
   ping: Ping,
   client: { readonly version: string; readonly command: ReadonlyArray<string> },
@@ -238,21 +238,17 @@ export const incompatibleDaemon = (
 
   return ping.protocol === PROTOCOL && !lacks
     ? undefined
-    : new IncompatibleDaemon({
+    : new IncompatibleServer({
         socket,
-        daemonVersion: ping.version,
-        daemonProtocol: ping.protocol ?? null,
-        daemon: { pid: ping.pid, instance: ping.instance, command: ping.command, startedAt: ping.startedAt },
+        serverVersion: ping.version,
+        serverProtocol: ping.protocol ?? null,
+        server: { pid: ping.pid, instance: ping.instance, command: ping.command, startedAt: ping.startedAt },
         client,
         ...(ping.protocol === PROTOCOL && needs !== undefined && { missing: needs.method }),
       })
 }
 
-export const spawnDaemon = (
-  command: ReadonlyArray<string>,
-  args: ReadonlyArray<string> = [],
-  env?: Record<string, string>,
-) =>
+export const spawnServer = (command: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const layout = yield* Layout
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
@@ -267,14 +263,12 @@ export const spawnDaemon = (
             layout.home,
             layout.log,
             ...command,
-            "daemon",
-            "--foreground",
-            ...args,
+            "server",
+            "start",
           ],
           {
             cwd: "/",
             detached: true,
-            env,
             extendEnv: true,
             stdin: "ignore",
             stdout: "ignore",
@@ -293,11 +287,11 @@ export const spawnDaemon = (
         return yield* Effect.fail(new Error(`vibestd was not started (exit ${code}): ${said.trim() || "no output"}`))
     }).pipe(
       Effect.scoped,
-      Effect.mapError((e) => new DaemonUnavailable({ socket: layout.socket, message: e.message })),
+      Effect.mapError((e) => new ServerUnavailable({ socket: layout.socket, message: e.message })),
     )
   })
 
-export const startDaemon = Effect.gen(function* () {
+export const startServer = Effect.gen(function* () {
   const layout = yield* Layout
   const fs = yield* FileSystem.FileSystem
 
@@ -306,9 +300,9 @@ export const startDaemon = Effect.gen(function* () {
     Effect.orElseSucceed(() => 0),
   )
 
-  yield* spawnDaemon(yield* VibestCommand)
+  yield* spawnServer(yield* VibestCommand)
 
-  if (yield* awaitDaemon(layout.socket)) return
+  if (yield* awaitServer(layout.socket)) return
   const bytes = yield* fs.readFile(layout.log).pipe(Effect.orElseSucceed(() => new Uint8Array()))
   const from = bytes.length < logAt ? 0 : logAt
   const text = Array.from(bytes.subarray(from), (b) => String.fromCharCode(b)).join("")
@@ -319,7 +313,7 @@ export const startDaemon = Effect.gen(function* () {
     .filter((m) => m !== null)
     .at(-1)
 
-  return yield* new DaemonUnavailable({
+  return yield* new ServerUnavailable({
     socket: layout.socket,
     message: tagged ? `${tagged[1]}: ${tagged[2]}` : `vibestd did not come up; see ${layout.log}`,
   })
@@ -338,24 +332,24 @@ const withVibest =
 
       if (Option.isNone(up)) {
         if (options?.start === false)
-          return yield* new DaemonUnavailable({
+          return yield* new ServerUnavailable({
             socket: layout.socket,
-            message: `vibestd is unreachable on ${layout.socket} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest daemon`,
+            message: `vibestd is unreachable on ${layout.socket} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start`,
           })
-        yield* startDaemon
+        yield* startServer
       }
 
       const reached = Option.isSome(up) ? up.value : Option.getOrUndefined(yield* pinged(layout.socket))
 
       if (reached === undefined)
-        return yield* new DaemonUnavailable({
+        return yield* new ServerUnavailable({
           socket: layout.socket,
           message: `vibestd did not answer Ping on ${layout.socket}`,
         })
 
       const { client, ping } = reached
 
-      const incompatible = incompatibleDaemon(
+      const incompatible = incompatibleServer(
         layout.socket,
         ping,
         { version, command: yield* VibestCommand },

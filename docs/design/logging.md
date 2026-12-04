@@ -41,7 +41,7 @@ MCP output stays.
 ## Request counts
 
 Requests are counted, not logged: vibestd keeps one in-memory counter per method, route (id segments shown as
-`:id`) and status since it started (`packages/server/src/requests.ts`). `GET /api/daemon/requests` returns them
+`:id`) and status since it started (`packages/server/src/requests.ts`). `GET /api/server/requests` returns them
 and `vibest doctor` shows the most frequent ones.
 
 ## The file

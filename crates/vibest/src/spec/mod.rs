@@ -353,7 +353,7 @@ const ROOT_COMMANDS: &[CommandSpec] = &[
     sessions::ARCHIVE,
     sessions::SESSION,
     project::PROJECT,
-    project::TASK,
+    project::ISSUE,
     project::ATTENTION,
     tools::HARNESS,
     tools::AGENT,
@@ -366,7 +366,10 @@ const ROOT_COMMANDS: &[CommandSpec] = &[
     system::DOCTOR,
     system::COMPLETION,
     system::UPDATE,
-    system::DAEMON,
+    system::SERVER,
+    system::AUTH,
+    system::SECRET,
+    system::LOGIN,
     system::CONNECT,
 ];
 

@@ -40,7 +40,7 @@ export const piEntry = async (w: World, name: string, url: string) => {
   const session = `${w.herdrSession}-${name}`
   const repo = await project(w, name)
   const dir = await piDir(w, `pi-${name}`, url)
-  await w.daemon()
+  await w.freshServer()
   await w.startEntry({ harness: "pi", session, cwd: repo, env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 90_000 })
 
   return { session, repo }
@@ -683,6 +683,66 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "S71",
+    title:
+      "vibest send --steer ends a Pi subagent's held execution interrupted and its message is delivered in the next execution together with a send queued earlier; on an idle session --steer is a plain send",
+    run: async (w) => {
+      needs()
+      const entryModel = heldModel()
+      entryModel.release()
+      const model = heldModel()
+      let session = ""
+
+      try {
+        const m = await piEntry(w, "steer", entryModel.url)
+        session = m.session
+        const sub = await runSub(w, m.repo, session, model.url, "pi-steer-sub", ask("stuck"))
+        await until("the subagent's execution held", () => model.held() > 0, 60_000)
+        await w.ok(["send", sub, "--", ask("earlier")], { cwd: m.repo })
+        await w.ok(["send", "--steer", sub, "--", ask("steered")], { cwd: m.repo, timeoutMs: 60_000 })
+        model.release()
+
+        const outcomes = () =>
+          rows<{ status: string | null }>(
+            w,
+            "SELECT outcome AS status FROM execution WHERE session_id = ? ORDER BY id",
+            sub,
+          ).map((t) => t.status)
+
+        await until(
+          "the execution after the steer completed",
+          () => JSON.stringify(outcomes()) === '["interrupted","completed"]',
+          90_000,
+        )
+
+        const delivered = rows<{ execution: number; content: string }>(
+          w,
+          "SELECT recipient_execution_id AS execution, content FROM inbox WHERE recipient_session_id = ? AND status = 'delivered' AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY id",
+          sub,
+        )
+
+        expect(
+          delivered.length === 2 &&
+            delivered[0]!.content.includes("done-earlier") &&
+            delivered[1]!.content.includes("done-steered") &&
+            delivered[0]!.execution === delivered[1]!.execution,
+          `the steered and the earlier message were not delivered together after the interrupt: ${JSON.stringify(delivered)}`,
+        )
+
+        await w.ok(["send", "--steer", sub, "--", ask("idle")], { cwd: m.repo, timeoutMs: 60_000 })
+        await until("the idle steer's reply", async () => (await replyOf(w, sub, m.repo)).includes("done-idle"), 60_000)
+        expect(
+          JSON.stringify(outcomes()) === '["interrupted","completed","completed"]',
+          `after the idle steer the subagent's executions: ${JSON.stringify(outcomes())}`,
+        )
+      } finally {
+        entryModel.stop()
+        model.stop()
+        await dropHerdrSession(w, session)
+      }
+    },
+  },
+  {
     id: "S8",
     title:
       "vibest run pi --model with a model Pi does not list is refused (HarnessUnavailable) naming the model, and starts no session",
@@ -741,7 +801,7 @@ const checks: ReadonlyArray<Check> = [
         messages.some((m) => m.role === "tool")
           ? reply("done-s40\nstatus: completed")
           : toolCall("call1", "bash", {
-              command: `perl -MJSON::PP -e 'print encode_json(\\%ENV)' > ${envFile}; ${binary} daemon --foreground > ${asAgent} 2>&1`,
+              command: `perl -MJSON::PP -e 'print encode_json(\\%ENV)' > ${envFile}; ${binary} server start > ${asAgent} 2>&1`,
             }),
       )
 

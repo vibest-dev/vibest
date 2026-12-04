@@ -73,19 +73,19 @@ whether the creator is the entry session or another session, and on another mach
 
 ## S42. Agent definitions
 
-Every session runs as an agent definition: an id, a description and a system prompt, optionally with a guard that adds
-rules to the ones every agent has. Bare `vibest` opens the entry session as `coordinator`; `vibest run` starts a
+Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
+guard rules come from plugins, not from the definition. Bare `vibest` opens the entry session as `coordinator`; `vibest run` starts a
 `general` session unless `--agent` names another registered id, and on another machine the same id is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
-manage (send to, interrupt, peek at, archive) only the sessions it started.
+interrupt, peek at and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).
 
 ## S60. Agents from files
 
 A user defines an agent with one Markdown file, `~/.vibest/agents/<id>.md`: the file name is the id (lowercase letters,
 digits and `-`, starting with a letter, at most 32 characters), the frontmatter holds `description` (required) and
 optionally `name` (equal to the file name), `harness`, `provider`, `model` and `mcpServers`, and the text after it is the prompt.
-Each file is a whole definition: it does not take another agent's prompt or guard.
+Each file is a whole definition: it does not take another agent's prompt.
 
 ```markdown
 ---
@@ -123,7 +123,7 @@ from the file.
 ## S63. Replacing a builtin agent
 
 A file whose id is a builtin's (`general.md`, `coordinator.md`) replaces it for every new start. The file is the whole
-definition: it does not keep the builtin's prompt or its extra guard. The rules every agent has still apply. Removing
+definition: it does not keep the builtin's prompt. The rules every agent has still apply. Removing
 the file restores the builtin.
 
 ## S64. The entry session as another agent
@@ -145,12 +145,13 @@ list` names the plugin that added each agent; a plugin loaded later replaces an 
 
 `vibest run --file <path>`, repeated, attaches files of any type. The command reads each file on the machine that runs
 it and vibestd copies it to `<project folder>/sessions/<session id>/files/<file name>`; two files of the same name are
-both kept (the second as `<name>-2.<extension>`). The file content is not put into the task: the task ends with one line,
-`Attached files: <absolute path>, …`, naming the copies, and the agent reads them itself (every harness can read the
-project folder). A plugin sees that line in `session.start.before` `prompt` and the copies' paths in `files`. Archiving the
+both kept (the second as `<name>-2.<extension>`). Neither the file content nor its path is put into the task text: the task's `<vibest-agent-message>` carries one
+`<attachment><absolute path></attachment>` per copy, beside `<session-id>` and outside `<message>`, and the agent reads
+them itself (every harness can read the project folder). A plugin sees the task text as written in
+`session.start.before` `prompt` and the copies' absolute paths in `files`. Archiving the
 session removes `<project folder>/sessions/<session id>/`. A file over 10 MiB, one that cannot be read, or one that is
 not a regular file refuses the run. With `--machine`, the files go with the run and the vibestd there copies them into its own project folder, so
-the line names paths on that machine; a vibestd there that cannot take files refuses the run and says to run `vibest
+the attachments name paths on that machine; a vibestd there that cannot take files refuses the run and says to run `vibest
 update` there.
 
 ## S67. Session links
@@ -185,7 +186,7 @@ has `vibest stop`; an older one is refused with a hint to update it. A plugin st
 `ctx.session.stop(id)`, recorded as the plugin; with `{ idleSince }` it stops the session only if it has done nothing
 since then and nothing waits for it, and answers whether it stopped it.
 
-## S68. Per-agent MCP server scoping
+## S75. Per-agent MCP server scoping
 
 An agent file may declare `mcpServers` as an inline or block YAML list of centrally configured MCP server names (omitted
 inherits all enabled servers; `[]` or an empty block disables all external MCP servers). Claude Code inline server

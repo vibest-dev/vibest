@@ -44,7 +44,7 @@ const agentEnv = (home: string, sessionId: string, projectId: string) => ({
 
 describe("vibest run --file", () => {
   it.effect(
-    "each --file is copied into the session's files folder, two of one name both kept, and the task ends with one line naming the copies",
+    "each --file is copied into the session's files folder, two of one name both kept, and the task text stays as given, the copies passed beside it",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -89,7 +89,7 @@ describe("vibest run --file", () => {
         const folder = path.join(layout.sessionFolder(String(entry.projectId), id), "files")
         const copies = ["task.md", "task-2.md", "data.bin"].map((name) => path.join(folder, name))
         assert.deepStrictEqual(seen.files, copies)
-        assert.strictEqual(seen.prompt, `do the task\n\nAttached files: ${copies.join(", ")}`)
+        assert.strictEqual(seen.prompt, "do the task")
         assert.strictEqual(yield* fs.readFileString(copies[0]!), "first\n")
         assert.strictEqual(yield* fs.readFileString(copies[1]!), "second\n")
         assert.deepStrictEqual([...(yield* fs.readFile(copies[2]!))], [0x68, 0x00, 0xff])

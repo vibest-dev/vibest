@@ -1,4 +1,4 @@
 #!/usr/bin/env bun
-import { runDaemonMain } from "./daemon.ts"
+import { runVibestd } from "./vibestd.ts"
 
-runDaemonMain(process.argv.slice(2))
+runVibestd(process.argv.slice(2))

@@ -83,10 +83,10 @@ export const cursorWorld = async (w: World, runtime: Runtime, name: string, entr
   await requireCursor(w, runtime)
   const logged = await loggingHarnesses(w)
   const repo = await project(w, name)
-  const daemonEnv = { CLAUDE_CONFIG_DIR: undefined, VIBEST_HARNESSES: logged }
+  const serverEnv = { CLAUDE_CONFIG_DIR: undefined, VIBEST_HARNESSES: logged }
   const session = `${w.herdrSession}-${name}`
   const herdrSocket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
-  await w.stopDaemon()
+  await w.stopServer()
   const core = runtime === "hc" ? await isolatedCore(w, w.config.pi, name) : undefined
 
   if (core) w.ownRuntimes.add("hc")
@@ -95,10 +95,10 @@ export const cursorWorld = async (w: World, runtime: Runtime, name: string, entr
     ? { runtime: "hc", extra: ["--runtime", "hc"], hc: { run: core.hc }, name: `${name}-entry` }
     : { session }
 
-  if (entry === "pi") await w.entry({ cwd: repo, processEnv: daemonEnv, ...placement })
+  if (entry === "pi") await w.entry({ cwd: repo, processEnv: serverEnv, ...placement })
   else {
-    await w.ok(["daemon"], { cwd: repo, env: daemonEnv })
-    await w.startEntry({ harness: "cursor", cwd: repo, processEnv: daemonEnv, timeoutMs: 120_000, ...placement })
+    await w.ok(["server", "start"], { cwd: repo, env: serverEnv })
+    await w.startEntry({ harness: "cursor", cwd: repo, processEnv: serverEnv, timeoutMs: 120_000, ...placement })
   }
 
   const runtimeOf = (id: string) =>
@@ -194,7 +194,7 @@ export const cursorWorld = async (w: World, runtime: Runtime, name: string, entr
 
   const close = async (ids: ReadonlyArray<string>) => {
     for (const id of ids) await w.vibest(["archive", id], { cwd: repo, timeoutMs: 60_000 })
-    await w.stopDaemon()
+    await w.stopServer()
 
     if (core) await core.stop()
     else await dropHerdrSession(w, session)

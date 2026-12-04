@@ -20,7 +20,7 @@ export class Layout extends Context.Service<
     readonly home: string
     readonly database: string
     readonly socket: string
-    readonly daemonInfo: string
+    readonly serverInfo: string
     readonly log: string
     readonly identity: string
     readonly worktrees: string
@@ -51,7 +51,7 @@ export class Layout extends Context.Service<
         home,
         database: path.join(home, "vibest.db"),
         socket: path.join(home, "vibest.sock"),
-        daemonInfo: path.join(home, "vibestd.pid"),
+        serverInfo: path.join(home, "vibestd.pid"),
         log: path.join(home, "vibestd.log"),
         identity: path.join(home, "identity.json"),
         worktrees: path.join(home, "worktrees"),

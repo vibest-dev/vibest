@@ -255,11 +255,11 @@ const statusCore = async (
     return launched.id
   }
 
-  await w.stopDaemon()
+  await w.stopServer()
 
   try {
     await hc("server", "start")
-    await w.ok(["daemon"], { env })
+    await w.ok(["server", "start"], { env })
     w.ownRuntimes.add("hc")
     await w.entry({
       runtime: "hc",
@@ -297,7 +297,7 @@ const statusCore = async (
   } finally {
     await w.writeEvidence(path.join(evidence, `${id}-status.json`), JSON.stringify({ model: model.stages }, null, 2))
     model.stop()
-    await w.stopDaemon()
+    await w.stopServer()
     await hc("server", "stop").catch((error) => console.error("Failed to stop isolated herdr-core:", error))
     await w.copyEvidence(path.join(w.root, "status-output"), path.join(evidence, `${id}-pty`))
     await fs.rm(plugin)

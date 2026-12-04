@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 
 use crate::ask::Ui;
 
-use super::daemon::launch_failed;
+use super::server::launch_failed;
 
 fn next_significant_after_comma(mut chars: Peekable<Chars<'_>>) -> Option<char> {
     while let Some(ch) = chars.next() {

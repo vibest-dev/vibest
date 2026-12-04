@@ -1,5 +1,4 @@
 use std::process::ExitCode;
-mod auth;
 mod ls;
 mod ops;
 
@@ -62,23 +61,6 @@ pub enum McpCommand {
         servers: Vec<String>,
         timeout: Option<i64>,
     },
-    AuthStart {
-        server: String,
-    },
-    AuthComplete {
-        server: String,
-        redirect: String,
-        state: Option<String>,
-    },
-    AuthSetToken {
-        server: String,
-        token: String,
-        refresh_token: Option<String>,
-        scope: Option<String>,
-    },
-    AuthLogout {
-        server: String,
-    },
 }
 
 pub fn from_values(subcommand: &str, values: &Values) -> Option<McpCommand> {
@@ -120,29 +102,6 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<McpCommand> {
             input: values.flag_string("input"),
             servers: values.flag_list("server"),
             timeout: values.flag_int("timeout"),
-        }),
-        _ => None,
-    }
-}
-
-pub fn from_auth_values(subcommand: &str, values: &Values) -> Option<McpCommand> {
-    match subcommand {
-        "start" => Some(McpCommand::AuthStart {
-            server: values.arg_string("server")?,
-        }),
-        "complete" => Some(McpCommand::AuthComplete {
-            server: values.arg_string("server")?,
-            redirect: values.arg_string("redirect-url-or-code")?,
-            state: values.flag_string("state"),
-        }),
-        "set-token" => Some(McpCommand::AuthSetToken {
-            server: values.arg_string("server")?,
-            token: values.arg_string("token")?,
-            refresh_token: values.flag_string("refresh-token"),
-            scope: values.flag_string("scope"),
-        }),
-        "logout" => Some(McpCommand::AuthLogout {
-            server: values.arg_string("server")?,
         }),
         _ => None,
     }
@@ -212,19 +171,6 @@ pub fn run(command: &McpCommand) -> ExitCode {
             servers,
             *timeout,
         ),
-        McpCommand::AuthStart { server } => auth::run_start(server),
-        McpCommand::AuthComplete {
-            server,
-            redirect,
-            state,
-        } => auth::run_complete(server, redirect, state.as_deref()),
-        McpCommand::AuthSetToken {
-            server,
-            token,
-            refresh_token,
-            scope,
-        } => auth::run_set_token(server, token, refresh_token.as_deref(), scope.as_deref()),
-        McpCommand::AuthLogout { server } => auth::run_logout(server),
     }
 }
 
@@ -355,44 +301,6 @@ mod tests {
                 input: Some("{\"a\":1}".to_string()),
                 servers: vec!["fs".to_string(), "gh".to_string()],
                 timeout: Some(5000),
-            })
-        );
-        assert_eq!(
-            parse(&["auth", "start", "gh"]),
-            Some(McpCommand::AuthStart {
-                server: "gh".to_string(),
-            })
-        );
-        assert_eq!(
-            parse(&["auth", "complete", "gh", "code_1", "--state", "st_1"]),
-            Some(McpCommand::AuthComplete {
-                server: "gh".to_string(),
-                redirect: "code_1".to_string(),
-                state: Some("st_1".to_string()),
-            })
-        );
-        assert_eq!(
-            parse(&[
-                "auth",
-                "set-token",
-                "gh",
-                "tok_1",
-                "--refresh-token",
-                "ref_1",
-                "--scope",
-                "read"
-            ]),
-            Some(McpCommand::AuthSetToken {
-                server: "gh".to_string(),
-                token: "tok_1".to_string(),
-                refresh_token: Some("ref_1".to_string()),
-                scope: Some("read".to_string()),
-            })
-        );
-        assert_eq!(
-            parse(&["auth", "logout", "gh"]),
-            Some(McpCommand::AuthLogout {
-                server: "gh".to_string(),
             })
         );
         assert_eq!(parse(&["rm", ""]), None);

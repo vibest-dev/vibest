@@ -639,14 +639,14 @@ mod tests {
             ("X-Custom".to_string(), "ok".to_string()),
         ];
 
-        let encoded = encode_request(Method::Patch, "/api/task/29", &headers, b"abc")
+        let encoded = encode_request(Method::Patch, "/api/issue/29", &headers, b"abc")
             .expect("encode request");
         let text = String::from_utf8(encoded).expect("utf8 request");
 
         assert_eq!(
             text,
             concat!(
-                "PATCH /api/task/29 HTTP/1.1\r\n",
+                "PATCH /api/issue/29 HTTP/1.1\r\n",
                 "Host: vibest.local\r\n",
                 "X-Custom: ok\r\n",
                 "content-length: 3\r\n",

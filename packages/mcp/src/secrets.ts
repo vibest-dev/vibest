@@ -1,5 +1,7 @@
 import crypto from "node:crypto"
 
+import { Redact } from "@vibest/core/secret/redact"
+import { Secret } from "@vibest/core/secret/secret"
 import type { Mcp } from "@vibest/schema/mcp"
 import { Duration, Effect, Option, Predicate, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -121,10 +123,16 @@ const runSecretCommand = (
 export const resolveValue = Effect.fn("McpSecrets.resolveValue")(function* (
   value: string,
   context: string,
-): Effect.fn.Return<string, SecretResolutionError, ChildProcessSpawner.ChildProcessSpawner> {
-  if (!isCommandSecret(value)) return unescapeLiteral(value)
+): Effect.fn.Return<string, SecretResolutionError, ChildProcessSpawner.ChildProcessSpawner | Secret.Service> {
+  if (isCommandSecret(value)) return yield* runSecretCommand(value.slice(1), context)
+  const literal = unescapeLiteral(value)
 
-  return yield* runSecretCommand(value.slice(1), context)
+  if (!literal.includes(Redact.PREFIX)) return literal
+  const secrets = yield* Secret.Service
+
+  return yield* secrets
+    .resolve(literal)
+    .pipe(Effect.mapError((error) => new SecretResolutionError({ context, message: error.message })))
 })
 
 export const resolveRecord = Effect.fn("McpSecrets.resolveRecord")(function* (
@@ -133,7 +141,7 @@ export const resolveRecord = Effect.fn("McpSecrets.resolveRecord")(function* (
 ): Effect.fn.Return<
   Record<string, string> | undefined,
   SecretResolutionError,
-  ChildProcessSpawner.ChildProcessSpawner
+  ChildProcessSpawner.ChildProcessSpawner | Secret.Service
 > {
   if (record === undefined) return undefined
   const resolved: Record<string, string> = {}
@@ -148,7 +156,7 @@ export const resolveRecord = Effect.fn("McpSecrets.resolveRecord")(function* (
 export const resolveServerConfig = Effect.fn("McpSecrets.resolveServerConfig")(function* (
   server: string,
   config: Mcp.ServerConfig,
-): Effect.fn.Return<Mcp.ServerConfig, SecretResolutionError, ChildProcessSpawner.ChildProcessSpawner> {
+): Effect.fn.Return<Mcp.ServerConfig, SecretResolutionError, ChildProcessSpawner.ChildProcessSpawner | Secret.Service> {
   if (config.type === "local") {
     const environment = yield* resolveRecord(config.environment, `${server}.environment`)
 

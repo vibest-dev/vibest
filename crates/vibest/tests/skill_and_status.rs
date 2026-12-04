@@ -47,7 +47,7 @@ impl TestEnv {
 }
 
 #[test]
-fn skill_ls_and_get_execute_natively_without_execing_cli_or_daemon() {
+fn skill_ls_and_get_execute_natively_without_execing_cli_or_server() {
     let env = TestEnv::setup("skill-native");
 
     let ls_out = env
@@ -137,12 +137,12 @@ fn completion_renders_supported_shells_and_rejects_invalid_natively() {
 }
 
 #[test]
-fn status_reports_not_running_natively_without_starting_daemon() {
+fn status_reports_not_running_natively_without_starting_server() {
     let env = TestEnv::setup("status-stopped");
 
     let out = env
         .cmd()
-        .arg("status")
+        .args(["status"])
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
         .expect("run vibest status");
@@ -152,16 +152,16 @@ fn status_reports_not_running_natively_without_starting_daemon() {
 
     let parsed: Value = serde_json::from_slice(&out.stdout).expect("parse status json");
     assert_eq!(parsed["client"]["version"], vibest::VERSION);
-    assert_eq!(parsed["daemon"]["status"], "not running");
+    assert_eq!(parsed["server"]["status"], "not running");
     assert_eq!(
-        parsed["daemon"]["socket"],
+        parsed["server"]["socket"],
         env.sock().to_string_lossy().as_ref()
     );
     assert!(parsed["runtimes"].is_null());
 }
 
 #[test]
-fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
+fn status_reports_running_server_load_recorded_pid_and_update_notice() {
     let env = TestEnv::setup("status-running");
     let sock = env.sock();
     fs::write(
@@ -188,7 +188,7 @@ fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
 
     let out = env
         .cmd()
-        .arg("status")
+        .args(["status"])
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
         .expect("run vibest status");
@@ -212,11 +212,11 @@ fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
     );
 
     let parsed: Value = serde_json::from_slice(&out.stdout).expect("parse status json");
-    assert_eq!(parsed["daemon"]["status"], "running");
-    assert_eq!(parsed["daemon"]["pid"], 4242);
-    assert_eq!(parsed["daemon"]["recordedPid"], 4242);
-    assert_eq!(parsed["daemon"]["sameVersion"], true);
-    assert_eq!(parsed["daemon"]["load"]["cpu"]["count"], 8);
+    assert_eq!(parsed["server"]["status"], "running");
+    assert_eq!(parsed["server"]["pid"], 4242);
+    assert_eq!(parsed["server"]["recordedPid"], 4242);
+    assert_eq!(parsed["server"]["sameVersion"], true);
+    assert_eq!(parsed["server"]["load"]["cpu"]["count"], 8);
     assert_eq!(parsed["runtimes"][0]["kind"], "hc");
 }
 
@@ -226,12 +226,12 @@ fn status_omits_load_when_capability_absent_and_suppresses_notice_in_session() {
     let server = spawn_one_shot_server(
         &env.sock(),
         "200 OK",
-        r#"{"protocol":20,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
+        r#"{"protocol":21,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
     );
 
     let out = env
         .cmd()
-        .arg("status")
+        .args(["status"])
         .env("VIBEST_SESSION_ID", "ses_test")
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
@@ -244,10 +244,10 @@ fn status_omits_load_when_capability_absent_and_suppresses_notice_in_session() {
     assert!(!env.sentinel.exists());
 
     let parsed: Value = serde_json::from_slice(&out.stdout).expect("parse status json");
-    assert_eq!(parsed["daemon"]["status"], "running");
-    assert_eq!(parsed["daemon"]["sameVersion"], false);
-    assert!(parsed["daemon"]["recordedPid"].is_null());
-    assert!(parsed["daemon"].get("load").is_none());
+    assert_eq!(parsed["server"]["status"], "running");
+    assert_eq!(parsed["server"]["sameVersion"], false);
+    assert!(parsed["server"]["recordedPid"].is_null());
+    assert!(parsed["server"].get("load").is_none());
 }
 
 #[test]
@@ -256,12 +256,12 @@ fn status_empty_suppression_env_vars_do_not_suppress_update_notice() {
     let server = spawn_one_shot_server(
         &env.sock(),
         "200 OK",
-        r#"{"protocol":20,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
+        r#"{"protocol":21,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
     );
 
     let out = env
         .cmd()
-        .arg("status")
+        .args(["status"])
         .env("VIBEST_SESSION_ID", "")
         .env("VIBEST_NO_UPDATE_CHECK", "")
         .output()

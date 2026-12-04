@@ -5,7 +5,7 @@ use std::thread;
 use std::time::Duration;
 
 use vibest_sock::{
-    RequestError, VibestHeaders, append_daemon_log, header_value, is_valid_route, post, set_header,
+    RequestError, VibestHeaders, append_server_log, header_value, is_valid_route, post, set_header,
     socket_path_in, utc_now_iso, vibest_home,
 };
 
@@ -153,7 +153,7 @@ fn append_failure_log(home: &Path, headers: &[(String, String)], route: &str, de
         logfmt_value(session_id),
         logfmt_value(detail),
     );
-    append_daemon_log(home, &line);
+    append_server_log(home, &line);
 }
 
 fn logfmt_value(value: &str) -> String {
@@ -285,7 +285,7 @@ mod tests {
             header_value(&headers, "content-type"),
             Some("application/json")
         );
-        assert_eq!(header_value(&headers, "vibest-protocol"), Some("20"));
+        assert_eq!(header_value(&headers, "vibest-protocol"), Some("21"));
         assert_eq!(header_value(&headers, "vibest-caller"), Some("session"));
         assert_eq!(header_value(&headers, "vibest-session-id"), Some("ses_123"));
         assert_eq!(header_value(&headers, "vibest-project-id"), Some("prj_456"));

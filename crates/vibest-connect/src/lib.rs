@@ -27,7 +27,7 @@ const MALFORMED_REQ_HEAD: &[u8] = b"malformed request head";
 #[derive(Debug)]
 pub enum ConnectError {
     AgentForbidden { session_id: String },
-    DaemonUnavailable(io::Error),
+    ServerUnavailable(io::Error),
     IncompatiblePeerMagic,
     Io(io::Error),
 }
@@ -39,7 +39,7 @@ impl fmt::Display for ConnectError {
                 f,
                 "Forbidden: an agent may not run vibest connect; ask the user to. This shell carries agent session {session_id}. If you are the user, run it as env -u VIBEST_SESSION_ID vibest connect, or open a terminal that was not started from an agent."
             ),
-            Self::DaemonUnavailable(error) => write!(f, "vibestd unavailable: {error}"),
+            Self::ServerUnavailable(error) => write!(f, "vibestd unavailable: {error}"),
             Self::IncompatiblePeerMagic => write!(f, "incompatible peer magic"),
             Self::Io(error) => write!(f, "{error}"),
         }
@@ -49,7 +49,7 @@ impl fmt::Display for ConnectError {
 impl std::error::Error for ConnectError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::DaemonUnavailable(error) | Self::Io(error) => Some(error),
+            Self::ServerUnavailable(error) | Self::Io(error) => Some(error),
             Self::AgentForbidden { .. } | Self::IncompatiblePeerMagic => None,
         }
     }
@@ -84,7 +84,7 @@ fn probe_socket(socket_path: &Path) -> Result<(), ConnectError> {
                 ErrorKind::NotFound | ErrorKind::ConnectionRefused
             ) =>
         {
-            Err(ConnectError::DaemonUnavailable(error))
+            Err(ConnectError::ServerUnavailable(error))
         }
         Err(error) => Err(ConnectError::Io(error)),
     }

@@ -18,7 +18,7 @@ import {
   endHerdrSocket,
   stopHcSocketsUnder,
   stopOwners,
-  stopRecordedDaemon,
+  stopRecordedServer,
   stopSocketsUnder,
 } from "./world/teardown.ts"
 
@@ -26,6 +26,7 @@ export const checkout = path.resolve(import.meta.dirname, "../..")
 
 export const method = (process.env.VIBEST_E2E_METHOD ?? "build") as "build" | "npm" | "curl"
 const install = process.env.VIBEST_E2E_INSTALL ?? ""
+export const packs = process.env.VIBEST_E2E_PACKS
 
 const target = () => {
   if (method === "npm") {
@@ -155,7 +156,7 @@ export class World {
   readonly ownRuntimes = new Set<string>()
   private readonly entryModels: Array<{ readonly stop: () => void }> = []
   private readonly hcCores = new Map<string, number>()
-  private readonly daemons = new Map<string, number>()
+  private readonly servers = new Map<string, number>()
 
   private constructor(
     readonly root: string,
@@ -280,7 +281,7 @@ export class World {
         : result,
     })
 
-    await this.noteDaemon(env.VIBEST_HOME)
+    await this.noteServer(env.VIBEST_HOME)
 
     if (path.basename(argv[0]!) === "hc") this.noteHcCore(env)
 
@@ -329,7 +330,7 @@ export class World {
 
   async entry(options: Omit<Parameters<World["startEntry"]>[0], "harness" | "env" | "timeoutMs"> = {}) {
     if ((await this.entryOf(options.cwd ?? this.repository)) !== undefined) return
-    await this.ok(["daemon"], {
+    await this.ok(["server", "start"], {
       ...(options.cwd !== undefined && { cwd: options.cwd }),
       env: options.processEnv ?? {},
     })
@@ -451,7 +452,7 @@ export class World {
     expect(r.code === 0, `${argv.join(" ")}: ${r.stderr}`)
   }
 
-  async daemonPid(): Promise<number | undefined> {
+  async serverPid(): Promise<number | undefined> {
     const text = await fsPromises.readFile(path.join(this.vibestHome, "vibestd.pid"), "utf8").catch(() => "")
 
     try {
@@ -463,8 +464,8 @@ export class World {
     }
   }
 
-  async stopDaemon() {
-    const pid = await this.daemonPid()
+  async stopServer() {
+    const pid = await this.serverPid()
 
     if (pid !== undefined && alive(pid)) {
       process.kill(pid, "SIGTERM")
@@ -475,12 +476,12 @@ export class World {
     }
   }
 
-  async daemon(options: Parameters<World["vibest"]>[1] = {}) {
-    await this.stopDaemon()
-    await this.ok(["daemon"], options)
+  async freshServer(options: Parameters<World["vibest"]>[1] = {}) {
+    await this.stopServer()
+    await this.ok(["server", "start"], options)
   }
 
-  async killDaemon(pid: number | undefined) {
+  async killServer(pid: number | undefined) {
     expect(pid !== undefined, "no vibestd pid")
     process.kill(pid!, "SIGKILL")
     await until("vibestd gone", () => !alive(pid!), 10_000)
@@ -529,7 +530,7 @@ export class World {
     }
   }
 
-  private async noteDaemon(home: string | undefined) {
+  private async noteServer(home: string | undefined) {
     if (home === undefined) return
     const text = await fsPromises.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "")
     let parsed: { pid?: Schema.Json; command?: Schema.Json }
@@ -540,13 +541,13 @@ export class World {
       return
     }
 
-    if (!Predicate.isNumber(parsed.pid) || !Array.isArray(parsed.command) || this.daemons.get(home) === parsed.pid)
+    if (!Predicate.isNumber(parsed.pid) || !Array.isArray(parsed.command) || this.servers.get(home) === parsed.pid)
       return
     const marker = parsed.command.filter(Predicate.isString).join(" ")
 
-    if (marker === "" || !commandOf(parsed.pid).includes("daemon --foreground")) return
+    if (marker === "" || !commandOf(parsed.pid).includes(marker)) return
     note(parsed.pid, marker, this.root)
-    this.daemons.set(home, parsed.pid)
+    this.servers.set(home, parsed.pid)
   }
 
   private async ensureHerdr(session: string, env: Record<string, string>) {
@@ -661,11 +662,11 @@ export class World {
 
     const entryHome = input.env?.VIBEST_HOME ?? input.processEnv?.VIBEST_HOME ?? this.vibestHome
     await until("the entry session", async () => (await this.entryOf(cwd, entryHome)) !== undefined, timeoutMs)
-    await this.noteDaemon(this.vibestHome)
+    await this.noteServer(this.vibestHome)
 
-    if (input.env?.VIBEST_HOME !== undefined) await this.noteDaemon(input.env.VIBEST_HOME)
+    if (input.env?.VIBEST_HOME !== undefined) await this.noteServer(input.env.VIBEST_HOME)
 
-    if (input.processEnv?.VIBEST_HOME !== undefined) await this.noteDaemon(input.processEnv.VIBEST_HOME)
+    if (input.processEnv?.VIBEST_HOME !== undefined) await this.noteServer(input.processEnv.VIBEST_HOME)
   }
 
   private async killStarted() {
@@ -709,8 +710,8 @@ export class World {
     )
 
     try {
-      await step(() => this.stopDaemon())
-      await step(() => stopRecordedDaemon(this.root))
+      await step(() => this.stopServer())
+      await step(() => stopRecordedServer(this.root))
 
       for (const name of names) await step(() => run(["session", "stop", name]).then(() => undefined))
       await step(() => stopSocketsUnder(this.root, (args, extra) => run(args, extra).then(() => undefined)))

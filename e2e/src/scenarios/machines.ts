@@ -87,7 +87,7 @@ export const subModel = () => {
       const task = /done-(\w+)/.exec(text(messages.findLast((m) => m.role === "user")))?.[1]
       const headers = { "content-type": "text/event-stream" }
       const last = messages.at(-1)
-      const attached = /Attached files: ([^\s\\"]+)/.exec(text(last))?.[1]
+      const attached = /<machine>[^<]+<\/machine>(?:\n|\\n)<attachment>([^<]+)<\/attachment>/.exec(text(last))?.[1]
 
       if (last?.role === "user" && attached !== undefined)
         return new Response(toolCall("call-cat", "bash", { command: `cat ${attached}` }), { headers })
@@ -130,9 +130,7 @@ export const stopVibestd = async (home: string) => {
   if (parsed.socket !== path.join(home, "vibest.sock")) return
   const command = commandOf(pid)
 
-  if (!command.includes("daemon --foreground")) return
-
-  if (parsed.command?.some((part) => !command.includes(part))) return
+  if (!parsed.command?.length || parsed.command.some((part) => !command.includes(part))) return
   process.kill(pid, "SIGTERM")
 
   for (const deadline = Date.now() + 2_000; alive(pid) && Date.now() < deadline;) await Bun.sleep(50)
@@ -156,7 +154,7 @@ export const setup = async (
     readonly aWithoutCursor?: boolean
     readonly aProject?: string
     readonly bBinary?: string
-    readonly aDaemonBinary?: string
+    readonly aServerBinary?: string
   } = {},
 ) => {
   for (const bin of ["pi", "hc", "git"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
@@ -231,9 +229,9 @@ export const setup = async (
 
   for (const dir of ["a-r", "a-s", "a-c"]) await fs.mkdir(path.join(w.root, dir), { recursive: true })
   const hcA = await hcCore(w, "a", aEnv)
-  await w.stopDaemon()
-  const daemonA = await w.run(w.repository, [options.aDaemonBinary ?? binary, "daemon"], { env: aEnv })
-  expect(daemonA.code === 0, `A: vibest daemon: ${daemonA.stderr}`)
+  await w.stopServer()
+  const serverA = await w.run(w.repository, [options.aServerBinary ?? binary, "server", "start"], { env: aEnv })
+  expect(serverA.code === 0, `A: vibest server start: ${serverA.stderr}`)
   await w.startEntry({
     harness: "pi",
     runtime: "hc",
@@ -341,18 +339,18 @@ const checks: ReadonlyArray<Check> = [
     id: "M10",
     title: "vibest status gives this machine's load: cores, CPU in use, total and available memory, working executions",
     run: async (w) => {
-      await w.ok(["daemon"])
-      const status = await w.json<{ daemon: { status: string; load?: MachineLoad } }>(["status"])
+      await w.ok(["server", "start"])
+      const status = await w.json<{ server: { status: string; load?: MachineLoad } }>(["status"])
       expect(
-        status.daemon.status === "running" && plausible(status.daemon.load),
-        `status: ${JSON.stringify(status.daemon)}`,
+        status.server.status === "running" && plausible(status.server.load),
+        `status: ${JSON.stringify(status.server)}`,
       )
     },
   },
   {
     id: "M1",
     title:
-      "machine add over a fake ssh records B's id, B records A as a remote, a second name for the same B is refused; vibest run --machine without --runtime finds B's checkout cloned with another URL form (A's remote an ssh alias) and starts a session on B in the runtime of A's entry session and none on A, A's entry session gets one message with <session-id> and <machine>mb</machine>, B's outbox empties; send, result, peek and archive forward to B with --machine (and reject mb/<id>); run --machine --file copies the file into B's project folder, the session on B reads it there and archive removes it",
+      "machine add over a fake ssh records B's id, B records A as a remote, a second name for the same B is refused; vibest run --machine without --runtime finds B's checkout cloned with another URL form (A's remote an ssh alias) and starts a session on B in the runtime of A's entry session and none on A, A's entry session gets one message with <session-id> and <machine>mb</machine>, B's outbox empties; send, result, peek and archive forward to B with --machine (and reject mb/<id>); run --machine --file copies the file into B's project folder, the session on B gets a task naming A in <machine> and the copy in <attachment> and reads it there and archive removes it",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -560,14 +558,14 @@ const checks: ReadonlyArray<Check> = [
         await s.okA(["machine", "add", "mb", "b-host"])
         const first = await s.run("heldone")
         await until("B's model got the first task", () => s!.subs.asked("heldone"), 120_000)
-        await w.stopDaemon()
+        await w.stopServer()
         s.subs.release("heldone")
         await until(
           "B's outbox row",
           () => s!.bDb<{ n: number }>("SELECT count(*) AS n FROM outbox WHERE acked_at IS NULL")?.n === 1,
           60_000,
         )
-        await s.okA(["daemon"])
+        await s.okA(["server", "start"])
         await until("the first notice", () => s!.notices(first, "heldone") === 1, 60_000)
 
         const second = await s.run("heldtwo")

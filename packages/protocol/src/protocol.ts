@@ -98,7 +98,6 @@ export const sessionHeaders = (who: SessionIdentity) => ({
 
 export const CAPABILITIES = {
   http: true,
-  handoff: true,
   requests: true,
   watch: true,
   remoteWatch: true,
@@ -118,5 +117,6 @@ export const CAPABILITIES = {
   codemode: true,
   automation: true,
   harnessSetup: true,
-  spawnTask: true,
+  spawnIssue: true,
+  steer: true,
 } as const

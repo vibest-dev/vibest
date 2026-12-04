@@ -180,7 +180,7 @@ fn posts_headers_and_echoes_200_body() {
     );
     assert_eq!(
         captured.headers.get("vibest-protocol").map(String::as_str),
-        Some("20")
+        Some("21")
     );
     assert_eq!(
         captured.headers.get("vibest-caller").map(String::as_str),

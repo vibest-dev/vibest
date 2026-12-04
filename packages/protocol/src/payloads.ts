@@ -28,7 +28,7 @@ export const SpawnPayload = Schema.Struct({
   from: Schema.optional(Schema.Array(SessionRef)),
   to: Schema.optional(Schema.Array(SessionRef)),
   with: Schema.optional(Schema.Array(SessionRef)),
-  task: Schema.optional(Schema.String),
+  issue: Schema.optional(Schema.String),
 })
 
 export type SpawnPayload = typeof SpawnPayload.Type
@@ -77,6 +77,7 @@ export const SendBody = Schema.Struct({
   message: Schema.String,
   request: Schema.optional(RequestId),
   from: Schema.optional(AgentFrom),
+  steer: Schema.optional(Schema.Boolean),
 })
 
 export type SendBody = typeof SendBody.Type

@@ -9,16 +9,22 @@ import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
+import { Integrations } from "@vibest/core/integration/integration"
+import { IssueStore } from "@vibest/core/issue/store"
 import { Mcp } from "@vibest/core/mcp"
 import { Plugins } from "@vibest/core/plugin"
 import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
+import { Credential } from "@vibest/core/provider/credential"
+import { Generate } from "@vibest/core/provider/generate"
+import { Provider } from "@vibest/core/provider/provider"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Concurrency } from "@vibest/core/runtime/concurrency"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Archive } from "@vibest/core/session/archive"
 import { Delivery } from "@vibest/core/session/delivery"
@@ -33,7 +39,6 @@ import { Restart } from "@vibest/core/session/restart"
 import { Spawn } from "@vibest/core/session/spawn"
 import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
-import { TaskStore } from "@vibest/core/task/store"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Git } from "@vibest/core/worktree/git"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -69,8 +74,13 @@ export const services = LayerNode.group([
   CodeMode.node,
   AutomationStore.node,
   Automation.node,
+  Credential.node,
+  Provider.node,
+  Integrations.node,
+  Secret.node,
+  Generate.node,
   ProjectArchive.node,
-  TaskStore.node,
+  IssueStore.node,
   AttentionStore.node,
   RepositoryUrl.node,
   Git.node,

@@ -75,8 +75,8 @@ export const withSession = async (
 ) => {
   const session = `${w.herdrSession}-${harness}`
   const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
-  await w.stopDaemon()
-  await w.ok(["daemon"], { env: { CLAUDE_CONFIG_DIR: undefined } })
+  await w.stopServer()
+  await w.ok(["server", "start"], { env: { CLAUDE_CONFIG_DIR: undefined } })
   await w.entry({ ...options, session, processEnv: { CLAUDE_CONFIG_DIR: undefined } })
   let id = ""
 
@@ -90,7 +90,7 @@ export const withSession = async (
     await body({ id, socket })
   } finally {
     if (id) await w.vibest(["archive", id], { timeoutMs: 60_000, ...options })
-    await w.stopDaemon()
+    await w.stopServer()
 
     if (
       await fs.stat(path.dirname(socket)).then(
@@ -233,7 +233,7 @@ const checks: ReadonlyArray<Check> = [
       } finally {
         pi.stop()
         claude.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await dropHerdrSession(w, session)
       }
     },
@@ -392,7 +392,7 @@ const checks: ReadonlyArray<Check> = [
         await withSession(w, "pi", ["--env", env], "guard and result", async ({ id }) => {
           await until("the session's result", async () => (await executionState(w, id)) === "completed", 120_000)
           expect(
-            results.some((r) => r.includes("vibest.sock is the vibestd daemon socket")),
+            results.some((r) => r.includes("vibest.sock is vibestd's socket")),
             `the vibest.sock call was not refused: ${JSON.stringify(results)}`,
           )
           expect(!(await Bun.file(ran).exists()), "the refused vibest.sock call ran: pi-guard-ran.txt exists")
@@ -514,6 +514,13 @@ const checks: ReadonlyArray<Check> = [
           expect(await Bun.file(besideRan).exists(), "I4: the installed plugin's SessionStart hook did not run")
           const aborted = async () => (await ends(w, id)).filter((e) => e.interrupted).length
 
+          const delivered = async () =>
+            row<{ n: number }>(
+              w,
+              "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND status = 'delivering'",
+              id,
+            )?.n === 0
+
           await w.ok(["send", id, HOLD])
           await until("the held execution at the model", () => held === 1, 60_000)
           await until("the held execution open", settled("open"), 60_000)
@@ -541,6 +548,7 @@ const checks: ReadonlyArray<Check> = [
           await w.ok(["send", id, HOLD])
           await until("the second held execution at the model", () => held === 2, 60_000)
           await until("the second held execution open", settled("open"), 60_000)
+          await until("the message after the Esc delivered", delivered, 30_000)
           await w.ok(["interrupt", id], { timeoutMs: 60_000 })
           await until("the interrupted execution's turn.complete", async () => (await aborted()) === 2, 30_000)
           await until("the execution interrupted", settled("interrupted"), 30_000)
@@ -553,6 +561,7 @@ const checks: ReadonlyArray<Check> = [
           await w.ok(["send", id, BACKGROUND])
           await until("the background execution held at the model", () => held === 3, 60_000)
           await until("the background execution open", settled("open"), 60_000)
+          await until("the message after vibest interrupt delivered", delivered, 30_000)
           await w.ok(["interrupt", id], { timeoutMs: 60_000 })
           await until("the background execution's turn.complete", async () => (await aborted()) === 3, 30_000)
           await until("the background execution interrupted", settled("interrupted"), 30_000)
@@ -667,7 +676,7 @@ const checks: ReadonlyArray<Check> = [
 
       type Info = { directory: string; preferences: string; memories: string; artifacts: string }
 
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
       const own = await w.api<Info>("/api/project/info")
       await fs.mkdir(own.artifacts, { recursive: true })
       await fs.writeFile(path.join(own.artifacts, "guard-ok.md"), "ok-own\n")
@@ -676,7 +685,7 @@ const checks: ReadonlyArray<Check> = [
       const identityReason =
         "vibest runs with the agent's own VIBEST_SESSION_ID; a command that changes or clears it is refused."
 
-      const hookReason = "vibest.sock is the vibestd daemon socket, not for agent commands."
+      const hookReason = "vibest.sock is vibestd's socket, not for agent commands."
 
       const calls = (): ReadonlyArray<{ step: Exclude<Step, string>; reason?: string }> => [
         {

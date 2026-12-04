@@ -1,5 +1,6 @@
 import type { AuthProvider, FetchLike, Implementation } from "@modelcontextprotocol/client"
 import { PlatformNode } from "@vibest/core/effect/platform"
+import { Secret } from "@vibest/core/secret/secret"
 import type { Mcp } from "@vibest/schema/mcp"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -36,7 +37,10 @@ export interface Selection {
   readonly authProvider: Effect.Effect<AuthProvider | undefined>
 }
 
-export interface Input extends Omit<McpConnection.Input, "spawner" | "fs" | "path" | "fetch" | "endpointLocks"> {
+export interface Input extends Omit<
+  McpConnection.Input,
+  "spawner" | "secrets" | "fs" | "path" | "fetch" | "endpointLocks"
+> {
   readonly select: Effect.Effect<Selection>
 }
 
@@ -139,6 +143,7 @@ const idleTimeToLive = (slotKey: SlotKey) => Duration.millis(Math.max(0, default
 export const make = Effect.fn("McpPool.make")(function* (options?: { readonly baseFetch?: FetchLike }) {
   const run = yield* FiberSet.makeRuntime<never, void, never>()
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const secrets = yield* Secret.Service
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const fetch = yield* FetchHttpClient.Fetch
@@ -201,6 +206,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
         fs,
         path,
         spawner,
+        secrets,
         scope,
         lock: (effect) => slot.lock.withPermit(effect),
         callbacks: (effect) => {
@@ -293,6 +299,7 @@ export const make = Effect.fn("McpPool.make")(function* (options?: { readonly ba
         ...input,
         config,
         spawner,
+        secrets,
         fs,
         path,
         fetch,
@@ -411,5 +418,5 @@ export const layer = (options?: { readonly baseFetch?: FetchLike }) => Layer.eff
 export const node = LayerNode.make({
   service: Service,
   layer: layer(),
-  deps: [PlatformNode.childProcessSpawner, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.fetch],
+  deps: [PlatformNode.childProcessSpawner, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.fetch, Secret.node],
 })

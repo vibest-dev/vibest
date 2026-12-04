@@ -81,7 +81,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         const repo = await newRepository(w, "files")
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-files", pi.url)}`
-        await w.daemon()
+        await w.freshServer()
         const info = await w.api<Info>("/api/project/info", repo)
         await fs.mkdir(info.memories, { recursive: true })
         await fs.writeFile(
@@ -206,7 +206,7 @@ const checks: ReadonlyArray<Check> = [
       await sh(before, "git", "commit", "-q", "--allow-empty", "-m", "init")
       await sh(before, "git", "remote", "add", "origin", "git@example.com:e2e/p7.git")
       const old = await fs.realpath(before)
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
       const info = await w.api<Info>("/api/project/info", old)
       await fs.mkdir(info.memories, { recursive: true })
       await fs.writeFile(path.join(info.memories, "a.md"), "kept across the move\n")
@@ -218,7 +218,7 @@ const checks: ReadonlyArray<Check> = [
       let vibestOwnWorktree = ""
 
       try {
-        await w.daemon()
+        await w.freshServer()
         await w.entry({ cwd: old, session })
         const pi = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-p7", model.url)}`
 
@@ -369,7 +369,7 @@ const checks: ReadonlyArray<Check> = [
       type Listed = Array<{ id: string; directory: string; archivedAt: number | null }>
 
       const repo = await fs.realpath(await newRepository(w, "p12"))
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
       const info = await w.api<Info>("/api/project/info", repo)
       await fs.mkdir(info.memories, { recursive: true })
       await fs.writeFile(path.join(info.memories, "kept.md"), "kept across the archive\n")

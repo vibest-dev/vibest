@@ -4,6 +4,7 @@ import { Identity } from "@vibest/core/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { Secret } from "@vibest/core/secret/secret"
 import { defaultSessionName, NoSuchSession, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { resolveLiveTarget } from "@vibest/core/session/spawn"
@@ -55,6 +56,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       yield* CallerChecks.Service
 
     const { reach, routed, spawnOn } = yield* Routing
+    const secrets = yield* Secret.Service
     const listing = yield* Listing.Service
     const sessions = yield* Session.Service
     const sessionLaunch = yield* SessionLaunch.Service
@@ -379,17 +381,18 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
         ),
       )
-      .handle("session.spawn", ({ payload: input }) =>
+      .handle("session.spawn", ({ payload }) =>
         Effect.gen(function* () {
+          const input = { ...payload, prompt: secrets.redact(payload.prompt) }
           const c = yield* Caller
 
           if (!Predicate.isTagged(c, "Session")) return yield* new NoCallingSession()
           const project = yield* projectOf(c, "session.spawn")
 
           if (input.machine !== undefined) {
-            if (input.task !== undefined)
+            if (input.issue !== undefined)
               return yield* new MachineFailed({
-                message: "--task links a task of this project; it does not go with --machine",
+                message: "--issue links an issue of this project; it does not go with --machine",
               })
             const resolve = (ref: SessionRef) => resolveEndpoint("session.spawn", project.id, ref)
             const fromEndpoints = yield* Effect.forEach(input.from ?? [], resolve)
@@ -440,7 +443,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               parentSessionId: c.sessionId,
               request: input.request,
               files: input.files,
-              task: input.task,
+              issue: input.issue,
               ...(allEndpoints.length > 0 &&
                 !anyRemoteLink && {
                   from: fromEndpoints.map((ep) => ep.id),
@@ -611,8 +614,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             ),
           ),
       )
-      .handle("session.send", ({ params: { id }, payload: p }) =>
-        routed.send({ id, ...p }, (input) =>
+      .handle("session.send", ({ params: { id }, payload }) => {
+        const p = { ...payload, message: secrets.redact(payload.message) }
+
+        const deliver = (input: string) =>
           Effect.gen(function* () {
             const caller = yield* Caller
 
@@ -642,12 +647,26 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 message: `${target} was not started by the session that called, and it did not start it; a message goes only to the session that started it or to a session it started`,
               })
             const from = Predicate.isTagged(caller, "Remote") ? yield* remoteSender(caller, p.from) : undefined
-            yield* sessions.send(target, p.message, from ?? { type: "user" }, p.request)
+            const queued = yield* sessions.send(target, p.message, from ?? { type: "user" }, p.request)
 
-            return { id: target }
-          }),
-        ),
-      )
+            return { id: target, queued }
+          })
+
+        return routed.send({ id, ...p }, (input) =>
+          p.steer === true
+            ? Effect.gen(function* () {
+                const steered = yield* managed("session.interrupt", input)
+                const running = yield* sessionStore.openExecution(steered)
+                const sent = yield* deliver(steered)
+
+                if (sent.queued === true && sent.id === steered && running !== undefined)
+                  yield* sessions.interrupt(steered, running)
+
+                return { id: sent.id }
+              })
+            : deliver(input).pipe(Effect.map((sent) => ({ id: sent.id }))),
+        )
+      })
       .handle("session.interrupt", ({ params: { id }, query: { machine } }) =>
         routed.interrupt({ id, ...(machine !== undefined && { machine }) }, (input) =>
           managed("session.interrupt", input).pipe(

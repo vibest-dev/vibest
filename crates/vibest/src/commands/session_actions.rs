@@ -2,22 +2,26 @@ use std::process::ExitCode;
 
 use serde::Serialize;
 use serde_json::{Map, Value};
-use vibest_api_types::{SessionSendRequest, SessionSendResponse};
+use vibest_api_types::{SessionSendRequest, SessionSendResponse, capabilities};
 use vibest_sock::encode_uri_component;
 
 use crate::caller::CallerContext;
 use crate::commands::{Command, non_empty_id, non_empty_machine, read_text_input};
 use crate::parse::Values;
 use crate::rpc::{
-    RequestedFailure, block_on, execute_post_json_line, with_requested_async,
+    RequestedFailure, block_on, execute_post_json_line, ping_has_capability, with_requested_async,
     write_serialized_json, write_stderr_line,
 };
+
+const NO_STEER: &str =
+    "Unsupported: this vibestd does not take --steer on vibest send; run vibest update";
 
 pub fn send_from_values(values: &Values) -> Option<Command> {
     Some(Command::Send {
         id: non_empty_id(values)?,
         machine: non_empty_machine(values)?,
         message: values.arg_string("message")?,
+        steer: values.flag_bool("steer"),
     })
 }
 
@@ -79,7 +83,7 @@ fn send_output(sent: &SessionSendResponse) -> SendOutput<'_> {
     }
 }
 
-pub fn run_send(id: &str, machine: Option<&str>, raw_message: &str) -> ExitCode {
+pub fn run_send(id: &str, machine: Option<&str>, raw_message: &str, steer: bool) -> ExitCode {
     let message = match read_text_input(raw_message, "message") {
         Ok(message) => message,
         Err(outcome) => return outcome,
@@ -92,15 +96,20 @@ pub fn run_send(id: &str, machine: Option<&str>, raw_message: &str) -> ExitCode 
 
     let route = build_action_route(id, "send", None);
     block_on(async {
-        match with_requested_async(&caller, |client, _ping, request| {
+        match with_requested_async(&caller, |client, ping, request| {
             let route = route.as_str();
+            let unsupported = steer && !ping_has_capability(&ping, capabilities::STEER);
             let payload = SessionSendRequest {
                 machine: machine.map(str::to_owned),
                 message: message.clone(),
                 request,
                 from: None,
+                steer: steer.then_some(true),
             };
             async move {
+                if unsupported {
+                    return Err(RequestedFailure::Validation(NO_STEER.to_string()));
+                }
                 client
                     .post_json::<SessionSendRequest, SessionSendResponse>(route, &payload)
                     .await
@@ -144,6 +153,7 @@ mod tests {
                 id: "ses_1".to_string(),
                 machine: None,
                 message: "hello".to_string(),
+                steer: false,
             })
         );
         assert_eq!(
@@ -152,6 +162,7 @@ mod tests {
                 id: "ses_1".to_string(),
                 machine: None,
                 message: "-starts-with-dash".to_string(),
+                steer: false,
             })
         );
         assert_eq!(
@@ -160,6 +171,7 @@ mod tests {
                 id: "ses_1".to_string(),
                 machine: Some("mini".to_string()),
                 message: "-".to_string(),
+                steer: false,
             })
         );
         assert_eq!(
@@ -168,6 +180,7 @@ mod tests {
                 id: "ses_1".to_string(),
                 machine: Some("box".to_string()),
                 message: "-".to_string(),
+                steer: false,
             })
         );
         assert_eq!(
@@ -176,6 +189,7 @@ mod tests {
                 id: "ses_1".to_string(),
                 machine: None,
                 message: String::new(),
+                steer: false,
             })
         );
         assert_eq!(parse(&["send"]), None);
@@ -259,6 +273,7 @@ mod tests {
             message: "hi".to_string(),
             request: None,
             from: None,
+            steer: None,
         };
         assert_eq!(
             serde_json::to_string(&local_req).expect("serialize"),
@@ -269,6 +284,7 @@ mod tests {
             message: "hi".to_string(),
             request: Some("11111111-2222-4333-8444-555555555555".to_string()),
             from: None,
+            steer: None,
         };
         assert_eq!(
             serde_json::to_string(&remote_req).expect("serialize"),

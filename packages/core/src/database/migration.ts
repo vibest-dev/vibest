@@ -7,6 +7,7 @@ import { opencodeIdsMigration } from "./migration/20261129000000-opencode-ids.ts
 import { taskAttentionMigration } from "./migration/20261129000001-task-attention.ts"
 import { projectIdMigration } from "./migration/20261130000000-project-id.ts"
 import { projectArchiveMigration } from "./migration/20261130000001-project-archive.ts"
+import { issueMigration } from "./migration/20261203000000-issue.ts"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_SCHEMA,
@@ -28,6 +29,7 @@ export const migrations: ReadonlyArray<Migration> = [
   taskAttentionMigration,
   projectIdMigration,
   projectArchiveMigration,
+  issueMigration,
 ]
 
 const appliedIds = (sql: SqlClient.SqlClient) =>

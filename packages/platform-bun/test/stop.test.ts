@@ -10,7 +10,7 @@ import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
-import { DaemonHandlers } from "@vibest/server/handlers/daemon"
+import { ServerHandlers } from "@vibest/server/handlers/server"
 import * as Server from "@vibest/server/server"
 import {
   authed,
@@ -59,7 +59,7 @@ const tagOf = <A, E extends { readonly _tag: string }>(exit: Exit.Exit<A, E>) =>
 const stopFromCli = (repo: string) =>
   Effect.gen(function* () {
     const exit = yield* Effect.exit(
-      (yield* cli(repo))["server.daemon"]["daemon.stop"]({ payload: { instance: INSTANCE } }),
+      (yield* cli(repo))["server.server"]["daemon.stop"]({ payload: { instance: INSTANCE } }),
     )
 
     if (Exit.isSuccess(exit)) return "accepted" as const
@@ -68,7 +68,7 @@ const stopFromCli = (repo: string) =>
     return e?._tag === "DaemonBusy" ? e.blockers : (e?._tag ?? "defect")
   })
 
-const shutdownDone = Effect.flatMap(DaemonHandlers.Shutdown, Deferred.isDone)
+const shutdownDone = Effect.flatMap(ServerHandlers.Shutdown, Deferred.isDone)
 const draining = Effect.flatMap(Drain.Service, (d) => until(d.phase, (p) => p === "draining"))
 
 const stopOnceIdle = (repo: string) =>
@@ -123,7 +123,7 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
     }
   })
 
-describe("Daemon.Stop over a real unix socket: only vibestd's own operations block it; agents keep running and queued messages stay for the next vibestd", () => {
+describe("daemon.stop over a real unix socket: only vibestd's own operations block it; agents keep running and queued messages stay for the next vibestd", () => {
   test(
     "the command line only, for this vibestd's instance; once accepted, no change is admitted, settlement included",
     Effect.gen(function* () {
@@ -133,13 +133,13 @@ describe("Daemon.Stop over a real unix socket: only vibestd's own operations blo
       assert.strictEqual(
         tagOf(
           yield* Effect.exit(
-            authed(raw, cliHeaders(repo))["server.daemon"]["daemon.stop"]({ payload: { instance: "another" } }),
+            authed(raw, cliHeaders(repo))["server.server"]["daemon.stop"]({ payload: { instance: "another" } }),
           ),
         ),
         "WrongInstance",
       )
       assert.strictEqual(
-        tagOf(yield* Effect.exit(c["server.daemon"]["daemon.stop"]({ payload: { instance: INSTANCE } }))),
+        tagOf(yield* Effect.exit(c["server.server"]["daemon.stop"]({ payload: { instance: INSTANCE } }))),
         "Forbidden",
       )
       assert.isFalse(yield* shutdownDone)

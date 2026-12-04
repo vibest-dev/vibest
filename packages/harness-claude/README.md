@@ -17,8 +17,10 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   the two-line form (`Message from @General · <title> (<id>)` then the first line; a notice is `Message from Vibest`, a user send is `Message from You`) and its full text. The line is submitted with
   `$.prompt.submit` from the AbovePrompt `ui.render` hook, one batch per draw, and this module's own `prompt.submit`
   hook attaches the full text as context. This module's own `prompt.submit` hook reports the batch's execution as accepted
-  (`PromptSubmit` with `origin: "vibest"` and the execution id) before the prompt goes on; a
-  `drop` puts the batch back at the front of the queue. The submit has to come from inside a hook's call stack: a
+  (`PromptSubmit` with `origin: "vibest"` and the execution id) before the prompt goes on. A
+  `drop` (Claude refuses a plugin's submit after the person pressed Esc, until someone types) is reported with
+  `refused: true`; vibestd then types the batch's text into the pane, and the `composer` prompt that ends with that
+  text (after any draft Claude put back) is reported as the batch's execution, like a submit of its own. The submit has to come from inside a hook's call stack: a
   submit from a clock callback would skip this module's own `prompt.submit` hook as re-entry. The render hook awaits
   the submit before it returns: Claude Code reads the call against the hooks still running when it arrives, and under
   load a hook that returned at once had often settled first, so its own `prompt.submit` hook was skipped the same way

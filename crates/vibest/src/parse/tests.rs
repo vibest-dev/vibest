@@ -66,16 +66,16 @@ fn parses_help_paths_aliases_short_clusters_and_precedence() {
     assert_eq!(help_names(&["--help", "ls"]), Some(vec!["vibest", "ls"]));
     assert_eq!(help_names(&["ls", "-ah"]), Some(vec!["vibest", "ls"]));
     assert_eq!(
-        help_names(&["task", "update", "-h"]),
-        Some(vec!["vibest", "task", "update"])
+        help_names(&["issue", "update", "-h"]),
+        Some(vec!["vibest", "issue", "update"])
     );
     assert_eq!(
         help_names(&["mcp", "rm", "--help"]),
         Some(vec!["vibest", "mcp", "remove"])
     );
     assert_eq!(
-        help_names(&["mcp", "auth", "start", "-h"]),
-        Some(vec!["vibest", "mcp", "auth", "start"])
+        help_names(&["auth", "login", "-h"]),
+        Some(vec!["vibest", "auth", "login"])
     );
     assert_eq!(
         help_names(&["connect", "--help"]),
@@ -228,7 +228,7 @@ fn parses_aliases_booleans_choices_ints_repeated_and_double_dash() {
     assert_eq!(parsed.values.flag_int("lines"), Some(-5));
 
     let parsed = parse_command(&[
-        "task",
+        "issue",
         "create",
         "--status",
         "in_progress",
@@ -238,8 +238,8 @@ fn parses_aliases_booleans_choices_ints_repeated_and_double_dash() {
         "--",
         "-leading",
     ])
-    .expect("task create");
-    assert_eq!(parsed.subcommand_names(), vec!["task", "create"]);
+    .expect("issue create");
+    assert_eq!(parsed.subcommand_names(), vec!["issue", "create"]);
     assert_eq!(
         parsed.values.arg_string("title").as_deref(),
         Some("-leading")

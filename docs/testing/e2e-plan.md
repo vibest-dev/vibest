@@ -32,7 +32,7 @@ copy of the user's settings; only the model is fake.
 
 Every process a test or a check starts that could outlive it is recorded in the run's reap file
 (`<tmpdir>/vibest-reap-<run pid>` or `vibest-reap-e2e-<run pid>`, `tools/reap.ts`) with its command and start time:
-herdr servers, vibestd daemons, herdr-core cores and, under `pnpm test`, every Bun process a test starts (vitest's setup
+herdr servers, vibestd servers, herdr-core cores and, under `pnpm test`, every Bun process a test starts (vitest's setup
 puts `--preload=tools/reap-preload.ts` into `BUN_OPTIONS`; `bun run` refuses `--preload <path>` with a space, so a
 vibestd started from source records itself before it runs). A core's row names its `hc hold` children, which keep its
 terminals and outlive a core ended by a signal: the run's detached watcher records each of them as a row of its own
@@ -54,7 +54,7 @@ run (tools/verify/README.md).
 
 | Feature       | Check                                                                                                                                               |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Daemon        | `vibest status` auto-start, `daemon restart`, the lock against a second daemon, `update` replacement with agents working (they keep running)        |
+| Server        | `vibest status` auto-start, `server restart`, the lock against a second vibestd, `update` replacement with agents working (they keep running)       |
 | Protocol      | an old protocol header is refused; caller roles (`VIBEST_AGENT`, `VIBEST_SESSION_ID`) are checked                                                   |
 | Project store | the project folder vibestd names; agents write and read the project folder with file tools, another project refused                                 |
 | Plugins       | the plugin list shows a routing plugin; edit it on disk and see the reload; a refusing plugin blocks `run`                                          |
@@ -75,7 +75,7 @@ login smoke (I5). Prompts are deterministic:
 | 5   | `--share`, `--in-parent`, `--name`, `--model`, `--provider`, `--detach`, `--env` | each flag visible in the row and the pane                                                             |
 | 6   | `archive` clean                                                                  | pane closed with PID proof, worktree removed, branch kept                                             |
 | 7   | `archive` dirty / unpushed / `--keep-worktree`                                   | worktree kept, `reasons` names why                                                                    |
-| 9   | Self-heal                                                                        | kill the daemon mid-execution, restart: execution ends `lost` or resumes; no blind replay             |
+| 9   | Self-heal                                                                        | kill vibestd mid-execution, restart: execution ends `lost` or resumes; no blind replay                |
 | 10  | Startup failure                                                                  | bad model: a failed result with the error, no screen text; `vibest peek <id>` shows the pane          |
 | 11  | Limits                                                                           | `concurrency` max 2: the second subagent waits to start until the first is archived                   |
 | 12  | Entry session                                                                    | `vibest` in the parent workspace, resume after its pane closes, system prompt file written            |
@@ -122,7 +122,7 @@ recorded. A skipped check is reported as skipped, never as passed. A failed chec
 passing one removes it. A herdr server whose socket is inside the world is stopped before that remove, including one
 whose config directory is in the world rather than ~/.config/herdr/sessions. The next run removes a kept world older
 than a day, and that world's herdr sessions with it. The world's own vibestd is stopped first, only when its pid file
-names a vibest daemon whose socket is inside that world. A herdr session that is still running keeps its world.
+names a vibest server start whose socket is inside that world. A herdr session that is still running keeps its world.
 
 Checks that run an execution use a fake model (`e2e/src/fake-model.ts`): a local Anthropic Messages server for Claude
 (the shadow `CLAUDE_CONFIG_DIR`, `ANTHROPIC_BASE_URL` and the fake `ANTHROPIC_API_KEY` passed as vibest's own `--env`)
@@ -260,8 +260,8 @@ Notes on particular checks:
   inherited SSH session variables, which H4 checks in a spawned process.
 - The guard rules themselves are `guard.test.ts`; when vibestd is unreachable or rejects a guard call,
   the harness hook script fails closed (`plugin.test.ts`). Cursor's and agy's deny and allow answers through vibestd are
-  `guard.test.ts` and `http.test.ts`; a stop refused with each unsettled daemon operation or delivery named (D7, and D8, whose handoff
-  drains the same way) is `stop.test.ts`; an entry session restarting through
+  `guard.test.ts` and `http.test.ts`; a stop refused with each unsettled vibestd operation or delivery named (D7, and D8, whose update
+  stops vibestd the same way) is `stop.test.ts`; an entry session restarting through
   `VIBEST_CLI` (I11) is `restart.test.ts`.
 - The machines checks run two vibest homes on one host: A's vibestd dials B through a fake `ssh` first on its PATH,
   which runs the line with B's environment; agents on both sides run in isolated hc cores on fake models.

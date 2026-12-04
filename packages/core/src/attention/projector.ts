@@ -11,14 +11,14 @@ export const layer = Layer.effectDiscard(
     yield* bus.project(
       ProjectEvent.AttentionOpened,
       ({ created, data }) =>
-        sql`INSERT INTO attention (id, project_id, session_id, task_id, summary, created_at, updated_at)
-          VALUES (${data.attentionId}, ${data.projectId}, ${data.sessionId ?? null}, ${data.taskId ?? null},
+        sql`INSERT INTO attention (id, project_id, session_id, issue_id, summary, created_at, updated_at)
+          VALUES (${data.attentionId}, ${data.projectId}, ${data.sessionId ?? null}, ${data.issueId ?? null},
             ${data.summary}, ${created}, ${created})`,
     )
     yield* bus.project(
       ProjectEvent.AttentionUpdated,
       ({ created, data }) =>
-        sql`UPDATE attention SET summary = ${data.summary}, task_id = coalesce(${data.taskId ?? null}, task_id),
+        sql`UPDATE attention SET summary = ${data.summary}, issue_id = coalesce(${data.issueId ?? null}, issue_id),
           updated_at = ${created} WHERE id = ${data.attentionId}`,
     )
     yield* bus.project(

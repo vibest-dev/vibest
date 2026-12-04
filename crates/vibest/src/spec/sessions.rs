@@ -105,7 +105,7 @@ const RUN_PARAMS: &[ParamSpec] = &[
     )),
     ParamSpec::Flag(FlagSpec::repeated_string(
         "file",
-        "Attach this file. It is copied into the project folder for the new session, and the task ends with a line naming the copy. Repeat for each file. A file over 10 MiB, or one that cannot be read, refuses the run",
+        "Attach this file. It is copied into the project folder for the new session, and the task's message names the copy in an <attachment> tag, outside the task text. Repeat for each file. A file over 10 MiB, or one that cannot be read, refuses the run",
     )),
     ParamSpec::Flag(FlagSpec::repeated_string(
         "from",
@@ -120,8 +120,8 @@ const RUN_PARAMS: &[ParamSpec] = &[
         "Allow bidirectional messages between this session and the new session. Repeat for each session",
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
-        "task",
-        "A project task (1, T-1 or a tsk_ id prefix) the new session works on: it is linked to the task, sees it in its session facts, and gets VIBEST_TASK_ID",
+        "issue",
+        "A project issue (1, I-1 or an iss_ id prefix) the new session works on: it is linked to the issue, sees it in its session facts, and gets VIBEST_ISSUE_ID",
     )),
     ParamSpec::Flag(SESSION_FLAG),
 ];
@@ -153,11 +153,15 @@ const SEND_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(SESSION_ID),
     ParamSpec::Flag(SESSION_MACHINE),
     ParamSpec::Arg(ArgSpec::required_string("message", TEXT_DESC)),
+    ParamSpec::Flag(FlagSpec::boolean(
+        "steer",
+        "Interrupt the running execution, as vibest interrupt does; the message is then delivered in queue order, usually together with the messages already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
+    )),
 ];
 
 pub const SEND: CommandSpec = CommandSpec::new(
     "send",
-    "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
+    "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
 )
 .group("Sessions")
 .summary("Queue a message for a session")

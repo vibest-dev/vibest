@@ -17,7 +17,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
-import { pingOf, projectOf, runVibest, stopRecorded, tempDirectory } from "@vibest/testkit/fakes"
+import { pingOf, projectOf, runVibest, runVibestd, stopRecorded, tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, Exit, Fiber, Layer, Option, Predicate, Schedule, type Schema } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -101,7 +101,7 @@ const fakeVibestd = (socket: string, ping: Schema.JsonObject, pauseAcceptedSocke
       }),
   )
 
-layer(Platform.services)("daemon stop and ping socket handling", (it) => {
+layer(Platform.services)("server stop and ping socket handling", (it) => {
   it.effect(
     "a planned Stop is accepted with a session herdr cannot be asked about and a message queued for it: the CLI with no terminal is refused, every Stop is checked, then vibestd exits and the message stays on disk for the next one",
     () =>
@@ -147,11 +147,11 @@ layer(Platform.services)("daemon stop and ping socket handling", (it) => {
         )
 
         const env = { HOME: layout.home, VIBEST_HOME: layout.home }
-        const daemon = yield* Effect.forkScoped(runVibest(layout.home, env, ["daemon", "--foreground"]))
+        const server = yield* Effect.forkScoped(runVibestd(layout.home, env))
         yield* Effect.gen(function* () {
           const old = yield* pingOf(layout.socket)
 
-          const cli = yield* runVibest(layout.home, env, ["daemon", "restart"])
+          const cli = yield* runVibest(layout.home, env, ["server", "restart"])
           assert.notStrictEqual(cli.code, 0)
           assert.include(cli.stderr, "needs a yes on a terminal; nothing was stopped")
 
@@ -161,7 +161,7 @@ layer(Platform.services)("daemon stop and ping socket handling", (it) => {
             Effect.map(Effect.flip(e), (x) => x._tag)
 
           const stop = (instance: string, headers: Record<string, string>) =>
-            withHeaders(raw["server.daemon"]["daemon.stop"]({ payload: { instance } }), headers)
+            withHeaders(raw["server.server"]["daemon.stop"]({ payload: { instance } }), headers)
 
           assert.strictEqual(yield* tag(stop(old.instance!, {})), "InvalidCaller")
           assert.strictEqual(yield* tag(stop(old.instance!, protocolHeaders())), "InvalidCaller")
@@ -173,7 +173,7 @@ layer(Platform.services)("daemon stop and ping socket handling", (it) => {
           assert.strictEqual((yield* pingOf(layout.socket)).instance, old.instance)
 
           assert.deepStrictEqual(yield* stop(old.instance!, cliHeaders(layout.home)), { instance: old.instance! })
-          assert.strictEqual((yield* Fiber.join(daemon).pipe(Effect.timeout("10 seconds"))).code, 0)
+          assert.strictEqual((yield* Fiber.join(server).pipe(Effect.timeout("10 seconds"))).code, 0)
           assert.isFalse(yield* probe(layout.socket))
 
           const rows = yield* Effect.flatMap(InboxStore.Service, (inboxStore) =>
@@ -191,7 +191,7 @@ layer(Platform.services)("daemon stop and ping socket handling", (it) => {
           )
 
           assert.deepStrictEqual(rows, [pending])
-        }).pipe(Effect.ensuring(Effect.ignore(stopRecorded(layout.daemonInfo))), TestClock.withLive, Effect.scoped)
+        }).pipe(Effect.ensuring(Effect.ignore(stopRecorded(layout.serverInfo))), TestClock.withLive, Effect.scoped)
       }).pipe(Effect.scoped),
     60_000,
   )
@@ -209,24 +209,24 @@ layer(Platform.services)("daemon stop and ping socket handling", (it) => {
         const dir = yield* tempDirectory("vibest-sock-")
         const socket = path.join(dir, "vibest.sock")
 
-        const daemon = yield* fakeVibestd(
+        const server = yield* fakeVibestd(
           socket,
           { version: VERSION, protocol: PROTOCOL, runtimeSessions: [], runtimes: [] },
           pauseAcceptedSocketUntil,
         )
 
         assert.isTrue(Option.isNone(yield* readPing(socket)))
-        assert.isDefined(daemon.pingReply)
+        assert.isDefined(server.pingReply)
         release()
-        const reply = yield* Effect.promise(() => daemon.pingReply!)
+        const reply = yield* Effect.promise(() => server.pingReply!)
         assert.strictEqual(reply.code, "EPIPE")
-        assert.ok(daemon.methods.includes("Ping"))
+        assert.ok(server.methods.includes("Ping"))
       }).pipe(Effect.scoped, Effect.timeout("10 seconds"), TestClock.withLive),
     15_000,
   )
 
   it.effect(
-    "a Ping that a stopping vibestd interrupts is no answer, not an interrupt of the caller (vibest daemon restart polls Ping while the old vibestd stops)",
+    "a Ping that a stopping vibestd interrupts is no answer, not an interrupt of the caller (vibest server restart polls Ping while the old vibestd stops)",
     () =>
       Effect.gen(function* () {
         const socket = path.join(yield* tempDirectory("vibest-sock-"), "vibest.sock")

@@ -6,6 +6,7 @@ import { Effect, Option } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as CallerChecks from "./caller.ts"
+import { agentRedaction } from "./redaction.ts"
 
 export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handlers) =>
   Effect.gen(function* () {
@@ -70,13 +71,18 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
             }),
           ),
           Effect.flatMap((result) =>
-            toolOutput.truncateCallResult({
-              server: params.server,
-              tool: params.tool,
-              result,
-              maxBytes: payload.maxBytes,
-              scratchpadDir: payload.scratchpadDir,
-            }),
+            agentRedaction.pipe(
+              Effect.flatMap((redact) =>
+                toolOutput.truncateCallResult({
+                  redact,
+                  server: params.server,
+                  tool: params.tool,
+                  result,
+                  maxBytes: payload.maxBytes,
+                  scratchpadDir: payload.scratchpadDir,
+                }),
+              ),
+            ),
           ),
         ),
       )
@@ -100,23 +106,20 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
             }),
           ),
           Effect.flatMap((result) =>
-            toolOutput.truncateResourceResult({
-              server: params.server,
-              uri: payload.uri,
-              result,
-              maxBytes: payload.maxBytes,
-              scratchpadDir: payload.scratchpadDir,
-            }),
+            agentRedaction.pipe(
+              Effect.flatMap((redact) =>
+                toolOutput.truncateResourceResult({
+                  redact,
+                  server: params.server,
+                  uri: payload.uri,
+                  result,
+                  maxBytes: payload.maxBytes,
+                  scratchpadDir: payload.scratchpadDir,
+                }),
+              ),
+            ),
           ),
         ),
       )
-      .handle("mcp.authStart", ({ params }) => UserCaller.use(() => mcp.authStart(params.server)))
-      .handle("mcp.authComplete", ({ params, payload }) =>
-        UserCaller.use(() => mcp.authComplete(params.server, payload.redirectUrlOrCode, payload.state)),
-      )
-      .handle("mcp.authSetToken", ({ params, payload }) =>
-        UserCaller.use(() => mcp.authSetToken(params.server, payload)),
-      )
-      .handle("mcp.authLogout", ({ params }) => UserCaller.use(() => mcp.authLogout(params.server)))
   }),
 )

@@ -4,16 +4,21 @@ import path from "node:path"
 
 import { BunServices } from "@effect/platform-bun"
 import { Bus } from "@vibest/core/bus"
+import { Integrations } from "@vibest/core/integration/integration"
+import { Credential } from "@vibest/core/provider/credential"
+import { HostEnv } from "@vibest/core/runtime/registry"
+import { Secret } from "@vibest/core/secret/secret"
+import { SecretStore } from "@vibest/core/secret/store"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { Deferred, Effect, Exit, Fiber, FiberSet, Layer, Scope, Stream } from "effect"
+import { Digest } from "effect/crypto"
 import { describe, expect, it } from "vitest"
 
 import { McpClient } from "../src/client.ts"
 import { Mcp } from "../src/index.ts"
 import { McpMetadataCache } from "../src/metadata-cache.ts"
 import { McpPool } from "../src/pool.ts"
-import { McpVault } from "../src/vault.ts"
 
 const noopBusLayer = Layer.succeed(
   Bus.Service,
@@ -28,11 +33,53 @@ const noopBusLayer = Layer.succeed(
   }),
 )
 
+const noIntegrationsLayer = Layer.succeed(
+  Integrations.Service,
+  Integrations.Service.of({
+    register: () => Effect.void,
+    list: Effect.die("unused"),
+    connectKey: () => Effect.die("unused"),
+    oauth: {
+      connect: () => Effect.die("unused"),
+      status: () => Effect.die("unused"),
+      complete: () => Effect.die("unused"),
+      cancel: () => Effect.die("unused"),
+    },
+  }),
+)
+
+const withoutSecrets = Layer.merge(
+  BunServices.layer,
+  Layer.succeed(
+    Secret.Service,
+    Secret.Service.of({
+      list: Effect.die("unused"),
+      reveal: () => Effect.die("unused"),
+      set: () => Effect.die("unused"),
+      remove: () => Effect.die("unused"),
+      known: Effect.die("unused"),
+      redact: (text) => text,
+      redactJson: (text) => text,
+      resolve: () => Effect.die("unused"),
+      read: () => Effect.die("unused"),
+      write: () => Effect.die("unused"),
+    }),
+  ),
+)
+
 const testMcpEnv = (vibestHome: string) => {
   const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(BunServices.layer))
   const base = Layer.mergeAll(BunServices.layer, layoutLayer, noopBusLayer)
 
-  return Layer.mergeAll(McpPool.layer(), McpVault.layer({ vibestHome }), McpMetadataCache.layer(vibestHome)).pipe(
+  const secrets = Secret.layer.pipe(
+    Layer.provideMerge(Credential.layer),
+    Layer.provideMerge(SecretStore.layer),
+    Layer.provideMerge(Layer.succeed(HostEnv, { drop: () => {} })),
+    Layer.provideMerge(Digest.layerWebCrypto),
+  )
+
+  return Layer.mergeAll(McpPool.layer(), noIntegrationsLayer, McpMetadataCache.layer(vibestHome)).pipe(
+    Layer.provideMerge(secrets),
     Layer.provideMerge(base),
   )
 }
@@ -190,7 +237,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
             return { listed, messages }
           }),
-        ).pipe(Effect.provide(BunServices.layer)),
+        ).pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(result.listed).toHaveLength(1)
@@ -297,7 +344,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
               aliveAfterEviction,
             }
           }),
-        ).pipe(Effect.provide(BunServices.layer)),
+        ).pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(outcome.pidA).toBeGreaterThan(0)
@@ -386,7 +433,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
             return { slotsAfterB, pidB: yield* pidOf(connB), pidC: yield* pidOf(connC) }
           }),
-        ).pipe(Effect.provide(BunServices.layer)),
+        ).pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(outcome.slotsAfterB).toBe(1)
@@ -466,7 +513,7 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
               slots,
             }
           }),
-        ).pipe(Effect.provide(BunServices.layer)),
+        ).pipe(Effect.provide(withoutSecrets)),
       )
 
       expect(unpooled.pidA).toBeGreaterThan(0)

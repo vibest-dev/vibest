@@ -54,3 +54,10 @@ Because `psychoscript/effect` is pure TypeScript/JavaScript with zero native or 
 runs directly out of the compiled single binary with no asset extraction. `@vibest/codemode` re-exports `Runtime`,
 `Host`, `parseProgram`, `toBytes`, `fromBytes`, `SnapshotError`, and `SuspendError` so workflows can suspend a running
 program to bytes (`program.suspend()` -> `toBytes(state)`) and resume it later (`runtime.resume(fromBytes(bytes)).run()`).
+
+## CM7. `tools.vibest.experimental_generate_decisions`, off by default
+
+`experimental.generate.decisions` (PRV3) is the one `POST` operation besides `mcp.read` that `codemode.vibest` can list. It is not in
+the default allowlist, so a script reaches `tools.vibest.experimental_generate_decisions(request)` only after the user adds
+`"experimental.generate.decisions"` to `codemode.vibest` in `~/.vibest/vibest.json` (read when vibestd starts). Working means the tool
+is absent without that entry and returns the decision result with it.

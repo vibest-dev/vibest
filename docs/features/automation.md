@@ -11,7 +11,8 @@ vibestd runs native event-driven automations (`at`, `every`, `cron`, and MCP `SE
 Code actions are syntax-checked at creation via `CodeMode.checkSyntax(code)` (`psychoscript` `parseProgram`) and execute
 inside the confined `@vibest/codemode` `psychoscript/effect` bytecode VM (`30s` timeout, `20` max MCP tool calls, `32 KiB`
 log cap) with bindings `{ input, state, now, runs, args, event? }` and lazy `Host.namespace` `@vibest/mcp` tool
-dispatch. A runtime `allowTool` policy guard forbids `shell` and recursive `automation.*` / `*.automation_*` tools before
+dispatch. A runtime `allowTool` policy guard forbids `shell` and recursive `automation.*` / `*.automation_*` tools (except the read-only `vibest.automation_list` and
+`vibest.automation_get`) before
 any invocation, immediately pausing the automation with `ToolDenied` if attempted. Return values are decoded strictly
 (`null` or `{ state?, done?, send?: { prompt, to? } }`, rejecting excess properties). When `send` is omitted, zero LLM
 tokens are spent and no session message or spawn occurs; when `send` is present, state and `done` commit only after
@@ -33,6 +34,13 @@ Automations live in a single operational SQLite table (`automation`, created by 
 
 Transient failures in scheduled CodeMode runs back off by 1 minute and auto-pause after 3 consecutive failures (`MAX_CODE_FAILURES = 3`). Invalid code errors (parse errors, forbidden tools, invalid return shapes), failed delivery handoffs, and event-stream invalidations pause immediately with a bounded diagnostic in `lastOutput`.
 
-## AUTO7. HttpApi surface, daemon capability, and `vibest automation` CLI
+## AUTO7. HttpApi surface, server capability, and `vibest automation` CLI
 
 `vibestd` advertises `capabilities.automation: true` in `daemon.ping`, exposes the `server.automation` HttpApi group (`/api/automation`, `/api/automation/:id`, `/pause`, `/resume`, `/run-now`, `/tick`) documented in `packages/protocol/openapi.json`, and the CLI exposes `vibest automation create|ls|get|pause|resume|remove|rm|run-now`.
+
+## AUTO8. Decision models inside a code gate
+
+With `experimental.generate.decisions` enabled for CodeMode (CM7), an automation's code gate can call
+`tools.vibest.experimental_generate_decisions` with the creating session as caller, and decide from the answer's probabilities
+whether to `send` a prompt, still spending no agent tokens when it does not. Working means `run-now` of such a gate
+stores the decision model's probability in the automation's state.

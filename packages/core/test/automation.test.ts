@@ -20,11 +20,13 @@ import {
   TASK_ATTENTION_MIGRATION_ID,
   PROJECT_ID_MIGRATION_ID,
   PROJECT_ARCHIVE_MIGRATION_ID,
+  ISSUE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Mcp } from "@vibest/core/mcp"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
+import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
@@ -115,10 +117,6 @@ const makeHarness = (options: HarnessOptions = {}) => {
     skills: () => Effect.succeed([]),
     read: ({ server, uri }) =>
       Effect.fail(new McpSchema.ToolCallError({ server, tool: "resources/read", message: `not implemented: ${uri}` })),
-    authStart: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: server })),
-    authComplete: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: server })),
-    authSetToken: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: server })),
-    authLogout: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: server })),
   }
 
   const fakeCodeMode: CodeMode.Interface = {
@@ -160,6 +158,8 @@ const makeHarness = (options: HarnessOptions = {}) => {
             sent.push(record)
 
             if (options.onSend) yield* options.onSend(record)
+
+            return true
           }),
     admit: () => Effect.fail(new NoSuchSession({ id: "", message: "not implemented" })),
     interrupt: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
@@ -193,6 +193,23 @@ const makeHarness = (options: HarnessOptions = {}) => {
         PlatformNode.path.replace(bunServices),
         PlatformNode.fileSystem.replace(bunServices),
         PlatformNode.layout.replace(tempLayout),
+        Secret.node.replace(
+          Layer.succeed(
+            Secret.Service,
+            Secret.Service.of({
+              list: Effect.die("unused"),
+              reveal: () => Effect.die("unused"),
+              set: () => Effect.die("unused"),
+              remove: () => Effect.die("unused"),
+              known: Effect.die("unused"),
+              redact: (text) => text,
+              redactJson: (text) => text,
+              resolve: Effect.succeed,
+              read: () => Effect.die("unused"),
+              write: () => Effect.die("unused"),
+            }),
+          ),
+        ),
       ],
     },
   )
@@ -780,6 +797,7 @@ describe("Automation core", () => {
               TASK_ATTENTION_MIGRATION_ID,
               PROJECT_ID_MIGRATION_ID,
               PROJECT_ARCHIVE_MIGRATION_ID,
+              ISSUE_MIGRATION_ID,
             ],
           )
 

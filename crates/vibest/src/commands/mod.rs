@@ -1,11 +1,12 @@
 pub mod api_bridge;
 pub mod attention;
+pub mod auth;
 pub mod automation;
 pub mod catalog;
-pub mod daemon;
 pub mod default;
 pub mod doctor;
 pub mod harness_setup;
+pub mod issue;
 pub mod ls;
 pub mod machine;
 pub mod mcp;
@@ -15,11 +16,12 @@ pub mod project;
 pub mod resources;
 pub mod result;
 pub mod run;
+pub mod secret;
+pub mod server;
 pub mod session_actions;
 pub mod session_links;
 pub mod skill;
 pub mod status;
-pub mod task;
 pub mod update;
 
 use std::io::{self, Read};
@@ -55,6 +57,7 @@ pub enum Command {
         id: String,
         machine: Option<String>,
         message: String,
+        steer: bool,
     },
     Interrupt {
         id: String,
@@ -73,18 +76,20 @@ pub enum Command {
     Automation(automation::AutomationCommand),
     Mcp(mcp::McpCommand),
     Machine(machine::MachineCommand),
-    Task(task::TaskCommand),
+    Issue(issue::IssueCommand),
     Attention(attention::AttentionCommand),
+    Auth(auth::AuthCommand),
+    Secret(secret::SecretCommand),
     Resource(resources::ResourceCommand),
     Catalog(catalog::CatalogCommand),
     Skill(skill::SkillCommand),
-    Status,
     Default(default::DefaultCommand),
     Onboard,
     HarnessSetup {
         harness: Option<String>,
     },
-    Daemon(daemon::DaemonCommand),
+    Server(server::ServerCommand),
+    Status,
     Doctor,
     Update(update::UpdateCommand),
 }
@@ -112,10 +117,12 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["session", sub] => session_links::from_values(sub, values, args).map(Command::SessionLink),
         ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
         ["mcp", sub] => mcp::from_values(sub, values).map(Command::Mcp),
-        ["mcp", "auth", sub] => mcp::from_auth_values(sub, values).map(Command::Mcp),
         ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
-        ["task", sub] => task::from_values(sub, values).map(Command::Task),
+        ["issue", sub] => issue::from_values(sub, values).map(Command::Issue),
         ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
+        ["auth", sub] => auth::from_values(sub, values).map(Command::Auth),
+        ["login"] => Some(Command::Auth(auth::login_from_values(values))),
+        ["secret", sub] => secret::from_values(sub, values).map(Command::Secret),
         [group @ ("harness" | "agent"), "ls"] => {
             resources::from_values(group, values).map(Command::Resource)
         }
@@ -123,13 +130,12 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
             catalog::from_values("harness", "models", values).map(Command::Catalog)
         }
         ["skill", sub] => skill::from_values(sub, values).map(Command::Skill),
-        ["status"] => Some(Command::Status),
         ["onboard"] => Some(Command::Onboard),
         ["harness", "setup"] => Some(Command::HarnessSetup {
             harness: values.arg_string("harness"),
         }),
-        ["daemon"] => daemon::from_values(None, values).map(Command::Daemon),
-        ["daemon", sub] => daemon::from_values(Some(sub), values).map(Command::Daemon),
+        ["server", sub] => server::from_values(sub).map(Command::Server),
+        ["status"] => Some(Command::Status),
         ["doctor"] => Some(Command::Doctor),
         ["update"] => update::from_values(values).map(Command::Update),
         _ => None,
@@ -151,7 +157,8 @@ pub fn run(command: &Command) -> ExitCode {
             id,
             machine,
             message,
-        } => session_actions::run_send(id, machine.as_deref(), message),
+            steer,
+        } => session_actions::run_send(id, machine.as_deref(), message, *steer),
         Command::Interrupt { id, machine } => {
             session_actions::run_interrupt(id, machine.as_deref())
         }
@@ -165,16 +172,18 @@ pub fn run(command: &Command) -> ExitCode {
         Command::Automation(cmd) => automation::run(cmd),
         Command::Mcp(cmd) => mcp::run(cmd),
         Command::Machine(cmd) => machine::run(cmd),
-        Command::Task(cmd) => task::run(cmd),
+        Command::Issue(cmd) => issue::run(cmd),
         Command::Attention(cmd) => attention::run(cmd),
+        Command::Auth(cmd) => auth::run(cmd),
+        Command::Secret(cmd) => secret::run(cmd),
         Command::Resource(cmd) => resources::run(cmd),
         Command::Catalog(cmd) => catalog::run(cmd),
         Command::Skill(cmd) => skill::run(cmd),
-        Command::Status => status::run(),
         Command::Default(cmd) => default::run(cmd),
         Command::Onboard => onboard::run(),
         Command::HarnessSetup { harness } => harness_setup::run_setup(harness.as_deref()),
-        Command::Daemon(cmd) => daemon::run(cmd),
+        Command::Server(cmd) => server::run(cmd),
+        Command::Status => status::run(),
         Command::Doctor => doctor::run(),
         Command::Update(cmd) => update::run(cmd),
     }

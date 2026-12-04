@@ -15,7 +15,7 @@ server and its API revision, and `vibest archive` closes the session's block.
 
 `vibest --runtime rex` outside Rex starts the entry session in the Rex session named after the project, and it stays
 running. A session it starts answers; `vibest stop` ends its harness and closes its block; the next `vibest send`
-resumes the same conversation in a new block; after `vibest daemon restart` a send is still answered in that block;
+resumes the same conversation in a new block; after `vibest server restart` a send is still answered in that block;
 `vibest archive` closes it.
 
 ## RX3. A real model orchestrating in Rex
@@ -29,4 +29,4 @@ message sent to the first session is answered, `vibest peek` shows its answer, a
 
 With the user's default Pi provider and model, a session started from an entry session that was started with
 `--runtime rex` keeps a codeword it was told over `vibest stop` and the resuming `vibest send`, and answers after
-`vibest daemon restart`.
+`vibest server restart`.

@@ -151,7 +151,7 @@ describe("vibestd /api/mcp endpoints", () => {
           const rawClient = yield* connect(layout.socket)
           const client = authed(rawClient, cliHeaders(workDir))
 
-          const ping = yield* rawClient["server.daemon"]["daemon.ping"]()
+          const ping = yield* rawClient["server.server"]["daemon.ping"]()
           assert.strictEqual(ping.capabilities?.mcp, true)
 
           const added = yield* client["server.mcp"]["mcp.add"]({

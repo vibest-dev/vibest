@@ -1,0 +1,41 @@
+import { IssueStore } from "@vibest/core/issue/store"
+import { VibestApi } from "@vibest/protocol/api"
+import { Caller } from "@vibest/protocol/middleware"
+import { type Sender } from "@vibest/schema/event"
+import { Effect, Predicate } from "effect"
+import { HttpApiBuilder } from "effect/http-api"
+
+import * as CallerChecks from "./caller.ts"
+
+export const actorOf = Effect.map(Caller, (caller): Sender =>
+  Predicate.isTagged(caller, "Session") ? { type: "agent", session: caller.sessionId } : { type: "user" },
+)
+
+export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (handlers) =>
+  Effect.gen(function* () {
+    const { scope } = yield* CallerChecks.Service
+    const issues = yield* IssueStore.Service
+
+    return handlers
+      .handle("issue.create", ({ payload }) =>
+        Effect.gen(function* () {
+          const project = yield* scope("issue.create")
+
+          return yield* issues.create(project.id, payload, yield* actorOf)
+        }),
+      )
+      .handle("issue.update", ({ params, payload }) =>
+        Effect.gen(function* () {
+          const project = yield* scope("issue.update")
+
+          return yield* issues.update(project.id, params.ref, payload, yield* actorOf)
+        }),
+      )
+      .handle("issue.list", ({ query }) =>
+        scope("issue.list").pipe(Effect.flatMap((project) => issues.list(project.id, query.status))),
+      )
+      .handle("issue.get", ({ params }) =>
+        scope("issue.get").pipe(Effect.flatMap((project) => issues.get(project.id, params.ref))),
+      )
+  }),
+)

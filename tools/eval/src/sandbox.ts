@@ -290,10 +290,10 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
 
     if (hcStart.code !== 0) throw new Error(`hc server start failed (${story.id}): ${hcStart.stderr}${hcStart.stdout}`)
 
-    const daemonStart = await runVibest(["daemon"])
+    const serverStart = await runVibest(["server", "start"])
 
-    if (daemonStart.code !== 0)
-      throw new Error(`vibest daemon failed (${story.id}): ${daemonStart.stderr}${daemonStart.stdout}`)
+    if (serverStart.code !== 0)
+      throw new Error(`vibest server start failed (${story.id}): ${serverStart.stderr}${serverStart.stdout}`)
 
     for (const seedCmd of setupRes.seedCommands ?? []) {
       const seeded = await runVibest(seedCmd)
@@ -417,7 +417,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       path.join(vibestHome, "vibest.sock"),
       "-H",
       `vibest-protocol: ${PROTOCOL}`,
-      "http://vibestd/api/daemon/requests",
+      "http://vibestd/api/server/requests",
     ])
 
     const httpRequests = parseRequestCounts(requests.stdout)

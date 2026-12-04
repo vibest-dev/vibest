@@ -1,5 +1,6 @@
 import {
   Config,
+  Context,
   Effect,
   FileSystem,
   Formatter,
@@ -14,6 +15,10 @@ import {
   Stream,
 } from "effect"
 
+export const LogRedaction = Context.Reference<(line: string) => string>("vibest/LogRedaction", {
+  defaultValue: () => (line) => line,
+})
+
 export * as Logging from "./logging.ts"
 
 export const LOG_MAX_BYTES = 10 * 1024 * 1024
@@ -22,7 +27,7 @@ export const LOG_TRIM_INTERVAL = "1 hour"
 export const LOG_TRIM_LOCK_STALE_MS = 5 * 60 * 1000
 const LOG_TRIM_CHUNK = 64 * 1024
 
-const formatter = (run: string) =>
+const logfmt = (run: string) =>
   Logger.map(Logger.formatStructured, (output) => {
     const messages = Array.isArray(output.message) ? output.message : [output.message]
 
@@ -42,6 +47,12 @@ const formatter = (run: string) =>
       .map(([key, value]) => `${key}=${format(value)}`)
       .join(" ")
   })
+
+const formatter = (run: string) => {
+  const format = logfmt(run)
+
+  return Logger.make((options) => options.fiber.getRef(LogRedaction)(format.log(options)))
+}
 
 const plainPrototypes: ReadonlySet<object | null> = new Set([Object.prototype, null])
 

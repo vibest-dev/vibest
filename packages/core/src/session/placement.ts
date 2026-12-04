@@ -29,6 +29,7 @@ import { Harnesses } from "../harness/registry.ts"
 import { limitSeen, Subscriptions } from "../harness/subscriptions.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
+import { IssueStore } from "../issue/store.ts"
 import {
   createIsolatedWorktrees,
   discardIsolatedWorktrees,
@@ -37,8 +38,9 @@ import {
   projectRoot,
 } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
-import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
-import { TaskStore } from "../task/store.ts"
+import { Runtimes, type Runtime, type RuntimeError, type Terminal } from "../runtime/registry.ts"
+import { Secret } from "../secret/secret.ts"
+import { KEY_ENV } from "../secret/store.ts"
 import { addWorktree, copyIncluded, mainCheckout, removeWorktree, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { Executions, notStartedMessage, Pickup } from "./executions.ts"
@@ -92,7 +94,8 @@ export const make = Effect.gen(function* () {
   const vibest = yield* VibestCommand
   const { openFirst, launched } = yield* Executions.Service
   const locks = yield* SessionLocks.Service
-  const taskStore = yield* TaskStore.Service
+  const issueStore = yield* IssueStore.Service
+  const secrets = yield* Secret.Service
   const attentionStore = yield* AttentionStore.Service
 
   const provided = <A, E>(
@@ -128,8 +131,8 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  const vibestEnv = (session: SessionRow, taskId: string | undefined) => ({
-    ...(taskId !== undefined && { VIBEST_TASK_ID: taskId }),
+  const vibestEnv = (session: SessionRow, issueId: string | undefined) => ({
+    ...(issueId !== undefined && { VIBEST_ISSUE_ID: issueId }),
     VIBEST_SESSION_ID: session.id,
     VIBEST_PROJECT_ID: session.projectId,
     VIBEST_PROJECT_DIR: layout.project(session.projectId),
@@ -137,13 +140,14 @@ export const make = Effect.gen(function* () {
     VIBEST_HARNESS: harnessIdOf(session),
     VIBEST_RUNTIME: runtimeEnv(runtimeOf(session)),
     VIBEST_HOME: layout.home,
+    [KEY_ENV]: "",
   })
 
   const boardFor = Effect.fn("Placement.boardFor")(function* (session: SessionRow) {
-    const tasks = yield* taskStore.list(session.projectId)
+    const issues = yield* issueStore.list(session.projectId)
     const attention = yield* attentionStore.list(session.projectId, false)
 
-    return boardOf(session.id, tasks, attention.length)
+    return boardOf(session.id, issues, attention.length)
   })
 
   const promptInputOf = Effect.fn("Placement.promptInputOf")(function* (session: SessionRow) {
@@ -183,7 +187,8 @@ export const make = Effect.gen(function* () {
     } satisfies SystemPromptInput
   }, provided)
 
-  const systemPromptOf = (session: SessionRow) => Effect.map(promptInputOf(session), systemPrompt)
+  const systemPromptOf = (session: SessionRow) =>
+    Effect.map(promptInputOf(session), (input) => secrets.redact(systemPrompt(input)))
 
   const revisionFile = (promptFile: string) => path.join(path.dirname(promptFile), "system-prompt.revision")
 
@@ -200,7 +205,7 @@ export const make = Effect.gen(function* () {
 
   const launchOf = Effect.fn("Placement.launchOf")(function* (session: SessionRow, resume: boolean, first?: string) {
     const input = yield* promptInputOf(session)
-    const system = systemPrompt(input)
+    const system = secrets.redact(systemPrompt(input))
     const adapter = yield* harnesses.get(harnessIdOf(session))
     const pluginDir = yield* harness.plugin(adapter.id)
     const known = session.process?.harnessSessionId ?? null
@@ -359,9 +364,9 @@ export const make = Effect.gen(function* () {
     })
 
   const ownTerminal = Effect.fn("Placement.ownTerminal")(function* (session: SessionRow) {
-    const recorded = terminalOf(session)
+    const recorded = yield* sessionStore.lastTerminal(session.id)
 
-    if (recorded === null) return undefined
+    if (recorded === undefined) return undefined
 
     return (yield* sessionStore.lastSessionAt(recorded.runtime, recorded.target)) === session.id
       ? recorded.target
@@ -376,23 +381,50 @@ export const make = Effect.gen(function* () {
       return recorded === null ? effect : locks.withLock(terminalLock(recorded.runtime, recorded.target))(effect)
     }
 
-  const closeLeftTerminal = Effect.fn("Placement.closeLeftTerminal")(function* (session: SessionRow) {
-    if (exitedAt(session) === null) return
-
-    yield* terminalLocked(session)(
-      Effect.gen(function* () {
-        const left = yield* ownTerminal(session)
-        const owner = runtimes.find(runtimeOf(session))
-
-        if (left === undefined || owner === undefined) return
-        yield* owner.close(left).pipe(
-          Effect.catchIf(
-            (e) => e.code === "not_found",
-            () => Effect.void,
-          ),
-        )
-      }),
+  const closeGone = (h: Runtime, terminal: Terminal) =>
+    h.close(terminal).pipe(
+      Effect.catchIf(
+        (e) => e.code === "not_found",
+        () => Effect.void,
+      ),
     )
+
+  const ownTerminalLocked =
+    (h: Runtime, terminal: Terminal) =>
+    <A, E, R>(session: SessionRow, owned: Effect.Effect<A, E, R>, other: Effect.Effect<A, E, R>) =>
+      locks.withLock(terminalLock(h.id, terminal))(
+        Effect.flatMap(sessionStore.lastSessionAt(h.id, terminal), (last) => (last === session.id ? owned : other)),
+      )
+
+  const closeOwn = (h: Runtime, session: SessionRow, terminal: Terminal) =>
+    ownTerminalLocked(h, terminal)(session, closeGone(h, terminal), Effect.void)
+
+  const placing = Effect.fnUntraced(function* (
+    h: Runtime,
+    session: SessionRow,
+    reuse: boolean,
+    launch: Launch,
+    opening: Effect.Effect<Terminal, RuntimeError>,
+  ) {
+    const place = (terminal: Terminal) => Effect.as(sessionStore.placeProcess(session.id, terminal), terminal)
+    const fresh = Effect.flatMap(opening, place)
+    const left = reuse ? yield* sessionStore.lastTerminal(session.id) : undefined
+
+    if (left === undefined || left.runtime !== h.id) return yield* fresh
+    const target = left.target
+
+    const inPlace =
+      h.run === undefined
+        ? Effect.andThen(closeGone(h, target), fresh)
+        : h.run(target, launch).pipe(
+            Effect.andThen(place(target)),
+            Effect.catchIf(
+              (e) => e.code === "not_found",
+              () => fresh,
+            ),
+          )
+
+    return yield* ownTerminalLocked(h, target)(session, inPlace, fresh)
   })
 
   const openTerminal = Effect.fn("Placement.openTerminal")(function* (
@@ -408,6 +440,7 @@ export const make = Effect.gen(function* () {
       readonly env?: Readonly<Record<string, string>> | undefined
       readonly endedByCaller?: boolean
       readonly beforeStart?: Effect.Effect<void>
+      readonly reuse?: boolean
     },
   ) {
     const remote = yield* sessionStore.startedByRemote(session.id)
@@ -425,29 +458,24 @@ export const make = Effect.gen(function* () {
 
     if (input.beforeStart !== undefined) yield* input.beforeStart
     const started = yield* sessionStore.currentProcessId(session.id)
-    const launch = input.launch(started)
+    const own = input.launch(started)
+    const launch = { ...own, env: { ...input.env, ...own.env } }
 
-    const opened = yield* h
-      .open({
-        project: input.project,
-        cwd: input.cwd,
-        launch: { ...launch, env: { ...input.env, ...launch.env } },
-        label: session.name.slice(0, 60),
-        ...(creator !== undefined && { parent: creator }),
-        ...(near !== undefined && { near }),
-        ...(input.split === true && { split: true }),
-        ...(remote && { remote: true }),
-        ...(target !== undefined && { target }),
-      })
-      .pipe(
-        Effect.onError(() =>
-          input.endedByCaller ? Effect.void : sessionStore.endProcess(session.id, "launch_failed"),
-        ),
-      )
+    const opening = h.open({
+      project: input.project,
+      cwd: input.cwd,
+      launch,
+      label: session.name.slice(0, 60),
+      ...(creator !== undefined && { parent: creator }),
+      ...(near !== undefined && { near }),
+      ...(input.split === true && { split: true }),
+      ...(remote && { remote: true }),
+      ...(target !== undefined && { target }),
+    })
 
-    yield* sessionStore.placeProcess(session.id, opened)
-
-    return opened
+    return yield* placing(h, session, input.reuse === true, launch, opening).pipe(
+      Effect.onError(() => (input.endedByCaller ? Effect.void : sessionStore.endProcess(session.id, "launch_failed"))),
+    )
   }, provided)
 
   const shareRow = (session: SessionRow, splitFrom: string) =>
@@ -597,8 +625,9 @@ export const make = Effect.gen(function* () {
             cwd,
             launch: plan.launch,
             beforeStart: plan.beforeStart,
+            reuse: true,
           }),
-          (terminal) => h.close(terminal).pipe(Effect.ignore),
+          (terminal) => closeOwn(h, session, terminal).pipe(Effect.ignore),
         ).pipe(Effect.tap((terminal) => show(h, session, terminal, root))),
       )
 
@@ -642,7 +671,6 @@ export const make = Effect.gen(function* () {
     republish,
     recount,
     openTerminal,
-    closeLeftTerminal,
     ownTerminal,
     terminalLocked,
     show,
@@ -660,6 +688,7 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
+    Secret.node,
     Agents.node,
     AttentionStore.node,
     ProjectStore.node,
@@ -673,7 +702,7 @@ export const node = LayerNode.make({
     Runtimes.node,
     SessionLocks.node,
     Subscriptions.node,
-    TaskStore.node,
+    IssueStore.node,
     PlatformNode.childProcessSpawner,
     PlatformNode.fileSystem,
     PlatformNode.layout,

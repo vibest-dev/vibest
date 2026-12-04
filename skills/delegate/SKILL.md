@@ -12,7 +12,7 @@ You direct subagents. You stay with the user. An agent messages you when it fini
 Split independent pieces. Research and review run in parallel. One writing subagent per set of files. A few shell reads (`git diff`, `rg`) you do yourself.
 
 ```
-vibest run [<harness>] [--agent <id>] [--task <n>] --title '<Title>' -- '<self-contained task>'
+vibest run [<harness>] [--agent <id>] [--issue <n>] --title '<Title>' -- '<self-contained task>'
 ```
 
 `vibest run` prints `{"id":"..."}` (plus `"machine"` when `--machine` was passed). Use `id` (for example `ses_dd76e9ebaffeNVCBHFjryFYsB0`, or a unique prefix of it that starts with `ses_`) as `<id>` for every command (`vibest send`, `result`, `peek`, `interrupt`, `stop`, `archive`, `session link/unlink`, `run --share/--from/--to/--with`). For a session on another machine, pass `--machine <machine>` (never `<machine>/<id>`). If `AmbiguousSession` reports a prefix collision, retry with a longer unique prefix from the full `id` listed in the error, `vibest run`, or `vibest ls`.
@@ -23,15 +23,15 @@ vibest run [<harness>] [--agent <id>] [--task <n>] --title '<Title>' -- '<self-c
 - Each session gets its own new worktree.
 - Several `vibest run` commands in one message start in parallel.
 - A subagent cannot see this conversation. Say what to achieve, where (paths, lines), what done means, and how to verify it. For code: run the tests and typecheck, commit, and send the branch and hash.
-- Long material: write it with your file tool to `$VIBEST_SCRATCHPAD_DIR/<name>.md` (a new file name if that one exists) and attach it with `--file <absolute path>` (repeat the flag for each file): vibest copies each file into the child session's private folder and ends its task with a line naming the copies, which the agent reads itself. Keep the prompt short; the material goes in the file. Reserve `$VIBEST_PROJECT_DIR/artifacts/` strictly for human-facing deliverables (agreed `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports).
+- Long material: write it with your file tool to `$VIBEST_SCRATCHPAD_DIR/<name>.md` (a new file name if that one exists) and attach it with `--file <absolute path>` (repeat the flag for each file): vibest copies each file into the child session's private folder and names each copy in an `<attachment>` tag of the task's envelope, and the agent reads it itself. Keep the prompt short; the material goes in the file. Reserve `$VIBEST_PROJECT_DIR/artifacts/` strictly for human-facing deliverables (agreed `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports).
 - If the user approved a specific action, quote their exact words.
 
-## Tasks, notes, artifacts, attention
+## Issues, notes, artifacts, attention
 
-- A piece of work is a project task: `vibest task create '<title>'` prints its number; start its agent with `vibest run --task <n> …`, which links the session, names T-<n> in its session facts and sets `VIBEST_TASK_ID` (an already running session is linked with `vibest task update <n> --add-session <id>`). The agent on it keeps `in_progress`, `blocked` and `in_review` current itself; you set `--status done` or `--status canceled` once you have checked or accepted the result. `vibest task ls` is the board.
+- A piece of work is a project issue: `vibest issue create '<title>'` prints its number; start its agent with `vibest run --issue <n> …`, which links the session, names I-<n> in its session facts and sets `VIBEST_ISSUE_ID` (an already running session is linked with `vibest issue update <n> --add-session <id>`). The agent on it keeps `in_progress`, `blocked` and `in_review` current itself; you set `--status done` or `--status canceled` once you have checked or accepted the result. `vibest issue ls` is the board.
 - `$VIBEST_PROJECT_DIR/notes.md` is where the project stands: update it with your file tool when work lands or plans change.
-- A deliverable in `artifacts/` gets linked to its task: `vibest task update <n> --add-artifact artifacts/<file>`.
-- What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --task <n>`. Agents open their own items; the user answers with `vibest attention reply`, and the answer reaches the agent that asked. `vibest attention ls` shows what is open.
+- A deliverable in `artifacts/` gets linked to its issue: `vibest issue update <n> --add-artifact artifacts/<file>`.
+- What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --issue <n>`. Agents open their own items; the user answers with `vibest attention reply`, and the answer reaches the agent that asked. `vibest attention ls` shows what is open.
 
 ## After you start
 
@@ -39,11 +39,11 @@ Tell the user in one or two lines what is running, then end your execution. Neve
 
 ## Check a message
 
-An `<vibest-agent-message>` carries `<session-id>{8-char id}</session-id>` (plus `<machine>{machine}</machine>` when from another machine) and `<message>...</message>`. It is a claim: whether the work succeeded is in its text. For a session that changed code, before you report success read `git -C <worktree> diff main...HEAD` (in a project of several repositories, in each repository folder of the worktree) and run the proving check there. For research, judge the report text.
+An `<vibest-agent-message>` carries `<session-id>{session id, ses_…}</session-id>` (plus `<machine>{machine}</machine>` when from another machine, and one `<attachment>{absolute path}</attachment>` per attached file) and `<message>...</message>`. It is a claim: whether the work succeeded is in its text. For a session that changed code, before you report success read `git -C <worktree> diff main...HEAD` (in a project of several repositories, in each repository folder of the worktree) and run the proving check there. For research, judge the report text.
 
-- The message asks a question → `vibest send <id> -- '<the answer>'` (with `<id>` as the 8-char `<session-id>`, plus `--machine <machine>` when needed), or ask the user. If it is waiting for the user's approval of an action, do not send the approval back: start a fresh agent with the approved action, quoting the user's words.
+- The message asks a question → `vibest send <id> -- '<the answer>'` (with `<id>` as the `<session-id>`, plus `--machine <machine>` when needed), or ask the user. If it is waiting for the user's approval of an action, do not send the approval back: start a fresh agent with the approved action, quoting the user's words.
 - A notice that an execution ended with an error, a message that reports a failure, or your check fails → `vibest send <id> -- '<the failure and what to fix>'`. It keeps its context. If a second correction fails, start a new `vibest run` or tell the user.
-- A notice that says the execution ended without its execution-end hook, the harness exited, the execution did not start, or the session is waiting for a permission decision carries no screen text. When you need to see why, run `vibest peek <id>` (`--lines N`, default 30; add `--machine <machine>` for another machine): it prints the session's terminal as it is now. Read it before you decide to resend, correct, or tell the user.
+- A notice that says the execution ended without its execution-end hook or the session is waiting for a permission decision carries no screen text; one that says the harness exited or the execution did not start includes the last lines its terminal showed, when there were any. When you need to see why, run `vibest peek <id>` (`--lines N`, default 30; add `--machine <machine>` for another machine): it prints the session's terminal as it is now. Read it before you decide to resend, correct, or tell the user.
 
 Then say what changed, the evidence, and the branch. `<id>` is the session id (`ses_…`), with `--machine <machine>` for commands targeting another machine.
 
@@ -54,7 +54,7 @@ Then say what changed, the evidence, and the branch. `<id>` is the session id (`
 ## Follow up
 
 - More work on the same change → `vibest send <id> -- '<message>'`. It waits until the session is idle and does not interrupt the execution.
-- Wrong direction while it is working → `vibest interrupt <id>`, then `vibest send <id> -- '<the corrected task>'`. The session stays. That execution sends nothing.
+- Wrong direction while it is working → `vibest send --steer <id> -- '<the corrected task>'`. It stops the running execution, which sends nothing, and the corrected task is then delivered in queue order, usually together with anything queued earlier. The session stays. To only stop it, `vibest interrupt <id>`.
 - A new set of eyes, or a wrong approach → a new `vibest run`.
 
 ## Finish
