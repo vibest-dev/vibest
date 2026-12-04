@@ -370,17 +370,15 @@ mod tests {
             })
         );
         assert_eq!(
-            classify(&os_args(&["result", "ses_1", "--machine", "mini"])),
+            classify(&os_args(&["result", "ses_1"])),
             Route::Command(Command::Result {
                 id: "ses_1".to_string(),
-                machine: Some("mini".to_string()),
             })
         );
         assert_eq!(
             classify(&os_args(&["peek", "ses_1", "-n", "25"])),
             Route::Command(Command::Peek {
                 id: "ses_1".to_string(),
-                machine: None,
                 lines: Some(25),
             })
         );
@@ -714,7 +712,7 @@ mod tests {
             &["ls", "-h", "--help"],
             &["ls", "--unknown"],
             &["result"],
-            &["result", "-m", "mini", "ses_1"],
+            &["result", "--machine", "mini", "ses_1"],
             &["peek"],
             &["peek", "ses_1", "-n", "bad"],
             &["peek", "ses_1", "-n=hello"],
@@ -732,7 +730,6 @@ mod tests {
             classify(&os_args(&["send", "ses_1", "--", "--help"])),
             Route::Command(Command::Send {
                 id: "ses_1".to_string(),
-                machine: None,
                 message: "--help".to_string(),
             })
         );

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL: u32 = 21;
+pub const PROTOCOL: u32 = 22;
 
 pub mod headers {
     pub const PROTOCOL: &str = "vibest-protocol";
@@ -36,9 +36,6 @@ pub mod capabilities {
     pub const MCP: &str = "mcp";
     pub const PROJECT_CLONE: &str = "projectClone";
     pub const PROJECTS: &str = "projects";
-    pub const REMOTE_SPAWN_FILES: &str = "remoteSpawnFiles";
-    pub const REMOTE_SPAWN_PROJECT: &str = "remoteSpawnProject";
-    pub const REMOTE_SPAWN_REPOSITORIES: &str = "remoteSpawnRepositories";
     pub const REMOTE_WATCH: &str = "remoteWatch";
     pub const REQUESTS: &str = "requests";
     pub const SPAWN_FILES: &str = "spawnFiles";
@@ -513,10 +510,16 @@ pub mod endpoints {
         path: "/api/remote/outbox",
         sse: true,
     };
-    pub const REMOTE_SPAWN: Endpoint = Endpoint {
-        id: "remote.spawn",
+    pub const REMOTE_SESSION_RECONCILE: Endpoint = Endpoint {
+        id: "remote.sessionReconcile",
         method: HttpMethod::Post,
-        path: "/api/remote/spawn",
+        path: "/api/remote/session/reconcile",
+        sse: false,
+    };
+    pub const REMOTE_SESSION_SYNC: Endpoint = Endpoint {
+        id: "remote.sessionSync",
+        method: HttpMethod::Post,
+        path: "/api/remote/session/sync",
         sse: false,
     };
     pub const REMOTE_UNLINK: Endpoint = Endpoint {
@@ -755,7 +758,8 @@ pub mod endpoints {
         REMOTE_HELLO,
         REMOTE_LINK,
         REMOTE_OUTBOX,
-        REMOTE_SPAWN,
+        REMOTE_SESSION_RECONCILE,
+        REMOTE_SESSION_SYNC,
         REMOTE_UNLINK,
         RUNTIME_DOCTOR,
         SECRET_LIST,
@@ -3191,6 +3195,8 @@ pub struct SessionRefusedEncoded {
 pub enum SessionState {
     #[serde(rename = "waiting for a slot")]
     WaitingForASlot,
+    #[serde(rename = "waiting for machine")]
+    WaitingForMachine,
     #[serde(rename = "running")]
     Running,
     #[serde(rename = "idle")]
@@ -4253,7 +4259,12 @@ pub struct RemoteOutboxEvent {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSpawnRequestRepositoriesItem {
+pub struct RemoteSessionReconcileRequest {
+    pub sessions: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteSessionSyncRequestStartRepositoriesItem {
     pub folder: String,
     pub repository: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4262,13 +4273,9 @@ pub struct RemoteSpawnRequestRepositoriesItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSpawnRequestFilesItem {
-    pub name: String,
-    pub content: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSpawnRequest {
+pub struct RemoteSessionSyncRequestStart {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4276,11 +4283,37 @@ pub struct RemoteSpawnRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commit: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project: Option<String>,
+    pub repositories: Option<Vec<RemoteSessionSyncRequestStartRepositoriesItem>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteSessionSyncRequestFilesItem {
+    pub name: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteSessionSyncRequestLinksItem {
+    pub session: String,
+    pub remote: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteSessionSyncRequestHandoff {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub repositories: Option<Vec<RemoteSpawnRequestRepositoriesItem>>,
+    pub harness: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub input: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteSessionSyncRequest {
+    pub session: String,
     pub agent: String,
-    pub prompt: String,
+    pub name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4288,16 +4321,21 @@ pub struct RemoteSpawnRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<String>,
-    pub request: String,
+    pub start: RemoteSessionSyncRequestStart,
+    pub prompt: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub files: Option<Vec<RemoteSpawnRequestFilesItem>>,
+    pub files: Option<Vec<RemoteSessionSyncRequestFilesItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub links: Option<Vec<RemoteSessionSyncRequestLinksItem>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<RemoteSessionSyncRequestHandoff>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum RemoteSpawnResponseTraceItemOutcome {
+pub enum RemoteSessionSyncResponseChoiceTraceItemOutcome {
     #[serde(rename = "ok")]
     Ok,
     #[serde(rename = "refused")]
@@ -4309,7 +4347,7 @@ pub enum RemoteSpawnResponseTraceItemOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSpawnResponseTraceItemChangesItem {
+pub struct RemoteSessionSyncResponseChoiceTraceItemChangesItem {
     pub field: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<serde_json::Value>,
@@ -4320,12 +4358,12 @@ pub struct RemoteSpawnResponseTraceItemChangesItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSpawnResponseTraceItem {
+pub struct RemoteSessionSyncResponseChoiceTraceItem {
     pub plugin: String,
     pub hook: String,
-    pub outcome: RemoteSpawnResponseTraceItemOutcome,
+    pub outcome: RemoteSessionSyncResponseChoiceTraceItemOutcome,
     pub ms: f64,
-    pub changes: Vec<RemoteSpawnResponseTraceItemChangesItem>,
+    pub changes: Vec<RemoteSessionSyncResponseChoiceTraceItemChangesItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4333,17 +4371,25 @@ pub struct RemoteSpawnResponseTraceItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSpawnResponse {
-    pub session: String,
+pub struct RemoteSessionSyncResponseChoice {
     pub harness: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
-    pub directory: String,
     #[serde(rename = "decidedBy")]
     pub decided_by: BTreeMap<String, String>,
-    pub trace: Vec<RemoteSpawnResponseTraceItem>,
+    pub trace: Vec<RemoteSessionSyncResponseChoiceTraceItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteSessionSyncResponse {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archived: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<RemoteSessionSyncResponseChoice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5118,12 +5164,6 @@ pub struct SessionUnlinkResponse {
     pub edges: Vec<SessionUnlinkResponseEdgesItem>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionGetQuery {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub machine: Option<String>,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SessionGetResponseStatus {
     #[serde(rename = "idle")]
@@ -5321,8 +5361,6 @@ pub struct SessionGetResponse {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionArchiveRequest {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub machine: Option<String>,
     #[serde(rename = "keepWorktree")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_worktree: Option<bool>,
@@ -5415,12 +5453,6 @@ pub struct SessionHandoffResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionInterruptQuery {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub machine: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionInterruptResponse {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5430,8 +5462,6 @@ pub struct SessionInterruptResponse {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionPeekQuery {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub machine: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lines: Option<String>,
 }
@@ -5471,8 +5501,6 @@ pub struct SessionSendRequestFrom {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionSendRequest {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub machine: Option<String>,
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub request: Option<String>,
@@ -5483,12 +5511,6 @@ pub struct SessionSendRequest {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionSendResponse {
     pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub machine: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionStopQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
 }

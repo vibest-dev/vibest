@@ -156,7 +156,7 @@ describe("another machine's terminals here", () => {
           ],
         )
         assert.deepStrictEqual(added.notes, [
-          { message: "mb's herdr agents cannot be shown here; vibest peek <id> --machine mb reads them" },
+          { message: "mb's herdr agents cannot be shown here; vibest peek <id> reads them" },
           { plugin: "view-a", message: "added mb" },
         ])
         const [row] = yield* a.cli(a.raw["server.machine"]["machine.list"]({}))
@@ -167,7 +167,7 @@ describe("another machine's terminals here", () => {
               "herdr",
               {
                 visible: false,
-                note: "mb's herdr agents cannot be shown here; vibest peek <id> --machine mb reads them",
+                note: "mb's herdr agents cannot be shown here; vibest peek <id> reads them",
               },
             ],
             ["view", { visible: true, as: "mb" }],
@@ -205,9 +205,7 @@ describe("another machine's terminals here", () => {
         assert.lengthOf(A.connects, 2)
         A.mirror.clear()
 
-        const got = yield* here(
-          a.raw["server.session"]["session.get"]({ params: { id: spawned.id }, query: { machine: "mb" } }),
-        )
+        const got = yield* here(a.raw["server.session"]["session.get"]({ params: { id: spawned.id } }))
 
         assert.deepStrictEqual(got.terminal, row.terminal)
         assert.lengthOf(A.connects, 3)
@@ -225,17 +223,13 @@ describe("another machine's terminals here", () => {
         })
         assert.include(plain.view ?? "", "cannot be shown here")
 
-        const peeked = yield* here(
-          a.raw["server.session"]["session.peek"]({ params: { id: spawned.id }, query: { machine: "mb" } }),
-        )
+        const peeked = yield* here(a.raw["server.session"]["session.peek"]({ params: { id: spawned.id }, query: {} }))
 
         assert.deepStrictEqual(peeked.terminal, row.terminal)
         A.refuse = true
         A.mirror.clear()
 
-        const unseen = yield* here(
-          a.raw["server.session"]["session.peek"]({ params: { id: spawned.id }, query: { machine: "mb" } }),
-        )
+        const unseen = yield* here(a.raw["server.session"]["session.peek"]({ params: { id: spawned.id }, query: {} }))
 
         assert.strictEqual(unseen.view, "cannot add; fix: add by hand")
       }),

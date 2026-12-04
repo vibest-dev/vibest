@@ -19,7 +19,7 @@ export const carrierSql = (
 ) => {
   const { publish } = bus
 
-  const switchCarrier = (id: string, handoff: CarrierChoice, input: string, interrupted: string) =>
+  const switchCarrier = (id: string, handoff: CarrierChoice, input: string | undefined, interrupted: string) =>
     Effect.gen(function* () {
       const [row] = yield* sql<{ endedAt: number | null; current: number | null }>`SELECT ended_at,
           process_id AS current FROM session WHERE id = ${id}`
@@ -33,13 +33,15 @@ export const carrierSql = (
 
       if (execution !== undefined)
         yield* session.finishExecution(id, execution, { outcome: "interrupted", failure: { message: interrupted } }, at)
-      yield* queueInbox(sql, publish, {
-        recipient: id,
-        sender: { type: "vibest" },
-        content: noticeEnvelope(input),
-        request: `${HANDOFF_REQUEST}${at}`,
-        at,
-      })
+
+      if (input !== undefined)
+        yield* queueInbox(sql, publish, {
+          recipient: id,
+          sender: { type: "vibest" },
+          content: noticeEnvelope(input),
+          request: `${HANDOFF_REQUEST}${at}`,
+          at,
+        })
       yield* bus.afterCommit(() => Effect.runSync(sessionLive.forgetProcess(id)))
 
       return { old: row.current }

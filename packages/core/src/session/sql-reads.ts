@@ -1,8 +1,12 @@
-import { Effect, Match } from "effect"
+import { SessionStart } from "@vibest/schema/session-event"
+import { Effect, Match, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import { decodeRoutingJson, type SpawnedBefore } from "../database/rows.ts"
 import { HANDOFF_REQUEST } from "../inbox/sql.ts"
+import { creatorOf, nearestAlive } from "./sql.ts"
+
+const decodeStart = Schema.decodeSync(Schema.fromJsonString(SessionStart))
 
 export type RecordEntry =
   | {
@@ -33,6 +37,27 @@ export const senderLabel = (sender: {
   )
 
 export const sessionReads = (sql: SqlClient.SqlClient) => ({
+  creatorOf: (id: string) => creatorOf(sql, id),
+
+  nearestAlive: (id: string) => nearestAlive(sql, id),
+
+  creatorLabel: Effect.fn("SessionStore.creatorLabel")((id: string) =>
+    Effect.gen(function* () {
+      const creator = yield* creatorOf(sql, id)
+
+      if (creator === undefined) return undefined
+
+      if ("remote" in creator)
+        return { id: creator.session, label: "the agent that started you", remote: creator.remote }
+
+      const [row] = yield* sql<{ name: string | null }>`SELECT name FROM session WHERE id = ${creator.local}`
+
+      const label = row?.name ? `agent ${row.name}` : "the agent that started you"
+
+      return { id: creator.local, label, remote: undefined }
+    }).pipe(Effect.orDie),
+  ),
+
   spawnedBy: Effect.fn("SessionStore.spawnedBy")((project: string, request: string) =>
     sql<{
       id: string
@@ -152,6 +177,69 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
 
       return { task: task?.content, entries: entries.toSorted((a, b) => a.at - b.at) }
     }).pipe(Effect.orDie),
+  ),
+
+  away: Effect.fn("SessionStore.away")((id: string) =>
+    sql<{
+      id: string
+      projectId: string
+      parentId: string | null
+      agent: string
+      name: string
+      harness: string
+      provider: string | null
+      model: string | null
+      runtime: string
+      machine: string
+      start: string | null
+      prompt: string | null
+      first: string | null
+      endedAt: number | null
+    }>`SELECT s.id, s.project_id, s.parent_session_id AS parent_id, s.agent, s.name, s.harness, s.provider, s.model,
+          s.runtime, s.machine, s.start, i.content AS prompt, i.status AS first, s.ended_at
+        FROM session s LEFT JOIN inbox i ON i.recipient_session_id = s.id AND i.id = s.message_id
+        WHERE s.id = ${id}`.pipe(
+      Effect.map((rows) => {
+        const row = rows[0]
+
+        if (row === undefined) return undefined
+        const { start, first, ...rest } = row
+
+        return {
+          ...rest,
+          start: start === null ? {} : decodeStart(start),
+          refused: first === "failed" || first === "dropped",
+        }
+      }),
+      Effect.orDie,
+    ),
+  ),
+
+  awayOn: Effect.fn("SessionStore.awayOn")((machine: string) =>
+    sql<{ id: string }>`SELECT id FROM session WHERE machine = ${machine} AND ended_at IS NULL
+        ORDER BY created_at, id`.pipe(
+      Effect.map((rows) => rows.map((row) => row.id)),
+      Effect.orDie,
+    ),
+  ),
+
+  linksFrom: Effect.fn("SessionStore.linksFrom")((id: string) =>
+    sql<{ session: string; remote: string }>`SELECT to_session_id AS session, to_remote_id AS remote
+        FROM session_edge WHERE from_session_id = ${id}`.pipe(Effect.orDie),
+  ),
+
+  originRemote: Effect.fn("SessionStore.originRemote")((id: string) =>
+    sql<{ remote: string | null }>`SELECT origin_remote AS remote FROM session WHERE id = ${id}`.pipe(
+      Effect.map((rows) => rows[0]?.remote ?? undefined),
+      Effect.orDie,
+    ),
+  ),
+
+  replicasFrom: Effect.fn("SessionStore.replicasFrom")((remote: string) =>
+    sql<{ id: string }>`SELECT id FROM session WHERE origin_remote = ${remote} AND ended_at IS NULL`.pipe(
+      Effect.map((rows) => rows.map((row) => row.id)),
+      Effect.orDie,
+    ),
   ),
 
   sessionIdentity: Effect.fn("SessionStore.sessionIdentity")((id: string) =>

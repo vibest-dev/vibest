@@ -217,6 +217,7 @@ const make = Effect.gen(function* () {
       return { projects, sessions, machines: listedMachines }
     }),
     subscribe: fanout.subscribe,
+    shows: (machine: string, id: string) => mirrors.get(machine)?.sessions.has(id) === true,
   }
 })
 

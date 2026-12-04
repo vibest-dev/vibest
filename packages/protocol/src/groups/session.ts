@@ -1,5 +1,4 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
-import { MachineName } from "@vibest/schema/id"
 import { Issue } from "@vibest/schema/issue"
 import {
   ListedMachine,
@@ -77,7 +76,6 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.get("session.get", "/api/session/:id", {
       params: Schema.Struct({ id: Schema.String }),
-      query: Schema.Struct({ machine: Schema.optional(MachineName) }),
       success: SessionStatusInfo,
       error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
     }).annotateMerge(OpenApi.annotations({ identifier: "session.get", summary: "Get session" })),
@@ -85,10 +83,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.get("session.peek", "/api/session/:id/peek", {
       params: Schema.Struct({ id: Schema.String }),
-      query: Schema.Struct({
-        machine: Schema.optional(MachineName),
-        lines: Schema.optional(IntFromQuery),
-      }),
+      query: Schema.Struct({ lines: Schema.optional(IntFromQuery) }),
       success: Schema.Struct({
         text: Schema.String,
         terminal: Schema.optional(Terminal),
@@ -207,7 +202,6 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.post("session.interrupt", "/api/session/:id/interrupt", {
       params: Schema.Struct({ id: Schema.String }),
-      query: Schema.Struct({ machine: Schema.optional(MachineName) }),
       success: Schema.Struct({ ...SessionRef.fields, message: Schema.String }),
       error: [...PROCESS_ERRORS],
     })
@@ -217,7 +211,6 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.post("session.stop", "/api/session/:id/stop", {
       params: Schema.Struct({ id: Schema.String }),
-      query: Schema.Struct({ machine: Schema.optional(MachineName) }),
       success: Schema.Struct({ ...SessionRef.fields, message: Schema.String }),
       error: [...PROCESS_ERRORS],
     })
@@ -231,6 +224,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       success: HandoffSuccess,
       error: [
         ...PROCESS_ERRORS,
+        AllocationFailed,
         HandoffRefused,
         HarnessUnavailable,
         NoHarnessChosen,
@@ -247,10 +241,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.post("session.archive", "/api/session/:id/archive", {
       params: Schema.Struct({ id: Schema.String }),
-      payload: Schema.Struct({
-        machine: Schema.optional(MachineName),
-        keepWorktree: Schema.optional(Schema.Boolean),
-      }),
+      payload: Schema.Struct({ keepWorktree: Schema.optional(Schema.Boolean) }),
       success: Schema.NullOr(ArchiveOutcome),
       error: [...PROCESS_ERRORS],
     })

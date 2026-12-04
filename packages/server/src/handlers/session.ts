@@ -35,7 +35,7 @@ import { Machines } from "../machine/machines.ts"
 import { ListScope, Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
-import { byOf, Routing } from "./remote.ts"
+import { Routing } from "./remote.ts"
 
 const DEFAULT_AGENT = "coordinator"
 
@@ -55,7 +55,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const { projectOf, scope, machineFromCaller, userOnly, userDirectory, resolveAt, findAt } =
       yield* CallerChecks.Service
 
-    const { reach, routed, spawnOn } = yield* Routing
+    const { reach, routed, runOn } = yield* Routing
     const secrets = yield* Secret.Service
     const listing = yield* Listing.Service
     const sessions = yield* Session.Service
@@ -232,7 +232,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           if (machineRows.length === 0 || !SessionPrefix.test(ref.id)) return yield* resolveLocal
 
-          const remoteHits = (yield* Effect.forEach(
+          const hits = (yield* Effect.forEach(
             machineRows,
             (m) =>
               remoteLiveMatches(m.name, m.remoteId, projectId, ref.id).pipe(
@@ -241,9 +241,19 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             { concurrency: "unbounded" },
           )).flat()
 
-          if (remoteHits.length === 0) return yield* resolveLocal
-
           const localLookup = yield* Effect.result(sessionStore.resolveSession(ref.id))
+
+          const known = new Set(
+            Predicate.isTagged(localLookup, "Success")
+              ? [localLookup.success]
+              : Predicate.isTagged(localLookup.failure, "AmbiguousSession")
+                ? localLookup.failure.matches
+                : [],
+          )
+
+          const remoteHits = hits.filter((hit) => !known.has(hit.id))
+
+          if (remoteHits.length === 0) return yield* resolveLocal
 
           if (Predicate.isTagged(localLookup, "Success"))
             return yield* new AmbiguousSession({
@@ -375,13 +385,17 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           const reached = yield* listScope(all)
           const local = yield* listing.listed(reached, stopped === true)
-          const away = yield* remoteService.list(reached, byOf(yield* Caller), stopped)
+          const away = yield* remoteService.list(reached, stopped)
+          const there = new Set(away.sessions.map((session) => session.id))
 
-          return { sessions: [...local, ...away.sessions], machines: away.machines }
+          return {
+            sessions: [...local.filter((session) => !there.has(session.id)), ...away.sessions],
+            machines: away.machines,
+          }
         }),
       )
-      .handle("session.get", ({ params: { id }, query: { machine } }) =>
-        routed.get({ id, ...(machine !== undefined && { machine }) }, (input) =>
+      .handle("session.get", ({ params: { id } }) =>
+        routed.get(id, (input) =>
           Effect.gen(function* () {
             const resolved = yield* sessionStore.resolveSession(input, (yield* reach("session.get")).scope)
             const row = yield* sessions.get(resolved)
@@ -400,8 +414,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           }),
         ),
       )
-      .handle("session.peek", ({ params: { id }, query: { machine, lines } }) =>
-        routed.peek({ id, ...(machine !== undefined && { machine }), ...(lines !== undefined && { lines }) }, (input) =>
+      .handle("session.peek", ({ params: { id }, query: { lines } }) =>
+        routed.peek(id, lines, (input) =>
           managed("session.peek", input).pipe(
             Effect.flatMap((resolved) => sessions.peek(resolved, lines ?? 30)),
             Effect.map((text) => ({ text })),
@@ -417,28 +431,28 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const project = yield* projectOf(c, "session.spawn")
 
           if (input.machine !== undefined) {
-            if (input.issue !== undefined)
-              return yield* new MachineFailed({
-                message: "--issue links an issue of this project; it does not go with --machine",
-              })
-            const resolve = (ref: SessionRef) => resolveEndpoint("session.spawn", project.id, ref)
-            const fromEndpoints = yield* Effect.forEach(input.from ?? [], resolve)
-            const toEndpoints = yield* Effect.forEach(input.to ?? [], resolve)
-            const withEndpoints = yield* Effect.forEach(input.with ?? [], resolve)
-            const spawned = yield* spawnOn(input.machine, input, c.sessionId, project.id)
-
-            if (fromEndpoints.length > 0 || toEndpoints.length > 0 || withEndpoints.length > 0) {
-              const machineRow = (yield* remoteStore.machineNamed(input.machine))!
-
-              yield* linkSpawnedEndpoints(
-                { local: false, machine: input.machine, id: spawned.id, remoteId: machineRow.remoteId },
-                fromEndpoints,
-                toEndpoints,
-                withEndpoints,
+            const resolve = (ref: SessionRef) =>
+              resolveEndpoint("session.spawn", project.id, ref).pipe(
+                Effect.flatMap((ep) =>
+                  ep.local
+                    ? Effect.succeed(ep.id)
+                    : Effect.fail(
+                        new MachineFailed({
+                          message: `${ep.id} runs on ${ep.machine} and is not known here; --from, --to and --with with --machine take sessions this machine knows`,
+                        }),
+                      ),
+                ),
               )
-            }
 
-            return spawned
+            return yield* runOn(input.machine, input, c.sessionId, project.id, {
+              from: yield* Effect.forEach(input.from ?? [], resolve),
+              to: yield* Effect.forEach(input.to ?? [], resolve),
+              with: yield* Effect.forEach(input.with ?? [], resolve),
+            }).pipe(
+              Effect.catchTag("LinkRefused", (e) =>
+                Effect.fail(new Forbidden({ method: "session.spawn", message: e.message })),
+              ),
+            )
           }
 
           if (input.project !== undefined)
@@ -680,8 +694,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           }),
         )
       })
-      .handle("session.interrupt", ({ params: { id }, query: { machine } }) =>
-        routed.interrupt({ id, ...(machine !== undefined && { machine }) }, (input) =>
+      .handle("session.interrupt", ({ params: { id } }) =>
+        routed.interrupt(id, (input) =>
           managed("session.interrupt", input).pipe(
             Effect.flatMap((resolved) =>
               sessions.interrupt(resolved).pipe(Effect.map((out) => ({ id: resolved, ...out }))),
@@ -689,8 +703,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
         ),
       )
-      .handle("session.stop", ({ params: { id }, query: { machine } }) =>
-        routed.stop({ id, ...(machine !== undefined && { machine }) }, (input) =>
+      .handle("session.stop", ({ params: { id } }) =>
+        routed.stop(id, (input) =>
           managed("session.stop", input).pipe(
             Effect.flatMap((resolved) =>
               Effect.gen(function* () {
@@ -707,24 +721,20 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           Effect.flatMap((resolved) => Effect.flatMap(callerSender, (by) => sessions.handoff(resolved, payload, by))),
         ),
       )
-      .handle("session.archive", ({ params: { id }, payload: { machine, keepWorktree } }) =>
-        routed.archive(
-          { id, ...(machine !== undefined && { machine }), ...(keepWorktree !== undefined && { keepWorktree }) },
-          (input) =>
-            managed("session.archive", input).pipe(
-              Effect.flatMap((resolved) =>
-                sessions
-                  .archive(resolved, { keepWorktree })
-                  .pipe(
-                    Effect.catchTag("RuntimeError", (e) =>
-                      e.code === "unreachable"
-                        ? Effect.fail(new RuntimeUnreachable({ session: resolved, message: e.message }))
-                        : Effect.die(e),
-                    ),
-                  ),
+      .handle("session.archive", ({ params: { id }, payload: { keepWorktree } }) =>
+        managed("session.archive", id).pipe(
+          Effect.flatMap((resolved) =>
+            sessions
+              .archive(resolved, { keepWorktree })
+              .pipe(
+                Effect.catchTag("RuntimeError", (e) =>
+                  e.code === "unreachable"
+                    ? Effect.fail(new RuntimeUnreachable({ session: resolved, message: e.message }))
+                    : Effect.die(e),
+                ),
               ),
-              Effect.map((out) => out ?? null),
-            ),
+          ),
+          Effect.map((out) => out ?? null),
         ),
       )
       .handle("session.link", ({ payload: { spec } }) =>

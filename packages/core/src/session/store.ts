@@ -9,7 +9,7 @@ import {
   NoSuchSession,
   type HarnessId,
 } from "@vibest/schema/session"
-import { SessionEvent } from "@vibest/schema/session-event"
+import { SessionEvent, type SessionStart } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Predicate } from "effect"
@@ -47,10 +47,8 @@ import { sessionEdges, type SpawnLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
 import {
   allocateExecution,
-  creatorOf,
   currentProcessId,
   fromOldProcess,
-  nearestAlive,
   observable,
   openExecution,
   sessionSql,
@@ -144,27 +142,6 @@ export const make = Effect.gen(function* () {
 
     hadTerminal: Effect.fn("SessionStore.hadTerminal")((id: string) => hadTerminal(id).pipe(Effect.orDie)),
 
-    creatorOf: (id: string) => creatorOf(sql, id),
-
-    nearestAlive: (id: string) => nearestAlive(sql, id),
-
-    creatorLabel: Effect.fn("SessionStore.creatorLabel")((id: string) =>
-      Effect.gen(function* () {
-        const creator = yield* creatorOf(sql, id)
-
-        if (creator === undefined) return undefined
-
-        if ("remote" in creator)
-          return { id: creator.session, label: "the agent that started you", remote: creator.remote }
-
-        const [row] = yield* sql<{ name: string | null }>`SELECT name FROM session WHERE id = ${creator.local}`
-
-        const label = row?.name ? `agent ${row.name}` : "the agent that started you"
-
-        return { id: creator.local, label, remote: undefined }
-      }).pipe(Effect.orDie),
-    ),
-
     insertSession: Effect.fn("SessionStore.insertSession")(
       (
         row: Omit<NewSession, "projectId">,
@@ -176,6 +153,7 @@ export const make = Effect.gen(function* () {
           request,
           origin,
           links,
+          away,
         }: {
           readonly cwd?: string
           readonly task?: string
@@ -183,6 +161,9 @@ export const make = Effect.gen(function* () {
           readonly request?: string | undefined
           readonly origin?: RemoteStart | undefined
           readonly links?: SpawnLinks | undefined
+          readonly away?:
+            | { readonly machine: string; readonly remote: string; readonly start: SessionStart }
+            | undefined
         } = {},
       ): Effect.Effect<true | SpawnedBefore | "parent-ended"> =>
         tx(
@@ -243,8 +224,9 @@ export const make = Effect.gen(function* () {
                 ...(row.provider && { provider: row.provider }),
                 ...(row.model && { model: row.model }),
                 runtime: row.runtime,
-                machine: "",
+                machine: away?.machine ?? "",
                 ...(row.routing !== undefined && { routing: row.routing }),
+                ...(away !== undefined && { start: away.start }),
               },
               { at: row.createdAt },
             )
@@ -266,18 +248,18 @@ export const make = Effect.gen(function* () {
             }
 
             if (parentSessionId !== undefined) {
-              yield* link(parentSessionId, row.id)
+              yield* link(parentSessionId, row.id, away?.remote)
               yield* link(row.id, parentSessionId)
             }
 
             if (origin?.reportTo !== undefined) yield* link(row.id, origin.reportTo, origin.remote)
 
-            for (const fromId of links?.from ?? []) yield* link(fromId, row.id)
+            for (const fromId of links?.from ?? []) yield* link(fromId, row.id, away?.remote)
 
             for (const toId of links?.to ?? []) yield* link(row.id, toId)
 
             for (const targetId of links?.with ?? []) {
-              yield* link(targetId, row.id)
+              yield* link(targetId, row.id, away?.remote)
               yield* link(row.id, targetId)
             }
 
@@ -539,6 +521,9 @@ export const make = Effect.gen(function* () {
       tx(session.rename(id, name)).pipe(Effect.orDie),
     ),
 
+    changeDirectory: (id: string, directory: string) =>
+      tx(publish(SessionEvent.DirectoryChanged, { sessionId: id, directory })).pipe(Effect.asVoid, Effect.orDie),
+
     setStatus: Effect.fn("SessionStore.setStatus")((id: string, status: AgentStatus) =>
       tx(setStatus(id, status)).pipe(Effect.orDie),
     ),
@@ -651,7 +636,7 @@ export const make = Effect.gen(function* () {
     strayProcesses: strayProcesses.pipe(Effect.orDie),
 
     switchCarrier: Effect.fn("SessionStore.switchCarrier")(
-      (id: string, handoff: CarrierChoice, input: string, interrupted: string) =>
+      (id: string, handoff: CarrierChoice, input: string | undefined, interrupted: string) =>
         tx(carrier.switchCarrier(id, handoff, input, interrupted)).pipe(Effect.orDie),
     ),
 

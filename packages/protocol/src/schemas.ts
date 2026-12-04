@@ -86,6 +86,7 @@ export const GitInfo = Schema.Struct({
 
 export const SessionState = Schema.Literals([
   "waiting for a slot",
+  "waiting for machine",
   "running",
   "idle",
   "stopped",

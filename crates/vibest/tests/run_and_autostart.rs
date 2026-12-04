@@ -32,7 +32,7 @@ fn ping_with_caps(caps: &str) -> String {
 
 fn full_ping() -> String {
     ping_with_caps(
-        r#""requests":true,"events":true,"agents":true,"spawnRuntime":true,"remoteSpawnProject":true,"spawnIssue":true,"spawnFiles":true"#,
+        r#""requests":true,"events":true,"agents":true,"spawnRuntime":true,"spawnIssue":true,"spawnFiles":true"#,
     )
 }
 
@@ -133,18 +133,13 @@ fn run_validation_attachments_capability_gates_and_harness_guard() {
             "LaunchFailed: this vibestd does not take --runtime on vibest run; run vibest update\n",
         ),
         (
-            &["run", "--project", "prj_1", "do work"][..],
-            r#""requests":true,"spawnRuntime":true"#,
-            "LaunchFailed: this vibestd does not take --project on vibest run; run vibest update\n",
-        ),
-        (
             &["run", "--issue", "I-1", "do work"][..],
-            r#""requests":true,"spawnRuntime":true,"remoteSpawnProject":true"#,
+            r#""requests":true,"spawnRuntime":true"#,
             "LaunchFailed: this vibestd does not take --issue on vibest run; run vibest update\n",
         ),
         (
             &["run", "--file", "doc.txt", "do work"][..],
-            r#""requests":true,"spawnRuntime":true,"remoteSpawnProject":true,"spawnIssue":true"#,
+            r#""requests":true,"spawnRuntime":true,"spawnIssue":true"#,
             "LaunchFailed: this vibestd does not take --file on vibest run; run vibest update\n",
         ),
     ] {
@@ -313,7 +308,7 @@ srv.bind(sock_path)
 srv.listen(8)
 srv.settimeout(5.0)
 
-ping_body = b'{"protocol":21,"version":"0.0.2-dev","capabilities":{"requests":true}}'
+ping_body = b'{"protocol":22,"version":"0.0.2-dev","capabilities":{"requests":true}}'
 ls_body = b'{"sessions":[],"machines":[]}'
 sub_body = b'[]'
 

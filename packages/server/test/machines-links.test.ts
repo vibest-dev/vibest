@@ -39,7 +39,7 @@ describe("cross-machine directed session graph", () => {
         asLocal(
           a.raw["server.session"]["session.send"]({
             params: { id: remoteRef.id },
-            payload: { machine: remoteRef.machine, message: "blocked" },
+            payload: { message: "blocked" },
           }),
         ),
       )
@@ -63,7 +63,7 @@ describe("cross-machine directed session graph", () => {
       yield* asLocal(
         a.raw["server.session"]["session.send"]({
           params: { id: remoteRef.id },
-          payload: { machine: remoteRef.machine, message: "local to remote" },
+          payload: { message: "local to remote" },
         }),
       )
 
@@ -134,7 +134,7 @@ describe("cross-machine directed session graph", () => {
         asLocal(
           a.raw["server.session"]["session.send"]({
             params: { id: remoteRef.id },
-            payload: { machine: remoteRef.machine, message: "after unlink" },
+            payload: { message: "after unlink" },
           }),
         ),
       )
@@ -172,7 +172,7 @@ describe("cross-machine directed session graph", () => {
       yield* asLocal(
         a.raw["server.session"]["session.send"]({
           params: { id: remoteId },
-          payload: { machine: "mb", message: "ping via --with" },
+          payload: { message: "ping via --with" },
         }),
       )
       yield* until(b.run(inboxOf(remoteId)), (rows) => rows.some((r) => r.content.includes("ping via --with")))
@@ -311,12 +311,12 @@ describe("cross-machine directed session graph", () => {
           asS1(
             a.raw["server.session"]["session.send"]({
               params: { id: remoteId.slice(0, 4) },
-              payload: { machine: "mb", message: "short" },
+              payload: { message: "short" },
             }),
           ),
         )
 
-        assert.strictEqual(shortSend._tag, "Forbidden")
+        assert.strictEqual(shortSend._tag, "NoSuchSession")
 
         const shortLink = yield* Effect.flip(
           asEntry(

@@ -6,6 +6,7 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Duration, Effect, FileSystem, Layer } from "effect"
 
 import { type SessionRow, sessionEnded, runtimeOf, terminalOf, exitedAt, archived } from "../database/rows.ts"
+import { RemotePort } from "../dispatch/remote-port.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
@@ -34,6 +35,7 @@ export const make = Effect.gen(function* () {
   const layout = yield* Layout
   const runtimes = yield* Runtimes.Service
   const inbox = yield* Inbox.Service
+  const remotePort = yield* RemotePort.Service
   const releaser = yield* Release.make
   const locks = yield* SessionLocks.Service
   const sessionLive = yield* SessionLive.Service
@@ -137,7 +139,14 @@ export const make = Effect.gen(function* () {
 
   const archive = Effect.fn("Archive.archive")(
     function* (id: string, options: { readonly keepWorktree?: boolean | undefined } = {}) {
-      yield* getRow(id)
+      const row = yield* getRow(id)
+
+      if (row.choice.machine !== "") {
+        if (!archived(row)) yield* sessionStore.archive(id)
+        yield* remotePort.push(row.choice.machine, id, { archived: true }).pipe(Effect.ignore)
+
+        return undefined
+      }
 
       return yield* Effect.acquireUseRelease(
         sessionLive.stop(id),
@@ -271,6 +280,7 @@ export const node = LayerNode.make({
     Runtimes.node,
     SessionLive.node,
     SessionLocks.node,
+    RemotePort.node,
     Git.node,
     PlatformNode.fileSystem,
     PlatformNode.layout,

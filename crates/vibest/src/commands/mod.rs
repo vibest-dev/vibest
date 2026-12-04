@@ -39,40 +39,16 @@ const PING_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
-    Ls {
-        all: bool,
-        issue: Option<String>,
-    },
-    Result {
-        id: String,
-        machine: Option<String>,
-    },
-    Peek {
-        id: String,
-        machine: Option<String>,
-        lines: Option<i64>,
-    },
+    Ls { all: bool, issue: Option<String> },
+    Result { id: String },
+    Peek { id: String, lines: Option<i64> },
     Project(project::ProjectCommand),
     Run(Box<run::RunCommand>),
-    Send {
-        id: String,
-        machine: Option<String>,
-        message: String,
-    },
-    Interrupt {
-        id: String,
-        machine: Option<String>,
-    },
-    Stop {
-        id: String,
-        machine: Option<String>,
-    },
+    Send { id: String, message: String },
+    Interrupt { id: String },
+    Stop { id: String },
     Handoff(session_actions::Handoff),
-    Archive {
-        id: String,
-        machine: Option<String>,
-        keep_worktree: bool,
-    },
+    Archive { id: String, keep_worktree: bool },
     SessionLink(session_links::SessionLinkCommand),
     Automation(automation::AutomationCommand),
     Mcp(mcp::McpCommand),
@@ -86,9 +62,7 @@ pub enum Command {
     Skill(skill::SkillCommand),
     Default(default::DefaultCommand),
     Onboard,
-    HarnessSetup {
-        harness: Option<String>,
-    },
+    HarnessSetup { harness: Option<String> },
     Server(server::ServerCommand),
     Status,
     Doctor,
@@ -152,25 +126,15 @@ pub fn parse(args: &[&str]) -> Option<Command> {
 pub fn run(command: &Command) -> ExitCode {
     match command {
         Command::Ls { all, issue } => ls::run(*all, issue.as_deref()),
-        Command::Result { id, machine } => result::run(id, machine.as_deref()),
-        Command::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
+        Command::Result { id } => result::run(id),
+        Command::Peek { id, lines } => peek::run(id, *lines),
         Command::Project(cmd) => project::run(cmd),
         Command::Run(cmd) => run::run(cmd),
-        Command::Send {
-            id,
-            machine,
-            message,
-        } => session_actions::run_send(id, machine.as_deref(), message),
-        Command::Interrupt { id, machine } => {
-            session_actions::run_interrupt(id, machine.as_deref())
-        }
-        Command::Stop { id, machine } => session_actions::run_stop(id, machine.as_deref()),
+        Command::Send { id, message } => session_actions::run_send(id, message),
+        Command::Interrupt { id } => session_actions::run_interrupt(id),
+        Command::Stop { id } => session_actions::run_stop(id),
         Command::Handoff(handoff) => session_actions::run_handoff(handoff),
-        Command::Archive {
-            id,
-            machine,
-            keep_worktree,
-        } => session_actions::run_archive(id, machine.as_deref(), *keep_worktree),
+        Command::Archive { id, keep_worktree } => session_actions::run_archive(id, *keep_worktree),
         Command::SessionLink(cmd) => session_links::run(cmd),
         Command::Automation(cmd) => automation::run(cmd),
         Command::Mcp(cmd) => mcp::run(cmd),

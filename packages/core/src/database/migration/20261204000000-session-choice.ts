@@ -153,6 +153,55 @@ const recordNotStarted = (tx: SqlClient.SqlClient) =>
     }
   })
 
+type Away = {
+  readonly from: string
+  readonly to: string
+  readonly machine: string
+  readonly project: string
+}
+
+const recordAway = (tx: SqlClient.SqlClient) =>
+  Effect.gen(function* () {
+    const at = yield* Clock.currentTimeMillis
+    const ids = Identifier.make()
+
+    const edges = yield* tx<Away>`SELECT e.from_session_id AS "from", e.to_session_id AS "to", m.name AS machine,
+        s.project_id AS project
+      FROM session_edge e JOIN machine m ON m.remote_id = e.to_remote_id JOIN session s ON s.id = e.from_session_id
+      WHERE NOT EXISTS (SELECT 1 FROM session x WHERE x.id = e.to_session_id)
+      ORDER BY e.rowid`
+
+    const seen = new Set<string>()
+
+    for (const edge of edges) {
+      if (seen.has(edge.to)) continue
+      seen.add(edge.to)
+      const name = `session on ${edge.machine}`
+
+      const created = {
+        sessionId: edge.to,
+        project: edge.project,
+        agent: "remote",
+        name,
+        directory: "",
+        parent: edge.from,
+        harness: "",
+        runtime: "",
+        machine: edge.machine,
+      }
+
+      yield* tx`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${edge.to}, 1)
+        ON CONFLICT(aggregate_id) DO UPDATE SET seq = seq + 1`
+      yield* tx`INSERT INTO event (id, aggregate_id, seq, created, type, data)
+        VALUES (${`evt_${ids.ascending(at)}`}, ${edge.to},
+          (SELECT seq FROM event_sequence WHERE aggregate_id = ${edge.to}), ${at}, 'session.created.1',
+          ${JSON.stringify(created)})`
+      yield* tx`INSERT INTO session (id, project_id, parent_session_id, agent, name, directory, created_at, harness,
+          runtime, machine)
+        VALUES (${edge.to}, ${edge.project}, ${edge.from}, 'remote', ${name}, '', ${at}, '', '', ${edge.machine})`
+    }
+  })
+
 export const sessionChoiceMigration: Migration = {
   id: SESSION_CHOICE_MIGRATION_ID,
   up: (tx) =>
@@ -174,5 +223,6 @@ export const sessionChoiceMigration: Migration = {
       yield* rewriteLedger(tx)
       yield* recordEnqueuedAt(tx)
       yield* recordNotStarted(tx)
+      yield* recordAway(tx)
     }),
 }

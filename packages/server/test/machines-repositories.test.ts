@@ -1,14 +1,26 @@
 import { assert, describe, it } from "@effect/vitest"
 import { caseFoldedWorktrees } from "@vibest/core/paths"
 import { randomId } from "@vibest/schema/id"
-import { FakeGit, tempDirectory } from "@vibest/testkit/fakes"
+import type { SessionStart } from "@vibest/schema/session-event"
+import { FakeGit, newSessionId, tempDirectory } from "@vibest/testkit/fakes"
 import { COMMIT, entryOn, REMOTE, REPOSITORY, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, FileSystem } from "effect"
 
-describe("Remote.Spawn for a project of several repositories", () => {
+const sync = (
+  b: Effect.Success<ReturnType<typeof repoStack>>,
+  call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>,
+  start: SessionStart,
+) =>
+  call(
+    b.raw["server.remote"]["remote.sessionSync"]({
+      payload: { session: newSessionId(), agent: "general", name: "x", start, prompt: "x" },
+    }),
+  )
+
+describe("remote.sessionSync for a project of several repositories", () => {
   it.effect(
-    "Remote.Spawn with a repository list: the one project of exactly those repositories, worktrees under A's folder names; a missing repository, a missing commit and two such projects without --project are refused; --project picks one by id prefix and still checks its repositories",
+    "remote.sessionSync with a repository list: the one project of exactly those repositories, worktrees under A's folder names; a missing repository, a missing commit and two such projects without --project are refused; --project picks one by id prefix and still checks its repositories",
     () =>
       Effect.gen(function* () {
         const b = yield* repoStack()
@@ -35,18 +47,7 @@ describe("Remote.Spawn for a project of several repositories", () => {
         const spawn = (
           repositories: ReadonlyArray<{ folder: string; repository: string; commit: string }>,
           project?: string,
-        ) =>
-          call(
-            b.raw["server.remote"]["remote.spawn"]({
-              payload: {
-                agent: "general",
-                repositories,
-                ...(project !== undefined && { project }),
-                prompt: "x",
-                request: randomId(),
-              },
-            }),
-          )
+        ) => sync(b, call, { repositories, ...(project !== undefined && { project }) })
 
         const wanted = [
           { folder: "y", repository: y, commit: COMMIT },
@@ -54,39 +55,38 @@ describe("Remote.Spawn for a project of several repositories", () => {
         ]
 
         const first = yield* project("first")
-        const spawned = yield* spawn(wanted)
-        assert.strictEqual(spawned.directory, first.dir)
+        assert.isUndefined((yield* spawn(wanted)).refused)
+        assert.strictEqual(b.spawns.at(-1)!.root, first.dir)
         assert.deepStrictEqual(b.spawns.at(-1)!.folders, [
           { name: "y", path: first.paths[1], commit: COMMIT },
           { name: "x", path: first.paths[0], commit: COMMIT },
         ])
         assert.isUndefined(b.spawns.at(-1)!.commit)
 
-        const lacking = yield* Effect.flip(
-          spawn([...wanted, { folder: "z", repository: "https://example.com/o/z", commit: COMMIT }]),
-        )
+        const lacking = (yield* spawn([
+          ...wanted,
+          { folder: "z", repository: "https://example.com/o/z", commit: COMMIT },
+        ])).refused
 
-        assert.strictEqual(lacking._tag, "NoProject")
-        assert.include(lacking.message, "has no checkout of https://example.com/o/z")
-        assert.include(lacking.message, "vibest project add")
+        assert.include(lacking, "has no checkout of https://example.com/o/z")
+        assert.include(lacking, "vibest project add")
 
-        const noCommit = yield* Effect.flip(spawn([wanted[0]!, { ...wanted[1]!, commit: "fedcba9" }]))
-        assert.strictEqual(noCommit._tag, "NoCommit")
-        assert.include(noCommit.message, `${first.paths[0]} does not have fedcba9: push it and fetch it there`)
+        const noCommit = (yield* spawn([wanted[0]!, { ...wanted[1]!, commit: "fedcba9" }])).refused
+        assert.include(noCommit, `${first.paths[0]} does not have fedcba9: push it and fetch it there`)
 
         const second = yield* project("second")
-        const several = yield* Effect.flip(spawn(wanted))
-        assert.strictEqual(several._tag, "NoProject")
+        const several = (yield* spawn(wanted)).refused
         assert.include(
-          several.message,
+          several,
           `several projects for ${y}, ${x}: ${first.id} (${first.dir}), ${second.id} (${second.dir}); pass --project`,
         )
-        assert.strictEqual((yield* spawn(wanted, second.id.slice(0, 20))).directory, second.dir)
+        assert.isUndefined((yield* spawn(wanted, second.id.slice(0, 20))).refused)
+        assert.strictEqual(b.spawns.at(-1)!.root, second.dir)
 
-        const notHolding = yield* Effect.flip(spawn([wanted[0]!], second.id))
-        assert.include(notHolding.message, `project ${second.id} (${second.dir}) does not hold exactly ${y}`)
-        const unknown = yield* Effect.flip(spawn(wanted, "nosuch"))
-        assert.include(unknown.message, "has no project nosuch; its projects:")
+        const notHolding = (yield* spawn([wanted[0]!], second.id)).refused
+        assert.include(notHolding, `project ${second.id} (${second.dir}) does not hold exactly ${y}`)
+        const unknown = (yield* spawn(wanted, "nosuch")).refused
+        assert.include(unknown, "has no project nosuch; its projects:")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -123,23 +123,17 @@ describe("Remote.Spawn for a project of several repositories", () => {
                     entry(mode === "case" ? "tools" : "b", y, "host/o/y"),
                   ]
 
-            const out = yield* Effect.result(
-              call(
-                b.raw["server.remote"]["remote.spawn"]({
-                  payload: { agent: "general", prompt: "x", request: randomId(), repositories },
-                }),
-              ),
-            )
+            const out = yield* sync(b, call, { repositories })
 
             return { out, spawns: b.spawns, root }
           })
 
         const scope = yield* attempt("scope", [`${x}.git`, y])
-        assert.strictEqual(scope.out._tag, "Success")
+        assert.isUndefined(scope.out.refused)
         assert.strictEqual(scope.spawns.at(-1)!.root, scope.root)
 
         const greedy = yield* attempt("greedy", [x, `${x}.git`])
-        assert.strictEqual(greedy.out._tag, "Success")
+        assert.isUndefined(greedy.out.refused)
         assert.deepStrictEqual(
           greedy.spawns.at(-1)!.folders?.map((f) => [f.name, f.path]),
           [
@@ -149,7 +143,7 @@ describe("Remote.Spawn for a project of several repositories", () => {
         )
 
         const folded = yield* attempt("case", [x, y])
-        assert.strictEqual(folded.out._tag, caseFoldedWorktrees ? "Failure" : "Success")
+        assert.strictEqual(folded.out.refused !== undefined, caseFoldedWorktrees)
         assert.lengthOf(folded.spawns, caseFoldedWorktrees ? 0 : 1)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -171,27 +165,16 @@ describe("Remote.Spawn for a project of several repositories", () => {
             yield* b.db.project.createProject(parent, rows)
             const call = yield* b.as(randomId(), "aproj")
 
-            const spawn = call(
-              b.raw["server.remote"]["remote.spawn"]({
-                payload: {
-                  agent: "general",
-                  prompt: "x",
-                  request: randomId(),
-                  repository: x,
-                  commit: COMMIT,
-                },
-              }),
-            )
+            const spawn = sync(b, call, { repository: x, commit: COMMIT })
 
             return { parent, child, spawn }
           })
 
         const both = yield* repoStack(undefined, {}, x)
         const ambiguous = yield* parentProject(both, ["https://host/o/y"])
-        const several = yield* Effect.flip(ambiguous.spawn)
-        assert.strictEqual(several._tag, "NoProject")
-        assert.include(several.message, `several projects for ${x}: ${both.project} (${both.directory}), `)
-        assert.include(several.message, `(${ambiguous.parent}); pass --project <id>`)
+        const several = (yield* ambiguous.spawn).refused
+        assert.include(several, `several projects for ${x}: ${both.project} (${both.directory}), `)
+        assert.include(several, `(${ambiguous.parent}); pass --project <id>`)
         assert.lengthOf(both.spawns, 0)
 
         const b = yield* repoStack(undefined, {}, "https://other/o/s")
@@ -225,21 +208,20 @@ describe("Remote.Spawn for a project of several repositories", () => {
         const { asEntry } = yield* entryOn({ ...a, project, directory: root })
         yield* add("s", "https://host/o/s")
 
-        const refused = yield* Effect.flip(
-          asEntry(
-            a.raw["server.session"]["session.spawn"]({
-              payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
-            }),
-          ),
+        const refused = yield* asEntry(
+          a.raw["server.session"]["session.spawn"]({
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+          }),
         )
 
-        assert.include(refused.message, "has no checkout of https://host/o/s")
+        assert.include(refused.notes?.[0]?.message, "mb refused it: ")
+        assert.include(refused.notes?.[0]?.message, "has no checkout of https://host/o/s")
         assert.lengthOf(b.spawns, 0)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(
-    "a project folder holding one checkout is sent as the single-repository request an older B takes, pinned at that checkout's commit",
+    "a project folder holding one checkout is sent as a single-repository start, pinned at that checkout's commit",
     () =>
       Effect.gen(function* () {
         const { a, b } = yield* twoMachines()
@@ -271,21 +253,10 @@ describe("Remote.Spawn for a project of several repositories", () => {
         const project = yield* b.db.project.createProject(root, [{ path: root, remote: `${x}.git` }])
         const call = yield* b.as(randomId(), "aproj")
 
-        const spawned = yield* call(
-          b.raw["server.remote"]["remote.spawn"]({
-            payload: {
-              agent: "general",
-              repository: x,
-              identity: "host/o/x",
-              commit: COMMIT,
-              project,
-              prompt: "x",
-              request: randomId(),
-            },
-          }),
+        assert.isUndefined(
+          (yield* sync(b, call, { repository: x, identity: "host/o/x", commit: COMMIT, project })).refused,
         )
-
-        assert.strictEqual(spawned.directory, root)
+        assert.strictEqual(b.spawns.at(-1)!.root, root)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })

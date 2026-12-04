@@ -27,8 +27,6 @@ pub const FILE_CAP: u64 = 10 * 1024 * 1024;
 const NO_CALLING_SESSION: &str = "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal";
 const NO_SPAWN_RUNTIME: &str =
     "LaunchFailed: this vibestd does not take --runtime on vibest run; run vibest update";
-const NO_REMOTE_SPAWN_PROJECT: &str =
-    "LaunchFailed: this vibestd does not take --project on vibest run; run vibest update";
 const NO_SPAWN_ISSUE: &str =
     "LaunchFailed: this vibestd does not take --issue on vibest run; run vibest update";
 const NO_SPAWN_FILES: &str =
@@ -181,12 +179,20 @@ struct SpawnOutput<'a> {
     id: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     machine: Option<&'a str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    notes: Vec<&'a str>,
 }
 
 fn spawn_output(spawned: &SessionSpawnResponse) -> SpawnOutput<'_> {
     SpawnOutput {
         id: &spawned.id,
         machine: spawned.machine.as_deref(),
+        notes: spawned
+            .notes
+            .iter()
+            .flatten()
+            .map(|note| note.message.as_str())
+            .collect(),
     }
 }
 
@@ -201,11 +207,6 @@ async fn attempt_spawn(
 ) -> Result<SessionSpawnResponse, RequestedFailure> {
     if command.runtime.is_some() && !ping_has_capability(ping, capabilities::SPAWN_RUNTIME) {
         return Err(RequestedFailure::Validation(NO_SPAWN_RUNTIME.to_string()));
-    }
-    if command.project.is_some() && !ping_has_capability(ping, capabilities::REMOTE_SPAWN_PROJECT) {
-        return Err(RequestedFailure::Validation(
-            NO_REMOTE_SPAWN_PROJECT.to_string(),
-        ));
     }
     if command.issue.is_some() && !ping_has_capability(ping, capabilities::SPAWN_ISSUE) {
         return Err(RequestedFailure::Validation(NO_SPAWN_ISSUE.to_string()));

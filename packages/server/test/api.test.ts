@@ -99,7 +99,7 @@ describe("vibest.sock", () => {
         (row) => (row?.process?.placedAt ?? null) !== null && row?.status === "working",
       )
       assert.strictEqual(
-        (yield* Effect.flip(c["server.session"]["session.get"]({ params: { id: "nothing!" }, query: {} })))._tag,
+        (yield* Effect.flip(c["server.session"]["session.get"]({ params: { id: "nothing!" } })))._tag,
         "NoSuchSession",
       )
       assert.deepStrictEqual(
@@ -126,21 +126,16 @@ describe("vibest.sock", () => {
       const row = (yield* sessionStore.getSession(id))!
       yield* sessionStore.insertSession(draftSession(twinWithSameFirst20), row.projectId)
 
-      const ambiguous = yield* Effect.flip(
-        c["server.session"]["session.get"]({ params: { id: id.slice(0, 20) }, query: {} }),
-      )
+      const ambiguous = yield* Effect.flip(c["server.session"]["session.get"]({ params: { id: id.slice(0, 20) } }))
 
       assert.strictEqual(ambiguous._tag, "AmbiguousSession")
       assert.include(ambiguous.message, id)
       assert.include(ambiguous.message, twinWithSameFirst20)
       assert.include(ambiguous.message, "retry with more characters of the session id")
-      assert.strictEqual(
-        (yield* c["server.session"]["session.get"]({ params: { id: id.slice(0, 21) }, query: {} })).id,
-        id,
-      )
+      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { id: id.slice(0, 21) } })).id, id)
 
       const slashRef = yield* Effect.flip(
-        c["server.session"]["session.get"]({ params: { id: `mb/${id.slice(0, 20)}` }, query: {} }),
+        c["server.session"]["session.get"]({ params: { id: `mb/${id.slice(0, 20)}` } }),
       )
 
       assert.strictEqual(slashRef._tag, "NoSuchSession")
@@ -264,7 +259,7 @@ describe("vibest.sock", () => {
       }>`SELECT reply FROM execution WHERE session_id = ${id}`
 
       assert.strictEqual(execution?.reply, "cursor said this")
-      const reply = (yield* c["server.session"]["session.get"]({ params: { id }, query: {} })).reply
+      const reply = (yield* c["server.session"]["session.get"]({ params: { id } })).reply
       assert.deepInclude(reply, { status: "completed", text: "cursor said this", failure: null })
     }),
   )
@@ -304,7 +299,7 @@ describe("vibest.sock", () => {
       assert.deepStrictEqual(listed.get(fit.id)!.latest, open)
       assert.strictEqual(listed.get(id)!.task, cut)
       assert.deepStrictEqual(listed.get(id)!.latest, open)
-      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { id }, query: {} })).task, prompt)
+      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { id } })).task, prompt)
       yield* writeEnd(id, "pi", { text: "\nfixed it\nand more" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
@@ -322,7 +317,7 @@ describe("vibest.sock", () => {
         cut,
         "a follow-up is not the task",
       )
-      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { id }, query: {} })).task, prompt)
+      assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { id } })).task, prompt)
     }),
   )
 
@@ -640,7 +635,7 @@ describe("vibest.sock", () => {
 
       const others: ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>> = [
         b["server.session"]["session.send"]({ params: { id }, payload: { message: "x" } }),
-        b["server.session"]["session.interrupt"]({ params: { id }, query: {} }),
+        b["server.session"]["session.interrupt"]({ params: { id } }),
         b["server.session"]["session.peek"]({ params: { id }, query: {} }),
         b["server.session"]["session.archive"]({ params: { id }, payload: {} }),
       ]
@@ -654,7 +649,7 @@ describe("vibest.sock", () => {
         )
       }
 
-      assert.deepInclude(yield* b["server.session"]["session.get"]({ params: { id }, query: {} }), {
+      assert.deepInclude(yield* b["server.session"]["session.get"]({ params: { id } }), {
         id,
         agent: "general",
       })

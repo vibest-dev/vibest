@@ -505,6 +505,7 @@ export const restartSessions = Effect.gen(function* () {
     SessionStore.node.replace(Layer.succeed(SessionStore.Service, yield* SessionStore.Service)),
     InboxStore.node.replace(Layer.succeed(InboxStore.Service, yield* InboxStore.Service)),
     RemoteStore.node.replace(Layer.succeed(RemoteStore.Service, yield* RemoteStore.Service)),
+    Identity.node.replace(Layer.succeed(Identity.Service, yield* Identity.Service)),
     IssueStore.node.replace(Layer.succeed(IssueStore.Service, yield* IssueStore.Service)),
     AttentionStore.node.replace(Layer.succeed(AttentionStore.Service, yield* AttentionStore.Service)),
     Drain.node.replace(Layer.succeed(Drain.Service, yield* Drain.Service)),

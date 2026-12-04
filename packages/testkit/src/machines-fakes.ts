@@ -16,7 +16,6 @@ import * as Platform from "@vibest/platform-bun/bun"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Sender } from "@vibest/schema/event"
-import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { Machines } from "@vibest/server/machine/machines"
 import * as Server from "@vibest/server/server"
@@ -164,7 +163,7 @@ export const fakeSpawns =
     run: (input: RunInput) =>
       Effect.gen(function* () {
         spawns.push(input)
-        const id = newSessionId()
+        const id = input.id ?? newSessionId()
         const at = yield* Clock.currentTimeMillis
         const t = terminal(input, id)
 
@@ -261,11 +260,20 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
         })
       })
 
-    const spawn = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, request = randomId()) =>
-      call(
-        raw["server.remote"]["remote.spawn"]({
-          payload: { agent: "general", repository: REMOTE, commit: COMMIT, prompt: "do it", request },
-        }),
+    const spawn = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, session = newSessionId()) =>
+      Effect.map(
+        call(
+          raw["server.remote"]["remote.sessionSync"]({
+            payload: {
+              session,
+              agent: "general",
+              name: "do it",
+              start: { repository: REMOTE, commit: COMMIT },
+              prompt: "do it",
+            },
+          }),
+        ),
+        (answer) => ({ ...answer, session }),
       )
 
     return { run, db, raw, cli, as, spawn, spawns, directory, project, layout, id: (yield* run(Identity.Service)).id }

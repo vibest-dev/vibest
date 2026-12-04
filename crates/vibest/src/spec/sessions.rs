@@ -2,10 +2,6 @@ use super::{ArgSpec, CommandSpec, Count, DefaultValue, FlagSpec, ParamSpec, TEXT
 
 const ID_DESC: &str = "A session id (ses_…), or a unique prefix of one";
 const SESSION_ID: ArgSpec = ArgSpec::required_string("id", ID_DESC);
-const SESSION_MACHINE: FlagSpec = FlagSpec::optional_string(
-    "machine",
-    "Target a session on another machine (vibest machine ls)",
-);
 const SESSION_FLAG: FlagSpec = FlagSpec::optional_string(
     "session",
     "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal",
@@ -91,7 +87,7 @@ const RUN_PARAMS: &[ParamSpec] = &[
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
         "machine",
-        "Run it on another machine (vibest machine ls), in that machine's checkout of this repository at this commit. Results come to this project's session, or stay for vibest result <id> --machine <machine> when there is none",
+        "Run it on another machine (vibest machine ls), in that machine's checkout of this repository at this commit. Results come to this project's session, or stay for vibest result <id> when there is none",
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
         "project",
@@ -150,18 +146,16 @@ const LS_PARAMS: &[ParamSpec] = &[
 
 pub const LS: CommandSpec = CommandSpec::new(
     "ls",
-    "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped, refused or archived), its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+    "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, waiting for machine, running, idle, stopped, refused or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
 )
 .group("Sessions")
 .summary("List sessions that have not exited, as JSON")
 .params(LS_PARAMS);
 
-const SESSION_TARGET_PARAMS: &[ParamSpec] =
-    &[ParamSpec::Arg(SESSION_ID), ParamSpec::Flag(SESSION_MACHINE)];
+const SESSION_TARGET_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(SESSION_ID)];
 
 const SEND_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(SESSION_ID),
-    ParamSpec::Flag(SESSION_MACHINE),
     ParamSpec::Arg(ArgSpec::required_string("message", TEXT_DESC)),
 ];
 
@@ -183,7 +177,6 @@ pub const RESULT: CommandSpec = CommandSpec::new(
 
 const PEEK_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(SESSION_ID),
-    ParamSpec::Flag(SESSION_MACHINE),
     ParamSpec::Flag(
         FlagSpec::optional_int(
             "lines",
@@ -247,7 +240,6 @@ pub const HANDOFF: CommandSpec = CommandSpec::new(
 
 const ARCHIVE_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(SESSION_ID),
-    ParamSpec::Flag(SESSION_MACHINE),
     ParamSpec::Flag(FlagSpec::boolean(
         "keep-worktree",
         "End the session and keep its worktree",
@@ -272,14 +264,9 @@ const LINK_PARAMS: &[ParamSpec] = &[
             },
         ),
     ),
-    ParamSpec::Flag(SESSION_MACHINE),
     ParamSpec::Flag(FlagSpec::repeated_string(
         "to",
         "Link or unlink directed edges from the positional sessions to each --to session",
-    )),
-    ParamSpec::Flag(FlagSpec::optional_string(
-        "to-machine",
-        "With --to: target --to sessions on another machine",
     )),
     ParamSpec::Flag(FlagSpec::boolean(
         "chain",

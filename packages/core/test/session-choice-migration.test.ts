@@ -19,6 +19,8 @@ const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(me
 const PROJECT = "prj_000000000001AAAAAAAAAAAAAA"
 const RAN = "ses_fffffffffff0BBBBBBBBBBBBBB"
 const QUEUED = "ses_ffffffffffe0CCCCCCCCCCCCCC"
+const AWAY = "ses_ffffffffffd0DDDDDDDDDDDDDD"
+const MACHINE_B = "11111111-2222-4333-8444-555555555555"
 
 const created = (sessionId: string, name: string) => ({
   sessionId,
@@ -147,5 +149,34 @@ describe("20261204000000_session_choice", () => {
         { n: 0 },
       ])
     }).pipe(Effect.provide(replaying())),
+  )
+
+  it.effect(
+    "a session another machine runs for one of these gets a row here under that id, on that machine, with nothing recorded to start from",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* seedBeforeChoice
+        yield* sql`INSERT INTO machine (name, target, remote_id, connected_at, created_at)
+          VALUES ('mb', 'b-host', ${MACHINE_B}, 1000, 1000)`
+        yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES ('mb', 1)`
+        yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
+          VALUES ('evt_machine', 'mb', 1, 1000, 'machine.added.1',
+            ${JSON.stringify({ name: "mb", target: "b-host", remote: MACHINE_B })})`
+        yield* sql`INSERT INTO session_edge (from_session_id, to_remote_id, to_session_id)
+          VALUES (${RAN}, ${MACHINE_B}, ${AWAY})`
+        yield* sql`UPDATE event_sequence SET seq = seq + 1 WHERE aggregate_id = ${RAN}`
+        yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
+          VALUES ('evt_linked', ${RAN}, (SELECT seq FROM event_sequence WHERE aggregate_id = ${RAN}), 1000,
+            'session.linked.1', ${JSON.stringify({ sessionId: RAN, to: AWAY, remote: MACHINE_B })})`
+        yield* open()
+
+        assert.deepStrictEqual(
+          yield* sql`SELECT id, project_id, parent_session_id AS parent, machine, harness, directory, start
+            FROM session WHERE id = ${AWAY}`,
+          [{ id: AWAY, projectId: PROJECT, parent: RAN, machine: "mb", harness: "", directory: "", start: null }],
+        )
+        assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
+      }).pipe(Effect.provide(replaying())),
   )
 })

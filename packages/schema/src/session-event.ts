@@ -9,6 +9,19 @@ const Text = Schema.NonEmptyString
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
 const Base = { sessionId: Text }
+
+export const SessionStart = Schema.Struct({
+  project: optional(Text),
+  repository: optional(Text),
+  identity: optional(Text),
+  commit: optional(Text),
+  repositories: optional(
+    Schema.Array(Schema.Struct({ folder: Text, repository: Text, identity: optional(Text), commit: Text })),
+  ),
+})
+
+export type SessionStart = typeof SessionStart.Type
+
 const options = { durable: { aggregate: "sessionId", version: 1 } } as const
 
 export const Created = Event.durable({
@@ -29,7 +42,7 @@ export const Created = Event.durable({
     runtime: Schema.String,
     machine: Schema.String,
     routing: optional(Routing),
-    start: optional(Schema.Struct({ commit: Text, folders: optional(Schema.Array(Text)) })),
+    start: optional(SessionStart),
   },
 })
 
@@ -255,6 +268,7 @@ export const Handoff = Event.durable({
     machine: Schema.String,
     routing: optional(Routing),
     process: optional(PositiveInt),
+    start: optional(SessionStart),
     by: Sender,
   },
 })

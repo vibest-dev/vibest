@@ -37,10 +37,16 @@ export const layer = Layer.effectDiscard(
     yield* bus.project(SessionEvent.Handoff, (event) => {
       const { data } = event
 
-      return sql`UPDATE session SET harness = ${data.harness}, provider = ${data.provider ?? null},
-          model = ${data.model ?? null}, runtime = ${data.runtime}, machine = ${data.machine},
-          process_id = coalesce(${data.process ?? null}, process_id)
-        WHERE id = ${data.sessionId}`
+      return Effect.andThen(
+        sql`UPDATE session SET harness = ${data.harness}, provider = ${data.provider ?? null},
+            model = ${data.model ?? null}, runtime = ${data.runtime}, machine = ${data.machine},
+            process_id = coalesce(${data.process ?? null}, process_id),
+            start = coalesce(start, ${data.start === undefined ? null : JSON.stringify(data.start)})
+          WHERE id = ${data.sessionId}`,
+        sql`UPDATE OR IGNORE session_edge
+          SET to_remote_id = coalesce((SELECT remote_id FROM machine WHERE name = ${data.machine}), '')
+          WHERE to_session_id = ${data.sessionId}`,
+      )
     })
     yield* bus.project(
       SessionEvent.Renamed,

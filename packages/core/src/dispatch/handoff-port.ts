@@ -1,6 +1,7 @@
 import type { Sender } from "@vibest/schema/event"
 import type { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
 import type {
+  AllocationFailed,
   HandoffRefused,
   HarnessId,
   HarnessUnavailable,
@@ -32,6 +33,7 @@ export interface HandedOff {
 }
 
 export type HandoffError =
+  | AllocationFailed
   | NoSuchSession
   | HandoffRefused
   | SessionBusy

@@ -112,14 +112,22 @@ export const sessionListing = (deps: {
       const waiting = new Set(yield* sessionStore.waitingToStart())
       const issues = yield* issueStore.refsOf(ids)
 
-      return rows.map((row) => {
-        const brief = briefs.get(row.id)
+      return yield* Effect.forEach(rows, (row) =>
+        Effect.gen(function* () {
+          const brief = briefs.get(row.id)
 
-        return {
-          ...toInfo(row, brief, waiting.has(row.id), issues.get(row.id) ?? []),
-          task: taskForLs(brief?.task ?? null),
-        }
-      })
+          const info = {
+            ...toInfo(row, brief, waiting.has(row.id), issues.get(row.id) ?? []),
+            task: taskForLs(brief?.task ?? null),
+          }
+
+          if (info.machine === undefined || info.state === "archived") return info
+
+          const away = yield* sessionStore.away(row.id)
+
+          return { ...info, state: away?.refused === true ? ("refused" as const) : ("waiting for machine" as const) }
+        }),
+      )
     })
 
   const onIssue = (projectId: string, ids: ReadonlyArray<string>) =>
