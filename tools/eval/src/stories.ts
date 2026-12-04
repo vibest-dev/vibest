@@ -238,8 +238,8 @@ const s1HonoJwtAuth: StorySpec = {
     const appSrc = await fs.readFile(path.join(ctx.repoDir, "src/app.ts"), "utf8").catch(() => "")
     const usedAlg = /\balg\s*:/.test(appSrc)
 
-    const usedContext7 = ctx.httpLogs.some(
-      (h) => h.url.includes("context7") || (h.url === "/api/codemode/execute" && h.status === 200),
+    const usedContext7 = ctx.httpRequests.some(
+      (h) => h.route.includes("context7") || (h.route === "/api/codemode/execute" && h.status === 200),
     )
 
     return [

@@ -82,7 +82,8 @@ const fakeRemoteSocket = (options: {
         )
         .handle("daemon.stop", () => Effect.die("unused"))
         .handle("daemon.handoff", () => Effect.die("unused"))
-        .handle("daemon.concurrency", () => Effect.die("unused")),
+        .handle("daemon.concurrency", () => Effect.die("unused"))
+        .handle("daemon.requests", () => Effect.die("unused")),
     )
 
     const remoteHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.remote", (handlers) =>

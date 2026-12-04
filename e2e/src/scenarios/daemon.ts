@@ -4,7 +4,7 @@ import path from "node:path"
 
 import { Predicate } from "effect"
 
-import { LOG_KEEP_BYTES, LOG_MAX_BYTES } from "../../../packages/platform-bun/src/log-file.ts"
+import { LOG_KEEP_BYTES, LOG_MAX_BYTES } from "../../../packages/client/src/logging.ts"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { alive, binary, expect, until, type World } from "../world.ts"
@@ -210,7 +210,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D12",
     title:
-      "D12 vibestd writes vibestd.log itself, and a start over a log larger than 10 MiB keeps the last 5 MiB from a line boundary",
+      "D12 vibestd writes vibestd.log itself without a line per request, and a start over a log larger than 10 MiB keeps the last 5 MiB from a line boundary",
     run: async (w) => {
       await w.daemon()
       const log = path.join(w.vibestHome, "vibestd.log")
@@ -241,6 +241,19 @@ const checks: ReadonlyArray<Check> = [
       )
       const tailAt = after.indexOf("TAIL-LOG-TRIM-MARKER")
       expect(after.indexOf("level=", tailAt) > tailAt, "vibestd wrote nothing after the kept tail")
+      await w.ok(["ls"])
+      expect(!(await logOf(w)).includes("/api/"), "vibestd logged a request it answered")
+    },
+  },
+  {
+    id: "D13",
+    title: "D13 vibest doctor shows the requests vibestd answered since it started, with method, route and status",
+    run: async (w) => {
+      await w.daemon()
+      await w.ok(["ls"])
+      const doctor = await w.vibest(["doctor"])
+      const section = doctor.stdout.split("Requests since vibestd started (most frequent)\n")[1] ?? ""
+      expect(/\d+ {2}GET \/api\/daemon\/ping 200\n/.test(section), `doctor shows no request counts: ${doctor.stdout}`)
     },
   },
 ]

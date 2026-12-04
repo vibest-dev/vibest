@@ -3,7 +3,7 @@ import util from "node:util"
 
 import { assert, describe, it } from "@effect/vitest"
 import { probe } from "@vibest/client/client"
-import { LOG_MAX_BYTES } from "@vibest/platform-bun/log-file"
+import { LOG_MAX_BYTES } from "@vibest/client/logging"
 import { ID } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -28,10 +28,9 @@ describe.concurrent("vibestd.pid lock", () => {
       yield* fs.writeFileString(layout.daemonInfo, "")
       yield* fs.chmod(layout.daemonInfo, 0o400)
       const run = yield* daemon(layout.home)
-      const log = yield* fs.readFileString(layout.log)
       assert.strictEqual(run.code, 1)
-      assert.include(log, "DaemonLockUnavailable")
-      assert.include(log, "EACCES")
+      assert.include(run.stderr, "DaemonLockUnavailable")
+      assert.include(run.stderr, "EACCES")
       assert.isFalse(yield* fs.exists(layout.database))
       assert.isFalse(yield* probe(layout.socket))
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
@@ -47,7 +46,7 @@ describe.concurrent("vibestd.pid lock", () => {
         yield* fs.writeFileString(layout.socket, "")
         const run = yield* daemon(layout.home)
         assert.strictEqual(run.code, 1)
-        assert.include(yield* fs.readFileString(layout.log), "DaemonNotAnswering")
+        assert.include(run.stderr, "DaemonNotAnswering")
         assert.isTrue(yield* fs.exists(layout.socket))
         assert.isFalse(yield* fs.exists(layout.database))
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),

@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use vibest_api::{ApiError, Client, DaemonOptions, ensure_daemon, socket_path_in, vibest_home};
 use vibest_api_types::{
-    AgentListResponse, DaemonConcurrencyResponse, HarnessListResponse, PROTOCOL, PingResult,
+    AgentListResponse, DaemonConcurrencyResponse, DaemonRequestsResponse, HarnessListResponse, PROTOCOL, PingResult,
     PluginListResponseItem, PluginListResponseItemStatus, RuntimeDoctorRequest,
     RuntimeDoctorResponse, capabilities, endpoints,
 };
@@ -113,6 +113,25 @@ async fn check_daemon(home: &Path, client: &Client) -> (Vec<Finding>, Option<Pin
     }
 
     (findings, ping)
+}
+
+const REQUEST_ROWS: usize = 10;
+
+fn request_findings(rows: &DaemonRequestsResponse) -> Vec<Finding> {
+    rows.iter()
+        .take(REQUEST_ROWS)
+        .map(|row| Finding {
+            mark: FindingMark::Note,
+            text: format!(
+                "{:>7}  {} {} {}",
+                format_number(row.count),
+                row.method,
+                row.route,
+                format_number(row.status)
+            ),
+            fix: None,
+        })
+        .collect()
 }
 
 fn plugin_findings(loaded: Option<&[PluginListResponseItem]>) -> Vec<Finding> {
@@ -274,7 +293,7 @@ async fn run_async() -> ExitCode {
             .copied()
             == Some(true);
 
-        let (runtimes, concurrency, agents_listing, loaded) = tokio::join!(
+        let (runtimes, concurrency, agents_listing, loaded, requests) = tokio::join!(
             async {
                 client
                     .post_json::<RuntimeDoctorRequest, RuntimeDoctorResponse>(
@@ -303,6 +322,12 @@ async fn run_async() -> ExitCode {
             async {
                 client
                     .get_json::<Vec<PluginListResponseItem>>(endpoints::PLUGIN_LIST.path)
+                    .await
+                    .ok()
+            },
+            async {
+                client
+                    .get_json::<DaemonRequestsResponse>(endpoints::DAEMON_REQUESTS.path)
                     .await
                     .ok()
             },
@@ -370,6 +395,13 @@ async fn run_async() -> ExitCode {
             title: "Plugins".to_string(),
             findings: plugin_findings(loaded.as_deref()),
         });
+
+        if let Some(rows) = requests.filter(|rows| !rows.is_empty()) {
+            sections.push(DoctorSection {
+                title: "Requests since vibestd started (most frequent)".to_string(),
+                findings: request_findings(&rows),
+            });
+        }
     }
 
     write_stdout_line(&render_report(VERSION, &sections));

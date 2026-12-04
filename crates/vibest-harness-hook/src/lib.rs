@@ -146,10 +146,38 @@ fn append_failure_log(home: &Path, headers: &[(String, String)], route: &str, de
     let harness = header_value(headers, "vibest-harness").unwrap_or("hook");
     let session_id = header_value(headers, "vibest-session-id").unwrap_or("");
     let line = format!(
-        "{} vibest: {harness} {route} of session {session_id} did not reach vibestd ({detail})",
+        "timestamp={} level=WARN run=hook message=\"did not reach vibestd\" harness={} route={} session.id={} detail={}",
         utc_now_iso(),
+        logfmt_value(harness),
+        logfmt_value(route),
+        logfmt_value(session_id),
+        logfmt_value(detail),
     );
     append_daemon_log(home, &line);
+}
+
+fn logfmt_value(value: &str) -> String {
+    let bare = !value.is_empty()
+        && !value
+            .chars()
+            .any(|c| c.is_whitespace() || c == '=' || c == '"' || c == '\\');
+    if bare {
+        return value.to_string();
+    }
+    let mut quoted = String::with_capacity(value.len() + 2);
+    quoted.push('"');
+    for c in value.chars() {
+        match c {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            c => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    quoted
 }
 
 fn parse_args(args: &[String]) -> Option<(&str, &[String])> {

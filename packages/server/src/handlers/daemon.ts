@@ -18,6 +18,7 @@ import { HttpApiBuilder } from "effect/http-api"
 import { ChildProcessSpawner } from "effect/process"
 
 import { Kind } from "../machine/kind.ts"
+import { Requests } from "../requests.ts"
 import { stopOnce as stopDaemon } from "../stop.ts"
 import { UpdateCheck } from "../update-check.ts"
 
@@ -73,6 +74,7 @@ export const DaemonHandler = HttpApiBuilder.group(VibestApi, "server.daemon", (h
       .handle("daemon.concurrency", () =>
         Effect.map(concurrency.rules, (rules) => ({ ...rules, max: rules.max ?? null })),
       )
+      .handle("daemon.requests", () => Requests.list)
       .handle("daemon.stop", ({ payload: { instance } }) =>
         Effect.gen(function* () {
           const c = yield* Caller

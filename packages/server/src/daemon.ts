@@ -46,7 +46,6 @@ export interface Host extends ShutdownHost {
   readonly lock: (
     file: string,
   ) => Effect.Effect<((text: string) => Effect.Effect<void, LockFailed>) | undefined, LockFailed, Scope.Scope>
-  readonly trimLog: (file: string) => Effect.Effect<void>
 }
 
 const HANDOFF_TIMEOUT = Duration.seconds(30)
@@ -121,7 +120,6 @@ export const run = (host: Host, replacements: Replacements, options: { readonly 
       return yield* new DaemonSocketInUse({
         message: `something on ${layout.socket} ${inUse}; it was left running. ${stopByHand(layout.socket, undefined)}`,
       })
-    yield* host.trimLog(layout.log)
     yield* fs.remove(layout.socket, { force: true })
     yield* fs.remove(`${layout.home}/vibest-http.sock`, { force: true }).pipe(Effect.ignore)
     yield* fs.remove(`${layout.home}/vibest-ws.json`, { force: true }).pipe(Effect.ignore)
@@ -176,7 +174,7 @@ export const run = (host: Host, replacements: Replacements, options: { readonly 
     )
 
     yield* fs.chmod(layout.socket, 0o600)
-    yield* Effect.log(`vibestd listening on ${layout.socket}`)
+    yield* Effect.log(`vibestd ${app.version} listening on ${layout.socket}`, { pid: identity.pid })
     yield* Deferred.await(shutdown)
     yield* Effect.sleep(STOP_REPLY_GRACE)
   }).pipe(Effect.scoped, Effect.provide(Observability.layer))

@@ -202,6 +202,12 @@ pub mod endpoints {
         path: "/api/daemon/ping",
         sse: false,
     };
+    pub const DAEMON_REQUESTS: Endpoint = Endpoint {
+        id: "daemon.requests",
+        method: HttpMethod::Get,
+        path: "/api/daemon/requests",
+        sse: false,
+    };
     pub const DAEMON_STOP: Endpoint = Endpoint {
         id: "daemon.stop",
         method: HttpMethod::Post,
@@ -632,6 +638,7 @@ pub mod endpoints {
         DAEMON_CONCURRENCY,
         DAEMON_HANDOFF,
         DAEMON_PING,
+        DAEMON_REQUESTS,
         DAEMON_STOP,
         EVENT_SUBSCRIBE,
         HARNESS_LIST,
@@ -2222,6 +2229,16 @@ pub struct DaemonPingResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub capabilities: Option<BTreeMap<String, bool>>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DaemonRequestsResponseItem {
+    pub method: String,
+    pub route: String,
+    pub status: f64,
+    pub count: f64,
+}
+
+pub type DaemonRequestsResponse = Vec<DaemonRequestsResponseItem>;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DaemonStopRequest {

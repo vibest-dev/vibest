@@ -104,9 +104,23 @@ const stateOf = (snapshot: Metric.Metric.Snapshot) => {
   }
 }
 
+const SUMMARIZED_TIMINGS = 20
+
+const timeSpent = (snapshot: Metric.Metric.Snapshot) =>
+  snapshot.type === "Histogram" || snapshot.type === "Summary" ? snapshot.state.sum : undefined
+
+const longestTimings = (snapshots: ReadonlyArray<Metric.Metric.Snapshot>) => {
+  const timings = snapshots
+    .filter((snapshot) => timeSpent(snapshot) !== undefined)
+    .toSorted((a, b) => (timeSpent(b) ?? 0) - (timeSpent(a) ?? 0))
+    .slice(0, SUMMARIZED_TIMINGS)
+
+  return [...snapshots.filter((snapshot) => timeSpent(snapshot) === undefined), ...timings]
+}
+
 export const summary = (snapshots: ReadonlyArray<Metric.Metric.Snapshot>) =>
   Object.fromEntries(
-    snapshots.flatMap((snapshot) => {
+    longestTimings(snapshots).flatMap((snapshot) => {
       const state = stateOf(snapshot)
 
       return state === undefined ? [] : [[seriesName(snapshot), state] as const]

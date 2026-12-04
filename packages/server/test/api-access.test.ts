@@ -260,6 +260,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         "daemon.ping",
         "plugin.list",
         "daemon.concurrency",
+        "daemon.requests",
         "harness.list",
         "agent.list",
         "worktree.list",

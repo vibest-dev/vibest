@@ -1,9 +1,9 @@
-import * as Logging from "@vibest/client/logging"
+import { Logging } from "@vibest/client/logging"
 import { Forbidden } from "@vibest/protocol/errors"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import * as Daemon from "@vibest/server/daemon"
 import { HANDOFF_ENV } from "@vibest/server/server"
-import { Cause, Config, Console, Effect, Exit, FileSystem, Option, Predicate, type Runtime } from "effect"
+import { Cause, Config, Console, Effect, Exit, FileSystem, Layer, Option, Predicate, type Runtime } from "effect"
 
 import * as Platform from "#platform"
 
@@ -105,13 +105,18 @@ const runForeground = (handoff: boolean) =>
 
         if (!overridden) yield* Effect.sync(() => materializeEmbedded(layout.home))
         yield* Console.log(`vibestd log: ${layout.log}`)
-        yield* Platform.captureDaemonLog(layout.log)
         yield* Platform.restoreNormalJitPolicy
 
         return yield* Daemon.run(Platform.daemon, replacements, { handoff })
       }),
     ),
   )
+
+const daemonLog = Layer.unwrap(
+  Effect.gen(function* () {
+    return Logging.layer((yield* Layout).log)
+  }),
+)
 
 export const runDaemonMain = (argv: ReadonlyArray<string> = process.argv.slice(2)) => {
   const mode = parseDaemonArgs(argv)
@@ -126,8 +131,8 @@ export const runDaemonMain = (argv: ReadonlyArray<string> = process.argv.slice(2
   const program = runForeground(mode.handoff).pipe(
     printFailure,
     Effect.provideService(EmbeddedAssets, materializeEmbedded),
+    Effect.provide(daemonLog),
     Effect.provide(Layout.layer),
-    Effect.provide(Logging.layer),
     Effect.provideService(VibestCommand, Platform.selfCommand),
     Effect.provide(Platform.services),
   )

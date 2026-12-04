@@ -4,7 +4,21 @@ import { messageOf } from "@vibest/schema/error"
 import { SessionRefused, type Change, PluginInfo, PluginsNotActive, TraceEntry } from "@vibest/schema/plugin"
 import { Bounded } from "@vibest/util/bounded"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, Exit, Latch, Layer, Option, Predicate, Queue, Scope, Stream } from "effect"
+import {
+  Cause,
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Exit,
+  Latch,
+  Layer,
+  Option,
+  Predicate,
+  Queue,
+  Scope,
+  Stream,
+} from "effect"
 
 import { Agents } from "./agent/registry.ts"
 import { Bus } from "./bus.ts"
@@ -170,7 +184,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         Effect.flatMap((exit) =>
           Option.isNone(exit)
             ? Effect.logWarning(`plugin ${id}: teardown timed out; left to finish on its own`)
-            : Exit.isFailure(exit.value)
+            : Exit.isFailure(exit.value) && !Cause.hasInterruptsOnly(exit.value.cause)
               ? (level === "error" ? Effect.logError : Effect.logWarning)(
                   "failed to clean up plugin",
                   { "plugin.id": id },
@@ -222,7 +236,8 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           : undefined
 
       if (error === undefined) {
-        yield* Effect.log(`plugin ${plugin.id} loaded from ${candidate.source} (revision ${candidate.revision})`)
+        if (!candidate.source.startsWith("builtin:"))
+          yield* Effect.log(`plugin ${plugin.id} loaded from ${candidate.source} (revision ${candidate.revision})`)
 
         return running
       }

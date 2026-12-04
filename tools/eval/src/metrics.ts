@@ -1,6 +1,6 @@
 import { Predicate, Schema } from "effect"
 
-import type { HttpLogEntry, ToolCallTrace, TranscriptMetrics, TurnTrace } from "./types.ts"
+import type { HttpRequestCount, ToolCallTrace, TranscriptMetrics, TurnTrace } from "./types.ts"
 
 const isJsonObject = Schema.is(Schema.JsonObject)
 
@@ -67,27 +67,23 @@ const extractToolResultMap = (entries: ReadonlyArray<Schema.JsonObject>): Readon
   return results
 }
 
-export const parseVibestHttpLogs = (logContent: string): ReadonlyArray<HttpLogEntry> => {
-  const items: Array<HttpLogEntry> = []
+const RequestCounts = Schema.Array(
+  Schema.Struct({ method: Schema.String, route: Schema.String, status: Schema.Number, count: Schema.Number }),
+)
 
-  for (const line of logContent.split("\n")) {
-    if (!line.includes('message="Sent HTTP response"')) continue
-    const ts = /timestamp=(\S+)/.exec(line)?.[1] ?? ""
-    const span = Number(/http\.span=(\d+)/.exec(line)?.[1] ?? "0")
-    const method = /http\.method=(\S+)/.exec(line)?.[1] ?? ""
-    const url = /http\.url=(\S+)/.exec(line)?.[1] ?? ""
-    const status = Number(/http\.status=(\d+)/.exec(line)?.[1] ?? "0")
-
-    if (!method || !url || url === "/api/daemon/ping" || url === "/api/session") continue
-    items.push({ timestamp: ts, method, url, status, spanMs: span })
+export const parseRequestCounts = (json: string): ReadonlyArray<HttpRequestCount> => {
+  try {
+    return Schema.decodeUnknownSync(RequestCounts)(JSON.parse(json)).filter(
+      (r) => r.route !== "/api/daemon/ping" && r.route !== "/api/daemon/requests" && r.route !== "/api/session",
+    )
+  } catch {
+    return []
   }
-
-  return items
 }
 
 export const parsePiTranscript = (
   jsonlTexts: ReadonlyArray<string>,
-  httpLogs: ReadonlyArray<HttpLogEntry>,
+  httpRequests: ReadonlyArray<HttpRequestCount>,
   spillFiles: ReadonlyArray<string>,
 ) => {
   const entries: Array<Schema.JsonObject> = []
@@ -224,14 +220,14 @@ export const parsePiTranscript = (
   let httpCodeModeCalls = 0
   let httpAutomationCalls = 0
 
-  for (const log of httpLogs) {
-    if (log.status >= 400) httpErrorCount += 1
+  for (const row of httpRequests) {
+    if (row.status >= 400) httpErrorCount += row.count
 
-    if (log.url.startsWith("/api/mcp")) httpMcpCalls += 1
+    if (row.route.startsWith("/api/mcp")) httpMcpCalls += row.count
 
-    if (log.url.startsWith("/api/codemode")) httpCodeModeCalls += 1
+    if (row.route.startsWith("/api/codemode")) httpCodeModeCalls += row.count
 
-    if (log.url.startsWith("/api/automation")) httpAutomationCalls += 1
+    if (row.route.startsWith("/api/automation")) httpAutomationCalls += row.count
   }
 
   const metrics: TranscriptMetrics = {
@@ -250,7 +246,7 @@ export const parsePiTranscript = (
     cacheReadTokens,
     reasoningTokens,
     totalTokens,
-    httpRequestsTotal: httpLogs.length,
+    httpRequestsTotal: httpRequests.reduce((total, row) => total + row.count, 0),
     httpErrorCount,
     httpMcpCalls,
     httpCodeModeCalls,

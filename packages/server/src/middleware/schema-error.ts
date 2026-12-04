@@ -25,7 +25,6 @@ export const schemaErrorLayer = HttpApiMiddleware.layerSchemaErrorTransform(Sche
         kind: error.kind,
         endpoint: `${context.group.identifier}.${context.endpoint.identifier}`,
         route: `${context.endpoint.method} ${context.endpoint.path}`,
-        reason,
       }),
       Effect.as(
         HttpServerResponse.jsonUnsafe(
@@ -39,8 +38,5 @@ export const schemaErrorLayer = HttpApiMiddleware.layerSchemaErrorTransform(Sche
     )
   }
 
-  return Effect.logWarning("schema rejection").pipe(
-    Effect.annotateLogs({ kind: error.kind, reason }),
-    Effect.andThen(Effect.fail(new InvalidRequestError({ message: reason, kind: error.kind }))),
-  )
+  return Effect.fail(new InvalidRequestError({ message: reason, kind: error.kind }))
 })

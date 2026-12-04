@@ -1,6 +1,28 @@
-import { Config, Effect, Formatter, Layer, Logger, Option, Predicate, Random, References } from "effect"
+import {
+  Config,
+  Effect,
+  FileSystem,
+  Formatter,
+  Layer,
+  Logger,
+  Option,
+  Path,
+  Predicate,
+  Random,
+  References,
+  Schedule,
+  Stream,
+} from "effect"
 
-const logfmt = (run: string) =>
+export * as Logging from "./logging.ts"
+
+export const LOG_MAX_BYTES = 10 * 1024 * 1024
+export const LOG_KEEP_BYTES = 5 * 1024 * 1024
+export const LOG_TRIM_INTERVAL = "1 hour"
+export const LOG_TRIM_LOCK_STALE_MS = 5 * 60 * 1000
+const LOG_TRIM_CHUNK = 64 * 1024
+
+const formatter = (run: string) =>
   Logger.map(Logger.formatStructured, (output) => {
     const messages = Array.isArray(output.message) ? output.message : [output.message]
 
@@ -51,6 +73,85 @@ function format<A>(input: A) {
   return /^[^\s="\\]+$/.test(value) ? value : JSON.stringify(value)
 }
 
+export const fileLogger = (target: string, run: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    yield* fs.makeDirectory(path.dirname(target), { recursive: true })
+    const logger = yield* Logger.toFile(formatter(run), target, { flag: "a" })
+    yield* trim(target).pipe(
+      Effect.ignore,
+      Effect.repeat(Schedule.spaced(LOG_TRIM_INTERVAL)),
+      Effect.forkScoped({ startImmediately: true }),
+    )
+
+    return logger
+  })
+
+export const trim = Effect.fn("Logging.trim")(function* (
+  target: string,
+  limits: { readonly max?: number; readonly keep?: number } = {},
+) {
+  const max = limits.max ?? LOG_MAX_BYTES
+  const keep = limits.keep ?? LOG_KEEP_BYTES
+  const fs = yield* FileSystem.FileSystem
+  const lock = `${target}.trim`
+
+  const acquired = yield* Effect.acquireRelease(
+    fs.makeDirectory(lock).pipe(
+      Effect.as(true),
+      Effect.catchReason("PlatformError", "AlreadyExists", () => breakStaleLock(fs, lock)),
+    ),
+    (held) => (held ? fs.remove(lock, { recursive: true }).pipe(Effect.ignore) : Effect.void),
+  )
+
+  if (!acquired) return
+  const size = Number((yield* fs.stat(target)).size)
+
+  if (size <= max) return
+  const handle = yield* fs.open(target, { flag: "r+" })
+  const start = yield* lineStart(handle, size - keep)
+  yield* handle.seek(0n, "start")
+
+  const written = yield* fs.stream(target, { offset: start, chunkSize: LOG_TRIM_CHUNK }).pipe(
+    Stream.runFoldEffect(
+      () => 0,
+      (total, chunk) => handle.writeAll(chunk).pipe(Effect.as(total + chunk.length)),
+    ),
+  )
+
+  yield* handle.truncate(written)
+}, Effect.scoped)
+
+const breakStaleLock = (fs: FileSystem.FileSystem, lock: string) =>
+  Effect.gen(function* () {
+    const info = yield* fs.stat(lock).pipe(Effect.option)
+    const modified = Option.flatMap(info, (value) => value.mtime)
+
+    if (Option.isNone(modified)) return false
+
+    if (Date.now() - modified.value.getTime() < LOG_TRIM_LOCK_STALE_MS) return false
+    yield* fs.remove(lock, { recursive: true }).pipe(Effect.ignore)
+
+    return false
+  })
+
+const lineStart = (handle: FileSystem.File, from: number) =>
+  Effect.gen(function* () {
+    let cursor = from
+
+    while (true) {
+      yield* handle.seek(BigInt(cursor), "start")
+      const chunk = yield* handle.readAlloc(LOG_TRIM_CHUNK)
+
+      if (Option.isNone(chunk)) return cursor
+      const newline = chunk.value.indexOf(10)
+
+      if (newline !== -1) return cursor + newline + 1
+      cursor += chunk.value.length
+    }
+  })
+
 const levels = { DEBUG: "Debug", INFO: "Info", WARN: "Warn", ERROR: "Error" } as const
 
 const levelNamed = new Map(Object.entries(levels))
@@ -58,17 +159,24 @@ const levelNamed = new Map(Object.entries(levels))
 const minimumLogLevel = Layer.effect(
   References.MinimumLogLevel,
   Config.option(Config.String("VIBEST_LOG_LEVEL")).pipe(
-    Effect.map((value) => {
-      const name = Option.getOrElse(value, () => "").toUpperCase()
-
-      return levelNamed.get(name) ?? levels.INFO
-    }),
+    Effect.map((value) => levelNamed.get(Option.getOrElse(value, () => "").toUpperCase()) ?? levels.INFO),
     Effect.orElseSucceed(() => levels.INFO),
   ),
 )
 
-const runLogger = Random.nextIntBetween(0, 0xffffffff).pipe(
-  Effect.map((n) => Logger.withConsoleError(logfmt(n.toString(16).padStart(8, "0")))),
+const printsLogs = Config.String("VIBEST_PRINT_LOGS").pipe(
+  Config.withDefault(""),
+  Effect.map((value) => value === "1"),
+  Effect.orElseSucceed(() => false),
 )
 
-export const layer = Layer.mergeAll(Logger.layer([runLogger]), minimumLogLevel)
+export const layer = (target: string) =>
+  Layer.unwrap(
+    Effect.gen(function* () {
+      const run = (yield* Random.nextIntBetween(0, 0xffffffff)).toString(16).padStart(8, "0")
+      const stderrLogger = (yield* printsLogs) ? [Logger.withConsoleError(formatter(run))] : []
+      const loggers = Logger.layer([fileLogger(target, run), ...stderrLogger], { mergeWithExisting: false })
+
+      return Layer.mergeAll(loggers.pipe(Layer.orDie), minimumLogLevel)
+    }),
+  )
