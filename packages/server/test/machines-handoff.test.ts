@@ -378,7 +378,7 @@ describe("handoff between machines", () => {
       const ran = yield* asEntry(a.raw["server.session"]["session.run"](runPayload("FIRST-TASK", { machine: "mb" })))
       yield* placed(b.db.session.getSession(ran.id))
       yield* until(b.db.session.openExecution(ran.id), (execution) => execution !== undefined)
-      yield* b.run(writeEnd(ran.id, "pi", { text: "LAST-COMPLETED-ON-B" }))
+      yield* b.run(writeEnd(ran.id, "pi", { text: "LAST-COMPLETED-ON-B" }, -1000))
 
       const result = asEntry(a.raw["server.session"]["session.get"]({ params: { id: ran.id } })).pipe(
         Effect.map((got) => got.reply?.text),
