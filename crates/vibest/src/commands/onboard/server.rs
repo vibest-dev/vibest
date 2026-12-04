@@ -3,28 +3,17 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use vibest_api::{
-    CallerHeaders, Client, ServerOptions, ensure_server, socket_path_in, vibest_home,
-};
+use vibest_api::{CallerHeaders, Client, socket_path_in, vibest_home};
 use vibest_api_types::{PROTOCOL, PingResult};
 
 use crate::caller::check_user_only;
-use crate::rpc::{format_incompatible_server, write_stderr_line};
+use crate::rpc::{ensure_server_async, format_incompatible_server, write_stderr_line};
 
 pub fn launch_failed(message: impl Into<String>) -> String {
     format!("LaunchFailed: {}", message.into())
 }
 
-pub fn block_on<T, F>(future: F) -> Result<T, String>
-where
-    F: Future<Output = Result<T, String>>,
-{
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| launch_failed(format!("failed to start async runtime: {error}")))?;
-    runtime.block_on(future)
-}
+pub use crate::rpc::block_on;
 
 pub fn check_protocol(socket: &Path, ping: &PingResult) -> Result<(), String> {
     if ping.protocol == Some(f64::from(PROTOCOL)) {
@@ -38,19 +27,11 @@ pub async fn connect_server_at(
     headers: CallerHeaders,
     start_on_unreachable: bool,
 ) -> Result<(Client, PingResult), String> {
-    let ping_client = Client::unix(socket).map_err(|error| error.to_string())?;
-    let ping = match ping_client.ping().await {
-        Ok(ping) => ping,
-        Err(error) if start_on_unreachable && error.is_connect_error() => {
-            let options = ServerOptions::from_env().map_err(|err| err.to_string())?;
-            ensure_server(&options)
-                .await
-                .map_err(|err| err.to_string())?
-        }
-        Err(error) => return Err(error.to_string()),
-    };
-    check_protocol(socket, &ping)?;
-    Ok((ping_client.with_headers(headers), ping))
+    let ping = ensure_server_async(socket, !start_on_unreachable)
+        .await
+        .map_err(|error| error.0)?;
+    let client = Client::unix_with_headers(socket, headers).map_err(|error| error.to_string())?;
+    Ok((client, ping))
 }
 
 pub async fn connect_server(headers: CallerHeaders) -> Result<(Client, PingResult), String> {

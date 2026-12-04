@@ -24,7 +24,6 @@ use vibest::commands::doctor::{
     agent_definition_findings, doctor_verdict, plain_harness_problem, render_report,
     runtime_sections,
 };
-use vibest::commands::server::parse_yes_no_answer;
 use vibest::commands::update::{ServerPlanAction, server_plan};
 use vibest_api_types::{
     AgentListResponse, AgentListResponseInvalidItem, PROTOCOL, PingResult,
@@ -304,14 +303,6 @@ fn server_plan_and_yes_no_parser_match_typescript() {
         server_plan(Some(&ping), "2.0.0", &target_cmd),
         ServerPlanAction::Keep
     );
-
-    assert!(!parse_yes_no_answer(None, true));
-    assert!(!parse_yes_no_answer(None, false));
-    assert!(parse_yes_no_answer(Some(""), true));
-    assert!(!parse_yes_no_answer(Some(""), false));
-    assert!(parse_yes_no_answer(Some(" y "), false));
-    assert!(parse_yes_no_answer(Some("YES"), false));
-    assert!(!parse_yes_no_answer(Some("n"), true));
 }
 
 #[test]

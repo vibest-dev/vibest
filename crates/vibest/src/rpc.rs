@@ -33,11 +33,13 @@ pub enum RequestedFailure {
 }
 
 pub fn block_on<F: Future>(future: F) -> F::Output {
-    tokio::runtime::Builder::new_current_thread()
+    let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .expect("build tokio current-thread runtime")
-        .block_on(future)
+        .expect("build tokio current-thread runtime");
+    let output = runtime.block_on(future);
+    runtime.shutdown_background();
+    output
 }
 
 pub fn write_json_line(value: &Value) -> Option<()> {
@@ -164,14 +166,17 @@ pub async fn ensure_server_async(
 ) -> Result<PingResult, ServerConnectError> {
     let probe_client =
         Client::unix(socket).map_err(|error| ServerConnectError(error.to_string()))?;
-    if let Ok(ping) = probe_client.ping().await {
-        return if ping_matches_protocol(&ping) {
-            Ok(ping)
-        } else {
-            Err(ServerConnectError(format_incompatible_server(
+    match probe_client.ping().await {
+        Ok(ping) if ping_matches_protocol(&ping) => return Ok(ping),
+        Ok(ping) => {
+            return Err(ServerConnectError(format_incompatible_server(
                 socket, &ping,
-            )))
-        };
+            )));
+        }
+        Err(error) if error.status().is_some() => {
+            return Err(ServerConnectError(error.to_string()));
+        }
+        Err(_) => {}
     }
 
     if is_agent {

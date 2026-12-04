@@ -228,6 +228,10 @@ pub fn ask_confirm_timeout(prompt: &str, default_yes: bool, timeout: Duration) -
     parse_confirm_answer(ask_line_timeout(&full_prompt, timeout), default_yes)
 }
 
+pub fn ask_yes_no(question: &str, timeout: Duration, default_yes: bool) -> bool {
+    parse_confirm_answer(ask_line_timeout(question, timeout), default_yes)
+}
+
 pub fn ask_confirm(prompt: &str, default_yes: bool) -> bool {
     ask_confirm_timeout(prompt, default_yes, DEFAULT_PROMPT_TIMEOUT)
 }

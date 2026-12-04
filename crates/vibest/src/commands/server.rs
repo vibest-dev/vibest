@@ -3,8 +3,6 @@ pub(crate) mod restart_agents;
 pub mod status;
 
 use std::ffi::OsString;
-use std::future::Future;
-use std::io::{self, IsTerminal, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -53,15 +51,7 @@ pub fn run(command: &ServerCommand) -> ExitCode {
     }
 }
 
-pub(crate) fn block_on<F: Future>(future: F) -> F::Output {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("build tokio current-thread runtime");
-    let output = runtime.block_on(future);
-    runtime.shutdown_background();
-    output
-}
+pub(crate) use crate::rpc::block_on;
 
 fn run_start() -> ExitCode {
     if let Err(message) = check_user_only("server start") {
@@ -298,67 +288,4 @@ pub(crate) fn server_options_for_target(
             .push((OsString::from("VIBEST_CLI"), OsString::from(program)));
     }
     Ok(options)
-}
-
-pub(crate) fn is_interactive() -> bool {
-    io::stdin().is_terminal() && io::stdout().is_terminal()
-}
-
-pub fn parse_yes_no_answer(line: Option<&str>, default_yes: bool) -> bool {
-    let Some(raw) = line else {
-        return false;
-    };
-    let trimmed = raw.trim();
-    if default_yes && trimmed.is_empty() {
-        return true;
-    }
-    trimmed.eq_ignore_ascii_case("y") || trimmed.eq_ignore_ascii_case("yes")
-}
-
-async fn ask_line(question: &str, timeout: Duration) -> Option<String> {
-    {
-        let mut stdout = io::stdout().lock();
-        let _ = stdout
-            .write_all(question.as_bytes())
-            .and_then(|()| stdout.flush());
-    }
-
-    let read_task = tokio::task::spawn_blocking(|| {
-        let mut stdin = io::stdin().lock();
-        let mut bytes = Vec::new();
-        let mut buf = [0u8; 1];
-        loop {
-            match stdin.read(&mut buf) {
-                Ok(0) => {
-                    if bytes.is_empty() {
-                        return None;
-                    }
-                    break;
-                }
-                Ok(_) => {
-                    if buf[0] == b'\n' {
-                        break;
-                    }
-                    bytes.push(buf[0]);
-                }
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                Err(_) => return None,
-            }
-        }
-        if bytes.last() == Some(&b'\r') {
-            bytes.pop();
-        }
-        Some(String::from_utf8_lossy(&bytes).into_owned())
-    });
-
-    tokio::time::timeout(timeout, read_task)
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .flatten()
-}
-
-pub(crate) async fn ask_yes_no(question: &str, timeout: Duration, default_yes: bool) -> bool {
-    let answer = ask_line(question, timeout).await;
-    parse_yes_no_answer(answer.as_deref(), default_yes)
 }
