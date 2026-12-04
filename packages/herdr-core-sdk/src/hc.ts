@@ -1,7 +1,9 @@
-import { Cause, Effect, Option, Schema, Stream } from "effect"
+import { Cause, Config, Context, Effect, Layer, Option, type Path, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 
 import { GENERATION, METHODS, MIN_VERSION, type SubscribeResult } from "./generated/api.js"
+import { SocketConnector } from "./socket-connector.js"
+import { defaultSocketPath } from "./socket-path.js"
 
 export type Method = keyof typeof METHODS
 
@@ -99,7 +101,19 @@ export interface HcClient {
   readonly subscribe: (params: ParamsOf<"events.subscribe">) => Stream.Stream<Notice, HcFailure>
 }
 
-export type Connector = (endpoint: string) => Effect.Effect<Socket.Socket>
+export class Hc extends Context.Service<Hc, HcClient>()("@vibest/herdr-core-sdk/Hc") {
+  static readonly make = (socketPath: string): Effect.Effect<HcClient, never, SocketConnector> =>
+    Effect.map(SocketConnector, (connect) => makeClient(socketPath, connect))
+  static readonly layer = (
+    options: { readonly socketPath?: string } = {},
+  ): Layer.Layer<Hc, Config.ConfigError, SocketConnector | Path.Path> =>
+    Layer.effect(
+      Hc,
+      (options.socketPath !== undefined ? Effect.succeed(options.socketPath) : defaultSocketPath()).pipe(
+        Effect.flatMap(Hc.make),
+      ),
+    )
+}
 
 const ErrorBody = Schema.Struct({
   code: Schema.Number,
@@ -121,7 +135,7 @@ const decodeLine = Schema.decodeUnknownEffect(Schema.fromJsonString(Message))
 const encodeLine = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))
 const decodeEvent = Schema.decodeUnknownEffect(HcEvent)
 
-export const hcClient = (socketPath: string, connect: Connector): HcClient => {
+function makeClient(socketPath: string, connect: SocketConnector["Service"]): HcClient {
   let nextId = 0
 
   const transport = (method: string) => (e: { readonly message: string }) =>
@@ -247,3 +261,6 @@ export const hcClient = (socketPath: string, connect: Connector): HcClient => {
 
   return { socketPath, call, hello, subscribe }
 }
+
+export const fromEnv = (): Effect.Effect<HcClient, Config.ConfigError, SocketConnector | Path.Path> =>
+  defaultSocketPath().pipe(Effect.flatMap(Hc.make))

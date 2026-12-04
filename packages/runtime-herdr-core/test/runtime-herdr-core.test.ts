@@ -2,9 +2,10 @@ import childProcess from "node:child_process"
 import fs from "node:fs"
 import path from "node:path"
 
-import { NodeFileSystem, NodePath, NodeSocket } from "@effect/platform-node-shared"
+import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest"
-import { type HcClient, hcClient } from "@vibest/herdr-core-sdk"
+import { Hc, SocketConnector } from "@vibest/herdr-core-sdk"
+import * as HcBun from "@vibest/herdr-core-sdk/bun"
 import { runtimeContract } from "@vibest/plugin/testing"
 import { Effect, Predicate, Ref, Stream } from "effect"
 
@@ -53,10 +54,11 @@ const until = <A, E>(read: Effect.Effect<A, E>, ok: (a: A) => boolean, what: str
   })
 
 const withRuntime = <A, E, R>(
-  body: (runtime: Effect.Success<ReturnType<typeof make>>, hc: HcClient) => Effect.Effect<A, E, R>,
+  body: (runtime: Effect.Success<ReturnType<typeof make>>, hc: Hc["Service"]) => Effect.Effect<A, E, R>,
 ) =>
   Effect.gen(function* () {
-    const connect = (at: string) => Effect.succeed(hcClient(at, (endpoint) => NodeSocket.makeNet({ path: endpoint })))
+    const connector = yield* SocketConnector
+    const connect = (at: string) => Hc.make(at).pipe(Effect.provideService(SocketConnector, connector))
     const hc = yield* connect(socketPath)
 
     const runtime = yield* make({
@@ -67,7 +69,12 @@ const withRuntime = <A, E, R>(
     })
 
     return yield* body(runtime, hc)
-  }).pipe(Effect.scoped, Effect.provide(NodeFileSystem.layer), Effect.provide(NodePath.layer))
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(HcBun.layer),
+    Effect.provide(NodeFileSystem.layer),
+    Effect.provide(NodePath.layer),
+  )
 
 describe.skipIf(!hcOnPath)("runtime-herdr-core against an isolated herdr-core", () => {
   beforeAll(() => {

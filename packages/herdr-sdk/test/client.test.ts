@@ -1,16 +1,10 @@
-import { BunServices, BunSocket, BunSocketServer } from "@effect/platform-bun"
+import { BunServices, BunSocketServer } from "@effect/platform-bun"
 import { assert, layer } from "@effect/vitest"
-import { Cause, Effect, FileSystem, Option, Path, Schema, Stream } from "effect"
+import { Cause, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 
-import {
-  type EventFrame,
-  herdrClient,
-  HerdrProtocolMismatch,
-  PROTOCOL,
-  type results,
-  verifyProtocol,
-} from "../src/index.js"
+import * as HerdrBun from "../src/bun.js"
+import { type EventFrame, Herdr, HerdrProtocolMismatch, PROTOCOL, type results } from "../src/index.js"
 
 const decodeRequest = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ id: Schema.String, method: Schema.String })),
@@ -57,14 +51,14 @@ const fakeServer = (protocol: number = PROTOCOL) =>
     const server = yield* BunSocketServer.make({ path: socketPath })
     yield* Effect.forkScoped(server.run(fakeHerdr(protocol)))
 
-    return { herdr: herdrClient(socketPath, (endpoint) => BunSocket.makeNet({ path: endpoint })), dir }
+    return { herdr: yield* Herdr.make(socketPath), dir }
   })
 
-layer(BunServices.layer)("Herdr client", (it) => {
+layer(Layer.mergeAll(BunServices.layer, HerdrBun.layer))("Herdr client", (it) => {
   it.effect("verifyProtocol accepts the generated protocol and refuses another", () =>
     Effect.gen(function* () {
-      yield* verifyProtocol((yield* fakeServer()).herdr)
-      const e = yield* Effect.flip(verifyProtocol((yield* fakeServer(PROTOCOL + 1)).herdr))
+      yield* Herdr.verifyProtocol((yield* fakeServer()).herdr)
+      const e = yield* Effect.flip(Herdr.verifyProtocol((yield* fakeServer(PROTOCOL + 1)).herdr))
       assert.instanceOf(e, HerdrProtocolMismatch)
       assert.deepInclude(e, { expected: PROTOCOL, actual: PROTOCOL + 1, serverVersion: "test" })
     }),
