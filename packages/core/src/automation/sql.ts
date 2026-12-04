@@ -239,6 +239,14 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
           time_updated = ${patch.timeUpdated}
       WHERE id = ${id} AND status = 'paused'`.pipe(Effect.asVoid),
 
+  replaceAction: (id: string, action: Automation.Action, now: number) =>
+    sql`UPDATE automation
+      SET action = ${JSON.stringify(action)},
+          failures = 0,
+          retry_at = NULL,
+          time_updated = ${now}
+      WHERE id = ${id} AND status <> 'done'`.pipe(Effect.asVoid),
+
   remove: (id: string) => sql`DELETE FROM automation WHERE id = ${id}`.pipe(Effect.asVoid),
 
   nextDue: () =>

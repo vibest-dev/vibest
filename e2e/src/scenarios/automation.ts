@@ -2,7 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { expect, until } from "../world.ts"
+import { expect, row, until } from "../world.ts"
 import { decisionCall, decisionServer, localProvider, start, UNREACHABLE, writeConfig, saveKey } from "./providers.ts"
 
 const checks: ReadonlyArray<Check> = [
@@ -53,7 +53,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "a script that does not fit the current CodeMode API is refused at create, and a saved one pauses when vibestd restarts",
     run: async (w) => {
-      await w.ok(["server", "start"])
+      await w.entry()
 
       const missing = path.join(w.root, "missing.js")
       await fs.writeFile(missing, "return await tools.vibest.no_such_tool({})")
@@ -95,10 +95,77 @@ const checks: ReadonlyArray<Check> = [
         `paused automations: ${JSON.stringify(listed)}`,
       )
 
+      const attention = await w.ok(["attention", "ls"])
+
+      expect(
+        attention.includes(created.id) && attention.includes("vibest automation update"),
+        `attention after pausing an automation no session created: ${attention}`,
+      )
+
       const resumed = await w.vibest(["automation", "resume", created.id])
       expect(
         resumed.code !== 0 && `${resumed.stdout}${resumed.stderr}`.includes("tools.vibest.session_list does not exist"),
         `resume of a script that still does not fit: ${resumed.code} ${resumed.stdout}${resumed.stderr}`,
+      )
+    },
+  },
+  {
+    id: "AUTO10",
+    title:
+      "a script that fails at run is paused, its creating session is told how to repair it, and automation update resumes it",
+    run: async (w) => {
+      await w.entry()
+      const entry = (await w.entryOf(w.repository))!
+      const broken = path.join(w.root, "broken.js")
+      const fixed = path.join(w.root, "fixed.js")
+
+      await fs.writeFile(broken, "return 42")
+      await fs.writeFile(fixed, "return { state: { repaired: true } }")
+
+      const created = JSON.parse(
+        await w.okViaEntry(["automation", "create", "repairable", "--every", "1 hour", "--code-file", broken]),
+      ) as { id: string }
+
+      await w.ok(["automation", "run-now", created.id])
+
+      const paused = JSON.parse(await w.ok(["automation", "get", created.id])) as { status?: string }
+
+      expect(paused.status === "paused", `automation after a failing run: ${JSON.stringify(paused)}`)
+
+      const notice = () =>
+        row<{ content: string }>(
+          w,
+          "SELECT content FROM inbox WHERE recipient_session_id = ? AND sender_type = 'vibest' AND content LIKE ?",
+          entry,
+          `%${created.id}%`,
+        )
+
+      await until("the creating session to receive the paused notice", () => notice() !== undefined)
+      const text = notice()!.content
+
+      expect(
+        text.includes(`vibest automation update ${created.id}`) && text.includes("vibest mcp ls --types"),
+        `paused notice: ${text}`,
+      )
+
+      const updated = JSON.parse(await w.ok(["automation", "update", created.id, "--code-file", fixed])) as {
+        status?: string
+        failures?: number
+      }
+
+      expect(updated.status === "active", `automation after update: ${JSON.stringify(updated)}`)
+
+      await w.ok(["automation", "run-now", created.id])
+
+      const ran = JSON.parse(await w.ok(["automation", "get", created.id])) as {
+        status?: string
+        lastOutcome?: string
+        state?: { repaired?: boolean }
+      }
+
+      expect(
+        ran.status === "active" && ran.lastOutcome === "fired" && ran.state?.repaired === true,
+        `automation after the repaired run: ${JSON.stringify(ran)}`,
       )
     },
   },

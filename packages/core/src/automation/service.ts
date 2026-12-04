@@ -21,6 +21,7 @@ import {
 
 import { sessionMcpScope } from "../agent/mcp-scope.ts"
 import { Agents } from "../agent/registry.ts"
+import { AttentionStore } from "../attention/store.ts"
 import { CodeMode } from "../codemode.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Mcp } from "../mcp.ts"
@@ -32,6 +33,7 @@ import { SessionStore } from "../session/store.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
 import { FAILED_RETRY, LATE_AFTER, createExecutor } from "./execute.ts"
+import { AutomationNotice } from "./notice.ts"
 import {
   computeInitialDue,
   computeResumeDue,
@@ -62,6 +64,10 @@ export interface Interface {
   readonly get: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError>
   readonly pause: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError>
   readonly resume: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError | Automation.InvalidError>
+  readonly update: (
+    id: string,
+    input: Automation.UpdateInput,
+  ) => Effect.Effect<Automation.Info, Automation.NotFoundError | Automation.InvalidError>
   readonly remove: (id: string) => Effect.Effect<void, Automation.NotFoundError>
   readonly tick: Effect.Effect<void>
   readonly runNow: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError | Automation.InvalidError>
@@ -71,6 +77,7 @@ export class Service extends Context.Service<Service, Interface>()("vibest/Autom
 
 export const make = Effect.gen(function* () {
   const store = yield* AutomationStore.Service
+  const attention = yield* AttentionStore.Service
   const secrets = yield* Secret.Service
   const codemode = yield* CodeMode.Service
   const mcp = yield* Mcp.Service
@@ -97,8 +104,9 @@ export const make = Effect.gen(function* () {
   const cancel = (key: string): Effect.Effect<void> => FiberMap.remove(timers, key)
 
   const resolveMcpScope = (sessionId: string) => sessionMcpScope(sessionStore, agents, sessionId)
+  const notifyPaused = AutomationNotice.make({ sessions, attention })
 
-  const { pauseWith, executeRow } = createExecutor({ store, codemode, sessions, resolveMcpScope })
+  const { pauseWith, executeRow } = createExecutor({ store, notifyPaused, codemode, sessions, resolveMcpScope })
 
   const { syncWatches, hasWatch } = yield* createWatchManager({
     store,
@@ -202,20 +210,12 @@ export const make = Effect.gen(function* () {
     const row = yield* store.getRow(info.id)
 
     if (row === undefined) return
-    const now = yield* Clock.currentTimeMillis
 
-    yield* pauseWith(row, now, AutomationCode.boundedOutput(`Paused: ${misfitReason(checked.failure)}`))
-
-    if (info.sessionId === undefined) return
-
-    yield* sessions
-      .send(
-        info.sessionId,
-        `Automation ${info.name} (${info.id}) is paused: ${misfitReason(checked.failure)}\nFix it by creating the automation again with a script that fits, then remove this one; \`vibest automation resume ${info.id}\` checks the script again.`,
-        { type: "vibest" },
-        `aut:${info.id}:check:${now}`,
-      )
-      .pipe(logFailure("automation paused notice"))
+    yield* pauseWith(
+      row,
+      yield* Clock.currentTimeMillis,
+      AutomationCode.boundedOutput(`Paused: ${misfitReason(checked.failure)}`),
+    )
   })
 
   const pauseMisfits = store
@@ -367,6 +367,35 @@ export const make = Effect.gen(function* () {
     return resumed
   })
 
+  const update = Effect.fn("Automation.update")(function* (
+    id: string,
+    input: Automation.UpdateInput,
+  ): Effect.fn.Return<Automation.Info, Automation.NotFoundError | Automation.InvalidError> {
+    const row = yield* store.requireRow(id)
+    const info = toInfo(row)
+
+    if (info.action.type !== "code") {
+      return yield* new Automation.InvalidError({ message: `Automation ${id} has no script to replace` })
+    }
+
+    if (info.status === "done") {
+      return yield* new Automation.InvalidError({ message: `Automation ${id} is already done` })
+    }
+
+    const checked = AutomationCode.validateCode(codemode, input.code)
+
+    if (Result.isFailure(checked)) {
+      return yield* new Automation.InvalidError({ message: misfitReason(checked.failure) })
+    }
+
+    const action = { ...info.action, code: input.code }
+    const now = yield* Clock.currentTimeMillis
+
+    yield* runLocks.withLock(info.id)(store.replaceAction(info.id, action, now))
+
+    return yield* resume(info.id)
+  })
+
   const remove = Effect.fn("Automation.remove")(function* (id: string) {
     const info = yield* store.get(id)
     yield* store.remove(info.id)
@@ -412,6 +441,7 @@ export const make = Effect.gen(function* () {
     get,
     pause,
     resume,
+    update,
     remove,
     tick,
     runNow,
@@ -426,6 +456,7 @@ export const node = LayerNode.make({
   deps: [
     Secret.node,
     AutomationStore.node,
+    AttentionStore.node,
     CodeMode.node,
     Mcp.node,
     Session.node,

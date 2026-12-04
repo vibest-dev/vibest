@@ -162,6 +162,7 @@
     "automation.get": "agent",
     "automation.pause": "agent",
     "automation.resume": "agent",
+    "automation.update": "agent",
     "automation.remove": "agent",
     "automation.tick": "agent",
     "automation.runNow": "agent",
@@ -10716,6 +10717,107 @@
             }
           },
           "summary": "Get one automation by id"
+        },
+        "patch": {
+          "tags": [
+            "automation"
+          ],
+          "operationId": "automation.update",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "AutomationInfo",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AutomationInfo"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "AutomationInvalidError | InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AutomationInvalidErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "InvalidCaller | Forbidden",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "AutomationNotFoundError | NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AutomationNotFoundErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "Replace the script of a code automation; once it passes the check, the automation resumes",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationUpdateInput"
+                }
+              }
+            },
+            "required": true
+          }
         },
         "delete": {
           "tags": [
@@ -21447,6 +21549,19 @@
         "AutomationId": {
           "type": "string",
           "pattern": "^aut_"
+        },
+        "AutomationUpdateInput": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "additionalProperties": false
         },
         "AutomationCreateInput": {
           "type": "object",

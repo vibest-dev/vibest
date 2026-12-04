@@ -148,6 +148,12 @@ pub mod endpoints {
         path: "/api/automation/{id}",
         sse: false,
     };
+    pub const AUTOMATION_UPDATE: Endpoint = Endpoint {
+        id: "automation.update",
+        method: HttpMethod::Patch,
+        path: "/api/automation/{id}",
+        sse: false,
+    };
     pub const AUTOMATION_REMOVE: Endpoint = Endpoint {
         id: "automation.remove",
         method: HttpMethod::Delete,
@@ -689,6 +695,7 @@ pub mod endpoints {
         AUTOMATION_CREATE,
         AUTOMATION_TICK,
         AUTOMATION_GET,
+        AUTOMATION_UPDATE,
         AUTOMATION_REMOVE,
         AUTOMATION_PAUSE,
         AUTOMATION_RESUME,
@@ -1096,6 +1103,11 @@ pub struct AutomationTriggerEvery {
     pub every: AutomationDuration,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tz: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AutomationUpdateInput {
+    pub code: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3157,6 +3169,10 @@ pub type AutomationCreateRequest = AutomationCreateInput;
 pub type AutomationCreateResponse = AutomationInfo;
 
 pub type AutomationGetResponse = AutomationInfo;
+
+pub type AutomationUpdateRequest = AutomationUpdateInput;
+
+pub type AutomationUpdateResponse = AutomationInfo;
 
 pub type AutomationPauseResponse = AutomationInfo;
 

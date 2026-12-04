@@ -210,6 +210,12 @@ export const CreateInput = Schema.Struct({
 
 export type CreateInput = typeof CreateInput.Type
 
+export const UpdateInput = Schema.Struct({
+  code: Schema.NonEmptyString,
+}).annotate({ identifier: "AutomationUpdateInput" })
+
+export type UpdateInput = typeof UpdateInput.Type
+
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()(
   "AutomationNotFoundError",
   {

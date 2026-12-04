@@ -67,4 +67,6 @@ vibest automation create <name> \
   - `vibest automation get <id>` — inspect full details, `runCount`, `state`, and schedule.
   - `vibest automation pause <id>` / `vibest automation resume <id>` — pause or resume an automation.
   - `vibest automation run-now <id>` — trigger an immediate run and return its result.
+  - `vibest automation update <id> --code-file <file>` — replace the script of a code automation; it is checked like at create, and once it passes the failure count is cleared and a paused automation resumes.
   - `vibest automation remove <id>` — delete an automation.
+- Your code automations are yours to keep working. A script is checked against the tools CodeMode offers now when you create it; one that does not fit is refused with the errors. When one of them is paused (its script stopped fitting after an update, it returned an invalid result, or it kept failing), you get a message naming it, why, and the commands to repair it: read the current tools with `vibest mcp ls --types`, fix the script, and run `vibest automation update <id> --code-file <file>` without waiting to be asked.

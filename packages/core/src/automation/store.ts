@@ -70,6 +70,10 @@ export const make = Effect.gen(function* () {
       return toInfo(yield* requireRow(existing.id))
     }),
 
+    replaceAction: Effect.fn("AutomationStore.replaceAction")((id: string, action: Automation.Action, now: number) =>
+      queries.replaceAction(id, action, now).pipe(Effect.orDie),
+    ),
+
     remove: Effect.fn("AutomationStore.remove")(function* (id: string) {
       const existing = yield* requireRow(id)
       yield* queries.remove(existing.id).pipe(Effect.orDie)

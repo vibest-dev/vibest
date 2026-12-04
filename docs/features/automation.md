@@ -31,11 +31,11 @@ Automations live in a single operational SQLite table (`automation`, created by 
 
 ## AUTO6. Failure backoff and auto-pause protection
 
-Transient failures in scheduled CodeMode runs back off by 1 minute and auto-pause after 3 consecutive failures (`MAX_CODE_FAILURES = 3`). Invalid code errors (parse errors, forbidden tools, invalid return shapes), failed delivery handoffs, and event-stream invalidations pause immediately with a bounded diagnostic in `lastOutput`.
+Transient failures in scheduled CodeMode runs back off by 1 minute and auto-pause after 3 consecutive failures (`MAX_CODE_FAILURES = 3`). Invalid code errors (parse errors, forbidden tools, invalid return shapes), failed delivery handoffs, and event-stream invalidations pause immediately with a bounded diagnostic in `lastOutput`. Every automatic pause of a code automation sends the repair notice of AUTO10.
 
 ## AUTO7. HttpApi surface, server capability, and `vibest automation` CLI
 
-`vibestd` advertises `capabilities.automation: true` in `daemon.ping`, exposes the `server.automation` HttpApi group (`/api/automation`, `/api/automation/:id`, `/pause`, `/resume`, `/run-now`, `/tick`) documented in `packages/protocol/openapi.json`, and the CLI exposes `vibest automation create|ls|get|pause|resume|remove|rm|run-now`.
+`vibestd` advertises `capabilities.automation: true` in `daemon.ping`, exposes the `server.automation` HttpApi group (`/api/automation`, `/api/automation/:id` with `GET`, `PATCH` and `DELETE`, `/pause`, `/resume`, `/run-now`, `/tick`) documented in `packages/protocol/openapi.json`, and the CLI exposes `vibest automation create|ls|get|pause|resume|update|remove|rm|run-now`.
 
 ## AUTO8. Decision models inside a code gate
 
@@ -53,7 +53,23 @@ spread or computed key leaves the required ones unchecked). Tools of other MCP s
 those servers, and neither is a script that binds a name `tools` of its own. The check runs when an automation is created (a script that
 fails is refused with the errors, one per line with its line number), when vibestd starts (so after every update or
 `codemode.vibest` change) for every active automation, and on `resume`. An active automation whose script fails when
-vibestd starts is paused with the errors in `lastOutput`, which `vibest automation ls` and `get` show, and its creating
-session gets a notice with them; `resume` refuses while the script still fails. Working means a script calling a tool
+vibestd starts is paused with the errors in `lastOutput`, which `vibest automation ls` and `get` show, and gets the
+repair notice of AUTO10; `resume` refuses while the script still fails. Working means a script calling a tool
 that does not exist is refused at create, and a saved script whose tool the allowlist no longer offers is paused with
 the reason when vibestd restarts and cannot be resumed.
+
+## AUTO10. Paused code automations are repaired by the agent that created them
+
+vibest never rewrites a script; the agent that created the automation repairs it. Every automatic pause of a code
+automation (the startup check of AUTO9, an invalid result, a failed handoff, repeated failed runs, an invalidated event
+stream) goes through one notice: a message from vibest to the creating session that names the automation (id, name,
+trigger), gives the reason (the check errors or the bounded last output), and lists the commands to repair it without
+asking: `vibest mcp ls --types` for the tools a script can call now, `vibest automation get <id>` for the script and its
+output, `vibest automation update <id> --code-file <file>`, or `vibest automation remove <id>`. When no session created the
+automation, or that session is archived or gone, the notice opens an item in the user's attention queue of the
+automation's project instead, so the user can hand it to a session. `vibest automation update <id>` (`PATCH
+/api/automation/:id`) replaces the script of a code automation and keeps its id, trigger, state and run history; the new
+script gets the same check as create and is refused with the errors when it fails; when it passes, the failure count is
+cleared and a paused automation resumes. Working means a script that fails at run pauses the automation, its creating
+session receives the notice, and after `automation update` with a working script the automation is active and its next
+run succeeds.

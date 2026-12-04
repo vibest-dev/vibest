@@ -297,6 +297,18 @@ const AUTOMATION_LS_PARAMS: &[ParamSpec] = &[
 
 const AUTOMATION_ID_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(AUTOMATION_ID)];
 
+const AUTOMATION_UPDATE_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Arg(AUTOMATION_ID),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "code",
+        "The new CodeMode JavaScript gate body",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "code-file",
+        "Read the new CodeMode JavaScript gate body from a file",
+    )),
+];
+
 const AUTOMATION_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
         "create",
@@ -307,6 +319,11 @@ const AUTOMATION_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new("get", "Show one automation as JSON").params(AUTOMATION_ID_PARAMS),
     CommandSpec::new("pause", "Pause an active automation").params(AUTOMATION_ID_PARAMS),
     CommandSpec::new("resume", "Resume a paused automation").params(AUTOMATION_ID_PARAMS),
+    CommandSpec::new(
+        "update",
+        "Replace the script of a code automation; it is checked like create, and once it passes the failure count is cleared and a paused automation resumes",
+    )
+    .params(AUTOMATION_UPDATE_PARAMS),
     CommandSpec::new("remove", "Delete an automation")
         .alias("rm")
         .params(AUTOMATION_ID_PARAMS),
