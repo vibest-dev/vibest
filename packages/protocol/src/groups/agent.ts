@@ -4,6 +4,7 @@ import { AgentListing } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 
@@ -13,7 +14,7 @@ export const AgentGroup = HttpApiGroup.make("server.agent")
       query: Schema.Struct({ machine: Schema.optional(MachineName) }),
       success: AgentListing,
       error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],
-    }).annotateMerge(OpenApi.annotations({ identifier: "agent.list", summary: "List agent definitions" })),
+    }).pipe(described("List agent definitions")),
   )
   .add(
     HttpApiEndpoint.get("agent.outdated", "/api/agent/outdated", {
@@ -31,7 +32,7 @@ export const AgentGroup = HttpApiGroup.make("server.agent")
     })
       .middleware(UserMiddleware)
       .middleware(CallerMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "agent.outdated", summary: "List outdated agents" })),
+      .pipe(described("List outdated agents")),
   )
   .add(
     HttpApiEndpoint.post("agent.restart", "/api/agent/restart", {
@@ -44,7 +45,7 @@ export const AgentGroup = HttpApiGroup.make("server.agent")
     })
       .middleware(UserMiddleware)
       .middleware(CallerMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "agent.restart", summary: "Restart outdated agents" })),
+      .pipe(described("Restart outdated agents")),
   )
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "agent" }))

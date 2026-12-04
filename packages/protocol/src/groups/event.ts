@@ -2,6 +2,7 @@ import { NoSuchSession } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { BooleanFromQuery, NonNegativeIntFromQuery, StoredEvent } from "../schemas.ts"
@@ -18,7 +19,7 @@ export const EventGroup = HttpApiGroup.make("server.event")
       error: [Forbidden, NoSuchSession],
     })
       .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "event.subscribe", summary: "Subscribe to event log" })),
+      .pipe(described("Subscribe to event log")),
   )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)

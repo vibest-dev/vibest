@@ -12,6 +12,7 @@ import {
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { MachineAddSuccess } from "../payloads.ts"
@@ -23,7 +24,7 @@ export const MachineGroup = HttpApiGroup.make("server.machine")
       error: [Forbidden],
     })
       .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "machine.list", summary: "List machines" })),
+      .pipe(described("List machines")),
   )
   .add(
     HttpApiEndpoint.post("machine.add", "/api/machine", {
@@ -32,14 +33,14 @@ export const MachineGroup = HttpApiGroup.make("server.machine")
       error: [Forbidden, MachineFailed, MachineIncompatible, AlreadyAdded],
     })
       .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "machine.add", summary: "Add machine" })),
+      .pipe(described("Add machine")),
   )
   .add(
     HttpApiEndpoint.get("machine.load", "/api/machine/load", {
       query: Schema.Struct({ machine: Schema.optional(MachineName) }),
       success: MachineLoad,
       error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],
-    }).annotateMerge(OpenApi.annotations({ identifier: "machine.load", summary: "Read machine load" })),
+    }).pipe(described("Read machine load")),
   )
   .add(
     HttpApiEndpoint.delete("machine.remove", "/api/machine/:name", {
@@ -48,7 +49,7 @@ export const MachineGroup = HttpApiGroup.make("server.machine")
       error: [Forbidden, UnknownMachine],
     })
       .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "machine.remove", summary: "Remove machine" })),
+      .pipe(described("Remove machine")),
   )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)

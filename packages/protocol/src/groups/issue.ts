@@ -3,6 +3,7 @@ import { NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { SessionInfo } from "../schemas.ts"
@@ -19,7 +20,7 @@ export const IssueGroup = HttpApiGroup.make("server.issue")
       payload: Issue.CreateInput,
       success: Issue.Info,
       error: [Forbidden, NotInRepository, Issue.InvalidIssue],
-    }).annotateMerge(OpenApi.annotations({ identifier: "issue.create", summary: "Create an issue in the project" })),
+    }).pipe(described("Create an issue in the project")),
   )
   .add(
     HttpApiEndpoint.patch("issue.update", "/api/issue/:ref", {
@@ -27,21 +28,21 @@ export const IssueGroup = HttpApiGroup.make("server.issue")
       payload: Issue.UpdateInput,
       success: Issue.Info,
       error: [Forbidden, NotInRepository, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
-    }).annotateMerge(OpenApi.annotations({ identifier: "issue.update", summary: "Update an issue" })),
+    }).pipe(described("Update an issue")),
   )
   .add(
     HttpApiEndpoint.get("issue.list", "/api/issue", {
       query: { status: Schema.optional(Issue.Status) },
       success: Schema.Array(Issue.Info),
       error: [Forbidden, NotInRepository],
-    }).annotateMerge(OpenApi.annotations({ identifier: "issue.list", summary: "List the project's issues" })),
+    }).pipe(described("List the project's issues")),
   )
   .add(
     HttpApiEndpoint.get("issue.get", "/api/issue/:ref", {
       params: refParam,
       success: IssueDetail,
       error: [Forbidden, NotInRepository, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
-    }).annotateMerge(OpenApi.annotations({ identifier: "issue.get", summary: "Get one issue and its sessions" })),
+    }).pipe(described("Get one issue and its sessions")),
   )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
