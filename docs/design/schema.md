@@ -44,8 +44,8 @@ appending facts.
   checks.
 - Replies and messages reach the database through vibestd, never through files: there is no `results/` or `reports/`.
 - Engine telemetry (lock waits, retries, hook timings) goes to logs and OpenTelemetry, not the event log.
-- Leases, the restarting mark, running work and per-session locks are memory only (see Memory).
-- Agent capabilities (spawn, message, tools) come from the agent definition in configuration, not from the
+- Leases, running work and per-session locks are memory only (see Memory).
+- Agent capabilities (run, message, tools) come from the agent definition in configuration, not from the
   database. A routing decision is not recorded separately: it is the recipient of the notice or send row.
 - Times are epoch milliseconds.
 - Ids follow OpenCode's `Identifier` (packages/schema/src/identifier.ts): a three-letter prefix, `_`, 12 hex digits of
@@ -341,9 +341,9 @@ rules as a fact.
 | session.directory_changed           | sessionId, directory                                                                                                                                                                                                        |
 | session.archived                    | sessionId                                                                                                                                                                                                                   |
 | process.started                     | sessionId, processId, harness, provider?, model?, routing?, resume?, runtime, terminal?, pid? (an entry session's launch)                                                                                                   |
-| process.updated                     | sessionId, processId, terminal?, pid?, conversation?: patches terminal placement, pid, or harness conversation id                                                                                                           |
+| process.updated                     | sessionId, processId, terminal?, pid?, conversation?: patches terminal placement, pid, or harness session id                                                                                                                |
 | process.ready                       | sessionId, processId, pid?, integration? {version, protocol}; may repeat after a plugin reload                                                                                                                              |
-| process.ended                       | sessionId, processId, reason: exited, restart, handoff (an entry session moving terminal), archived, launch_failed, superseded, stopped; by? (stopped: who stopped it, a sender)                                            |
+| process.ended                       | sessionId, processId, reason: exited, restart, handoff (the carrier was replaced, or an entry session moved to another terminal), archived, launch_failed, superseded, stopped; by? (stopped: who stopped it, a sender)     |
 | session.execution.allocated         | sessionId, executionId, processId?, typed? (direct input; not an inbox message). Allocating this id is not a start.                                                                                                         |
 | session.execution.started           | sessionId, executionId, processId?. Only with attributable start evidence.                                                                                                                                                  |
 | session.execution.succeeded         | sessionId, executionId, reply?. The run ended normally. Not task acceptance and not a message sent.                                                                                                                         |
@@ -366,12 +366,12 @@ execution and then writes `session.inbox.delivered` with that execution's id, on
 only how the original delegation is carried; it is not delivered until that write. A second message that arrives while
 the delegation is still waiting stays pending and is not part of that execution.
 
-A process started before its terminal opens (a spawn, a move to a new terminal) gets `process.updated` once the terminal
+A process started before its terminal opens (a new or resumed start, a handoff candidate) gets `process.updated` once the terminal
 is there; it stays one process. Any other start while the session still has a live process first ends that one
 `superseded`. One whose terminal never opened ends `launch_failed`, and the session's current process is then the one
 before it, if any. Superseded processes are not exits: no reader counts them as one.
 
-A `session.execution.succeeded` the harness reported carries its reply. A changed conversation id is a `process.updated`,
+A `session.execution.succeeded` the harness reported carries its reply. A changed harness session id is a `process.updated`,
 not an execution field. An execution vibestd gives up (`session.execution.unresolved`: `lost` or `not_started`) is not a
 confirmed result: it frees the one live slot, and a later report that names that execution still lands on it.
 There is no stored send count. `sentIn` counts the `inbox` and `outbox` send rows for that execution, so ending the
@@ -388,7 +388,7 @@ current process runs, and, for a harness whose integration reports ready, only a
 unless the report names the current process: the integration sends its ready report on its own, so under load an
 execution's end can arrive before the ready report is written, and a report naming the current process is already
 known to come from it.
-A conversation id or integration version a report carries is recorded under the same process check. An
+A harness session id or integration version a report carries is recorded under the same process check. An
 end that arrives while the open execution is not yet accepted belongs to earlier activity (a Claude background task's
 end, for example): it neither closes that execution nor opens another, and its reply is not kept. vibestd's own closes write only while the
 execution they decided about is still open, so an end the harness reported first is the one that stands.
@@ -459,9 +459,11 @@ manifest round-trips.
   registers or comes back): inbox `WHERE status = 'pending'` through `inbox_status`; the cost does not grow with history. Nothing scans on an interval.
 - Open execution of a session: `execution_open`. Live process and pid: `session.process_id`, or `process_live`.
 - Session by terminal: `process_terminal`, joined to `session.process_id`.
-- In-place restart after an update: live sessions (`session_live`), their live process, compare the integration.
-  Order: restarting mark in memory, SIGTERM, then `process.ended` (restart); the execution is not given a result by the restart, then the new
-  `process.started`. A refused SIGTERM writes nothing.
+- Stopping for an update: live sessions (`session_live`), their live process, compare the integration. Order:
+  SIGTERM, an open execution `interrupted`, `process.ended` (restart), then a `CONTINUE` inbox row that Dispatch
+  resumes as a new `process.started` on the same harness session. A refused SIGTERM writes nothing.
+- Waiting to start: local sessions not archived with pending input and no live process, by `created_at`
+  (`session_waiting`).
 - `ls`: sessions by project, the first `task` row, the latest execution and live process as above. `result`: the
   latest ended execution with its `reply`.
 
@@ -476,8 +478,9 @@ manifest round-trips.
   unknown. `take` and the launch arguments only reserve the batch (`session.inbox.delivering`). Delivery is the
   integration reporting that this execution's input was submitted, or a typed send that both wrote the batch and
   was accepted. A session that never launches does not receive its first message.
-- Restarting mark: the end events are written after SIGTERM, so a crash before it leaves the old process running,
-  and a crash after it leaves an unended process with no harness in the pane, which reconciliation ends.
+- Stopping for an update: the end events are written after SIGTERM, so a crash before it leaves the old process
+  running; the `CONTINUE` row is written after `process.ended`, so a crash between them leaves the session stopped
+  until its next input.
 - Skipped options within one harness change, per-session locks, paste and ack waits: lost with the process; an
   open execution stays open, and the harness's execution end or reconciliation (idle, no result: lost) ends it.
 - An execution start an integration reports, or the runtime showing the session working while an execution is open,
@@ -492,12 +495,13 @@ manifest round-trips.
 
 - **This vibestd's identity**: `<home>/identity.json`, a state file beside `vibest.db`
   ([multi-machine.md](multi-machine.md)).
-- **Run**: none. Who spawned a session is `parent_session_id`; a skill that drives several sessions keeps their
+- **Run**: none. Who started a session is `parent_session_id`; a skill that drives several sessions keeps their
   ids itself.
 - **Capabilities**: the agent definition, in configuration.
 - **Workspace**: `session.directory`.
 - **Subscription**: vibestd memory, polled from CLIs and reported by plugins.
-- **Machine of a session**: every session in the file is on this machine.
+- **Machine of a session**: only the `session.machine` choice (`''` for this machine); processes and terminals in the
+  file are always on this machine.
 
 ## Retention
 
