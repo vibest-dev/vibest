@@ -58,17 +58,6 @@ impl ApiHarness {
         (out, reqs.remove(1))
     }
 
-    fn mock_direct(
-        &self,
-        args: &[&str],
-        status: &'static str,
-        body: &str,
-    ) -> (Output, CapturedRequest) {
-        let (out, mut reqs) = self.mock_script(args, vec![Some((status, body.to_string()))]);
-        assert_eq!(reqs.len(), 1);
-        (out, reqs.remove(0))
-    }
-
     fn mock_script(
         &self,
         args: &[&str],
@@ -411,7 +400,7 @@ fn automation_create_get_run_now_and_machine_add_match_contract() {
     assert_eq!(body["action"]["to"]["agent"], "general");
     assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{item}\n"));
 
-    let (out, req) = h.mock_direct(&["automation", "get", "aut_1"], "200 OK", item);
+    let (out, req) = h.mock_call(&["automation", "get", "aut_1"], "200 OK", item);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         (req.method.as_str(), req.route.as_str()),
@@ -419,7 +408,7 @@ fn automation_create_get_run_now_and_machine_add_match_contract() {
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{item}\n"));
 
-    let (out, req) = h.mock_direct(&["automation", "run-now", "aut_1"], "200 OK", item);
+    let (out, req) = h.mock_call(&["automation", "run-now", "aut_1"], "200 OK", item);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         (req.method.as_str(), req.route.as_str()),

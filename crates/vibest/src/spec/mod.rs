@@ -1,5 +1,3 @@
-use vibest_sock::Method;
-
 mod project;
 mod sessions;
 mod system;
@@ -24,61 +22,6 @@ pub struct CommandSpec {
     pub hidden: bool,
     pub params: &'static [ParamSpec],
     pub commands: &'static [CommandSpec],
-    pub call: Option<Call>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Call {
-    pub method: Method,
-    pub route: &'static str,
-    pub wires: &'static [Wire],
-    pub out: Out,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Wire {
-    pub param: &'static str,
-    pub key: &'static str,
-    pub to: To,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum To {
-    Path,
-    Id,
-    Query,
-    QueryBool,
-    Body,
-    BodyList,
-    BodyTrue,
-    BodyStdin,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Out {
-    Object,
-    Array,
-    Removed,
-}
-
-impl Call {
-    pub const fn new(
-        method: Method,
-        route: &'static str,
-        wires: &'static [Wire],
-        out: Out,
-    ) -> Self {
-        Self {
-            method,
-            route,
-            wires,
-            out,
-        }
-    }
-}
-
-pub const fn wire(param: &'static str, key: &'static str, to: To) -> Wire {
-    Wire { param, key, to }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -290,14 +233,6 @@ impl CommandSpec {
             hidden: false,
             params: &[],
             commands: &[],
-            call: None,
-        }
-    }
-
-    pub const fn call(self, call: Call) -> Self {
-        Self {
-            call: Some(call),
-            ..self
         }
     }
 

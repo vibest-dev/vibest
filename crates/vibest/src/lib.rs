@@ -447,14 +447,18 @@ mod tests {
                 ..
             })
         ));
-        assert!(matches!(
+        assert_eq!(
             classify(&os_args(&["issue", "ls"])),
-            Route::Command(Command::Call(..))
-        ));
-        assert!(matches!(
+            Route::Command(Command::Issue(commands::issue::IssueCommand::Ls {
+                status: None
+            }))
+        );
+        assert_eq!(
             classify(&os_args(&["attention", "ls"])),
-            Route::Command(Command::Call(..))
-        ));
+            Route::Command(Command::Attention(
+                commands::attention::AttentionCommand::Ls { all: false }
+            ))
+        );
         assert!(matches!(
             classify(&os_args(&["session", "link", "ses_1", "ses_2"])),
             Route::Command(Command::SessionLink(_))
@@ -474,7 +478,7 @@ mod tests {
         );
         assert!(matches!(
             classify(&os_args(&["automation", "ls"])),
-            Route::Command(Command::Call(..))
+            Route::Command(Command::Automation(_))
         ));
         assert!(matches!(
             classify(&os_args(&[
@@ -486,19 +490,25 @@ mod tests {
                 "--prompt",
                 "hi"
             ])),
-            Route::Command(Command::Automation(_))
+            Route::Command(Command::Automation(
+                commands::automation::AutomationCommand::Create(_)
+            ))
         ));
         assert!(matches!(
             classify(&os_args(&["automation", "get", "aut_1"])),
-            Route::Command(Command::Call(..))
+            Route::Command(Command::Automation(
+                commands::automation::AutomationCommand::Get { .. }
+            ))
         ));
         assert!(matches!(
             classify(&os_args(&["automation", "run-now", "aut_1"])),
-            Route::Command(Command::Call(..))
+            Route::Command(Command::Automation(
+                commands::automation::AutomationCommand::RunNow { .. }
+            ))
         ));
         assert!(matches!(
             classify(&os_args(&["automation", "rm", "aut_1"])),
-            Route::Command(Command::Call(..))
+            Route::Command(Command::Automation(_))
         ));
         assert!(matches!(
             classify(&os_args(&["mcp", "ls"])),

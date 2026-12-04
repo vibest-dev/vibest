@@ -1,11 +1,12 @@
 pub mod api_bridge;
+pub mod attention;
 pub mod auth;
 pub mod automation;
-pub mod call;
 pub mod catalog;
 pub mod default;
 pub mod doctor;
 pub mod harness_setup;
+pub mod issue;
 pub mod ls;
 pub mod machine;
 pub mod mcp;
@@ -72,11 +73,11 @@ pub enum Command {
         keep_worktree: bool,
     },
     SessionLink(session_links::SessionLinkCommand),
-    Automation(Box<automation::AutomationCreateOptions>),
-    AutomationUpdate(Box<automation::AutomationUpdateOptions>),
-    Call(&'static crate::spec::Call, Values),
+    Automation(automation::AutomationCommand),
     Mcp(mcp::McpCommand),
     Machine(machine::MachineCommand),
+    Issue(issue::IssueCommand),
+    Attention(attention::AttentionCommand),
     Auth(auth::AuthCommand),
     Secret(secret::SecretCommand),
     Resource(resources::ResourceCommand),
@@ -100,9 +101,6 @@ pub fn from_parsed(parsed: &ParsedCommand) -> Option<Command> {
 pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Command> {
     let names = parsed.subcommand_names();
     let values = &parsed.values;
-    if let Some(call) = parsed.path.last().and_then(|spec| spec.call.as_ref()) {
-        return call::from_values(call, values);
-    }
     match names.as_slice() {
         [] => Some(Command::Default(default::from_values(values))),
         ["ls"] => Some(Command::Ls {
@@ -117,12 +115,11 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["stop"] => session_actions::stop_from_values(values),
         ["archive"] => session_actions::archive_from_values(values),
         ["session", sub] => session_links::from_values(sub, values, args).map(Command::SessionLink),
-        ["automation", "create"] => automation::from_values(values).map(Command::Automation),
-        ["automation", "update"] => {
-            automation::update_from_values(values).map(Command::AutomationUpdate)
-        }
+        ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
         ["mcp", sub] => mcp::from_values(sub, values).map(Command::Mcp),
         ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
+        ["issue", sub] => issue::from_values(sub, values).map(Command::Issue),
+        ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
         ["auth", sub] => auth::from_values(sub, values).map(Command::Auth),
         ["login"] => Some(Command::Auth(auth::login_from_values(values))),
         ["secret", sub] => secret::from_values(sub, values).map(Command::Secret),
@@ -172,11 +169,11 @@ pub fn run(command: &Command) -> ExitCode {
             keep_worktree,
         } => session_actions::run_archive(id, machine.as_deref(), *keep_worktree),
         Command::SessionLink(cmd) => session_links::run(cmd),
-        Command::Automation(opts) => automation::run_create(opts),
-        Command::AutomationUpdate(opts) => automation::run_update(opts),
-        Command::Call(call, values) => call::run(call, values),
+        Command::Automation(cmd) => automation::run(cmd),
         Command::Mcp(cmd) => mcp::run(cmd),
         Command::Machine(cmd) => machine::run(cmd),
+        Command::Issue(cmd) => issue::run(cmd),
+        Command::Attention(cmd) => attention::run(cmd),
         Command::Auth(cmd) => auth::run(cmd),
         Command::Secret(cmd) => secret::run(cmd),
         Command::Resource(cmd) => resources::run(cmd),
