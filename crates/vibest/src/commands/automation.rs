@@ -1,5 +1,6 @@
 use std::process::ExitCode;
 mod create;
+mod update;
 
 use serde_json::{Value, json};
 use vibest_api::encode_uri_component;
@@ -13,6 +14,7 @@ use crate::rpc::{
 };
 
 pub use self::create::AutomationCreateOptions;
+pub use self::update::AutomationUpdateOptions;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AutomationCommand {
@@ -31,6 +33,7 @@ pub enum AutomationCommand {
     Resume {
         id: String,
     },
+    Update(Box<AutomationUpdateOptions>),
     Remove {
         id: String,
     },
@@ -74,6 +77,20 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<AutomationComman
         "resume" => Some(AutomationCommand::Resume {
             id: non_empty_id(values)?,
         }),
+        "update" => Some(AutomationCommand::Update(Box::new(
+            AutomationUpdateOptions {
+                id: non_empty_id(values)?,
+                at: values.flag_string("at"),
+                every: values.flag_string("every"),
+                cron: values.flag_string("cron"),
+                tz: values.flag_string("tz"),
+                prompt: values.flag_string("prompt"),
+                code: values.flag_string("code"),
+                code_file: values.flag_string("code-file"),
+                session: values.flag_string("session"),
+                agent: values.flag_string("agent"),
+            },
+        ))),
         "remove" => Some(AutomationCommand::Remove {
             id: non_empty_id(values)?,
         }),
@@ -127,6 +144,7 @@ pub fn run(command: &AutomationCommand) -> ExitCode {
             let route = format!("/api/automation/{}/resume", encode_uri_component(id));
             execute_post_json_line(&route, None, expect_object)
         }
+        AutomationCommand::Update(opts) => update::run_update(opts),
         AutomationCommand::Remove { id } => {
             let route = format!("/api/automation/{}", encode_uri_component(id));
             execute_mutating_void(Method::Delete, &route, || {

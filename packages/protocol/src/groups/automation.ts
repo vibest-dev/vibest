@@ -72,6 +72,20 @@ export const AutomationGroup = HttpApiGroup.make("server.automation")
     ),
   )
   .add(
+    HttpApiEndpoint.patch("automation.update", "/api/automation/:id", {
+      params: idParam,
+      payload: Automation.UpdateInput,
+      success: Automation.Info,
+      error: [Automation.NotFoundError, Automation.InvalidError],
+    }).annotateMerge(
+      OpenApi.annotations({
+        identifier: "automation.update",
+        summary:
+          "Change an automation in place: its schedule trigger, script or prompt, and target; only the given fields change. A new script is checked, and once it passes a paused automation resumes",
+      }),
+    ),
+  )
+  .add(
     HttpApiEndpoint.delete("automation.remove", "/api/automation/:id", {
       params: idParam,
       success: Schema.Void,

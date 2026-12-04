@@ -8,7 +8,6 @@ import {
   parseTime,
 } from "@vibest/core/automation"
 import { Bus, equalToReplay } from "@vibest/core/bus"
-import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
 import { open } from "@vibest/core/database/migration"
 import {
@@ -22,200 +21,18 @@ import {
   PROJECT_ARCHIVE_MIGRATION_ID,
   ISSUE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
-import { PlatformNode } from "@vibest/core/effect/platform"
-import { Mcp } from "@vibest/core/mcp"
-import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
-import { Secret } from "@vibest/core/secret/secret"
-import { Session } from "@vibest/core/session"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
-import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
 import { randomId } from "@vibest/schema/id"
 import { Identifier } from "@vibest/schema/identifier"
-import { Layout } from "@vibest/schema/layout"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { ProjectEvent } from "@vibest/schema/project-event"
-import { NoSuchSession } from "@vibest/schema/session"
-import { memorySqlite, services as bunServices } from "@vibest/testkit/bun"
-import { tempDirectory } from "@vibest/testkit/fakes"
-import { LayerNode } from "@vibest/util/layer-node"
-import {
-  Clock,
-  Cron,
-  DateTime,
-  Deferred,
-  Duration,
-  Effect,
-  Exit,
-  Fiber,
-  Layer,
-  Option,
-  Queue,
-  Result,
-  Stream,
-} from "effect"
+import { memorySqlite } from "@vibest/testkit/bun"
+import { Clock, Cron, DateTime, Deferred, Duration, Effect, Exit, Fiber, Layer, Option, Queue, Result } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
-const SESSION_ID = "11111111-1111-4111-8111-111111111111"
-const PROJECT_ID = "prj_000000000001ProjectAAAAAAA"
-
-interface FakeSentMessage {
-  readonly id: string
-  readonly message: string
-  readonly request?: string | undefined
-}
-
-interface FakeSpawnCall {
-  readonly agent: string
-  readonly prompt: string
-  readonly request?: string | undefined
-}
-
-interface HarnessOptions {
-  readonly executeCode?: (
-    request: CodeModeSchema.ExecuteRequest,
-    options?: CodeMode.ExecuteOptions,
-  ) => Effect.Effect<CodeModeSchema.ExecutionResult>
-  readonly eventTypes?: ReadonlyArray<McpSchema.EventType>
-  readonly eventQueue?: Queue.Queue<McpSchema.EventMessage>
-  readonly failSend?: boolean
-  readonly onSend?: (sent: FakeSentMessage) => Effect.Effect<void>
-}
-
-const makeHarness = (options: HarnessOptions = {}) => {
-  const sent: Array<FakeSentMessage> = []
-  const spawned: Array<FakeSpawnCall> = []
-  const streamCursors: Array<string | null | undefined> = []
-
-  const fakeMcp: Mcp.Interface = {
-    awaitStartup: () => Effect.void,
-    list: () => Effect.succeed([]),
-    add: (server) => Effect.fail(new McpSchema.ConfigError({ message: `not implemented: ${server}` })),
-    remove: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: `not found: ${server}` })),
-    connect: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: `not found: ${server}` })),
-    disconnect: (server) => Effect.fail(new McpSchema.NotFoundError({ server, message: `not found: ${server}` })),
-    tools: () => Effect.succeed([]),
-    search: () => Effect.succeed([]),
-    describe: (server, tool) =>
-      Effect.fail(new McpSchema.ToolNotFoundError({ server, tool, message: `not found: ${server}.${tool}` })),
-    call: ({ server, tool }) =>
-      Effect.fail(new McpSchema.ToolCallError({ server, tool, message: `not implemented: ${server}.${tool}` })),
-    events: () => Effect.succeed(options.eventTypes ?? []),
-    eventStream: (input) =>
-      Stream.suspend(() => {
-        streamCursors.push(input.cursor)
-
-        if (!options.eventQueue) {
-          return Stream.fail(
-            new McpSchema.ToolCallError({ server: input.server, tool: "events/stream", message: "no event queue" }),
-          )
-        }
-
-        return Stream.fromQueue(options.eventQueue)
-      }),
-    skills: () => Effect.succeed([]),
-    read: ({ server, uri }) =>
-      Effect.fail(new McpSchema.ToolCallError({ server, tool: "resources/read", message: `not implemented: ${uri}` })),
-  }
-
-  const fakeCodeMode: CodeMode.Interface = {
-    execute: (request, executeOptions) =>
-      options.executeCode
-        ? options.executeCode(request, executeOptions)
-        : Effect.succeed({
-            ok: true,
-            value: null,
-            logs: [],
-            calls: [],
-            storeWrites: { set: {}, delete: [] },
-          }),
-    checkSyntax: () => Result.succeed(undefined),
-    declarations: () => Effect.succeed({ declarations: "", servers: [], toolCount: 0 }),
-  }
-
-  const fakeSession: Session.Interface = {
-    spawn: (input) =>
-      Effect.sync(() => {
-        spawned.push({ agent: input.agent, prompt: input.prompt, request: input.request })
-
-        return {
-          id: `child-${spawned.length}`,
-          harness: "claude",
-          provider: undefined,
-          model: undefined,
-          runtime: "herdr",
-          decidedBy: {},
-          trace: [],
-          worktree: input.root,
-        }
-      }),
-    send: (id, message, _sender, request) =>
-      options.failSend
-        ? Effect.fail(new NoSuchSession({ id, message: `missing session ${id}` }))
-        : Effect.gen(function* () {
-            const record: FakeSentMessage = { id, message, request }
-            sent.push(record)
-
-            if (options.onSend) yield* options.onSend(record)
-
-            return true
-          }),
-    admit: () => Effect.fail(new NoSuchSession({ id: "", message: "not implemented" })),
-    interrupt: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    archive: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    stop: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    get: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    peek: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    seen: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
-    list: () => Effect.succeed([]),
-    check: () => Effect.void,
-    userPrompt: () => Effect.void,
-    typeTaken: () => Effect.void,
-    inMemory: Effect.succeed({ tracked: 0, locks: 0, reconciles: 0 }),
-    outdated: Effect.succeed([]),
-    restart: () => Effect.succeed([]),
-    restartLater: () => Effect.void,
-  }
-
-  const tempLayout = Layer.effect(Layout, tempDirectory("vibest-auto-home-").pipe(Effect.flatMap(Layout.make))).pipe(
-    Layer.provide(bunServices),
-  )
-
-  const layer = LayerNode.compile(
-    LayerNode.group([Automation.node, AutomationStore.node, Bus.node, Database.node, ProjectStore.node]),
-    {
-      replacements: [
-        PlatformNode.sqlClientLayer.replace(Layer.succeed(PlatformNode.SqlClientLayer, Layer.fresh(memorySqlite))),
-        Mcp.node.replace(Layer.succeed(Mcp.Service, fakeMcp)),
-        CodeMode.node.replace(Layer.succeed(CodeMode.Service, fakeCodeMode)),
-        Session.node.replace(Layer.succeed(Session.Service, fakeSession)),
-        PlatformNode.path.replace(bunServices),
-        PlatformNode.fileSystem.replace(bunServices),
-        PlatformNode.layout.replace(tempLayout),
-        Secret.node.replace(
-          Layer.succeed(
-            Secret.Service,
-            Secret.Service.of({
-              list: Effect.die("unused"),
-              reveal: () => Effect.die("unused"),
-              set: () => Effect.die("unused"),
-              remove: () => Effect.die("unused"),
-              known: Effect.die("unused"),
-              redact: (text) => text,
-              redactJson: (text) => text,
-              resolve: Effect.succeed,
-              read: () => Effect.die("unused"),
-              write: () => Effect.die("unused"),
-            }),
-          ),
-        ),
-      ],
-    },
-  )
-
-  return { layer, sent, spawned, streamCursors }
-}
+import { makeHarness, PROJECT_ID, SESSION_ID } from "./automation-harness.ts"
 
 describe("Automation core", () => {
   it("parses relative, ISO offset, and zoned wall-clock times, coalesces missed every slots, and guards DST fallback", () => {
@@ -516,6 +333,64 @@ describe("Automation core", () => {
           assert.deepStrictEqual(afterStale.state, { completed: true })
         }).pipe(Effect.provide(harness.layer))
       }),
+  )
+
+  it.effect("an update during a run waits for it and keeps every field the run and the other updates wrote", () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+
+      const harness = makeHarness({
+        executeCode: () =>
+          Effect.gen(function* () {
+            yield* Deferred.succeed(started, undefined)
+            yield* Deferred.await(release)
+
+            return {
+              ok: true,
+              value: { state: { ran: true } },
+              logs: [],
+              calls: [],
+              storeWrites: { set: {}, delete: [] },
+            }
+          }),
+      })
+
+      yield* Effect.gen(function* () {
+        const automation = yield* Automation.Service
+
+        const created = yield* automation.create({
+          name: "edit-during-run",
+          directory: "/tmp/app",
+          projectId: PROJECT_ID,
+          sessionId: SESSION_ID,
+          trigger: { type: "every", every: "1 hour" },
+          action: { type: "code", code: "return null" },
+        })
+
+        const run = yield* Effect.forkChild(automation.runNow(created.id))
+        yield* Deferred.await(started)
+
+        const retimed = yield* Effect.forkChild(
+          automation.update(created.id, { trigger: { type: "every", every: "3 hours" } }),
+        )
+
+        const retargeted = yield* Effect.forkChild(automation.update(created.id, { to: { agent: "general" } }))
+
+        yield* Effect.repeat(Effect.yieldNow, { times: 20 })
+        yield* Deferred.succeed(release, undefined)
+        yield* Fiber.join(run)
+        yield* Fiber.join(retimed)
+        yield* Fiber.join(retargeted)
+
+        const after = yield* automation.get(created.id)
+
+        assert.deepStrictEqual(after.trigger, { type: "every", every: "3 hours" })
+        assert.deepStrictEqual(after.action.to, { agent: "general" })
+        assert.strictEqual(after.runCount, 1)
+        assert.deepStrictEqual(after.state, { ran: true })
+      }).pipe(Effect.provide(harness.layer))
+    }),
   )
 
   it.effect("coalesces unread timer prompt deliveries using last_message_id against pending inbox rows", () =>

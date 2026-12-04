@@ -142,47 +142,44 @@ const dereferenceSchema = (
   return out
 }
 
-const readConfiguredAllowlist = (
-  fs: FileSystem.FileSystem,
-  path: Path.Path,
-  home: string,
-): Effect.Effect<ReadonlySet<string>> =>
+interface Allowlist {
+  readonly operations: ReadonlySet<string>
+  readonly problems: ReadonlyArray<string>
+}
+
+const DEFAULT_ALLOWLIST: Allowlist = { operations: new Set(DEFAULT_VIBEST_API_OPERATIONS), problems: [] }
+
+const allowlistOf = (setting: Schema.Json | undefined): Allowlist => {
+  if (setting === false) return { operations: new Set(), problems: [] }
+
+  if (!Array.isArray(setting)) return DEFAULT_ALLOWLIST
+  const unknown = setting.filter((entry) => !Predicate.isString(entry) || !ALLOWED_VIBEST_OPERATIONS.has(entry))
+
+  return {
+    operations: new Set(setting.filter((entry) => Predicate.isString(entry) && ALLOWED_VIBEST_OPERATIONS.has(entry))),
+    problems:
+      unknown.length === 0
+        ? []
+        : [
+            `codemode.vibest lists ${unknown.map((entry) => JSON.stringify(entry)).join(", ")}, which CodeMode does not offer and ignores; the valid keys are ${[...ALLOWED_VIBEST_OPERATIONS].join(", ")}`,
+          ],
+  }
+}
+
+const readConfiguredAllowlist = (fs: FileSystem.FileSystem, path: Path.Path, home: string): Effect.Effect<Allowlist> =>
   Effect.gen(function* () {
-    const configPath = path.join(home, "vibest.json")
-    const raw = yield* fs.readFileString(configPath).pipe(Effect.orElseSucceed(() => undefined))
-
-    if (raw === undefined) return new Set(DEFAULT_VIBEST_API_OPERATIONS)
-
-    const decoded = parseJsonOption(raw)
+    const raw = yield* fs.readFileString(path.join(home, "vibest.json")).pipe(Effect.orElseSucceed(() => undefined))
+    const decoded = raw === undefined ? Option.none() : parseJsonOption(raw)
 
     if (Option.isNone(decoded) || !isJsonObject(decoded.value) || !isJsonObject(decoded.value.codemode)) {
-      return new Set(DEFAULT_VIBEST_API_OPERATIONS)
+      return DEFAULT_ALLOWLIST
     }
 
-    const setting = decoded.value.codemode.vibest
+    const allowlist = allowlistOf(decoded.value.codemode.vibest)
 
-    if (setting === false) return new Set()
+    for (const problem of allowlist.problems) yield* Effect.logWarning(problem)
 
-    if (Array.isArray(setting)) {
-      const filtered = new Set<string>()
-
-      for (const entry of setting) {
-        if (!Predicate.isString(entry)) continue
-
-        if (!ALLOWED_VIBEST_OPERATIONS.has(entry)) {
-          yield* Effect.logWarning("ignoring an operation CodeMode does not allow in codemode.vibest", {
-            operationId: entry,
-          })
-          continue
-        }
-
-        filtered.add(entry)
-      }
-
-      return filtered
-    }
-
-    return new Set(DEFAULT_VIBEST_API_OPERATIONS)
+    return allowlist
   })
 
 const compileAllReadOnlyPlans = (): ReadonlyArray<OperationPlan> => {
@@ -318,7 +315,7 @@ export const make = Effect.fn("VibestApiTools.make")(function* (): Effect.fn.Ret
   const makeHttp = yield* HttpConnector.Service
   const httpClient = makeHttp(layout.socket)
   const allowlist = yield* readConfiguredAllowlist(fs, path, layout.home)
-  const plans = buildOperationPlans(allowlist)
+  const plans = buildOperationPlans(allowlist.operations)
   const plansByName = new Map(plans.map((plan) => [plan.toolName, plan]))
 
   const execute: BuiltinToolsProvider["execute"] = ({ tool, args, headers }) =>
@@ -415,6 +412,7 @@ export const make = Effect.fn("VibestApiTools.make")(function* (): Effect.fn.Ret
 
   return {
     namespace: VIBEST_NAMESPACE,
+    problems: allowlist.problems,
     list,
     execute,
   }
