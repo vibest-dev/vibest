@@ -41,6 +41,7 @@ const PING_TIMEOUT: Duration = Duration::from_secs(1);
 pub enum Command {
     Ls {
         all: bool,
+        issue: Option<String>,
     },
     Result {
         id: String,
@@ -104,6 +105,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         [] => Some(Command::Default(default::from_values(values))),
         ["ls"] => Some(Command::Ls {
             all: values.flag_bool("all"),
+            issue: values.flag_string("issue"),
         }),
         ["result"] => result::from_values(values),
         ["peek"] => peek::from_values(values),
@@ -147,7 +149,7 @@ pub fn parse(args: &[&str]) -> Option<Command> {
 
 pub fn run(command: &Command) -> ExitCode {
     match command {
-        Command::Ls { all } => ls::run(*all),
+        Command::Ls { all, issue } => ls::run(*all, issue.as_deref()),
         Command::Result { id, machine } => result::run(id, machine.as_deref()),
         Command::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
         Command::Project(cmd) => project::run(cmd),

@@ -108,7 +108,7 @@ pub fn run(command: &IssueCommand) -> ExitCode {
         }
         IssueCommand::Get { issue } => {
             let route = format!("/api/issue/{}", encode_uri_component(issue));
-            execute_get_json_line(&route, expect_object)
+            execute_get_json_line(&route, crate::commands::ls::transform_response)
         }
         IssueCommand::Create {
             title,

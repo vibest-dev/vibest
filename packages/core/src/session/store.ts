@@ -59,6 +59,7 @@ export type SessionFilter = {
   readonly unarchived?: boolean
   readonly remote?: RemoteScope | undefined
   readonly waiting?: ReadonlyArray<string>
+  readonly ids?: ReadonlyArray<string>
 }
 
 export const make = Effect.gen(function* () {
@@ -339,6 +340,7 @@ export const make = Effect.gen(function* () {
           ...(filter.projectId === undefined ? [] : [sql`s.project_id = ${filter.projectId}`]),
           ...(filter.unarchived === true ? [sql`s.ended_at IS NULL`] : []),
           ...(filter.remote === undefined ? [] : [ofRemote(sql, sql`s.id`, filter.remote)]),
+          ...(filter.ids === undefined ? [] : [filter.ids.length === 0 ? sql`0` : sql.in("s.id", filter.ids)]),
         ],
         filter.stopped || filter.unarchived
           ? undefined

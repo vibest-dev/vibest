@@ -2179,6 +2179,188 @@ pub struct IssueCreateInput {
     pub artifacts: Option<Vec<String>>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum IssueDetailSessionsItemStatus {
+    #[serde(rename = "idle")]
+    Idle,
+    #[serde(rename = "working")]
+    Working,
+    #[serde(rename = "blocked")]
+    Blocked,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "unknown")]
+    Unknown,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum IssueDetailSessionsItemExecutionState {
+    #[serde(rename = "none")]
+    None,
+    #[serde(rename = "open")]
+    Open,
+    #[serde(rename = "completed")]
+    Completed,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "interrupted")]
+    Interrupted,
+    #[serde(rename = "lost")]
+    Lost,
+    #[serde(rename = "not_started")]
+    NotStarted,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueDetailSessionsItemTerminal {
+    pub runtime: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    pub target: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueDetailSessionsItemGit {
+    pub branch: String,
+    pub pushed: bool,
+    pub saved: bool,
+    pub why: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unknown: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum IssueDetailSessionsItemRoutingTraceItemOutcome {
+    #[serde(rename = "ok")]
+    Ok,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "crashed")]
+    Crashed,
+    #[serde(rename = "timeout")]
+    Timeout,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueDetailSessionsItemRoutingTraceItemChangesItem {
+    pub field: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub overwrote: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueDetailSessionsItemRoutingTraceItem {
+    pub plugin: String,
+    pub hook: String,
+    pub outcome: IssueDetailSessionsItemRoutingTraceItemOutcome,
+    pub ms: f64,
+    pub changes: Vec<IssueDetailSessionsItemRoutingTraceItemChangesItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueDetailSessionsItemRouting {
+    #[serde(rename = "decidedBy")]
+    pub decided_by: BTreeMap<String, String>,
+    pub trace: Vec<IssueDetailSessionsItemRoutingTraceItem>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum IssueDetailSessionsItemLatestStatus {
+    #[serde(rename = "working")]
+    Working,
+    #[serde(rename = "completed")]
+    Completed,
+    #[serde(rename = "failed")]
+    Failed,
+    #[serde(rename = "interrupted")]
+    Interrupted,
+    #[serde(rename = "lost")]
+    Lost,
+    #[serde(rename = "not_started")]
+    NotStarted,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueDetailSessionsItemLatest {
+    pub status: IssueDetailSessionsItemLatestStatus,
+    pub summary: String,
+    #[serde(rename = "endedAt")]
+    #[serde(default)]
+    pub ended_at: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueDetailSessionsItem {
+    pub id: String,
+    pub name: String,
+    pub agent: String,
+    pub issues: Vec<String>,
+    pub state: SessionState,
+    pub harness: String,
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    pub status: IssueDetailSessionsItemStatus,
+    #[serde(rename = "startedAt")]
+    #[serde(default)]
+    pub started_at: Option<f64>,
+    #[serde(rename = "exitedAt")]
+    #[serde(default)]
+    pub exited_at: Option<f64>,
+    #[serde(rename = "executionState")]
+    pub execution_state: IssueDetailSessionsItemExecutionState,
+    #[serde(rename = "projectId")]
+    pub project_id: String,
+    pub runtime: String,
+    #[serde(default)]
+    pub terminal: Option<IssueDetailSessionsItemTerminal>,
+    pub worktree: String,
+    #[serde(rename = "repositoryRoot")]
+    #[serde(default)]
+    pub repository_root: Option<String>,
+    #[serde(default)]
+    pub git: Option<IssueDetailSessionsItemGit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<IssueDetailSessionsItemRouting>,
+    #[serde(rename = "createdAt")]
+    pub created_at: f64,
+    #[serde(rename = "lastActive")]
+    pub last_active: f64,
+    #[serde(default)]
+    pub task: Option<String>,
+    #[serde(default)]
+    pub latest: Option<IssueDetailSessionsItemLatest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueDetail {
+    pub id: IssueId,
+    #[serde(rename = "projectId")]
+    pub project_id: String,
+    pub number: i64,
+    pub title: String,
+    pub status: IssueStatus,
+    pub sessions: Vec<IssueDetailSessionsItem>,
+    pub artifacts: Vec<String>,
+    #[serde(rename = "createdAt")]
+    pub created_at: f64,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: f64,
+}
+
 pub type IssueId = String;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2990,6 +3172,22 @@ pub struct SessionRefusedEncoded {
     pub reason: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum SessionState {
+    #[serde(rename = "waiting for a slot")]
+    WaitingForASlot,
+    #[serde(rename = "running")]
+    Running,
+    #[serde(rename = "idle")]
+    Idle,
+    #[serde(rename = "stopped")]
+    Stopped,
+    #[serde(rename = "refused")]
+    Refused,
+    #[serde(rename = "archived")]
+    Archived,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UnknownAgentEncodedKnownItem {
     pub id: String,
@@ -3444,7 +3642,7 @@ pub type IssueCreateRequest = IssueCreateInput;
 
 pub type IssueCreateResponse = IssueInfo;
 
-pub type IssueGetResponse = IssueInfo;
+pub type IssueGetResponse = IssueDetail;
 
 pub type IssueUpdateRequest = IssueUpdateInput;
 
@@ -4254,6 +4452,8 @@ pub struct SessionListQuery {
     pub stopped: Option<SessionListQueryStopped>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all: Option<SessionListQueryAll>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -4379,6 +4579,8 @@ pub struct SessionListResponseSessionsItem {
     pub id: String,
     pub name: String,
     pub agent: String,
+    pub issues: Vec<String>,
+    pub state: SessionState,
     pub harness: String,
     #[serde(default)]
     pub provider: Option<String>,
@@ -4412,9 +4614,6 @@ pub struct SessionListResponseSessionsItem {
     pub last_active: f64,
     #[serde(default)]
     pub task: Option<String>,
-    #[serde(rename = "waitingToStart")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub waiting_to_start: Option<bool>,
     #[serde(default)]
     pub latest: Option<SessionListResponseSessionsItemLatest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5060,6 +5259,8 @@ pub struct SessionGetResponse {
     pub id: String,
     pub name: String,
     pub agent: String,
+    pub issues: Vec<String>,
+    pub state: SessionState,
     pub harness: String,
     #[serde(default)]
     pub provider: Option<String>,
@@ -5093,9 +5294,6 @@ pub struct SessionGetResponse {
     pub last_active: f64,
     #[serde(default)]
     pub task: Option<String>,
-    #[serde(rename = "waitingToStart")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub waiting_to_start: Option<bool>,
     #[serde(default)]
     pub latest: Option<SessionGetResponseLatest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5478,6 +5676,8 @@ pub struct WatchSubscribeEventSnapshotSessionsItem {
     pub id: String,
     pub name: String,
     pub agent: String,
+    pub issues: Vec<String>,
+    pub state: SessionState,
     pub harness: String,
     #[serde(default)]
     pub provider: Option<String>,
@@ -5511,9 +5711,6 @@ pub struct WatchSubscribeEventSnapshotSessionsItem {
     pub last_active: f64,
     #[serde(default)]
     pub task: Option<String>,
-    #[serde(rename = "waitingToStart")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub waiting_to_start: Option<bool>,
     #[serde(default)]
     pub latest: Option<WatchSubscribeEventSnapshotSessionsItemLatest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5751,6 +5948,8 @@ pub struct WatchSubscribeEventSessionSession {
     pub id: String,
     pub name: String,
     pub agent: String,
+    pub issues: Vec<String>,
+    pub state: SessionState,
     pub harness: String,
     #[serde(default)]
     pub provider: Option<String>,
@@ -5784,9 +5983,6 @@ pub struct WatchSubscribeEventSessionSession {
     pub last_active: f64,
     #[serde(default)]
     pub task: Option<String>,
-    #[serde(rename = "waitingToStart")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub waiting_to_start: Option<bool>,
     #[serde(default)]
     pub latest: Option<WatchSubscribeEventSessionSessionLatest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

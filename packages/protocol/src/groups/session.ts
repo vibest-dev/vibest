@@ -65,9 +65,10 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       query: Schema.Struct({
         stopped: Schema.optional(BooleanFromQuery),
         all: Schema.optional(BooleanFromQuery),
+        issue: Schema.optional(Schema.String),
       }),
       success: Schema.Struct({ sessions: Schema.Array(SessionInfo), machines: Schema.Array(ListedMachine) }),
-      error: [Forbidden],
+      error: [Forbidden, Issue.NoSuchIssue, Issue.AmbiguousIssue],
     }).annotateMerge(OpenApi.annotations({ identifier: "session.list", summary: "List sessions" })),
   )
   .add(

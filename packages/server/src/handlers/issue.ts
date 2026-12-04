@@ -5,6 +5,7 @@ import { type Sender } from "@vibest/schema/event"
 import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
+import * as Listing from "../listing.ts"
 import * as CallerChecks from "./caller.ts"
 
 export const actorOf = Effect.map(Caller, (caller): Sender =>
@@ -15,6 +16,7 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
   Effect.gen(function* () {
     const { scope } = yield* CallerChecks.Service
     const issues = yield* IssueStore.Service
+    const listing = yield* Listing.Service
 
     return handlers
       .handle("issue.create", ({ payload }) =>
@@ -35,7 +37,12 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
         scope("issue.list").pipe(Effect.flatMap((project) => issues.list(project.id, query.status))),
       )
       .handle("issue.get", ({ params }) =>
-        scope("issue.get").pipe(Effect.flatMap((project) => issues.get(project.id, params.ref))),
+        Effect.gen(function* () {
+          const project = yield* scope("issue.get")
+          const issue = yield* issues.get(project.id, params.ref)
+
+          return { ...issue, sessions: yield* listing.onIssue(project.id, issue.sessions) }
+        }),
       )
   }),
 )

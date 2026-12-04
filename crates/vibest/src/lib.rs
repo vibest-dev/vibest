@@ -357,11 +357,17 @@ mod tests {
 
         assert_eq!(
             classify(&os_args(&["ls"])),
-            Route::Command(Command::Ls { all: false })
+            Route::Command(Command::Ls {
+                all: false,
+                issue: None
+            })
         );
         assert_eq!(
             classify(&os_args(&["ls", "-a"])),
-            Route::Command(Command::Ls { all: true })
+            Route::Command(Command::Ls {
+                all: true,
+                issue: None
+            })
         );
         assert_eq!(
             classify(&os_args(&["result", "ses_1", "--machine", "mini"])),

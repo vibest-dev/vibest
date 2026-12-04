@@ -180,6 +180,7 @@ export const make = Effect.gen(function* () {
   const delivery = yield* Delivery.Service
   const admission = yield* Admission.Service
   const issueStore = yield* IssueStore.Service
+  const { transaction } = yield* Bus.Service
   const remoteStore = yield* RemoteStore.Service
   const secrets = yield* Secret.Service
   const reactor = yield* Reactor.make
@@ -370,20 +371,6 @@ export const make = Effect.gen(function* () {
 
       return worktree
     })
-
-  const bindIssue = (projectId: string, issueId: string, sessionId: string, parentSessionId: string | undefined) =>
-    issueStore
-      .update(
-        projectId,
-        issueId,
-        { addSessions: [sessionId] },
-        parentSessionId === undefined ? { type: "vibest" } : { type: "agent", session: parentSessionId },
-      )
-      .pipe(
-        Effect.catch((cause) =>
-          Effect.logWarning("cannot link the new session to its issue", { "session.id": sessionId, cause }),
-        ),
-      )
 
   const run = Effect.fn("Dispatch.run")(
     function* (input: RunInput) {
@@ -647,14 +634,32 @@ export const make = Effect.gen(function* () {
                       message: "no free slot; --env cannot be kept for a later start",
                     })
 
-                  const inserted = yield* sessionStore.insertSession(draft, input.projectId, {
-                    cwd,
-                    task,
-                    parentSessionId: input.parentSessionId,
-                    request: input.request,
-                    origin: input.origin,
-                    links: { from: fromLinks, to: toLinks, with: withLinks },
-                  })
+                  const inserted = yield* transaction(
+                    Effect.gen(function* () {
+                      const inserted = yield* sessionStore.insertSession(draft, input.projectId, {
+                        cwd,
+                        task,
+                        parentSessionId: input.parentSessionId,
+                        request: input.request,
+                        origin: input.origin,
+                        links: { from: fromLinks, to: toLinks, with: withLinks },
+                      })
+
+                      if (inserted === true && boundIssue !== undefined)
+                        yield* issueStore
+                          .update(
+                            input.projectId,
+                            boundIssue.id,
+                            { addSessions: [id] },
+                            input.parentSessionId === undefined
+                              ? { type: "vibest" }
+                              : { type: "agent", session: input.parentSessionId },
+                          )
+                          .pipe(Effect.orDie)
+
+                      return inserted
+                    }),
+                  ).pipe(Effect.catchTag("SqlError", Effect.die))
 
                   if (inserted === "parent-ended")
                     return yield* new NoSuchSession({
@@ -664,8 +669,6 @@ export const make = Effect.gen(function* () {
 
                   if (inserted !== true) return { before: inserted }
 
-                  if (boundIssue !== undefined)
-                    yield* bindIssue(input.projectId, boundIssue.id, id, input.parentSessionId)
                   yield* Ref.set(handedOver, true)
                   yield* Ref.set(attachmentsOwned, true)
                   yield* admitWaiting({ id, routing, start: { splitFrom: input.share, env: input.env, target } })

@@ -331,6 +331,8 @@ describe("Watch with remote machines", () => {
           id,
           name,
           agent: "general",
+          issues: [],
+          state: "idle" as const,
           harness: "pi",
           provider: null,
           model: null,

@@ -17,7 +17,9 @@ it as its creator. `vibest run` in a terminal that is not a session is refused a
 `vibest result` has no `reply` before a session's first execution ends and then holds its reply as `reply` (the latest ended
 execution's status and reply text, kept in the execution row; an execution vibestd ended itself, lost or by an exit, has no text; a
 reply that arrives after vibestd gave up its execution as lost is recorded on that same execution, not on a later one); `vibest status` says vibestd is
-running and which process it is; `vibest ls` lists the entry session and each session with its latest reply. When one session's worktree cannot be read,
+running and which process it is; `vibest ls` lists the entry session and each session with its latest reply, its agent,
+the issues it is on and its state: `waiting for a slot`, `running` (an execution is open), `idle`, `stopped` (by
+`vibest stop`, until the next message), `refused` (its start was refused) or `archived`. When one session's worktree cannot be read,
 the list still has every session: that row's `git.unknown` is the error (`git cannot read it` when the folder is gone)
 and the other rows keep their git state. After
 `vibest archive`, only `vibest ls --all` lists the session, as exited.
@@ -38,8 +40,8 @@ reasons, and the archive is still finished: the session counts as ended, and not
 machine, across all projects and the entry sessions included; without the key there is no limit, and a change to it
 applies without a restart. When the limit is reached, `vibest run` still records the session and its task and returns
 at once, but its harness starts only when a running harness on this machine ends (it exits, is stopped or archived) or
-the limit is raised or removed, first come first served; meanwhile `vibest ls` and `vibest result` show it with
-`"waitingToStart": true`. A send to a session whose harness has exited waits the same way. Entry sessions always open,
+the limit is raised or removed, first come first served; meanwhile `vibest ls` and `vibest result` show its state as
+`waiting for a slot`. A send to a session whose harness has exited waits the same way. Entry sessions always open,
 and their harnesses count toward the limit. Interrupting or archiving a session that waits takes it out of the line at
 once; a run still waiting when vibestd restarts does not start: it ends `not_started` and its creator gets a notice to
 run it again. A running session takes messages as usual whatever the limit. `vibest doctor` shows the limit; a rule with

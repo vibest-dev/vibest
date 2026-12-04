@@ -252,12 +252,14 @@ const make = Effect.gen(function* () {
     liveSessions: Effect.fn("Remote.liveSessions")(function* (machine: string, project: string) {
       const link = yield* machines.link(machine)
 
-      return (yield* link.call(
-        withHeaders(
-          link.client["server.session"]["session.list"]({ query: {} }),
-          remoteHeaders(self.id, project, REMOTE_BY_USER),
-        ),
-      )).sessions
+      return (yield* link
+        .call(
+          withHeaders(
+            link.client["server.session"]["session.list"]({ query: {} }),
+            remoteHeaders(self.id, project, REMOTE_BY_USER),
+          ),
+        )
+        .pipe(Effect.catchTags({ NoSuchIssue: Effect.die, AmbiguousIssue: Effect.die }))).sessions
     }),
 
     get: Effect.fn("Remote.get")((at: At, project: string, by: string) =>

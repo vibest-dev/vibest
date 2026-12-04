@@ -2,6 +2,7 @@ import { withHeaders } from "@vibest/client/client"
 import { attachPlace, filterCallerEnv, specHits } from "@vibest/core/caller"
 import { resolveLiveTarget } from "@vibest/core/dispatch/dispatch"
 import { Identity } from "@vibest/core/identity"
+import { IssueStore } from "@vibest/core/issue/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
@@ -61,6 +62,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const sessionLaunch = yield* SessionLaunch.Service
     const projectStore = yield* ProjectStore.Service
     const sessionStore = yield* SessionStore.Service
+    const issueStore = yield* IssueStore.Service
     const remoteStore = yield* RemoteStore.Service
     const selfIdentity = yield* Identity.Service
     const machines = yield* Machines.Service
@@ -343,11 +345,23 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     }
 
     return handlers
-      .handle("session.list", ({ query: { stopped, all } }) =>
+      .handle("session.list", ({ query: { stopped, all, issue } }) =>
         Effect.gen(function* () {
-          const scope = yield* listScope(all)
-          const local = yield* listing.listed(scope, stopped === true)
-          const away = yield* remoteService.list(scope, byOf(yield* Caller), stopped)
+          if (issue !== undefined) {
+            const project = yield* scope("session.list").pipe(
+              Effect.catchTag("NotInRepository", (e) =>
+                Effect.fail(new Forbidden({ method: "session.list", message: e.message })),
+              ),
+            )
+
+            const { sessions } = yield* issueStore.get(project.id, issue)
+
+            return { sessions: yield* listing.onIssue(project.id, sessions), machines: [] }
+          }
+
+          const reached = yield* listScope(all)
+          const local = yield* listing.listed(reached, stopped === true)
+          const away = yield* remoteService.list(reached, byOf(yield* Caller), stopped)
 
           return { sessions: [...local, ...away.sessions], machines: away.machines }
         }),
@@ -362,6 +376,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               row,
               (yield* sessionStore.sessionBriefs([resolved])).get(resolved),
               (yield* sessionStore.waitingToStart(resolved)).length > 0,
+              (yield* issueStore.refsOf([resolved])).get(resolved) ?? [],
             )
 
             return {

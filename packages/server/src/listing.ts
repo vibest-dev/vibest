@@ -1,5 +1,6 @@
 import { type BusEvent } from "@vibest/core/bus"
 import { archived, executionStateOf, exitedAt, type SessionBrief, terminalOf } from "@vibest/core/database/rows"
+import { IssueStore } from "@vibest/core/issue/store"
 import { Project } from "@vibest/core/project"
 import { projectActivity, unseenDone } from "@vibest/core/project/activity"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -12,6 +13,7 @@ import {
   type ProjectRepository,
   type ProjectRow,
   type SessionInfo,
+  type SessionState,
   type WatchEvent,
   type WatchSession,
 } from "@vibest/protocol/schemas"
@@ -28,10 +30,30 @@ const LS_TASK = 500
 const taskForLs = (task: string | null) =>
   task !== null && task.length > LS_TASK ? `${task.slice(0, LS_TASK - 1)}…` : task
 
-export const toInfo = (session: SessionView, brief?: SessionBrief, waiting = false): SessionInfo => ({
+const stateOf = (session: SessionView, waiting: boolean): SessionState => {
+  if (archived(session)) return "archived"
+
+  if (waiting) return "waiting for a slot"
+
+  if (session.process !== null && session.process.endedAt === null)
+    return session.openExecution === null ? "idle" : "running"
+
+  if (session.lastExecution?.outcome === "not_started") return "refused"
+
+  return session.process?.endReason === "stopped" ? "stopped" : "idle"
+}
+
+export const toInfo = (
+  session: SessionView,
+  brief: SessionBrief | undefined,
+  waiting: boolean,
+  issues: ReadonlyArray<string>,
+): SessionInfo => ({
   id: session.id,
   name: session.name,
   agent: session.agent,
+  issues,
+  state: stateOf(session, waiting),
   harness: session.choice.harness,
   provider: session.choice.provider,
   model: session.choice.model,
@@ -50,7 +72,7 @@ export const toInfo = (session: SessionView, brief?: SessionBrief, waiting = fal
   lastActive: session.lastActive,
   task: brief?.task ?? null,
   latest: brief?.latest ?? null,
-  ...(waiting && { waitingToStart: true as const }),
+  ...(session.choice.machine !== "" && { machine: session.choice.machine }),
 })
 
 interface CachedRepositories {
@@ -61,12 +83,13 @@ interface CachedRepositories {
 export const sessionListing = (deps: {
   readonly projectStore: ProjectStore.Interface
   readonly sessionStore: SessionStore.Interface
+  readonly issueStore: IssueStore.Interface
   readonly remoteStore: RemoteStore.Interface
   readonly projects: Project.Interface
   readonly sessions: Session.Interface
   readonly runtimes: Runtimes.Interface
 }) => {
-  const { projectStore, sessionStore, remoteStore, projects, sessions, runtimes } = deps
+  const { projectStore, sessionStore, issueStore, remoteStore, projects, sessions, runtimes } = deps
   const repositoryCache = new Map<string, CachedRepositories>()
 
   const resolveRepositories = (id: string, directory: string | null, refresh: boolean) =>
@@ -84,15 +107,23 @@ export const sessionListing = (deps: {
 
   const listedRows = (rows: ReadonlyArray<SessionView>) =>
     Effect.gen(function* () {
-      const briefs = yield* sessionStore.sessionBriefs(rows.map((row) => row.id))
+      const ids = rows.map((row) => row.id)
+      const briefs = yield* sessionStore.sessionBriefs(ids)
       const waiting = new Set(yield* sessionStore.waitingToStart())
+      const issues = yield* issueStore.refsOf(ids)
 
       return rows.map((row) => {
         const brief = briefs.get(row.id)
 
-        return { ...toInfo(row, brief, waiting.has(row.id)), task: taskForLs(brief?.task ?? null) }
+        return {
+          ...toInfo(row, brief, waiting.has(row.id), issues.get(row.id) ?? []),
+          task: taskForLs(brief?.task ?? null),
+        }
       })
     })
+
+  const onIssue = (projectId: string, ids: ReadonlyArray<string>) =>
+    Effect.flatMap(sessions.list({ projectId, stopped: true, ids }), listedRows)
 
   const listed = (scope: ListScope, stopped: boolean, unarchived = false) =>
     Effect.gen(function* () {
@@ -247,7 +278,7 @@ export const sessionListing = (deps: {
       ]
     })
 
-  return { listed, watched, snapshotProjects, watchDeltas }
+  return { listed, onIssue, watched, snapshotProjects, watchDeltas }
 }
 
 export type Interface = ReturnType<typeof sessionListing>
@@ -260,6 +291,7 @@ export const layer = Layer.effect(
     return sessionListing({
       projectStore: yield* ProjectStore.Service,
       sessionStore: yield* SessionStore.Service,
+      issueStore: yield* IssueStore.Service,
       remoteStore: yield* RemoteStore.Service,
       projects: yield* Project.Service,
       sessions: yield* Session.Service,
@@ -271,5 +303,13 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [ProjectStore.node, SessionStore.node, RemoteStore.node, Project.node, Session.node, Runtimes.node],
+  deps: [
+    ProjectStore.node,
+    SessionStore.node,
+    IssueStore.node,
+    RemoteStore.node,
+    Project.node,
+    Session.node,
+    Runtimes.node,
+  ],
 })

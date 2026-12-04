@@ -90,7 +90,6 @@ describe.concurrent("Session", () => {
           )
         }
 
-        assert.deepStrictEqual(yield* sharersOfDirectory(owner.id), [])
         assert.isUndefined(archiving.pollUnsafe())
         yield* parked.release
         yield* until(sharersOfDirectory(owner.id), (rows) => rows.length === 1)

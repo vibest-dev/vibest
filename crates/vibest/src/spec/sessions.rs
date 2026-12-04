@@ -121,7 +121,7 @@ const RUN_PARAMS: &[ParamSpec] = &[
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
         "issue",
-        "A project issue (1, I-1 or an iss_ id prefix) the new session works on: it is linked to the issue, sees it in its session facts, and gets VIBEST_ISSUE_ID",
+        "A project issue (1, I-1 or an iss_ id prefix) to put the new session on: it sees the issue in its session facts and gets VIBEST_ISSUE_ID. Without it the new session is on no issue",
     )),
     ParamSpec::Flag(SESSION_FLAG),
 ];
@@ -134,13 +134,23 @@ pub const RUN: CommandSpec = CommandSpec::new(
 .summary("Start a session on a task and print its id")
 .params(RUN_PARAMS);
 
-const LS_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(
-    FlagSpec::boolean("all", "Include exited sessions").aliases(&["a"]),
-)];
+const LS_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Flag(
+        FlagSpec::boolean(
+            "all",
+            "Include sessions that are not running, archived ones too",
+        )
+        .aliases(&["a"]),
+    ),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "issue",
+        "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
+    )),
+];
 
 pub const LS: CommandSpec = CommandSpec::new(
     "ls",
-    "Sessions that have not exited, as JSON: each task, cut to 500 characters, its status, and its latest result. vibest result has the full task",
+    "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, running, idle, stopped, refused or archived), its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
 )
 .group("Sessions")
 .summary("List sessions that have not exited, as JSON")

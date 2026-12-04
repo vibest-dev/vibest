@@ -408,7 +408,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S9",
     title:
-      "with concurrency [{ max: 2 }] in vibest.json and the entry session running, two subagents given tasks in one entry execution: both vibest run calls return at once, the first starts and the second waits to start with no terminal (vibest ls shows waitingToStart with its harness and runtime) even after the first has replied, and starts once the first is archived; doctor reports the limit and a filtered rule as not supported",
+      "with concurrency [{ max: 2 }] in vibest.json and the entry session running, two subagents given tasks in one entry execution: both vibest run calls return at once, the first starts and the second waits to start with no terminal (vibest ls shows it waiting for a slot with its harness and runtime) even after the first has replied, and starts once the first is archived; doctor reports the limit and a filtered rule as not supported",
     run: async (w) => {
       const p = await piProject(w, "s9")
       const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
@@ -446,12 +446,12 @@ const checks: ReadonlyArray<Check> = [
         const [one, two] = [...started.matchAll(/"id":\s*"(ses_[0-9A-Za-z]{26})"/g)].map((m) => m[1]!)
         expect(one !== undefined && two !== undefined, `two runs: ${started}`)
 
-        const listed = async () => (await ls(w, p)) as Array<Listed & { waitingToStart?: true; runtime: string }>
+        const listed = async () => (await ls(w, p)) as Array<Listed & { state: string; runtime: string }>
         const rowOf = async (id: string) => (await listed()).find((r) => r.id === id)
         await until("the first subagent to work", () => p.model.asked("one") === 1, 90_000)
         await until(
           "the second subagent to wait to start",
-          async () => (await rowOf(two!))?.waitingToStart === true,
+          async () => (await rowOf(two!))?.state === "waiting for a slot",
           30_000,
         )
         const waiting = (await rowOf(two!))!
@@ -460,17 +460,20 @@ const checks: ReadonlyArray<Check> = [
           waiting.harness === "pi" && waiting.runtime !== "",
           `the waiting subagent does not show its launch choice: ${JSON.stringify(waiting)}`,
         )
-        expect((await rowOf(one!))?.waitingToStart === undefined, "the running subagent is listed as waiting")
+        expect((await rowOf(one!))?.state === "running", "the working subagent is not listed as running")
 
         p.model.releaseOne()
         await answered(w, p, one!, "one")
         await Bun.sleep(3_000)
-        expect((await rowOf(two!))?.waitingToStart === true, "the second subagent started while the first still ran")
+        expect(
+          (await rowOf(two!))?.state === "waiting for a slot",
+          "the second subagent started while the first still ran",
+        )
         expect(p.model.asked("two") === 0, "the second subagent's task reached the model while the first still ran")
 
         await w.ok(["archive", one!], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
         await until("the second subagent to work", () => p.model.asked("two") === 1, 90_000)
-        expect((await rowOf(two!))?.waitingToStart === undefined, "the second subagent is still listed as waiting")
+        expect((await rowOf(two!))?.state === "running", "the second subagent is not listed as running")
         p.model.release()
         await answered(w, p, two!, "two")
       } finally {
