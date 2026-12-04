@@ -11,7 +11,8 @@ vibestd runs native event-driven automations (`at`, `every`, `cron`, and MCP `SE
 Code actions are syntax-checked at creation via `CodeMode.checkSyntax(code)` (`psychoscript` `parseProgram`) and execute
 inside the confined `@vibest/codemode` `psychoscript/effect` bytecode VM (`30s` timeout, `20` max MCP tool calls, `32 KiB`
 log cap) with bindings `{ input, state, now, runs, args, event? }` and lazy `Host.namespace` `@vibest/mcp` tool
-dispatch. A runtime `allowTool` policy guard forbids `shell` and recursive `automation.*` / `*.automation_*` tools before
+dispatch. A runtime `allowTool` policy guard forbids `shell` and recursive `automation.*` / `*.automation_*` tools (except the read-only `vibest.automation_list` and
+`vibest.automation_get`) before
 any invocation, immediately pausing the automation with `ToolDenied` if attempted. Return values are decoded strictly
 (`null` or `{ state?, done?, send?: { prompt, to? } }`, rejecting excess properties). When `send` is omitted, zero LLM
 tokens are spent and no session message or spawn occurs; when `send` is present, state and `done` commit only after
