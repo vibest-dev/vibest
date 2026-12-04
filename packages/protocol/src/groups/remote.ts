@@ -1,23 +1,11 @@
-import { NoCommit, NoProject, OutboxItem, PromptTooLarge } from "@vibest/schema/machine"
-import { PluginsNotActive, SessionRefused } from "@vibest/schema/plugin"
-import {
-  AllocationFailed,
-  AmbiguousSession,
-  HarnessUnavailable,
-  NoCallingSession,
-  NoHarnessChosen,
-  NoRuntime,
-  NoSuchSession,
-  RuntimeIncompatible,
-  RuntimeUnreachable,
-  UnknownAgent,
-} from "@vibest/schema/session"
+import { OutboxItem } from "@vibest/schema/machine"
+import { AmbiguousSession, NoSuchSession } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
-import { Forbidden, InvalidCaller } from "../errors.ts"
+import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
-import { RemoteHelloSuccess, RemoteSpawnPayload, RemoteSpawnSuccess } from "../payloads.ts"
+import { RemoteHelloSuccess, RemoteSessionSync, RemoteSessionSyncSuccess } from "../payloads.ts"
 
 const RemoteEdges = Schema.Array(
   Schema.Struct({ from: Schema.String, to: Schema.String, remote: Schema.optional(Schema.String) }),
@@ -32,30 +20,32 @@ export const RemoteGroup = HttpApiGroup.make("server.remote")
     }).annotateMerge(OpenApi.annotations({ identifier: "remote.hello", summary: "Handshake remote vibestd" })),
   )
   .add(
-    HttpApiEndpoint.post("remote.spawn", "/api/remote/spawn", {
-      payload: RemoteSpawnPayload,
-      success: RemoteSpawnSuccess,
-      error: [
-        InvalidCaller,
-        Forbidden,
-        NoProject,
-        NoCommit,
-        PromptTooLarge,
-        AllocationFailed,
-        HarnessUnavailable,
-        NoCallingSession,
-        NoHarnessChosen,
-        NoRuntime,
-        SessionRefused,
-        PluginsNotActive,
-        UnknownAgent,
-        NoSuchSession,
-        RuntimeUnreachable,
-        RuntimeIncompatible,
-      ],
+    HttpApiEndpoint.post("remote.sessionSync", "/api/remote/session/sync", {
+      payload: RemoteSessionSync,
+      success: RemoteSessionSyncSuccess,
+      error: [Forbidden],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "remote.spawn", summary: "Spawn session for remote peer" })),
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "remote.sessionSync",
+          summary: "Create or update a session from its machine",
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("remote.sessionReconcile", "/api/remote/session/reconcile", {
+      payload: Schema.Struct({ sessions: Schema.Array(Schema.String) }),
+      success: HttpApiSchema.NoContent,
+      error: [Forbidden],
+    })
+      .middleware(AdmissionMiddleware)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "remote.sessionReconcile",
+          summary: "Archive sessions from the caller that it no longer runs here",
+        }),
+      ),
   )
   .add(
     HttpApiEndpoint.get("remote.outbox", "/api/remote/outbox", {

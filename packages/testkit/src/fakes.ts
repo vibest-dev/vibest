@@ -44,7 +44,7 @@ export {
 
 export const TEST_HERDR = "herdr"
 
-const RUNTIME_DEFAULT_ENDPOINTS = new Set(["session.spawn", "session.launch", "session.claim"])
+const RUNTIME_DEFAULT_ENDPOINTS = new Set(["session.run", "session.launch", "session.claim"])
 
 export const authed = <C extends object>(client: C, headers: Record<string, string>): C => {
   const wrapped = { ...client }

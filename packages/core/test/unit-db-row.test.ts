@@ -60,3 +60,14 @@ it.effect("processesAt binds the live processes at that runtime and terminal", (
     assert.deepStrictEqual(yield* sessionStore.processesAt(RUNTIME, { id: "missing" }), [])
   }).pipe(Effect.provide(database(":memory:"))),
 )
+
+it.effect("reopening a Claude entry session with Pi stores Pi as its choice", () =>
+  Effect.gen(function* () {
+    const sessionStore = yield* SessionStore.Service
+    const project = yield* projectOf("r")
+    const { sessionId } = yield* sessionStore.startRoot(project, "claude", false, place, { agent: "coordinator" })
+    yield* sessionStore.startRoot(project, "pi", false, place, { agent: "coordinator" })
+    const row = (yield* sessionStore.getSession(sessionId))!
+    assert.deepStrictEqual([row.choice.harness, row.process?.harness], ["pi", "pi"])
+  }).pipe(Effect.provide(database(":memory:"))),
+)

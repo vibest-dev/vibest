@@ -92,7 +92,7 @@ const EXIT_WAIT = Duration.seconds(1)
 export const REPAIR_PAUSE = Duration.seconds(30)
 
 const cannotShow = (name: string, kind: string) =>
-  `${name}'s ${kind} agents cannot be shown here; vibest peek <id> --machine ${name} reads them`
+  `${name}'s ${kind} agents cannot be shown here; vibest peek <id> reads them`
 
 const shownKind = (here: ReadonlyArray<{ readonly id: string; readonly name?: string }>, kind: string) =>
   here.find((runtime) => runtime.id === kind)?.name ?? kind
@@ -484,7 +484,7 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.remoteId)) ?? row.name
       const sender = item.session
-      const content = `${item.content}${item.cut ? `… (full text: vibest result ${sender} --machine ${name})` : ""}`
+      const content = `${item.content}${item.cut ? `… (full text: vibest result ${sender})` : ""}`
       const from = { machine: name, ...(item.from ?? { session: item.session }) }
       const sep = item.recipient.indexOf(":")
 

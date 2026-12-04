@@ -64,22 +64,34 @@ fn generated_commands_send_the_request_their_flags_describe() {
             Value::Null,
         ),
         (
-            &["result", "ses_a", "--machine", "mini"],
+            &["ls", "--issue", "I-2"],
             "GET",
-            "/api/session/ses_a?machine=mini",
+            "/api/session?issue=I-2",
             Value::Null,
         ),
         (
-            &["interrupt", "ses_1", "--machine", "mini"],
+            &["result", "ses_a"],
+            "GET",
+            "/api/session/ses_a",
+            Value::Null,
+        ),
+        (
+            &["interrupt", "ses_1"],
             "POST",
-            "/api/session/ses_1/interrupt?machine=mini",
+            "/api/session/ses_1/interrupt",
             Value::Null,
         ),
         (
-            &["archive", "--keep-worktree", "--machine=box", "ses_3"],
+            &["archive", "--keep-worktree", "ses_3"],
             "POST",
             "/api/session/ses_3/archive",
-            json!({"machine": "box", "keepWorktree": true}),
+            json!({"keepWorktree": true}),
+        ),
+        (
+            &["handoff", "ses_4", "--harness", "pi"],
+            "POST",
+            "/api/session/ses_4/handoff",
+            json!({"harness": "pi"}),
         ),
         (
             &[

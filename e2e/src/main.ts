@@ -25,6 +25,7 @@ import issueAttention from "./scenarios/issue-attention.ts"
 import links from "./scenarios/links.ts"
 import machinesHerdr from "./scenarios/machines-herdr.ts"
 import machinesRepositories from "./scenarios/machines-repositories.ts"
+import machinesSessions from "./scenarios/machines-sessions.ts"
 import machines from "./scenarios/machines.ts"
 import plugins from "./scenarios/plugins.ts"
 import project from "./scenarios/project.ts"
@@ -75,7 +76,7 @@ const areas = {
   delivery: [...delivery, ...links],
   routing,
   entry: entrySession,
-  machines: [...machines, ...machinesRepositories, ...machinesHerdr],
+  machines: [...machines, ...machinesSessions, ...machinesRepositories, ...machinesHerdr],
   "terminal-status": terminalStatus,
   providers,
   auth,

@@ -72,8 +72,10 @@ paginated up to 20 pages) returning progressive skill frontmatter (`uri`, `front
 `digest` and `size`). `vibest mcp read <server> <uri>` invokes `resources/read` and, whenever a `skill://` resource
 carries a `sha256:<64-hex>` digest in `skills/list`, verifies the SHA-256 hash of the returned content using
 constant-time comparison and fails closed (`McpToolCallError`) on mismatch. Both `vibest mcp call` and `vibest mcp read`
-guard output size (default 32 KiB): oversized results are written to `$VIBEST_SCRATCHPAD_DIR` (falling back to
-`os.tmpdir()`) and return a bounded preview with `truncated: true` and `outputFile`.
+guard output size (2,000 lines or 50 KiB, or the caller's `maxBytes`), as `vibest mcp exec` does for CodeMode values and
+logs: the full result is written to the caller's `scratchpadDir` (otherwise `~/.vibest/tool-output`) and a bounded
+preview comes back with `truncated: true` and `outputFile`; binary content is always written to a file. These files,
+like inbox backlog files (S70), are kept 7 days; when the file cannot be written the preview says so.
 
 ## MCP8. SEP-3415 MCP Events
 

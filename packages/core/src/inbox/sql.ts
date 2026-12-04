@@ -19,6 +19,8 @@ import { isLiveSession, nearestAlive, openExecution } from "../session/sql.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
 
+export const HANDOFF_REQUEST = "handoff:"
+
 const decodeInbox = Schema.decodeUnknownEffect(Schema.Array(InboxRow))
 
 export const inboxWhere = (
@@ -27,7 +29,7 @@ export const inboxWhere = (
   order: Statement.Fragment = sql`m.id`,
 ) =>
   sql<InboxColumns>`SELECT m.id, m.recipient_session_id AS session_id, m.sender_type, m.sender_session_id, m.sender_agent, m.sender_title,
-      m.sender_machine, m.sender_plugin, m.content, m.status
+      m.sender_machine, m.sender_plugin, m.content, m.status, m.steer
     FROM inbox m WHERE ${where} ORDER BY ${order}`.pipe(Effect.flatMap((rows) => decodeInbox(rows.map(toInbox))))
 
 export const inboxIn = (sql: SqlClient.SqlClient, recipient: string, ids: ReadonlyArray<number>) =>
@@ -36,7 +38,11 @@ export const inboxIn = (sql: SqlClient.SqlClient, recipient: string, ids: Readon
 export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: InboxStatus) => {
   const notDelegation = sql`NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`
 
-  return inboxWhere(sql, sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation}`)
+  return inboxWhere(
+    sql,
+    sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation}`,
+    sql`coalesce(m.request_id, '') LIKE ${`${HANDOFF_REQUEST}%`} DESC, m.steer DESC, CASE WHEN m.steer = 1 THEN -m.id ELSE m.id END`,
+  )
 }
 
 export const untakenTask = (sql: SqlClient.SqlClient, id: string) =>
@@ -120,6 +126,7 @@ export const queueInbox = (
     readonly request?: string | undefined
     readonly transfer?: string | undefined
     readonly senderExecution?: number | undefined
+    readonly steer?: boolean | undefined
     readonly at?: number | undefined
   },
 ) =>
@@ -136,6 +143,7 @@ export const queueInbox = (
         ...(row.request !== undefined && { requestId: row.request }),
         ...(row.transfer !== undefined && { transferId: row.transfer }),
         ...(row.senderExecution !== undefined && { senderExecutionId: row.senderExecution }),
+        ...(row.steer === true && { steer: true as const }),
       },
       row.at === undefined ? undefined : { at: row.at },
     )
@@ -189,6 +197,7 @@ export const queueSend = (
   sender: Sender,
   message: string,
   request?: string,
+  steer?: boolean,
 ) =>
   Effect.gen(function* () {
     const id = yield* queueInbox(sql, publish, {
@@ -197,6 +206,7 @@ export const queueSend = (
       sender: yield* recorded(sql, sender),
       content: envelopeFrom(sender, message),
       request,
+      steer,
     })
 
     if (sender.type === "user")

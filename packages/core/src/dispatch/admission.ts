@@ -1,7 +1,7 @@
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer, Option, Predicate, type Schema, Stream, SubscriptionRef } from "effect"
 
-export * as Concurrency from "./concurrency.ts"
+export * as Admission from "./admission.ts"
 
 export interface Rules {
   readonly max: number | undefined
@@ -66,7 +66,7 @@ export const make = Effect.gen(function* () {
       Stream.map((rules) => rules.max),
       Stream.changes,
     ),
-    configure: Effect.fn("Concurrency.configure")((raw: Schema.Json | undefined) =>
+    configure: Effect.fn("Admission.configure")((raw: Schema.Json | undefined) =>
       SubscriptionRef.updateSome(current, (rules) => {
         const next = rulesOf(raw)
 
@@ -78,7 +78,7 @@ export const make = Effect.gen(function* () {
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Concurrency") {}
+export class Service extends Context.Service<Service, Interface>()("vibest/Admission") {}
 
 export const layer = Layer.effect(Service, make)
 

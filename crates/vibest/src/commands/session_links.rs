@@ -1,6 +1,6 @@
 use std::process::ExitCode;
 
-use serde_json::{Map, Value};
+use serde_json::{Value, json};
 use vibest_api::Method;
 
 use crate::commands::strip_null_fields;
@@ -27,19 +27,11 @@ pub struct SessionLinkCommand {
         help = "Session ids (ses_…), or unique prefixes of them"
     )]
     pub ids: Vec<String>,
-    #[arg(long, help = "Target a session on another machine (vibest machine ls)")]
-    pub machine: Option<String>,
     #[arg(
         long,
         help = "Link or unlink directed edges from the positional sessions to each --to session"
     )]
     pub to: Vec<String>,
-    #[arg(
-        long,
-        requires = "to",
-        help = "With --to: target --to sessions on another machine"
-    )]
-    pub to_machine: Option<String>,
     #[arg(
         long,
         conflicts_with = "to",
@@ -48,45 +40,23 @@ pub struct SessionLinkCommand {
     pub chain: bool,
 }
 
-fn session_ref_value(id: &str, machine: Option<&str>) -> Option<Value> {
-    if id.is_empty() || matches!(machine, Some("")) {
+fn session_refs(ids: &[String]) -> Option<Value> {
+    if ids.iter().any(String::is_empty) {
         return None;
     }
-    let mut obj = Map::with_capacity(2);
-    obj.insert("id".to_string(), Value::String(id.to_string()));
-    if let Some(name) = machine {
-        obj.insert("machine".to_string(), Value::String(name.to_string()));
-    }
-    Some(Value::Object(obj))
+    Some(ids.iter().map(|id| json!({ "id": id })).collect())
 }
 
 fn build_spec(command: &SessionLinkCommand) -> Option<Value> {
-    let ids: Vec<Value> = command
-        .ids
-        .iter()
-        .map(|id| session_ref_value(id, command.machine.as_deref()))
-        .collect::<Option<_>>()?;
-
-    let mut spec = Map::with_capacity(3);
-    if command.chain {
-        spec.insert("_tag".to_string(), Value::String("Chain".to_string()));
-        spec.insert("ids".to_string(), Value::Array(ids));
-    } else if !command.to.is_empty() {
-        let to: Vec<Value> = command
-            .to
-            .iter()
-            .map(|id| session_ref_value(id, command.to_machine.as_deref()))
-            .collect::<Option<_>>()?;
-        spec.insert("_tag".to_string(), Value::String("Directed".to_string()));
-        spec.insert("from".to_string(), Value::Array(ids));
-        spec.insert("to".to_string(), Value::Array(to));
+    let ids = session_refs(&command.ids)?;
+    let spec = if command.chain {
+        json!({ "_tag": "Chain", "ids": ids })
+    } else if command.to.is_empty() {
+        json!({ "_tag": "Mutual", "ids": ids })
     } else {
-        spec.insert("_tag".to_string(), Value::String("Mutual".to_string()));
-        spec.insert("ids".to_string(), Value::Array(ids));
-    }
-    let mut payload = Map::with_capacity(1);
-    payload.insert("spec".to_string(), Value::Object(spec));
-    Some(Value::Object(payload))
+        json!({ "_tag": "Directed", "from": ids, "to": session_refs(&command.to)? })
+    };
+    Some(json!({ "spec": spec }))
 }
 
 fn transform_edges_response(mut value: Value) -> Option<Value> {
@@ -110,7 +80,7 @@ pub fn run(command: &SessionCommand) -> ExitCode {
         SessionCommand::Unlink(links) => ("/api/session/unlink", links),
     };
     let Some(payload) = build_spec(links) else {
-        write_stderr_line("EmptyInput: session id and machine must not be empty");
+        write_stderr_line("EmptyInput: session id must not be empty");
         return ExitCode::FAILURE;
     };
     execute_json(Method::POST, route, Some(&payload), |value| {

@@ -20,6 +20,8 @@ import {
   PROJECT_ID_MIGRATION_ID,
   PROJECT_ARCHIVE_MIGRATION_ID,
   ISSUE_MIGRATION_ID,
+  INBOX_STEER_MIGRATION_ID,
+  SESSION_CHOICE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
@@ -115,7 +117,7 @@ describe("Automation core", () => {
           assert.strictEqual(after1.runCount, 1)
           assert.deepStrictEqual(after1.state, { seen: 1 })
           assert.strictEqual(harness.sent.length, 0)
-          assert.strictEqual(harness.spawned.length, 0)
+          assert.strictEqual(harness.ran.length, 0)
 
           yield* TestClock.adjust(Duration.minutes(1))
           const after2 = yield* automation.get(created.id)
@@ -654,6 +656,12 @@ describe("Automation core", () => {
             yield* sql.unsafe(statement)
           }
 
+          yield* sql`DROP INDEX session_waiting`
+
+          for (const column of ["harness", "provider", "model", "runtime", "machine", "start"])
+            yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
+          yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
+
           yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', ${randomId()})`
           yield* bus.transaction(
             bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/legacy", repositories: [] }),
@@ -673,6 +681,8 @@ describe("Automation core", () => {
               PROJECT_ID_MIGRATION_ID,
               PROJECT_ARCHIVE_MIGRATION_ID,
               ISSUE_MIGRATION_ID,
+              INBOX_STEER_MIGRATION_ID,
+              SESSION_CHOICE_MIGRATION_ID,
             ],
           )
 

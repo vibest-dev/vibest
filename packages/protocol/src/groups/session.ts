@@ -1,5 +1,4 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
-import { MachineName } from "@vibest/schema/id"
 import { Issue } from "@vibest/schema/issue"
 import {
   ListedMachine,
@@ -16,6 +15,7 @@ import { NoSuchProject } from "@vibest/schema/project"
 import {
   AllocationFailed,
   AmbiguousSession,
+  HandoffRefused,
   HarnessUnavailable,
   LaunchFailed,
   NoCallingSession,
@@ -32,7 +32,7 @@ import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
-import { cli, MACHINE_HELP, SESSION_ID_HELP, TEXT_HELP } from "../cli.ts"
+import { cli, SESSION_ID_HELP, TEXT_HELP } from "../cli.ts"
 import { Forbidden, InvalidCaller } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import {
@@ -40,11 +40,13 @@ import {
   AttachSuccess,
   ClaimPayload,
   ClaimSuccess,
+  HandoffPayload,
+  HandoffSuccess,
   LaunchPayload,
   LaunchSuccess,
   SendBody,
-  SpawnPayload,
-  SpawnSuccess,
+  RunPayload,
+  RunSuccess,
 } from "../payloads.ts"
 import { BooleanFromQuery, EdgeSpec, IntFromQuery, SessionEdge, SessionInfo, SessionStatusInfo } from "../schemas.ts"
 
@@ -66,9 +68,10 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       query: Schema.Struct({
         stopped: Schema.optional(BooleanFromQuery),
         all: Schema.optional(BooleanFromQuery),
+        issue: Schema.optional(Schema.String),
       }),
       success: Schema.Struct({ sessions: Schema.Array(SessionInfo), machines: Schema.Array(ListedMachine) }),
-      error: [Forbidden],
+      error: [Forbidden, Issue.NoSuchIssue, Issue.AmbiguousIssue],
     }).annotateMerge(
       OpenApi.annotations({
         identifier: "session.list",
@@ -76,8 +79,11 @@ export const SessionGroup = HttpApiGroup.make("server.session")
         override: cli({
           command: "ls",
           about:
-            "Sessions that have not exited, as JSON: each task, cut to 500 characters, its status, and its latest result. vibest result has the full task",
-          fields: { stopped: { name: "all", short: "a", help: "Include exited sessions" } },
+            "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, waiting for machine, running, idle, stopped, refused or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+          fields: {
+            stopped: { name: "all", short: "a", help: "Include sessions that are not running, archived ones too" },
+            issue: "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
+          },
           hide: ["all"],
           output: "titled",
         }),
@@ -87,7 +93,6 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.get("session.get", "/api/session/:id", {
       params: Schema.Struct({ id: Schema.String }),
-      query: Schema.Struct({ machine: Schema.optional(MachineName) }),
       success: SessionStatusInfo,
       error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
     }).annotateMerge(
@@ -99,7 +104,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
           about:
             "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
           args: ["id"],
-          fields: { id: SESSION_ID_HELP, machine: MACHINE_HELP },
+          fields: { id: SESSION_ID_HELP },
           output: "titled",
         }),
       }),
@@ -108,10 +113,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.get("session.peek", "/api/session/:id/peek", {
       params: Schema.Struct({ id: Schema.String }),
-      query: Schema.Struct({
-        machine: Schema.optional(MachineName),
-        lines: Schema.optional(IntFromQuery),
-      }),
+      query: Schema.Struct({ lines: Schema.optional(IntFromQuery) }),
       success: Schema.Struct({
         text: Schema.String,
         terminal: Schema.optional(Terminal),
@@ -129,7 +131,6 @@ export const SessionGroup = HttpApiGroup.make("server.session")
           args: ["id"],
           fields: {
             id: SESSION_ID_HELP,
-            machine: MACHINE_HELP,
             lines: { short: "n", help: "How many of the last lines to print, at most 500. Default 30" },
           },
           output: "terminal",
@@ -138,9 +139,9 @@ export const SessionGroup = HttpApiGroup.make("server.session")
     ),
   )
   .add(
-    HttpApiEndpoint.post("session.spawn", "/api/session/spawn", {
-      payload: SpawnPayload,
-      success: SpawnSuccess,
+    HttpApiEndpoint.post("session.run", "/api/session/run", {
+      payload: RunPayload,
+      success: RunSuccess,
       error: [
         InvalidCaller,
         Forbidden,
@@ -169,7 +170,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.spawn", summary: "Spawn session" })),
+      .annotateMerge(OpenApi.annotations({ identifier: "session.run", summary: "Run session" })),
   )
   .add(
     HttpApiEndpoint.post("session.launch", "/api/session/launch", {
@@ -253,10 +254,9 @@ export const SessionGroup = HttpApiGroup.make("server.session")
             args: ["id", "message"],
             fields: {
               id: SESSION_ID_HELP,
-              machine: MACHINE_HELP,
               message: { help: TEXT_HELP, stdin: true },
               steer:
-                "Interrupt the running execution, as vibest interrupt does; the message is then delivered in queue order, usually together with the messages already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
+                "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
             },
             hide: ["from"],
           }),
@@ -266,7 +266,6 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.post("session.interrupt", "/api/session/:id/interrupt", {
       params: Schema.Struct({ id: Schema.String }),
-      query: Schema.Struct({ machine: Schema.optional(MachineName) }),
       success: Schema.Struct({ ...SessionRef.fields, message: Schema.String }),
       error: [...PROCESS_ERRORS],
     })
@@ -280,7 +279,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
             about:
               "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
             args: ["id"],
-            fields: { id: SESSION_ID_HELP, machine: MACHINE_HELP },
+            fields: { id: SESSION_ID_HELP },
           }),
         }),
       ),
@@ -288,7 +287,6 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.post("session.stop", "/api/session/:id/stop", {
       params: Schema.Struct({ id: Schema.String }),
-      query: Schema.Struct({ machine: Schema.optional(MachineName) }),
       success: Schema.Struct({ ...SessionRef.fields, message: Schema.String }),
       error: [...PROCESS_ERRORS],
     })
@@ -301,7 +299,45 @@ export const SessionGroup = HttpApiGroup.make("server.session")
             command: "stop",
             about: "End the session process and keep the session; the next vibest send resumes it",
             args: ["id"],
-            fields: { id: SESSION_ID_HELP, machine: MACHINE_HELP },
+            fields: { id: SESSION_ID_HELP },
+          }),
+        }),
+      ),
+  )
+  .add(
+    HttpApiEndpoint.post("session.handoff", "/api/session/:id/handoff", {
+      params: Schema.Struct({ id: Schema.String }),
+      payload: HandoffPayload,
+      success: HandoffSuccess,
+      error: [
+        ...PROCESS_ERRORS,
+        AllocationFailed,
+        HandoffRefused,
+        HarnessUnavailable,
+        NoHarnessChosen,
+        SessionRefused,
+        PluginsNotActive,
+        LaunchFailed,
+      ],
+    })
+      .middleware(AdmissionMiddleware)
+      .annotateMerge(
+        OpenApi.annotations({
+          identifier: "session.handoff",
+          summary: "Hand a session over to another carrier",
+          override: cli({
+            command: "handoff",
+            about:
+              "hand this session over to another harness, provider or model; the session id and conversation continue",
+            args: ["id"],
+            fields: {
+              id: SESSION_ID_HELP,
+              harness:
+                "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
+              provider: "The provider. With --harness, leave it out for that harness's default",
+              model: "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
+              machine: "The machine the session runs on; a handoff to another machine is refused",
+            },
           }),
         }),
       ),
@@ -309,10 +345,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.post("session.archive", "/api/session/:id/archive", {
       params: Schema.Struct({ id: Schema.String }),
-      payload: Schema.Struct({
-        machine: Schema.optional(MachineName),
-        keepWorktree: Schema.optional(Schema.Boolean),
-      }),
+      payload: Schema.Struct({ keepWorktree: Schema.optional(Schema.Boolean) }),
       success: Schema.NullOr(ArchiveOutcome),
       error: [...PROCESS_ERRORS],
     })
@@ -328,7 +361,6 @@ export const SessionGroup = HttpApiGroup.make("server.session")
             args: ["id"],
             fields: {
               id: SESSION_ID_HELP,
-              machine: MACHINE_HELP,
               keepWorktree: "End the session and keep its worktree",
             },
           }),

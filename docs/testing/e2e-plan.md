@@ -186,8 +186,8 @@ What the checks that drive real herdr panes rely on:
 ### Kill windows
 
 S24, S28 and S29 kill vibestd inside a window. S24: while the row is `delivering`, from its claim until the session
-is seen to start the execution. S28: after `vibest run` answers, which it does once the row is stored; the start then makes
-the worktree and opens the terminal. S29: at the first look for the harness's ready report. A try that misses its window (the task linked, or the session archived, before
+is seen to start the execution. S28: after `vibest run` answers, which it does once the worktree is made and the row is stored; the start then
+opens the terminal. S29: at the first look for the harness's ready report. A try that misses its window (the task linked, or the session archived, before
 the kill) is not the case, so S24, S28, S29 and S30 try again, up to five times. S30 kills vibestd once `vibest archive`
 has stored its mark, before it closes anything. S27's process outside the pane works in the worktree: closing the pane does not
 end it.
@@ -207,6 +207,10 @@ Measured on a 10-core Mac shared with other agents' E2E runs (2026-11-07):
 
 The load gate admits a new check only while the load average is below the CPU count, so on a machine other runs keep
 above it the checks run nearly one at a time; that is the price of not flaking under load.
+
+`bun tools/bench/src/ls.ts` measures `vibest ls` at 200 and 1000 sessions: the median and p95 of 20 runs, and vibestd's
+CPU seconds over 60 idle seconds. It seeds the sessions in a temp home under a runtime kind that is not registered, so no
+runtime is called. `vibest ls` prints JSON already; it has no `--json` flag.
 
 The unit fakes (`packages/cli/test/fakes.ts`): `until` polls up to 2000 times 10 ms, about 20 s, under the 30 s test
 timeout. `withStdin` feeds a command from a file, not a pipe, so a command that exits without reading raises no EPIPE.

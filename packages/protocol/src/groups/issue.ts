@@ -6,6 +6,7 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { cli } from "../cli.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
+import { SessionInfo } from "../schemas.ts"
 
 const refParam = { ref: Schema.String }
 
@@ -15,6 +16,10 @@ const ISSUE_REF = {
 }
 
 const ARTIFACT_HELP = "artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
+
+export const IssueDetail = Schema.Struct({ ...Issue.Info.fields, sessions: Schema.Array(SessionInfo) }).annotate({
+  identifier: "IssueDetail",
+})
 
 export const IssueGroup = HttpApiGroup.make("server.issue")
   .add(
@@ -86,13 +91,18 @@ export const IssueGroup = HttpApiGroup.make("server.issue")
   .add(
     HttpApiEndpoint.get("issue.get", "/api/issue/:ref", {
       params: refParam,
-      success: Issue.Info,
+      success: IssueDetail,
       error: [Forbidden, NotInRepository, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
     }).annotateMerge(
       OpenApi.annotations({
         identifier: "issue.get",
-        summary: "Get one issue",
-        override: cli({ command: "issue get", about: "One issue", args: ["ref"], fields: { ref: ISSUE_REF } }),
+        summary: "Get one issue and its sessions",
+        override: cli({
+          command: "issue get",
+          about: "One issue and the sessions on it",
+          args: ["ref"],
+          fields: { ref: ISSUE_REF },
+        }),
       }),
     ),
   )

@@ -26,6 +26,7 @@ export const Started = Event.durable({
     runtime: Text,
     terminal: optional(TerminalTarget),
     pid: optional(PositiveInt),
+    candidate: optional(Schema.Literal(true)),
   },
 })
 
@@ -64,6 +65,7 @@ export const Ended = Event.durable({
     ...Base,
     reason: ProcessEndReason,
     by: optional(Sender),
+    failure: optional(Text),
   },
 })
 
