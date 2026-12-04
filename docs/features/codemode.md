@@ -20,7 +20,9 @@ concurrently. MCP servers are never eagerly spawned or queried up front during e
 server eligibility (`disabled`, `codemode !== false`, optional `--server` allowlist) and spawns/invokes only the
 specific server called at runtime. An optional host `allowTool(path)` policy hook runs before every tool invocation and
 fails with `error.kind: "ToolDenied"` on violation (uncatchable by script `try/catch`). Syntax errors fail with
-`error.kind: "ParseError"`, and `checkSyntax(code)` exposes `parseProgram(code)` for fast pre-validation.
+`error.kind: "ParseError"`, and `checkToolCalls(code, tools, servers)` checks a script without running it: it parses
+the script and reports each `tools.<server>.<tool>` of the given servers that the tools do not declare, and each object
+literal argument with a name the tool does not take or without one it requires.
 
 ## CM3. Native Effect v4 fiber supervision and cancellation
 
@@ -61,3 +63,10 @@ program to bytes (`program.suspend()` -> `toBytes(state)`) and resume it later (
 the default allowlist, so a script reaches `tools.vibest.experimental_generate_decisions(request)` only after the user adds
 `"experimental.generate.decisions"` to `codemode.vibest` in `~/.vibest/vibest.json` (read when vibestd starts). Working means the tool
 is absent without that entry and returns the decision result with it.
+
+## CM8. Unknown `codemode.vibest` keys are reported
+
+An entry in `codemode.vibest` that is not an operation CodeMode can offer is ignored, and reported: vibestd logs a
+warning when it starts, `GET /api/codemode/declarations` returns it in `problems` (for the `vibest` server), and
+`vibest doctor` shows it under "CodeMode (vibest.json)" with the list of valid keys. Working means `vibest doctor`
+names an unknown key and the valid ones.

@@ -130,8 +130,8 @@ const makeHarness = (options: HarnessOptions = {}) => {
             calls: [],
             storeWrites: { set: {}, delete: [] },
           }),
-    checkSyntax: () => Result.succeed(undefined),
-    declarations: () => Effect.succeed({ declarations: "", servers: [], toolCount: 0 }),
+    check: () => Result.succeed(undefined),
+    declarations: () => Effect.succeed({ declarations: "", servers: [], toolCount: 0, problems: [] }),
   }
 
   const fakeSession: Session.Interface = {

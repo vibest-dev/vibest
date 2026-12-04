@@ -1104,6 +1104,7 @@ pub struct CodeModeDeclarationsResult {
     pub servers: Vec<String>,
     #[serde(rename = "toolCount")]
     pub tool_count: f64,
+    pub problems: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

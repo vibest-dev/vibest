@@ -8,7 +8,7 @@ vibestd runs native event-driven automations (`at`, `every`, `cron`, and MCP `SE
 
 ## AUTO2. 0-Token CodeMode gate (`action.type === "code"`)
 
-Code actions are syntax-checked at creation via `CodeMode.checkSyntax(code)` (`psychoscript` `parseProgram`) and execute
+Code actions are checked at creation via `CodeMode.check(code)` (see AUTO9) and execute
 inside the confined `@vibest/codemode` `psychoscript/effect` bytecode VM (`30s` timeout, `20` max MCP tool calls, `32 KiB`
 log cap) with bindings `{ input, state, now, runs, args, event? }` and lazy `Host.namespace` `@vibest/mcp` tool
 dispatch. A runtime `allowTool` policy guard forbids `shell` and recursive `automation.*` / `*.automation_*` tools before
@@ -43,3 +43,16 @@ With `experimental.generate.decisions` enabled for CodeMode (CM7), an automation
 `tools.vibest.experimental_generate_decisions` with the creating session as caller, and decide from the answer's probabilities
 whether to `send` a prompt, still spending no agent tokens when it does not. Working means `run-now` of such a gate
 stores the decision model's probability in the automation's state.
+
+## AUTO9. Saved scripts are checked against the current CodeMode API
+
+A code action's script is checked against the `tools.vibest.*` declarations vibestd gives scripts right now (the
+`codemode.vibest` allowlist decides which exist): every `tools.vibest.<tool>` it names must exist, and an object literal
+passed to one must use only the tool's argument names and give its required ones. Tools of other MCP servers are not
+checked, because listing them would start those servers. The check runs when an automation is created (a script that
+fails is refused with the errors, one per line with its line number), when vibestd starts (so after every update or
+`codemode.vibest` change) for every active automation, and on `resume`. An active automation whose script fails when
+vibestd starts is paused with the errors in `lastOutput`, which `vibest automation ls` and `get` show, and its creating
+session gets a notice with them; `resume` refuses while the script still fails. Working means a script calling a tool
+that does not exist is refused at create, and a saved script whose tool the allowlist no longer offers is paused with
+the reason when vibestd restarts and cannot be resumed.

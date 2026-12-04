@@ -6,6 +6,7 @@
    - Group identifier: `"server.<domain>"` (singular lowercase noun).
    - Endpoint identifier: `"<domain>.<action>"` (lowercase camelCase action when multi-word, e.g. `hook.executionEnd`, matching OpenCode); an endpoint under `/api/experimental/` is `"experimental.<domain>.<action>"` (e.g. `experimental.generate.decisions`), as OpenCode marks experimental routes.
    - URL path: `/api/<domain>` or `/api/<domain>/<action>` (kebab-case path segments, e.g. `/api/hook/:harness/execution-end`; never versioned `/v1/...`).
+   - An endpoint never changes the meaning of an existing field (input or output); a changed meaning gets a new endpoint name or a new field, so saved CodeMode scripts and other callers fail loudly instead of reading the old name wrongly.
    - Streaming: `HttpApiSchema.StreamSse({ data: Schema })` over `text/event-stream` with 15 s `: heartbeat\n\n` keepalive on long-lived fanout streams; volatile stream semantics where slow consumers fail rather than growing unbounded memory.
 4. **Errors and Middleware**:
    - Every protocol error is a `Schema.TaggedError` with an explicit `{ httpApiStatus }` annotation.

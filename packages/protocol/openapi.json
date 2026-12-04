@@ -21508,12 +21508,19 @@
                   ]
                 }
               ]
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
             "declarations",
             "servers",
-            "toolCount"
+            "toolCount",
+            "problems"
           ],
           "additionalProperties": false
         },

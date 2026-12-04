@@ -14,6 +14,7 @@
   "dependencies": {
     "@vibest/schema": "workspace:*",
     "@vibest/util": "workspace:*",
+    "acorn": "8.16.0",
     "effect": "catalog:",
     "psychoscript": "0.4.0"
   },

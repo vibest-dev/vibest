@@ -54,6 +54,8 @@ export { followingSlot, nextCron, parseTime }
 const TICK_CONCURRENCY = 4
 const TIMER_KEY = "automation.next"
 
+const misfitReason = (problems: string) => `its script does not fit the current CodeMode API:\n${problems}`
+
 export interface Interface {
   readonly create: (input: Automation.CreateInput) => Effect.Effect<Automation.Info, Automation.InvalidError>
   readonly list: (filter?: ListFilter) => Effect.Effect<ReadonlyArray<Automation.Info>>
@@ -192,7 +194,33 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  yield* Effect.forkScoped(Effect.all([armNext, syncWatches], { discard: true }))
+  const pauseMisfit = Effect.fn("Automation.pauseMisfit")(function* (info: Automation.Info) {
+    if (info.action.type !== "code") return
+    const checked = AutomationCode.validateCode(codemode, info.action.code)
+    const row = yield* store.getRow(info.id)
+
+    if (Result.isSuccess(checked) || row === undefined) return
+    const now = yield* Clock.currentTimeMillis
+
+    yield* pauseWith(row, now, AutomationCode.boundedOutput(`Paused: ${misfitReason(checked.failure)}`))
+
+    if (info.sessionId === undefined) return
+
+    yield* sessions
+      .send(
+        info.sessionId,
+        `Automation ${info.name} (${info.id}) is paused: ${misfitReason(checked.failure)}\nFix it by creating the automation again with a script that fits, then remove this one; \`vibest automation resume ${info.id}\` checks the script again.`,
+        { type: "vibest" },
+        `aut:${info.id}:check:${now}`,
+      )
+      .pipe(logFailure("automation paused notice"))
+  })
+
+  const pauseMisfits = store
+    .list({ status: "active" })
+    .pipe(Effect.flatMap((saved) => Effect.forEach(saved, pauseMisfit, { discard: true })))
+
+  yield* Effect.forkScoped(pauseMisfits.pipe(Effect.andThen(Effect.all([armNext, syncWatches], { discard: true }))))
 
   const create = Effect.fn("Automation.create")(function* (
     input: Automation.CreateInput,
@@ -306,6 +334,14 @@ export const make = Effect.gen(function* () {
     }
 
     if (info.status !== "paused") return info
+
+    if (info.action.type === "code") {
+      const checked = AutomationCode.validateCode(codemode, info.action.code)
+
+      if (Result.isFailure(checked)) {
+        return yield* new Automation.InvalidError({ message: misfitReason(checked.failure) })
+      }
+    }
 
     const now = yield* Clock.currentTimeMillis
     const next = computeResumeDue(info.trigger, info.tz, row.nextDueAt, now)
