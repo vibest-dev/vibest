@@ -36,11 +36,7 @@ export function described(summary: string, access: AccessLevel, details: Details
   return <E extends Annotatable<E>>(endpoint: E): E =>
     endpoint.annotateMerge(
       Context.merge(
-        OpenApi.annotations({
-          identifier: endpoint.identifier,
-          summary,
-          ...(details.description !== undefined && { description: details.description }),
-        }),
+        OpenApi.annotations({ identifier: endpoint.identifier, summary, description: details.description }),
         details.codemode === undefined
           ? Context.make(AccessAnnotation, access)
           : Context.make(AccessAnnotation, access).pipe(Context.add(CodeModeAnnotation, details.codemode)),
