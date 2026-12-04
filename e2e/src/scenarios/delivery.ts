@@ -685,7 +685,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S71",
     title:
-      "vibest send --steer ends a Pi subagent's held execution interrupted and its message is delivered in the next execution together with a send queued earlier; on an idle session --steer is a plain send",
+      "vibest send --steer ends a Pi subagent's held execution interrupted and its message is delivered alone before a send queued earlier; on an idle session --steer is a plain send",
     run: async (w) => {
       needs()
       const entryModel = heldModel()
@@ -701,6 +701,26 @@ const checks: ReadonlyArray<Check> = [
         await w.ok(["send", sub, "--", ask("earlier")], { cwd: m.repo })
         await w.ok(["send", "--steer", sub, "--", ask("steered")], { cwd: m.repo, timeoutMs: 60_000 })
         model.release()
+        await until(
+          "the earlier send's reply",
+          async () => (await replyOf(w, sub, m.repo)).includes("done-earlier"),
+          90_000,
+        )
+
+        const delivered = rows<{ execution: number; content: string }>(
+          w,
+          "SELECT recipient_execution_id AS execution, content FROM inbox WHERE recipient_session_id = ? AND status = 'delivered' AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY recipient_execution_id",
+          sub,
+        )
+
+        expect(
+          delivered.length === 2 &&
+            delivered[0]!.content.includes("done-steered") &&
+            delivered[1]!.content.includes("done-earlier") &&
+            delivered[0]!.execution < delivered[1]!.execution,
+          `the steered message was not delivered alone before the earlier one: ${JSON.stringify(delivered)}`,
+        )
+        expect(model.asked("steered") > 0, "the model was never asked the steered message")
 
         const outcomes = () =>
           rows<{ status: string | null }>(
@@ -709,31 +729,24 @@ const checks: ReadonlyArray<Check> = [
             sub,
           ).map((t) => t.status)
 
-        await until(
-          "the execution after the steer completed",
-          () => JSON.stringify(outcomes()) === '["interrupted","completed"]',
-          90_000,
-        )
-
-        const delivered = rows<{ execution: number; content: string }>(
-          w,
-          "SELECT recipient_execution_id AS execution, content FROM inbox WHERE recipient_session_id = ? AND status = 'delivered' AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY id",
-          sub,
-        )
-
         expect(
-          delivered.length === 2 &&
-            delivered[0]!.content.includes("done-earlier") &&
-            delivered[1]!.content.includes("done-steered") &&
-            delivered[0]!.execution === delivered[1]!.execution,
-          `the steered and the earlier message were not delivered together after the interrupt: ${JSON.stringify(delivered)}`,
+          JSON.stringify(outcomes()) === '["interrupted","completed","completed"]',
+          `the subagent's executions: ${JSON.stringify(outcomes())}`,
         )
 
         await w.ok(["send", "--steer", sub, "--", ask("idle")], { cwd: m.repo, timeoutMs: 60_000 })
         await until("the idle steer's reply", async () => (await replyOf(w, sub, m.repo)).includes("done-idle"), 60_000)
         expect(
-          JSON.stringify(outcomes()) === '["interrupted","completed","completed"]',
+          JSON.stringify(outcomes()) === '["interrupted","completed","completed","completed"]',
           `after the idle steer the subagent's executions: ${JSON.stringify(outcomes())}`,
+        )
+        expect(
+          countFacts(
+            w,
+            "type = 'session.inbox.enqueued.1' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.steer') = 1",
+            sub,
+          ) === 1,
+          "the steer on the idle session was not a plain send",
         )
       } finally {
         entryModel.stop()
