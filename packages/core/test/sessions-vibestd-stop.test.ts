@@ -113,7 +113,7 @@ describe.concurrent("after a vibestd stop", () => {
       yield* (yield* FakeRuntime).seedAgent("test/coord")
       yield* (yield* Admission.Service).configure([{ max: 1 }])
       const { id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
-      yield* until(sessionStore.waitingToStart(id), (ids) => ids.length === 1)
+      yield* until(sessionStore.waitQueue(id), (ids) => ids.length === 1)
       const { harness, runtime } = (yield* sessionStore.getSession(id))!.choice
       yield* sessionStore.admitProcess(id, { harness, runtime }, undefined)
       yield* nextVibestd(Effect.map(sqlNotices(id), (n) => n.length > 0))
@@ -123,7 +123,7 @@ describe.concurrent("after a vibestd stop", () => {
         { outcome: "not_started" },
       ])
       assert.lengthOf(yield* sqlNotices(id), 1)
-      assert.deepStrictEqual(yield* sessionStore.waitingToStart(id), [])
+      assert.deepStrictEqual(yield* sessionStore.waitQueue(id), [])
     }),
     { hooked: ["pi"] },
   )

@@ -403,7 +403,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             const session = Listing.toInfo(
               row,
               (yield* sessionStore.sessionBriefs([resolved])).get(resolved),
-              (yield* sessionStore.waitingToStart(resolved)).length > 0,
+              (yield* sessionStore.waitQueue(resolved)).length > 0,
               (yield* issueStore.refsOf([resolved])).get(resolved) ?? [],
             )
 

@@ -109,7 +109,7 @@ export const sessionListing = (deps: {
     Effect.gen(function* () {
       const ids = rows.map((row) => row.id)
       const briefs = yield* sessionStore.sessionBriefs(ids)
-      const waiting = new Set(yield* sessionStore.waitingToStart())
+      const waiting = new Set(yield* sessionStore.waitQueue())
       const issues = yield* issueStore.refsOf(ids)
 
       return yield* Effect.forEach(rows, (row) =>
@@ -137,7 +137,7 @@ export const sessionListing = (deps: {
     Effect.gen(function* () {
       if (Predicate.isTagged(scope, "Nothing")) return []
 
-      const waiting = yield* sessionStore.waitingToStart()
+      const waiting = yield* sessionStore.waitQueue()
 
       if (Predicate.isTagged(scope, "Remote"))
         return yield* listedRows(yield* sessions.list({ remote: scope, stopped, unarchived, waiting }))

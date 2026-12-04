@@ -123,7 +123,7 @@ test(
     yield* runtime.seedAgent("test/coord")
     yield* (yield* Admission.Service).configure([{ max: 1 }])
     const second = yield* sessions.run(input)
-    yield* until((yield* SessionStore.Service).waitingToStart(second.id), (ids) => ids.length === 1)
+    yield* until((yield* SessionStore.Service).waitQueue(second.id), (ids) => ids.length === 1)
     yield* sessions.archive(second.id)
 
     const task = yield* sql<{ status: string }>`SELECT i.status AS status FROM inbox i
@@ -293,7 +293,7 @@ test(
 
     yield* sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_key, content, status, enqueued_at)
       VALUES (${id}, 99, 'user', 'user', 'before the stop', 'pending', ${stopped!.at - 1})`
-    assert.deepStrictEqual(yield* sessionStore.waitingToStart(id), [])
+    assert.deepStrictEqual(yield* sessionStore.waitQueue(id), [])
     yield* sql`DELETE FROM inbox WHERE recipient_session_id = ${id} AND id = 99`
     yield* TestClock.adjust("1 millis")
     yield* sessions.send(id, "after the stop")

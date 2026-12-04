@@ -175,7 +175,7 @@ export const make = Effect.gen(function* () {
           return {
             stopped: false,
             message:
-              (yield* sessionStore.waitingToStart(id)).length > 0
+              (yield* sessionStore.waitQueue(id)).length > 0
                 ? `${id} is not running; archive it to cancel the queued start`
                 : `${id} is not running; a message resumes it`,
           }

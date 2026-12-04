@@ -226,7 +226,7 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const max = yield* admission.limit
 
-      for (const id of yield* sessionStore.waitingToStart()) {
+      for (const id of yield* sessionStore.waitQueue()) {
         const session = yield* sessionStore.getSession(id)
 
         if (session === undefined) continue
@@ -256,7 +256,7 @@ export const make = Effect.gen(function* () {
     })
 
   const roomNow = Effect.gen(function* () {
-    if ((yield* sessionStore.waitingToStart()).length > 0) return false
+    if ((yield* sessionStore.waitQueue()).length > 0) return false
 
     return yield* sessionStore.hasRoom(yield* admission.limit)
   })
