@@ -3,9 +3,6 @@ import type { SqlClient } from "effect/sql"
 
 import type { Migration } from "../migration.ts"
 import { ISSUE_MIGRATION_ID } from "../schema.sql.ts"
-import { rewriteTables } from "./rewrite.ts"
-
-const OLD_ID = /(?<![0-9A-Za-z_])tsk_(?=[0-9A-Za-z]{26}(?![0-9A-Za-z]))/g
 
 const OLD_TYPE = "project.task."
 
@@ -15,16 +12,14 @@ type EventRow = {
   readonly data: string
 }
 
-const renameIds = (value: string) => value.replace(OLD_ID, "iss_")
-
 const renameFields = (data: string) =>
-  data.replaceAll('"taskId":', '"issueId":').replace('"reason":"task_closed"', '"reason":"issue_closed"')
+  data.replaceAll('"taskId":"tsk_', '"issueId":"iss_').replace('"reason":"task_closed"', '"reason":"issue_closed"')
 
 const rewriteEvent = (event: EventRow) => {
   const type = event.type.startsWith(OLD_TYPE) ? `project.issue.${event.type.slice(OLD_TYPE.length)}` : event.type
   const fields = /^project\.(?:task|attention)\./.test(event.type) ? renameFields(event.data) : event.data
 
-  return { type, data: renameIds(fields) }
+  return { type, data: fields }
 }
 
 const rewriteLedger = (tx: SqlClient.SqlClient) =>
@@ -51,6 +46,7 @@ export const issueMigration: Migration = {
       yield* tx`CREATE INDEX attention_issue_open ON attention (issue_id)
         WHERE resolved_at IS NULL AND issue_id IS NOT NULL`
       yield* rewriteLedger(tx)
-      yield* rewriteTables(tx, renameIds)
+      yield* tx`UPDATE issue SET id = 'iss_' || substr(id, 5)`
+      yield* tx`UPDATE attention SET issue_id = 'iss_' || substr(issue_id, 5) WHERE issue_id IS NOT NULL`
     }),
 }
