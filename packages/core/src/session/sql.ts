@@ -439,6 +439,8 @@ export const sessionSql = (
       return true
     })
 
+  const timed = (at: number | undefined) => (at === undefined ? undefined : { at })
+
   const finishable = (outcome: string | null | undefined) =>
     outcome === undefined || outcome === null || outcome === "lost" || outcome === "not_started"
 
@@ -447,11 +449,7 @@ export const sessionSql = (
       const row = yield* executionOutcome(sessionId, execution)
 
       if (row === undefined || row.outcome !== null) return false
-      yield* publish(
-        SessionEvent.ExecutionUnresolved,
-        { sessionId, executionId: execution, observation },
-        at === undefined ? undefined : { at },
-      )
+      yield* publish(SessionEvent.ExecutionUnresolved, { sessionId, executionId: execution, observation }, timed(at))
 
       return true
     })
@@ -479,12 +477,21 @@ export const sessionSql = (
       yield* publish(
         ProcessEvent.Ended,
         { sessionId: id, processId: current.id, reason, ...(by !== undefined && { by }) },
-        at === undefined ? undefined : { at },
+        timed(at),
       )
       yield* afterCommitLive(sessionLive.forgetProcess(id))
 
       return true
     })
+
+  const startedChoice = (start: ProcessStart) => ({
+    harness: start.harness,
+    ...(start.provider && { provider: start.provider }),
+    ...(start.model && { model: start.model }),
+    ...(start.routing !== undefined && { routing: start.routing }),
+    ...(start.resume && { resume: start.resume }),
+    runtime: start.runtime,
+  })
 
   const sameChoice = (live: Current, start: ProcessStart) =>
     live.start.harness === start.harness &&
@@ -512,7 +519,7 @@ export const sessionSql = (
       yield* publish(
         ProcessEvent.Updated,
         { sessionId: id, processId: live.id, terminal, ...(pid !== undefined && { pid }) },
-        at === undefined ? undefined : { at },
+        timed(at),
       )
 
       return live.id
@@ -521,7 +528,7 @@ export const sessionSql = (
   const startProcess = (id: string, start: ProcessStart, at?: number) =>
     Effect.gen(function* () {
       const live = yield* liveProcess(id)
-      const options = at === undefined ? undefined : { at }
+      const options = timed(at)
 
       if (live !== undefined && live.terminal === null && start.terminal !== undefined && sameChoice(live, start)) {
         yield* placeProcess(id, start.terminal, start.pid, at)
@@ -546,12 +553,7 @@ export const sessionSql = (
         {
           sessionId: id,
           processId,
-          harness: start.harness,
-          ...(start.provider && { provider: start.provider }),
-          ...(start.model && { model: start.model }),
-          ...(start.routing !== undefined && { routing: start.routing }),
-          ...(start.resume && { resume: start.resume }),
-          runtime: start.runtime,
+          ...startedChoice(start),
           ...(start.terminal !== undefined && { terminal: start.terminal }),
           ...(start.pid !== undefined && { pid: start.pid }),
         },
@@ -570,12 +572,7 @@ export const sessionSql = (
       yield* publish(ProcessEvent.Started, {
         sessionId: id,
         processId,
-        harness: start.harness,
-        ...(start.provider && { provider: start.provider }),
-        ...(start.model && { model: start.model }),
-        ...(start.routing !== undefined && { routing: start.routing }),
-        ...(start.resume && { resume: start.resume }),
-        runtime: start.runtime,
+        ...startedChoice(start),
         candidate: true,
       })
 
@@ -682,7 +679,7 @@ export const sessionSql = (
       const row = yield* executionOutcome(id, execution)
 
       if (row === undefined || !finishable(row.outcome)) return false
-      const options = at === undefined ? undefined : { at }
+      const options = timed(at)
       const reply = end.reply
 
       if (end.outcome === "completed")
