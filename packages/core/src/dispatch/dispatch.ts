@@ -1,5 +1,7 @@
-import { randomId } from "@vibest/schema/id"
+import { messageOf } from "@vibest/schema/error"
+import { randomId, sessionLabel } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
+import { ProcessEvent } from "@vibest/schema/process-event"
 import {
   AllocationFailed,
   describeSpawn,
@@ -12,43 +14,75 @@ import {
   HarnessUnavailable,
   type HarnessId,
 } from "@vibest/schema/session"
+import { SessionEvent } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Deferred, Effect, FileSystem, Layer, Option, Path, Predicate, Ref, Schema } from "effect"
+import {
+  Cause,
+  Clock,
+  Context,
+  Effect,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Predicate,
+  Ref,
+  Schema,
+  Semaphore,
+  Stream,
+} from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
 
 import { definitionLaunch } from "../agent/launch.ts"
 import { Agents, unknownAgent } from "../agent/registry.ts"
+import { Bus } from "../bus.ts"
 import {
   type NewSession,
   type ProcessStart,
   type SessionRow,
   harnessIdOf,
+  limitText,
   runtimeOf,
   archived,
 } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { harnessCatalog, harnessOptions, Harness, preflight } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
+import { Inbox } from "../inbox.ts"
+import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { ALLOCATION_LEAF, ALLOCATION_NAME_ATTEMPTS, safeRepositoryDirectory } from "../paths.ts"
 import { Plugins, type Routing } from "../plugin.ts"
-import { listProjectRepositories, type PinnedFolder } from "../project/create.ts"
+import {
+  createIsolatedWorktrees,
+  discardIsolatedWorktrees,
+  listProjectRepositories,
+  type PinnedFolder,
+} from "../project/create.ts"
 import * as Reactor from "../reactor.ts"
 import type { RemoteStart } from "../remote/sql.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Drain } from "../runtime/drain.ts"
 import { machinesListing as machines, Runtimes } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
-import { allocationParentBlocked, mainCheckout, repositoryDirectoryName } from "../worktree.ts"
+import { Delivery } from "../session/delivery.ts"
+import { Launcher, type StartNow } from "../session/launcher.ts"
+import { directoryLock, SessionLocks } from "../session/locks.ts"
+import { sessionEnvelope } from "../session/replies.ts"
+import { SessionStore } from "../session/store.ts"
+import {
+  addWorktree,
+  allocationParentBlocked,
+  copyIncluded,
+  mainCheckout,
+  removeWorktree,
+  repositoryDirectoryName,
+} from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
-import { directoryLock, SessionLocks } from "./locks.ts"
-import { Placement } from "./placement.ts"
-import { sessionEnvelope } from "./replies.ts"
-import { Starts } from "./starts.ts"
-import { SessionStore } from "./store.ts"
+import { Admission } from "./admission.ts"
 
-export * as Spawn from "./spawn.ts"
+export * as Dispatch from "./dispatch.ts"
 
 export class LinkRefused extends Schema.TaggedError<LinkRefused>()("LinkRefused", { message: Schema.String }) {}
 
@@ -92,7 +126,7 @@ export const resolveLiveTarget = (sessionStore: SessionStore.Interface, projectI
     return id
   })
 
-export interface SpawnInput {
+export interface RunInput {
   readonly machine: RuntimeMachine
   readonly root: string
   readonly projectId: string
@@ -117,7 +151,7 @@ export interface SpawnInput {
   readonly issue?: string | undefined
 }
 
-export interface Spawned extends Routing {
+export interface Accepted extends Routing {
   readonly id: string
   readonly harness: HarnessId
   readonly provider: string | undefined
@@ -127,6 +161,8 @@ export interface Spawned extends Routing {
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
+  const inboxStore = yield* InboxStore.Service
+  const inbox = yield* Inbox.Service
   const runtimes = yield* Runtimes.Service
   const harness = yield* Harness.Service
   const harnesses = yield* Harnesses.Service
@@ -140,12 +176,141 @@ export const make = Effect.gen(function* () {
   const git = yield* Git.Service
   const scope = yield* Effect.scope
   const locks = yield* SessionLocks.Service
-  const { worktreeOf, launch } = yield* Placement.Service
-  const starts = yield* Starts.Service
+  const launcher = yield* Launcher.Service
+  const delivery = yield* Delivery.Service
+  const admission = yield* Admission.Service
   const issueStore = yield* IssueStore.Service
   const remoteStore = yield* RemoteStore.Service
   const secrets = yield* Secret.Service
-  const logged = Reactor.logFailure
+  const reactor = yield* Reactor.make
+  const lock = yield* Semaphore.make(1)
+  const { worktreeOf } = launcher
+
+  const startOf = (session: SessionRow, routing: Routing | undefined) =>
+    Effect.gen(function* () {
+      const { harness, provider, model, runtime } = session.choice
+      const conversation = yield* sessionStore.conversationOf(session.id, harness)
+      const resume = conversation ?? (harnesses.find(harness)?.ownSessionId === true ? randomId() : undefined)
+
+      return {
+        harness,
+        ...(provider !== null && { provider }),
+        ...(model !== null && { model }),
+        ...(routing !== undefined && { routing }),
+        runtime,
+        ...(resume !== undefined && { resume }),
+      } satisfies ProcessStart
+    })
+
+  const failStart = (id: string, process: number | undefined, cause: Cause.Cause<unknown>) =>
+    Effect.gen(function* () {
+      const session = yield* sessionStore.getSession(id)
+
+      if (Cause.hasInterruptsOnly(cause) || session === undefined) return
+      const error = messageOf(Cause.squash(cause))
+      const limit = yield* launcher.limitOf(session, error)
+      const execution = yield* sessionStore.openExecution(id)
+
+      if (execution !== undefined)
+        yield* sessionStore.closeExecution(id, execution, "failed", { failure: limit?.failure })
+
+      const text = `${sessionLabel(session)} failed to start ${session.choice.harness}: ${limit === undefined ? error : limitText(limit.failure, limit.about)}`
+
+      if ((yield* inboxStore.untakenTask(id)) !== undefined) yield* sessionStore.endUnstarted(id, "not_started", text)
+      else {
+        const pending = yield* inboxStore.pendingInbox(id)
+
+        if (pending.length > 0) yield* inbox.undelivered(session, pending, error)
+        yield* launcher.notice(session, text)
+      }
+
+      if (process !== undefined) yield* sessionStore.endProcess(id, "launch_failed", process)
+    })
+
+  const endUnplaced = (id: string, process: number) =>
+    sessionStore
+      .getSession(id)
+      .pipe(
+        Effect.flatMap((now) =>
+          now?.process?.id === process && now.process.placedAt === null && now.process.endedAt === null
+            ? sessionStore.endProcess(id, "launch_failed", process)
+            : Effect.void,
+        ),
+      )
+
+  const launch = (before: SessionRow, process: number, now: StartNow | undefined) =>
+    Effect.suspend(() => {
+      const id = before.id
+      const leave = drain.track(`start ${id}`)
+
+      return locks
+        .withLock(id)(
+          Effect.gen(function* () {
+            yield* launcher.closeLeftTerminal(before)
+            const session = yield* sessionStore.getSession(id)
+
+            if (session === undefined || archived(session) || session.process?.id !== process) return
+            const h = yield* runtimes.route(session.choice.runtime)
+            yield* runtimes.online(h)
+            yield* delivery.deliverQueued(h, session, undefined, (text, onHandover) =>
+              launcher.start(h, session, { text, onHandover }, now),
+            )
+          }),
+        )
+        .pipe(
+          Effect.onError((cause) => failStart(id, process, cause)),
+          Effect.ensuring(endUnplaced(id, process)),
+          Effect.ensuring(leave),
+          Reactor.logFailure(`start ${id}`),
+        )
+    })
+
+  const unresumable = (session: SessionRow, resume: string | undefined) =>
+    resume === undefined &&
+    session.process !== null &&
+    session.process.placedAt !== null &&
+    harnesses.find(session.choice.harness)?.ownSessionId !== true
+
+  const admitWaiting = (now?: { readonly id: string; readonly routing: Routing; readonly start: StartNow }) =>
+    Effect.gen(function* () {
+      const max = yield* admission.limit
+
+      for (const id of yield* sessionStore.waitingToStart()) {
+        const session = yield* sessionStore.getSession(id)
+
+        if (session === undefined) continue
+        const start = yield* startOf(session, now?.id === id ? now.routing : undefined)
+
+        if (unresumable(session, start.resume)) {
+          yield* failStart(
+            id,
+            undefined,
+            Cause.fail(
+              new NoSuchSession({
+                id,
+                message: `${id} exited before the runtime reported its session id; run a new session`,
+              }),
+            ),
+          )
+          continue
+        }
+
+        const admitted = yield* sessionStore.admitProcess(id, start, max)
+
+        if (admitted === "full") return
+
+        if (admitted !== "gone")
+          yield* Effect.forkIn(launch(session, admitted, now?.id === id ? now.start : undefined), scope)
+      }
+    })
+
+  const roomNow = Effect.gen(function* () {
+    if ((yield* sessionStore.waitingToStart()).length > 0) return false
+
+    return yield* sessionStore.hasRoom(yield* admission.limit)
+  })
+
+  const walk = lock.withPermits(1)(admitWaiting())
 
   const provided = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service>) =>
     effect.pipe(
@@ -182,7 +347,7 @@ export const make = Effect.gen(function* () {
       return rt
     })
 
-  const shareOf = (input: SpawnInput, id: string, runtime: string) =>
+  const shareOf = (input: RunInput, id: string, runtime: string) =>
     Effect.gen(function* () {
       const refuse = (why: string) => new NoSuchSession({ id, message: `--share ${id}: ${why}` })
       const p = yield* sessionStore.getSession(id)
@@ -222,8 +387,8 @@ export const make = Effect.gen(function* () {
         ),
       )
 
-  const spawn = Effect.fn("Session.spawn")(
-    function* (input: SpawnInput) {
+  const run = Effect.fn("Dispatch.run")(
+    function* (input: RunInput) {
       const senderId = input.parentSessionId ?? input.origin?.reportTo
 
       if (senderId === undefined) return yield* new NoCallingSession()
@@ -355,7 +520,6 @@ export const make = Effect.gen(function* () {
         Effect.provideService(Harnesses.Service, harnesses),
         Effect.catchTag("HarnessUnavailable", routed),
       )
-      const adapter = yield* harnesses.get(harnessId)
 
       const senderMachine =
         input.parentSessionId === undefined && input.origin !== undefined
@@ -366,7 +530,6 @@ export const make = Effect.gen(function* () {
 
       const routing: Routing = { decidedBy: decision.decidedBy, trace: decision.trace }
       const now = yield* Clock.currentTimeMillis
-      const held = yield* Deferred.make<void>()
 
       const reserveWorktree = (folders: boolean) =>
         Effect.gen(function* () {
@@ -415,24 +578,48 @@ export const make = Effect.gen(function* () {
           )
         })
 
-      const admit = (shared: string | undefined) =>
+      const allocating = (e: { readonly message: string }) => new AllocationFailed({ message: e.message })
+
+      const undoUnlessOwned = <A, E, R>(
+        acquire: Effect.Effect<A, E, R>,
+        owned: Ref.Ref<boolean>,
+        undo: (a: A) => Effect.Effect<unknown, unknown, FileSystem.FileSystem | Path.Path | Git.Service>,
+      ) =>
+        Effect.acquireRelease(acquire, (a) =>
+          Ref.get(owned).pipe(Effect.flatMap((kept) => (kept ? Effect.void : provided(Effect.ignore(undo(a)))))),
+        )
+
+      const accept = (shared: string | undefined) =>
         Effect.scoped(
           Effect.gen(function* () {
             const handedOver = yield* Ref.make(false)
 
-            const folders = yield* listProjectRepositories(root).pipe(
+            const listed = yield* listProjectRepositories(root).pipe(
               Effect.mapError((e) => new AllocationFailed({ message: `${root}: ${e.message}` })),
             )
 
+            const folders = input.folders ?? listed
+
             const cwd =
               shared ??
-              (yield* Effect.acquireRelease(reserveWorktree(folders !== undefined), (reserved) =>
-                Ref.get(handedOver).pipe(
-                  Effect.flatMap((owned) =>
-                    owned ? Effect.void : fs.remove(reserved, { recursive: true }).pipe(Effect.ignore),
-                  ),
-                ),
+              (yield* undoUnlessOwned(reserveWorktree(listed !== undefined), handedOver, (reserved) =>
+                fs.remove(reserved, { recursive: true }),
               ))
+
+            if (shared === undefined && folders)
+              yield* undoUnlessOwned(
+                createIsolatedWorktrees(folders, cwd).pipe(Effect.mapError(allocating)),
+                handedOver,
+                () => discardIsolatedWorktrees(cwd),
+              )
+            else if (shared === undefined)
+              yield* undoUnlessOwned(
+                addWorktree(root, cwd, input.commit).pipe(Effect.mapError(allocating)),
+                handedOver,
+                () => removeWorktree(root, cwd),
+              )
+
+            if (!folders) yield* copyIncluded(root, cwd).pipe(Effect.mapError(allocating))
 
             const draft: Omit<NewSession, "projectId"> = {
               id,
@@ -441,7 +628,7 @@ export const make = Effect.gen(function* () {
               harnessId,
               provider: provider ?? null,
               model: model ?? null,
-              harnessSessionId: adapter.ownSessionId ? randomId() : null,
+              harnessSessionId: null,
               runtime: runtimeKind,
               terminal: null,
               status: "unknown",
@@ -449,97 +636,62 @@ export const make = Effect.gen(function* () {
               exitedAt: null,
               executionState: "none",
               executionPromptedAt: 0,
-              ...(routing !== undefined && { routing }),
+              routing,
               createdAt: now,
               lastActive: now,
             }
 
-            const chosen: ProcessStart = {
-              harness: harnessId,
-              ...(provider !== undefined && { provider }),
-              ...(model !== undefined && { model }),
-              routing,
-              runtime: runtimeKind,
-              ...(draft.harnessSessionId !== null && { resume: draft.harnessSessionId }),
-            }
+            return yield* lock.withPermits(1)(
+              Effect.uninterruptible(
+                Effect.gen(function* () {
+                  if (input.env !== undefined && !(yield* roomNow))
+                    return yield* new AllocationFailed({
+                      message: "no free slot; --env cannot be kept for a later start",
+                    })
 
-            const started = (go: (row: SessionRow) => Effect.Effect<void, unknown>, onLock: Effect.Effect<void>) =>
-              Effect.suspend(() => {
-                const leave = drain.track(`spawn ${id}`)
-
-                return locks
-                  .withLock(id)(
-                    onLock.pipe(
-                      Effect.andThen(sessionStore.getSession(id)),
-                      Effect.flatMap((row) => (row === undefined ? Effect.void : go(row))),
-                    ),
-                  )
-                  .pipe(Effect.ensuring(leave), logged(`spawn ${id}`))
-              })
-
-            return yield* Effect.uninterruptible(
-              Effect.gen(function* () {
-                const launchAgent = (row: SessionRow) =>
-                  launch(rt, target, row, root, task, {
-                    splitFrom: input.share,
-                    env: input.env,
-                    commit: input.commit,
-                    folders: input.folders,
+                  const inserted = yield* sessionStore.insertSession(draft, input.projectId, {
+                    cwd,
+                    task,
+                    parentSessionId: input.parentSessionId,
+                    request: input.request,
+                    origin: input.origin,
+                    links: { from: fromLinks, to: toLinks, with: withLinks },
                   })
 
-                const inserted = yield* sessionStore.insertSession(draft, input.projectId, {
-                  max: yield* starts.maxForNew,
-                  cwd,
-                  task,
-                  parentSessionId: input.parentSessionId,
-                  request: input.request,
-                  origin: input.origin,
-                  links: { from: fromLinks, to: toLinks, with: withLinks },
-                })
+                  if (inserted === "parent-ended")
+                    return yield* new NoSuchSession({
+                      id: input.parentSessionId!,
+                      message: `${input.parentSessionId} has ended and can no longer start sessions`,
+                    })
 
-                if (boundIssue !== undefined && (inserted === true || inserted === "waiting"))
-                  yield* bindIssue(input.projectId, boundIssue.id, id, input.parentSessionId)
+                  if (inserted !== true) return { before: inserted }
 
-                if (inserted === "parent-ended")
-                  return yield* new NoSuchSession({
-                    id: input.parentSessionId!,
-                    message: `${input.parentSessionId} has ended and can no longer start sessions`,
-                  })
-
-                if (inserted === "waiting") {
+                  if (boundIssue !== undefined)
+                    yield* bindIssue(input.projectId, boundIssue.id, id, input.parentSessionId)
                   yield* Ref.set(handedOver, true)
                   yield* Ref.set(attachmentsOwned, true)
-                  yield* starts.wait({ id, start: chosen, launch: started(launchAgent, Effect.void) })
+                  yield* admitWaiting({ id, routing, start: { splitFrom: input.share, env: input.env, target } })
 
-                  return { before: undefined, waiting: true }
-                }
-
-                if (inserted !== true) return { before: inserted }
-                yield* Ref.set(handedOver, true)
-                yield* Ref.set(attachmentsOwned, true)
-                yield* Effect.forkIn(started(launchAgent, Deferred.succeed(held, undefined)), scope)
-
-                return { before: undefined }
-              }),
+                  return { before: undefined }
+                }),
+              ),
             )
           }),
         )
 
-      const admitted =
+      const accepted =
         input.share === undefined
-          ? yield* admit(undefined)
+          ? yield* accept(undefined)
           : yield* locks.withLock(directoryLock((yield* sessionStore.sessionDirectory(input.share)) ?? ""))(
               Effect.gen(function* () {
                 const shared = yield* shareOf(input, input.share!, runtimeKind)
 
-                return yield* admit(shared)
+                return yield* accept(shared)
               }),
             )
 
-      if ("waiting" in admitted) return { id, harness: harnessId, provider, model, runtime: runtimeKind, ...routing }
-
-      if (admitted.before !== undefined) {
-        const { before } = admitted
+      if (accepted.before !== undefined) {
+        const { before } = accepted
 
         return {
           id: before.id,
@@ -552,42 +704,53 @@ export const make = Effect.gen(function* () {
         }
       }
 
-      yield* Deferred.await(held)
-
       return { id, harness: harnessId, provider, model, runtime: runtimeKind, ...routing }
     },
     Effect.scoped,
     provided,
   )
 
-  return { spawn }
+  yield* reactor.on([ProcessEvent.Ended, SessionEvent.InboxEnqueued], () => walk)
+  yield* admission.limits.pipe(
+    Stream.runForEach(() => walk),
+    Effect.forkScoped,
+  )
+  yield* Effect.forkIn(walk.pipe(Reactor.logFailure("dispatch")), scope)
+
+  return { run }
 })
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Spawn") {}
+export class Service extends Context.Service<Service, Interface>()("vibest/Dispatch") {}
 
 export const layer = Layer.effect(Service, make)
 
-export const deps = [
-  Secret.node,
-  Agents.node,
-  SessionStore.node,
-  Drain.node,
-  Git.node,
-  Harness.node,
-  Harnesses.node,
-  Placement.node,
-  Plugins.node,
-  Runtimes.node,
-  SessionLocks.node,
-  Starts.node,
-  IssueStore.node,
-  RemoteStore.node,
-  PlatformNode.secureRandom,
-  PlatformNode.fileSystem,
-  PlatformNode.layout,
-  PlatformNode.path,
-] as const
-
-export const node = LayerNode.make({ service: Service, layer, deps })
+export const node = LayerNode.make({
+  service: Service,
+  layer,
+  deps: [
+    Bus.node,
+    Admission.node,
+    Secret.node,
+    Agents.node,
+    SessionStore.node,
+    InboxStore.node,
+    Inbox.node,
+    Delivery.node,
+    Drain.node,
+    Git.node,
+    Harness.node,
+    Harnesses.node,
+    Launcher.node,
+    Plugins.node,
+    Runtimes.node,
+    SessionLocks.node,
+    IssueStore.node,
+    RemoteStore.node,
+    PlatformNode.secureRandom,
+    PlatformNode.fileSystem,
+    PlatformNode.layout,
+    PlatformNode.path,
+  ],
+})

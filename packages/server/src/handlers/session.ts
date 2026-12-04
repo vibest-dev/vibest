@@ -1,5 +1,6 @@
 import { withHeaders } from "@vibest/client/client"
 import { attachPlace, filterCallerEnv, specHits } from "@vibest/core/caller"
+import { resolveLiveTarget } from "@vibest/core/dispatch/dispatch"
 import { Identity } from "@vibest/core/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
@@ -7,9 +8,7 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { Secret } from "@vibest/core/secret/secret"
 import { defaultSessionName, NoSuchSession, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
-import { resolveLiveTarget } from "@vibest/core/session/spawn"
 import { dedupePairs, expandEdgeSpec } from "@vibest/core/session/sql-edges"
-import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, InvalidCaller } from "@vibest/protocol/errors"
@@ -67,7 +66,6 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
     const machines = yield* Machines.Service
     const runtimes = yield* Runtimes.Service
     const remoteService = yield* Remote.Service
-    const starts = yield* Starts.Service
 
     const remoteSender = (caller: Extract<CallerIdentity, { readonly _tag: "Remote" }>, from: AgentFrom | undefined) =>
       Effect.gen(function* () {
@@ -363,7 +361,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             const session = Listing.toInfo(
               row,
               (yield* sessionStore.sessionBriefs([resolved])).get(resolved),
-              (yield* starts.choices).get(resolved),
+              (yield* sessionStore.waitingToStart(resolved)).length > 0,
             )
 
             return {
@@ -427,7 +425,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const anyRemoteLink = allEndpoints.some((ep) => !ep.local)
 
           const spawned = yield* sessions
-            .spawn({
+            .run({
               machine: yield* machineFromCaller("session.spawn", input),
               root: project.directory,
               projectId: project.id,

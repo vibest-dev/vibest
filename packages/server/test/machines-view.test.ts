@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { MACHINE_TIMEOUT } from "@vibest/core/plugin"
-import type { SpawnInput } from "@vibest/core/session"
+import type { RunInput } from "@vibest/core/session"
 import { type MachineEvent, Plugin } from "@vibest/plugin/effect"
 import { REPAIR_PAUSE } from "@vibest/server/machine/machines"
 import { FakeRuntime, PluginHost, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
@@ -110,7 +110,7 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
     const net = new Net()
     const A = side("a")
     const B = side("b")
-    const spawned: Array<SpawnInput> = []
+    const spawned: Array<RunInput> = []
     const a = yield* repoStack(net, { plugins: [...(options.late ? [] : [viewPlugin(A)]), ...extra] })
 
     const b = yield* repoStack(net, {

@@ -1,11 +1,10 @@
 import { assert } from "@effect/vitest"
+import { Admission } from "@vibest/core/dispatch/admission"
 import { Integration } from "@vibest/core/harness/integration"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
-import { Concurrency } from "@vibest/core/runtime/concurrency"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Session } from "@vibest/core/session"
-import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
@@ -36,7 +35,7 @@ test(
     const runtime = yield* FakeRuntime
     const sessions = yield* Session.Service
     const held = yield* runtime.hold("open")
-    const { id } = yield* sessions.spawn(yield* spawnInput(yield* makeRepository))
+    const { id } = yield* sessions.run(yield* spawnInput(yield* makeRepository))
     yield* held.reached
     assert.deepStrictEqual(yield* inboxStatus(id), [{ status: "delivering" }])
     yield* held.release("failed")
@@ -115,26 +114,17 @@ test(
 )
 
 test(
-  "interrupting or archiving a session that has not launched ends its unsent message",
+  "archiving a session that has not launched ends its unsent message",
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     const sessions = yield* Session.Service
     const runtime = yield* FakeRuntime
     const input = yield* spawnInput(yield* makeRepository)
     yield* runtime.seedAgent("test/coord")
-    yield* (yield* Concurrency.Service).configure([{ max: 1 }])
-    const first = yield* sessions.spawn(input)
-    const second = yield* sessions.spawn(input)
-    yield* until((yield* Starts.Service).waiting, (keys) => keys.length === 2)
-    yield* sessions.interrupt(first.id)
+    yield* (yield* Admission.Service).configure([{ max: 1 }])
+    const second = yield* sessions.run(input)
+    yield* until((yield* SessionStore.Service).waitingToStart(second.id), (ids) => ids.length === 1)
     yield* sessions.archive(second.id)
-
-    assert.deepStrictEqual(
-      yield* sql<{ status: string; processes: number }>`SELECT i.status AS status,
-        (SELECT count(*) FROM process p WHERE p.session_id = i.recipient_session_id) AS processes
-        FROM inbox i WHERE i.recipient_session_id = ${first.id}`,
-      [{ status: "dropped", processes: 0 }],
-    )
 
     const task = yield* sql<{ status: string }>`SELECT i.status AS status FROM inbox i
       JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id WHERE s.id = ${second.id}`

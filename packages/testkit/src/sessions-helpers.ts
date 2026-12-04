@@ -24,6 +24,23 @@ export const harnessOf = (argv: ReadonlyArray<string>) => {
   return binary === "cursor-agent" ? "cursor" : binary
 }
 
+export const nextProcess = (id: string) =>
+  Effect.gen(function* () {
+    const sessionStore = yield* SessionStore.Service
+    const process = (yield* sessionStore.getSession(id))!.process!
+    yield* sessionStore.endProcess(id, "restart")
+
+    return yield* sessionStore.startProcess(id, {
+      harness: process.harness,
+      ...(process.provider && { provider: process.provider }),
+      ...(process.model && { model: process.model }),
+      ...(process.routing && { routing: process.routing }),
+      runtime: process.runtime,
+      terminal: process.terminal ?? undefined,
+      ...(process.harnessSessionId && { resume: process.harnessSessionId }),
+    })
+  })
+
 export const entryOfProject = (repo: string) =>
   Effect.gen(function* () {
     const sessionStore = yield* SessionStore.Service
@@ -77,7 +94,7 @@ export const spawnWorking = (repo: string, harness: HarnessId = "pi") =>
     const sessionStore = yield* SessionStore.Service
     const inboxStore = yield* InboxStore.Service
     yield* (yield* FakeRuntime).seedAgent("test/coord")
-    const { id } = yield* sessions.spawn(yield* spawnInput(repo, harness))
+    const { id } = yield* sessions.run(yield* spawnInput(repo, harness))
 
     yield* until(
       sessionStore.getSession(id),

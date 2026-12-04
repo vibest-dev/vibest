@@ -38,7 +38,12 @@ const oldEvents = [
     "process.started.1",
     { sessionId: RAN, processId: 2, harness: "pi", provider: "openai", model: "gpt-5", runtime: "herdr" },
   ],
-  [QUEUED, "session.created.1", created(QUEUED, "queued")],
+  [
+    QUEUED,
+    "session.inbox.enqueued.1",
+    { sessionId: QUEUED, messageId: 1, sender: { type: "agent", session: RAN }, content: "do it" },
+  ],
+  [QUEUED, "session.created.1", { ...created(QUEUED, "queued"), parent: RAN, messageId: 1 }],
 ] as const
 
 const seedBeforeChoice = Effect.gen(function* () {
@@ -65,8 +70,12 @@ const seedBeforeChoice = Effect.gen(function* () {
 
   yield* sql`INSERT INTO project (id, directory) VALUES (${PROJECT}, '/p')`
   yield* sql`INSERT INTO session (id, project_id, agent, name, directory, created_at, process_id, active_at)
-    VALUES (${RAN}, ${PROJECT}, 'general', 'ran', '/p', 1000, 2, 1000),
-      (${QUEUED}, ${PROJECT}, 'general', 'queued', '/p', 1000, NULL, NULL)`
+    VALUES (${RAN}, ${PROJECT}, 'general', 'ran', '/p', 1000, 2, 1000)`
+  yield* sql`INSERT INTO session (id, project_id, parent_session_id, agent, name, directory, created_at, active_at,
+      message_id)
+    VALUES (${QUEUED}, ${PROJECT}, ${RAN}, 'general', 'queued', '/p', 1000, NULL, 1)`
+  yield* sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_session_id, sender_key, content, status)
+    VALUES (${QUEUED}, 1, 'agent', ${RAN}, ${`/${RAN}`}, 'do it', 'pending')`
   yield* sql`INSERT INTO process (session_id, id, harness, provider, model, runtime, started_at, ended_at, end_reason)
     VALUES (${RAN}, 1, 'claude', NULL, NULL, 'herdr', 1000, 1000, 'move'),
       (${RAN}, 2, 'pi', 'openai', 'gpt-5', 'herdr', 1000, NULL, NULL)`
@@ -74,7 +83,7 @@ const seedBeforeChoice = Effect.gen(function* () {
 
 describe("20261204000000_session_choice", () => {
   it.effect(
-    "fills each session's choice from its latest process, renames the end reason move to handoff, and the read model equals a replay",
+    "fills each session's choice from its latest process, renames the end reason move to handoff, records a session still waiting to start as not started with a notice to its creator, and the read model equals a replay",
     () =>
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
@@ -104,6 +113,16 @@ describe("20261204000000_session_choice", () => {
           machine: "",
         })
         assert.strictEqual(JSON.parse(ledger[3]!.data).reason, "handoff")
+        assert.deepStrictEqual(yield* sql`SELECT session_id, outcome FROM execution`, [
+          { sessionId: QUEUED, outcome: "not_started" },
+        ])
+        assert.deepStrictEqual(
+          yield* sql`SELECT recipient_session_id AS recipient, status FROM inbox ORDER BY recipient`,
+          [
+            { recipient: QUEUED, status: "dropped" },
+            { recipient: RAN, status: "pending" },
+          ],
+        )
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
       }).pipe(Effect.provide(replaying())),
   )

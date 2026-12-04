@@ -136,7 +136,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
   }
 
   const fakeSession: Session.Interface = {
-    spawn: (input) =>
+    run: (input) =>
       Effect.sync(() => {
         spawned.push({ agent: input.agent, prompt: input.prompt, request: input.request })
 
@@ -173,8 +173,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     typeTaken: () => Effect.void,
     inMemory: Effect.succeed({ tracked: 0, locks: 0, reconciles: 0 }),
     outdated: Effect.succeed([]),
-    restart: () => Effect.succeed([]),
-    restartLater: () => Effect.void,
+    restart: () => Effect.void,
   }
 
   const tempLayout = Layer.effect(Layout, tempDirectory("vibest-auto-home-").pipe(Effect.flatMap(Layout.make))).pipe(

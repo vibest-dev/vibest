@@ -28,9 +28,8 @@ import { Plugins } from "../plugin.ts"
 import { Processes } from "../runtime/processes.ts"
 import { formatTerminal, machinesListing, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
 import { KEY_ENV } from "../secret/store.ts"
-import { SessionLive } from "./live.ts"
+import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
-import { Placement, runtimeEnv } from "./placement.ts"
 import { HARNESS_EXIT_WAIT, stopAgent } from "./release.ts"
 import { SessionStore } from "./store.ts"
 
@@ -72,7 +71,6 @@ const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const bus = yield* Bus.Service
   const runtimes = yield* Runtimes.Service
-  const restarting = (yield* SessionLive.Service).restarting
   const plugins = yield* Plugins.Service
   const agents = yield* Agents.Service
   const harness = yield* Harness.Service
@@ -84,7 +82,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path
   const projectLocked = yield* KeyedMutex.make<string>()
   const locks = yield* SessionLocks.Service
-  const placement = yield* Placement.Service
+  const launcher = yield* Launcher.Service
 
   const sessionCwd = (existing: SessionRow | undefined, fallback: string) =>
     existing === undefined
@@ -185,17 +183,15 @@ const make = Effect.gen(function* () {
         return null
       const found = runtimes.find(place.runtime)
 
-      if (!(yield* restarting.has(session.id))) {
-        if (found === undefined) return null
-        const presence = yield* terminalPresence(found, place.target).pipe(Effect.option)
+      if (found === undefined) return null
+      const presence = yield* terminalPresence(found, place.target).pipe(Effect.option)
 
-        if (Option.isNone(presence) || (presence.value !== "idle" && presence.value !== "busy")) return null
-      }
+      if (Option.isNone(presence) || (presence.value !== "idle" && presence.value !== "busy")) return null
 
       return {
         sessionId: session.id,
         harness: harnessIdOf(session),
-        place: placeOf(found ?? { id: place.runtime }, place.target),
+        place: placeOf(found, place.target),
         runtime: place.runtime,
         target: place.target,
       }
@@ -219,11 +215,6 @@ const make = Effect.gen(function* () {
 
       if (place === undefined || !sameTerminal(session, runtime, target)) return { result: "moved" as const }
 
-      if (yield* restarting.has(session.id))
-        return {
-          result: "unsupported" as const,
-          reason: "vibest update is restarting it there; run vibest again once it is ready",
-        }
       const h = yield* runtimes.route(runtime)
 
       return yield* stopAgent(h, place.target, {
@@ -331,7 +322,7 @@ const make = Effect.gen(function* () {
     )
 
     const cwd = yield* sessionCwd(current, root)
-    const existingPrompt = current === undefined ? undefined : yield* placement.systemPromptOf(current)
+    const existingPrompt = current === undefined ? undefined : yield* launcher.systemPromptOf(current)
 
     return yield* Effect.gen(function* () {
       const command = yield* withHarness(
@@ -504,7 +495,7 @@ const make = Effect.gen(function* () {
         yield* ensureNotRunning(existing, terminal, input.move)
 
         const cwd = yield* sessionCwd(existing, directory)
-        const existingPrompt = existing === undefined ? undefined : yield* placement.systemPromptOf(existing)
+        const existingPrompt = existing === undefined ? undefined : yield* launcher.systemPromptOf(existing)
         const title = existing?.name || entryLabel(directory)
 
         let claimed:
@@ -609,11 +600,10 @@ export const node = LayerNode.make({
     SessionStore.node,
     Harness.node,
     Harnesses.node,
-    Placement.node,
+    Launcher.node,
     Plugins.node,
     Processes.node,
     Runtimes.node,
-    SessionLive.node,
     SessionLocks.node,
     PlatformNode.fileSystem,
     PlatformNode.layout,

@@ -1,14 +1,5 @@
 import { type BusEvent } from "@vibest/core/bus"
-import {
-  archived,
-  executionStateOf,
-  exitedAt,
-  harnessIdOf,
-  type ProcessStart,
-  runtimeOf,
-  type SessionBrief,
-  terminalOf,
-} from "@vibest/core/database/rows"
+import { archived, executionStateOf, exitedAt, type SessionBrief, terminalOf } from "@vibest/core/database/rows"
 import { Project } from "@vibest/core/project"
 import { projectActivity, unseenDone } from "@vibest/core/project/activity"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -16,7 +7,6 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { type SessionView, Session } from "@vibest/core/session"
 import { resolveEdgeRefs } from "@vibest/core/session/sql-edges"
-import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
 import {
   type ProjectRepository,
@@ -38,19 +28,19 @@ const LS_TASK = 500
 const taskForLs = (task: string | null) =>
   task !== null && task.length > LS_TASK ? `${task.slice(0, LS_TASK - 1)}…` : task
 
-export const toInfo = (session: SessionView, brief?: SessionBrief, waiting?: ProcessStart): SessionInfo => ({
+export const toInfo = (session: SessionView, brief?: SessionBrief, waiting = false): SessionInfo => ({
   id: session.id,
   name: session.name,
   agent: session.agent,
-  harness: session.process === null && waiting !== undefined ? waiting.harness : harnessIdOf(session),
-  provider: session.process?.provider ?? waiting?.provider ?? null,
-  model: session.process?.model ?? waiting?.model ?? null,
+  harness: session.choice.harness,
+  provider: session.choice.provider,
+  model: session.choice.model,
   status: session.status,
   startedAt: session.process?.placedAt ?? null,
   exitedAt: exitedAt(session),
   executionState: executionStateOf(session),
   projectId: session.projectId,
-  runtime: session.process === null && waiting !== undefined ? waiting.runtime : runtimeOf(session),
+  runtime: session.choice.runtime,
   terminal: exitedAt(session) !== null ? null : terminalOf(session),
   worktree: session.worktree,
   repositoryRoot: session.repositoryRoot ?? null,
@@ -60,7 +50,7 @@ export const toInfo = (session: SessionView, brief?: SessionBrief, waiting?: Pro
   lastActive: session.lastActive,
   task: brief?.task ?? null,
   latest: brief?.latest ?? null,
-  ...(waiting !== undefined && { waitingToStart: true as const }),
+  ...(waiting && { waitingToStart: true as const }),
 })
 
 interface CachedRepositories {
@@ -75,9 +65,8 @@ export const sessionListing = (deps: {
   readonly projects: Project.Interface
   readonly sessions: Session.Interface
   readonly runtimes: Runtimes.Interface
-  readonly starts: Starts.Interface
 }) => {
-  const { projectStore, sessionStore, remoteStore, projects, sessions, runtimes, starts } = deps
+  const { projectStore, sessionStore, remoteStore, projects, sessions, runtimes } = deps
   const repositoryCache = new Map<string, CachedRepositories>()
 
   const resolveRepositories = (id: string, directory: string | null, refresh: boolean) =>
@@ -96,12 +85,12 @@ export const sessionListing = (deps: {
   const listedRows = (rows: ReadonlyArray<SessionView>) =>
     Effect.gen(function* () {
       const briefs = yield* sessionStore.sessionBriefs(rows.map((row) => row.id))
-      const waiting = yield* starts.choices
+      const waiting = new Set(yield* sessionStore.waitingToStart())
 
       return rows.map((row) => {
         const brief = briefs.get(row.id)
 
-        return { ...toInfo(row, brief, waiting.get(row.id)), task: taskForLs(brief?.task ?? null) }
+        return { ...toInfo(row, brief, waiting.has(row.id)), task: taskForLs(brief?.task ?? null) }
       })
     })
 
@@ -109,7 +98,7 @@ export const sessionListing = (deps: {
     Effect.gen(function* () {
       if (Predicate.isTagged(scope, "Nothing")) return []
 
-      const waiting = yield* starts.waiting
+      const waiting = yield* sessionStore.waitingToStart()
 
       if (Predicate.isTagged(scope, "Remote"))
         return yield* listedRows(yield* sessions.list({ remote: scope, stopped, unarchived, waiting }))
@@ -275,7 +264,6 @@ export const layer = Layer.effect(
       projects: yield* Project.Service,
       sessions: yield* Session.Service,
       runtimes: yield* Runtimes.Service,
-      starts: yield* Starts.Service,
     })
   }),
 )
@@ -283,13 +271,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [
-    ProjectStore.node,
-    SessionStore.node,
-    RemoteStore.node,
-    Project.node,
-    Session.node,
-    Runtimes.node,
-    Starts.node,
-  ],
+  deps: [ProjectStore.node, SessionStore.node, RemoteStore.node, Project.node, Session.node, Runtimes.node],
 })

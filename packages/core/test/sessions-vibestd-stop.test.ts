@@ -54,7 +54,7 @@ describe.concurrent("after a vibestd stop", () => {
         undefined,
         Effect.flatMap(Session.Service, (sessions) =>
           spawnInput(repo).pipe(
-            Effect.flatMap(sessions.spawn),
+            Effect.flatMap(sessions.run),
             Effect.flatMap(({ id }) => Deferred.succeed(spawned, id)),
             Effect.orDie,
           ),

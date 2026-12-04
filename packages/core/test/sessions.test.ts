@@ -1,6 +1,6 @@
 import { assert, describe } from "@effect/vitest"
 import { Bus, TerminalExited } from "@vibest/core/bus"
-import { executionStateOf, exitedAt, startOf } from "@vibest/core/database/rows"
+import { executionStateOf, exitedAt } from "@vibest/core/database/rows"
 import { Integration } from "@vibest/core/harness/integration"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
@@ -23,6 +23,7 @@ import { makeRepository } from "@vibest/testkit/session"
 import {
   entryOfProject,
   idleSession,
+  nextProcess,
   sessionWorktree,
   spawnInput,
   spawnWorking,
@@ -130,8 +131,7 @@ describe.concurrent("Session", () => {
       yield* stateHeld.release()
       yield* processHeld.reached
       const old = (yield* sessionStore.getSession(id))!
-      yield* sessionStore.endProcess(id, "restart")
-      yield* sessionStore.startProcess(id, startOf(old))
+      yield* nextProcess(id)
       yield* processHeld.release()
       yield* Fiber.join(checking)
       const now = (yield* sessionStore.getSession(id))!.process!
@@ -173,7 +173,7 @@ describe.concurrent("Session", () => {
       const entryId = yield* entryOfProject(yield* makeRepository)
       yield* (yield* FakeRuntime).seedAgent("test/coord")
       const address = { id: "test/coord" }
-      const next = yield* sessionStore.restartProcess(entryId)
+      const next = yield* nextProcess(entryId)
       const processes = yield* sessionStore.processesAt(RUNTIME, address)
       assert.deepStrictEqual(processes, [{ sessionId: entryId, process: next! }])
       yield* bus.publish(TerminalExited, { runtime: RUNTIME, terminal: address, processes })
@@ -192,12 +192,12 @@ describe.concurrent("Session", () => {
     Effect.gen(function* () {
       const { id, sessionStore } = yield* idleSession(yield* makeRepository)
       const integration = yield* Integration.Service
-      yield* sessionStore.restartProcess(id)
+      yield* nextProcess(id)
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "unknown")
       yield* integration.ready(id, 4343)
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "idle")
 
-      yield* sessionStore.restartProcess(id)
+      yield* nextProcess(id)
       yield* sessionStore.setStatus(id, "blocked")
       yield* integration.ready(id, 4344)
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "blocked")
@@ -321,7 +321,7 @@ describe.concurrent("Session", () => {
       const { parentSessionId: _, ...input } = yield* spawnInput(repo)
 
       const error = yield* Effect.flip(
-        (yield* Session.Service).spawn({
+        (yield* Session.Service).run({
           ...input,
           harness: undefined,
           origin: { remote: "a".repeat(32), project: "p", reportTo: "origin-session" },
@@ -341,7 +341,7 @@ describe.concurrent("Session", () => {
       const parent = yield* entryOfProject(repo)
 
       const error = yield* Effect.flip(
-        (yield* Session.Service).spawn({ ...(yield* spawnInput(repo)), harness: undefined }),
+        (yield* Session.Service).run({ ...(yield* spawnInput(repo)), harness: undefined }),
       )
 
       assert.strictEqual(error._tag, "HarnessUnavailable")

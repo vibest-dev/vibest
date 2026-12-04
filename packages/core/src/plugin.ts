@@ -8,6 +8,7 @@ import { Clock, Context, Duration, Effect, Exit, Latch, Layer, Option, Predicate
 
 import { Agents } from "./agent/registry.ts"
 import { Bus } from "./bus.ts"
+import { Admission } from "./dispatch/admission.ts"
 import { PlatformNode } from "./effect/platform.ts"
 import { Harnesses } from "./harness/registry.ts"
 import { Subscriptions } from "./harness/subscriptions.ts"
@@ -18,7 +19,6 @@ import { Service, type StartInput, type MachineHook, type PluginNote, type Spawn
 import { type AnyPlugin, type Candidate, keyOf, openSources, PluginLoader, pluginLoaderNode } from "./plugin/sources.ts"
 import { supervise } from "./plugin/supervisor.ts"
 import { logFailure } from "./reactor.ts"
-import { Concurrency } from "./runtime/concurrency.ts"
 import { machinesListing, Runtimes } from "./runtime/registry.ts"
 import { Archive } from "./session/archive.ts"
 import { Sends } from "./session/sends.ts"
@@ -536,7 +536,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     yield* (yield* PluginLoader).prepare
     const host = yield* makeHost()
-    const concurrency = yield* Concurrency.Service
+    const concurrency = yield* Admission.Service
     const opened = yield* openSources(DEFAULT_TIMEOUT)
 
     const sources = {
@@ -558,7 +558,7 @@ export const node = LayerNode.make({
     builtinsNode,
     Agents.node,
     Bus.node,
-    Concurrency.node,
+    Admission.node,
     Harnesses.node,
     Hooks.node,
     pluginLoaderNode,

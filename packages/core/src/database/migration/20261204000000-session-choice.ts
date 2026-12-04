@@ -1,4 +1,5 @@
-import { Effect } from "effect"
+import { Identifier } from "@vibest/schema/identifier"
+import { Clock, Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import type { Migration } from "../migration.ts"
@@ -52,6 +53,92 @@ const rewriteLedger = (tx: SqlClient.SqlClient) =>
     }
   })
 
+type Waiting = {
+  readonly id: string
+  readonly name: string
+  readonly task: number | null
+  readonly heir: string | null
+}
+
+type Fact = Readonly<Record<string, string | number | Readonly<Record<string, string>>>>
+
+const NOT_STARTED = "the session did not start"
+
+const noticeEnvelope = (message: string) =>
+  ["<vibest-message>", "<message>", message, "</message>", "</vibest-message>"].join("\n")
+
+const notStartedNotice = (session: Waiting) =>
+  `${session.id} (${session.name}) did not start: vibest was upgraded while it was waiting for a free slot; run it again`
+
+const recordNotStarted = (tx: SqlClient.SqlClient) =>
+  Effect.gen(function* () {
+    const at = yield* Clock.currentTimeMillis
+    const ids = Identifier.make()
+
+    const append = (aggregate: string, type: string, data: Fact) =>
+      Effect.gen(function* () {
+        yield* tx`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${aggregate}, 1)
+          ON CONFLICT(aggregate_id) DO UPDATE SET seq = seq + 1`
+        yield* tx`INSERT INTO event (id, aggregate_id, seq, created, type, data)
+          VALUES (${`evt_${ids.ascending(at)}`}, ${aggregate},
+            (SELECT seq FROM event_sequence WHERE aggregate_id = ${aggregate}), ${at}, ${type}, ${JSON.stringify(data)})`
+        yield* tx`UPDATE session SET active_at = max(coalesce(active_at, 0), ${at}) WHERE id = ${aggregate}`
+      })
+
+    const waiting = yield* tx<Waiting>`SELECT s.id, s.name,
+        (SELECT i.id FROM inbox i WHERE i.recipient_session_id = s.id AND i.id = s.message_id
+          AND i.status IN ('pending', 'delivering')) AS task,
+        (SELECT p.id FROM session p WHERE p.id = s.parent_session_id AND p.ended_at IS NULL) AS heir
+      FROM session s
+      WHERE s.ended_at IS NULL AND (s.parent_session_id IS NOT NULL OR s.origin_remote IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id)
+      ORDER BY s.created_at, s.id`
+
+    for (const session of waiting) {
+      const [next] = yield* tx<{ id: number }>`SELECT coalesce(max(id), 0) + 1 AS id FROM execution
+        WHERE session_id = ${session.id}`
+
+      const execution = next!.id
+      yield* append(session.id, "session.execution.allocated.1", { sessionId: session.id, executionId: execution })
+      yield* tx`INSERT INTO execution (session_id, id, process_id, typed, booked_at, owner)
+        VALUES (${session.id}, ${execution}, NULL, NULL, ${at},
+          CASE WHEN EXISTS (SELECT 1 FROM execution WHERE session_id = ${session.id} AND owner = 1) THEN 0 ELSE 1 END)`
+      yield* append(session.id, "session.execution.unresolved.1", {
+        sessionId: session.id,
+        executionId: execution,
+        observation: "not_started",
+      })
+      yield* tx`UPDATE execution SET outcome = 'not_started', owner = 0, reply = NULL, failure = NULL, failure_kind = NULL
+        WHERE session_id = ${session.id} AND id = ${execution}`
+
+      if (session.task !== null) {
+        yield* append(session.id, "session.inbox.dropped.1", {
+          sessionId: session.id,
+          messageId: session.task,
+          reason: NOT_STARTED,
+        })
+        yield* tx`UPDATE inbox SET status = 'dropped' WHERE recipient_session_id = ${session.id} AND id = ${session.task}`
+      }
+
+      if (session.heir === null) continue
+
+      const [message] = yield* tx<{ id: number }>`SELECT coalesce(max(id), 0) + 1 AS id FROM inbox
+        WHERE recipient_session_id = ${session.heir}`
+
+      const content = noticeEnvelope(notStartedNotice(session))
+
+      yield* append(session.heir, "session.inbox.enqueued.1", {
+        sessionId: session.heir,
+        messageId: message!.id,
+        sender: { type: "vibest" },
+        content,
+        aboutSessionId: session.id,
+      })
+      yield* tx`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_key, about_session_id, content, status)
+        VALUES (${session.heir}, ${message!.id}, 'vibest', 'vibest', ${session.id}, ${content}, 'pending')`
+    }
+  })
+
 export const sessionChoiceMigration: Migration = {
   id: SESSION_CHOICE_MIGRATION_ID,
   up: (tx) =>
@@ -68,5 +155,6 @@ export const sessionChoiceMigration: Migration = {
         WHERE EXISTS (SELECT 1 FROM process p WHERE p.session_id = session.id)`
       yield* tx`UPDATE process SET end_reason = 'handoff' WHERE end_reason = 'move'`
       yield* rewriteLedger(tx)
+      yield* recordNotStarted(tx)
     }),
 }

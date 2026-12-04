@@ -66,9 +66,7 @@ describe.concurrent("Session", () => {
       const split = yield* herdr.hold("open")
       const reset = Effect.all([cwd.release(), split.release(), parked.release], { discard: true }).pipe(Effect.ignore)
       yield* Effect.gen(function* () {
-        const spawning = yield* Effect.forkChild(
-          owner.sessions.spawn({ ...(yield* spawnInput(repo)), share: owner.id }),
-        )
+        const spawning = yield* Effect.forkChild(owner.sessions.run({ ...(yield* spawnInput(repo)), share: owner.id }))
 
         yield* parked.reached
         const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
@@ -118,9 +116,7 @@ describe.concurrent("Session", () => {
       const worktree = yield* sessionWorktree(owner.id)
       const split = yield* herdr.hold("open")
       yield* Effect.gen(function* () {
-        const spawning = yield* Effect.forkChild(
-          owner.sessions.spawn({ ...(yield* spawnInput(repo)), share: owner.id }),
-        )
+        const spawning = yield* Effect.forkChild(owner.sessions.run({ ...(yield* spawnInput(repo)), share: owner.id }))
 
         yield* split.reached
         const admitted = yield* Fiber.join(spawning)
@@ -152,7 +148,7 @@ describe.concurrent("Session", () => {
       const repo = yield* makeRepository
       const owner = yield* idleSession(repo)
       const worktree = yield* sessionWorktree(owner.id)
-      const mid = yield* owner.sessions.spawn({ ...(yield* spawnInput(repo)), share: owner.id })
+      const mid = yield* owner.sessions.run({ ...(yield* spawnInput(repo)), share: owner.id })
       yield* until(
         owner.sessionStore.getSession(mid.id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
@@ -170,7 +166,7 @@ describe.concurrent("Session", () => {
       )
 
       yield* Effect.gen(function* () {
-        const spawning = yield* Effect.forkChild(owner.sessions.spawn({ ...(yield* spawnInput(repo)), share: mid.id }))
+        const spawning = yield* Effect.forkChild(owner.sessions.run({ ...(yield* spawnInput(repo)), share: mid.id }))
         yield* parkedBehindShare.reached
         const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
 
@@ -216,7 +212,7 @@ describe.concurrent("Session", () => {
       const closesBefore = (yield* herdr.callsTo("close")).map((c) => c.terminal)
       const created = (yield* herdr.callsTo("open")).length
       const held = yield* herdr.hold("open")
-      const { id } = yield* owner.sessions.spawn({ ...(yield* spawnInput(repo, "claude")), share: owner.id })
+      const { id } = yield* owner.sessions.run({ ...(yield* spawnInput(repo, "claude")), share: owner.id })
       yield* held.reached
       yield* held.release("failed")
       yield* until(owner.sessionStore.getSession(id), (w) => !!w && exitedAt(w) !== null)

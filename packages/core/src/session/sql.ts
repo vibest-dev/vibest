@@ -67,6 +67,11 @@ export type SessionColumns = {
   readonly createdAt: number
   readonly endedAt: number | null
   readonly activeAt: number | null
+  readonly cHarness: string
+  readonly cProvider: string | null
+  readonly cModel: string | null
+  readonly cRuntime: string
+  readonly cMachine: string
   readonly pId: number | null
   readonly harness: string | null
   readonly provider: string | null
@@ -168,6 +173,13 @@ export const sessionOf = (row: SessionColumns, live: Live = NOT_LIVE) => ({
   lastActive: row.activeAt ?? row.createdAt,
   endedAt: row.endedAt,
   parentId: row.parent,
+  choice: {
+    harness: row.cHarness,
+    provider: row.cProvider,
+    model: row.cModel,
+    runtime: row.cRuntime,
+    machine: row.cMachine,
+  },
   process: processOf(row),
   openExecution: openExecutionOf(row),
   lastExecution: lastExecutionOf(row),
@@ -303,7 +315,8 @@ export const sessionSql = (
   const selectRaw = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment) =>
     sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id AS project, s.agent, s.name,
         s.created_at, s.ended_at, s.active_at, s.parent_session_id AS parent,
-        p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
+        s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
+        s.machine AS c_machine, p.id AS p_id, p.harness, p.provider, p.model, p.routing, p.runtime, p.terminal, p.pid,
         p.integration_version, p.integration_protocol, p.harness_session_id, p.placed_at, p.ready_at,
         p.ended_at AS p_ended, p.end_reason AS p_end_reason,
         o.id AS o_id, o.process_id AS o_process, o.booked_at AS o_booked, o.started_at AS o_at,
@@ -370,7 +383,7 @@ export const sessionSql = (
       model: string | null
       runtime: string | null
       routing: string | null
-    }>`SELECT s.id, p.harness, p.provider, p.model, p.runtime, p.routing FROM session s
+    }>`SELECT s.id, s.harness, s.provider, s.model, s.runtime, p.routing FROM session s
         JOIN inbox i ON i.recipient_session_id = s.id AND i.id = s.message_id
         LEFT JOIN process p ON p.session_id = s.id AND p.id = (SELECT min(id) FROM process WHERE session_id = s.id)
       WHERE i.request_id = ${request} AND s.project_id = ${project}

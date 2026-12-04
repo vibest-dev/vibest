@@ -250,7 +250,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
         "DaemonStopping",
       )
       const refused = yield* joinAdvancingClock(stopping)
-      assert.include(JSON.stringify(refused), `spawn ${id}`)
+      assert.include(JSON.stringify(refused), `start ${id}`)
       assert.strictEqual(yield* (yield* Drain.Service).phase, "open")
       assert.isFalse(yield* shutdownDone)
       yield* held.release()

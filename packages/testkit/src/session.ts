@@ -247,7 +247,11 @@ const defaultSsh = Layer.succeed(RepositoryUrl.Service, { hostName: (alias) => E
 const defaultTransport = Layer.succeed(Machines.MachineTransport, noTransport)
 
 const sessionsDecorated = (
-  decorate: (sessions: Session.Interface, sessionStore: SessionStore.Interface) => Session.Interface,
+  decorate: (
+    sessions: Session.Interface,
+    sessionStore: SessionStore.Interface,
+    bus: Bus.Interface,
+  ) => Session.Interface,
 ) =>
   Session.node.replace(
     LayerNode.make({
@@ -255,10 +259,10 @@ const sessionsDecorated = (
       layer: Layer.effect(
         Session.Service,
         Effect.gen(function* () {
-          return decorate(yield* Session.make, yield* SessionStore.Service)
+          return decorate(yield* Session.make, yield* SessionStore.Service, yield* Bus.Service)
         }),
       ),
-      deps: Session.deps,
+      deps: [...Session.deps, Bus.node],
     }),
   )
 
@@ -410,7 +414,11 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly harnesses?: ReadonlyArray<HarnessDefinition>
   readonly sshHosts?: Readonly<Record<string, string>>
   readonly transport?: Machines.MachineTransport["Service"]
-  readonly sessions?: (sessions: Session.Interface, sessionStore: SessionStore.Interface) => Session.Interface
+  readonly sessions?: (
+    sessions: Session.Interface,
+    sessionStore: SessionStore.Interface,
+    bus: Bus.Interface,
+  ) => Session.Interface
   readonly identity?: ServerIdentity
   readonly version?: string
   readonly machineKind?: MachineKind

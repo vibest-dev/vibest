@@ -109,6 +109,12 @@ export const make = Effect.gen(function* () {
       }
     })
 
+  const startable = sql`s.machine = '' AND s.ended_at IS NULL
+    AND (s.parent_session_id IS NOT NULL OR s.origin_remote IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id AND p.ended_at IS NULL)`
+
+  const pendingInput = sql`EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = s.id AND m.status = 'pending')`
+
   const edges = sessionEdges(sql, bus)
   const queries = sessionReads(sql)
 
@@ -149,7 +155,6 @@ export const make = Effect.gen(function* () {
           parentSessionId,
           request,
           origin,
-          max,
           links,
         }: {
           readonly cwd?: string
@@ -157,10 +162,9 @@ export const make = Effect.gen(function* () {
           readonly parentSessionId?: string | undefined
           readonly request?: string | undefined
           readonly origin?: RemoteStart | undefined
-          readonly max?: number | undefined
           readonly links?: SpawnLinks | undefined
         } = {},
-      ): Effect.Effect<true | "waiting" | SpawnedBefore | "parent-ended"> =>
+      ): Effect.Effect<true | SpawnedBefore | "parent-ended"> =>
         tx(
           Effect.gen(function* () {
             if (request !== undefined) {
@@ -257,24 +261,22 @@ export const make = Effect.gen(function* () {
               yield* link(row.id, targetId)
             }
 
-            const processAt = row.startedAt ?? row.createdAt
-            const admitted = yield* roomFor(max)
-
-            const process = !admitted
-              ? undefined
-              : yield* startProcess(
-                  row.id,
-                  {
-                    harness: row.harnessId,
-                    ...(row.provider && { provider: row.provider }),
-                    ...(row.model && { model: row.model }),
-                    ...(row.routing !== undefined && { routing: row.routing }),
-                    runtime: row.runtime,
-                    ...(row.terminal !== null && { terminal: row.terminal }),
-                    ...(row.harnessSessionId && { resume: row.harnessSessionId }),
-                  },
-                  processAt,
-                )
+            const process =
+              row.terminal === null
+                ? undefined
+                : yield* startProcess(
+                    row.id,
+                    {
+                      harness: row.harnessId,
+                      ...(row.provider && { provider: row.provider }),
+                      ...(row.model && { model: row.model }),
+                      ...(row.routing !== undefined && { routing: row.routing }),
+                      runtime: row.runtime,
+                      terminal: row.terminal,
+                      ...(row.harnessSessionId && { resume: row.harnessSessionId }),
+                    },
+                    row.startedAt ?? row.createdAt,
+                  )
 
             if (row.exitedAt !== null && process !== undefined)
               yield* publish(
@@ -293,7 +295,7 @@ export const make = Effect.gen(function* () {
 
             yield* afterCommitLive(sessionLive.setStatus(row.id, row.status))
 
-            return admitted ? (true as const) : ("waiting" as const)
+            return true as const
           }),
         ).pipe(Effect.orDie),
     ),
@@ -596,22 +598,6 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
-    restartProcess: Effect.fn("SessionStore.restartProcess")((id: string, conversation?: string | null) =>
-      tx(
-        Effect.gen(function* () {
-          const current = yield* currentProcess(id)
-
-          if (current === undefined) return undefined
-          yield* endProcess(id, "restart")
-          const { resume: _, pid: __, ...start } = current.start
-
-          const resume = conversation ?? current.harnessSessionId
-
-          return yield* startProcess(id, { ...start, ...(resume && { resume }) })
-        }),
-      ).pipe(Effect.orDie),
-    ),
-
     startProcess: Effect.fn("SessionStore.startProcess")((id: string, start: ProcessStart) =>
       tx(ensureProcess(id, start)).pipe(Effect.orDie),
     ),
@@ -721,20 +707,32 @@ export const make = Effect.gen(function* () {
     admitProcess: Effect.fn("SessionStore.admitProcess")((id: string, start: ProcessStart, max: number | undefined) =>
       tx(
         Effect.gen(function* () {
-          if (!(yield* roomFor(max))) return false
-          yield* ensureProcess(id, start)
+          if (!(yield* roomFor(max))) return "full" as const
 
-          return true
+          if ((yield* sql`SELECT 1 FROM session s WHERE s.id = ${id} AND ${startable}`).length === 0)
+            return "gone" as const
+
+          return yield* startProcess(id, start)
         }),
       ).pipe(Effect.orDie),
     ),
 
-    unstartedRuns: Effect.fn("SessionStore.unstartedRuns")(() =>
+    hasRoom: Effect.fn("SessionStore.hasRoom")((max: number | undefined) => roomFor(max).pipe(Effect.orDie)),
+
+    waitingToStart: Effect.fn("SessionStore.waitingToStart")((id?: string) =>
       sql<{ id: string }>`SELECT s.id FROM session s
-        WHERE s.ended_at IS NULL
-          AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id)
-          AND (s.parent_session_id IS NOT NULL OR s.origin_remote IS NOT NULL)`.pipe(
+        WHERE ${id === undefined ? sql`1` : sql`s.id = ${id}`} AND ${startable} AND ${pendingInput}
+        ORDER BY s.created_at, s.id`.pipe(
         Effect.map((rows) => rows.map((row) => row.id)),
+        Effect.orDie,
+      ),
+    ),
+
+    conversationOf: Effect.fn("SessionStore.conversationOf")((id: string, harness: string) =>
+      sql<{ conversation: string }>`SELECT harness_session_id AS conversation FROM process
+        WHERE session_id = ${id} AND harness = ${harness} AND harness_session_id IS NOT NULL
+        ORDER BY id DESC LIMIT 1`.pipe(
+        Effect.map((rows) => rows[0]?.conversation),
         Effect.orDie,
       ),
     ),

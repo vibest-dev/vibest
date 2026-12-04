@@ -15,7 +15,7 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { screenTail, type Runtime } from "../runtime/registry.ts"
 import { Archive } from "./archive.ts"
-import { Placement } from "./placement.ts"
+import { Launcher } from "./launcher.ts"
 import { SessionStore } from "./store.ts"
 
 export * as Exits from "./exits.ts"
@@ -25,7 +25,7 @@ export const make = Effect.gen(function* () {
   const inboxStore = yield* InboxStore.Service
   const inbox = yield* Inbox.Service
   const { undoCutOffStart } = yield* Archive.Service
-  const { notice, recount } = yield* Placement.Service
+  const { notice, recount } = yield* Launcher.Service
 
   const lastScreen = (h: Runtime, session: SessionRow, execution: number | undefined) =>
     Effect.gen(function* () {
@@ -123,5 +123,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Archive.node, SessionStore.node, InboxStore.node, Inbox.node, Placement.node],
+  deps: [Archive.node, SessionStore.node, InboxStore.node, Inbox.node, Launcher.node],
 })

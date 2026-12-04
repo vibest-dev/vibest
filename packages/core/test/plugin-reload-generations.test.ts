@@ -1,8 +1,8 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Agents } from "@vibest/core/agent/registry"
+import { Admission } from "@vibest/core/dispatch/admission"
 import { Builtins, type Candidate, PluginLoader, Plugins } from "@vibest/core/plugin"
 import { Hooks } from "@vibest/core/plugin/hooks"
-import { Concurrency } from "@vibest/core/runtime/concurrency"
 import { Plugin } from "@vibest/plugin/effect"
 import { Layout } from "@vibest/schema/layout"
 import { memoryPluginHost } from "@vibest/testkit/bun"
@@ -104,7 +104,7 @@ describe("plugins: builtins follow the latest config", () => {
           Layer.provide(Agents.layer),
           Layer.provide(memoryPluginHost),
           Layer.provide(Hooks.layer),
-          Layer.provide(Concurrency.layer),
+          Layer.provide(Admission.layer),
           Layer.build,
           Effect.map(Context.get(Plugins.Service)),
         )

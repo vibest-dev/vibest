@@ -22,11 +22,10 @@ import {
 } from "../runtime/registry.ts"
 import { Git } from "../worktree/git.ts"
 import { busy, busyOf, Executions, STOP_WAIT } from "./executions.ts"
+import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { directoryLock, SessionLocks } from "./locks.ts"
-import { Placement } from "./placement.ts"
 import * as Release from "./release.ts"
-import { Starts } from "./starts.ts"
 import { SessionStore } from "./store.ts"
 
 export * as Archive from "./archive.ts"
@@ -46,8 +45,7 @@ export const make = Effect.gen(function* () {
   const releaser = yield* Release.make
   const locks = yield* SessionLocks.Service
   const sessionLive = yield* SessionLive.Service
-  const { notice, recount, ownTerminal, terminalLocked } = yield* Placement.Service
-  const starts = yield* Starts.Service
+  const { notice, recount, ownTerminal, terminalLocked } = yield* Launcher.Service
   const { interruptAgent } = yield* Executions.Service
   const { locked } = locks
   const logged = Reactor.logFailure
@@ -177,7 +175,6 @@ export const make = Effect.gen(function* () {
         ({ already }) =>
           Effect.gen(function* () {
             if (already) return yield* new SessionBusy({ id, message: `${id} is already being archived` })
-            yield* starts.remove(id)
 
             return (yield* locked(id)(archiveLocked(id, options)))!
           }),
@@ -196,10 +193,14 @@ export const make = Effect.gen(function* () {
 
         if (archived(session)) return yield* new NoSuchSession({ id, message: `${id} was archived` })
 
-        if ((session.process === null || session.process.endedAt !== null) && (yield* starts.isWaiting(id)))
-          return { stopped: false, message: `${id} has no process to stop because it is waiting to start` }
-
-        if (exitedAt(session) !== null) return { stopped: false, message: `${id} is not running; a message resumes it` }
+        if (session.process === null || exitedAt(session) !== null)
+          return {
+            stopped: false,
+            message:
+              (yield* sessionStore.waitingToStart(id)).length > 0
+                ? `${id} is not running; archive it to cancel the queued start`
+                : `${id} is not running; a message resumes it`,
+          }
         const h = yield* live(session)
         const terminal = terminalOf(session)?.target
 
@@ -240,6 +241,7 @@ export const make = Effect.gen(function* () {
             execution,
             (yield* sessionStore.executionAccepted(id)) ? "lost" : "not_started",
           )
+        yield* dropQueue(session, "it was stopped; send it again to resume it")
         yield* sessionStore.stopProcess(id, by)
         yield* recount(runtimeOf(session), session.projectId).pipe(Effect.ignore)
         const before = working ? interruptNote(interrupted) : ""
@@ -296,8 +298,7 @@ export const node = LayerNode.make({
     InboxStore.node,
     Executions.node,
     Inbox.node,
-    Placement.node,
-    Starts.node,
+    Launcher.node,
     Processes.node,
     Runtimes.node,
     SessionLive.node,

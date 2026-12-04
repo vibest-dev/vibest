@@ -250,7 +250,7 @@ const make = Effect.gen(function* () {
         })
 
       const spawned = yield* sessions
-        .spawn({
+        .run({
           machine: { id: "local" },
           root: target.directory,
           projectId: target.id,

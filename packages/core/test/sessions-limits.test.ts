@@ -21,7 +21,7 @@ describe.concurrent("Session", () => {
       const sessionStore = yield* SessionStore.Service
       const inboxStore = yield* InboxStore.Service
       const opening = yield* herdr.hold("open")
-      const { id } = yield* (yield* Session.Service).spawn(yield* spawnInput(yield* makeRepository))
+      const { id } = yield* (yield* Session.Service).run(yield* spawnInput(yield* makeRepository))
       yield* opening.reached
       yield* opening.release("rate_limit: usage limit reached")
       yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)

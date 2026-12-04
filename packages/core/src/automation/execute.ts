@@ -90,7 +90,7 @@ export const createExecutor = ({ store, codemode, sessions, resolveMcpScope }: E
     }
 
     const spawned = yield* sessions
-      .spawn({
+      .run({
         machine: { id: "local" },
         root: info.directory,
         projectId: info.projectId,

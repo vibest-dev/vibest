@@ -39,7 +39,7 @@ describe.concurrent("vibest run --issue", () => {
       const issue = yield* issues.create(projectId, { title: "Ship the board" }, USER)
       yield* issues.create(projectId, { title: "Other work", status: "blocked" }, USER)
 
-      const { id } = yield* sessions.spawn({ ...(yield* spawnInput(repo)), issue: "I-1" })
+      const { id } = yield* sessions.run({ ...(yield* spawnInput(repo)), issue: "I-1" })
 
       assert.deepStrictEqual((yield* issues.get(projectId, "1")).sessions, [id])
       const open = yield* until(herdr.callsTo("open"), (calls) => calls.some((c) => c.env?.VIBEST_SESSION_ID === id))
@@ -48,7 +48,7 @@ describe.concurrent("vibest run --issue", () => {
       assert.include(prompt, "- Issue: I-1 (Ship the board). Keep its status current with `vibest issue update 1")
       assert.include(prompt, "  - I-2 [blocked] Other work")
 
-      const refused = yield* Effect.flip(sessions.spawn({ ...(yield* spawnInput(repo)), issue: "I-9" }))
+      const refused = yield* Effect.flip(sessions.run({ ...(yield* spawnInput(repo)), issue: "I-9" }))
       assert.strictEqual(refused._tag, "NoSuchIssue")
       assert.deepStrictEqual((yield* issues.get(projectId, "1")).sessions, [id])
     }),

@@ -39,7 +39,7 @@ const entryAsked = Effect.gen(function* () {
   )
 
   yield* herdr.seedAgent("test/coord")
-  const { id } = yield* sessions.spawn(yield* spawnInput(repo))
+  const { id } = yield* sessions.run(yield* spawnInput(repo))
   yield* until(sessionStore.getSession(id), (row) => !!row && (row.process?.placedAt ?? null) !== null)
   yield* inboxStore.insertSend(entry.sessionId, "a question", { type: "agent", session: id })
 
@@ -286,7 +286,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       const repo = yield* makeRepository
       yield* processes.set(60_000, "alive")
       yield* Ref.set(herdr.onStarted, (session) => sessionStore.patchLive(session, { ready: 1, pid: 60_000 }))
-      const { id } = yield* sessions.spawn(yield* spawnInput(repo, "pulling-pi"))
+      const { id } = yield* sessions.run(yield* spawnInput(repo, "pulling-pi"))
       yield* until(sessionStore.getSession(id), (row) => !!row && (row.process?.placedAt ?? null) !== null)
       const first = yield* sessionStore.openExecution(id)
       assert.isDefined(first)

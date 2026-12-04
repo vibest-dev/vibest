@@ -1,6 +1,6 @@
 import { Harness as PluginHarness } from "@vibest/plugin/effect"
 import { messageOf } from "@vibest/schema/error"
-import { randomId, sessionLabel } from "@vibest/schema/id"
+import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { NoSuchSession } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -14,12 +14,10 @@ import {
   type SessionRow,
   harnessIdOf,
   runtimeOf,
-  startOf,
   terminalOf,
   exitedAt,
   archived,
   limitFailure,
-  limitText,
   type ExecutionFailure,
   type LimitAbout,
 } from "../database/rows.ts"
@@ -30,18 +28,12 @@ import { limitSeen, Subscriptions } from "../harness/subscriptions.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
-import {
-  createIsolatedWorktrees,
-  discardIsolatedWorktrees,
-  listProjectRepositories,
-  type PinnedFolder,
-  projectRoot,
-} from "../project/create.ts"
+import { listProjectRepositories, projectRoot } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
 import { KEY_ENV } from "../secret/store.ts"
-import { addWorktree, copyIncluded, mainCheckout, removeWorktree, repositoryDirectoryName } from "../worktree.ts"
+import { mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { Executions, notStartedMessage, Pickup } from "./executions.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
@@ -53,13 +45,12 @@ import {
   projectText,
   promptRevision,
   type SystemPromptInput,
-  removeSystemPrompt,
   systemPrompt,
   withTask,
   writeSystemPrompt,
 } from "./system-prompt.ts"
 
-export * as Placement from "./placement.ts"
+export * as Launcher from "./launcher.ts"
 
 export const runtimeEnv = (runtime: string, target?: Terminal) =>
   JSON.stringify({ runtime, ...(target !== undefined && { target }) })
@@ -69,11 +60,10 @@ export interface FirstInput {
   readonly onHandover: Effect.Effect<void>
 }
 
-export type LaunchOptions = {
+export type StartNow = {
   readonly splitFrom?: string | undefined
   readonly env?: Readonly<Record<string, string>> | undefined
-  readonly commit?: string | undefined
-  readonly folders?: ReadonlyArray<PinnedFolder> | undefined
+  readonly target?: string | undefined
 }
 
 export const make = Effect.gen(function* () {
@@ -112,11 +102,11 @@ export const make = Effect.gen(function* () {
       Effect.provideService(Git.Service, git),
     )
 
-  const notice = Effect.fn("Placement.notice")((session: SessionRow, message: string) =>
+  const notice = Effect.fn("Launcher.notice")((session: SessionRow, message: string) =>
     inbox.enqueue({ sessionId: session.id, message }),
   )
 
-  const worktreeOf = Effect.fn("Placement.worktreeOf")((session: SessionRow) =>
+  const worktreeOf = Effect.fn("Launcher.worktreeOf")((session: SessionRow) =>
     sessionStore.sessionDirectory(session.id).pipe(
       Effect.flatMap((directory) =>
         directory
@@ -143,14 +133,14 @@ export const make = Effect.gen(function* () {
     [KEY_ENV]: "",
   })
 
-  const boardFor = Effect.fn("Placement.boardFor")(function* (session: SessionRow) {
+  const boardFor = Effect.fn("Launcher.boardFor")(function* (session: SessionRow) {
     const issues = yield* issueStore.list(session.projectId)
     const attention = yield* attentionStore.list(session.projectId, false)
 
     return boardOf(session.id, issues, attention.length)
   })
 
-  const promptInputOf = Effect.fn("Placement.promptInputOf")(function* (session: SessionRow) {
+  const promptInputOf = Effect.fn("Launcher.promptInputOf")(function* (session: SessionRow) {
     const creator = yield* sessionStore.creatorLabel(session.id)
     const directory = yield* sessionStore.sessionDirectory(session.id)
     const projectDirectory = yield* projectStore.projectDirectory(session.projectId)
@@ -192,7 +182,7 @@ export const make = Effect.gen(function* () {
 
   const revisionFile = (promptFile: string) => path.join(path.dirname(promptFile), "system-prompt.revision")
 
-  const promptChanged = Effect.fn("Placement.promptChanged")(function* (promptFile: string, revision: string) {
+  const promptChanged = Effect.fn("Launcher.promptChanged")(function* (promptFile: string, revision: string) {
     const file = revisionFile(promptFile)
     const previous = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => undefined))
     yield* fs.writeFileString(file, revision).pipe(Effect.ignore)
@@ -203,7 +193,7 @@ export const make = Effect.gen(function* () {
   const promptChangedNotice = (promptFile: string) =>
     `Your system prompt changed since this conversation began (for example after vibest update). Read ${promptFile} before you continue: it holds your current instructions and session facts.`
 
-  const launchOf = Effect.fn("Placement.launchOf")(function* (session: SessionRow, resume: boolean, first?: string) {
+  const launchOf = Effect.fn("Launcher.launchOf")(function* (session: SessionRow, resume: boolean, first?: string) {
     const input = yield* promptInputOf(session)
     const system = secrets.redact(systemPrompt(input))
     const adapter = yield* harnesses.get(harnessIdOf(session))
@@ -257,7 +247,7 @@ export const make = Effect.gen(function* () {
     return { launch, conversation: id }
   }, provided)
 
-  const firstText = Effect.fn("Placement.firstText")(function* (session: SessionRow, task: string) {
+  const firstText = Effect.fn("Launcher.firstText")(function* (session: SessionRow, task: string) {
     return (yield* harnesses.get(harnessIdOf(session))).systemPromptInPrompt
       ? withTask(yield* systemPromptOf(session), task)
       : task
@@ -278,7 +268,7 @@ export const make = Effect.gen(function* () {
       return { failure: limitFailure(error, seen.resetAt), about: seen }
     })
 
-  const launching = Effect.fn("Placement.launching")(function* (
+  const launching = Effect.fn("Launcher.launching")(function* (
     session: SessionRow,
     resume: boolean,
     first?: FirstInput,
@@ -327,7 +317,7 @@ export const make = Effect.gen(function* () {
   const liveCount = (projectId: string) =>
     sessionStore.listSessions({ projectId }).pipe(Effect.map((rows) => rows.filter((row) => !archived(row)).length))
 
-  const show = Effect.fn("Placement.show")(
+  const show = Effect.fn("Launcher.show")(
     function* (h: Runtime, session: SessionRow, terminal: Terminal, root: string) {
       if (h.present === undefined) return
       yield* h.present(terminal, {
@@ -363,7 +353,7 @@ export const make = Effect.gen(function* () {
         : undefined
     })
 
-  const ownTerminal = Effect.fn("Placement.ownTerminal")(function* (session: SessionRow) {
+  const ownTerminal = Effect.fn("Launcher.ownTerminal")(function* (session: SessionRow) {
     const recorded = terminalOf(session)
 
     if (recorded === null) return undefined
@@ -381,7 +371,7 @@ export const make = Effect.gen(function* () {
       return recorded === null ? effect : locks.withLock(terminalLock(recorded.runtime, recorded.target))(effect)
     }
 
-  const closeLeftTerminal = Effect.fn("Placement.closeLeftTerminal")(function* (session: SessionRow) {
+  const closeLeftTerminal = Effect.fn("Launcher.closeLeftTerminal")(function* (session: SessionRow) {
     if (exitedAt(session) === null) return
 
     yield* terminalLocked(session)(
@@ -400,7 +390,7 @@ export const make = Effect.gen(function* () {
     )
   })
 
-  const openTerminal = Effect.fn("Placement.openTerminal")(function* (
+  const openTerminal = Effect.fn("Launcher.openTerminal")(function* (
     h: Runtime,
     target: string | undefined,
     session: SessionRow,
@@ -411,7 +401,6 @@ export const make = Effect.gen(function* () {
       readonly near?: Terminal | undefined
       readonly split?: boolean | undefined
       readonly env?: Readonly<Record<string, string>> | undefined
-      readonly endedByCaller?: boolean
       readonly beforeStart?: Effect.Effect<void>
     },
   ) {
@@ -426,29 +415,21 @@ export const make = Effect.gen(function* () {
             ? yield* sessionStore.lastProjectTerminal(session.projectId, h.id)
             : undefined))
 
-    yield* sessionStore.startProcess(session.id, startOf(session))
-
     if (input.beforeStart !== undefined) yield* input.beforeStart
     const started = yield* sessionStore.currentProcessId(session.id)
     const launch = input.launch(started)
 
-    const opened = yield* h
-      .open({
-        project: input.project,
-        cwd: input.cwd,
-        launch: { ...launch, env: { ...input.env, ...launch.env } },
-        label: session.name.slice(0, 60),
-        ...(creator !== undefined && { parent: creator }),
-        ...(near !== undefined && { near }),
-        ...(input.split === true && { split: true }),
-        ...(remote && { remote: true }),
-        ...(target !== undefined && { target }),
-      })
-      .pipe(
-        Effect.onError(() =>
-          input.endedByCaller ? Effect.void : sessionStore.endProcess(session.id, "launch_failed"),
-        ),
-      )
+    const opened = yield* h.open({
+      project: input.project,
+      cwd: input.cwd,
+      launch: { ...launch, env: { ...input.env, ...launch.env } },
+      label: session.name.slice(0, 60),
+      ...(creator !== undefined && { parent: creator }),
+      ...(near !== undefined && { near }),
+      ...(input.split === true && { split: true }),
+      ...(remote && { remote: true }),
+      ...(target !== undefined && { target }),
+    })
 
     yield* sessionStore.placeProcess(session.id, opened)
 
@@ -471,98 +452,10 @@ export const make = Effect.gen(function* () {
       return sharedFrom
     })
 
-  const launchRaw = Effect.fnUntraced(function* (
-    h: Runtime,
-    target: string | undefined,
-    session: SessionRow,
-    root: string,
-    firstPrompt: string,
-    { splitFrom, env, commit, folders: pinned }: LaunchOptions,
-  ) {
-    const folders = pinned ?? (yield* listProjectRepositories(root))
-    const sharedFrom = splitFrom !== undefined ? yield* shareRow(session, splitFrom) : undefined
-    const near = sharedFrom === undefined ? undefined : terminalOf(sharedFrom)?.target
-    yield* fs.makeDirectory(layout.artifacts(session.projectId), { recursive: true })
-
-    const worktree = yield* worktreeOf(session)
-
-    if (sharedFrom === undefined) {
-      yield* undoOnFailure(Effect.void, () =>
-        fs.readDirectory(worktree).pipe(
-          Effect.flatMap((left) => (left.length === 0 ? fs.remove(worktree, { recursive: true }) : Effect.void)),
-          Effect.ignore,
-        ),
-      )
-
-      if (folders) {
-        yield* undoOnFailure(createIsolatedWorktrees(folders, worktree), () => discardIsolatedWorktrees(worktree))
-      } else {
-        yield* undoOnFailure(addWorktree(root, worktree, commit), () => removeWorktree(root, worktree))
-      }
-    }
-
-    if (!folders) yield* copyIncluded(root, worktree)
-    yield* undoOnFailure(Effect.void, () => removeSystemPrompt(session.id))
-    const plan = yield* launching(session, false, yield* taskInput(session, firstPrompt))
-
-    const terminal = yield* undoOnFailure(
-      plan.starting(
-        openTerminal(h, target, session, {
-          project: root,
-          cwd: worktree,
-          launch: plan.launch,
-          beforeStart: plan.beforeStart,
-          env,
-          endedByCaller: true,
-          ...(near !== undefined && { near }),
-          ...(sharedFrom !== undefined && { split: true }),
-        }),
-      ),
-      (terminal) => h.close(terminal).pipe(Effect.ignore),
-    )
-
-    yield* show(h, session, terminal, root)
-    const notStarted = notStartedMessage(yield* plan.deliver(h, session, terminal))
-
-    if (notStarted) yield* notice(session, notStarted)
-  }, Effect.scoped)
-
-  const launchFailed = Effect.fn("Placement.launchFailed")(function* (
-    session: SessionRow,
-    cause: Cause.Cause<unknown>,
-  ) {
-    const error = messageOf(Cause.squash(cause))
-    const limit = yield* limitOf(session, error)
-    const execution = yield* sessionStore.openExecution(session.id)
-
-    if (execution !== undefined)
-      yield* sessionStore.closeExecution(session.id, execution, "failed", { failure: limit?.failure })
-    yield* sessionStore.endProcess(session.id, "launch_failed")
-    yield* notice(
-      session,
-      `${sessionLabel(session)} failed to start ${harnessIdOf(session)}: ${limit === undefined ? error : limitText(limit.failure, limit.about)}`,
-    )
-  })
-
-  const launch = Effect.fn("Placement.launch")(
-    (
-      h: Runtime,
-      target: string | undefined,
-      session: SessionRow,
-      root: string,
-      firstPrompt: string,
-      options: LaunchOptions,
-    ) =>
-      launchRaw(h, target, session, root, firstPrompt, options).pipe(
-        Effect.catchCause((cause) => launchFailed(session, cause)),
-      ),
-    provided,
-  )
-
   const storedDirectory = (projectId: string) =>
     projectStore.projectDirectory(projectId).pipe(Effect.map((directory) => directory || undefined))
 
-  const recount = Effect.fn("Placement.recount")(function* (kind: string, projectId: string) {
+  const recount = Effect.fn("Launcher.recount")(function* (kind: string, projectId: string) {
     const h = runtimes.find(kind)
 
     if (h === undefined) return
@@ -581,7 +474,7 @@ export const make = Effect.gen(function* () {
     }
   }, provided)
 
-  const locate = Effect.fn("Placement.locate")(function* (session: SessionRow) {
+  const locate = Effect.fn("Launcher.locate")(function* (session: SessionRow) {
     const cwd = yield* worktreeOf(session)
     const stored = yield* storedDirectory(session.projectId)
 
@@ -590,18 +483,24 @@ export const make = Effect.gen(function* () {
     return { root: stored ?? (yield* mainCheckout(cwd)), cwd }
   }, provided)
 
-  const resume = Effect.fn("Placement.resume")(
-    function* (h: Runtime, session: SessionRow, first?: FirstInput) {
+  const start = Effect.fn("Launcher.start")(
+    function* (h: Runtime, session: SessionRow, first: FirstInput, now: StartNow = {}) {
       const { root, cwd } = yield* locate(session)
+      const sharedFrom = now.splitFrom === undefined ? undefined : yield* shareRow(session, now.splitFrom)
+      const near = sharedFrom === undefined ? undefined : terminalOf(sharedFrom)?.target
+      yield* fs.makeDirectory(layout.artifacts(session.projectId), { recursive: true })
       const plan = yield* launching(session, true, first)
 
       const terminal = yield* plan.starting(
         undoOnFailure(
-          openTerminal(h, undefined, session, {
+          openTerminal(h, now.target, session, {
             project: root,
             cwd,
             launch: plan.launch,
             beforeStart: plan.beforeStart,
+            env: now.env,
+            ...(near !== undefined && { near }),
+            ...(sharedFrom !== undefined && { split: true }),
           }),
           (terminal) => h.close(terminal).pipe(Effect.ignore),
         ).pipe(Effect.tap((terminal) => show(h, session, terminal, root))),
@@ -613,7 +512,7 @@ export const make = Effect.gen(function* () {
     provided,
   )
 
-  const republish = Effect.fn("Placement.republish")(function* () {
+  const republish = Effect.fn("Launcher.republish")(function* () {
     const rows = (yield* sessionStore.listSessions()).filter((row) => !archived(row) && terminalOf(row) !== null)
 
     const labelled = yield* Effect.forEach(rows, (session) =>
@@ -641,9 +540,8 @@ export const make = Effect.gen(function* () {
     systemPromptOf,
     launching,
     taskInput,
-    launch,
-    launchFailed,
-    resume,
+    limitOf,
+    start,
     republish,
     recount,
     openTerminal,
@@ -657,7 +555,7 @@ export const make = Effect.gen(function* () {
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/Placement") {}
+export class Service extends Context.Service<Service, Interface>()("vibest/Launcher") {}
 
 export const layer = Layer.effect(Service, make)
 

@@ -22,21 +22,20 @@ import { Context, Effect, FileSystem, Layer, Option, Path } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 
 import { type SessionRow, terminalOf, exitedAt } from "./database/rows.ts"
+import { type Accepted, Dispatch, type LinkRefused, type RunInput } from "./dispatch/dispatch.ts"
 import { PlatformNode } from "./effect/platform.ts"
 import { raisesSeen } from "./project/activity.ts"
 import { projectRoot, workspaceGit } from "./project/create.ts"
 import { Runtimes, RuntimeError } from "./runtime/registry.ts"
 import { Archive } from "./session/archive.ts"
 import { Delivery, unreachable } from "./session/delivery.ts"
+import { Launcher } from "./session/launcher.ts"
 import { SessionLive } from "./session/live.ts"
-import type { Restarted } from "./session/live.ts"
 import { SessionLocks } from "./session/locks.ts"
-import { Placement } from "./session/placement.ts"
 import { Reconcile } from "./session/reconcile.ts"
-import { type Outdated, Restart } from "./session/restart.ts"
 import type { SendRefused } from "./session/sends.ts"
-import { type LinkRefused, Spawn, type SpawnInput, type Spawned } from "./session/spawn.ts"
 import { SessionStore, type SessionFilter } from "./session/store.ts"
+import { type Outdated, Update } from "./session/update.ts"
 import { gitState, mainCheckout } from "./worktree.ts"
 import { Git, type GitState } from "./worktree/git.ts"
 
@@ -58,7 +57,7 @@ export { CONFIRM_TIMEOUT, READY_TIMEOUT, STOP_WAIT } from "./session/executions.
 
 export { HOOK_GRACE, START_TIMEOUT } from "./session/reconcile.ts"
 
-export { defaultSessionName, type SpawnInput, type Spawned } from "./session/spawn.ts"
+export { defaultSessionName, type Accepted, type RunInput } from "./dispatch/dispatch.ts"
 
 const LIST_CONCURRENCY = 8
 
@@ -66,14 +65,14 @@ const SESSION_DEPS = [
   Archive.node,
   SessionStore.node,
   Delivery.node,
+  Dispatch.node,
   Git.node,
-  Placement.node,
+  Launcher.node,
   Reconcile.node,
-  Restart.node,
   Runtimes.node,
   SessionLive.node,
   SessionLocks.node,
-  Spawn.node,
+  Update.node,
   PlatformNode.childProcessSpawner,
   PlatformNode.fileSystem,
   PlatformNode.path,
@@ -98,10 +97,10 @@ export interface SessionView extends SessionRow {
 }
 
 export interface Interface {
-  readonly spawn: (
-    input: SpawnInput,
+  readonly run: (
+    input: RunInput,
   ) => Effect.Effect<
-    Spawned,
+    Accepted,
     | AllocationFailed
     | HarnessUnavailable
     | NoCallingSession
@@ -154,8 +153,7 @@ export interface Interface {
     readonly reconciles: number
   }>
   readonly outdated: Effect.Effect<ReadonlyArray<Outdated>>
-  readonly restart: (ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<Restarted>>
-  readonly restartLater: (ids: ReadonlyArray<string>, after: number | undefined) => Effect.Effect<void>
+  readonly restart: (ids: ReadonlyArray<string>, after: number | undefined) => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Sessions") {}
@@ -169,12 +167,12 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const git = yield* Git.Service
-  const { worktreeOf } = yield* Placement.Service
+  const { worktreeOf } = yield* Launcher.Service
   const { send, admit, interrupt, userPrompt, typeTaken } = yield* Delivery.Service
   const reconcile = yield* Reconcile.Service
-  const { spawn } = yield* Spawn.Service
+  const { run } = yield* Dispatch.Service
   const { archive, stop } = yield* Archive.Service
-  const { outdated, restart, restartLater } = yield* Restart.Service
+  const { outdated, restart } = yield* Update.Service
   const seenLocked = yield* KeyedMutex.make<string>()
 
   const seen = Effect.fn("Session.seen")(function* (id: string, finished: number) {
@@ -302,7 +300,7 @@ export const make = Effect.gen(function* () {
   )
 
   return Service.of({
-    spawn,
+    run,
     send,
     admit,
     interrupt,
@@ -324,7 +322,6 @@ export const make = Effect.gen(function* () {
     }),
     outdated,
     restart,
-    restartLater,
   })
 })
 

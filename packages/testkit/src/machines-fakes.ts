@@ -3,13 +3,14 @@ import stream from "node:stream"
 import { cliHeaders, connect, withHeaders } from "@vibest/client/client"
 import { stdioSocket } from "@vibest/client/pipe"
 import type { SocketConnector } from "@vibest/client/socket-connector"
+import type { Bus } from "@vibest/core/bus"
 import { senderOfRow, type SenderSql } from "@vibest/core/database/rows"
 import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Project } from "@vibest/core/project"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
-import type { SpawnInput, Session } from "@vibest/core/session"
+import type { RunInput, Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
@@ -157,35 +158,46 @@ export const peerSession = {
 }
 
 export const fakeSpawns =
-  (spawns: Array<SpawnInput>, terminal: (input: SpawnInput, id: string) => string = () => "") =>
-  (sessions: Session.Interface, sessionStore: SessionStore.Interface) => ({
+  (spawns: Array<RunInput>, terminal: (input: RunInput, id: string) => string = () => "") =>
+  (sessions: Session.Interface, sessionStore: SessionStore.Interface, bus: Bus.Interface) => ({
     ...sessions,
-    spawn: (input: SpawnInput) =>
+    run: (input: RunInput) =>
       Effect.gen(function* () {
         spawns.push(input)
         const id = newSessionId()
         const at = yield* Clock.currentTimeMillis
         const t = terminal(input, id)
 
-        const inserted = yield* sessionStore.insertSession(
-          {
-            ...peerSession,
-            id,
-            name: input.name,
-            createdAt: at,
-            lastActive: at,
-            runtime: input.runtime ?? peerSession.runtime,
-            terminal: t === "" ? null : { id: t },
-          },
-          input.projectId,
-          {
-            cwd: input.root,
-            task: input.prompt,
-            parentSessionId: input.parentSessionId,
-            request: input.request,
-            origin: input.origin,
-          },
-        )
+        const inserted = yield* bus
+          .transaction(
+            Effect.gen(function* () {
+              const written = yield* sessionStore.insertSession(
+                {
+                  ...peerSession,
+                  id,
+                  name: input.name,
+                  createdAt: at,
+                  lastActive: at,
+                  runtime: input.runtime ?? peerSession.runtime,
+                  terminal: t === "" ? null : { id: t },
+                },
+                input.projectId,
+                {
+                  cwd: input.root,
+                  task: input.prompt,
+                  parentSessionId: input.parentSessionId,
+                  request: input.request,
+                  origin: input.origin,
+                },
+              )
+
+              if (written === true && t === "")
+                yield* sessionStore.startProcess(id, { harness: "pi", runtime: input.runtime ?? peerSession.runtime })
+
+              return written
+            }),
+          )
+          .pipe(Effect.orDie)
 
         const before = Predicate.isObject(inserted) && "id" in inserted ? inserted : undefined
 
@@ -208,7 +220,7 @@ export const REPOSITORY = { origin: REMOTE, head: COMMIT, commits: [COMMIT] }
 
 export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE) =>
   Effect.gen(function* () {
-    const spawns: Array<SpawnInput> = []
+    const spawns: Array<RunInput> = []
     const transport = net === undefined ? {} : { transport: net.transport() }
 
     const context = yield* Layer.build(

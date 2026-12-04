@@ -73,7 +73,7 @@ describe.concurrent("vibest archive", () => {
       const fs = yield* FileSystem.FileSystem
       const repo = yield* makeRepository
       const owner = yield* idleSession(repo)
-      const { id } = yield* owner.sessions.spawn({ ...(yield* spawnInput(repo)), share: owner.id })
+      const { id } = yield* owner.sessions.run({ ...(yield* spawnInput(repo)), share: owner.id })
       yield* until(
         owner.sessionStore.getSession(id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),

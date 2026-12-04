@@ -66,6 +66,14 @@ export const LastExecution = Schema.Struct({
   failure: Schema.NullOr(Schema.Struct({ message: Schema.String, kind: Schema.optional(Schema.Literal("limit")) })),
 })
 
+export const SessionChoice = Schema.Struct({
+  harness: Schema.String,
+  provider: Schema.NullOr(Schema.String),
+  model: Schema.NullOr(Schema.String),
+  runtime: Schema.String,
+  machine: Schema.String,
+})
+
 export const SessionRow = Schema.Struct({
   id: Schema.String,
   projectId: Schema.String,
@@ -76,6 +84,7 @@ export const SessionRow = Schema.Struct({
   lastActive: Schema.Number,
   endedAt: Schema.NullOr(Schema.Number),
   parentId: Schema.NullOr(Schema.String),
+  choice: SessionChoice,
   process: Schema.NullOr(SessionProcess),
   openExecution: Schema.NullOr(OpenExecution),
   lastExecution: Schema.NullOr(LastExecution),
@@ -110,19 +119,6 @@ export const placedTerminal = (row: Pick<SessionRow, "process">): Terminal | und
   return process === null || process.endedAt !== null || process.terminal === null || process.runtime === ""
     ? undefined
     : { runtime: process.runtime, target: process.terminal }
-}
-
-export const startOf = (row: Pick<SessionRow, "process">): ProcessStart => {
-  const process = row.process
-
-  return {
-    harness: process?.harness ?? "",
-    ...(process?.provider && { provider: process.provider }),
-    ...(process?.model && { model: process.model }),
-    ...(process?.routing && { routing: process.routing }),
-    runtime: process?.runtime ?? "",
-    ...(process?.harnessSessionId && { resume: process.harnessSessionId }),
-  }
 }
 
 export const pidOf = (row: Pick<SessionRow, "process">) => row.process?.pid ?? undefined
