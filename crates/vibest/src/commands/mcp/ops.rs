@@ -25,14 +25,32 @@ const EXEC_RESULT_OPTIONAL_FIELDS: [&str; 2] = ["truncated", "outputFile"];
 const EXEC_ERROR_OPTIONAL_FIELDS: [&str; 2] = ["name", "stack"];
 const MAX_CODEMODE_TIMEOUT_MS: i64 = 300_000;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
 pub struct McpAddOptions {
+    #[arg(help = "Server name")]
     pub server: String,
+    #[arg(
+        last = true,
+        value_name = "COMMAND",
+        help = "Local MCP server command and arguments after -- (for example: vibest mcp add fs -- npx -y @modelcontextprotocol/server-filesystem /dir)"
+    )]
     pub args: Vec<String>,
+    #[arg(long, help = "Remote MCP server URL")]
     pub url: Option<String>,
+    #[arg(long, help = "Working directory for a local MCP server")]
     pub cwd: Option<String>,
+    #[arg(
+        long,
+        value_parser = ["skill", "router", "direct"],
+        help = "Tool exposure mode: skill, router, or direct (default skill)"
+    )]
     pub exposure: Option<String>,
+    #[arg(long, help = "Bearer token or !command for a remote MCP server")]
     pub bearer_token: Option<String>,
+    #[arg(
+        long,
+        help = "Idle timeout in milliseconds before scale-to-zero eviction"
+    )]
     pub idle_timeout: Option<i64>,
 }
 

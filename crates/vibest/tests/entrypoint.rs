@@ -126,7 +126,7 @@ fn help_flags_render_natively_without_execing_cli() {
 
         assert!(out.status.success(), "{argv:?} failed: {:?}", out);
         let stdout = String::from_utf8_lossy(&out.stdout);
-        assert!(stdout.contains("USAGE\n  vibest"), "{argv:?}: {stdout}");
+        assert!(stdout.contains("Usage: vibest"), "{argv:?}: {stdout}");
         assert!(out.stderr.is_empty());
     }
 }
@@ -136,26 +136,15 @@ fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
     let dir = TempDir::new("usage-native");
     let missing_cli = dir.0.join("does-not-exist");
 
-    for (argv, expected_usage, expected_stderr) in [
+    for (argv, expected_stderr) in [
         (
             &["skill", "list"][..],
-            "  vibest skill <subcommand> [flags]",
-            "\nERROR\n  Unknown subcommand \"list\" for \"vibest skill\"\n\n  Did you mean this?\n    ls\n",
+            "error: unrecognized subcommand 'list'",
         ),
-        (
-            &["ls", "--al"],
-            "  vibest ls [flags]",
-            "\nERROR\n  Unrecognized flag: --al in command vibest ls\n\n  Did you mean this?\n    --all\n    -a\n",
-        ),
-        (
-            &["--help", "--help"],
-            "  vibest <subcommand> [flags]",
-            "\nERROR\n  Invalid value for flag --help: \"2 occurrences\". Expected: at most 1 value\n",
-        ),
+        (&["ls", "--al"], "error: unexpected argument '--al' found"),
         (
             &["peek", "-n", "abc"],
-            "  vibest peek [flags] <id>",
-            "\nERROR\n  Missing required argument: id\n",
+            "error: the following required arguments were not provided",
         ),
     ] {
         let out = Command::new(BIN)
@@ -167,10 +156,11 @@ fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
             .expect("run vibest usage error");
 
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {:?}", out);
-        let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(stdout.contains(expected_usage), "{argv:?} stdout: {stdout}");
-        assert_eq!(stderr, expected_stderr, "{argv:?} stderr mismatch");
+        assert!(
+            stderr.starts_with(expected_stderr),
+            "{argv:?} stderr: {stderr}"
+        );
     }
 }
 

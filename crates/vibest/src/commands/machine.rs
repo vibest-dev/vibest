@@ -11,7 +11,6 @@ use vibest_sock::{Method, Response, encode_uri_component, request, socket_path_i
 use crate::caller::{CallerContext, require_user};
 use crate::commands::api_bridge::run_vibest;
 use crate::commands::{build_query, strip_null_fields};
-use crate::parse::Values;
 use crate::rpc::{
     DEFAULT_TIMEOUT, RpcOutcome, dispatch_connect_error, ensure_server_for_caller, execute_json,
     format_tagged_error_message, ping_has_capability, protocol_rejection_message, request_at,
@@ -32,25 +31,24 @@ const RUNTIME_VIEW_OPTIONAL_FIELDS: [&str; 1] = ["reason"];
 const RUNTIME_HERE_OPTIONAL_FIELDS: [&str; 2] = ["as", "note"];
 const MACHINE_NOTE_OPTIONAL_FIELDS: [&str; 2] = ["plugin", "fix"];
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Subcommand)]
 pub enum MachineCommand {
-    Add { name: String, target: String },
+    #[command(about = "Connect to a machine's vibestd over ssh and keep it")]
+    Add {
+        #[arg(help = "The name --machine uses")]
+        name: String,
+        #[arg(help = "An ssh target: user@host, user@host:port, or a Host from the ssh config")]
+        target: String,
+    },
+    #[command(
+        about = "The machines this vibestd connects to: connection, runtimes, whether this machine shows their terminals, and their load (cores, CPU in use, memory, working executions; loadError when it cannot be read). JSON"
+    )]
     Ls,
+    #[command(
+        alias = "rm",
+        about = "Forget a machine and stop its connection. Agents there keep running; adding it again delivers their results"
+    )]
     Remove { name: String },
-}
-
-pub fn from_values(subcommand: &str, values: &Values) -> Option<MachineCommand> {
-    match subcommand {
-        "add" => Some(MachineCommand::Add {
-            name: values.arg_string("name")?,
-            target: values.arg_string("target")?,
-        }),
-        "ls" => Some(MachineCommand::Ls),
-        "remove" => Some(MachineCommand::Remove {
-            name: values.arg_string("name")?,
-        }),
-        _ => None,
-    }
 }
 
 fn strip_machine_note_nulls(note: &mut Map<String, Value>) {
@@ -336,43 +334,6 @@ pub fn run(command: &MachineCommand) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::Command;
-
-    fn parse(tail: &[&str]) -> Option<MachineCommand> {
-        let mut argv = Vec::with_capacity(tail.len() + 1);
-        argv.push("machine");
-        argv.extend_from_slice(tail);
-        match crate::commands::parse(&argv)? {
-            Command::Machine(cmd) => Some(cmd),
-            _ => None,
-        }
-    }
-
-    #[test]
-    fn parse_machine_ls_and_remove_variants() {
-        assert_eq!(parse(&["ls"]), Some(MachineCommand::Ls));
-        assert_eq!(parse(&["ls", "extra"]), None);
-        assert_eq!(
-            parse(&["remove", "mini"]),
-            Some(MachineCommand::Remove {
-                name: "mini".to_string(),
-            })
-        );
-        assert_eq!(
-            parse(&["rm", "mini"]),
-            Some(MachineCommand::Remove {
-                name: "mini".to_string(),
-            })
-        );
-        assert_eq!(parse(&["rm"]), None);
-        assert_eq!(
-            parse(&["add", "mini", "user@host"]),
-            Some(MachineCommand::Add {
-                name: "mini".to_string(),
-                target: "user@host".to_string(),
-            })
-        );
-    }
 
     #[test]
     fn format_machine_add_output_and_notes_match_typescript() {

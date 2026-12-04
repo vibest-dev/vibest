@@ -16,13 +16,13 @@ const vibest = (args: ReadonlyArray<string>) =>
 
 describe("vibest --help", () => {
   it.effect(
-    "groups the commands with one-line summaries, hides connect, and ends with paths and agent guidance",
+    "lists the commands with one-line summaries, hides connect, and ends with paths and agent guidance",
     () =>
       Effect.gen(function* () {
         const r = yield* vibest(["--help"])
         assert.strictEqual(r.code, 0)
 
-        for (const heading of ["Sessions:", "Project:", "Agents & Tools:", "System:", "PATHS", "FOR AI AGENTS"])
+        for (const heading of ["Usage: vibest", "Commands:", "PATHS", "FOR AI AGENTS"])
           assert.include(r.stdout, heading)
 
         assert.match(r.stdout, /^ {2}run +Start a session on a task and print its id$/m)

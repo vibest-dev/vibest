@@ -22,10 +22,13 @@ Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `li
 
 ## Help
 
-`vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. A command's `group`, `summary`
-and `hidden` are in the Rust command spec (`crates/vibest/src/spec/`); `packages/cli/test/help-and-skills.test.ts`
-checks the root layout (groups, `connect` hidden since another machine's vibestd runs it, the paths and the agent
-section); `crates/vibest/src/help.rs` puts the agent section last.
+`vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. clap parses every command line and
+writes help, usage errors (exit 2) and completions. A command that is one vibestd call is generated: `crates/vibest/build.rs`
+reads `packages/protocol/openapi.json` and turns each operation's `x-cli` extension (written with `cli()` next to the
+endpoint in `packages/protocol/src/groups/*.ts`) into a subcommand whose arguments and flags are the request's path,
+query and body fields. The other commands are clap types in `crates/vibest/src/cli.rs` and their command modules.
+`packages/cli/test/help-and-skills.test.ts` checks the root page (`connect` hidden since another machine's vibestd
+runs it, the paths and the agent section last).
 
 ## Lifecycle
 

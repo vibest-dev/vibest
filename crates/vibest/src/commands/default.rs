@@ -20,36 +20,54 @@ use crate::commands::onboard::{
     ChooseRuntimeOptions, OnboardEnv, attach_command, choose_harness, choose_runtime, find_hc_in,
     launch_failed, run_user_server, saved_setting_in,
 };
-use crate::parse::Values;
 use crate::rpc::write_stderr_line;
 
 const DEFAULT_AGENT: &str = "coordinator";
 pub const NO_RUNTIME_DETECTED: &str = "no runtime was detected in this environment";
 
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, clap::Args)]
 pub struct DefaultCommand {
+    #[arg(
+        long = "new",
+        help = "Start a new conversation instead of reopening the current one"
+    )]
     pub fresh: bool,
+    #[arg(
+        long,
+        help = "The harness for the entry session. Leave it out to keep the current one. On a project's first start, leave it out to use Claude when Claude can start"
+    )]
     pub harness: Option<String>,
+    #[arg(
+        long,
+        help = "The provider for --model. Used only when you pass it; leaving it out does not keep the previous one"
+    )]
     pub provider: Option<String>,
+    #[arg(
+        long,
+        help = "The model for the entry session. Used only when you pass it. Leaving it out, including with --new, does not keep the previous model"
+    )]
     pub model: Option<String>,
+    #[arg(
+        long,
+        help = "The agent definition a new entry conversation runs as (default coordinator; see vibest agent ls). A conversation keeps the agent it started with: naming another needs --new"
+    )]
     pub agent: Option<String>,
+    #[arg(long, help = SESSION_HELP)]
     pub session: Option<String>,
+    #[arg(
+        short,
+        long,
+        help = "Open the entry session in a new background pane without attaching to it"
+    )]
     pub detach: bool,
+    #[arg(
+        long,
+        help = "The terminal runtime the entry session runs in. Overrides what this terminal's environment detects; required when none is detected"
+    )]
     pub runtime: Option<String>,
 }
 
-pub fn from_values(values: &Values) -> DefaultCommand {
-    DefaultCommand {
-        fresh: values.flag_bool("new"),
-        harness: values.flag_string("harness"),
-        provider: values.flag_string("provider"),
-        model: values.flag_string("model"),
-        agent: values.flag_string("agent"),
-        session: values.flag_string("session"),
-        detach: values.flag_bool("detach"),
-        runtime: values.flag_string("runtime"),
-    }
-}
+pub const SESSION_HELP: &str = "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal";
 
 pub fn caller_env_from_os<I>(entries: I) -> BTreeMap<String, String>
 where

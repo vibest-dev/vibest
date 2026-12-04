@@ -3,25 +3,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-fn extract_json_string_field(json: &str, field: &str) -> Option<String> {
-    let needle = format!("\"{field}\"");
-    let mut rest = json;
-    while let Some(pos) = rest.find(&needle) {
-        rest = &rest[pos + needle.len()..];
-        let after_key = rest.trim_start();
-        let Some(after_colon) = after_key.strip_prefix(':') else {
-            continue;
-        };
-        let after_ws = after_colon.trim_start();
-        let Some(after_quote) = after_ws.strip_prefix('"') else {
-            continue;
-        };
-        if let Some(end) = after_quote.find('"') {
-            return Some(after_quote[..end].to_string());
-        }
-    }
-    None
-}
+use serde_json::{Map, Value};
 
 fn frontmatter_field(markdown: &str, field: &str) -> String {
     let Some(after_open) = markdown.strip_prefix("---\n") else {
@@ -99,7 +81,9 @@ fn main() {
             let package_json_path = manifest_dir.join("../../packages/cli/package.json");
             let content = fs::read_to_string(&package_json_path)
                 .expect("read packages/cli/package.json for VIBEST_VERSION");
-            extract_json_string_field(&content, "version")
+            serde_json::from_str::<Value>(&content)
+                .ok()
+                .and_then(|json| json["version"].as_str().map(str::to_string))
                 .expect("extract version from packages/cli/package.json")
         });
 
@@ -111,4 +95,197 @@ fn main() {
     );
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     generate_builtin_skills(&skills_dir, &out_dir);
+    generate_endpoints(&out_dir);
+}
+
+fn resolve<'a>(root: &'a Value, schema: &'a Value) -> &'a Value {
+    let schema = match schema["$ref"].as_str() {
+        Some(reference) => {
+            &root["openapi"]["components"]["schemas"]
+                [reference.rsplit('/').next().expect("schema ref name")]
+        }
+        None => schema,
+    };
+    match schema["anyOf"].as_array() {
+        Some(options) => options
+            .iter()
+            .map(|option| resolve(root, option))
+            .find(|option| option["type"] != "null")
+            .expect("a non-null schema"),
+        None => schema,
+    }
+}
+
+fn field_kind(root: &Value, schema: &Value) -> (&'static str, bool, Vec<String>) {
+    let schema = resolve(root, schema);
+    if let Some(values) = schema["enum"].as_array() {
+        let choices: Vec<String> = values
+            .iter()
+            .map(|value| value.as_str().expect("string enum").to_string())
+            .collect();
+        if choices == ["true", "false"] {
+            return ("Bool", false, Vec::new());
+        }
+        return ("Text", false, choices);
+    }
+    match schema["type"].as_str() {
+        Some("string") => ("Text", false, Vec::new()),
+        Some("integer" | "number") => ("Int", false, Vec::new()),
+        Some("boolean") => ("Bool", false, Vec::new()),
+        Some("object") => ("Json", false, Vec::new()),
+        Some("array") => {
+            let (kind, _, choices) = field_kind(root, &schema["items"]);
+            (kind, true, choices)
+        }
+        other => panic!("x-cli cannot express a field of type {other:?}"),
+    }
+}
+
+fn hint<'a>(cli: &'a Value, field: &str) -> (Option<&'a str>, &'a Value) {
+    let entry = &cli["fields"][field];
+    match entry.as_str() {
+        Some(help) => (Some(help), &Value::Null),
+        None => (entry["help"].as_str(), entry),
+    }
+}
+
+fn endpoint_params(root: &Value, operation: &Value, cli: &Value) -> (String, bool, bool) {
+    let mut fields: Vec<(String, &str, bool, &Value)> = Vec::new();
+    for parameter in operation["parameters"].as_array().into_iter().flatten() {
+        let place = if parameter["in"] == "path" {
+            "Path"
+        } else {
+            "Query"
+        };
+        fields.push((
+            parameter["name"]
+                .as_str()
+                .expect("parameter name")
+                .to_string(),
+            place,
+            parameter["required"].as_bool().unwrap_or(false),
+            &parameter["schema"],
+        ));
+    }
+    let body = resolve(
+        root,
+        &operation["requestBody"]["content"]["application/json"]["schema"],
+    );
+    let has_body = body.is_object();
+    let required: Vec<&str> = body["required"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let empty = Map::new();
+    for (name, schema) in body["properties"].as_object().unwrap_or(&empty) {
+        fields.push((
+            name.clone(),
+            "Body",
+            required.contains(&name.as_str()),
+            schema,
+        ));
+    }
+    let hidden: Vec<&str> = cli["hide"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let args: Vec<&str> = cli["args"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let mut request_id = false;
+    let mut rendered = Vec::new();
+    for (field, place, required, schema) in &fields {
+        if place == &"Body" && field == "request" {
+            request_id = true;
+            continue;
+        }
+        if hidden.contains(&field.as_str()) {
+            continue;
+        }
+        let (kind, list, choices) = field_kind(root, schema);
+        let (help, entry) = hint(cli, field);
+        let name = entry["name"]
+            .as_str()
+            .map(str::to_string)
+            .unwrap_or_else(|| kebab(field));
+        let short = entry["short"]
+            .as_str()
+            .and_then(|short| short.chars().next());
+        let position = args.iter().position(|arg| arg == field);
+        rendered.push((position, format!(
+            "Param {{ field: {field:?}, name: {name:?}, short: {short:?}, help: {help:?}, place: Place::{place}, kind: Kind::{kind}, list: {list}, required: {required}, positional: {positional}, stdin: {stdin}, choices: &{choices:?} }}",
+            help = help.unwrap_or(""),
+            positional = position.is_some(),
+            stdin = entry["stdin"].as_bool().unwrap_or(false),
+        )));
+    }
+    rendered.sort_by_key(|(position, _)| position.unwrap_or(usize::MAX));
+    let params = rendered
+        .into_iter()
+        .map(|(_, param)| param)
+        .collect::<Vec<_>>()
+        .join(", ");
+    (params, has_body, request_id)
+}
+
+fn kebab(field: &str) -> String {
+    field.chars().fold(String::new(), |mut out, ch| {
+        if ch.is_ascii_uppercase() {
+            out.push('-');
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            out.push(ch);
+        }
+        out
+    })
+}
+
+fn generate_endpoints(out_dir: &Path) {
+    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("manifest dir"));
+    let contract_path = manifest_dir.join("../../packages/protocol/openapi.json");
+    println!("cargo:rerun-if-changed={}", contract_path.display());
+    let root: Value = serde_json::from_str(
+        &fs::read_to_string(&contract_path)
+            .unwrap_or_else(|error| panic!("read {}: {error}", contract_path.display())),
+    )
+    .expect("parse openapi.json");
+
+    let mut generated = String::from("pub const ENDPOINTS: &[Endpoint] = &[\n");
+    for (path, methods) in root["openapi"]["paths"].as_object().expect("openapi paths") {
+        for (method, operation) in methods.as_object().expect("path methods") {
+            let cli = &operation["x-cli"];
+            if cli.is_null() {
+                continue;
+            }
+            let command: Vec<&str> = cli["command"]
+                .as_str()
+                .expect("x-cli command")
+                .split(' ')
+                .collect();
+            let (params, has_body, request_id) = endpoint_params(&root, operation, cli);
+            let output = match cli["output"].as_str() {
+                Some("titled") => "Titled",
+                Some("terminal") => "Terminal",
+                _ => "Json",
+            };
+            let _ = writeln!(
+                generated,
+                "    Endpoint {{ command: &{command:?}, method: {method:?}, path: {path:?}, summary: {summary:?}, about: {about:?}, output: Output::{output}, has_body: {has_body}, request_id: {request_id}, params: &[{params}] }},",
+                method = method.to_ascii_uppercase(),
+                summary = operation["summary"].as_str().unwrap_or(""),
+                about = cli["about"].as_str().expect("x-cli about"),
+            );
+        }
+    }
+    generated.push_str("];\n");
+    let out_file = out_dir.join("endpoints.rs");
+    fs::write(&out_file, generated)
+        .unwrap_or_else(|error| panic!("write {}: {error}", out_file.display()));
 }

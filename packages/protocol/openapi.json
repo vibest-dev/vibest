@@ -2637,7 +2637,22 @@
               }
             }
           },
-          "summary": "List sessions"
+          "summary": "List sessions that have not exited, as JSON",
+          "x-cli": {
+            "command": "ls",
+            "about": "Sessions that have not exited, as JSON: each task, cut to 500 characters, its status, and its latest result. vibest result has the full task",
+            "fields": {
+              "stopped": {
+                "name": "all",
+                "short": "a",
+                "help": "Include exited sessions"
+              }
+            },
+            "hide": [
+              "all"
+            ],
+            "output": "titled"
+          }
         }
       },
       "/api/session/{id}": {
@@ -3312,7 +3327,19 @@
               }
             }
           },
-          "summary": "Get session"
+          "summary": "A session and its latest reply, as JSON",
+          "x-cli": {
+            "command": "result",
+            "about": "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one",
+              "machine": "Target a session on another machine (vibest machine ls)"
+            },
+            "output": "titled"
+          }
         }
       },
       "/api/session/{id}/peek": {
@@ -3507,7 +3534,23 @@
               }
             }
           },
-          "summary": "Peek session terminal"
+          "summary": "Print the last lines of a session's terminal",
+          "x-cli": {
+            "command": "peek",
+            "about": "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one",
+              "machine": "Target a session on another machine (vibest machine ls)",
+              "lines": {
+                "short": "n",
+                "help": "How many of the last lines to print, at most 500. Default 30"
+              }
+            },
+            "output": "terminal"
+          }
         }
       },
       "/api/session/spawn": {
@@ -5326,7 +5369,7 @@
               }
             }
           },
-          "summary": "Send message to session",
+          "summary": "Queue a message for a session",
           "requestBody": {
             "content": {
               "application/json": {
@@ -5406,6 +5449,26 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "send",
+            "about": "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
+            "args": [
+              "id",
+              "message"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one",
+              "machine": "Target a session on another machine (vibest machine ls)",
+              "message": {
+                "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
+                "stdin": true
+              },
+              "steer": "Interrupt the running execution, as vibest interrupt does; the message is then delivered in queue order, usually together with the messages already queued. On an idle session it is a plain send. Needs the right to interrupt that session"
+            },
+            "hide": [
+              "from"
+            ]
           }
         }
       },
@@ -5562,7 +5625,18 @@
               }
             }
           },
-          "summary": "Interrupt session"
+          "summary": "Stop a session's running execution",
+          "x-cli": {
+            "command": "interrupt",
+            "about": "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one",
+              "machine": "Target a session on another machine (vibest machine ls)"
+            }
+          }
         }
       },
       "/api/session/{id}/stop": {
@@ -5718,7 +5792,18 @@
               }
             }
           },
-          "summary": "Stop session process"
+          "summary": "End a session process; the next send resumes it",
+          "x-cli": {
+            "command": "stop",
+            "about": "End the session process and keep the session; the next vibest send resumes it",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one",
+              "machine": "Target a session on another machine (vibest machine ls)"
+            }
+          }
         }
       },
       "/api/session/{id}/archive": {
@@ -5937,7 +6022,7 @@
               }
             }
           },
-          "summary": "Archive session",
+          "summary": "End a session for good and remove its clean worktree",
           "requestBody": {
             "content": {
               "application/json": {
@@ -5971,6 +6056,18 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "archive",
+            "about": "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. Not the entry session: end that one in its terminal",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one",
+              "machine": "Target a session on another machine (vibest machine ls)",
+              "keepWorktree": "End the session and keep its worktree"
+            }
           }
         }
       },
@@ -10630,7 +10727,22 @@
               }
             }
           },
-          "summary": "List automations"
+          "summary": "List automations",
+          "x-cli": {
+            "command": "automation ls",
+            "about": "List automations as JSON",
+            "fields": {
+              "status": "Filter by status: active, paused, or done",
+              "sessionId": {
+                "name": "session",
+                "help": "Filter by creating session id"
+              },
+              "projectId": {
+                "name": "project",
+                "help": "Filter by project id"
+              }
+            }
+          }
         }
       },
       "/api/automation/{id}": {
@@ -10716,7 +10828,17 @@
               }
             }
           },
-          "summary": "Get one automation by id"
+          "summary": "Get one automation by id",
+          "x-cli": {
+            "command": "automation get",
+            "about": "Show one automation as JSON",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "Automation id (aut_...)"
+            }
+          }
         },
         "patch": {
           "tags": [
@@ -10894,7 +11016,17 @@
               }
             }
           },
-          "summary": "Remove an automation"
+          "summary": "Remove an automation",
+          "x-cli": {
+            "command": "automation remove",
+            "about": "Delete an automation",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "Automation id (aut_...)"
+            }
+          }
         }
       },
       "/api/automation/{id}/pause": {
@@ -10980,7 +11112,17 @@
               }
             }
           },
-          "summary": "Pause an automation"
+          "summary": "Pause an automation",
+          "x-cli": {
+            "command": "automation pause",
+            "about": "Pause an active automation",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "Automation id (aut_...)"
+            }
+          }
         }
       },
       "/api/automation/{id}/resume": {
@@ -11073,7 +11215,17 @@
               }
             }
           },
-          "summary": "Resume a paused automation"
+          "summary": "Resume a paused automation",
+          "x-cli": {
+            "command": "automation resume",
+            "about": "Resume a paused automation",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "Automation id (aut_...)"
+            }
+          }
         }
       },
       "/api/automation/tick": {
@@ -11229,7 +11381,17 @@
               }
             }
           },
-          "summary": "Run an automation once immediately"
+          "summary": "Run an automation once immediately",
+          "x-cli": {
+            "command": "automation run-now",
+            "about": "Execute an automation immediately once",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "Automation id (aut_...)"
+            }
+          }
         }
       },
       "/api/integration": {
@@ -12933,6 +13095,24 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "issue create",
+            "about": "Create an issue in this project; its status is todo unless --status says otherwise",
+            "args": [
+              "title"
+            ],
+            "fields": {
+              "status": "backlog, todo, in_progress, in_review, blocked, done or canceled",
+              "sessions": {
+                "name": "session",
+                "help": "A session working on it (ses_… or a unique prefix). Repeat for each"
+              },
+              "artifacts": {
+                "name": "artifact",
+                "help": "artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
+              }
+            }
           }
         },
         "get": {
@@ -13023,7 +13203,14 @@
               }
             }
           },
-          "summary": "List the project's issues"
+          "summary": "List the project's issues",
+          "x-cli": {
+            "command": "issue ls",
+            "about": "This project's issues, by number",
+            "fields": {
+              "status": "Only issues with this status"
+            }
+          }
         }
       },
       "/api/issue/{ref}": {
@@ -13143,6 +13330,37 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "issue update",
+            "about": "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
+            "args": [
+              "ref"
+            ],
+            "fields": {
+              "ref": {
+                "name": "issue",
+                "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id"
+              },
+              "title": "Its new title",
+              "status": "Its new status",
+              "addSessions": {
+                "name": "add-session",
+                "help": "Link a session to it. Repeat for each"
+              },
+              "removeSessions": {
+                "name": "remove-session",
+                "help": "Unlink a session from it. Repeat for each"
+              },
+              "addArtifacts": {
+                "name": "add-artifact",
+                "help": "Add an artifact: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
+              },
+              "removeArtifacts": {
+                "name": "remove-artifact",
+                "help": "Remove an artifact. Repeat for each"
+              }
+            }
           }
         },
         "get": {
@@ -13251,7 +13469,20 @@
               }
             }
           },
-          "summary": "Get one issue"
+          "summary": "Get one issue",
+          "x-cli": {
+            "command": "issue get",
+            "about": "One issue",
+            "args": [
+              "ref"
+            ],
+            "fields": {
+              "ref": {
+                "name": "issue",
+                "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id"
+              }
+            }
+          }
         }
       },
       "/api/attention": {
@@ -13348,6 +13579,17 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "attention open",
+            "about": "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
+            "args": [
+              "summary"
+            ],
+            "fields": {
+              "summary": "What the user needs to decide or do",
+              "issue": "The issue it is about: its number (1 or I-1) or id (iss_…)"
+            }
           }
         },
         "get": {
@@ -13442,7 +13684,14 @@
               }
             }
           },
-          "summary": "List attention items"
+          "summary": "List attention items",
+          "x-cli": {
+            "command": "attention ls",
+            "about": "This project's open items, the most recently changed first",
+            "fields": {
+              "all": "Resolved items too"
+            }
+          }
         }
       },
       "/api/attention/{ref}/reply": {
@@ -13591,6 +13840,27 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "attention reply",
+            "about": "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
+            "args": [
+              "ref",
+              "message"
+            ],
+            "fields": {
+              "ref": {
+                "name": "id",
+                "help": "An attention item id (att_…), or a unique prefix of one"
+              },
+              "message": {
+                "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
+                "stdin": true
+              }
+            },
+            "hide": [
+              "directory"
+            ]
           }
         }
       },
@@ -13705,6 +13975,20 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "attention resolve",
+            "about": "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": {
+                "name": "id",
+                "help": "An attention item id (att_…), or a unique prefix of one"
+              },
+              "all": "Every open item of this project (the user only)"
+            }
           }
         }
       },

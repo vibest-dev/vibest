@@ -7,69 +7,63 @@ use vibest_sock::{Method, encode_uri_component};
 
 use crate::ask::{ask_choice, is_interactive};
 use crate::caller::{command_line, refuse_to_agent};
-use crate::parse::Values;
+use crate::commands::Format;
 use crate::rpc::{RpcOutcome, request_json, write_stderr_line, write_stdout_line};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Subcommand)]
 pub enum AuthCommand {
+    #[command(about = "list integrations and credentials")]
     List {
-        json: bool,
+        #[arg(long, value_enum, default_value_t, help = "Output format")]
+        format: Format,
     },
-    Login {
-        target: Option<String>,
-        method: Option<String>,
-        answers: Vec<String>,
-    },
-    Logout {
-        target: Option<String>,
-        credential: Option<String>,
-    },
-    Switch {
-        target: Option<String>,
-        credential: Option<String>,
-    },
+    #[command(about = "connect an integration")]
+    Login(LoginArgs),
+    #[command(about = "log out of a saved account")]
+    Logout(AccountArgs),
+    #[command(about = "switch the active account for an integration")]
+    Switch(AccountArgs),
 }
 
-pub fn from_values(sub: &str, values: &Values) -> Option<AuthCommand> {
-    match sub {
-        "list" => Some(AuthCommand::List {
-            json: values.flag_string("format").as_deref() == Some("json"),
-        }),
-        "login" => Some(login_from_values(values)),
-        "logout" => Some(AuthCommand::Logout {
-            target: values.arg_string("target"),
-            credential: values.arg_string("credential"),
-        }),
-        "switch" => Some(AuthCommand::Switch {
-            target: values.arg_string("target"),
-            credential: values.arg_string("credential"),
-        }),
-        _ => None,
-    }
+#[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
+pub struct LoginArgs {
+    #[arg(help = "Integration ID or name")]
+    pub target: Option<String>,
+    #[arg(long, help = "Authentication method ID")]
+    pub method: Option<String>,
+    #[arg(
+        long = "answer",
+        help = "Provider form answer (key=value; repeat for multiple fields)"
+    )]
+    pub answers: Vec<String>,
 }
 
-pub fn login_from_values(values: &Values) -> AuthCommand {
-    AuthCommand::Login {
-        target: values.arg_string("target"),
-        method: values.flag_string("method"),
-        answers: values.flag_list("answer"),
-    }
+#[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
+pub struct AccountArgs {
+    #[arg(help = "Integration ID or name")]
+    pub target: Option<String>,
+    #[arg(help = "Credential ID or label (opens an account picker when omitted)")]
+    pub credential: Option<String>,
 }
 
 pub fn run(command: &AuthCommand) -> ExitCode {
     let outcome = match command {
-        AuthCommand::List { json } => list(*json),
-        AuthCommand::Login {
-            target,
-            method,
-            answers,
-        } => login(target.as_deref(), method.as_deref(), answers),
-        AuthCommand::Logout { target, credential } => {
-            account(Account::Logout, target.as_deref(), credential.as_deref())
-        }
-        AuthCommand::Switch { target, credential } => {
-            account(Account::Switch, target.as_deref(), credential.as_deref())
-        }
+        AuthCommand::List { format } => list(format.is_json()),
+        AuthCommand::Login(args) => login(
+            args.target.as_deref(),
+            args.method.as_deref(),
+            &args.answers,
+        ),
+        AuthCommand::Logout(args) => account(
+            Account::Logout,
+            args.target.as_deref(),
+            args.credential.as_deref(),
+        ),
+        AuthCommand::Switch(args) => account(
+            Account::Switch,
+            args.target.as_deref(),
+            args.credential.as_deref(),
+        ),
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,

@@ -29,7 +29,6 @@ use crate::commands::server::restart_agents::{RestartCaller, restart_agents};
 use crate::commands::server::{
     block_on, described, probe_version_display, self_command, server_options_for_target,
 };
-use crate::parse::Values;
 use crate::rpc::{write_stderr_line, write_stdout_line};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,25 +56,19 @@ pub fn server_plan(
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
 pub struct UpdateCommand {
+    #[arg(long, help = "Update to the newest release, beta or stable")]
     pub beta: bool,
+    #[arg(long, help = "Update to the newest stable release only")]
     pub stable: bool,
+    #[arg(
+        long,
+        help = "Restart agents still on the old version without asking. For a shell with no terminal"
+    )]
     pub yes: bool,
+    #[arg(long, hide = true)]
     pub restart_agents_after: Option<u32>,
-}
-
-pub fn from_values(values: &Values) -> Option<UpdateCommand> {
-    let restart_agents_after = match values.flag_int("restart-agents-after") {
-        Some(raw) => Some(u32::try_from(raw).ok()?),
-        None => None,
-    };
-    Some(UpdateCommand {
-        beta: values.flag_bool("beta"),
-        stable: values.flag_bool("stable"),
-        yes: values.flag_bool("yes"),
-        restart_agents_after,
-    })
 }
 
 async fn newer_release(

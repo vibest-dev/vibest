@@ -7,6 +7,7 @@ pub mod sse;
 pub use client::{Client, DEFAULT_CONNECT_TIMEOUT, DEFAULT_TIMEOUT, PING_TIMEOUT};
 pub use error::{ApiError, TaggedError, format_tagged_error_message};
 pub use headers::CallerHeaders;
+pub use reqwest::Method;
 pub use server::{
     SERVER_POLL_INTERVAL, SERVER_START_TIMEOUT, SHUTDOWN_DEADLINE, SHUTDOWN_FLUSH, ServerOptions,
     canonical_current_exe, ensure_server, resolve_vibestd_exec_from, start_server,

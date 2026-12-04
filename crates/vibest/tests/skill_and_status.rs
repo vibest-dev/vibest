@@ -106,9 +106,9 @@ fn completion_renders_supported_shells_and_rejects_invalid_natively() {
     let env = TestEnv::setup("completion-native");
 
     for (shell, opening) in [
-        ("bash", "###-begin-vibest-completions-###\n"),
+        ("bash", "_vibest() {"),
         ("zsh", "#compdef vibest\n"),
-        ("fish", "###-begin-vibest-completions-###\n"),
+        ("fish", "# Print an optspec for argparse"),
     ] {
         let out = env
             .cmd()
@@ -117,7 +117,10 @@ fn completion_renders_supported_shells_and_rejects_invalid_natively() {
             .expect("run vibest completion");
         assert!(out.status.success(), "completion {shell}: {out:?}");
         assert!(out.stderr.is_empty());
-        assert!(String::from_utf8_lossy(&out.stdout).starts_with(opening));
+        assert!(
+            String::from_utf8_lossy(&out.stdout).starts_with(opening),
+            "{shell}"
+        );
     }
 
     for invalid in [
@@ -131,7 +134,7 @@ fn completion_renders_supported_shells_and_rejects_invalid_natively() {
             .output()
             .expect("run invalid completion");
         assert_eq!(out.status.code(), Some(2), "{invalid:?}: {:?}", out);
-        assert!(String::from_utf8_lossy(&out.stderr).contains("ERROR"));
+        assert!(String::from_utf8_lossy(&out.stderr).starts_with("error:"));
     }
     assert!(!env.sentinel.exists());
 }

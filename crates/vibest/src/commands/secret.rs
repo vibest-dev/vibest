@@ -6,80 +6,79 @@ use vibest_sock::{Method, encode_uri_component};
 
 use crate::ask::{ask_confirm, is_interactive};
 use crate::caller::{command_line, refuse_to_agent};
+use crate::commands::Format;
 use crate::commands::auth::read_secret;
-use crate::parse::Values;
 use crate::rpc::{RpcOutcome, request_json, write_stderr_line, write_stdout_line};
 
 const MIN_IMPORT_LENGTH: usize = 8;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Subcommand)]
 pub enum SecretCommand {
+    #[command(about = "list secret names, never values")]
     List {
-        json: bool,
+        #[arg(long, value_enum, default_value_t, help = "Output format")]
+        format: Format,
     },
+    #[command(about = "check that secrets exist (exit 0 only when all do)")]
     Has {
+        #[arg(required = true, help = "Secret names")]
         names: Vec<String>,
-        json: bool,
+        #[arg(long, value_enum, default_value_t, help = "Output format")]
+        format: Format,
     },
+    #[command(about = "show a secret's description; --reveal prints the value")]
     Get {
+        #[arg(help = NAME_HELP)]
         name: String,
+        #[arg(
+            long,
+            help = "Print the value (the user only; refused in agent sessions)"
+        )]
         reveal: bool,
     },
+    #[command(about = "store a secret, read with echo off or from stdin")]
     Set {
+        #[arg(help = NAME_HELP)]
         name: String,
+        #[arg(long, help = "What the secret is for")]
         description: Option<String>,
     },
+    #[command(name = "rm", about = "remove a secret")]
     Remove {
+        #[arg(help = NAME_HELP)]
         name: String,
     },
+    #[command(about = "import the values of a .env file")]
     Import {
+        #[arg(help = ".env file to import")]
         file: String,
     },
+    #[command(about = "print a file with stored values shown as <vibest-secret:NAME> placeholders")]
     Read {
+        #[arg(help = "File to read")]
         file: String,
     },
+    #[command(
+        about = "write a file, replacing <vibest-secret:NAME> placeholders with stored values"
+    )]
     Write {
+        #[arg(help = "File to write")]
         file: String,
+        #[arg(
+            long,
+            help = "Content with <vibest-secret:NAME> placeholders (default: stdin)"
+        )]
         content: Option<String>,
     },
 }
 
-pub fn from_values(sub: &str, values: &Values) -> Option<SecretCommand> {
-    let json = values.flag_string("format").as_deref() == Some("json");
-    let name = || values.arg_string("name").unwrap_or_default();
-    match sub {
-        "list" => Some(SecretCommand::List { json }),
-        "has" => Some(SecretCommand::Has {
-            names: values.arg_list("names"),
-            json,
-        }),
-        "get" => Some(SecretCommand::Get {
-            name: name(),
-            reveal: values.flag_bool("reveal"),
-        }),
-        "set" => Some(SecretCommand::Set {
-            name: name(),
-            description: values.flag_string("description"),
-        }),
-        "rm" => Some(SecretCommand::Remove { name: name() }),
-        "import" => Some(SecretCommand::Import {
-            file: values.arg_string("file").unwrap_or_default(),
-        }),
-        "read" => Some(SecretCommand::Read {
-            file: values.arg_string("file").unwrap_or_default(),
-        }),
-        "write" => Some(SecretCommand::Write {
-            file: values.arg_string("file").unwrap_or_default(),
-            content: values.flag_string("content"),
-        }),
-        _ => None,
-    }
-}
+const NAME_HELP: &str =
+    "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)";
 
 pub fn run(command: &SecretCommand) -> ExitCode {
     let outcome = match command {
-        SecretCommand::List { json } => list(*json),
-        SecretCommand::Has { names, json } => return has(names, *json),
+        SecretCommand::List { format } => list(format.is_json()),
+        SecretCommand::Has { names, format } => return has(names, format.is_json()),
         SecretCommand::Get { name, reveal } => get(name, *reveal),
         SecretCommand::Set { name, description } => set(name, description.as_deref()),
         SecretCommand::Remove { name } => remove(name),

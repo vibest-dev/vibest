@@ -2,10 +2,13 @@ import { Automation } from "@vibest/schema/automation"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
+import { cli } from "../cli.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const idParam = { id: Schema.String }
+
+const AUTOMATION_ID = "Automation id (aut_...)"
 
 export const AutomationGroup = HttpApiGroup.make("server.automation")
   .add(
@@ -32,6 +35,15 @@ export const AutomationGroup = HttpApiGroup.make("server.automation")
       OpenApi.annotations({
         identifier: "automation.list",
         summary: "List automations",
+        override: cli({
+          command: "automation ls",
+          about: "List automations as JSON",
+          fields: {
+            status: "Filter by status: active, paused, or done",
+            sessionId: { name: "session", help: "Filter by creating session id" },
+            projectId: { name: "project", help: "Filter by project id" },
+          },
+        }),
       }),
     ),
   )
@@ -44,6 +56,12 @@ export const AutomationGroup = HttpApiGroup.make("server.automation")
       OpenApi.annotations({
         identifier: "automation.get",
         summary: "Get one automation by id",
+        override: cli({
+          command: "automation get",
+          about: "Show one automation as JSON",
+          args: ["id"],
+          fields: { id: AUTOMATION_ID },
+        }),
       }),
     ),
   )
@@ -56,6 +74,12 @@ export const AutomationGroup = HttpApiGroup.make("server.automation")
       OpenApi.annotations({
         identifier: "automation.pause",
         summary: "Pause an automation",
+        override: cli({
+          command: "automation pause",
+          about: "Pause an active automation",
+          args: ["id"],
+          fields: { id: AUTOMATION_ID },
+        }),
       }),
     ),
   )
@@ -68,6 +92,12 @@ export const AutomationGroup = HttpApiGroup.make("server.automation")
       OpenApi.annotations({
         identifier: "automation.resume",
         summary: "Resume a paused automation",
+        override: cli({
+          command: "automation resume",
+          about: "Resume a paused automation",
+          args: ["id"],
+          fields: { id: AUTOMATION_ID },
+        }),
       }),
     ),
   )
@@ -94,6 +124,12 @@ export const AutomationGroup = HttpApiGroup.make("server.automation")
       OpenApi.annotations({
         identifier: "automation.remove",
         summary: "Remove an automation",
+        override: cli({
+          command: "automation remove",
+          about: "Delete an automation",
+          args: ["id"],
+          fields: { id: AUTOMATION_ID },
+        }),
       }),
     ),
   )
@@ -116,6 +152,12 @@ export const AutomationGroup = HttpApiGroup.make("server.automation")
       OpenApi.annotations({
         identifier: "automation.runNow",
         summary: "Run an automation once immediately",
+        override: cli({
+          command: "automation run-now",
+          about: "Execute an automation immediately once",
+          args: ["id"],
+          fields: { id: AUTOMATION_ID },
+        }),
       }),
     ),
   )

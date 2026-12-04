@@ -26,22 +26,22 @@ use crate::rpc::{write_stderr_line, write_stdout_line};
 
 const VERSION_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Subcommand)]
 pub enum ServerCommand {
+    #[command(about = "Start vibestd in the background. Exits 0 when it is already running")]
     Start,
+    #[command(
+        about = "Stop vibestd. Agents keep running in their terminals. May refuse while work is still finishing. Exits 0 when it is not running"
+    )]
     Stop,
+    #[command(
+        about = "Whether vibestd is running, with its pid, version, socket and log file. Does not start vibestd"
+    )]
     Status,
+    #[command(
+        about = "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations"
+    )]
     Restart,
-}
-
-pub fn from_values(sub: &str) -> Option<ServerCommand> {
-    match sub {
-        "start" => Some(ServerCommand::Start),
-        "stop" => Some(ServerCommand::Stop),
-        "status" => Some(ServerCommand::Status),
-        "restart" => Some(ServerCommand::Restart),
-        _ => None,
-    }
 }
 
 pub fn run(command: &ServerCommand) -> ExitCode {

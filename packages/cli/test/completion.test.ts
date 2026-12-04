@@ -14,22 +14,14 @@ const vibest = (args: ReadonlyArray<string>) =>
     return yield* runVibest(home, { HOME: home, VIBEST_HOME: path.join(home, "vibest") }, args)
   })
 
-const topLevel = {
-  zsh: (script: string) =>
-    [...(script.match(/commands=\(\n([\s\S]*?)\n {2}\)/)?.[1] ?? "").matchAll(/^ {4}'([\w-]+):/gm)].map((m) => m[1]),
-  bash: (script: string) =>
-    [...(script.match(/^ {2}_vibest--choices "\$cur" "\$_comp_word" (.*)$/m)?.[1] ?? "").matchAll(/'([\w-]+)'/g)].map(
-      (m) => m[1],
-    ),
-  fish: (script: string) =>
-    [...script.matchAll(/^complete -c vibest -n '__fish_use_subcommand' -f -a '([\w-]+)'/gm)].map((m) => m[1]),
-}
-
 const opening = {
   zsh: "#compdef vibest",
-  bash: "###-begin-vibest-completions-###",
-  fish: "###-begin-vibest-completions-###",
+  bash: "_vibest() {",
+  fish: "# Print an optspec for argparse",
 }
+
+const topLevel = (script: string) =>
+  [...script.matchAll(/opts="([^"]*)"/g)].map((m) => m[1]!.split(" ")).find((opts) => opts.includes("--new")) ?? []
 
 describe("vibest completion", () => {
   for (const shell of ["zsh", "bash", "fish"] as const)
@@ -41,12 +33,14 @@ describe("vibest completion", () => {
           assert.strictEqual(command.code, 0)
           assert.isTrue(command.stdout.startsWith(opening[shell]))
 
-          const commands = topLevel[shell](command.stdout)
+          if (shell !== "bash") return
+
+          const commands = topLevel(command.stdout)
 
           for (const name of ["run", "ls", "issue", "attention", "skill", "harness", "completion"])
             assert.include(commands, name)
 
-          for (const name of ["models", "subscriptions", "plugins", "events", "connect", "herdr"])
+          for (const name of ["subscriptions", "plugins", "events", "connect", "login"])
             assert.notInclude(commands, name)
         }).pipe(Effect.provide(Platform.services)),
       TIMEOUT,

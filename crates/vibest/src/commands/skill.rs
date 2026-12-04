@@ -2,25 +2,19 @@ use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
-use crate::parse::Values;
 use crate::rpc::{write_json_line, write_stderr_line, write_stdout_line};
 
 include!(concat!(env!("OUT_DIR"), "/builtin_skills.rs"));
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Subcommand)]
 pub enum SkillCommand {
+    #[command(about = "Each built-in skill with its description, as JSON")]
     Ls,
-    Get { name: String },
-}
-
-pub fn from_values(sub: &str, values: &Values) -> Option<SkillCommand> {
-    match sub {
-        "ls" => Some(SkillCommand::Ls),
-        "get" => values
-            .arg_string("name")
-            .map(|name| SkillCommand::Get { name }),
-        _ => None,
-    }
+    #[command(about = "Print a skill's SKILL.md as Markdown")]
+    Get {
+        #[arg(help = "A built-in skill, as vibest skill ls names it")]
+        name: String,
+    },
 }
 
 fn is_plain_name(name: &str) -> bool {
