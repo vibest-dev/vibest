@@ -230,6 +230,64 @@ pub fn command() -> clap::Command {
     hidden_commands(visible_command())
 }
 
+const HELP_GROUPS: [(&str, &[&str]); 4] = [
+    (
+        "Sessions",
+        &[
+            "run",
+            "ls",
+            "send",
+            "result",
+            "peek",
+            "interrupt",
+            "stop",
+            "handoff",
+            "archive",
+            "session",
+        ],
+    ),
+    ("Project", &["project", "issue", "attention"]),
+    (
+        "Agents & Tools",
+        &["harness", "agent", "mcp", "automation", "machine", "skill"],
+    ),
+    (
+        "System",
+        &[
+            "onboard",
+            "doctor",
+            "completion",
+            "update",
+            "status",
+            "server",
+            "auth",
+            "secret",
+        ],
+    ),
+];
+
+fn grouped_help(root: clap::Command) -> clap::Command {
+    let groups: Vec<String> = HELP_GROUPS
+        .iter()
+        .map(|(title, names)| {
+            let rows: Vec<String> = names
+                .iter()
+                .filter_map(|name| root.find_subcommand(name))
+                .map(|command| {
+                    let about = command.get_about().map(ToString::to_string);
+                    format!("  {:<12}{}", command.get_name(), about.unwrap_or_default())
+                })
+                .collect();
+            format!("{title}:\n{}\n", rows.join("\n"))
+        })
+        .collect();
+    let template = format!(
+        "{{about-with-newline}}\n{{usage-heading}} {{usage}}\n\n{}\nOptions:\n{{options}}{{after-help}}",
+        groups.join("\n")
+    );
+    root.help_template(template)
+}
+
 fn visible_command() -> clap::Command {
     let root = Cli::command().arg(
         Arg::new("version")
@@ -238,7 +296,7 @@ fn visible_command() -> clap::Command {
             .action(ArgAction::Version)
             .help("Show version information"),
     );
-    endpoint::ENDPOINTS.iter().fold(
+    grouped_help(endpoint::ENDPOINTS.iter().fold(
         root.version(concat!("v", env!("VIBEST_VERSION"))),
         |root, endpoint| {
             let parents = endpoint
@@ -248,7 +306,7 @@ fn visible_command() -> clap::Command {
                 .unwrap_or_default();
             graft(root, parents, endpoint::command(endpoint))
         },
-    )
+    ))
 }
 
 fn subcommand_path(matches: &ArgMatches) -> (Vec<&str>, &ArgMatches) {
