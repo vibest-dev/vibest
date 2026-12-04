@@ -5,7 +5,7 @@ import type { Taken, InboxRow } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, FileSystem, Layer, Path, Queue, Stream } from "effect"
+import { Context, Duration, Effect, FileSystem, Layer, Option, Path, Queue, Stream } from "effect"
 
 import { Bus } from "../bus.ts"
 import { type NewInboxRow, type SessionRow, harnessIdOf, localSessionOf } from "../database/rows.ts"
@@ -19,6 +19,8 @@ import { detailOf } from "../session/replies.ts"
 import { SessionStore } from "../session/store.ts"
 import { content, spillFile, spillNotice, spills } from "./spill.ts"
 import { InboxStore } from "./store.ts"
+
+export const INBOX_WAIT = Duration.seconds(25)
 
 export type Presence = "idle" | "busy" | "gone" | "unknown"
 
@@ -44,6 +46,7 @@ export interface Interface {
   readonly enqueue: (row: NewInboxRow) => Effect.Effect<InboxRow | undefined>
   readonly pulls: (harnessId: string) => boolean
   readonly take: (sessionId: string, process: number | undefined) => Effect.Effect<Taken | undefined>
+  readonly wait: (sessionId: string, process: number | undefined) => Effect.Effect<boolean>
   readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>) => Effect.Effect<string>
   readonly stream: (sessionId: string) => Stream.Stream<null>
   readonly claimRetype: (sessionId: string, execution: number) => Effect.Effect<boolean>
@@ -147,6 +150,26 @@ export const layer = Layer.effect(
       } satisfies Taken
     })
 
+    const ready = (sessionId: string, process: number | undefined) =>
+      Effect.gen(function* () {
+        if ((yield* drain.phase) !== "open") return false
+        const session = yield* sessionStore.getSession(sessionId)
+
+        return (
+          session !== undefined && pulls(harnessIdOf(session)) && (yield* inboxStore.inboxReady(sessionId, process))
+        )
+      })
+
+    const wait = Effect.fn("Inbox.wait")((sessionId: string, process: number | undefined) =>
+      stream(sessionId).pipe(
+        Stream.mapEffect(() => ready(sessionId, process)),
+        Stream.filter((isReady) => isReady),
+        Stream.runHead,
+        Effect.timeoutOption(INBOX_WAIT),
+        Effect.map(Option.isSome),
+      ),
+    )
+
     const undelivered = Effect.fn("Inbox.undelivered")((session: SessionRow, rows: Undelivered, reason: string) =>
       inboxStore
         .setInboxStatus(
@@ -202,6 +225,7 @@ export const layer = Layer.effect(
       enqueue: inboxStore.insertInbox,
       pulls,
       take,
+      wait,
       render,
       stream,
       claimRetype,

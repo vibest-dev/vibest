@@ -318,7 +318,7 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
   reconcile tick, vibestd start. A `blocked` receiver gets nothing.
 - **Pull or type is a property of the harness.** Every harness definition declares `delivery`: `pull` (Claude, Pi) or
   `typed` (Cursor, agy). Core reads only that field. How a pulling adapter fetches is its own business (the Claude
-  plugin polls over HTTP on `vibest.sock`, the Pi extension follows its SSE stream); the integration asks
+  plugin holds an `inbox.wait` over HTTP on `vibest.sock` that vibestd answers when a batch can be taken or after 25 s, the Pi extension follows its SSE stream); the integration asks
   for the next batch with `take` only while its session is idle, and the subscription stream carries only a wake-up.
   Any other harness is typed through herdr `agent.prompt`. Entry sessions and spawned sessions follow the same rule.
   `take` runs in one transaction: with an execution open it answers empty; otherwise it opens the execution, marks the
@@ -1214,6 +1214,7 @@ per Project. See [session requests](server.md#session-requests).
 
 | Route                                   | Answer                                  | What                                                                      |
 | --------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
+| `POST /api/inbox/wait`                  | `{ ready }`                             | held until a batch can be taken or 25 s pass (Inbox.wait); takes nothing  |
 | `POST /api/inbox/take`                  | `{ execution, ids, line, text }` or 204 | the session's next batch when idle and no execution is open (Inbox.take)  |
 | `POST /api/hook/:harness/execution-end` | 204                                     | the adapter's `executionEnd`, kept as the execution's reply; a settlement |
 | `POST /api/hook/:harness/prompt`        | 204                                     | the adapter's `userPrompt`: the execution starts; a settlement            |

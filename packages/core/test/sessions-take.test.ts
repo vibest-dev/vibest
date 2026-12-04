@@ -11,7 +11,7 @@ import { HARNESSES, PULLING_PI } from "@vibest/testkit/harnesses"
 import { until } from "@vibest/testkit/observe"
 import { makeRepository, restartSessions } from "@vibest/testkit/session"
 import { spawnInput, test as plainTest } from "@vibest/testkit/sessions-helpers"
-import { Effect, FileSystem, Ref } from "effect"
+import { Effect, Fiber, FileSystem, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -87,6 +87,21 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.isUndefined(yield* inbox.take(entryId, undefined))
       assert.isTrue(yield* sessionStore.acceptExecution(entryId, taken!.execution))
       assert.deepStrictEqual(yield* statusOf, ["delivering"])
+    }),
+  )
+
+  test(
+    "a wait answers ready at once for a takeable batch, holds while an execution is open, and gives up after 25 s",
+    Effect.gen(function* () {
+      const { sessionStore, inbox, entryId } = yield* entryAsked
+      assert.isTrue(yield* inbox.wait(entryId, undefined))
+      const { execution } = (yield* inbox.take(entryId, undefined))!
+      const held = yield* Effect.forkChild(inbox.wait(entryId, undefined))
+      yield* TestClock.adjust("24 seconds")
+      assert.isUndefined(held.pollUnsafe())
+      yield* TestClock.adjust("2 seconds")
+      assert.isFalse(yield* Fiber.join(held))
+      assert.isTrue(yield* sessionStore.acceptExecution(entryId, execution))
     }),
   )
 

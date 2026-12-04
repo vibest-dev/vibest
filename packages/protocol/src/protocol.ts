@@ -53,6 +53,7 @@ export const remoteHeaders = (remote: string, project?: string, by?: string) => 
 })
 
 export const TAKE_ROUTE = "/api/inbox/take"
+export const WAIT_ROUTE = "/api/inbox/wait"
 export const READY_ROUTE = "/api/hook/ready"
 
 const HOOK_KINDS = ["execution-end", "prompt", "guard"] as const

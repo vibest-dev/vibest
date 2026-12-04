@@ -15,6 +15,16 @@ export const InboxGroup = HttpApiGroup.make("server.inbox")
       .annotateMerge(OpenApi.annotations({ identifier: "inbox.take", summary: "Take next inbox batch" })),
   )
   .add(
+    HttpApiEndpoint.post("inbox.wait", "/api/inbox/wait", {
+      success: Schema.Struct({ ready: Schema.Boolean }),
+      error: [Forbidden],
+    })
+      .middleware(AgentMiddleware)
+      .annotateMerge(
+        OpenApi.annotations({ identifier: "inbox.wait", summary: "Wait until an inbox batch can be taken" }),
+      ),
+  )
+  .add(
     HttpApiEndpoint.get("inbox.subscribe", "/api/inbox/subscribe", {
       success: HttpApiSchema.StreamSse({ data: Schema.Null, keepAlive: "15 seconds" }),
       error: [Forbidden],
