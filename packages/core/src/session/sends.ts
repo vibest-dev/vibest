@@ -37,7 +37,6 @@ export const make = Effect.gen(function* () {
     message: string,
     sender: Sender = { type: "user" },
     request?: string,
-    steer?: boolean,
   ) {
     const session = yield* getRow(id)
 
@@ -49,7 +48,7 @@ export const make = Effect.gen(function* () {
       (directory !== undefined && directory !== "" && !(yield* fs.exists(directory).pipe(Effect.orDie)))
     )
       return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
-    const row = yield* inboxStore.insertSend(id, secrets.redact(message), sender, request, steer)
+    const row = yield* inboxStore.insertSend(id, secrets.redact(message), sender, request)
 
     if (!row) return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
 
@@ -61,7 +60,6 @@ export const make = Effect.gen(function* () {
     input: string,
     raw: string,
     request?: string,
-    steer?: boolean,
   ) {
     const message = secrets.redact(raw)
     const toRemote = yield* remoteStore.sendToLinkedRemote(sender.sessionId, input, message, request)
@@ -100,7 +98,7 @@ export const make = Effect.gen(function* () {
     if (!(stopped && mine === id)) {
       if (stopped) return yield* new NoSuchSession({ id, message: `${id} was archived` })
 
-      return { id, queued: yield* send(id, message, from, request, steer) }
+      return { id, queued: yield* send(id, message, from, request) }
     }
 
     const heir = yield* sessionStore.nearestAlive(sender.sessionId)

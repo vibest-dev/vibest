@@ -617,13 +617,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("session.send", ({ params: { id }, payload }) => {
         const p = { ...payload, message: secrets.redact(payload.message) }
 
-        const deliver = (input: string, steer: boolean) =>
+        const deliver = (input: string) =>
           Effect.gen(function* () {
             const caller = yield* Caller
 
             if (Predicate.isTagged(caller, "Session"))
               return yield* sessions
-                .admit(caller, input, p.message, p.request, steer)
+                .admit(caller, input, p.message, p.request)
                 .pipe(
                   Effect.catchTag("SendRefused", (e) =>
                     Effect.fail(new Forbidden({ method: "session.send", message: e.message })),
@@ -647,7 +647,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 message: `${target} was not started by the session that called, and it did not start it; a message goes only to the session that started it or to a session it started`,
               })
             const from = Predicate.isTagged(caller, "Remote") ? yield* remoteSender(caller, p.from) : undefined
-            const queued = yield* sessions.send(target, p.message, from ?? { type: "user" }, p.request, steer)
+            const queued = yield* sessions.send(target, p.message, from ?? { type: "user" }, p.request)
 
             return { id: target, queued }
           })
@@ -657,14 +657,14 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             ? Effect.gen(function* () {
                 const steered = yield* managed("session.interrupt", input)
                 const running = yield* sessionStore.openExecution(steered)
-                const sent = yield* deliver(steered, running !== undefined)
+                const sent = yield* deliver(steered)
 
                 if (sent.queued === true && sent.id === steered && running !== undefined)
                   yield* sessions.interrupt(steered, running)
 
                 return { id: sent.id }
               })
-            : deliver(input, false).pipe(Effect.map((sent) => ({ id: sent.id }))),
+            : deliver(input).pipe(Effect.map((sent) => ({ id: sent.id }))),
         )
       })
       .handle("session.interrupt", ({ params: { id }, query: { machine } }) =>

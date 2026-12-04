@@ -44,7 +44,6 @@ export const InboxRow = Schema.Struct({
   recipient: Schema.NullOr(Schema.String),
   message: Schema.String,
   status: InboxStatus,
-  steer: Schema.optionalKey(Schema.Literal(true)),
 })
 
 export type InboxRow = typeof InboxRow.Type

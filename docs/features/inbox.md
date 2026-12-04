@@ -22,9 +22,9 @@ delivered and its execution's reply can be read.
 ## S71. Steer a working session
 
 `vibest send --steer` speaks to a session now instead of after its execution: the running execution ends interrupted, as
-with `vibest interrupt`, and the message is the next input delivered, alone in an execution of its own, before any
-message queued earlier; those follow in the execution after it. It needs the right to interrupt that session as well as
-to send to it, and reaches only sessions on this machine. On an idle session it is a plain send.
+with `vibest interrupt`, and the message is delivered in the execution that follows, together with the messages queued
+before it. It needs the right to interrupt that session as well as to send to it, and reaches only sessions on this
+machine. On an idle session it is a plain send.
 
 ## S53. A Claude session takes its messages when idle
 

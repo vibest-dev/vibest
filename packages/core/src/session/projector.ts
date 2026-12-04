@@ -195,18 +195,16 @@ export const layer = Layer.effectDiscard(
         readonly requestId?: string | undefined
         readonly transferId?: string | undefined
         readonly aboutSessionId?: string | undefined
-        readonly steer?: true | undefined
       },
     ) => {
       const sender = senderColumns(row.sender)
 
       return sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_session_id, sender_agent, sender_title,
           sender_machine, sender_plugin, sender_key, about_session_id, content, request_id, transfer_id, status,
-          sender_execution_id, steer)
+          sender_execution_id)
         VALUES (${session}, ${id}, ${sender.type}, ${sender.session}, ${sender.agent}, ${sender.title},
           ${sender.machine}, ${sender.plugin}, ${senderKey(row.sender)}, ${row.aboutSessionId ?? null}, ${row.content},
-          ${row.requestId ?? null}, ${row.transferId ?? null}, ${row.status}, ${row.senderExecutionId ?? null},
-          ${row.steer === true ? 1 : 0})`
+          ${row.requestId ?? null}, ${row.transferId ?? null}, ${row.status}, ${row.senderExecutionId ?? null})`
     }
 
     yield* bus.project(
