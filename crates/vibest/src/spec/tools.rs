@@ -1,4 +1,6 @@
-use super::{ArgSpec, CommandSpec, Count, FlagSpec, ParamSpec, ValueKind};
+use vibest_sock::Method;
+
+use super::{ArgSpec, Call, CommandSpec, Count, FlagSpec, Out, ParamSpec, To, ValueKind, wire};
 
 const EXPOSURE_CHOICES: &[&str] = &["skill", "router", "direct"];
 const AUTOMATION_STATUS_CHOICES: &[&str] = &["active", "paused", "done"];
@@ -297,22 +299,112 @@ const AUTOMATION_LS_PARAMS: &[ParamSpec] = &[
 
 const AUTOMATION_ID_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(AUTOMATION_ID)];
 
+const AUTOMATION_UPDATE_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Arg(AUTOMATION_ID),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "at",
+        "New trigger: run once at an ISO time, zoned wall-clock time, or \"in 10 minutes\"",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "every",
+        "New trigger: run periodically on a duration such as \"5 minutes\"",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "cron",
+        "New trigger: run on a cron schedule such as \"0 9 * * 1-5\"",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "tz",
+        "IANA time zone of the new trigger",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "prompt",
+        "New prompt text of a prompt automation",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "code",
+        "New CodeMode JavaScript gate body of a code automation",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "code-file",
+        "Read the new CodeMode JavaScript gate body from a file",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "session",
+        "New target: deliver to this session",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "agent",
+        "New target: deliver to a new session of this agent",
+    )),
+];
+
 const AUTOMATION_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
         "create",
         "Create a scheduled (at/every/cron) or MCP event automation",
     )
     .params(AUTOMATION_CREATE_PARAMS),
-    CommandSpec::new("ls", "List automations as JSON").params(AUTOMATION_LS_PARAMS),
-    CommandSpec::new("get", "Show one automation as JSON").params(AUTOMATION_ID_PARAMS),
-    CommandSpec::new("pause", "Pause an active automation").params(AUTOMATION_ID_PARAMS),
-    CommandSpec::new("resume", "Resume a paused automation").params(AUTOMATION_ID_PARAMS),
+    CommandSpec::new("ls", "List automations as JSON")
+        .params(AUTOMATION_LS_PARAMS)
+        .call(Call::new(
+            Method::Get,
+            "/api/automation",
+            &[
+                wire("status", "status", To::Query),
+                wire("session", "sessionId", To::Query),
+                wire("project", "projectId", To::Query),
+            ],
+            Out::Array,
+        )),
+    CommandSpec::new("get", "Show one automation as JSON")
+        .params(AUTOMATION_ID_PARAMS)
+        .call(automation_id_call(
+            Method::Get,
+            "/api/automation/{id}",
+            Out::Object,
+        )),
+    CommandSpec::new("pause", "Pause an active automation")
+        .params(AUTOMATION_ID_PARAMS)
+        .call(automation_id_call(
+            Method::Post,
+            "/api/automation/{id}/pause",
+            Out::Object,
+        )),
+    CommandSpec::new("resume", "Resume a paused automation")
+        .params(AUTOMATION_ID_PARAMS)
+        .call(automation_id_call(
+            Method::Post,
+            "/api/automation/{id}/resume",
+            Out::Object,
+        )),
+    CommandSpec::new(
+        "update",
+        "Change an automation in place: its trigger, script or prompt, or target; only the given fields change. A new script is checked like create, and once it passes the failure count is cleared and a paused automation resumes",
+    )
+    .params(AUTOMATION_UPDATE_PARAMS),
     CommandSpec::new("remove", "Delete an automation")
         .alias("rm")
-        .params(AUTOMATION_ID_PARAMS),
+        .params(AUTOMATION_ID_PARAMS)
+        .call(automation_id_call(
+            Method::Delete,
+            "/api/automation/{id}",
+            Out::Removed,
+        )),
     CommandSpec::new("run-now", "Execute an automation immediately once")
-        .params(AUTOMATION_ID_PARAMS),
+        .params(AUTOMATION_ID_PARAMS)
+        .call(automation_id_call(
+            Method::Post,
+            "/api/automation/{id}/run-now",
+            Out::Object,
+        )),
 ];
+
+const fn automation_id_call(method: Method, route: &'static str, out: Out) -> Call {
+    Call::new(method, route, AUTOMATION_ID_WIRES, out)
+}
+
+const AUTOMATION_ID_WIRES: &[super::Wire] = &[wire("id", "id", To::Id)];
 
 pub const AUTOMATION: CommandSpec =
     CommandSpec::new("automation", "Manage scheduled and MCP event automations")

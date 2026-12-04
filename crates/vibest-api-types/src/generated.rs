@@ -148,6 +148,12 @@ pub mod endpoints {
         path: "/api/automation/{id}",
         sse: false,
     };
+    pub const AUTOMATION_UPDATE: Endpoint = Endpoint {
+        id: "automation.update",
+        method: HttpMethod::Patch,
+        path: "/api/automation/{id}",
+        sse: false,
+    };
     pub const AUTOMATION_REMOVE: Endpoint = Endpoint {
         id: "automation.remove",
         method: HttpMethod::Delete,
@@ -689,6 +695,7 @@ pub mod endpoints {
         AUTOMATION_CREATE,
         AUTOMATION_TICK,
         AUTOMATION_GET,
+        AUTOMATION_UPDATE,
         AUTOMATION_REMOVE,
         AUTOMATION_PAUSE,
         AUTOMATION_RESUME,
@@ -1003,6 +1010,29 @@ pub enum AutomationOutcome {
     Expired,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum AutomationScheduleTrigger {
+    #[serde(rename = "at")]
+    At {
+        at: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tz: Option<String>,
+    },
+    #[serde(rename = "every")]
+    Every {
+        every: AutomationDuration,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tz: Option<String>,
+    },
+    #[serde(rename = "cron")]
+    Cron {
+        cron: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tz: Option<String>,
+    },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AutomationStatus {
     #[serde(rename = "active")]
@@ -1099,11 +1129,24 @@ pub struct AutomationTriggerEvery {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AutomationUpdateInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger: Option<AutomationScheduleTrigger>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<AutomationTarget>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CodeModeDeclarationsResult {
     pub declarations: String,
     pub servers: Vec<String>,
     #[serde(rename = "toolCount")]
     pub tool_count: f64,
+    pub problems: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -3156,6 +3199,10 @@ pub type AutomationCreateRequest = AutomationCreateInput;
 pub type AutomationCreateResponse = AutomationInfo;
 
 pub type AutomationGetResponse = AutomationInfo;
+
+pub type AutomationUpdateRequest = AutomationUpdateInput;
+
+pub type AutomationUpdateResponse = AutomationInfo;
 
 pub type AutomationPauseResponse = AutomationInfo;
 

@@ -3,7 +3,6 @@ packages:
   - packages/*
   - tools/tsconfig
   - tools/verify
-  - tools/bench
   - tools/eval
   - e2e
   - skills
