@@ -6,6 +6,7 @@ import {
   CORE_PROJECTION_SCHEMA,
   inspectSchema,
   ISSUE_ATTENTION_SCHEMA,
+  INBOX_STEER_MIGRATION_ID,
   LOG_SCHEMA,
   SESSION_CHOICE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
@@ -212,4 +213,38 @@ describe("20261204000000_session_choice", () => {
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
       }).pipe(Effect.provide(replaying())),
   )
+
+  for (const [catalog, fromMain] of [
+    ["from main, with neither", true],
+    ["with only the session choice", false],
+  ] as const)
+    it.effect(`a catalog ${catalog} applies the inbox steer and session choice migrations in that order`, () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* seedBeforeChoice
+        yield* sql`ALTER TABLE inbox DROP COLUMN steer`
+        yield* sql`DELETE FROM migration WHERE id = ${INBOX_STEER_MIGRATION_ID}`
+
+        if (!fromMain) {
+          yield* open(migrations.filter((m) => m.id !== INBOX_STEER_MIGRATION_ID))
+          assert.deepStrictEqual(yield* sql`SELECT name FROM pragma_table_info('inbox') WHERE name = 'steer'`, [])
+        }
+
+        yield* open()
+
+        assert.strictEqual(yield* inspectSchema(), "ready")
+        assert.deepStrictEqual(
+          yield* sql`SELECT name FROM pragma_table_info('inbox') WHERE name IN ('steer', 'enqueued_at') ORDER BY name`,
+          [{ name: "enqueued_at" }, { name: "steer" }],
+        )
+        assert.deepStrictEqual(
+          (yield* sql<{ id: string }>`SELECT id FROM migration ORDER BY rowid`).map((row) => row.id).slice(-2),
+          fromMain
+            ? [INBOX_STEER_MIGRATION_ID, SESSION_CHOICE_MIGRATION_ID]
+            : [SESSION_CHOICE_MIGRATION_ID, INBOX_STEER_MIGRATION_ID],
+        )
+
+        if (fromMain) assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
+      }).pipe(Effect.provide(replaying())),
+    )
 })
