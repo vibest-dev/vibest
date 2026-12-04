@@ -164,6 +164,7 @@ export const make = Effect.gen(function* () {
             yield* queueInbox(sql, publish, {
               recipient: target,
               sender: item.kind === "send" ? { type: "agent", ...item.from } : { type: "vibest" },
+              about: item.sender,
               content,
               transfer: item.id,
             })

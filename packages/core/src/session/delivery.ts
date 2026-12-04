@@ -192,6 +192,7 @@ export const make = Effect.gen(function* () {
     if (
       (localRoot && exitedAt(session) === null && inbox.pulls(harnessIdOf(session))) ||
       executionStateOf(session) === "open" ||
+      session.choice.machine !== "" ||
       session.status === "blocked" ||
       session.process === null ||
       session.process.placedAt === null ||

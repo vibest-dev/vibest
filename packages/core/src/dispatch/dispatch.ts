@@ -96,6 +96,7 @@ export interface RunInput {
   readonly with?: ReadonlyArray<string> | undefined
   readonly issue?: string | undefined
   readonly id?: string | undefined
+  readonly transfer?: string | undefined
 }
 
 export interface AwayInput {
@@ -290,16 +291,11 @@ export const make = Effect.gen(function* () {
       return worktree
     })
 
-  const run = Effect.fn("Dispatch.run")(
-    function* (input: RunInput) {
-      const senderId = input.parentSessionId ?? input.origin?.reportTo
+  const decide = (input: RunInput, files: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      const definition = agents.find(input.agent)
 
-      if (senderId === undefined) return yield* new NoCallingSession()
-      const root = input.root
-      const agent = input.agent
-      const definition = agents.find(agent)
-
-      if (definition === undefined) return yield* unknownAgent(agent, agents)
+      if (definition === undefined) return yield* unknownAgent(input.agent, agents)
       const ownLaunch = definitionLaunch(definition, input)
 
       const parent =
@@ -319,19 +315,11 @@ export const make = Effect.gen(function* () {
           : undefined
 
       const boundIssue = input.issue === undefined ? undefined : yield* issueStore.get(input.projectId, input.issue)
-      const resolveLink = resolveLiveTarget(sessionStore, input.projectId)
-
-      const fromLinks = yield* Effect.forEach(input.from ?? [], resolveLink)
-      const toLinks = yield* Effect.forEach(input.to ?? [], resolveLink)
-      const withLinks = yield* Effect.forEach(input.with ?? [], resolveLink)
-
-      const id = input.id ?? (yield* sessionStore.newSessionId)
-      const { files, owned: attachmentsOwned } = yield* attach(input.projectId, id, input.files ?? [])
 
       const decision = yield* plugins.start(
         {
-          project: root,
-          agent,
+          project: input.root,
+          agent: input.agent,
           parentSessionId: input.parentSessionId,
           prompt: secrets.redact(input.prompt),
           files,
@@ -361,8 +349,6 @@ export const make = Effect.gen(function* () {
 
       if (decision.harness === undefined) return yield* new NoHarnessChosen({ runnable: yield* runnableHere })
       const rt = yield* chosenRuntime(decision)
-      const target = input.machine.id === decision.machine.id ? input.machine.target : undefined
-      const runtimeKind = rt.id
 
       const inheritedFrom =
         from !== undefined && Object.keys(decision.decidedBy).length === 0 && decision.harness === harnessIdOf(from)
@@ -393,14 +379,50 @@ export const make = Effect.gen(function* () {
         Effect.catchTag("HarnessUnavailable", routed),
       )
 
+      const routing: Routing = { decidedBy: decision.decidedBy, trace: decision.trace }
+
+      return {
+        prompt: decision.prompt,
+        harnessId,
+        provider,
+        model,
+        rt,
+        routing,
+        boundIssue,
+        target: input.machine.id === decision.machine.id ? input.machine.target : undefined,
+      }
+    })
+
+  const check = Effect.fn("Dispatch.check")(function* (input: RunInput) {
+    const { harnessId, provider, model, rt, routing } = yield* decide(input, [])
+
+    return { harness: harnessId, provider, model, runtime: rt.id, ...routing }
+  })
+
+  const run = Effect.fn("Dispatch.run")(
+    function* (input: RunInput) {
+      const senderId = input.parentSessionId ?? input.origin?.reportTo
+
+      if (senderId === undefined) return yield* new NoCallingSession()
+      const root = input.root
+      const agent = input.agent
+      const resolveLink = resolveLiveTarget(sessionStore, input.projectId)
+
+      const fromLinks = yield* Effect.forEach(input.from ?? [], resolveLink)
+      const toLinks = yield* Effect.forEach(input.to ?? [], resolveLink)
+      const withLinks = yield* Effect.forEach(input.with ?? [], resolveLink)
+
+      const id = input.id ?? (yield* sessionStore.newSessionId)
+      const { files, owned: attachmentsOwned } = yield* attach(input.projectId, id, input.files ?? [])
+      const { harnessId, provider, model, rt, routing, boundIssue, target, prompt } = yield* decide(input, files)
+      const runtimeKind = rt.id
+
       const senderMachine =
         input.parentSessionId === undefined && input.origin !== undefined
           ? ((yield* remoteStore.nameForRemote(input.origin.remote)) ?? input.origin.remote)
           : undefined
 
-      const task = sessionEnvelope(senderId, decision.prompt, { machine: senderMachine, attachments: files })
-
-      const routing: Routing = { decidedBy: decision.decidedBy, trace: decision.trace }
+      const task = sessionEnvelope(senderId, prompt, { machine: senderMachine, attachments: files })
       const now = yield* Clock.currentTimeMillis
 
       const accept = (shared: string | undefined) =>
@@ -463,6 +485,7 @@ export const make = Effect.gen(function* () {
                         task,
                         parentSessionId: input.parentSessionId,
                         request: input.request,
+                        transfer: input.transfer,
                         origin: input.origin,
                         links: { from: fromLinks, to: toLinks, with: withLinks },
                       })
@@ -607,7 +630,7 @@ export const make = Effect.gen(function* () {
     provided,
   )
 
-  const handoff = yield* HandoffFlow.make(start)
+  const { handoff, retire } = yield* HandoffFlow.make(start)
 
   yield* reactor.on([ProcessEvent.Ended, SessionEvent.InboxEnqueued], () => walk)
   yield* admission.limits.pipe(
@@ -618,7 +641,7 @@ export const make = Effect.gen(function* () {
 
   yield* handoffPort.bind(handoff)
 
-  return { run, runAway, handoff }
+  return { run, runAway, check, handoff, retire }
 })
 
 export type Interface = Effect.Success<typeof make>

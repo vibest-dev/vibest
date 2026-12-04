@@ -13,10 +13,11 @@ export interface SyncExtra {
         readonly harness?: string | undefined
         readonly provider?: string | undefined
         readonly model?: string | undefined
-        readonly input: string
       }
     | undefined
   readonly start?: SessionStart | undefined
+  readonly wait?: boolean | undefined
+  readonly retired?: boolean | undefined
   readonly archived?: boolean | undefined
 }
 
@@ -34,7 +35,7 @@ export interface SyncAnswer {
 
 export interface Remote {
   readonly push: (machine: string, id: string, extra?: SyncExtra) => Effect.Effect<SyncAnswer, Unreached>
-  readonly pin: (projectId: string) => Effect.Effect<SessionStart, Unreached>
+  readonly pin: (directory: string) => Effect.Effect<SessionStart, Unreached>
 }
 
 export const make = Effect.gen(function* () {
@@ -44,7 +45,7 @@ export const make = Effect.gen(function* () {
     bind: (remote: Remote) => Deferred.succeed(bound, remote),
     push: (machine: string, id: string, extra?: SyncExtra) =>
       Deferred.await(bound).pipe(Effect.flatMap((remote) => remote.push(machine, id, extra))),
-    pin: (projectId: string) => Deferred.await(bound).pipe(Effect.flatMap((remote) => remote.pin(projectId))),
+    pin: (directory: string) => Deferred.await(bound).pipe(Effect.flatMap((remote) => remote.pin(directory))),
   }
 })
 

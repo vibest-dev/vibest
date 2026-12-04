@@ -6,10 +6,11 @@ import { sessionEnvelope, unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import type { HarnessId } from "@vibest/schema/session"
-import { Effect, type Scope } from "effect"
+import { Clock, Effect, Ref, type Scope } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { projectOf } from "./directory.ts"
+import { FakeProcesses } from "./fake-processes.ts"
 import { FakeRuntime } from "./fake-runtime.ts"
 import { PULLING_PI } from "./harnesses.ts"
 import { settled, EXECUTIONS, until, writeEnd } from "./observe.ts"
@@ -179,3 +180,22 @@ export const sqlNotices = (sessionId: string) =>
   })
 
 export const limited = { window: "5h", percent: 100, status: "limited" as const, resetTime: null }
+
+export const readyCandidates = Effect.gen(function* () {
+  const fake = yield* FakeRuntime
+  const processes = yield* FakeProcesses
+  const sessionStore = yield* SessionStore.Service
+  const first = yield* Ref.get(fake.onStarted)
+  const pids = yield* Ref.make(70_000)
+  yield* Ref.set(fake.onStarted, (session, launch) =>
+    Effect.gen(function* () {
+      const reporter = Number(launch?.env.VIBEST_PROCESS)
+
+      if (!Number.isInteger(reporter) || reporter === (yield* sessionStore.getSession(session))?.process?.id)
+        return yield* first(session, launch)
+      const pid = yield* Ref.updateAndGet(pids, (n) => n + 1)
+      yield* processes.trackRunning(pid)
+      yield* sessionStore.patchLive(session, { ready: yield* Clock.currentTimeMillis, pid, reporter })
+    }),
+  )
+})

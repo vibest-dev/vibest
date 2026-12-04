@@ -15,7 +15,7 @@ import { HttpApiBuilder } from "effect/http-api"
 
 import { Inbound } from "../machine/inbound.ts"
 import { Kind } from "../machine/kind.ts"
-import { type At, Remote } from "../machine/remote.ts"
+import { type At, ListScope, Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 
 type Routed =
@@ -139,8 +139,25 @@ const makeRouting = Effect.gen(function* () {
         })
     })
 
+  const listScope = (all: boolean | undefined) =>
+    Effect.gen(function* () {
+      const { c, scope } = yield* reach("session.list")
+
+      if (c === undefined) return ListScope.Remote(scope)
+
+      if (Predicate.isTagged(c, "Session")) return ListScope.Project({ id: c.projectId })
+
+      if (Predicate.isTagged(c, "Ui") || all === true) return ListScope.All()
+
+      return yield* deps.findAt(c.repositoryRoot).pipe(
+        Effect.map((row): ListScope => (row === undefined ? ListScope.Nothing() : ListScope.Project({ id: row.id }))),
+        Effect.catchTag("NotInRepository", () => Effect.succeed(ListScope.All())),
+      )
+    })
+
   return {
     reach,
+    listScope,
     routed: {
       send: <A, E, R2>(p: SendBody & { readonly id: string }, local: Local<A, E, R2>) =>
         Effect.gen(function* () {

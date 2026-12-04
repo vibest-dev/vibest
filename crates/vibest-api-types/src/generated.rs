@@ -4261,6 +4261,11 @@ pub struct RemoteSessionReconcileRequest {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteSessionReconcileResponse {
+    pub retired: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteSessionSyncRequestStartRepositoriesItem {
     pub folder: String,
     pub repository: String,
@@ -4284,6 +4289,12 @@ pub struct RemoteSessionSyncRequestStart {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteSessionSyncRequestInputsItem {
+    pub key: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteSessionSyncRequestFilesItem {
     pub name: String,
     pub content: String,
@@ -4303,7 +4314,6 @@ pub struct RemoteSessionSyncRequestHandoff {
     pub provider: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
-    pub input: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4320,13 +4330,17 @@ pub struct RemoteSessionSyncRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<String>,
     pub start: RemoteSessionSyncRequestStart,
-    pub prompt: String,
+    pub inputs: Vec<RemoteSessionSyncRequestInputsItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Vec<RemoteSessionSyncRequestFilesItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub links: Option<Vec<RemoteSessionSyncRequestLinksItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<RemoteSessionSyncRequestHandoff>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retired: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<bool>,
 }

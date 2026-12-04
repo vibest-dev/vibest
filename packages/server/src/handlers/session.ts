@@ -32,7 +32,7 @@ import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
 import { Machines } from "../machine/machines.ts"
-import { ListScope, Remote } from "../machine/remote.ts"
+import { Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
 import { Routing } from "./remote.ts"
@@ -52,10 +52,9 @@ const endpointRef = (ep: ResolvedEndpoint): SessionRef =>
 
 export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", (handlers) =>
   Effect.gen(function* () {
-    const { projectOf, scope, machineFromCaller, userOnly, userDirectory, resolveAt, findAt } =
-      yield* CallerChecks.Service
+    const { projectOf, scope, machineFromCaller, userOnly, userDirectory, resolveAt } = yield* CallerChecks.Service
 
-    const { reach, routed, runOn } = yield* Routing
+    const { reach, routed, runOn, listScope } = yield* Routing
     const secrets = yield* Secret.Service
     const listing = yield* Listing.Service
     const sessions = yield* Session.Service
@@ -146,22 +145,6 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           })
 
         return id
-      })
-
-    const listScope = (all: boolean | undefined) =>
-      Effect.gen(function* () {
-        const { c, scope } = yield* reach("session.list")
-
-        if (c === undefined) return ListScope.Remote(scope)
-
-        if (Predicate.isTagged(c, "Session")) return ListScope.Project({ id: c.projectId })
-
-        if (Predicate.isTagged(c, "Ui") || all === true) return ListScope.All()
-
-        return yield* findAt(c.repositoryRoot).pipe(
-          Effect.map((row): ListScope => (row === undefined ? ListScope.Nothing() : ListScope.Project({ id: row.id }))),
-          Effect.catchTag("NotInRepository", () => Effect.succeed(ListScope.All())),
-        )
       })
 
     const linkProject = (method: "session.link" | "session.unlink", spec: EdgeSpec) =>
@@ -379,17 +362,21 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             )
 
             const { sessions } = yield* issueStore.get(project.id, issue)
+            const away = yield* remoteService.list(yield* listScope(all), true)
 
-            return { sessions: yield* listing.onIssue(project.id, sessions), machines: [] }
+            return {
+              sessions: yield* listing.onIssue(project.id, sessions, Listing.shownBy(away.sessions)),
+              machines: [],
+            }
           }
 
           const reached = yield* listScope(all)
-          const local = yield* listing.listed(reached, stopped === true)
           const away = yield* remoteService.list(reached, stopped)
-          const there = new Set(away.sessions.map((session) => session.id))
+          const local = yield* listing.listed(reached, stopped === true, Listing.shownBy(away.sessions))
+          const here = new Set(local.map((session) => session.id))
 
           return {
-            sessions: [...local.filter((session) => !there.has(session.id)), ...away.sessions],
+            sessions: [...local, ...away.sessions.filter((session) => !here.has(session.id))],
             machines: away.machines,
           }
         }),

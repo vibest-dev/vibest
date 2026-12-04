@@ -36,14 +36,14 @@ export const RemoteGroup = HttpApiGroup.make("server.remote")
   .add(
     HttpApiEndpoint.post("remote.sessionReconcile", "/api/remote/session/reconcile", {
       payload: Schema.Struct({ sessions: Schema.Array(Schema.String) }),
-      success: HttpApiSchema.NoContent,
+      success: Schema.Struct({ retired: Schema.Array(Schema.String) }),
       error: [Forbidden],
     })
       .middleware(AdmissionMiddleware)
       .annotateMerge(
         OpenApi.annotations({
           identifier: "remote.sessionReconcile",
-          summary: "Archive sessions from the caller that it no longer runs here",
+          summary: "Retire sessions from the caller that it no longer runs here and name them",
         }),
       ),
   )

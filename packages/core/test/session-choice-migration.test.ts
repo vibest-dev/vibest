@@ -20,6 +20,7 @@ const PROJECT = "prj_000000000001AAAAAAAAAAAAAA"
 const RAN = "ses_fffffffffff0BBBBBBBBBBBBBB"
 const QUEUED = "ses_ffffffffffe0CCCCCCCCCCCCCC"
 const AWAY = "ses_ffffffffffd0DDDDDDDDDDDDDD"
+const HOSTED = "ses_ffffffffffc0EEEEEEEEEEEEEE"
 const MACHINE_B = "11111111-2222-4333-8444-555555555555"
 
 const created = (sessionId: string, name: string) => ({
@@ -176,6 +177,38 @@ describe("20261204000000_session_choice", () => {
             FROM session WHERE id = ${AWAY}`,
           [{ id: AWAY, projectId: PROJECT, parent: RAN, machine: "mb", harness: "", directory: "", start: null }],
         )
+        assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
+      }).pipe(Effect.provide(replaying())),
+  )
+
+  it.effect(
+    "a reply link from a session hosted here to the session on another machine that started it gets no row",
+    () =>
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        const origin = { remote: MACHINE_B, project: "prj_000000000002AAAAAAAAAAAAAA", session: AWAY }
+        yield* seedBeforeChoice
+        yield* sql`INSERT INTO machine (name, target, remote_id, connected_at, created_at)
+        VALUES ('mb', 'b-host', ${MACHINE_B}, 1000, 1000)`
+        yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES ('mb', 1)`
+        yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
+        VALUES ('evt_machine', 'mb', 1, 1000, 'machine.added.1',
+          ${JSON.stringify({ name: "mb", target: "b-host", remote: MACHINE_B })})`
+        yield* sql`INSERT INTO event_sequence (aggregate_id, seq) VALUES (${HOSTED}, 2)`
+        yield* sql`INSERT INTO event (id, aggregate_id, seq, created, type, data)
+        VALUES ('evt_hosted', ${HOSTED}, 1, 1000, 'session.created.1',
+          ${JSON.stringify({ ...created(HOSTED, "hosted"), origin })}),
+          ('evt_reply', ${HOSTED}, 2, 1000, 'session.linked.1',
+          ${JSON.stringify({ sessionId: HOSTED, to: AWAY, remote: MACHINE_B })})`
+        yield* sql`INSERT INTO session (id, project_id, agent, name, directory, origin_remote, origin_project, origin_session,
+          created_at, active_at)
+        VALUES (${HOSTED}, ${PROJECT}, 'general', 'hosted', '/p', ${origin.remote}, ${origin.project}, ${origin.session},
+          1000, 1000)`
+        yield* sql`INSERT INTO session_edge (from_session_id, to_remote_id, to_session_id)
+        VALUES (${HOSTED}, ${MACHINE_B}, ${AWAY})`
+        yield* open()
+
+        assert.deepStrictEqual(yield* sql`SELECT id FROM session WHERE id = ${AWAY}`, [])
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
       }).pipe(Effect.provide(replaying())),
   )

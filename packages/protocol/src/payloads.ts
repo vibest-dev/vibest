@@ -192,7 +192,7 @@ export const RemoteSessionSync = Schema.Struct({
   model: Schema.optional(Schema.String),
   runtime: Schema.optional(Schema.String),
   start: SessionStart,
-  prompt: Schema.String,
+  inputs: Schema.Array(Schema.Struct({ key: Schema.String, content: Schema.String })),
   files: Attachments,
   links: Schema.optional(Schema.Array(Schema.Struct({ session: SessionId, remote: Schema.String }))),
   handoff: Schema.optional(
@@ -200,9 +200,10 @@ export const RemoteSessionSync = Schema.Struct({
       harness: Schema.optional(Schema.String),
       provider: Schema.optional(Schema.String),
       model: Schema.optional(Schema.String),
-      input: Schema.String,
     }),
   ),
+  wait: Schema.optional(Schema.Boolean),
+  retired: Schema.optional(Schema.Boolean),
   archived: Schema.optional(Schema.Boolean),
 })
 

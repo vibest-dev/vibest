@@ -27,6 +27,7 @@ import {
   insertInboxRow,
   linkTask,
   moveInbox,
+  queueInbox,
   queuedFrom,
   queueSend,
   tellSender,
@@ -58,6 +59,41 @@ export const make = Effect.gen(function* () {
   )
 
   return {
+    handOver: Effect.fn("InboxStore.handOver")((id: string, ids: ReadonlyArray<number>, reason: string) =>
+      ids.length === 0
+        ? Effect.void
+        : moveInbox(
+            sql,
+            bus,
+            sql`recipient_session_id = ${id} AND status = 'pending' AND ${sql.in("id", ids)}`,
+            "dropped",
+            {
+              reason,
+            },
+          ).pipe(Effect.asVoid, Effect.orDie),
+    ),
+
+    receiveInputs: Effect.fn("InboxStore.receiveInputs")(
+      (id: string, inputs: ReadonlyArray<{ readonly key: string; readonly content: string }>) =>
+        tx(
+          Effect.forEach(
+            inputs,
+            (input) =>
+              Effect.gen(function* () {
+                if ((yield* sql`SELECT 1 FROM inbox WHERE transfer_id = ${input.key}`).length > 0) return
+
+                yield* queueInbox(sql, publish, {
+                  recipient: id,
+                  sender: { type: "vibest" },
+                  content: input.content,
+                  transfer: input.key,
+                })
+              }),
+            { discard: true },
+          ),
+        ).pipe(Effect.orDie),
+    ),
+
     insertInbox: Effect.fn("InboxStore.insertInbox")((row: NewInboxRow) =>
       tx(insertInboxRow(sql, publish, row)).pipe(Effect.orDie),
     ),

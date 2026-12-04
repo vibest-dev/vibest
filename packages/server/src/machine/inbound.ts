@@ -1,14 +1,18 @@
 import { Bus } from "@vibest/core/bus"
 import { archived } from "@vibest/core/database/rows"
+import { Dispatch } from "@vibest/core/dispatch/dispatch"
 import { Identity } from "@vibest/core/identity"
+import { InboxStore } from "@vibest/core/inbox/store"
 import { safeRepositoryDirectory, sameWorktreeBucket } from "@vibest/core/paths"
 import { repositoryIdentity } from "@vibest/core/project/repository-url"
 import type { OutboxRow } from "@vibest/core/remote/sql"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Session, START_TIMEOUT } from "@vibest/core/session"
+import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import type { RemoteSessionSync, RemoteSessionSyncSuccess } from "@vibest/protocol/payloads"
+import type { Sender } from "@vibest/schema/event"
 import {
   NoCommit,
   NoProject,
@@ -80,6 +84,8 @@ const make = Effect.gen(function* () {
   const sessions = yield* Session.Service
   const self = yield* Identity.Service
   const git = yield* Git.Service
+  const dispatch = yield* Dispatch.Service
+  const inboxStore = yield* InboxStore.Service
 
   const resolveLiveLocal = (ref: string) =>
     Effect.gen(function* () {
@@ -105,16 +111,7 @@ const make = Effect.gen(function* () {
       }),
     )
 
-  const place = Effect.fn("Inbound.place")(function* (
-    remote: string,
-    project: string,
-    reportTo: string | undefined,
-    input: RemoteSessionSync,
-  ) {
-    const prompt = input.handoff?.input ?? input.prompt
-    const bytes = new TextEncoder().encode(prompt).length
-
-    if (bytes > PROMPT_MAX) return yield* new PromptTooLarge({ bytes })
+  const resolve = Effect.fn("Inbound.resolve")(function* (input: RemoteSessionSync) {
     const wanted = wantedOf(input.start)
 
     if (wanted.length === 0) return yield* new NoProject({ message: `${self.name} got no repository to run in` })
@@ -253,6 +250,28 @@ const make = Effect.gen(function* () {
         message: `${missing.map(({ wanted, row }) => `${self.name}'s checkout ${row.path} does not have ${wanted.commit}`).join("; ")}: push ${missing.length === 1 ? "it" : "them"} and fetch ${missing.length === 1 ? "it" : "them"} there`,
       })
 
+    return {
+      target,
+      pin:
+        input.start.repositories === undefined && target.pairs[0]!.row.path === target.directory
+          ? { commit: target.pairs[0]!.wanted.commit }
+          : { folders: target.pairs.map(pinned) },
+    }
+  })
+
+  const place = Effect.fn("Inbound.place")(function* (
+    remote: string,
+    project: string,
+    reportTo: string | undefined,
+    input: RemoteSessionSync,
+    first: { readonly key: string; readonly content: string },
+  ) {
+    const prompt = unwrapped(first.content)
+    const bytes = new TextEncoder().encode(prompt).length
+
+    if (bytes > PROMPT_MAX) return yield* new PromptTooLarge({ bytes })
+    const { target, pin } = yield* resolve(input)
+
     const ran = yield* sessions
       .run({
         id: input.session,
@@ -261,15 +280,14 @@ const make = Effect.gen(function* () {
         projectId: target.id,
         name: input.name,
         prompt,
+        transfer: first.key,
         agent: input.agent,
-        harness: input.handoff === undefined ? input.harness : input.handoff.harness,
-        provider: input.handoff === undefined ? input.provider : input.handoff.provider,
-        model: input.handoff === undefined ? input.model : input.handoff.model,
+        harness: input.harness,
+        provider: input.provider,
+        model: input.model,
         runtime: input.runtime,
         request: input.session,
-        ...(input.start.repositories === undefined && target.pairs[0]!.row.path === target.directory
-          ? { commit: target.pairs[0]!.wanted.commit }
-          : { folders: target.pairs.map(pinned) }),
+        ...pin,
         origin: { remote, project, reportTo },
         files: input.files,
       })
@@ -290,6 +308,7 @@ const make = Effect.gen(function* () {
           ...(link.remote !== self.id && { remote: link.remote }),
         })),
       )
+    yield* inboxStore.receiveInputs(ran.id, input.inputs.slice(1))
 
     return ran
   })
@@ -312,6 +331,28 @@ const make = Effect.gen(function* () {
 
   const refusal = (e: Error): RemoteSessionSyncSuccess => ({ refused: e.message })
 
+  const prepared = (input: RemoteSessionSync, handoff: NonNullable<RemoteSessionSync["handoff"]>) =>
+    resolve(input).pipe(
+      Effect.flatMap(({ target, pin }) =>
+        dispatch.check({
+          id: input.session,
+          machine: { id: "local" },
+          root: target.directory,
+          projectId: target.id,
+          name: input.name,
+          prompt: "",
+          agent: input.agent,
+          harness: handoff.harness,
+          provider: handoff.provider,
+          model: handoff.model,
+          runtime: input.runtime,
+          ...pin,
+        }),
+      ),
+      Effect.map(choiceOf),
+      Effect.catch((e) => Effect.succeed(refusal(e))),
+    )
+
   const ready = <R>(id: string, start: Effect.Effect<RemoteSessionSyncSuccess, never, R>) =>
     Effect.scoped(
       Effect.gen(function* () {
@@ -329,7 +370,6 @@ const make = Effect.gen(function* () {
         const event = Option.flatten(first)
 
         if (Option.isSome(event) && event.value.type === ProcessEvent.Ready.type) return answer
-        yield* sessions.archive(id).pipe(Effect.ignore)
 
         return {
           refused: Option.isSome(event)
@@ -346,59 +386,121 @@ const make = Effect.gen(function* () {
       (remote: string, project: string, reportTo: string | undefined, input: RemoteSessionSync) =>
         syncLock.withLock(input.session)(
           Effect.gen(function* () {
-            const existing = yield* sessionStore.getSession(input.session)
+            const id = input.session
+            const existing = yield* sessionStore.getSession(id)
 
             if (existing === undefined) {
-              if (input.archived === true) return {}
+              if (input.archived === true || input.retired === true) return {}
 
-              const placed = place(remote, project, reportTo, input).pipe(
+              if (input.handoff !== undefined) return yield* prepared(input, input.handoff)
+              const first = input.inputs[0]
+
+              if (first === undefined) return { refused: `${self.name} has no ${id} and got no input to start it` }
+
+              const placed = place(remote, project, reportTo, input, first).pipe(
                 Effect.map(choiceOf),
                 Effect.catch((e) => Effect.succeed(refusal(e))),
               )
 
-              return yield* input.handoff === undefined ? placed : ready(input.session, placed)
+              return yield* input.wait === true ? ready(id, placed) : placed
             }
 
-            if ((yield* sessionStore.originRemote(input.session)) !== remote)
-              return { refused: `${self.name} already has another session ${input.session}` }
+            if ((yield* sessionStore.originRemote(id)) !== remote)
+              return { refused: `${self.name} already has another session ${id}` }
 
             if (input.archived === true)
               return archived(existing)
                 ? {}
-                : yield* sessions.archive(input.session).pipe(
+                : yield* sessions.archive(id).pipe(
                     Effect.as({}),
                     Effect.catch((e) => Effect.succeed(refusal(e))),
                   )
 
             if (archived(existing))
-              return input.handoff === undefined
+              return input.handoff === undefined && input.retired !== true
                 ? { archived: true }
-                : { refused: `${input.session} ran on ${self.name} before and was archived there; it cannot come back` }
+                : { refused: `${id} ran on ${self.name} before and was archived there; it cannot come back` }
 
-            if (input.handoff === undefined) return choiceOf(existing.choice)
             const machine = yield* remoteStore.nameForRemote(remote)
 
-            return yield* sessions
-              .handoff(
-                input.session,
-                { harness: input.handoff.harness, provider: input.handoff.provider, model: input.handoff.model },
-                reportTo === undefined
-                  ? { type: "user" }
-                  : { type: "agent", session: reportTo, ...(machine !== undefined && { machine }) },
+            const by: Sender =
+              reportTo === undefined
+                ? { type: "user" }
+                : { type: "agent", session: reportTo, ...(machine !== undefined && { machine }) }
+
+            if (input.retired === true) {
+              const failed = yield* dispatch.retire(id, machine ?? remote, by)
+
+              if (failed !== undefined)
+                yield* Effect.logWarning(`${id} was retired but its carrier still runs: ${failed}`)
+
+              return {}
+            }
+
+            const inert = existing.choice.machine !== ""
+            const { handoff } = input
+
+            if (handoff !== undefined) {
+              if (inert) return yield* prepared(input, handoff)
+
+              if (
+                (handoff.harness ?? existing.choice.harness) === existing.choice.harness &&
+                (handoff.provider ?? null) === existing.choice.provider &&
+                (handoff.model ?? null) === existing.choice.model
               )
-              .pipe(
-                Effect.map(choiceOf),
-                Effect.catch((e) => Effect.succeed(refusal(e))),
-              )
+                return choiceOf(existing.choice)
+
+              return yield* sessions
+                .handoff(id, { harness: handoff.harness, provider: handoff.provider, model: handoff.model }, by)
+                .pipe(
+                  Effect.map(choiceOf),
+                  Effect.catch((e) => Effect.succeed(refusal(e))),
+                )
+            }
+
+            if (!inert) {
+              yield* inboxStore.receiveInputs(id, input.inputs)
+
+              return choiceOf(existing.choice)
+            }
+
+            const [first, ...rest] = input.inputs
+
+            const answer: RemoteSessionSyncSuccess = yield* resolve(input).pipe(
+              Effect.flatMap(({ target, pin }) =>
+                sessions.handoff(
+                  id,
+                  {
+                    harness: input.harness,
+                    provider: input.provider,
+                    model: input.model,
+                    machine: "local",
+                    placement: { root: target.directory, ...pin },
+                    ...(first !== undefined && { input: { text: unwrapped(first.content), transfer: first.key } }),
+                  },
+                  by,
+                ),
+              ),
+              Effect.map(choiceOf),
+              Effect.catch((e) => Effect.succeed(refusal(e))),
+            )
+
+            if (answer.refused === undefined) yield* inboxStore.receiveInputs(id, rest)
+
+            return answer
           }),
         ),
     ),
 
     reconcile: Effect.fn("Inbound.reconcile")(function* (remote: string, kept: ReadonlyArray<string>) {
       const keep = new Set(kept)
+      const machine = (yield* remoteStore.nameForRemote(remote)) ?? remote
 
-      for (const id of yield* sessionStore.replicasFrom(remote))
-        if (!keep.has(id)) yield* sessions.archive(id).pipe(Effect.ignore)
+      const unlisted = (yield* sessionStore.replicasFrom(remote)).filter((id) => !keep.has(id))
+
+      for (const id of unlisted) yield* dispatch.retire(id, machine, { type: "vibest" }).pipe(Effect.ignore)
+
+      return { retired: unlisted }
     }),
 
     outbox: (remote: string): Stream.Stream<OutboxItem> =>
@@ -461,5 +563,14 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer: layer,
-  deps: [Bus.node, SessionStore.node, RemoteStore.node, Git.node, Session.node, Identity.node],
+  deps: [
+    Bus.node,
+    SessionStore.node,
+    InboxStore.node,
+    RemoteStore.node,
+    Git.node,
+    Session.node,
+    Dispatch.node,
+    Identity.node,
+  ],
 })

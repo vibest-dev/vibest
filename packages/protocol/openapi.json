@@ -15445,8 +15445,24 @@
                       },
                       "additionalProperties": false
                     },
-                    "prompt": {
-                      "type": "string"
+                    "inputs": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "content": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "content"
+                        ],
+                        "additionalProperties": false
+                      }
                     },
                     "files": {
                       "anyOf": [
@@ -15537,15 +15553,29 @@
                                   "type": "null"
                                 }
                               ]
-                            },
-                            "input": {
-                              "type": "string"
                             }
                           },
-                          "required": [
-                            "input"
-                          ],
                           "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "wait": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "retired": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
                         },
                         {
                           "type": "null"
@@ -15568,7 +15598,7 @@
                     "agent",
                     "name",
                     "start",
-                    "prompt"
+                    "inputs"
                   ],
                   "additionalProperties": false
                 }
@@ -15587,8 +15617,27 @@
           "parameters": [],
           "security": [],
           "responses": {
-            "204": {
-              "description": "<No Content>"
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "retired": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "required": [
+                      "retired"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
             },
             "400": {
               "description": "InvalidRequestError",
@@ -15648,7 +15697,7 @@
               }
             }
           },
-          "summary": "Archive sessions from the caller that it no longer runs here",
+          "summary": "Retire sessions from the caller that it no longer runs here and name them",
           "requestBody": {
             "content": {
               "application/json": {

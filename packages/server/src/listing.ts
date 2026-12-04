@@ -75,6 +75,27 @@ export const toInfo = (
   ...(session.choice.machine !== "" && { machine: session.choice.machine }),
 })
 
+export const shownBy = (sessions: ReadonlyArray<SessionInfo>) =>
+  new Map(sessions.map((session) => [session.id, session]))
+
+export const awayInfo = (owner: SessionInfo, mirror: SessionInfo | undefined, refused: boolean): SessionInfo =>
+  mirror === undefined || mirror.machine !== owner.machine
+    ? { ...owner, state: refused ? "refused" : "waiting for machine" }
+    : {
+        ...owner,
+        state: mirror.state,
+        status: mirror.status,
+        executionState: mirror.executionState,
+        startedAt: mirror.startedAt,
+        exitedAt: mirror.exitedAt,
+        terminal: mirror.terminal,
+        worktree: mirror.worktree,
+        repositoryRoot: mirror.repositoryRoot,
+        git: mirror.git,
+        ...(mirror.routing !== undefined && { routing: mirror.routing }),
+        ...(mirror.view !== undefined && { view: mirror.view }),
+      }
+
 interface CachedRepositories {
   readonly directory: string | null
   readonly repositories: ReadonlyArray<ProjectRepository>
@@ -105,7 +126,7 @@ export const sessionListing = (deps: {
       return repositories
     })
 
-  const listedRows = (rows: ReadonlyArray<SessionView>) =>
+  const listedRows = (rows: ReadonlyArray<SessionView>, shown: ReadonlyMap<string, SessionInfo>) =>
     Effect.gen(function* () {
       const ids = rows.map((row) => row.id)
       const briefs = yield* sessionStore.sessionBriefs(ids)
@@ -125,26 +146,27 @@ export const sessionListing = (deps: {
 
           const away = yield* sessionStore.away(row.id)
 
-          return { ...info, state: away?.refused === true ? ("refused" as const) : ("waiting for machine" as const) }
+          return awayInfo(info, shown.get(row.id), away?.refused === true)
         }),
       )
     })
 
-  const onIssue = (projectId: string, ids: ReadonlyArray<string>) =>
-    Effect.flatMap(sessions.list({ projectId, stopped: true, ids }), listedRows)
+  const onIssue = (projectId: string, ids: ReadonlyArray<string>, shown: ReadonlyMap<string, SessionInfo>) =>
+    Effect.flatMap(sessions.list({ projectId, stopped: true, ids }), (rows) => listedRows(rows, shown))
 
-  const listed = (scope: ListScope, stopped: boolean, unarchived = false) =>
+  const listed = (scope: ListScope, stopped: boolean, shown: ReadonlyMap<string, SessionInfo>, unarchived = false) =>
     Effect.gen(function* () {
       if (Predicate.isTagged(scope, "Nothing")) return []
 
       const waiting = yield* sessionStore.waitQueue()
 
       if (Predicate.isTagged(scope, "Remote"))
-        return yield* listedRows(yield* sessions.list({ remote: scope, stopped, unarchived, waiting }))
+        return yield* listedRows(yield* sessions.list({ remote: scope, stopped, unarchived, waiting }), shown)
       const projectId = Predicate.isTagged(scope, "Project") ? scope.id : undefined
 
       return yield* listedRows(
         yield* sessions.list({ ...(projectId !== undefined && { projectId }), stopped, unarchived, waiting }),
+        shown,
       )
     })
 
@@ -220,7 +242,7 @@ export const sessionListing = (deps: {
           ),
         )
 
-      const info = (yield* listedRows([view]))[0]
+      const info = (yield* listedRows([view], new Map()))[0]
 
       if (info === undefined) return [ended]
       const [session] = yield* watched([info])
@@ -270,7 +292,7 @@ export const sessionListing = (deps: {
         )
           for (const id of yield* sessionsAt(event.data.runtime, event.data.terminal)) sessionIds.add(id)
         else if (event.type === "runtime.reset")
-          for (const info of yield* listed(ListScope.All(), false))
+          for (const info of yield* listed(ListScope.All(), false, new Map()))
             if (info.runtime === event.data.runtime) sessionIds.add(info.id)
       }
 

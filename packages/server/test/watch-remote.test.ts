@@ -92,7 +92,7 @@ const fakeRemoteSocket = (options: {
         .handle("remote.outbox", () => Effect.succeed(Stream.never))
         .handle("remote.ack", () => Effect.void)
         .handle("remote.sessionSync", () => Effect.die("unused"))
-        .handle("remote.sessionReconcile", () => Effect.void)
+        .handle("remote.sessionReconcile", () => Effect.succeed({ retired: [] }))
         .handle("remote.link", () => Effect.die("unused"))
         .handle("remote.unlink", () => Effect.die("unused")),
     )

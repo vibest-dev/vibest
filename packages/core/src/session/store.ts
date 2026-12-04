@@ -42,7 +42,7 @@ import { Projectors } from "../reactor.ts"
 import { ofRemote, remoteName, senderOf, type RemoteScope, type RemoteStart } from "../remote/sql.ts"
 import { SessionLive } from "./live.ts"
 import { type ObservedEnd } from "./replies.ts"
-import { carrierSql, type CarrierChoice } from "./sql-carrier.ts"
+import { carrierSql, type CarrierChoice, type HandoffText } from "./sql-carrier.ts"
 import { sessionEdges, type RunLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
 import {
@@ -69,6 +69,7 @@ export type SessionFilter = {
   readonly remote?: RemoteScope | undefined
   readonly waiting?: ReadonlyArray<string>
   readonly ids?: ReadonlyArray<string>
+  readonly carried?: boolean
 }
 
 export const make = Effect.gen(function* () {
@@ -151,6 +152,7 @@ export const make = Effect.gen(function* () {
           task,
           parentSessionId,
           request,
+          transfer,
           origin,
           links,
           away,
@@ -159,6 +161,7 @@ export const make = Effect.gen(function* () {
           readonly task?: string
           readonly parentSessionId?: string | undefined
           readonly request?: string | undefined
+          readonly transfer?: string | undefined
           readonly origin?: RemoteStart | undefined
           readonly links?: RunLinks | undefined
           readonly away?:
@@ -200,6 +203,7 @@ export const make = Effect.gen(function* () {
                           : { type: "user" },
                     content: task,
                     request,
+                    transfer,
                     at: row.createdAt,
                   })
 
@@ -341,6 +345,7 @@ export const make = Effect.gen(function* () {
           ...(filter.unarchived === true ? [sql`s.ended_at IS NULL`] : []),
           ...(filter.remote === undefined ? [] : [ofRemote(sql, sql`s.id`, filter.remote)]),
           ...(filter.ids === undefined ? [] : [filter.ids.length === 0 ? sql`0` : sql.in("s.id", filter.ids)]),
+          ...(filter.carried === true ? [sql`NOT (s.origin_remote IS NOT NULL AND s.machine != '')`] : []),
         ],
         filter.stopped || filter.unarchived
           ? undefined
@@ -636,8 +641,8 @@ export const make = Effect.gen(function* () {
     strayProcesses: strayProcesses.pipe(Effect.orDie),
 
     switchCarrier: Effect.fn("SessionStore.switchCarrier")(
-      (id: string, handoff: CarrierChoice, input: string | undefined, interrupted: string) =>
-        tx(carrier.switchCarrier(id, handoff, input, interrupted)).pipe(Effect.orDie),
+      (id: string, handoff: CarrierChoice, input: HandoffText | undefined, interrupted: string, directory?: string) =>
+        tx(carrier.switchCarrier(id, handoff, input, interrupted, directory)).pipe(Effect.orDie),
     ),
 
     startProcess: Effect.fn("SessionStore.startProcess")((id: string, start: ProcessStart) =>

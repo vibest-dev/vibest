@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import { withHeaders } from "@vibest/client/unix-http"
 import { Identity } from "@vibest/core/identity"
 import { type InboxStore } from "@vibest/core/inbox/store"
+import type { Session } from "@vibest/core/session"
 import { unwrapped } from "@vibest/core/session/replies"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { randomId } from "@vibest/schema/id"
@@ -472,6 +473,52 @@ describe("vibest run --machine and remote sessions", () => {
         const after = (yield* Clock.currentTimeMillis) - held
         assert.isAtLeast(after, 15_000)
         assert.isBelow(after, 17_000)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect(
+    "a session another machine runs lists the same state, issues and machine with and without --issue and on its issue",
+    () =>
+      Effect.gen(function* () {
+        const real = { sessions: (s: Session.Interface) => s, hooked: ["pi"] }
+        const { a, b, asEntry } = yield* twoMachines({ a: real, b: real })
+        yield* asEntry(a.raw["server.issue"]["issue.create"]({ payload: { title: "Ship it" } }))
+
+        const { id } = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: {
+              agent: "general",
+              runtime: "herdr",
+              harness: "pi",
+              prompt: "do it",
+              callerEnv: {},
+              machine: "mb",
+              issue: "I-1",
+            },
+          }),
+        )
+
+        yield* until(b.db.session.getSession(id), (row) => (row?.process?.placedAt ?? null) !== null)
+
+        const listed = (query: { readonly issue?: string }) =>
+          Effect.map(asEntry(a.raw["server.session"]["session.list"]({ query })), ({ sessions }) => {
+            const row = sessions.find((session) => session.id === id)
+
+            return { state: row?.state, issues: row?.issues, machine: row?.machine }
+          })
+
+        const unfiltered = yield* listed({})
+        assert.deepStrictEqual(unfiltered, { state: "running", issues: ["I-1"], machine: "mb" })
+        assert.deepStrictEqual(yield* listed({ issue: "I-1" }), unfiltered)
+
+        const onIssue = (yield* asEntry(a.raw["server.issue"]["issue.get"]({ params: { ref: "I-1" } }))).sessions.find(
+          (session) => session.id === id,
+        )
+
+        assert.deepStrictEqual(
+          { state: onIssue?.state, issues: onIssue?.issues, machine: onIssue?.machine },
+          unfiltered,
+        )
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })

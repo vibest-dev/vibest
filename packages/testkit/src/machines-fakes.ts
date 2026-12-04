@@ -186,6 +186,7 @@ export const fakeRuns =
                   task: input.prompt,
                   parentSessionId: input.parentSessionId,
                   request: input.request,
+                  transfer: input.transfer,
                   origin: input.origin,
                 },
               )
@@ -269,7 +270,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
               agent: "general",
               name: "do it",
               start: { repository: REMOTE, commit: COMMIT },
-              prompt: "do it",
+              inputs: [{ key: `a:${session}:1`, content: "do it" }],
             },
           }),
         ),

@@ -169,6 +169,8 @@ const recordAway = (tx: SqlClient.SqlClient) =>
         s.project_id AS project
       FROM session_edge e JOIN machine m ON m.remote_id = e.to_remote_id JOIN session s ON s.id = e.from_session_id
       WHERE NOT EXISTS (SELECT 1 FROM session x WHERE x.id = e.to_session_id)
+        AND NOT EXISTS (SELECT 1 FROM session o WHERE o.origin_remote = e.to_remote_id
+          AND o.origin_session = e.to_session_id)
       ORDER BY e.rowid`
 
     const seen = new Set<string>()

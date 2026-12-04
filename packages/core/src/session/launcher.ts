@@ -506,14 +506,17 @@ export const make = Effect.gen(function* () {
     }
   }, provided)
 
-  const locate = Effect.fn("Launcher.locate")(function* (session: SessionRow) {
-    const cwd = yield* worktreeOf(session)
-    const stored = yield* storedDirectory(session.projectId)
+  const locateAt = Effect.fn("Launcher.locateAt")(function* (projectId: string, cwd: string) {
+    const stored = yield* storedDirectory(projectId)
 
     if (yield* listProjectRepositories(cwd)) return { root: stored ?? (yield* projectRoot(cwd)).root, cwd }
 
     return { root: stored ?? (yield* mainCheckout(cwd)), cwd }
   }, provided)
+
+  const locate = Effect.fn("Launcher.locate")(function* (session: SessionRow) {
+    return yield* locateAt(session.projectId, yield* worktreeOf(session))
+  })
 
   const start = Effect.fn("Launcher.start")(
     function* (h: Runtime, session: SessionRow, first: FirstInput, now: StartNow = {}) {
@@ -546,8 +549,8 @@ export const make = Effect.gen(function* () {
   )
 
   const candidate = Effect.fn("Launcher.candidate")(
-    function* (h: Runtime, session: SessionRow, process: number, near: Terminal | undefined) {
-      const { root, cwd } = yield* locate(session)
+    function* (h: Runtime, session: SessionRow, process: number, near: Terminal | undefined, at?: string) {
+      const { root, cwd } = at === undefined ? yield* locate(session) : yield* locateAt(session.projectId, at)
       const plan = yield* launching(session, true)
 
       const terminal = yield* openTerminal(h, undefined, session, {

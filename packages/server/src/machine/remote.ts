@@ -100,17 +100,11 @@ const make = Effect.gen(function* () {
   )
 
   const pin = Effect.fn("Remote.pin")(
-    function* (projectId: string) {
-      const repositories = yield* projectStore.projectRemote(projectId)
-      const directory = yield* projectStore.projectDirectory(projectId)
-
-      const folders =
-        directory !== undefined
-          ? yield* listProjectRepositories(directory).pipe(
-              provided,
-              Effect.mapError((e) => new MachineFailed({ message: `cannot read ${directory}: ${e.message}` })),
-            )
-          : undefined
+    function* (directory: string) {
+      const folders = yield* listProjectRepositories(directory).pipe(
+        provided,
+        Effect.mapError((e) => new MachineFailed({ message: `cannot read ${directory}: ${e.message}` })),
+      )
 
       const pinned = Effect.fn("Remote.pinned")(function* (path: string, remote: string | undefined) {
         if (remote === undefined)
@@ -127,7 +121,6 @@ const make = Effect.gen(function* () {
         return { repository: remote, ...(identity !== undefined && { identity }), commit }
       })
 
-      const only = repositories[0]
       const child = folders?.length === 1 ? folders[0] : undefined
 
       const sent =
@@ -142,8 +135,8 @@ const make = Effect.gen(function* () {
             }
           : child !== undefined
             ? yield* pinned(child.path, yield* git.remoteUrl(child.path))
-            : folders === undefined && repositories.length === 1 && only !== undefined
-              ? yield* pinned(only.path, yield* git.remoteUrl(only.path))
+            : folders === undefined
+              ? yield* pinned(directory, yield* git.remoteUrl(directory))
               : yield* new MachineFailed({ message: "the project has no repository another machine can run in" })
 
       return sent satisfies SessionStart
@@ -166,15 +159,16 @@ const make = Effect.gen(function* () {
       const row = yield* sessionStore.away(id)
 
       if (row === undefined) return yield* new MachineFailed({ message: `no session ${id}` })
-      const files = extra.archived === true ? [] : yield* filesOf(row.projectId, id)
+      const ending = extra.archived === true || extra.retired === true
+      const files = ending ? [] : yield* filesOf(row.projectId, id)
+      const travelling = ending || extra.handoff !== undefined ? [] : yield* sessionStore.travelling(id)
 
-      const links =
-        extra.archived === true
-          ? []
-          : (yield* sessionStore.linksFrom(id)).map((link) => ({
-              session: link.session,
-              remote: link.remote === "" ? self.id : link.remote,
-            }))
+      const links = ending
+        ? []
+        : (yield* sessionStore.linksFrom(id)).map((link) => ({
+            session: link.session,
+            remote: link.remote === "" ? self.id : link.remote,
+          }))
 
       const payload: RemoteSessionSync = {
         session: id,
@@ -185,14 +179,16 @@ const make = Effect.gen(function* () {
         ...(row.model !== null && { model: row.model }),
         ...(row.runtime !== "" && { runtime: row.runtime }),
         start: extra.start ?? row.start,
-        prompt: row.prompt ?? "",
+        inputs: travelling.map((input) => ({ key: `${self.id}:${id}:${input.id}`, content: input.content })),
         ...(files.length > 0 && { files }),
         ...(links.length > 0 && { links }),
         ...(extra.handoff !== undefined && { handoff: extra.handoff }),
+        ...(extra.wait === true && { wait: true }),
+        ...(extra.retired === true && { retired: true }),
         ...(extra.archived === true && { archived: true }),
       }
 
-      return yield* call(machine, row.projectId, row.parentId ?? REMOTE_BY_USER, (client) =>
+      const answer = yield* call(machine, row.projectId, row.parentId ?? REMOTE_BY_USER, (client) =>
         client["server.remote"]["remote.sessionSync"]({ payload }),
       ).pipe(
         Effect.catchTags({
@@ -200,6 +196,8 @@ const make = Effect.gen(function* () {
           NoSuchSession: (e) => Effect.fail(new MachineFailed({ message: e.message })),
         }),
       )
+
+      return { answer, sent: travelling.map((input) => input.id) }
     })
 
   const refuse = (machine: string, id: string, reason: string) =>
@@ -213,19 +211,26 @@ const make = Effect.gen(function* () {
 
   const sending = yield* KeyedMutex.make<string>()
 
-  const settle = (machine: string, id: string, answer: RemotePort.SyncAnswer) =>
+  const settle = (
+    machine: string,
+    id: string,
+    { answer, sent }: { readonly answer: RemotePort.SyncAnswer; readonly sent: ReadonlyArray<number> },
+  ) =>
     answer.archived === true
       ? sessionStore.archive(id)
       : answer.refused === undefined
-        ? Effect.void
+        ? inboxStore.handOver(id, sent, `handed to ${machine}`)
         : refuse(machine, id, answer.refused)
 
-  const push = (machine: string, id: string, extra?: RemotePort.SyncExtra) =>
+  const push = (machine: string, id: string, extra: RemotePort.SyncExtra = {}) =>
     sending.withLock(machine)(
       pushNow(machine, id, extra).pipe(
-        Effect.tap((answer) =>
-          extra?.handoff === undefined && extra?.archived !== true ? settle(machine, id, answer) : Effect.void,
+        Effect.tap((pushed) =>
+          extra.handoff === undefined && extra.archived !== true && extra.retired !== true
+            ? settle(machine, id, pushed)
+            : Effect.void,
         ),
+        Effect.map((pushed) => pushed.answer),
       ),
     )
 
@@ -242,12 +247,20 @@ const make = Effect.gen(function* () {
         }
 
         const link = yield* machines.link(machine)
-        yield* link.call(
+
+        const { retired } = yield* link.call(
           withHeaders(
             link.client["server.remote"]["remote.sessionReconcile"]({ payload: { sessions: ids } }),
             remoteHeaders(self.id),
           ),
         )
+
+        for (const id of retired) {
+          const row = yield* sessionStore.getSession(id)
+
+          if (row !== undefined && row.endedAt !== null && row.choice.machine === machine)
+            yield* pushNow(machine, id, { archived: true })
+        }
       }),
     )
 
@@ -262,7 +275,13 @@ const make = Effect.gen(function* () {
     },
   ) {
     yield* machines.link(machine)
-    const start = { ...(yield* pin(from.project)), ...(input.project !== undefined && { project: input.project }) }
+
+    const directory =
+      (yield* projectStore.projectDirectory(from.project)) ?? (yield* projectStore.projectRemote(from.project))[0]?.path
+
+    if (directory === undefined)
+      return yield* new MachineFailed({ message: "the project has no directory another machine can run from" })
+    const start = { ...(yield* pin(directory)), ...(input.project !== undefined && { project: input.project }) }
     const runtime = input.runtime ?? callerKind(yield* runtimes.callers, input.callerEnv)
     const viewer = runtime === undefined ? undefined : (yield* runtimes.all).find((r) => r.id === runtime)
 
@@ -552,9 +571,23 @@ const make = Effect.gen(function* () {
       const retried =
         input.request === undefined ? undefined : yield* sessionStore.runByRequest(from.project, input.request)
 
-      const { id, ready } =
-        retried === undefined ? yield* place(machine, input, from, links) : { id: retried.id, ready: undefined }
+      const now = retried === undefined ? undefined : yield* sessionStore.getSession(retried.id)
 
+      if (retried !== undefined && now !== undefined) {
+        const { choice } = now
+
+        return {
+          id: retried.id,
+          ...(choice.machine !== "" && { machine: choice.machine }),
+          harness: choice.harness,
+          ...(choice.provider !== null && { provider: choice.provider }),
+          ...(choice.model !== null && { model: choice.model }),
+          decidedBy: retried.routing?.decidedBy ?? {},
+          trace: retried.routing?.trace ?? [],
+        }
+      }
+
+      const { id, ready } = yield* place(machine, input, from, links)
       const answer = yield* Effect.result(push(machine, id))
 
       const note = Result.isFailure(answer)
