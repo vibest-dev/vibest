@@ -106,7 +106,7 @@ fn completion_renders_supported_shells_and_rejects_invalid_natively() {
     let env = TestEnv::setup("completion-native");
 
     for (shell, opening) in [
-        ("bash", "_vibest() {"),
+        ("bash", "_vibest() {\n"),
         ("zsh", "#compdef vibest\n"),
         ("fish", "# Print an optspec for argparse"),
     ] {
@@ -117,10 +117,7 @@ fn completion_renders_supported_shells_and_rejects_invalid_natively() {
             .expect("run vibest completion");
         assert!(out.status.success(), "completion {shell}: {out:?}");
         assert!(out.stderr.is_empty());
-        assert!(
-            String::from_utf8_lossy(&out.stdout).starts_with(opening),
-            "{shell}"
-        );
+        assert!(String::from_utf8_lossy(&out.stdout).starts_with(opening));
     }
 
     for invalid in [
@@ -134,7 +131,7 @@ fn completion_renders_supported_shells_and_rejects_invalid_natively() {
             .output()
             .expect("run invalid completion");
         assert_eq!(out.status.code(), Some(2), "{invalid:?}: {:?}", out);
-        assert!(String::from_utf8_lossy(&out.stderr).starts_with("error:"));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("error: "));
     }
     assert!(!env.sentinel.exists());
 }
@@ -179,7 +176,7 @@ fn status_reports_running_server_load_recorded_pid_and_update_notice() {
 
     let ping_body = format!(
         r#"{{"protocol":{},"version":"{}","machineKind":"mac-mini","runtimes":[{{"kind":"hc","status":"online"}}],"update":{{"checked":1,"latest":"99.0.0","checking":false}},"pid":4242,"instance":"ins_1","command":["/bin/vibest"],"startedAt":1700000000000,"capabilities":{{"load":true}}}}"#,
-        vibest_api_types::PROTOCOL,
+        vibest_sock::PROTOCOL,
         vibest::VERSION
     );
     let load_body = r#"{"sampledAt":1700000001000,"cpu":{"count":8,"utilization":0.15},"memory":{"total":16000,"available":8000},"executions":{"working":0}}"#.to_string();

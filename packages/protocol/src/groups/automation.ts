@@ -22,9 +22,9 @@ export const AutomationGroup = HttpApiGroup.make("server.automation")
   .add(
     HttpApiEndpoint.get("automation.list", "/api/automation", {
       query: {
-        projectId: Schema.optional(Schema.String),
-        sessionId: Schema.optional(Schema.String),
         status: Schema.optional(Automation.Status),
+        sessionId: Schema.optional(Schema.String),
+        projectId: Schema.optional(Schema.String),
       },
       success: Schema.Array(Automation.Info),
     }).pipe(
@@ -47,6 +47,7 @@ export const AutomationGroup = HttpApiGroup.make("server.automation")
     }).pipe(
       command("Get one automation by id", {
         command: "automation get",
+        preflight: true,
         about: "Show one automation as JSON",
         args: ["id"],
         fields: { id: AUTOMATION_ID },
@@ -101,6 +102,8 @@ export const AutomationGroup = HttpApiGroup.make("server.automation")
     }).pipe(
       command("Remove an automation", {
         command: "automation remove",
+        aliases: ["rm"],
+        output: "removed",
         about: "Delete an automation",
         args: ["id"],
         fields: { id: AUTOMATION_ID },
@@ -120,6 +123,7 @@ export const AutomationGroup = HttpApiGroup.make("server.automation")
     }).pipe(
       command("Run an automation once immediately", {
         command: "automation run-now",
+        preflight: true,
         about: "Execute an automation immediately once",
         args: ["id"],
         fields: { id: AUTOMATION_ID },

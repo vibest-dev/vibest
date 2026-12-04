@@ -7,7 +7,7 @@ use common::{TempDir, base_command, forbid_cli_script, spawn_scripted_server, wr
 fn full_ping() -> String {
     format!(
         r#"{{"protocol":{},"version":"0.0.2-dev","capabilities":{{"requests":true,"events":true,"agents":true}}}}"#,
-        vibest_api_types::PROTOCOL
+        vibest_sock::PROTOCOL
     )
 }
 

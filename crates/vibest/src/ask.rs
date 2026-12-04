@@ -200,7 +200,7 @@ pub fn ask_choice<S: AsRef<str>>(prompt: &str, choices: &[S]) -> Option<usize> {
     ask_choice_timeout(prompt, choices, DEFAULT_PROMPT_TIMEOUT)
 }
 
-fn parse_confirm_answer(line: Option<String>, default_yes: bool) -> bool {
+pub fn parse_confirm_answer(line: Option<&str>, default_yes: bool) -> bool {
     let Some(line) = line else {
         return false;
     };
@@ -219,17 +219,23 @@ pub fn ask_confirm_with(
 ) -> bool {
     let suffix = if default_yes { "[Y/n]" } else { "[y/N]" };
     let full_prompt = format!("{prompt} {suffix}: ");
-    parse_confirm_answer(ask_line_with(&full_prompt, reader, writer), default_yes)
+    parse_confirm_answer(
+        ask_line_with(&full_prompt, reader, writer).as_deref(),
+        default_yes,
+    )
 }
 
 pub fn ask_confirm_timeout(prompt: &str, default_yes: bool, timeout: Duration) -> bool {
     let suffix = if default_yes { "[Y/n]" } else { "[y/N]" };
     let full_prompt = format!("{prompt} {suffix}: ");
-    parse_confirm_answer(ask_line_timeout(&full_prompt, timeout), default_yes)
+    parse_confirm_answer(
+        ask_line_timeout(&full_prompt, timeout).as_deref(),
+        default_yes,
+    )
 }
 
 pub fn ask_yes_no(question: &str, timeout: Duration, default_yes: bool) -> bool {
-    parse_confirm_answer(ask_line_timeout(question, timeout), default_yes)
+    parse_confirm_answer(ask_line_timeout(question, timeout).as_deref(), default_yes)
 }
 
 pub fn ask_confirm(prompt: &str, default_yes: bool) -> bool {

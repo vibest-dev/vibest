@@ -7,6 +7,8 @@ export interface CliField {
   readonly name?: string
   readonly short?: string
   readonly stdin?: boolean
+  readonly integer?: boolean
+  readonly default?: string | boolean | ReadonlyArray<string>
 }
 
 export interface Cli {
@@ -15,7 +17,9 @@ export interface Cli {
   readonly args?: ReadonlyArray<string>
   readonly fields?: Readonly<Record<string, string | CliField>>
   readonly hide?: ReadonlyArray<string>
-  readonly output?: "titled" | "terminal"
+  readonly output?: "titled" | "terminal" | "queued" | "removed"
+  readonly aliases?: ReadonlyArray<string>
+  readonly preflight?: boolean
 }
 
 export const command =

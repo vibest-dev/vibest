@@ -2,9 +2,7 @@ pub mod ask;
 pub mod caller;
 pub mod cli;
 pub mod commands;
-pub mod connect;
 pub mod endpoint;
-mod hook;
 pub mod rpc;
 
 use std::env;
@@ -15,7 +13,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, ExitCode};
 
-use connect::ConnectError;
+use vibest_connect::ConnectError;
 
 pub const VERSION: &str = env!("VIBEST_VERSION");
 
@@ -154,7 +152,7 @@ pub fn run_connect() -> ExitCode {
     if let Some(refused) = caller::require_user("connect") {
         return refused;
     }
-    match connect::run_from_stdio() {
+    match vibest_connect::run_from_stdio() {
         Ok(()) => ExitCode::SUCCESS,
         Err(ConnectError::ServerUnavailable(_)) => {
             let started = rpc::block_on(async {
@@ -165,7 +163,7 @@ pub fn run_connect() -> ExitCode {
                 write_stderr_line(&error.to_string());
                 return ExitCode::FAILURE;
             }
-            match connect::run_from_stdio() {
+            match vibest_connect::run_from_stdio() {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     write_stderr_line(&error.to_string());
@@ -185,10 +183,31 @@ pub fn run(args: &[OsString]) -> ExitCode {
     match words.as_slice() {
         ["daemon", "--foreground"] => exec_vibestd(),
         ["connect"] => run_connect(),
-        ["harness", "hook", tail @ ..] => {
+        ["harness", "hook", tail @ ..] if !cli::builtin_flag(tail) => {
             let tail: Vec<String> = tail.iter().map(|word| (*word).to_string()).collect();
-            ExitCode::from(hook::run_from_stdio(&tail))
+            ExitCode::from(vibest_harness_hook::run_from_stdio(&tail))
         }
         _ => cli::run(args),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_matches_cli_package_json() {
+        let package_json = include_str!("../../../packages/cli/package.json");
+        let parsed = package_json
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("\"version\":"))
+            .and_then(|rest| {
+                rest.trim()
+                    .trim_end_matches(',')
+                    .strip_prefix('"')?
+                    .strip_suffix('"')
+            })
+            .expect("expected version field in packages/cli/package.json");
+        assert_eq!(VERSION, parsed);
     }
 }

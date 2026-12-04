@@ -34,7 +34,6 @@ pub struct SessionLinkCommand {
     pub to: Vec<String>,
     #[arg(
         long,
-        conflicts_with = "to",
         help = "Link or unlink directed edges in sequence: id1 -> id2 -> id3"
     )]
     pub chain: bool,
@@ -79,6 +78,10 @@ pub fn run(command: &SessionCommand) -> ExitCode {
         SessionCommand::Link(links) => ("/api/session/link", links),
         SessionCommand::Unlink(links) => ("/api/session/unlink", links),
     };
+    if links.chain && !links.to.is_empty() {
+        write_stderr_line("EmptyInput: give --chain or --to, not both");
+        return ExitCode::FAILURE;
+    }
     let Some(payload) = build_spec(links) else {
         write_stderr_line("EmptyInput: session id must not be empty");
         return ExitCode::FAILURE;

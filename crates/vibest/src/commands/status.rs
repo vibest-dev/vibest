@@ -240,4 +240,22 @@ mod tests {
             r#"{"client":{"version":"0.1.0","command":["/usr/local/bin/vibest"]},"server":{"status":"running","pid":123,"instance":"ins_1","command":["/usr/local/bin/vibest"],"startedAt":1000,"version":"0.1.0","sameVersion":true,"protocol":20,"machineKind":"mac-mini","update":{"checked":null,"latest":null,"checking":false},"socket":"/tmp/vb/vibest.sock","recordedPid":123,"load":{"sampledAt":2000,"cpu":{"count":8,"utilization":0.25},"memory":{"total":1000,"available":500},"executions":{"working":1}}},"runtimes":[{"kind":"hc","status":"online"}]}"#
         );
     }
+
+    #[test]
+    fn compare_versions_matches_typescript_semver_semantics() {
+        use std::cmp::Ordering;
+        use vibest_update::compare_versions;
+        assert_eq!(compare_versions("0.1.0", "0.2.0"), Ordering::Less);
+        assert_eq!(compare_versions("0.2.0", "0.2.0"), Ordering::Equal);
+        assert_eq!(compare_versions("0.2.1", "0.2.0"), Ordering::Greater);
+        assert_eq!(compare_versions("0.2.0-beta.1", "0.2.0"), Ordering::Less);
+        assert_eq!(compare_versions("0.2.0", "0.2.0-beta.1"), Ordering::Greater);
+        assert_eq!(
+            compare_versions("0.2.0-beta.2", "0.2.0-beta.10"),
+            Ordering::Less
+        );
+        assert_eq!(compare_versions("0.2.0-1", "0.2.0-alpha"), Ordering::Less);
+        assert_eq!(compare_versions("v1.0.0", "v1.0.1"), Ordering::Less);
+        assert_eq!(compare_versions("not-a-version", "1.0.0"), Ordering::Equal);
+    }
 }

@@ -296,17 +296,20 @@ fn visible_command() -> clap::Command {
             .action(ArgAction::Version)
             .help("Show version information"),
     );
-    grouped_help(endpoint::ENDPOINTS.iter().fold(
-        root.version(concat!("v", env!("VIBEST_VERSION"))),
-        |root, endpoint| {
-            let parents = endpoint
-                .command
-                .split_last()
-                .map(|(_, parents)| parents)
-                .unwrap_or_default();
-            graft(root, parents, endpoint::command(endpoint))
-        },
-    ))
+    grouped_help(
+        endpoint::ENDPOINTS.iter().fold(
+            root.disable_help_subcommand(true)
+                .version(concat!("v", env!("VIBEST_VERSION"))),
+            |root, endpoint| {
+                let parents = endpoint
+                    .command
+                    .split_last()
+                    .map(|(_, parents)| parents)
+                    .unwrap_or_default();
+                graft(root, parents, endpoint::command(endpoint))
+            },
+        ),
+    )
 }
 
 fn subcommand_path(matches: &ArgMatches) -> (Vec<&str>, &ArgMatches) {
@@ -319,14 +322,260 @@ fn subcommand_path(matches: &ArgMatches) -> (Vec<&str>, &ArgMatches) {
     (path, current)
 }
 
-pub fn run(args: &[OsString]) -> ExitCode {
-    let argv = std::iter::once(OsString::from("vibest")).chain(args.iter().cloned());
-    let matches = match command().try_get_matches_from(argv) {
-        Ok(matches) => matches,
-        Err(error) => {
-            let _ = error.print();
-            return ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(2));
+fn switch<'a>(command: &'a clap::Command, long: &str) -> Option<&'a Arg> {
+    command
+        .get_arguments()
+        .find(|arg| arg.get_long() == Some(long) && matches!(arg.get_action(), ArgAction::SetTrue))
+}
+
+fn takes_value(command: &clap::Command, long: &str) -> bool {
+    command.get_arguments().any(|arg| {
+        arg.get_long() == Some(long)
+            && matches!(arg.get_action(), ArgAction::Set | ArgAction::Append)
+    })
+}
+
+fn completable(command: &clap::Command) -> clap::Command {
+    let mut base = clap::Command::new(command.get_name().to_string())
+        .about(command.get_about().cloned().unwrap_or_default())
+        .aliases(
+            command
+                .get_all_aliases()
+                .map(str::to_string)
+                .collect::<Vec<_>>(),
+        )
+        .hide(command.is_hide_set())
+        .disable_version_flag(true)
+        .disable_help_subcommand(true);
+    if let Some(version) = command.get_version() {
+        base = base.version(version.to_string());
+    }
+    let with_args = command
+        .get_arguments()
+        .filter(|arg| !arg.is_hide_set())
+        .fold(base, |out, arg| {
+            let out = out.arg(arg.clone());
+            match arg.get_long() {
+                Some(long)
+                    if switch(command, long).is_some()
+                        && command
+                            .get_arguments()
+                            .all(|other| other.get_long() != Some(&format!("no-{long}"))) =>
+                {
+                    let negated = format!("no-{long}");
+                    out.arg(
+                        Arg::new(negated.clone())
+                            .long(negated)
+                            .action(ArgAction::SetTrue),
+                    )
+                }
+                _ => out,
+            }
+        });
+    command
+        .get_subcommands()
+        .fold(with_args, |out, sub| out.subcommand(completable(sub)))
+}
+
+fn bool_word(text: &str) -> Option<bool> {
+    match text {
+        "true" | "yes" | "on" | "1" | "y" => Some(true),
+        "false" | "no" | "off" | "0" | "n" => Some(false),
+        _ => None,
+    }
+}
+
+fn boolean_forms(root: &clap::Command, args: &[OsString]) -> Vec<OsString> {
+    let mut out = Vec::with_capacity(args.len());
+    let mut current = root;
+    let mut tokens = args.iter();
+    while let Some(token) = tokens.next() {
+        let Some(text) = token.to_str() else {
+            out.push(token.clone());
+            continue;
+        };
+        if text == "--" {
+            out.push(token.clone());
+            out.extend(tokens.by_ref().cloned());
+            break;
         }
+        if let Some(long) = text.strip_prefix("--") {
+            if let Some((name, value)) = long.split_once('=')
+                && switch(current, name).is_some()
+            {
+                match bool_word(value) {
+                    Some(true) => out.push(OsString::from(format!("--{name}"))),
+                    Some(false) => {}
+                    None => out.push(token.clone()),
+                }
+                continue;
+            }
+            if switch(current, long).is_some() {
+                let given = tokens
+                    .clone()
+                    .next()
+                    .and_then(|next| next.to_str())
+                    .and_then(bool_word);
+                if given.is_some() {
+                    tokens.next();
+                }
+                if given != Some(false) {
+                    out.push(token.clone());
+                }
+                continue;
+            }
+            if let Some(name) = long.strip_prefix("no-")
+                && switch(current, name).is_some()
+                && switch(current, long).is_none()
+            {
+                continue;
+            }
+            out.push(token.clone());
+            if !long.contains('=')
+                && takes_value(current, long)
+                && let Some(value) = tokens.next()
+            {
+                out.push(value.clone());
+            }
+            continue;
+        }
+        if let Some(short) = text.strip_prefix('-').and_then(single_char) {
+            let arg = current
+                .get_arguments()
+                .find(|arg| arg.get_short() == Some(short));
+            out.push(token.clone());
+            match arg.map(Arg::get_action) {
+                Some(ArgAction::SetTrue) => {
+                    let given = tokens
+                        .clone()
+                        .next()
+                        .and_then(|next| next.to_str())
+                        .and_then(bool_word);
+                    if given.is_some() {
+                        tokens.next();
+                    }
+                    if given == Some(false) {
+                        out.pop();
+                    }
+                }
+                Some(ArgAction::Set | ArgAction::Append) => {
+                    if let Some(value) = tokens.next() {
+                        out.push(value.clone());
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if let Some(sub) = current.find_subcommand(text) {
+            current = sub;
+        }
+        out.push(token.clone());
+    }
+    out
+}
+
+fn single_char(text: &str) -> Option<char> {
+    let mut chars = text.chars();
+    let only = chars.next()?;
+    chars.next().is_none().then_some(only)
+}
+
+fn flag_count(args: &[OsString], names: [&str; 2]) -> usize {
+    args.iter()
+        .map_while(|arg| arg.to_str().filter(|text| *text != "--"))
+        .filter(|text| names.contains(text))
+        .count()
+}
+
+fn asks_help(args: &[OsString]) -> bool {
+    args.iter()
+        .map_while(|arg| arg.to_str().filter(|text| *text != "--"))
+        .any(|text| {
+            text == "--help"
+                || text == "--no-help"
+                || text.starts_with("--help=")
+                || (text.starts_with('-')
+                    && !text.starts_with("--")
+                    && text[1..].chars().all(|ch| ch.is_ascii_alphabetic())
+                    && text.contains('h'))
+        })
+}
+
+pub fn builtin_flag(words: &[&str]) -> bool {
+    let args: Vec<OsString> = words.iter().map(OsString::from).collect();
+    asks_help(&args) || flag_count(&args, ["--version", "-v"]) > 0
+}
+
+fn empty_value(error: &clap::Error) -> bool {
+    use clap::error::{ContextKind, ContextValue};
+    let positional = matches!(
+        error.get(ContextKind::InvalidArg),
+        Some(ContextValue::String(arg)) if arg.starts_with('<')
+    );
+    positional
+        && matches!(
+            error.get(ContextKind::InvalidValue),
+            Some(ContextValue::String(value)) if value.is_empty()
+        )
+}
+
+fn repeated_builtin(args: &[OsString]) -> Option<&'static str> {
+    [("--help", "-h"), ("--version", "-v")]
+        .into_iter()
+        .find(|(long, short)| flag_count(args, [long, short]) > 1)
+        .map(|(long, _)| long)
+}
+
+fn named_command(root: &clap::Command, args: &[OsString]) -> clap::Command {
+    let mut current = root.clone();
+    current.build();
+    for name in args.iter().filter_map(|arg| arg.to_str()) {
+        match current.find_subcommand(name) {
+            Some(sub) => current = sub.clone(),
+            None if name.starts_with('-') => {}
+            None => break,
+        }
+    }
+    current
+}
+
+fn usage_failure(root: &clap::Command, args: &[OsString], error: &clap::Error) -> ExitCode {
+    use clap::error::ErrorKind;
+    let reported = matches!(
+        error.kind(),
+        ErrorKind::DisplayHelp
+            | ErrorKind::DisplayVersion
+            | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
+    );
+    let bare_group = error.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand;
+    if !asks_help(args) && (bare_group || (!reported && empty_value(error))) {
+        crate::write_stderr_line("vibest: invalid command arguments");
+        return ExitCode::from(2);
+    }
+    if !reported {
+        let _ = named_command(root, args).print_long_help();
+    }
+    if asks_help(args) && !reported {
+        return ExitCode::SUCCESS;
+    }
+    let _ = error.print();
+    ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(2))
+}
+
+pub fn run(args: &[OsString]) -> ExitCode {
+    if let Some(flag) = repeated_builtin(args) {
+        let _ = named_command(&command(), args).print_long_help();
+        crate::write_stderr_line(&format!(
+            "error: the argument '{flag}' cannot be used multiple times"
+        ));
+        return ExitCode::from(2);
+    }
+    let command = command();
+    let argv = std::iter::once(OsString::from("vibest")).chain(boolean_forms(&command, args));
+    let matches = match command.clone().try_get_matches_from(argv) {
+        Ok(matches) => matches,
+        Err(error) => return usage_failure(&command, args, &error),
     };
     let (path, leaf) = subcommand_path(&matches);
     if let Some(endpoint) = endpoint::find(&path) {
@@ -389,7 +638,12 @@ fn dispatch(cli: Cli) -> ExitCode {
                 Shell::Zsh => clap_complete::Shell::Zsh,
                 Shell::Fish => clap_complete::Shell::Fish,
             };
-            clap_complete::generate(shell, &mut visible_command(), "vibest", &mut script);
+            clap_complete::generate(
+                shell,
+                &mut completable(&visible_command()),
+                "vibest",
+                &mut script,
+            );
             let _ = write_stdout(&String::from_utf8_lossy(&script));
             ExitCode::SUCCESS
         }
@@ -397,5 +651,55 @@ fn dispatch(cli: Cli) -> ExitCode {
         Special::Server(command) => server::run(&command),
         Special::Auth(command) => auth::run(&command),
         Special::Secret(command) => secret::run(&command),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_flag_prints_package_version() {
+        assert_eq!(
+            visible_command().render_version(),
+            format!("vibest v{}\n", crate::VERSION)
+        );
+    }
+
+    #[test]
+    fn parses_boolean_literals() {
+        for truthy in ["true", "yes", "on", "1", "y"] {
+            assert_eq!(bool_word(truthy), Some(true));
+        }
+        for falsy in ["false", "no", "off", "0", "n"] {
+            assert_eq!(bool_word(falsy), Some(false));
+        }
+        for invalid in ["True", "FALSE", "Yes", "2", "", "true "] {
+            assert_eq!(bool_word(invalid), None);
+        }
+    }
+
+    #[test]
+    fn renders_each_shell_omitting_hidden_commands() {
+        let render = |shell| {
+            let mut script = Vec::new();
+            clap_complete::generate(
+                shell,
+                &mut completable(&visible_command()),
+                "vibest",
+                &mut script,
+            );
+            String::from_utf8(script).expect("utf8")
+        };
+        let bash = render(clap_complete::Shell::Bash);
+        let zsh = render(clap_complete::Shell::Zsh);
+        let fish = render(clap_complete::Shell::Fish);
+        assert!(zsh.starts_with("#compdef vibest\n"));
+        assert!(bash.contains("vibest__subcmd__update"));
+        assert!(!bash.contains("vibest__subcmd__connect"));
+        assert!(zsh.contains("'update:"));
+        assert!(!zsh.contains("'connect:"));
+        assert!(fish.contains("-a \"update\""));
+        assert!(!fish.contains("-a \"connect\""));
     }
 }

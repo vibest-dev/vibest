@@ -1,8 +1,8 @@
 use std::env;
 
-use crate::paths::encode_uri_component;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use vibest_api_types::{PROTOCOL, headers};
+use vibest_sock::encode_uri_component;
 
 use crate::error::ApiError;
 
@@ -145,10 +145,11 @@ pub(crate) fn insert_header(map: &mut HeaderMap, name: &str, value: &str) -> Res
             name: name.to_string(),
             value: value.to_string(),
         })?;
-    let header_value = HeaderValue::from_str(value).map_err(|_| ApiError::InvalidHeader {
-        name: name.to_string(),
-        value: value.to_string(),
-    })?;
+    let header_value =
+        HeaderValue::from_bytes(value.as_bytes()).map_err(|_| ApiError::InvalidHeader {
+            name: name.to_string(),
+            value: value.to_string(),
+        })?;
     map.insert(header_name, header_value);
     Ok(())
 }

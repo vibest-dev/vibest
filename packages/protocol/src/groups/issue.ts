@@ -34,8 +34,12 @@ export const IssueGroup = HttpApiGroup.make("server.issue")
         args: ["title"],
         fields: {
           status: "backlog, todo, in_progress, in_review, blocked, done or canceled",
-          sessions: { name: "session", help: "A session working on it (ses_… or a unique prefix). Repeat for each" },
-          artifacts: { name: "artifact", help: ARTIFACT_HELP },
+          sessions: {
+            name: "session",
+            help: "A session working on it (ses_… or a unique prefix). Repeat for each",
+            default: [],
+          },
+          artifacts: { name: "artifact", help: ARTIFACT_HELP, default: [] },
         },
       }),
     ),
@@ -55,10 +59,10 @@ export const IssueGroup = HttpApiGroup.make("server.issue")
           ref: ISSUE_REF,
           title: "Its new title",
           status: "Its new status",
-          addSessions: { name: "add-session", help: "Link a session to it. Repeat for each" },
-          removeSessions: { name: "remove-session", help: "Unlink a session from it. Repeat for each" },
-          addArtifacts: { name: "add-artifact", help: "Add an artifact: " + ARTIFACT_HELP },
-          removeArtifacts: { name: "remove-artifact", help: "Remove an artifact. Repeat for each" },
+          addSessions: { name: "add-session", help: "Link a session to it. Repeat for each", default: [] },
+          removeSessions: { name: "remove-session", help: "Unlink a session from it. Repeat for each", default: [] },
+          addArtifacts: { name: "add-artifact", help: "Add an artifact: " + ARTIFACT_HELP, default: [] },
+          removeArtifacts: { name: "remove-artifact", help: "Remove an artifact. Repeat for each", default: [] },
         },
       }),
     ),
@@ -84,6 +88,7 @@ export const IssueGroup = HttpApiGroup.make("server.issue")
     }).pipe(
       command("Get one issue and its sessions", {
         command: "issue get",
+        output: "titled",
         about: "One issue and the sessions on it",
         args: ["ref"],
         fields: { ref: ISSUE_REF },

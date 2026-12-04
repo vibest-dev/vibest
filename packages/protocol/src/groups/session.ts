@@ -79,7 +79,12 @@ export const SessionGroup = HttpApiGroup.make("server.session")
         about:
           "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, waiting for machine, running, idle, stopped, refused or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
         fields: {
-          stopped: { name: "all", short: "a", help: "Include sessions that are not running, archived ones too" },
+          stopped: {
+            name: "all",
+            short: "a",
+            help: "Include sessions that are not running, archived ones too",
+            default: false,
+          },
           issue: "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
         },
         hide: ["all"],
@@ -121,7 +126,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
         args: ["id"],
         fields: {
           id: SESSION_ID_HELP,
-          lines: { short: "n", help: "How many of the last lines to print, at most 500. Default 30" },
+          lines: { short: "n", help: "How many of the last lines to print, at most 500. Default 30", integer: true },
         },
         output: "terminal",
       }),
@@ -245,6 +250,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
               "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
           },
           hide: ["from"],
+          output: "queued",
         }),
       ),
   )
@@ -331,7 +337,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
           args: ["id"],
           fields: {
             id: SESSION_ID_HELP,
-            keepWorktree: "End the session and keep its worktree",
+            keepWorktree: { help: "End the session and keep its worktree", default: false },
           },
         }),
       ),

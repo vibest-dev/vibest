@@ -23,9 +23,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use vibest_api::{CallerHeaders, Method, encode_uri_component};
+use vibest_api::{Method, encode_uri_component};
 
-use crate::rpc::{execute_json, probe, write_stderr_line};
+use crate::rpc::{execute_json, write_stderr_line};
 
 const PING_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -114,13 +114,11 @@ pub(crate) fn strip_null_fields(obj: &mut Map<String, Value>, keys: &[&str]) {
 }
 
 pub(crate) fn probe_ping(socket: &Path) -> Option<Map<String, Value>> {
-    let Value::Object(obj) = probe(
-        socket,
-        "/api/daemon/ping",
-        CallerHeaders::protocol_only(),
-        PING_TIMEOUT,
-    )?
-    else {
+    let response = vibest_sock::get(socket, "/api/daemon/ping", &[], PING_TIMEOUT).ok()?;
+    if !response.is_success() {
+        return None;
+    }
+    let Value::Object(obj) = serde_json::from_slice::<Value>(&response.body).ok()? else {
         return None;
     };
     obj.get("version").and_then(Value::as_str)?;
@@ -147,4 +145,39 @@ pub(crate) fn build_query(base: &str, params: &[(&str, Option<&str>)]) -> String
         }
     }
     route
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_path_matches_node_path_resolve() {
+        let cwd = Path::new("/Users/dinq/work/repo");
+        let resolve = |raw: &str| resolve_lexical_path(cwd, raw).to_str().map(str::to_owned);
+        assert_eq!(resolve(".").as_deref(), Some("/Users/dinq/work/repo"));
+        assert_eq!(resolve("").as_deref(), Some("/Users/dinq/work/repo"));
+        assert_eq!(resolve("..").as_deref(), Some("/Users/dinq/work"));
+        assert_eq!(
+            resolve("../other/sub/").as_deref(),
+            Some("/Users/dinq/work/other/sub")
+        );
+        assert_eq!(resolve("/abs/path/").as_deref(), Some("/abs/path"));
+        assert_eq!(
+            resolve("/abs/../clean/./dir/").as_deref(),
+            Some("/clean/dir")
+        );
+        assert_eq!(resolve("/").as_deref(), Some("/"));
+        assert_eq!(resolve("/../..").as_deref(), Some("/"));
+    }
+
+    #[test]
+    fn is_project_prefix_matches_schema_regex() {
+        assert!(is_project_prefix("prj_12345678"));
+        assert!(is_project_prefix("prj_1234567890abcdef1234567890"));
+        assert!(!is_project_prefix("prj_1234567"));
+        assert!(!is_project_prefix("prj_1234567890abcdef12345678901"));
+        assert!(!is_project_prefix("prj_1234-678"));
+        assert!(!is_project_prefix("./prj_12345678"));
+    }
 }

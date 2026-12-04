@@ -40,6 +40,10 @@ fn call(
 }
 
 fn answered(body: &str) -> Vec<Option<(&'static str, String)>> {
+    vec![Some(("200 OK", body.to_string()))]
+}
+
+fn pinged(body: &str) -> Vec<Option<(&'static str, String)>> {
     vec![
         Some(("200 OK", ping_body(true))),
         Some(("200 OK", body.to_string())),
@@ -56,7 +60,7 @@ fn body_of(request: &CapturedRequest) -> Value {
 #[test]
 fn generated_commands_send_the_request_their_flags_describe() {
     let cases: Vec<(&[&str], &str, &str, Value)> = vec![
-        (&["ls"], "GET", "/api/session", Value::Null),
+        (&["ls"], "GET", "/api/session?stopped=false", Value::Null),
         (
             &["ls", "-a"],
             "GET",
@@ -66,7 +70,7 @@ fn generated_commands_send_the_request_their_flags_describe() {
         (
             &["ls", "--issue", "I-2"],
             "GET",
-            "/api/session?issue=I-2",
+            "/api/session?stopped=false&issue=I-2",
             Value::Null,
         ),
         (
@@ -105,7 +109,7 @@ fn generated_commands_send_the_request_their_flags_describe() {
             ],
             "POST",
             "/api/issue",
-            json!({"title": "Ship login", "status": "backlog", "sessions": ["ses_1"]}),
+            json!({"title": "Ship login", "status": "backlog", "sessions": ["ses_1"], "artifacts": []}),
         ),
         (
             &[
@@ -117,7 +121,12 @@ fn generated_commands_send_the_request_their_flags_describe() {
             ],
             "PATCH",
             "/api/issue/I-1",
-            json!({"addArtifacts": ["artifacts/plan.md"]}),
+            json!({
+                "addSessions": [],
+                "removeSessions": [],
+                "addArtifacts": ["artifacts/plan.md"],
+                "removeArtifacts": []
+            }),
         ),
         (
             &["issue", "ls", "--status", "todo"],
@@ -145,17 +154,35 @@ fn generated_commands_send_the_request_their_flags_describe() {
         ),
     ];
     for (args, method, route, body) in cases {
-        let called = call(args, answered(r#"{"ok":true}"#), None);
+        let preflight = args.first() == Some(&"automation") && args.get(1) == Some(&"run-now");
+        let (reply, printed) = match args[0] {
+            "ls" => (r#"{"sessions":[]}"#, r#"{"sessions":[]}"#),
+            "result" => (r#"{"name":"n"}"#, r#"{"title":"n"}"#),
+            _ => (r#"{"ok":true}"#, r#"{"ok":true}"#),
+        };
+        let answers = if preflight {
+            pinged(reply)
+        } else {
+            answered(reply)
+        };
+        let called = call(args, answers, None);
         assert_eq!(called.status, Some(0), "{args:?}: {}", called.stderr);
-        let request = &called.requests[1];
-        assert_eq!(called.requests[0].route, "/api/daemon/ping");
+        let request = called.requests.last().expect("a request");
+        assert_eq!(
+            called.requests.len(),
+            1 + usize::from(preflight),
+            "{args:?}"
+        );
+        if preflight {
+            assert_eq!(called.requests[0].route, "/api/daemon/ping");
+        }
         assert_eq!(
             (request.method.as_str(), request.route.as_str()),
             (method, route),
             "{args:?}"
         );
         assert_eq!(body_of(request), body, "{args:?}");
-        assert_eq!(called.stdout, "{\"ok\":true}\n", "{args:?}");
+        assert_eq!(called.stdout, format!("{printed}\n"), "{args:?}");
     }
 }
 
@@ -168,7 +195,7 @@ fn session_listings_show_the_session_name_as_title() {
     );
     assert_eq!(
         listed.stdout,
-        "{\"sessions\":[{\"id\":\"ses_1\",\"title\":\"Build feature\"}],\"machines\":[]}\n"
+        "{\"sessions\":[{\"title\":\"Build feature\",\"id\":\"ses_1\"}],\"machines\":[]}\n"
     );
     let one = call(
         &["result", "ses_1"],
@@ -177,7 +204,7 @@ fn session_listings_show_the_session_name_as_title() {
     );
     assert_eq!(
         one.stdout,
-        "{\"id\":\"ses_1\",\"title\":\"Fix\",\"reply\":null}\n"
+        "{\"title\":\"Fix\",\"id\":\"ses_1\",\"reply\":null}\n"
     );
 }
 
@@ -188,7 +215,7 @@ fn peek_prints_the_terminal_text_and_notes_where_it_is() {
         answered(r#"{"text":"line one","terminal":{"target":{"pane":"p1"}},"view":"hidden"}"#),
         None,
     );
-    assert_eq!(called.requests[1].route, "/api/session/ses_9/peek?lines=40");
+    assert_eq!(called.requests[0].route, "/api/session/ses_9/peek?lines=40");
     assert_eq!(called.stdout, "line one\n");
     assert_eq!(called.stderr, "terminal here: p1\nnot shown here: hidden\n");
 }
@@ -197,14 +224,14 @@ fn peek_prints_the_terminal_text_and_notes_where_it_is() {
 fn send_reads_stdin_and_refuses_an_empty_message() {
     let sent = call(
         &["send", "ses_1", "-"],
-        answered(r#"{"id":"ses_1"}"#),
+        pinged(r#"{"id":"ses_1"}"#),
         Some(b"from stdin"),
     );
     assert_eq!(sent.status, Some(0), "{}", sent.stderr);
     let body = body_of(&sent.requests[1]);
     assert_eq!(body["message"], "from stdin");
     assert!(body["request"].as_str().is_some_and(is_uuid_v4));
-    assert_eq!(sent.stdout, "{\"id\":\"ses_1\"}\n");
+    assert_eq!(sent.stdout, "{\"id\":\"ses_1\",\"queued\":true}\n");
 
     let dir = TempDir::new("empty-send");
     let stub = dir.0.join("stub-server");
@@ -224,13 +251,10 @@ fn send_reads_stdin_and_refuses_an_empty_message() {
 fn server_errors_and_protocol_mismatches_reach_stderr() {
     let missing = call(
         &["result", "ses_x"],
-        vec![
-            Some(("200 OK", ping_body(true))),
-            Some((
-                "404 Not Found",
-                r#"{"_tag":"NoSuchSession","id":"ses_x"}"#.to_string(),
-            )),
-        ],
+        vec![Some((
+            "404 Not Found",
+            r#"{"_tag":"NoSuchSession","id":"ses_x"}"#.to_string(),
+        ))],
         None,
     );
     assert_eq!(missing.status, Some(1));
@@ -241,7 +265,7 @@ fn server_errors_and_protocol_mismatches_reach_stderr() {
     );
 
     let newer = call(
-        &["ls"],
+        &["send", "ses_1", "hi"],
         vec![Some((
             "200 OK",
             r#"{"protocol":999,"version":"9.0.0"}"#.to_string(),

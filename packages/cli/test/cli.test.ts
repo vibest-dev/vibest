@@ -125,7 +125,7 @@ describe("vibest CLI without vibestd", () => {
         const d = yield* fakeServer({ requests: true }, (n) => (n === 1 ? undefined : { id }))
         const r = yield* d.send
         assert.strictEqual(r.code, 0, r.stderr)
-        assert.deepStrictEqual(decodeJson(r.stdout), { id })
+        assert.deepStrictEqual(decodeJson(r.stdout), { id, queued: true })
         assert.lengthOf(d.sends, 2)
         assert.match(d.sends[0]!.request!, /^[0-9a-f-]{36}$/)
         assert.strictEqual(d.sends[1]!.request, d.sends[0]!.request)
@@ -279,7 +279,7 @@ describe("vibest run links and vibest session link/unlink", () => {
 
         const bad = yield* d.run(["session", "link", "--chain", "a", "--to", "b"])
         assert.notStrictEqual(bad.code, 0, bad.stdout)
-        assert.include(bad.stderr, "cannot be used with")
+        assert.include(bad.stderr, "EmptyInput: give --chain or --to, not both")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     TIMEOUT,
   )

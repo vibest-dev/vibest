@@ -67,8 +67,8 @@ pub struct UpdateCommand {
         help = "Restart agents still on the old version without asking. For a shell with no terminal"
     )]
     pub yes: bool,
-    #[arg(long, hide = true)]
-    pub restart_agents_after: Option<u32>,
+    #[arg(long, hide = true, value_parser = crate::endpoint::integer, allow_negative_numbers = true)]
+    pub restart_agents_after: Option<i64>,
 }
 
 async fn newer_release(
@@ -412,7 +412,10 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
         );
     }
 
-    if let Some(after_pid) = command.restart_agents_after {
+    if let Some(after_pid) = command
+        .restart_agents_after
+        .and_then(|pid| u32::try_from(pid).ok())
+    {
         return restart_agents(VERSION, command.yes, RestartCaller::Update, after_pid).await;
     }
 
@@ -563,6 +566,13 @@ async fn run_async(command: &UpdateCommand) -> Result<(), String> {
 }
 
 pub fn run(command: &UpdateCommand) -> ExitCode {
+    if command
+        .restart_agents_after
+        .is_some_and(|pid| u32::try_from(pid).is_err())
+    {
+        write_stderr_line("vibest: invalid command arguments");
+        return ExitCode::from(2);
+    }
     match block_on(run_async(command)) {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {

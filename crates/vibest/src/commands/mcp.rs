@@ -94,7 +94,12 @@ pub enum McpCommand {
             help = "Restrict mounted MCP servers (repeat for multiple servers)"
         )]
         servers: Vec<String>,
-        #[arg(long, help = "Execution timeout in milliseconds (default 30000)")]
+        #[arg(
+            long,
+            value_parser = crate::endpoint::integer,
+            allow_negative_numbers = true,
+            help = "Execution timeout in milliseconds (default 30000)"
+        )]
         timeout: Option<i64>,
     },
 }

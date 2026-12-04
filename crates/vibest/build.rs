@@ -149,7 +149,7 @@ fn hint<'a>(cli: &'a Value, field: &str) -> (Option<&'a str>, &'a Value) {
     }
 }
 
-fn endpoint_params(root: &Value, operation: &Value, cli: &Value) -> (String, bool, bool) {
+fn endpoint_params(root: &Value, operation: &Value, cli: &Value) -> (String, bool, bool, String) {
     let mut fields: Vec<(String, &str, bool, &Value)> = Vec::new();
     for parameter in operation["parameters"].as_array().into_iter().flatten() {
         let place = if parameter["in"] == "path" {
@@ -200,6 +200,11 @@ fn endpoint_params(root: &Value, operation: &Value, cli: &Value) -> (String, boo
         .filter_map(Value::as_str)
         .collect();
     let mut request_id = false;
+    let body_order: Vec<&str> = fields
+        .iter()
+        .filter(|(_, place, _, _)| *place == "Body")
+        .map(|(field, _, _, _)| field.as_str())
+        .collect();
     let mut rendered = Vec::new();
     for (field, place, required, schema) in &fields {
         if place == &"Body" && field == "request" {
@@ -209,8 +214,11 @@ fn endpoint_params(root: &Value, operation: &Value, cli: &Value) -> (String, boo
         if hidden.contains(&field.as_str()) {
             continue;
         }
-        let (kind, list, choices) = field_kind(root, schema);
         let (help, entry) = hint(cli, field);
+        let (kind, list, choices) = match field_kind(root, schema) {
+            (_, list, choices) if entry["integer"] == true => ("Int", list, choices),
+            typed => typed,
+        };
         let name = entry["name"]
             .as_str()
             .map(str::to_string)
@@ -219,20 +227,18 @@ fn endpoint_params(root: &Value, operation: &Value, cli: &Value) -> (String, boo
             .as_str()
             .and_then(|short| short.chars().next());
         let position = args.iter().position(|arg| arg == field);
-        rendered.push((position, format!(
-            "Param {{ field: {field:?}, name: {name:?}, short: {short:?}, help: {help:?}, place: Place::{place}, kind: Kind::{kind}, list: {list}, required: {required}, positional: {positional}, stdin: {stdin}, choices: &{choices:?} }}",
+        rendered.push(format!(
+            "Param {{ field: {field:?}, name: {name:?}, short: {short:?}, help: {help:?}, place: Place::{place}, kind: Kind::{kind}, list: {list}, required: {required}, index: {position:?}, stdin: {stdin}, choices: &{choices:?}, default: {default} }}",
             help = help.unwrap_or(""),
-            positional = position.is_some(),
             stdin = entry["stdin"].as_bool().unwrap_or(false),
-        )));
+            default = match &entry["default"] {
+                Value::Null => "None".to_string(),
+                json => format!("Some({:?})", json.to_string()),
+            },
+        ));
     }
-    rendered.sort_by_key(|(position, _)| position.unwrap_or(usize::MAX));
-    let params = rendered
-        .into_iter()
-        .map(|(_, param)| param)
-        .collect::<Vec<_>>()
-        .join(", ");
-    (params, has_body, request_id)
+    let params = rendered.join(", ");
+    (params, has_body, request_id, format!("{body_order:?}"))
 }
 
 fn kebab(field: &str) -> String {
@@ -269,15 +275,24 @@ fn generate_endpoints(out_dir: &Path) {
                 .expect("x-cli command")
                 .split(' ')
                 .collect();
-            let (params, has_body, request_id) = endpoint_params(&root, operation, cli);
+            let (params, has_body, request_id, body) = endpoint_params(&root, operation, cli);
+            let preflight = cli["preflight"].as_bool().unwrap_or(false);
+            let aliases: Vec<&str> = cli["aliases"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
             let output = match cli["output"].as_str() {
                 Some("titled") => "Titled",
                 Some("terminal") => "Terminal",
+                Some("queued") => "Queued",
+                Some("removed") => "Removed",
                 _ => "Json",
             };
             let _ = writeln!(
                 generated,
-                "    Endpoint {{ command: &{command:?}, method: {method:?}, path: {path:?}, summary: {summary:?}, about: {about:?}, output: Output::{output}, has_body: {has_body}, request_id: {request_id}, params: &[{params}] }},",
+                "    Endpoint {{ command: &{command:?}, method: {method:?}, path: {path:?}, summary: {summary:?}, about: {about:?}, output: Output::{output}, has_body: {has_body}, request_id: {request_id}, preflight: {preflight}, aliases: &{aliases:?}, body: &{body}, params: &[{params}] }},",
                 method = method.to_ascii_uppercase(),
                 summary = operation["summary"].as_str().unwrap_or(""),
                 about = cli["about"].as_str().expect("x-cli about"),

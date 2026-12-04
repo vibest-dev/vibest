@@ -127,13 +127,11 @@ pub fn format_incompatible_server(socket: &Path, ping: &PingResult) -> String {
 }
 
 fn probe_ping_result(socket: &Path) -> Option<PingResult> {
-    let value = probe(
-        socket,
-        "/api/daemon/ping",
-        CallerHeaders::protocol_only(),
-        PING_PROBE_TIMEOUT,
-    )?;
-    serde_json::from_value(value).ok()
+    let response = vibest_sock::get(socket, "/api/daemon/ping", &[], PING_PROBE_TIMEOUT).ok()?;
+    if !response.is_success() {
+        return None;
+    }
+    serde_json::from_slice::<PingResult>(&response.body).ok()
 }
 
 fn incompatible_server_from_body(socket: &Path, body: Option<&Map<String, Value>>) -> String {
@@ -282,11 +280,43 @@ pub fn dispatch_connect_error(error: ServerConnectError) -> ExitCode {
     ExitCode::FAILURE
 }
 
-pub fn api_error_line(error: ApiError) -> String {
-    if !error.is_protocol_rejected() {
-        return error.to_string();
+fn transport_failure(error: &(dyn std::error::Error + 'static)) -> String {
+    let mut source = error.source();
+    while let Some(cause) = source {
+        if let Some(io) = cause.downcast_ref::<std::io::Error>() {
+            let code = match io.kind() {
+                std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::UnexpectedEof => {
+                    "ECONNRESET"
+                }
+                std::io::ErrorKind::ConnectionAborted => "ECONNABORTED",
+                std::io::ErrorKind::BrokenPipe => "EPIPE",
+                std::io::ErrorKind::PermissionDenied => "EACCES",
+                std::io::ErrorKind::InvalidInput => "EINVAL",
+                _ => "EIO",
+            };
+            return format!("{code}: {io}");
+        }
+        source = cause.source();
     }
+    "ECONNRESET: socket hang up".to_string()
+}
+
+pub fn api_error_line(error: ApiError) -> String {
     let socket = socket_path_in(&vibest_home());
+    if error.is_connect_error() {
+        return format!(
+            "ServerUnavailable: vibestd did not answer on {}",
+            socket.display()
+        );
+    }
+    match &error {
+        ApiError::Http(http) if http.is_timeout() => {
+            return "Timeout: request timed out".to_string();
+        }
+        ApiError::Http(http) => return transport_failure(http),
+        _ if !error.is_protocol_rejected() => return error.to_string(),
+        _ => {}
+    }
     let body = match &error {
         ApiError::Tagged(tagged) => Some(&tagged.body),
         _ => None,
@@ -294,20 +324,62 @@ pub fn api_error_line(error: ApiError) -> String {
     incompatible_server_from_body(&socket, body)
 }
 
+fn http_status_line(status: u16, body: &str) -> String {
+    let message = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|value| value.get("message")?.as_str().map(str::to_owned))
+        .filter(|message| !message.is_empty());
+    match (message, body.trim()) {
+        (Some(message), _) => format!("HTTP {status}: {message}"),
+        (None, "") => format!("HTTP {status}"),
+        (None, text) => format!("HTTP {status}: {text}"),
+    }
+}
+
+pub fn raw_error_line(error: ApiError) -> String {
+    match error {
+        ApiError::Decode { .. } => "InvalidResponse: malformed JSON response".to_string(),
+        ApiError::Status {
+            status, ref body, ..
+        } if !error.is_protocol_rejected() => http_status_line(status, body),
+        other => api_error_line(other),
+    }
+}
+
 pub fn dispatch_api_error(error: ApiError) -> ExitCode {
     write_stderr_line(&api_error_line(error));
     ExitCode::FAILURE
+}
+
+pub async fn call_autostart(
+    caller: &CallerContext,
+    method: Method,
+    path: &str,
+    query: &[(String, String)],
+    body: Option<&Value>,
+) -> Result<Option<Value>, String> {
+    let socket = socket_path_in(&vibest_home());
+    let client = Client::unix_with_headers(&socket, caller.to_api_headers())
+        .map_err(|error| error.to_string())?;
+    match client.call(method.clone(), path, query, body).await {
+        Err(error) if error.is_connect_error() => {
+            ensure_server_async(&socket, caller.session_id.is_some())
+                .await
+                .map_err(|error| error.0)?;
+            client
+                .call(method, path, query, body)
+                .await
+                .map_err(raw_error_line)
+        }
+        answered => answered.map_err(raw_error_line),
+    }
 }
 
 pub fn request_json(method: Method, route: &str, body: Option<&Value>) -> Result<Value, String> {
     let caller = CallerContext::from_env()
         .ok_or_else(|| "IoError: could not determine current directory".to_string())?;
     block_on(async {
-        let (client, _) = connect_api_async(&caller).await.map_err(|error| error.0)?;
-        let value = client
-            .call(method, route, &[], body)
-            .await
-            .map_err(api_error_line)?;
+        let value = call_autostart(&caller, method, route, &[], body).await?;
         Ok(value.unwrap_or_default())
     })
 }
@@ -425,5 +497,126 @@ where
             ExitCode::FAILURE
         }
         Err(BridgeError::Api(error)) => dispatch_api_error(error),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classify_response_reports_incompatible_server_on_426_and_409_protocol_rejected() {
+        let missing_sock = Path::new("/tmp/vibest-nonexistent-protocol-test.sock");
+        let r426 = incompatible_server_from_body(
+            missing_sock,
+            serde_json::from_str::<Value>(
+                r#"{"protocol":1,"version":"0.0.1","message":"upgrade"}"#,
+            )
+            .ok()
+            .as_ref()
+            .and_then(Value::as_object),
+        );
+        let stderr_line = r426;
+        assert!(stderr_line.starts_with("IncompatibleServer: "));
+        assert!(stderr_line.contains("0.0.1"));
+        assert!(stderr_line.contains("vibest update"));
+
+        let r409 = incompatible_server_from_body(missing_sock, serde_json::from_str::<Value>(r#"{"_tag":"ProtocolRejected","protocol":999,"version":"9.9.9","message":"mismatch","action":"vibest update","method":"session.send","callerProtocol":"20"}"#).ok().as_ref().and_then(Value::as_object));
+        let stderr_line = r409;
+        assert!(stderr_line.starts_with("IncompatibleServer: "));
+        assert!(stderr_line.contains("9.9.9"));
+        assert!(stderr_line.contains("protocol 999"));
+        assert!(stderr_line.contains("vibest update"));
+    }
+
+    #[test]
+    fn classify_response_formats_direct_and_computed_tagged_errors() {
+        let cases = [
+            (
+                404,
+                r#"{"_tag":"NoSuchSession","id":"ses_1","message":"no session ses_1"}"#,
+                "NoSuchSession: no session ses_1",
+            ),
+            (
+                422,
+                r#"{"_tag":"NotInRepository","path":"/tmp/plain"}"#,
+                "NotInRepository: /tmp/plain is not inside a git repository",
+            ),
+            (
+                409,
+                r#"{"_tag":"AmbiguousSession","prefix":"ses_a","matches":["ses_a1","ses_a2"]}"#,
+                "AmbiguousSession: ses_a matches ses_a1, ses_a2; retry with more characters of the session id",
+            ),
+            (
+                404,
+                r#"{"_tag":"UnknownMachine","machine":"box","machines":[]}"#,
+                "UnknownMachine: unknown machine \"box\"; none is added (vibest machine add)",
+            ),
+            (
+                404,
+                r#"{"_tag":"UnknownMachine","machine":"box","machines":["mini","studio"]}"#,
+                "UnknownMachine: unknown machine \"box\"; machines: mini, studio",
+            ),
+            (
+                404,
+                r#"{"_tag":"NoSuchIssue","ref":"I-9"}"#,
+                "NoSuchIssue: no issue I-9 in this project",
+            ),
+            (
+                409,
+                r#"{"_tag":"AmbiguousIssue","prefix":"iss_a","matches":["iss_a1","iss_a2"]}"#,
+                "AmbiguousIssue: iss_a matches iss_a1, iss_a2; retry with more characters of the issue id",
+            ),
+            (
+                404,
+                r#"{"_tag":"NoSuchAttention","ref":"att_1"}"#,
+                "NoSuchAttention: no attention item att_1 in this project",
+            ),
+            (
+                409,
+                r#"{"_tag":"AmbiguousAttention","prefix":"att_a","matches":["att_a1","att_a2"]}"#,
+                "AmbiguousAttention: att_a matches att_a1, att_a2; retry with more characters of the attention id",
+            ),
+            (
+                404,
+                r#"{"_tag":"NoSuchProject","project":"/tmp/missing"}"#,
+                "NoSuchProject: no project /tmp/missing on this machine",
+            ),
+            (
+                503,
+                r#"{"_tag":"DaemonStopping","method":"session.send"}"#,
+                "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)",
+            ),
+            (
+                422,
+                r#"{"_tag":"NoCallingSession"}"#,
+                "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal",
+            ),
+        ];
+        for (status, body, expected) in cases {
+            assert_eq!(
+                raw_error_line(ApiError::from_error_response(status, body.as_bytes())),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn classify_response_formats_unknown_tags_and_http_errors() {
+        for (status, body, expected) in [
+            (400, r#"{"_tag":"FutureError","code":123}"#, "FutureError"),
+            (
+                500,
+                r#"{"message":"internal boom"}"#,
+                "HTTP 500: internal boom",
+            ),
+            (502, "bad gateway\n", "HTTP 502: bad gateway"),
+            (500, "", "HTTP 500"),
+        ] {
+            assert_eq!(
+                raw_error_line(ApiError::from_error_response(status, body.as_bytes())),
+                expected
+            );
+        }
     }
 }

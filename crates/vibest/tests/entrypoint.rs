@@ -136,15 +136,31 @@ fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
     let dir = TempDir::new("usage-native");
     let missing_cli = dir.0.join("does-not-exist");
 
-    for (argv, expected_stderr) in [
+    for (argv, expected_usage, expected_stderr) in [
         (
             &["skill", "list"][..],
-            "error: unrecognized subcommand 'list'",
+            "Usage: vibest skill <COMMAND>",
+            "error: unrecognized subcommand 'list'\n\n  tip: a similar subcommand exists: 'ls'\n\nUsage: vibest skill <COMMAND>\n\nFor more information, try '--help'.\n",
         ),
-        (&["ls", "--al"], "error: unexpected argument '--al' found"),
+        (
+            &["ls", "--al"],
+            "Usage: vibest ls [OPTIONS]",
+            "error: unexpected argument '--al' found\n\n  tip: a similar argument exists: '--all'\n\nUsage: vibest ls --all\n\nFor more information, try '--help'.\n",
+        ),
+        (
+            &["--help", "--help"],
+            "Usage: vibest [OPTIONS]",
+            "error: the argument '--help' cannot be used multiple times\n",
+        ),
         (
             &["peek", "-n", "abc"],
-            "error: the following required arguments were not provided",
+            "Usage: vibest peek [OPTIONS] <id>",
+            "error: invalid value 'abc' for '--lines <lines>': Expected a string representing a finite number\n\nFor more information, try '--help'.\n",
+        ),
+        (
+            &["peek", "-n", "5"],
+            "Usage: vibest peek [OPTIONS] <id>",
+            "error: the following required arguments were not provided:\n  <id>\n\nUsage: vibest peek --lines <lines> <id>\n\nFor more information, try '--help'.\n",
         ),
     ] {
         let out = Command::new(BIN)
@@ -156,11 +172,10 @@ fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
             .expect("run vibest usage error");
 
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {:?}", out);
+        let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(
-            stderr.starts_with(expected_stderr),
-            "{argv:?} stderr: {stderr}"
-        );
+        assert!(stdout.contains(expected_usage), "{argv:?} stdout: {stdout}");
+        assert_eq!(stderr, expected_stderr, "{argv:?} stderr mismatch");
     }
 }
 

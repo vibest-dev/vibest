@@ -77,7 +77,7 @@ export const AttentionGroup = HttpApiGroup.make("server.attention")
       command("List attention items", {
         command: "attention ls",
         about: "This project's open items, the most recently changed first",
-        fields: { all: "Resolved items too" },
+        fields: { all: { help: "Resolved items too", default: false } },
       }),
     ),
   )

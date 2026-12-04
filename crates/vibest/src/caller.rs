@@ -94,3 +94,95 @@ pub fn command_line(command: &str, args: &[Option<&str>]) -> String {
         .flatten()
         .fold(command.to_string(), |line, arg| format!("{line} {arg}"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vibest_api_types::PROTOCOL;
+
+    fn header_value(ctx: &CallerContext, name: &str) -> Option<String> {
+        ctx.to_api_headers()
+            .to_header_map()
+            .expect("headers")
+            .get(name)
+            .map(|value| String::from_utf8(value.as_bytes().to_vec()).expect("utf8 header"))
+    }
+
+    #[test]
+    fn cli_caller_emits_protocol_caller_and_repository_only() {
+        let ctx = CallerContext {
+            repository_root: "/tmp/my repo".to_string(),
+            session_id: None,
+            project_id: Some("prj_ignored".to_string()),
+            harness: Some("claude".to_string()),
+            runtime: Some("herdr".to_string()),
+            process: Some("42".to_string()),
+        };
+        assert_eq!(
+            header_value(&ctx, "vibest-protocol"),
+            Some(PROTOCOL.to_string())
+        );
+        assert_eq!(header_value(&ctx, "vibest-caller").as_deref(), Some("cli"));
+        assert_eq!(
+            header_value(&ctx, "vibest-repository").as_deref(),
+            Some("/tmp/my repo")
+        );
+        for absent in [
+            "vibest-session-id",
+            "vibest-project-id",
+            "vibest-cwd",
+            "vibest-harness",
+            "vibest-runtime",
+            "vibest-process",
+        ] {
+            assert_eq!(header_value(&ctx, absent), None, "{absent}");
+        }
+    }
+
+    #[test]
+    fn session_caller_emits_full_session_identity_headers() {
+        let ctx = CallerContext {
+            repository_root: "/tmp/my repo/中文".to_string(),
+            session_id: Some("ses_abc".to_string()),
+            project_id: Some("prj_123".to_string()),
+            harness: Some("pi".to_string()),
+            runtime: Some("hc".to_string()),
+            process: Some("99".to_string()),
+        };
+        assert_eq!(
+            header_value(&ctx, "vibest-caller").as_deref(),
+            Some("session")
+        );
+        assert_eq!(
+            header_value(&ctx, "vibest-session-id").as_deref(),
+            Some("ses_abc")
+        );
+        assert_eq!(
+            header_value(&ctx, "vibest-project-id").as_deref(),
+            Some("prj_123")
+        );
+        assert_eq!(header_value(&ctx, "vibest-harness").as_deref(), Some("pi"));
+        assert_eq!(header_value(&ctx, "vibest-runtime").as_deref(), Some("hc"));
+        assert_eq!(header_value(&ctx, "vibest-process").as_deref(), Some("99"));
+        assert_eq!(
+            header_value(&ctx, "vibest-cwd").as_deref(),
+            Some("%2Ftmp%2Fmy%20repo%2F%E4%B8%AD%E6%96%87")
+        );
+        assert_eq!(
+            header_value(&ctx, "vibest-repository").as_deref(),
+            Some("/tmp/my repo/中文")
+        );
+    }
+
+    #[test]
+    fn user_only_refusal_matches_typescript_message() {
+        assert_eq!(
+            user_only_refusal("project ls", "ses_42"),
+            "Forbidden: an agent may not run vibest project ls; ask the user to. This shell carries agent session ses_42. If you are the user, run it as env -u VIBEST_SESSION_ID vibest project ls, or open a terminal that was not started from an agent."
+        );
+        assert_eq!(
+            user_only_refusal("", "ses_42"),
+            "Forbidden: an agent may not run vibest; ask the user to. This shell carries agent session ses_42. If you are the user, run it as env -u VIBEST_SESSION_ID vibest, or open a terminal that was not started from an agent."
+        );
+    }
+}

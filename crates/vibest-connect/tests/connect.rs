@@ -2,13 +2,14 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, RwLock, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use vibest::connect::{ConnectError, serve_pipe};
+use vibest_connect::{ConnectError, serve_pipe};
 
 const PIPE_MAGIC: &[u8; 8] = b"VBHTTP01";
 const FRAME_REQ_HEAD: u8 = 1;
@@ -21,6 +22,8 @@ const FRAME_RST: u8 = 7;
 const FRAME_PING: u8 = 8;
 const FRAME_PONG: u8 = 9;
 
+static SPAWN_GATE: RwLock<()> = RwLock::new(());
+
 struct TempHome(PathBuf);
 
 impl TempHome {
@@ -31,6 +34,10 @@ impl TempHome {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("create temp VIBEST_HOME");
         Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
     }
 
     fn socket_path(&self) -> PathBuf {
@@ -66,32 +73,30 @@ fn read_wire_frame(reader: &mut impl Read) -> (u8, u32, Vec<u8>) {
     (kind, stream_id, payload)
 }
 
-struct Connect {
-    stdin: UnixStream,
-    stdout: UnixStream,
-    outcome: mpsc::Receiver<Result<(), ConnectError>>,
-}
-
-fn spawn_connect(socket_path: PathBuf) -> Connect {
-    let (stdin, pipe_stdin) = UnixStream::pair().expect("stdin pair");
-    let (pipe_stdout, stdout) = UnixStream::pair().expect("stdout pair");
-    let (outcome_tx, outcome) = mpsc::channel();
-    thread::spawn(move || {
-        let _ = outcome_tx.send(serve_pipe(&socket_path, pipe_stdin, pipe_stdout));
-    });
-    Connect {
-        stdin,
-        stdout,
-        outcome,
+fn spawn_connect(home: &Path, args: &[&str], envs: &[(&str, &str)]) -> Child {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_vibest-connect"));
+    cmd.args(args)
+        .env_clear()
+        .env("VIBEST_HOME", home)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (key, value) in envs {
+        cmd.env(key, value);
     }
+    let _guard = SPAWN_GATE.read().expect("spawn gate read");
+    cmd.spawn().expect("spawn vibest-connect")
 }
 
-fn wait_exit_within(
-    outcome: &mpsc::Receiver<Result<(), ConnectError>>,
-    timeout: Duration,
-    label: &str,
-) -> Result<(), ConnectError> {
-    outcome.recv_timeout(timeout).expect(label)
+fn wait_exit_within(child: &mut Child, timeout: Duration, label: &str) -> ExitStatus {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if let Some(status) = child.try_wait().expect("try_wait") {
+            return status;
+        }
+        assert!(Instant::now() < deadline, "{label}");
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 fn accept_until_stopped(listener: &UnixListener, stop: &AtomicBool) -> Option<UnixStream> {
@@ -186,9 +191,9 @@ struct TestPipe {
     home: TempHome,
     stop: Arc<AtomicBool>,
     server: Option<JoinHandle<()>>,
-    outcome: mpsc::Receiver<Result<(), ConnectError>>,
-    stdin: Option<UnixStream>,
-    stdout: Option<UnixStream>,
+    child: Child,
+    stdin: Option<ChildStdin>,
+    stdout: Option<ChildStdout>,
 }
 
 impl TestPipe {
@@ -210,11 +215,9 @@ impl TestPipe {
             }
         });
 
-        let Connect {
-            mut stdin,
-            mut stdout,
-            outcome,
-        } = spawn_connect(home.socket_path());
+        let mut child = spawn_connect(home.path(), &[], &[]);
+        let mut stdin = child.stdin.take().expect("stdin");
+        let mut stdout = child.stdout.take().expect("stdout");
 
         let mut magic = [0u8; 8];
         stdout.read_exact(&mut magic).expect("read magic");
@@ -226,7 +229,7 @@ impl TestPipe {
             home,
             stop,
             server: Some(server),
-            outcome,
+            child,
             stdin: Some(stdin),
             stdout: Some(stdout),
         }
@@ -293,15 +296,16 @@ impl TestPipe {
 
     fn finish_zero(mut self) {
         self.stdin.take();
-        let outcome = wait_exit_within(&self.outcome, Duration::from_secs(2), "pipe hung on EOF");
-        assert!(outcome.is_ok(), "{outcome:?}");
+        let status = wait_exit_within(&mut self.child, Duration::from_secs(2), "child hung on EOF");
+        assert_eq!(status.code(), Some(0));
     }
 }
 
 impl Drop for TestPipe {
     fn drop(&mut self) {
         self.stdin.take();
-        self.stdout.take();
+        let _ = self.child.kill();
+        let _ = self.child.wait();
         self.stop.store(true, Ordering::SeqCst);
         if let Some(server) = self.server.take() {
             let _ = server.join();
@@ -318,12 +322,23 @@ fn missing_socket_returns_server_unavailable_without_stdout() {
         other => panic!("expected ServerUnavailable(NotFound), got {other:?}"),
     }
     assert!(stdout.is_empty());
+
+    let output = spawn_connect(home.path(), &[], &[])
+        .wait_with_output()
+        .expect("wait");
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("vibestd unavailable"));
 }
 
 #[test]
 fn stale_socket_returns_server_unavailable_without_stdout() {
     let home = TempHome::new("econnrefused");
-    drop(UnixListener::bind(home.socket_path()).expect("bind"));
+    {
+        let _guard = SPAWN_GATE.write().expect("spawn gate write");
+        let listener = UnixListener::bind(home.socket_path()).expect("bind");
+        drop(listener);
+    }
 
     let mut stdout = Vec::new();
     match serve_pipe(&home.socket_path(), &b""[..], &mut stdout) {
@@ -333,6 +348,44 @@ fn stale_socket_returns_server_unavailable_without_stdout() {
         other => panic!("expected ServerUnavailable(ConnectionRefused), got {other:?}"),
     }
     assert!(stdout.is_empty());
+
+    let output = spawn_connect(home.path(), &[], &[])
+        .wait_with_output()
+        .expect("wait");
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+}
+
+#[test]
+fn agent_session_env_is_refused_without_stdout() {
+    let home = TempHome::new("agent-refused");
+    let output = spawn_connect(home.path(), &[], &[("VIBEST_SESSION_ID", "ses_agent_123")])
+        .wait_with_output()
+        .expect("wait");
+
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.starts_with("Forbidden: an agent may not run vibest connect")
+            && stderr.contains("ses_agent_123"),
+        "unexpected stderr: {stderr}"
+    );
+}
+
+#[test]
+fn extra_cli_args_exit_2_without_stdout() {
+    let home = TempHome::new("usage");
+    let output = spawn_connect(home.path(), &["--help"], &[])
+        .wait_with_output()
+        .expect("wait");
+
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "usage: vibest connect\n"
+    );
 }
 
 #[test]
@@ -340,22 +393,16 @@ fn handshake_ping_pong_and_incompatible_magic() {
     let mut pipe = TestPipe::start("handshake", |stream, _| drop(stream));
     pipe.ping_pong();
 
-    let Connect {
-        mut stdin,
-        mut stdout,
-        outcome,
-    } = spawn_connect(pipe.home.socket_path());
-    stdin
+    let mut bad_child = spawn_connect(pipe.home.path(), &[], &[]);
+    let mut bad_stdin = bad_child.stdin.take().expect("stdin");
+    bad_stdin
         .write_all(b"{\"jsonrpc\":\"2.0\"}\n")
         .expect("write bad magic");
-    drop(stdin);
-    let mut written = Vec::new();
-    stdout.read_to_end(&mut written).expect("read bad stdout");
-    assert_eq!(&written, PIPE_MAGIC);
-    assert!(matches!(
-        wait_exit_within(&outcome, Duration::from_secs(2), "bad magic hung"),
-        Err(ConnectError::IncompatiblePeerMagic)
-    ));
+    drop(bad_stdin);
+    let bad_output = bad_child.wait_with_output().expect("wait bad");
+    assert_eq!(bad_output.status.code(), Some(1));
+    assert_eq!(&bad_output.stdout, PIPE_MAGIC);
+    assert!(String::from_utf8_lossy(&bad_output.stderr).contains("incompatible peer magic"));
 
     pipe.finish_zero();
 }
@@ -671,12 +718,12 @@ fn closing_stdout_with_open_stdin_during_sse_exits_promptly() {
 
     pipe.stdout.take();
 
-    let outcome = wait_exit_within(
-        &pipe.outcome,
+    let status = wait_exit_within(
+        &mut pipe.child,
         Duration::from_secs(2),
         "vibest-connect hung on stdout BrokenPipe while stdin remained open",
     );
-    assert!(outcome.is_ok(), "{outcome:?}");
+    assert_eq!(status.code(), Some(0));
 }
 
 #[test]

@@ -2660,7 +2660,8 @@
               "stopped": {
                 "name": "all",
                 "short": "a",
-                "help": "Include sessions that are not running, archived ones too"
+                "help": "Include sessions that are not running, archived ones too",
+                "default": false
               },
               "issue": "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state"
             },
@@ -3540,7 +3541,8 @@
               "id": "A session id (ses_…), or a unique prefix of one",
               "lines": {
                 "short": "n",
-                "help": "How many of the last lines to print, at most 500. Default 30"
+                "help": "How many of the last lines to print, at most 500. Default 30",
+                "integer": true
               }
             },
             "output": "terminal"
@@ -5450,7 +5452,8 @@
             },
             "hide": [
               "from"
-            ]
+            ],
+            "output": "queued"
           }
         }
       },
@@ -6291,7 +6294,10 @@
             ],
             "fields": {
               "id": "A session id (ses_…), or a unique prefix of one",
-              "keepWorktree": "End the session and keep its worktree"
+              "keepWorktree": {
+                "help": "End the session and keep its worktree",
+                "default": false
+              }
             }
           }
         }
@@ -10865,10 +10871,10 @@
           "operationId": "automation.list",
           "parameters": [
             {
-              "name": "projectId",
+              "name": "status",
               "in": "query",
               "schema": {
-                "type": "string"
+                "$ref": "#/components/schemas/AutomationStatus"
               },
               "required": false
             },
@@ -10881,10 +10887,10 @@
               "required": false
             },
             {
-              "name": "status",
+              "name": "projectId",
               "in": "query",
               "schema": {
-                "$ref": "#/components/schemas/AutomationStatus"
+                "type": "string"
               },
               "required": false
             }
@@ -11056,6 +11062,7 @@
           "summary": "Get one automation by id",
           "x-cli": {
             "command": "automation get",
+            "preflight": true,
             "about": "Show one automation as JSON",
             "args": [
               "id"
@@ -11244,6 +11251,10 @@
           "summary": "Remove an automation",
           "x-cli": {
             "command": "automation remove",
+            "aliases": [
+              "rm"
+            ],
+            "output": "removed",
             "about": "Delete an automation",
             "args": [
               "id"
@@ -11609,6 +11620,7 @@
           "summary": "Run an automation once immediately",
           "x-cli": {
             "command": "automation run-now",
+            "preflight": true,
             "about": "Execute an automation immediately once",
             "args": [
               "id"
@@ -13331,11 +13343,13 @@
               "status": "backlog, todo, in_progress, in_review, blocked, done or canceled",
               "sessions": {
                 "name": "session",
-                "help": "A session working on it (ses_… or a unique prefix). Repeat for each"
+                "help": "A session working on it (ses_… or a unique prefix). Repeat for each",
+                "default": []
               },
               "artifacts": {
                 "name": "artifact",
-                "help": "artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
+                "help": "artifacts/<path> in the project folder, or an http(s) URL. Repeat for each",
+                "default": []
               }
             }
           }
@@ -13571,19 +13585,23 @@
               "status": "Its new status",
               "addSessions": {
                 "name": "add-session",
-                "help": "Link a session to it. Repeat for each"
+                "help": "Link a session to it. Repeat for each",
+                "default": []
               },
               "removeSessions": {
                 "name": "remove-session",
-                "help": "Unlink a session from it. Repeat for each"
+                "help": "Unlink a session from it. Repeat for each",
+                "default": []
               },
               "addArtifacts": {
                 "name": "add-artifact",
-                "help": "Add an artifact: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each"
+                "help": "Add an artifact: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each",
+                "default": []
               },
               "removeArtifacts": {
                 "name": "remove-artifact",
-                "help": "Remove an artifact. Repeat for each"
+                "help": "Remove an artifact. Repeat for each",
+                "default": []
               }
             }
           }
@@ -13697,6 +13715,7 @@
           "summary": "Get one issue and its sessions",
           "x-cli": {
             "command": "issue get",
+            "output": "titled",
             "about": "One issue and the sessions on it",
             "args": [
               "ref"
@@ -13914,7 +13933,10 @@
             "command": "attention ls",
             "about": "This project's open items, the most recently changed first",
             "fields": {
-              "all": "Resolved items too"
+              "all": {
+                "help": "Resolved items too",
+                "default": false
+              }
             }
           }
         }
