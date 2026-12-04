@@ -44,7 +44,7 @@ const agentEnv = (home: string, sessionId: string, projectId: string) => ({
 
 describe("vibest run --file", () => {
   it.effect(
-    "each --file is copied into the session's files folder, two of one name both kept, and the task ends with one line naming the copies",
+    "each --file is copied into the session's files folder, two of one name both kept, and the task text stays as given, the copies passed beside it",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
