@@ -185,36 +185,8 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 
 Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
-**Dependencies.** What each package's `src` may import of the workspace:
-
-```
-util                   nothing
-schema                 nothing
-plugin                 schema
-protocol               schema
-client                 schema, protocol
-mcp                    util, schema, core
-codemode               util, schema
-core                   util, schema, plugin
-server                 util, schema, plugin, core, protocol, client
-platform-bun           util, schema, plugin, mcp, codemode, core, client, server, plugin-builtins, herdr-sdk
-plugin-builtins        plugin, plugin-harnesses, plugin-idle-stop, plugin-report-reminder, runtime-herdr, runtime-herdr-core, runtime-rex
-plugin-idle-stop       plugin
-plugin-report-reminder plugin
-cli                    schema, protocol, client, server/serve, #platform
-plugin-harnesses       plugin, schema
-runtime-herdr-core     plugin, schema, herdr-core-sdk
-runtime-herdr          plugin, schema, herdr-sdk
-runtime-rex            plugin
-harness-claude         schema, protocol
-harness-pi             schema, protocol, client
-harness-cursor         schema
-harness-agy            schema
-harness-grok           schema
-herdr-*-sdk            nothing
-```
-
-oxlint enforces the list with `vibest/package-imports` (`tools/oxlint/package-imports.mjs`, one map): it checks static
+**Dependencies.** What each package's `src` may import of the workspace is one map in `tools/oxlint/package-imports.mjs`;
+oxlint's `vibest/package-imports` enforces it: it checks static
 imports, re-exports, dynamic `import()` and type queries (`import("…").T`) in each package's `src`, refuses a relative
 path that leaves the package. Bun stays behind `platform/` directories, `bun.ts` / `*.bun.ts` adapters and `packages/platform-bun`
 (`.agents/rules/bun-runtime-boundary.md`).

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { runVibest, tempDirectory } from "@vibest/testkit/fakes"
-import { Effect, Path } from "effect"
+import { Effect, FileSystem, Path } from "effect"
 
 import * as Platform from "#platform"
 
@@ -68,17 +68,22 @@ describe("vibest skill without vibestd", () => {
   )
 
   it.effect(
-    "get prints a skill's SKILL.md",
+    "get prints each skill's SKILL.md from skills/ as it is",
     () =>
       Effect.gen(function* () {
-        const [core, delegate] = yield* Effect.all([
-          vibest(["skill", "get", "core"]),
-          vibest(["skill", "get", "delegate"]),
-        ])
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const names = ["core", "delegate", "mcp", "pipeline"]
+        const printed = yield* Effect.all(names.map((name) => vibest(["skill", "get", name])))
 
-        assert.strictEqual(core.code, 0)
-        assert.match(core.stdout, /^---\nname: core\n/)
-        assert.match(delegate.stdout, /^---\nname: delegate\n/)
+        const sources = yield* Effect.all(
+          names.map((name) => fs.readFileString(path.join(import.meta.dirname, "../../../skills", name, "SKILL.md"))),
+        )
+
+        assert.deepStrictEqual(
+          printed.map((r) => [r.code, r.stdout]),
+          sources.map((source) => [0, source]),
+        )
       }).pipe(Effect.provide(Platform.services)),
     TIMEOUT,
   )
