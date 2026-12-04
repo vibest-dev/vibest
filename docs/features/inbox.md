@@ -19,7 +19,7 @@ reply, no message has the session as sender, and the entry session's model gets 
 `vibest interrupt` stops a session's running execution, which sends and notifies nothing, and the next `vibest send` is
 delivered and its execution's reply can be read.
 
-## S71. Steer a working session
+## S74. Steer a working session
 
 `vibest send --steer` speaks to a session now instead of after its execution: the running execution ends interrupted, as
 with `vibest interrupt`, and the message is the next input delivered, alone in an execution of its own, before any

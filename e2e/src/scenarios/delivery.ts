@@ -683,7 +683,7 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "S71",
+    id: "S74",
     title:
       "vibest send --steer ends a Pi subagent's held execution interrupted and its message is delivered alone before a send queued earlier; on an idle session --steer is a plain send",
     run: async (w) => {
