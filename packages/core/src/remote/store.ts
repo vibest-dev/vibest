@@ -29,7 +29,7 @@ export const make = Effect.gen(function* () {
   return {
     machines: listMachines(sql).pipe(Effect.orDie),
 
-    machineNamed: Effect.fn("RemoteStore.machineNamed")((name: string) => machineNamed(name).pipe(Effect.orDie)),
+    machineNamed: Effect.fn("RemoteStore.machineNamed")(machineNamed, Effect.orDie),
 
     machineWithRemote: Effect.fn("RemoteStore.machineWithRemote")((id: string) =>
       sql<MachineRow>`SELECT ${machineColumns} FROM machine WHERE remote_id = ${id}`.pipe(
