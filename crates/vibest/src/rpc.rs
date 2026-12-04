@@ -398,12 +398,12 @@ where
         write_stderr_line("IoError: could not determine current directory");
         return ExitCode::FAILURE;
     };
-    run_vibest_with_headers(caller.to_api_headers(), caller.session_id.is_some(), action)
+    run_vibest_with_headers(caller.to_api_headers(), caller.session_id.is_none(), action)
 }
 
 pub fn run_vibest_with_headers<F, Fut>(
     headers: CallerHeaders,
-    is_agent: bool,
+    allow_start: bool,
     action: F,
 ) -> ExitCode
 where
@@ -412,7 +412,7 @@ where
 {
     let socket = socket_path_in(&vibest_home());
     let result = block_on(async move {
-        let ping = ensure_server_async(&socket, is_agent)
+        let ping = ensure_server_async(&socket, !allow_start)
             .await
             .map_err(|error| BridgeError::Custom(error.0))?;
         let client = Client::unix_with_headers(&socket, headers)?;
