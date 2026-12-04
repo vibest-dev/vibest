@@ -18,7 +18,9 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   `/api/inbox/take`. Idle comes from the turn lifecycle: no main-loop turn between `turn.start` and `turn.complete`, and no
   prompt the person typed over a running turn that has not started its own turn yet. Such a prompt is reported when its
   turn starts (matched by its text in `turn.start`), so its execution and reply are its own; an Esc (`aborted`) puts
-  queued prompts back in the box and forgets them. The module claims a batch only while idle, so a claimed batch never waits
+  queued prompts back in the box and forgets them, and a queued prompt whose turn has not started 5 s after the turn it
+  waited behind ended (the person took it back to edit) is forgotten too. Reports to vibestd go out one at a time, retries
+  included, so a turn's end always arrives before the next prompt. The module claims a batch only while idle, so a claimed batch never waits
   behind a queued turn. A batch comes with its execution id,
   the two-line form (`Message from @General · <title> (<id>)` then the first line; a notice is `Message from Vibest`, a user send is `Message from You`) and its full text. The line is submitted with
   `$.prompt.submit` from the AbovePrompt `ui.render` hook, one batch per draw, and this module's own `prompt.submit`

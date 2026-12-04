@@ -7,6 +7,7 @@ declare const VIBEST_PLUGIN_VERSION: string
 
 export const RETRY_MS = 1000
 export const WAIT_TRY_MS = 28_000
+export const QUEUED_START_MS = 5000
 export const POLL_FAILURES_SHOWN = 5
 export const GUARD_TRY_MS = 2000
 export const GUARD_BACKOFF_MS = [100, 300, 900] as const
@@ -209,7 +210,9 @@ export function register(on: On) {
 
       const pause = REPORT_BACKOFF_MS[n]
 
-      if (retry && pause !== undefined) host.after(pause, () => void attempt(n + 1))
+      if (!retry || pause === undefined) return
+      await new Promise<void>((resolve) => host.after(pause, resolve))
+      await attempt(n + 1)
     }
 
     await attempt(0)
@@ -223,6 +226,12 @@ export function register(on: On) {
   }
 
   const idle = () => running === undefined && queued.length === 0
+
+  const forgetUnstarted = (host: Host, turnId: string) => {
+    if (running !== undefined) return
+    queued.splice(0, queued.length, ...queued.filter((q) => q.over !== turnId))
+    void ask(host)
+  }
 
   const answered = (host: Host, r: Reply, what: string) => {
     if (r.status !== 200 && r.status !== 204) throw new Error(errorOf(r.body) ?? `${what} answered ${r.status}`)
@@ -353,8 +362,7 @@ export function register(on: On) {
       initialPending = undefined
       bound = undefined
 
-      if (await identity(host).catch(() => undefined))
-        for (const q of started) await reportTyped(host, q.text, q.origin)
+      if (await identity(host).catch(() => undefined)) for (const q of started) void reportTyped(host, q.text, q.origin)
     }
 
     return next(e)
@@ -408,6 +416,8 @@ export function register(on: On) {
         queued.length,
         ...(event.reason === "aborted" ? [] : queued.filter((q) => q.over === event.turnId)),
       )
+
+      if (queued.length > 0) host.after(QUEUED_START_MS, () => forgetUnstarted(host, event.turnId))
       await ensureInitialBound(host)
 
       const execution = bound
@@ -447,12 +457,14 @@ export function register(on: On) {
       initialBoundRead = true
       initialPending = undefined
       bound = taken.execution
-      await report(host, hookRoute("claude", "prompt"), {
-        hook_event_name: "PromptSubmit",
-        origin: "vibest",
-        execution: taken.execution,
-        ids: taken.ids,
-      })
+      void inOrder(() =>
+        report(host, hookRoute("claude", "prompt"), {
+          hook_event_name: "PromptSubmit",
+          origin: "vibest",
+          execution: taken.execution,
+          ids: taken.ids,
+        }),
+      )
 
       if (event.text.trimEnd().endsWith(taken.content.trim())) return next(event)
 
@@ -482,7 +494,7 @@ export function register(on: On) {
       bound = undefined
     }
 
-    if (await identity(host).catch(() => undefined)) await reportTyped(host, event.text, event.origin.kind)
+    if (await identity(host).catch(() => undefined)) void reportTyped(host, event.text, event.origin.kind)
 
     return next(event)
   })

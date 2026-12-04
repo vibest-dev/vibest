@@ -16,6 +16,7 @@ type Plugin = {
     on: (event: string, a: HookFilter | Function, b?: Function) => { catch: (handler: Function) => void },
   ) => void
   RETRY_MS: number
+  QUEUED_START_MS: number
   POLL_FAILURES_SHOWN: number
   GUARD_BACKOFF_MS: ReadonlyArray<number>
   UNREACHABLE: string
@@ -131,8 +132,10 @@ const host = (env: Record<string, string> = SESSION) => {
       await hooks["session.start"]!($, { cwd: "/work" }, pass)
       await settle()
     },
-    tick: async () => {
-      for (const t of after.filter((t) => (t.ms === 0 || t.ms === plugin.RETRY_MS) && !t.cancelled)) {
+    tick: async (ms?: number) => {
+      const due = (t: { ms: number }) => (ms === undefined ? t.ms === 0 || t.ms === plugin.RETRY_MS : t.ms === ms)
+
+      for (const t of after.filter((t) => due(t) && !t.cancelled)) {
         t.cancelled = true
         t.fn()
       }
@@ -355,6 +358,7 @@ describe("Claude plugin inbox", () => {
 
     assert.deepStrictEqual(h.submitted, [first])
     const own = await h.prompt(first, ownSubmit)
+    await settle()
     assert.deepStrictEqual((own as { context: string[] }).context, ["full A"])
     assert.deepStrictEqual(h.requests.at(-1)!.body, {
       hook_event_name: "PromptSubmit",
@@ -435,6 +439,55 @@ describe("Claude plugin inbox", () => {
       h.requests.filter((r) => r.url.endsWith("/take")),
       1,
     )
+  })
+
+  it("a prompt Claude never starts after the turn it was typed over stops holding the inbox", async () => {
+    const h = host()
+    const takes: Array<Answer> = []
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    await h.turnStart("first", "t1")
+    await h.hooks["prompt.submit"]!(
+      {},
+      { text: "withdrawn", origin: { kind: "composer" }, turnId: "t1" },
+      async (e: HookEvent) => e,
+    )
+    await h.executionComplete({ reason: "answer", answer: "first", turnId: "t1" })
+    takes.push(batch(4, [{ sender: { type: "vibest" }, message: "later" }], "later"))
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      0,
+    )
+    await h.tick(plugin.QUEUED_START_MS)
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      1,
+    )
+  })
+
+  it("a turn's end report that has to be retried still reaches vibestd before the next typed prompt", async () => {
+    const h = host()
+    let failed = false
+    h.state.answer = (r) => {
+      if (r.url.endsWith("/execution-end") && !failed) {
+        failed = true
+
+        return { status: 503, body: {} }
+      }
+
+      return inbox(r, [])
+    }
+
+    await h.start()
+    await h.turnStart("first", "t1")
+    await h.executionComplete({ reason: "answer", answer: "first", turnId: "t1" })
+    await h.prompt("next", { kind: "composer" })
+    await h.tick()
+    await h.tick()
+    const hooks = h.requests.filter((r) => r.url.includes("/api/hook/claude/")).map((r) => r.url.split("/").at(-1))
+    assert.deepStrictEqual(hooks, ["execution-end", "execution-end", "prompt"])
   })
 
   it("a submit Claude refuses is reported once for its execution and not submitted again", async () => {
