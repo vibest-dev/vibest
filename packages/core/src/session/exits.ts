@@ -90,20 +90,18 @@ export const make = Effect.gen(function* () {
       else if (execution !== undefined) yield* sessionStore.closeExecution(session.id, execution, "not_started")
     } else if (announce) yield* announceExit(h, session, execution)
 
-    if (
+    const ended =
       exitedAt(session) === null &&
-      (yield* sessionStore.endProcess(session.id, cutOff ? "launch_failed" : "exited", session.process?.id))
-    )
-      yield* recount(runtimeOf(session), session.projectId).pipe(Effect.ignore)
+      (cutOff
+        ? yield* sessionStore.endUnstarted(
+            session.id,
+            "not_started",
+            `${sessionLabel(session)} never finished starting (vibestd stopped while it started); its worktree is kept and its next input starts it.`,
+            session.process?.id,
+          )
+        : yield* sessionStore.endProcess(session.id, "exited", session.process?.id))
 
-    if (cutOff) {
-      if (execution !== undefined) yield* sessionStore.closeExecution(session.id, execution, "not_started")
-      yield* inboxStore.dropUnsent(session.id, "the session did not start")
-      yield* notice(
-        session,
-        `${sessionLabel(session)} never finished starting (vibestd stopped while it started); its worktree is kept and its next input starts it.`,
-      )
-    }
+    if (ended) yield* recount(runtimeOf(session), session.projectId).pipe(Effect.ignore)
 
     if (!announce && !root) yield* inbox.dropQueue(session, "it exited; send it again to resume it")
   })

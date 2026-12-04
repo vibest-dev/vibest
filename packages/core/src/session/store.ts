@@ -785,15 +785,20 @@ export const make = Effect.gen(function* () {
     ),
 
     endUnstarted: Effect.fn("SessionStore.endUnstarted")(
-      (id: string, outcome: "not_started" | "interrupted", notice?: string) =>
+      (id: string, outcome: "not_started" | "interrupted", notice?: string, process?: number) =>
         tx(
           Effect.gen(function* () {
+            const live = process === undefined ? undefined : yield* currentProcess(id)
+
+            if (process !== undefined && (live?.id !== process || live.ended !== null)) return false
             const at = yield* now
             const execution = (yield* openExecution(sql, id)) ?? (yield* allocateExecution(sql, publish, id, at))
             yield* finishExecution(id, execution, { outcome })
             yield* dropUnsent(sql, bus, id, "the session did not start")
 
             if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, message: notice })
+
+            return process === undefined || (yield* endProcess(id, "launch_failed", at, process))
           }),
         ).pipe(Effect.orDie),
     ),

@@ -1,14 +1,16 @@
 import { assert, describe } from "@effect/vitest"
 import { terminalOf } from "@vibest/core/database/rows"
+import { Admission } from "@vibest/core/dispatch/admission"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime, type HoldMethod } from "@vibest/testkit/fake-runtime"
 import { CLAUDE, CURSOR, PI } from "@vibest/testkit/harnesses"
-import { until, processEnds } from "@vibest/testkit/observe"
+import { until, processEnds, settled } from "@vibest/testkit/observe"
 import { makeRepository, restartSessions, type TestServices } from "@vibest/testkit/session"
 import { idleSession, sessionWorktree, spawnInput, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
 import { Deferred, Effect, FileSystem } from "effect"
+import { SqlClient } from "effect/sql"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
 
@@ -70,6 +72,7 @@ describe.concurrent("after a vibestd stop", () => {
     "a spawn cut off before its terminal is a failed start: launch_failed, its execution not_started, one notice to its creator, not archived with its worktree kept, and its next send starts it",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
+      const sql = yield* SqlClient.SqlClient
 
       const { id, next } = yield* cutOffSpawn((id) =>
         Effect.gen(function* () {
@@ -90,9 +93,39 @@ describe.concurrent("after a vibestd stop", () => {
         }),
       )
 
+      yield* settled
+      yield* until(next.inMemory, (m) => m.locks === 0)
+      assert.deepStrictEqual(yield* processEnds(id), ["launch_failed"])
+      assert.deepStrictEqual(yield* sql`SELECT outcome FROM execution WHERE session_id = ${id}`, [
+        { outcome: "not_started" },
+      ])
+
       yield* next.send(id, "again")
       yield* until(sessionStore.getSession(id), (r) => r?.process?.endReason === null && r.process.placedAt !== null)
     }),
+  )
+
+  test(
+    "a start cut off right after its admission committed is settled once: one launch_failed process, one not_started execution, its first input dropped and one notice",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const sql = yield* SqlClient.SqlClient
+      yield* (yield* FakeRuntime).seedAgent("test/coord")
+      yield* (yield* Admission.Service).configure([{ max: 1 }])
+      const { id } = yield* (yield* Session.Service).run(yield* spawnInput(yield* makeRepository))
+      yield* until(sessionStore.waitingToStart(id), (ids) => ids.length === 1)
+      const { harness, runtime } = (yield* sessionStore.getSession(id))!.choice
+      yield* sessionStore.admitProcess(id, { harness, runtime }, undefined)
+      yield* nextVibestd(Effect.map(sqlNotices(id), (n) => n.length > 0))
+
+      assert.deepStrictEqual(yield* processEnds(id), ["launch_failed"])
+      assert.deepStrictEqual(yield* sql`SELECT outcome FROM execution WHERE session_id = ${id}`, [
+        { outcome: "not_started" },
+      ])
+      assert.lengthOf(yield* sqlNotices(id), 1)
+      assert.deepStrictEqual(yield* sessionStore.waitingToStart(id), [])
+    }),
+    { hooked: ["pi"] },
   )
 
   test(
