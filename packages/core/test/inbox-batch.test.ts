@@ -38,4 +38,17 @@ describe("nextBatch", () => {
       [1, 2],
     )
   })
+
+  it("takes a steered message alone", () => {
+    const pending = [
+      { ...row(3, { type: "user" }), steer: true as const },
+      row(1, { type: "user" }),
+      row(2, { type: "user" }),
+    ]
+
+    assert.deepStrictEqual(
+      nextBatch(pending).map((r) => r.id),
+      [3],
+    )
+  })
 })

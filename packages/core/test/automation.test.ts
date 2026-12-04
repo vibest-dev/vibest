@@ -21,6 +21,7 @@ import {
   PROJECT_ID_MIGRATION_ID,
   PROJECT_ARCHIVE_MIGRATION_ID,
   ISSUE_MIGRATION_ID,
+  INBOX_STEER_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Mcp } from "@vibest/core/mcp"
@@ -798,6 +799,7 @@ describe("Automation core", () => {
               PROJECT_ID_MIGRATION_ID,
               PROJECT_ARCHIVE_MIGRATION_ID,
               ISSUE_MIGRATION_ID,
+              INBOX_STEER_MIGRATION_ID,
             ],
           )
 

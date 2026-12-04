@@ -18,6 +18,8 @@ export const PROJECT_ARCHIVE_MIGRATION_ID = "20261130000001_project_archive"
 
 export const ISSUE_MIGRATION_ID = "20261203000000_issue"
 
+export const INBOX_STEER_MIGRATION_ID = "20261204000000_inbox_steer"
+
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
   OPENCODE_IDS_MIGRATION_ID,
@@ -25,6 +27,7 @@ export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   PROJECT_ID_MIGRATION_ID,
   PROJECT_ARCHIVE_MIGRATION_ID,
   ISSUE_MIGRATION_ID,
+  INBOX_STEER_MIGRATION_ID,
 ])
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
@@ -239,6 +242,7 @@ export const CORE_PROJECTION_SCHEMA = [
     status                 TEXT    NOT NULL CHECK (status IN ('pending', 'delivering', 'delivered', 'failed', 'dropped')),
     sender_execution_id    INTEGER,
     recipient_execution_id INTEGER,
+    steer                  INTEGER NOT NULL DEFAULT 0 CHECK (steer IN (0, 1)),
     PRIMARY KEY (recipient_session_id, id)
   ) STRICT`,
   `CREATE INDEX inbox_status ON inbox (status, recipient_session_id)`,

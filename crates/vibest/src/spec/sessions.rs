@@ -155,7 +155,7 @@ const SEND_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(ArgSpec::required_string("message", TEXT_DESC)),
     ParamSpec::Flag(FlagSpec::boolean(
         "steer",
-        "Interrupt the running execution, as vibest interrupt does; the message is then delivered in queue order, usually together with the messages already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
+        "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
     )),
 ];
 

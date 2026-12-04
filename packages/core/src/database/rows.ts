@@ -229,6 +229,7 @@ export type InboxSql = SenderSql & {
   readonly sessionId: string
   readonly content: string
   readonly status: string
+  readonly steer: number
 }
 
 export type ExecutionEnd = {
@@ -271,6 +272,7 @@ export const toInbox = (row: InboxSql) => {
     recipient: row.sessionId,
     message: row.content,
     status: row.status,
+    ...(row.steer === 1 && { steer: true as const }),
   }
 }
 
