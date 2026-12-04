@@ -1,4 +1,3 @@
-import { withHeaders } from "@vibest/client/client"
 import { attachPlace, filterCallerEnv, specHits } from "@vibest/core/caller"
 import { resolveLiveTarget } from "@vibest/core/dispatch/dispatch"
 import { Identity } from "@vibest/core/identity"
@@ -14,7 +13,6 @@ import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, InvalidCaller } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity, UserCaller } from "@vibest/protocol/middleware"
-import { remoteHeaders } from "@vibest/protocol/protocol"
 import type { EdgeSpec } from "@vibest/protocol/schemas"
 import type { AgentFrom, AgentSender } from "@vibest/schema/event"
 import { SessionPrefix } from "@vibest/schema/id"
@@ -507,14 +505,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 method: "session.launch",
                 message: "a remote launches only on this machine",
               })
-            const link = yield* machines.link(input.machine!)
             const { machine: _, ...forwarded } = input
 
-            return yield* link.call(
-              withHeaders(
-                link.client["server.session"]["session.launch"]({ payload: forwarded }),
-                remoteHeaders(selfIdentity.id),
-              ),
+            return yield* machines.ask(input.machine!, (client) =>
+              client["server.session"]["session.launch"]({ payload: forwarded }),
             )
           }
 
