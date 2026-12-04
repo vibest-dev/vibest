@@ -48,11 +48,11 @@ export const make = Effect.gen(function* () {
       (directory !== undefined && directory !== "" && !(yield* fs.exists(directory).pipe(Effect.orDie)))
     )
       return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
-    const row = yield* inboxStore.insertSend(id, secrets.redact(message), sender, request)
+    const sent = yield* inboxStore.sendOnce(id, secrets.redact(message), sender, request)
 
-    if (!row) return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
+    if (!sent?.row) return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
 
-    return true
+    return sent.queued
   })
 
   const admit = Effect.fn("Sends.admit")(function* (

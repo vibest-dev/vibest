@@ -23,7 +23,8 @@ delivered and its execution's reply can be read.
 
 `vibest send --steer` speaks to a session now instead of after its execution: the running execution ends interrupted, as
 with `vibest interrupt`, and the message is delivered in the execution that follows, together with the messages queued
-before it. It needs the right to interrupt that session as well as to send to it, and reaches only sessions on this
+before it (a message from the user still goes in an execution apart from messages from sessions, plugins and vibest,
+as in S70, so after such messages it comes one execution later). It needs the right to interrupt that session as well as to send to it, and reaches only sessions on this
 machine. On an idle session it is a plain send.
 
 ## S53. A Claude session takes its messages when idle
