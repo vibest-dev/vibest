@@ -2,6 +2,7 @@ import { Taken } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AgentMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
@@ -12,7 +13,7 @@ export const InboxGroup = HttpApiGroup.make("server.inbox")
       error: [Forbidden],
     })
       .middleware(AgentMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "inbox.take", summary: "Take next inbox batch" })),
+      .pipe(described("Take next inbox batch")),
   )
   .add(
     HttpApiEndpoint.get("inbox.subscribe", "/api/inbox/subscribe", {
@@ -20,7 +21,7 @@ export const InboxGroup = HttpApiGroup.make("server.inbox")
       error: [Forbidden],
     })
       .middleware(AgentMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "inbox.subscribe", summary: "Subscribe to inbox wakeups" })),
+      .pipe(described("Subscribe to inbox wakeups")),
   )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)

@@ -32,6 +32,7 @@ import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden, InvalidCaller } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import {
@@ -71,14 +72,14 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       }),
       success: Schema.Struct({ sessions: Schema.Array(SessionInfo), machines: Schema.Array(ListedMachine) }),
       error: [Forbidden, Issue.NoSuchIssue, Issue.AmbiguousIssue],
-    }).annotateMerge(OpenApi.annotations({ identifier: "session.list", summary: "List sessions" })),
+    }).pipe(described("List sessions")),
   )
   .add(
     HttpApiEndpoint.get("session.get", "/api/session/:id", {
       params: Schema.Struct({ id: Schema.String }),
       success: SessionStatusInfo,
       error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
-    }).annotateMerge(OpenApi.annotations({ identifier: "session.get", summary: "Get session" })),
+    }).pipe(described("Get session")),
   )
   .add(
     HttpApiEndpoint.get("session.peek", "/api/session/:id/peek", {
@@ -90,7 +91,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
         view: Schema.optional(Schema.String),
       }),
       error: [Forbidden, NoSuchSession, AmbiguousSession, NoRuntime, RuntimeUnreachable, ...LINE_ERRORS],
-    }).annotateMerge(OpenApi.annotations({ identifier: "session.peek", summary: "Peek session terminal" })),
+    }).pipe(described("Peek session terminal")),
   )
   .add(
     HttpApiEndpoint.post("session.run", "/api/session/run", {
@@ -124,7 +125,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.run", summary: "Run session" })),
+      .pipe(described("Run session")),
   )
   .add(
     HttpApiEndpoint.post("session.launch", "/api/session/launch", {
@@ -145,7 +146,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.launch", summary: "Launch entry session" })),
+      .pipe(described("Launch entry session")),
   )
   .add(
     HttpApiEndpoint.post("session.attach", "/api/session/attach", {
@@ -163,7 +164,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ],
     })
       .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.attach", summary: "Attach to entry session" })),
+      .pipe(described("Attach to entry session")),
   )
   .add(
     HttpApiEndpoint.post("session.claim", "/api/session/claim", {
@@ -187,7 +188,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
     })
       .middleware(UserMiddleware)
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.claim", summary: "Claim entry session" })),
+      .pipe(described("Claim entry session")),
   )
   .add(
     HttpApiEndpoint.post("session.send", "/api/session/:id/send", {
@@ -197,7 +198,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       error: [...PROCESS_ERRORS],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.send", summary: "Send message to session" })),
+      .pipe(described("Send message to session")),
   )
   .add(
     HttpApiEndpoint.post("session.interrupt", "/api/session/:id/interrupt", {
@@ -206,7 +207,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       error: [...PROCESS_ERRORS],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.interrupt", summary: "Interrupt session" })),
+      .pipe(described("Interrupt session")),
   )
   .add(
     HttpApiEndpoint.post("session.stop", "/api/session/:id/stop", {
@@ -215,7 +216,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       error: [...PROCESS_ERRORS],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.stop", summary: "Stop session process" })),
+      .pipe(described("Stop session process")),
   )
   .add(
     HttpApiEndpoint.post("session.handoff", "/api/session/:id/handoff", {
@@ -234,9 +235,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(
-        OpenApi.annotations({ identifier: "session.handoff", summary: "Hand a session over to another carrier" }),
-      ),
+      .pipe(described("Hand a session over to another carrier")),
   )
   .add(
     HttpApiEndpoint.post("session.archive", "/api/session/:id/archive", {
@@ -246,7 +245,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       error: [...PROCESS_ERRORS],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.archive", summary: "Archive session" })),
+      .pipe(described("Archive session")),
   )
   .add(
     HttpApiEndpoint.post("session.link", "/api/session/link", {
@@ -255,7 +254,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.link", summary: "Link sessions" })),
+      .pipe(described("Link sessions")),
   )
   .add(
     HttpApiEndpoint.post("session.unlink", "/api/session/unlink", {
@@ -264,7 +263,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.unlink", summary: "Unlink sessions" })),
+      .pipe(described("Unlink sessions")),
   )
   .add(
     HttpApiEndpoint.post("session.seen", "/api/session/:id/seen", {
@@ -275,7 +274,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
     })
       .middleware(UserMiddleware)
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.seen", summary: "Mark session seen" })),
+      .pipe(described("Mark session seen")),
   )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)

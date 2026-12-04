@@ -3,6 +3,7 @@ import { NoSuchSession, NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { BooleanFromQuery } from "../schemas.ts"
@@ -17,9 +18,7 @@ export const AttentionGroup = HttpApiGroup.make("server.attention")
       payload: Attention.OpenInput,
       success: Attention.Info,
       error: [Forbidden, NotInRepository, Attention.InvalidAttention],
-    }).annotateMerge(
-      OpenApi.annotations({ identifier: "attention.open", summary: "Ask the user for a decision, review or unblock" }),
-    ),
+    }).pipe(described("Ask the user for a decision, review or unblock")),
   )
   .add(
     HttpApiEndpoint.post("attention.reply", "/api/attention/:ref/reply", {
@@ -30,23 +29,21 @@ export const AttentionGroup = HttpApiGroup.make("server.attention")
     })
       .middleware(UserMiddleware)
       .middleware(AdmissionMiddleware)
-      .annotateMerge(
-        OpenApi.annotations({ identifier: "attention.reply", summary: "Answer an attention item's session" }),
-      ),
+      .pipe(described("Answer an attention item's session")),
   )
   .add(
     HttpApiEndpoint.post("attention.resolve", "/api/attention/resolve", {
       payload: Attention.ResolveInput,
       success: Schema.Array(Attention.Info),
       error: [...LOOKUP_ERRORS, Attention.InvalidAttention],
-    }).annotateMerge(OpenApi.annotations({ identifier: "attention.resolve", summary: "Resolve attention items" })),
+    }).pipe(described("Resolve attention items")),
   )
   .add(
     HttpApiEndpoint.get("attention.list", "/api/attention", {
       query: { all: Schema.optional(BooleanFromQuery) },
       success: Schema.Array(Attention.Info),
       error: [Forbidden, NotInRepository],
-    }).annotateMerge(OpenApi.annotations({ identifier: "attention.list", summary: "List attention items" })),
+    }).pipe(described("List attention items")),
   )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)

@@ -9,6 +9,7 @@ import {
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
@@ -25,13 +26,11 @@ export const GenerateGroup = HttpApiGroup.make("server.generate")
         ProviderRequestError,
         ServiceUnavailableError,
       ],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "experimental.generate.decisions",
-        summary: "Generate decisions",
-        description:
-          "Ask a decision model typed predicate, choice and score questions about the input and return one probability-bearing answer per question, in question order. Stateless: nothing is stored.",
-      }),
+    }).pipe(
+      described(
+        "Generate decisions",
+        "Ask a decision model typed predicate, choice and score questions about the input and return one probability-bearing answer per question, in question order. Stateless: nothing is stored.",
+      ),
     ),
   )
   .middleware(CallerMiddleware)

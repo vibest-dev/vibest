@@ -14,6 +14,7 @@ import { MoveRefused, NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { ProjectCreateSuccess } from "../payloads.ts"
@@ -28,7 +29,7 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
       }),
       success: Schema.Struct({ projectId: ProjectId, directory: Schema.String }),
       error: [Forbidden, NotInRepository, UnknownMachine, MachineUnavailable, MachineIncompatible],
-    }).annotateMerge(OpenApi.annotations({ identifier: "project.open", summary: "Open project" })),
+    }).pipe(described("Open project")),
   )
   .add(
     HttpApiEndpoint.post("project.create", "/api/project/create", {
@@ -38,7 +39,7 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
     })
       .middleware(UserMiddleware)
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "project.create", summary: "Create multi-repo project" })),
+      .pipe(described("Create multi-repo project")),
   )
   .add(
     HttpApiEndpoint.post("project.move", "/api/project/move", {
@@ -53,7 +54,7 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
       error: [Forbidden, NotInRepository, MoveRefused],
     })
       .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "project.move", summary: "Move project" })),
+      .pipe(described("Move project")),
   )
   .add(
     HttpApiEndpoint.post("project.archive", "/api/project/archive", {
@@ -67,7 +68,7 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
       error: [Forbidden, NoSuchProject, ProjectArchiveRefused],
     })
       .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "project.archive", summary: "Archive project" })),
+      .pipe(described("Archive project")),
   )
   .add(
     HttpApiEndpoint.get("project.list", "/api/project/list", {
@@ -78,13 +79,13 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
       error: [Forbidden],
     })
       .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "project.list", summary: "List projects" })),
+      .pipe(described("List projects")),
   )
   .add(
     HttpApiEndpoint.get("project.info", "/api/project/info", {
       success: ProjectInfoResult,
       error: [Forbidden, NotInRepository],
-    }).annotateMerge(OpenApi.annotations({ identifier: "project.info", summary: "Project info" })),
+    }).pipe(described("Project info")),
   )
   .add(
     HttpApiEndpoint.get("project.search", "/api/project/search", {
@@ -94,7 +95,7 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
       }),
       success: Schema.Array(Schema.String),
       error: [Forbidden, NotInRepository],
-    }).annotateMerge(OpenApi.annotations({ identifier: "project.search", summary: "Search project folder" })),
+    }).pipe(described("Search project folder")),
   )
   .add(
     HttpApiEndpoint.post("project.clone", "/api/project/clone", {
@@ -103,7 +104,7 @@ export const ProjectGroup = HttpApiGroup.make("server.project")
       error: [Forbidden, CloneFailed],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "project.clone", summary: "Clone project" })),
+      .pipe(described("Clone project")),
   )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)

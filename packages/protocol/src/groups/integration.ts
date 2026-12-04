@@ -9,6 +9,7 @@ import {
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
@@ -19,13 +20,7 @@ export const IntegrationGroup = HttpApiGroup.make("server.integration")
     HttpApiEndpoint.get("integration.list", "/api/integration", {
       success: Schema.Struct({ data: Schema.Array(Integration.Info) }),
       error: [Forbidden, InvalidRequestError, ServiceUnavailableError],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "integration.list",
-        summary: "List integrations",
-        description: "Retrieve available integrations and their authentication methods.",
-      }),
-    ),
+    }).pipe(described("List integrations", "Retrieve available integrations and their authentication methods.")),
   )
   .add(
     HttpApiEndpoint.post("integration.connectKey", "/api/integration/:integrationID/connect/key", {
@@ -33,13 +28,7 @@ export const IntegrationGroup = HttpApiGroup.make("server.integration")
       payload: Schema.Struct({ key: Schema.String, label: Schema.optional(Schema.String) }),
       success: HttpApiSchema.NoContent,
       error: [Forbidden, IntegrationNotFoundError, InvalidRequestError, ServiceUnavailableError],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "integration.connectKey",
-        summary: "Connect with key",
-        description: "Run a key authentication method and store the resulting credential.",
-      }),
-    ),
+    }).pipe(described("Connect with key", "Run a key authentication method and store the resulting credential.")),
   )
   .add(
     HttpApiEndpoint.post("integration.oauthConnect", "/api/integration/:integrationID/connect/oauth", {
@@ -52,26 +41,14 @@ export const IntegrationGroup = HttpApiGroup.make("server.integration")
         InvalidRequestError,
         ServiceUnavailableError,
       ],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "integration.oauthConnect",
-        summary: "Begin OAuth connection",
-        description: "Start an OAuth attempt and return the authorization details.",
-      }),
-    ),
+    }).pipe(described("Begin OAuth connection", "Start an OAuth attempt and return the authorization details.")),
   )
   .add(
     HttpApiEndpoint.get("integration.oauthStatus", "/api/integration/:integrationID/connect/oauth/:attemptID", {
       params: attemptParams,
       success: Integration.AttemptStatus,
       error: [Forbidden, IntegrationAttemptNotFoundError],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "integration.oauthStatus",
-        summary: "Get OAuth attempt status",
-        description: "Poll the current status of an OAuth attempt.",
-      }),
-    ),
+    }).pipe(described("Get OAuth attempt status", "Poll the current status of an OAuth attempt.")),
   )
   .add(
     HttpApiEndpoint.post(
@@ -83,13 +60,11 @@ export const IntegrationGroup = HttpApiGroup.make("server.integration")
         success: HttpApiSchema.NoContent,
         error: [Forbidden, IntegrationAttemptNotFoundError, InvalidRequestError],
       },
-    ).annotateMerge(
-      OpenApi.annotations({
-        identifier: "integration.oauthComplete",
-        summary: "Complete OAuth connection",
-        description:
-          "Hand an OAuth attempt the redirect URL copied from the browser; the result arrives through the attempt status.",
-      }),
+    ).pipe(
+      described(
+        "Complete OAuth connection",
+        "Hand an OAuth attempt the redirect URL copied from the browser; the result arrives through the attempt status.",
+      ),
     ),
   )
   .add(
@@ -97,13 +72,7 @@ export const IntegrationGroup = HttpApiGroup.make("server.integration")
       params: attemptParams,
       success: HttpApiSchema.NoContent,
       error: [Forbidden],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "integration.oauthCancel",
-        summary: "Cancel OAuth connection",
-        description: "Cancel an OAuth attempt and release its resources.",
-      }),
-    ),
+    }).pipe(described("Cancel OAuth connection", "Cancel an OAuth attempt and release its resources.")),
   )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
