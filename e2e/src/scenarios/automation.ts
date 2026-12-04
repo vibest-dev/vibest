@@ -50,7 +50,7 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "AUTO9",
+    id: "AUTO11",
     title:
       "an automation that runs an agent while no slot is free leaves one session waiting for a slot, still one after vibestd restarts; a refused run pauses the automation with the reason",
     run: async (w) => {

@@ -45,7 +45,7 @@ With `experimental.generate.decisions` enabled for CodeMode (CM7), an automation
 whether to `send` a prompt, still spending no agent tokens when it does not. Working means `run-now` of such a gate
 stores the decision model's probability in the automation's state.
 
-## AUTO9. An agent run waits for a slot and starts once
+## AUTO11. An agent run waits for a slot and starts once
 
 A `{ agent }` delivery runs one new session with the deterministic request id of its run, so it starts the same way
 `vibest run` does: with no free slot the session waits (`vibest ls` shows `waiting for a slot`), and a vibestd restart
