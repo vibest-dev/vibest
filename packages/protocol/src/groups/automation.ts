@@ -80,7 +80,8 @@ export const AutomationGroup = HttpApiGroup.make("server.automation")
     }).annotateMerge(
       OpenApi.annotations({
         identifier: "automation.update",
-        summary: "Replace the script of a code automation; once it passes the check, the automation resumes",
+        summary:
+          "Change an automation in place: its schedule trigger, script or prompt, and target; only the given fields change. A new script is checked, and once it passes a paused automation resumes",
       }),
     ),
   )
