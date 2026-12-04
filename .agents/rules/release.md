@@ -69,7 +69,7 @@
    run is skipped. A run that is not a dry run must be on `main`.
 8. The workflow's `VERSIONED` list names every workspace package.json that carries the version, the files bumpp writes;
    a new package goes into it, and every file in it holds `0.0.2-dev` on `main`. bumpp gets the files, not `-r`: `-r`
-   would also rewrite the unreleased `tools/bench` and `e2e`.
+   would also rewrite the unreleased `e2e`.
 9. The gate is `pnpm verify` as it is: the workflow runs its stages (`--stage`, `--leg`, areas) in parallel jobs and
    replaces no part of it with other commands. Every stage, every leg and every area must run: a new area goes into
    a suite of the matrix. A part the runner cannot run fails the run; fix the runner or verify, never narrow the gate.

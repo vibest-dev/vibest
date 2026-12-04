@@ -208,10 +208,6 @@ Measured on a 10-core Mac shared with other agents' E2E runs (2026-11-07):
 The load gate admits a new check only while the load average is below the CPU count, so on a machine other runs keep
 above it the checks run nearly one at a time; that is the price of not flaking under load.
 
-`bun tools/bench/src/ls.ts` measures `vibest ls` at 200 and 1000 sessions: the median and p95 of 20 runs, and vibestd's
-CPU seconds over 60 idle seconds. It seeds the sessions in a temp home under a runtime kind that is not registered, so no
-runtime is called. `vibest ls` prints JSON already; it has no `--json` flag.
-
 The unit fakes (`packages/cli/test/fakes.ts`): `until` polls up to 2000 times 10 ms, about 20 s, under the 30 s test
 timeout. `withStdin` feeds a command from a file, not a pipe, so a command that exits without reading raises no EPIPE.
 Each node layer of a process chain gets a `-` filler argument, which Bun running as node drops. The test layer gives
