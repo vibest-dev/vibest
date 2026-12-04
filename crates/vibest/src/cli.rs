@@ -502,6 +502,27 @@ fn asks_help(args: &[OsString]) -> bool {
         })
 }
 
+fn printable(arg: &OsString) -> OsString {
+    arg.to_string_lossy()
+        .chars()
+        .map(|ch| match ch {
+            '\n' | '\t' => ch.to_string(),
+            _ if ch.is_control() => format!("\\x{:02x}", u32::from(ch)),
+            _ => ch.to_string(),
+        })
+        .collect::<String>()
+        .into()
+}
+
+fn printable_error(root: &clap::Command, args: &[OsString]) -> Option<clap::Error> {
+    let escaped: Vec<OsString> = args.iter().map(printable).collect();
+    if escaped == args {
+        return None;
+    }
+    let argv = std::iter::once(OsString::from("vibest")).chain(boolean_forms(root, &escaped));
+    root.clone().try_get_matches_from(argv).err()
+}
+
 pub fn builtin_flag(words: &[&str]) -> bool {
     let args: Vec<OsString> = words.iter().map(OsString::from).collect();
     asks_help(&args) || flag_count(&args, ["--version", "-v"]) > 0
@@ -559,7 +580,10 @@ fn usage_failure(root: &clap::Command, args: &[OsString], error: &clap::Error) -
     if asks_help(args) && !reported {
         return ExitCode::SUCCESS;
     }
-    let _ = error.print();
+    let _ = match printable_error(root, args) {
+        Some(shown) => shown.print(),
+        None => error.print(),
+    };
     ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(2))
 }
 
@@ -664,6 +688,18 @@ mod tests {
             visible_command().render_version(),
             format!("vibest v{}\n", crate::VERSION)
         );
+    }
+
+    #[test]
+    fn usage_errors_escape_control_characters() {
+        let root = command();
+        let args = [OsString::from("ls"), OsString::from("bad\u{1b}[31m\u{0}\t")];
+        let shown = printable_error(&root, &args)
+            .expect("escaped error")
+            .to_string();
+        assert!(shown.contains("bad\\x1b[31m\\x00\t"), "{shown}");
+        assert!(!shown.contains('\u{1b}'));
+        assert!(printable_error(&root, &[OsString::from("ls"), OsString::from("bad")]).is_none());
     }
 
     #[test]
