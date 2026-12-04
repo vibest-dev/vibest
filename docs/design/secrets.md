@@ -35,7 +35,7 @@ after a restart); every secret command tells the user, and what the user sends i
 and secrets record no ledger fact.
 
 `VIBEST_SECRETS_KEY` is read once when the store opens and then removed from vibestd's environment, so MCP stdio
-servers and `!command` values never inherit it; every harness launch (entry, spawn, resume) starts with it set empty, which also overrides a
+servers and `!command` values never inherit it; every harness launch (entry, start, resume) starts with it set empty, which also overrides a
 value the runtime's own server (herdr) passes on.
 
 ## Who may do what
@@ -69,7 +69,7 @@ responses it would mangle ids and SHAs.
 | MCP and CodeMode results for agents            | `ToolOutput` redacts the text before it cuts the preview and writes the spill file, so both show the same placeholders; the user's own calls keep their values                                                                                                                                                                                                                                                                                  |
 | System prompts and automation prompts          | the system prompt is redacted before it is written for the harness (it carries issue titles and board facts); `automation.create` redacts a prompt action before it is stored                                                                                                                                                                                                                                                                   |
 | `vibestd.log`                                  | the logfmt logger reads the `LogRedaction` reference, which vibestd sets to `Secret.redact`                                                                                                                                                                                                                                                                                                                                                     |
-| Messages                                       | the `session.send` and `session.spawn` handlers redact the text before naming a session or choosing a local or remote route; `Sends` and `Spawn` redact again for plugin and automation sends and prompts                                                                                                                                                                                                                                       |
+| Messages                                       | the `session.send` and `session.run` handlers redact the text before naming a session or choosing a local or remote route; `Sends` and `Dispatch` redact again for plugin and automation sends and prompts                                                                                                                                                                                                                                      |
 
 The user's own CLI and the herdr-app UI are not redacted: they are the user.
 

@@ -99,7 +99,7 @@ describe("vibest.sock", () => {
       const c = asCli(yield* client, repo)
       const spawner = yield* asEntry(yield* client, repo)
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -268,7 +268,7 @@ describe("vibest.sock", () => {
       const raw = yield* client
       const spawner = yield* asEntry(raw, repo)
 
-      const { id: childId } = yield* spawner["server.session"]["session.spawn"]({
+      const { id: childId } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 

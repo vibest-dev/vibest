@@ -1,5 +1,5 @@
 import { sessionLabel } from "@vibest/schema/id"
-import { NotReady } from "@vibest/schema/session"
+import { LaunchFailed, NotReady } from "@vibest/schema/session"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Data, Duration, Effect, Layer, Option, Predicate, Ref, Schedule, Schema } from "effect"
@@ -72,15 +72,16 @@ export const make = Effect.gen(function* () {
     Effect.map(sessionStore.getSession(id), (session) => session?.status ?? "unknown")
 
   const awaitReady = Effect.fn("Executions.awaitReady")(
-    (h: Runtime, terminal: Terminal, adapter: HarnessDefinition, id: string) =>
+    (h: Runtime, terminal: Terminal, adapter: HarnessDefinition, id: string, candidate?: number) =>
       Effect.gen(function* () {
         const reports = adapter.ready === "integration"
+        const reported = candidate === undefined ? reportedStatus(id) : Effect.succeed("unknown" as const)
         const step = adapter.startup ? yield* adapter.startup : undefined
         const screen = h.read(terminal, 40).pipe(Effect.orElseSucceed(() => ""))
 
         const look = Effect.gen(function* () {
-          const seen = yield* sessionState(h, terminal, reportedStatus(id))
-          const ready = (yield* sessionStore.readyAt(id)) !== undefined || (!reports && seen === "idle")
+          const seen = yield* sessionState(h, terminal, reported)
+          const ready = (yield* sessionStore.readyAt(id, candidate)) !== undefined || (!reports && seen === "idle")
 
           return { seen, ready }
         })
@@ -337,7 +338,44 @@ export const make = Effect.gen(function* () {
     return Pickup.NotStarted({ message })
   }, Effect.scoped)
 
-  return { awaitReady, settleAfterInterrupt, interruptAgent, prompt, openFirst, launched }
+  const awaitCandidate = Effect.fn("Executions.awaitCandidate")(function* (
+    h: Runtime,
+    terminal: Terminal,
+    adapter: HarnessDefinition,
+    id: string,
+    process: number,
+  ) {
+    const subscription = yield* bus.subscribe()
+
+    const gone = alive(h, terminal).pipe(
+      Effect.orElseSucceed(() => true),
+      Effect.map((up) => (up ? Option.none<true>() : Option.some(true as const))),
+    )
+
+    const exited = awaitOn(
+      subscription,
+      Effect.succeedNone,
+      (event) =>
+        event.type === "terminal.exited" && event.data.runtime === h.id && sameTerminal(event.data.terminal, terminal)
+          ? gone
+          : Effect.succeedNone,
+      READY_TIMEOUT,
+      Effect.never,
+    ).pipe(
+      Effect.andThen(paneTail(h, terminal)),
+      Effect.flatMap((tail) =>
+        Effect.fail(
+          new LaunchFailed({
+            message: `${adapter.binary} exited before it was ready${tail.trim() === "" ? "" : `: ${tail.trim()}`}`,
+          }),
+        ),
+      ),
+    )
+
+    return yield* awaitReady(h, terminal, adapter, id, process).pipe(Effect.raceFirst(exited))
+  }, Effect.scoped)
+
+  return { awaitReady, awaitCandidate, settleAfterInterrupt, interruptAgent, prompt, openFirst, launched }
 })
 
 export type Interface = Effect.Success<typeof make>

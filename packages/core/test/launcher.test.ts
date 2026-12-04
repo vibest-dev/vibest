@@ -2,7 +2,7 @@ import path from "node:path"
 
 import { assert, describe } from "@effect/vitest"
 import { SessionLaunch } from "@vibest/core/session/entry"
-import { Placement } from "@vibest/core/session/placement"
+import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
@@ -41,12 +41,18 @@ const insertTopLevel = (projectId: string, name: string, cwd: string) =>
     return (yield* sessionStore.getSession(id))!
   })
 
-describe.concurrent("Placement project near-terminal", () => {
+const openStarted = (...args: Parameters<Launcher.Interface["openTerminal"]>) =>
+  Effect.gen(function* () {
+    yield* (yield* SessionStore.Service).startProcess(args[2].id, { harness: "pi", runtime: "herdr" })
+
+    return yield* (yield* Launcher.Service).openTerminal(...args)
+  })
+
+describe.concurrent("Launcher project near-terminal", () => {
   test(
     "reuses the project's last terminal for top-level sessions while live and after exit, and isolates projects",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
-      const placement = yield* Placement.Service
       const fake = yield* FakeRuntime
       const repoA = yield* makeRepository
       const repoB = yield* makeRepository
@@ -55,7 +61,7 @@ describe.concurrent("Placement project near-terminal", () => {
 
       const s1 = yield* insertTopLevel(projectA, "first", repoA)
 
-      const t1 = yield* placement.openTerminal(fake.runtime, undefined, s1, {
+      const t1 = yield* openStarted(fake.runtime, undefined, s1, {
         project: repoA,
         cwd: repoA,
         launch: () => ({ argv: [], env: {} }),
@@ -66,7 +72,7 @@ describe.concurrent("Placement project near-terminal", () => {
       assert.strictEqual(opensAfter1.at(-1)?.label, "first")
 
       const s2 = yield* insertTopLevel(projectA, "second", repoA)
-      yield* placement.openTerminal(fake.runtime, undefined, s2, {
+      yield* openStarted(fake.runtime, undefined, s2, {
         project: repoA,
         cwd: repoA,
         launch: () => ({ argv: [], env: {} }),
@@ -80,7 +86,7 @@ describe.concurrent("Placement project near-terminal", () => {
       yield* sessionStore.endProcess(s2.id, "exited")
 
       const s3 = yield* insertTopLevel(projectA, "third", repoA)
-      yield* placement.openTerminal(fake.runtime, undefined, s3, {
+      yield* openStarted(fake.runtime, undefined, s3, {
         project: repoA,
         cwd: repoA,
         launch: () => ({ argv: [], env: {} }),
@@ -91,7 +97,7 @@ describe.concurrent("Placement project near-terminal", () => {
       assert.notStrictEqual(opensAfter3.at(-1)?.near, "")
 
       const sB = yield* insertTopLevel(projectB, "other-project", repoB)
-      yield* placement.openTerminal(fake.runtime, undefined, sB, {
+      yield* openStarted(fake.runtime, undefined, sB, {
         project: repoB,
         cwd: repoB,
         launch: () => ({ argv: [], env: {} }),
@@ -105,20 +111,19 @@ describe.concurrent("Placement project near-terminal", () => {
   test(
     "explicit target wins over lastProjectTerminal",
     Effect.gen(function* () {
-      const placement = yield* Placement.Service
       const fake = yield* FakeRuntime
       const repo = yield* makeRepository
       const projectId = yield* projectOf(repo)
 
       const s1 = yield* insertTopLevel(projectId, "first", repo)
-      yield* placement.openTerminal(fake.runtime, undefined, s1, {
+      yield* openStarted(fake.runtime, undefined, s1, {
         project: repo,
         cwd: repo,
         launch: () => ({ argv: [], env: {} }),
       })
 
       const s2 = yield* insertTopLevel(projectId, "targeted", repo)
-      yield* placement.openTerminal(fake.runtime, "other-session", s2, {
+      yield* openStarted(fake.runtime, "other-session", s2, {
         project: repo,
         cwd: repo,
         launch: () => ({ argv: [], env: {} }),
@@ -298,14 +303,13 @@ describe.concurrent("Placement project near-terminal", () => {
     "child session passes creator terminal as parent and near, while top-level sessions pass no parent",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
-      const placement = yield* Placement.Service
       const fake = yield* FakeRuntime
       const repo = yield* makeRepository
       const projectId = yield* projectOf(repo)
 
       const creator = yield* insertTopLevel(projectId, "creator", repo)
 
-      const creatorTerminal = yield* placement.openTerminal(fake.runtime, undefined, creator, {
+      const creatorTerminal = yield* openStarted(fake.runtime, undefined, creator, {
         project: repo,
         cwd: repo,
         launch: () => ({ argv: [], env: {} }),
@@ -336,7 +340,7 @@ describe.concurrent("Placement project near-terminal", () => {
       )
       const child = (yield* sessionStore.getSession(childId))!
 
-      yield* placement.openTerminal(fake.runtime, undefined, child, {
+      yield* openStarted(fake.runtime, undefined, child, {
         project: repo,
         cwd: repo,
         launch: () => ({ argv: [], env: {} }),

@@ -18,7 +18,7 @@ import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { OUTBOX_ITEM_MAX, type OutboxItem, PROMPT_MAX } from "@vibest/schema/machine"
 import { REMOTE_LINE, RETRY_FIRST, sshArgv, targetProblem, nameProblem } from "@vibest/server/machine/machines"
-import { runVibest, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
+import { newSessionId, runVibest, tempDirectory, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import {
   A_ENTRY,
   COMMIT,
@@ -89,7 +89,7 @@ describe("the remote caller", () => {
       assert.deepStrictEqual(yield* remotes, [{ id: remote, name: "mac-mini-2" }])
 
       const refused: ReadonlyArray<Effect.Effect<unknown, unknown>> = [
-        client["server.session"]["session.spawn"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
+        client["server.session"]["session.run"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
         client["server.session"]["session.claim"]({
           payload: { agent: "coordinator", fresh: false, terminal: { id: "t1" } },
         }),
@@ -421,46 +421,43 @@ const finish = (
 ) => db.inbox.insertInbox({ sessionId: session, message })
 
 describe("another machine's vibestd runs agents here", () => {
-  it.effect("Remote.Spawn for an agent id machine B does not know is refused before any session is made", () =>
+  it.effect("remote.sessionSync for an agent id machine B does not know is refused before any session is made", () =>
     Effect.gen(function* () {
       const b = yield* repoStack(undefined, { sessions: (sessions) => sessions })
       const call = yield* b.as(randomId(), "aproj")
 
-      const refused = yield* Effect.flip(
-        call(
-          b.raw["server.remote"]["remote.spawn"]({
-            payload: {
-              agent: "reviewer",
-              repository: REMOTE,
-              commit: COMMIT,
-              prompt: "x",
-              request: randomId(),
-            },
-          }),
-        ),
+      const refused = yield* call(
+        b.raw["server.remote"]["remote.sessionSync"]({
+          payload: {
+            session: newSessionId(),
+            agent: "reviewer",
+            name: "x",
+            start: { repository: REMOTE, commit: COMMIT },
+            prompt: "x",
+          },
+        }),
       )
 
-      assert.strictEqual(refused._tag, "UnknownAgent")
-      assert.include(refused.message, "reviewer")
+      assert.include(refused.refused, "reviewer")
       assert.deepStrictEqual((yield* call(b.raw["server.session"]["session.list"]({ query: {} }))).sessions, [])
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(
-    "Remote.Spawn records remote start and no parent; a retry finds it; no project or commit fails clearly",
+    "remote.sessionSync makes a replica under A's id with no parent; the same id again finds it; no project or commit is refused clearly",
     () =>
       Effect.gen(function* () {
         const b = yield* peerB
         const a = randomId()
         const call = yield* b.as(a, "aproj")
-        const request = randomId()
-        const spawned = yield* b.spawn(call, request)
-        assert.strictEqual(spawned.directory, b.directory)
-        assert.strictEqual(b.spawns[0]!.commit, COMMIT)
-        assert.strictEqual(b.spawns[0]!.projectId, b.project)
+        const ran = yield* b.sync(call)
+        assert.isUndefined(ran.refused)
+        assert.strictEqual(b.runs[0]!.root, b.directory)
+        assert.strictEqual(b.runs[0]!.commit, COMMIT)
+        assert.strictEqual(b.runs[0]!.projectId, b.project)
         assert.deepStrictEqual(
           (yield* call(b.raw["server.session"]["session.list"]({ query: {} }))).sessions.map((r) => r.id),
-          [spawned.session],
+          [ran.session],
         )
         assert.deepStrictEqual(
           yield* (yield* b.as(a, "other"))(b.raw["server.session"]["session.list"]({ query: {} })),
@@ -475,70 +472,62 @@ describe("another machine's vibestd runs agents here", () => {
               sql<{
                 parent: string | null
                 origin: string | null
-              }>`SELECT parent_session_id AS parent, origin_session AS origin FROM session WHERE id = ${spawned.session}`,
+              }>`SELECT parent_session_id AS parent, origin_session AS origin FROM session WHERE id = ${ran.session}`,
           ),
         )
 
         assert.deepStrictEqual(row, [{ parent: null, origin: A_ENTRY }])
 
-        const [task] = yield* b.run(sendersTo(spawned.session, "task"))
+        const [task] = yield* b.run(sendersTo(ran.session, "task"))
 
         assert.include(task, { type: "agent", session: A_ENTRY }, "the task is from A's entry session")
         assert.property(task, "machine")
-        assert.strictEqual((yield* b.spawn(call, request)).session, spawned.session, "the same request")
+        assert.isUndefined((yield* b.sync(call, ran.session)).refused, "the same session")
+        assert.lengthOf(b.runs, 1, "the same session is not started twice")
 
-        const noCommit = yield* Effect.flip(
-          call(
-            b.raw["server.remote"]["remote.spawn"]({
-              payload: {
-                agent: "general",
-                repository: REMOTE,
-                commit: "fedcba9",
-                prompt: "x",
-                request: randomId(),
-              },
-            }),
-          ),
+        const noCommit = yield* call(
+          b.raw["server.remote"]["remote.sessionSync"]({
+            payload: {
+              session: newSessionId(),
+              agent: "general",
+              name: "x",
+              start: { repository: REMOTE, commit: "fedcba9" },
+              prompt: "x",
+            },
+          }),
         )
 
-        assert.strictEqual(noCommit._tag, "NoCommit")
-        assert.include(noCommit.message, `does not have fedcba9: push it and fetch it there`)
+        assert.include(noCommit.refused, `does not have fedcba9: push it and fetch it there`)
 
-        const noProject = yield* Effect.flip(
-          call(
-            b.raw["server.remote"]["remote.spawn"]({
-              payload: {
-                agent: "general",
-                repository: "other",
-                commit: COMMIT,
-                prompt: "x",
-                request: randomId(),
-              },
-            }),
-          ),
+        const noProject = yield* call(
+          b.raw["server.remote"]["remote.sessionSync"]({
+            payload: {
+              session: newSessionId(),
+              agent: "general",
+              name: "x",
+              start: { repository: "other", commit: COMMIT },
+              prompt: "x",
+            },
+          }),
         )
 
-        assert.strictEqual(noProject._tag, "NoProject")
-        assert.include(noProject.message, "vibest project add")
-        const spawnsBefore = b.spawns.length
+        assert.include(noProject.refused, "vibest project add")
+        const runsBefore = b.runs.length
 
-        const big = yield* Effect.flip(
-          call(
-            b.raw["server.remote"]["remote.spawn"]({
-              payload: {
-                agent: "general",
-                repository: REMOTE,
-                commit: COMMIT,
-                prompt: "é".repeat(PROMPT_MAX / 2 + 1),
-                request: randomId(),
-              },
-            }),
-          ),
+        const big = yield* call(
+          b.raw["server.remote"]["remote.sessionSync"]({
+            payload: {
+              session: newSessionId(),
+              agent: "general",
+              name: "x",
+              start: { repository: REMOTE, commit: COMMIT },
+              prompt: "é".repeat(PROMPT_MAX / 2 + 1),
+            },
+          }),
         )
 
-        assert.strictEqual(big._tag, "PromptTooLarge")
-        assert.include(big.message, "at most 1048576 bytes (1 MiB)")
-        assert.lengthOf(b.spawns, spawnsBefore, "nothing was started for it")
+        assert.include(big.refused, "at most 1048576 bytes (1 MiB)")
+        assert.lengthOf(b.runs, runsBefore, "nothing was started for it")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -547,7 +536,7 @@ describe("another machine's vibestd runs agents here", () => {
       const b = yield* peerB
       const a = randomId()
       const call = yield* b.as(a, "aproj")
-      const { session } = yield* b.spawn(call)
+      const { session } = yield* b.sync(call)
       const items = yield* Queue.unbounded<OutboxItem>()
       yield* call.outbox.pipe(
         Stream.runForEach((item) => Queue.offer(items, item)),
@@ -575,7 +564,7 @@ describe("another machine's vibestd runs agents here", () => {
     Effect.gen(function* () {
       const b = yield* peerB
       const call = yield* b.as(randomId(), "aproj")
-      const { session } = yield* b.spawn(call)
+      const { session } = yield* b.sync(call)
       yield* finish(b.db, session, "one")
       yield* b.db.inbox.insertInbox({ sessionId: session, message: "two" })
       const first = yield* call.outbox.pipe(Stream.take(2), Stream.runCollect)
@@ -600,7 +589,7 @@ describe("another machine's vibestd runs agents here", () => {
       const b = yield* peerB
       const a1 = yield* b.as(randomId(), "p1")
       const a2 = yield* b.as(randomId(), "p2")
-      const { session } = yield* b.spawn(a1)
+      const { session } = yield* b.sync(a1)
       yield* finish(b.db, session, "for a1")
       assert.lengthOf(yield* a1.outbox.pipe(Stream.take(1), Stream.runCollect), 1)
       const waiting = yield* a2.outbox.pipe(Stream.runCollect, Effect.timeoutOption("300 millis"), Effect.forkScoped)
@@ -618,37 +607,35 @@ describe("another machine's vibestd runs agents here", () => {
       })
 
       for (const call of [
-        b.raw["server.session"]["session.get"]({ params: { id: session }, query: {} }),
+        b.raw["server.session"]["session.get"]({ params: { id: session } }),
         b.raw["server.session"]["session.send"]({ params: { id: session }, payload: { message: "x" } }),
         b.raw["server.session"]["session.peek"]({ params: { id: session }, query: {} }),
-        b.raw["server.session"]["session.interrupt"]({ params: { id: session }, query: {} }),
+        b.raw["server.session"]["session.interrupt"]({ params: { id: session } }),
         b.raw["server.session"]["session.archive"]({ params: { id: session }, payload: {} }),
       ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
         assert.strictEqual(failureTag(yield* Effect.exit(a2(call))), "NoSuchSession")
       const sameProjectOtherPeer = yield* b.as(randomId(), "p1")
       assert.strictEqual(
         failureTag(
-          yield* Effect.exit(
-            sameProjectOtherPeer(b.raw["server.session"]["session.get"]({ params: { id: session }, query: {} })),
-          ),
+          yield* Effect.exit(sameProjectOtherPeer(b.raw["server.session"]["session.get"]({ params: { id: session } }))),
         ),
         "NoSuchSession",
       )
       assert.strictEqual(
-        (yield* a1(b.raw["server.session"]["session.get"]({ params: { id: session.slice(0, 20) }, query: {} }))).id,
+        (yield* a1(b.raw["server.session"]["session.get"]({ params: { id: session.slice(0, 20) } }))).id,
         session,
       )
       yield* a1(b.raw["server.session"]["session.send"]({ params: { id: session }, payload: { message: "again" } }))
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("a forwarded call names who made it: a call without that, or a Spawn for the user, is refused", () =>
+  it.effect("a forwarded call names who made it: a call without that is refused", () =>
     Effect.gen(function* () {
       const b = yield* peerB
       const a = randomId()
       const call = yield* b.as(a, "aproj")
-      const { session } = yield* b.spawn(call)
-      const get = b.raw["server.session"]["session.get"]({ params: { id: session }, query: {} })
+      const { session } = yield* b.sync(call)
+      const get = b.raw["server.session"]["session.get"]({ params: { id: session } })
       assert.strictEqual((yield* Effect.flip(withHeaders(get, remoteHeaders(a, "aproj"))))._tag, "InvalidCaller")
       assert.strictEqual(
         (yield* Effect.flip(withHeaders(get, remoteHeaders(a, "aproj", "somebody"))))._tag,
@@ -656,14 +643,10 @@ describe("another machine's vibestd runs agents here", () => {
       )
       const user = yield* b.as(a, "aproj", REMOTE_BY_USER)
       assert.strictEqual(
-        (yield* user(b.raw["server.session"]["session.get"]({ params: { id: session }, query: {} }))).id,
+        (yield* user(b.raw["server.session"]["session.get"]({ params: { id: session } }))).id,
         session,
         "the user may reach it",
       )
-      const spawns = b.spawns.length
-      const forUser = yield* Effect.flip(b.spawn(user))
-      assert.strictEqual(forUser._tag, "Forbidden")
-      assert.lengthOf(b.spawns, spawns)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -677,7 +660,7 @@ describe("another machine's vibestd runs agents here", () => {
         const x = yield* b.as(a, "aproj")
         const z = yield* b.as(a, "aproj", other)
         const user = yield* b.as(a, "aproj", REMOTE_BY_USER)
-        const { session } = yield* b.spawn(x)
+        const { session } = yield* b.sync(x)
         assert.deepStrictEqual(
           (yield* z(b.raw["server.session"]["session.list"]({ query: {} }))).sessions.map((r) => r.id),
           [],
@@ -688,10 +671,10 @@ describe("another machine's vibestd runs agents here", () => {
         )
 
         for (const call of [
-          b.raw["server.session"]["session.get"]({ params: { id: session }, query: {} }),
+          b.raw["server.session"]["session.get"]({ params: { id: session } }),
           b.raw["server.session"]["session.send"]({ params: { id: session }, payload: { message: "pretending" } }),
           b.raw["server.session"]["session.peek"]({ params: { id: session }, query: {} }),
-          b.raw["server.session"]["session.interrupt"]({ params: { id: session }, query: {} }),
+          b.raw["server.session"]["session.interrupt"]({ params: { id: session } }),
           b.raw["server.session"]["session.archive"]({ params: { id: session }, payload: {} }),
         ] as ReadonlyArray<Effect.Effect<unknown, unknown>>)
           assert.strictEqual(failureTag(yield* Effect.exit(z(call))), "NoSuchSession")
@@ -729,7 +712,7 @@ describe("another machine's vibestd runs agents here", () => {
       const b = yield* peerB
       const a = randomId()
       const x = yield* b.as(a, "aproj")
-      const { session } = yield* b.spawn(x)
+      const { session } = yield* b.sync(x)
       const grandchild = "ses_cccccccccccccccccccccccccc"
       yield* b.db.session.insertSession(
         { ...peerSession, id: grandchild, name: "grand", createdAt: 1, lastActive: 1 },
@@ -750,11 +733,7 @@ describe("another machine's vibestd runs agents here", () => {
         "Forbidden",
       )
       assert.strictEqual(
-        failureTag(
-          yield* Effect.exit(
-            x(b.raw["server.session"]["session.interrupt"]({ params: { id: grandchild }, query: {} })),
-          ),
-        ),
+        failureTag(yield* Effect.exit(x(b.raw["server.session"]["session.interrupt"]({ params: { id: grandchild } })))),
         "Forbidden",
         "its parent is alive and manages it",
       )
@@ -773,11 +752,7 @@ describe("another machine's vibestd runs agents here", () => {
         "Forbidden",
       )
       assert.notStrictEqual(
-        failureTag(
-          yield* Effect.exit(
-            x(b.raw["server.session"]["session.interrupt"]({ params: { id: grandchild }, query: {} })),
-          ),
-        ),
+        failureTag(yield* Effect.exit(x(b.raw["server.session"]["session.interrupt"]({ params: { id: grandchild } })))),
         "Forbidden",
         "the nearest living manager is now the forwarded session",
       )
@@ -788,8 +763,8 @@ describe("another machine's vibestd runs agents here", () => {
     Effect.gen(function* () {
       const b = yield* peerB
       const call = yield* b.as(randomId(), "aproj")
-      const kept = yield* b.spawn(call)
-      const archived = yield* b.spawn(call)
+      const kept = yield* b.sync(call)
+      const archived = yield* b.sync(call)
       yield* finish(b.db, kept.session, "waiting")
       yield* finish(b.db, archived.session, "archived")
       yield* b.db.session.archive(archived.session)

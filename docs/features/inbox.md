@@ -27,7 +27,8 @@ message queued earlier. Several steered messages waiting together go newest firs
 stay in the queue and are delivered afterwards, batched as in S2 and S70 (a message from the user goes apart from
 messages from sessions, plugins and vibest, which can put one in a later execution). It needs the right to interrupt
 that session as well as to send to it, and reaches only sessions on this machine. On an idle session it is a plain
-send, and a session waiting for a free slot keeps its place.
+send, a session waiting for a free slot keeps its place, and on a session with no live process it is plain pending
+input, which starts or resumes the session.
 
 ## S53. A Claude session takes its messages when idle
 

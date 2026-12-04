@@ -22,6 +22,7 @@ import {
   PROJECT_ARCHIVE_MIGRATION_ID,
   ISSUE_MIGRATION_ID,
   INBOX_STEER_MIGRATION_ID,
+  SESSION_CHOICE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Mcp } from "@vibest/core/mcp"
@@ -67,7 +68,7 @@ interface FakeSentMessage {
   readonly request?: string | undefined
 }
 
-interface FakeSpawnCall {
+interface FakeRunCall {
   readonly agent: string
   readonly prompt: string
   readonly request?: string | undefined
@@ -86,7 +87,7 @@ interface HarnessOptions {
 
 const makeHarness = (options: HarnessOptions = {}) => {
   const sent: Array<FakeSentMessage> = []
-  const spawned: Array<FakeSpawnCall> = []
+  const ran: Array<FakeRunCall> = []
   const streamCursors: Array<string | null | undefined> = []
 
   const fakeMcp: Mcp.Interface = {
@@ -136,12 +137,12 @@ const makeHarness = (options: HarnessOptions = {}) => {
   }
 
   const fakeSession: Session.Interface = {
-    spawn: (input) =>
+    run: (input) =>
       Effect.sync(() => {
-        spawned.push({ agent: input.agent, prompt: input.prompt, request: input.request })
+        ran.push({ agent: input.agent, prompt: input.prompt, request: input.request })
 
         return {
-          id: `child-${spawned.length}`,
+          id: `child-${ran.length}`,
           harness: "claude",
           provider: undefined,
           model: undefined,
@@ -166,6 +167,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     interrupt: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     archive: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     stop: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
+    handoff: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     get: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     peek: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     seen: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
@@ -175,8 +177,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     typeTaken: () => Effect.void,
     inMemory: Effect.succeed({ tracked: 0, locks: 0, reconciles: 0 }),
     outdated: Effect.succeed([]),
-    restart: () => Effect.succeed([]),
-    restartLater: () => Effect.void,
+    restart: () => Effect.void,
   }
 
   const tempLayout = Layer.effect(Layout, tempDirectory("vibest-auto-home-").pipe(Effect.flatMap(Layout.make))).pipe(
@@ -215,7 +216,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     },
   )
 
-  return { layer, sent, spawned, streamCursors }
+  return { layer, sent, ran, streamCursors }
 }
 
 describe("Automation core", () => {
@@ -299,7 +300,7 @@ describe("Automation core", () => {
           assert.strictEqual(after1.runCount, 1)
           assert.deepStrictEqual(after1.state, { seen: 1 })
           assert.strictEqual(harness.sent.length, 0)
-          assert.strictEqual(harness.spawned.length, 0)
+          assert.strictEqual(harness.ran.length, 0)
 
           yield* TestClock.adjust(Duration.minutes(1))
           const after2 = yield* automation.get(created.id)
@@ -780,6 +781,12 @@ describe("Automation core", () => {
             yield* sql.unsafe(statement)
           }
 
+          yield* sql`DROP INDEX session_waiting`
+
+          for (const column of ["harness", "provider", "model", "runtime", "machine", "start"])
+            yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
+          yield* sql`ALTER TABLE inbox DROP COLUMN enqueued_at`
+
           yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', ${randomId()})`
           yield* bus.transaction(
             bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/legacy", repositories: [] }),
@@ -800,6 +807,7 @@ describe("Automation core", () => {
               PROJECT_ARCHIVE_MIGRATION_ID,
               ISSUE_MIGRATION_ID,
               INBOX_STEER_MIGRATION_ID,
+              SESSION_CHOICE_MIGRATION_ID,
             ],
           )
 

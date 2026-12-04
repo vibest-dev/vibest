@@ -2,10 +2,6 @@ use super::{ArgSpec, CommandSpec, Count, DefaultValue, FlagSpec, ParamSpec, TEXT
 
 const ID_DESC: &str = "A session id (ses_…), or a unique prefix of one";
 const SESSION_ID: ArgSpec = ArgSpec::required_string("id", ID_DESC);
-const SESSION_MACHINE: FlagSpec = FlagSpec::optional_string(
-    "machine",
-    "Target a session on another machine (vibest machine ls)",
-);
 const SESSION_FLAG: FlagSpec = FlagSpec::optional_string(
     "session",
     "The runtime's session to use, instead of the one this terminal is in. Bare vibest refuses it inside a runtime's terminal",
@@ -73,7 +69,7 @@ const RUN_PARAMS: &[ParamSpec] = &[
     )),
     ParamSpec::Flag(FlagSpec::new(
         "env",
-        "KEY=VALUE for the harness. Not saved: pass it again when the session opens a new terminal",
+        "KEY=VALUE for the harness, for a start that happens now. Never saved: a run that would wait for a free slot is refused, and a later resume starts without it",
         ValueKind::KeyValue,
         Count::Repeated {
             min: Some(1),
@@ -91,7 +87,7 @@ const RUN_PARAMS: &[ParamSpec] = &[
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
         "machine",
-        "Run it on another machine (vibest machine ls), in that machine's checkout of this repository at this commit. Results come to this project's session, or stay for vibest result <id> --machine <machine> when there is none",
+        "Run it on another machine (vibest machine ls), in that machine's checkout of this repository at this commit. Results come to this project's session, or stay for vibest result <id> when there is none",
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
         "project",
@@ -121,7 +117,7 @@ const RUN_PARAMS: &[ParamSpec] = &[
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
         "issue",
-        "A project issue (1, I-1 or an iss_ id prefix) the new session works on: it is linked to the issue, sees it in its session facts, and gets VIBEST_ISSUE_ID",
+        "A project issue (1, I-1 or an iss_ id prefix) to put the new session on: it sees the issue in its session facts and gets VIBEST_ISSUE_ID. Without it the new session is on no issue",
     )),
     ParamSpec::Flag(SESSION_FLAG),
 ];
@@ -134,24 +130,32 @@ pub const RUN: CommandSpec = CommandSpec::new(
 .summary("Start a session on a task and print its id")
 .params(RUN_PARAMS);
 
-const LS_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(
-    FlagSpec::boolean("all", "Include exited sessions").aliases(&["a"]),
-)];
+const LS_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Flag(
+        FlagSpec::boolean(
+            "all",
+            "Include sessions that are not running, archived ones too",
+        )
+        .aliases(&["a"]),
+    ),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "issue",
+        "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
+    )),
+];
 
 pub const LS: CommandSpec = CommandSpec::new(
     "ls",
-    "Sessions that have not exited, as JSON: each task, cut to 500 characters, its status, and its latest result. vibest result has the full task",
+    "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, waiting for machine, running, idle, stopped, refused or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
 )
 .group("Sessions")
 .summary("List sessions that have not exited, as JSON")
 .params(LS_PARAMS);
 
-const SESSION_TARGET_PARAMS: &[ParamSpec] =
-    &[ParamSpec::Arg(SESSION_ID), ParamSpec::Flag(SESSION_MACHINE)];
+const SESSION_TARGET_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(SESSION_ID)];
 
 const SEND_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(SESSION_ID),
-    ParamSpec::Flag(SESSION_MACHINE),
     ParamSpec::Arg(ArgSpec::required_string("message", TEXT_DESC)),
     ParamSpec::Flag(FlagSpec::boolean(
         "steer",
@@ -177,7 +181,6 @@ pub const RESULT: CommandSpec = CommandSpec::new(
 
 const PEEK_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(SESSION_ID),
-    ParamSpec::Flag(SESSION_MACHINE),
     ParamSpec::Flag(
         FlagSpec::optional_int(
             "lines",
@@ -211,9 +214,36 @@ pub const STOP: CommandSpec = CommandSpec::new(
 .summary("End a session process; the next send resumes it")
 .params(SESSION_TARGET_PARAMS);
 
+const HANDOFF_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Arg(SESSION_ID),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "harness",
+        "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "provider",
+        "The provider. With --harness, leave it out for that harness's default",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "model",
+        "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "machine",
+        "The machine the session runs on; a handoff to another machine is refused",
+    )),
+];
+
+pub const HANDOFF: CommandSpec = CommandSpec::new(
+    "handoff",
+    "hand this session over to another harness, provider or model; the session id and conversation continue",
+)
+.group("Sessions")
+.summary("hand this session over to another harness, provider or model; the session id and conversation continue")
+.params(HANDOFF_PARAMS);
+
 const ARCHIVE_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(SESSION_ID),
-    ParamSpec::Flag(SESSION_MACHINE),
     ParamSpec::Flag(FlagSpec::boolean(
         "keep-worktree",
         "End the session and keep its worktree",
@@ -238,14 +268,9 @@ const LINK_PARAMS: &[ParamSpec] = &[
             },
         ),
     ),
-    ParamSpec::Flag(SESSION_MACHINE),
     ParamSpec::Flag(FlagSpec::repeated_string(
         "to",
         "Link or unlink directed edges from the positional sessions to each --to session",
-    )),
-    ParamSpec::Flag(FlagSpec::optional_string(
-        "to-machine",
-        "With --to: target --to sessions on another machine",
     )),
     ParamSpec::Flag(FlagSpec::boolean(
         "chain",

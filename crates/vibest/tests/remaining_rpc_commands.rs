@@ -109,7 +109,7 @@ fn session_link_unlink_payloads_null_stripping_validation_and_mutating_policy() 
     assert!(!h.sentinel.exists());
 
     let (out, req) = h.mock_one(
-        "session unlink --machine a --to ses_2 --to-machine b ses_1",
+        "session unlink --to ses_2 ses_1",
         "200 OK",
         r#"{"edges":[]}"#,
     );
@@ -120,7 +120,7 @@ fn session_link_unlink_payloads_null_stripping_validation_and_mutating_policy() 
     );
     assert_eq!(
         req.body,
-        r#"{"spec":{"_tag":"Directed","from":[{"id":"ses_1","machine":"a"}],"to":[{"id":"ses_2","machine":"b"}]}}"#
+        r#"{"spec":{"_tag":"Directed","from":[{"id":"ses_1"}],"to":[{"id":"ses_2"}]}}"#
     );
 
     let (out, req) = h.mock_one(
@@ -142,15 +142,6 @@ fn session_link_unlink_payloads_null_stripping_validation_and_mutating_policy() 
     assert_eq!(
         String::from_utf8_lossy(&both.stderr),
         "EmptyInput: give --chain or --to, not both\n"
-    );
-    assert!(!h.sentinel.exists());
-
-    let orphan_to_machine =
-        h.run_args(&["session", "unlink", "--to-machine", "mini", "ses_1"], &[]);
-    assert_eq!(orphan_to_machine.status.code(), Some(1));
-    assert_eq!(
-        String::from_utf8_lossy(&orphan_to_machine.stderr),
-        "EmptyInput: --to-machine needs --to\n"
     );
     assert!(!h.sentinel.exists());
 

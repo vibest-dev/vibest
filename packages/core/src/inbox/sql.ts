@@ -19,6 +19,8 @@ import { isLiveSession, nearestAlive, openExecution } from "../session/sql.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
 
+export const HANDOFF_REQUEST = "handoff:"
+
 const decodeInbox = Schema.decodeUnknownEffect(Schema.Array(InboxRow))
 
 export const inboxWhere = (
@@ -39,7 +41,7 @@ export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: In
   return inboxWhere(
     sql,
     sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation}`,
-    sql`m.steer DESC, CASE WHEN m.steer = 1 THEN -m.id ELSE m.id END`,
+    sql`coalesce(m.request_id, '') LIKE ${`${HANDOFF_REQUEST}%`} DESC, m.steer DESC, CASE WHEN m.steer = 1 THEN -m.id ELSE m.id END`,
   )
 }
 

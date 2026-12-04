@@ -229,7 +229,7 @@ export type Sender = typeof Sender.Type
 export const ProcessEndReason = Schema.Literals([
   "exited",
   "restart",
-  "move",
+  "handoff",
   "archived",
   "launch_failed",
   "superseded",

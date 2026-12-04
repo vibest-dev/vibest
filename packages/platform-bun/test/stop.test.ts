@@ -103,7 +103,7 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
     if (harness === "claude") yield* sessionStore.noteConversation(sessionId, "claude-session")
     const c = authed(raw, sessionHeaders({ sessionId, repositoryRoot: repo, projectId: String(projectId) }))
 
-    const { id: worker } = yield* c["server.session"]["session.spawn"]({
+    const { id: worker } = yield* c["server.session"]["session.run"]({
       payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
     })
 
@@ -150,7 +150,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
       assert.strictEqual(
         tagOf(
           yield* Effect.exit(
-            user["server.session"]["session.spawn"]({
+            user["server.session"]["session.run"]({
               payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "x" },
             }),
           ),
@@ -231,7 +231,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
       const spawner = yield* asEntry(yield* client, repo)
       const held = yield* herdr.hold("open")
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
       })
 
@@ -250,7 +250,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
         "DaemonStopping",
       )
       const refused = yield* joinAdvancingClock(stopping)
-      assert.include(JSON.stringify(refused), `spawn ${id}`)
+      assert.include(JSON.stringify(refused), `start ${id}`)
       assert.strictEqual(yield* (yield* Drain.Service).phase, "open")
       assert.isFalse(yield* shutdownDone)
       yield* held.release()
@@ -265,7 +265,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
       const held = yield* herdr.hold("open")
-      yield* (yield* asEntry(yield* client, repo))["server.session"]["session.spawn"]({
+      yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -288,7 +288,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
       const repo = yield* makeRepository
       const raw = yield* client
 
-      const { id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.spawn"]({
+      const { id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -352,7 +352,7 @@ describe("daemon.stop over a real unix socket: only vibestd's own operations blo
       const sessions = yield* Session.Service
       const repo = yield* makeRepository
 
-      const { id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.spawn"]({
+      const { id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
