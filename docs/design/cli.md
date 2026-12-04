@@ -6,28 +6,26 @@ The command surface: what each command is for, and who calls it. Help text (`vib
 - **Agent.** A session. Its environment has `VIBEST_SESSION_ID`. `vibest run` is how it starts another session.
 - **Harness integration.** The plugin or hook vibest installed in a harness. It reports prompts, execution ends and tool calls. An agent does not run these commands.
 
-A session sends to, interrupts, peeks at and archives only the sessions it started, and may also send to the session that started it. The entry session is not interrupted, peeked at or archived this way: end it in its own terminal.
+A session interrupts, peeks at and archives the sessions whose nearest unarchived creator it is (the sessions it started, and theirs once those are archived), and sends only to the sessions it is linked to (`vibest run` links a new session and the session that started it both ways). The entry session is not interrupted, peeked at or archived this way: end it in its own terminal.
 
 An id is the session id (`ses_…`), or a unique prefix of it that starts with `ses_`. A text argument is literal, or `-` to read stdin. Put `--` before text that starts with `-`.
 
 ## Naming
 
-A verb names what happens to the user's thing, as `docker stop` and `docker rm`, and Paseo `stop`. One name per operation. No aliases. Nothing is deleted from the ledger: ending a session, forgetting a machine, or any later removal keeps the record.
+A verb names what happens to the user's thing, as `docker stop` and `docker rm`, and Paseo `stop`. One name per operation. The only aliases are `rm` for `vibest machine remove`, `vibest mcp remove` and `vibest automation remove`, and the hidden `vibest login` for `vibest auth login`. Nothing is deleted from the ledger: ending a session, forgetting a machine, or any later removal keeps the record.
 
 `vibest rm` is not a command. It used to be another name for `archive`, and `rm` says delete. An old `vibest rm` is an unknown command.
 
-Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `list` alias.
+Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `list` alias, except `vibest auth list` and `vibest secret list`. `vibest secret rm` removes a secret.
 
 `vibest machine rm` is not a session command. It forgets a machine.
 
 ## Help
 
-`vibest --help` is the map, not the manual: the commands in groups (Sessions, Project, Agents & Tools,
-System), each on one line from its `summary`, then the paths of the vibest home and a section for AI agents that
-points at `vibest skill`. `vibest <command> --help` keeps the full description and flags. `connect` is
-callable and keeps its own help but is left out of the root list: it is run by another machine's vibestd over
-ssh. A command's `group`, `summary` and `hidden` are defined in the Rust command spec (`crates/vibest/src/spec/`); the
-footer is added by the help formatter (`crates/vibest/src/help.rs`) for the root command only.
+`vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. A command's `group`, `summary`
+and `hidden` are in the Rust command spec (`crates/vibest/src/spec/`); `packages/cli/test/help-and-skills.test.ts`
+checks the root layout (groups, `connect` hidden since another machine's vibestd runs it, the paths and the agent
+section); `crates/vibest/src/help.rs` puts the agent section last.
 
 ## Lifecycle
 
@@ -43,7 +41,7 @@ The user, or a session for a session it started.
 
 ### stop
 
-Process level. Planned, not a command on this tree: another pull request adds it. `vibest stop <id>` ends the session's process and its terminal. The session stays. The next `vibest send` resumes it.
+Process level. `vibest stop <id>` ends the session's process and its terminal. The session stays. The next `vibest send` resumes it.
 
 ### archive
 
@@ -79,7 +77,7 @@ The user, or a session for a session it started.
 | `vibest interrupt <id>`           | See [Lifecycle](#interrupt).                                                                                                                                                                                                                                                                                                                                                          | User or agent |
 | `vibest archive <id>`             | See [Lifecycle](#archive).                                                                                                                                                                                                                                                                                                                                                            | User or agent |
 
-`vibest run` options a caller needs: leave the harness out and the session uses the caller's harness, provider and model; name a harness to switch, and then leaving `--provider` and `--model` out uses that harness's default. `--title` names the pane; `--env KEY=VALUE` reaches the harness and is not saved; `--share <id>` runs in that session's directory instead of a new worktree; `--file` attaches a file, copied into the project folder; `--machine` runs it on another machine, and `--project` picks which of that machine's projects when it has several; `--agent` picks the agent definition (`general` by default); `--runtime` picks the terminal runtime; `--session` picks the runtime's session.
+`vibest run --help` lists its options.
 
 ### Issues and attention
 

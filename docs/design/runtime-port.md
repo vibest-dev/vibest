@@ -1,6 +1,6 @@
 # Runtime plugins and machines
 
-The agent runtime is where Agents' terminals live: herdr, rex and tern today, other products later. vibest owns the
+The agent runtime is where Agents' terminals live: herdr, herdr-core (`hc`) and rex today, tern and other products later. vibest owns the
 flow (who runs, where, what came back); a runtime owns the terminals of its own machine. The API is
 [`packages/plugin/src/effect/runtime.ts`](../../packages/plugin/src/effect/runtime.ts); `packages/runtime-herdr` is a runtime plugin
 built on it. This replaces the herdr-shaped `RuntimeClient` (architecture §10) and answers open
@@ -8,13 +8,13 @@ question 3 (§12, §17).
 
 ## 1. Principles
 
-1. **Simple, clear, extensible.** One interface, `RuntimeDefinition`: seven required members, the rest optional. The API
+1. **Simple, clear, extensible.** One interface, `RuntimeDefinition`: eight required members, the rest optional. The API
    ships with vibest and has no version of its own: additions are optional members; a breaking change ships in a
    vibest release and plugins update with it. Core checks whether an optional
    member exists, never which runtime it is. One error type with a `code`.
 2. **Runtimes are plugins, several at once.** A runtime plugin adds a `RuntimeDefinition` with an `id`
    (`context.runtime.transform((editor) => editor.add(definition))`, beside `context.session.hook`); another plugin may
-   `update` or `remove` it the same way, and removing the plugin restores what it changed. It is a provider core calls, not a hook listener. herdr, rex and tern ship as builtin
+   replace it the same way (an `add` with the same `id`), and removing the plugin restores what it changed. It is a provider core calls, not a hook listener. herdr, herdr-core (`hc`) and rex ship as builtin
    runtime plugins; a new product is a new plugin, never a core change.
 3. **Machines are vibest's, terminals are the runtime's.** Every machine runs its own vibestd, and vibestds reach
    each other over vibest's own ssh pipe (§6). A runtime manages only the terminals of its own machine; the
@@ -46,17 +46,20 @@ session `default` and ignores `near`); each is the runtime's to honor as it can.
 
 `name` is optional: the word a place uses for this runtime. A place reads `<name> <address>`, or `<name> (not placed)` when the address is empty, and a remote address keeps its `@machine`. With no `name`, the place uses `id`. herdr leaves `name` unset, so a place says `herdr`. herdr-core sets `herdr-core` and keeps id `hc` (`--runtime hc`, and the id stored on a row, do not change).
 
-| Optional                    | herdr                                                                                                                          | rex                        | tern                   | Core's fallback when absent              |
-| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------- | ---------------------- | ---------------------------------------- |
-| `state(terminal)`           | detected                                                                                                                       | OSC 7501 the program wrote | OSC 7501 (window side) | harness integration only                 |
-| `session(terminal)`         | the agent record's conversation id                                                                                             | —                          | —                      | the harness's reports only               |
-| `events` (required)         | `events.subscribe`                                                                                                             | `session.attach_all`       | `tern events`          | none: required                           |
-| `present(terminal, info)`   | `pane.report_metadata`                                                                                                         | block/window labels        | `rename`               | the `label` given to `open`              |
-| `seen`, `see`               | —                                                                                                                              | —                          | —                      | never `done` in Watch                    |
-| `attach(target, terminal?)` | `herdr session attach <session>` (the caller's session, else the terminal's); hc: `env HC_SOCKET=<socket> hc attach <address>` | — (Rex.app)                | `tern`                 | none                                     |
-| `link()`                    | `{session, version}`: `default`, where remote agents open; `ping` on its socket                                                | —                          | —                      | other machines cannot show its terminals |
-| `locate(remote, sessions)`  | the saved herdr machine for each B terminal's session; `<B terminal>@<label>`                                                  | —                          | —                      | remote rows: "cannot be shown here"      |
-| `doctor(harnesses)`         | herdr version; each harness's state hook (`herdr integration status`), fix `herdr integration install <harness>`               | what rex needs             | what tern needs        | `vibest doctor` shows `status` only      |
+What core does when a runtime leaves an optional member out (`RuntimeDefinition` in `packages/plugin/src/effect/runtime.ts`
+is the shape; each `packages/runtime-*` shows how it implements one):
+
+- `state(terminal)`: harness integration only.
+- `session(terminal)`: the harness's reports only.
+- `present(terminal, info)`: the `label` given to `open`.
+- `seen`, `see`: never `done` in Watch.
+- `attach(target, terminal?)`: none.
+- `link()`: other machines cannot show its terminals.
+- `locate(remote, sessions)`: remote rows say "cannot be shown here".
+- `doctor(harnesses)`: `vibest doctor` shows `status` only.
+
+The planned tern runtime would bind `events` to `tern events`, `state` to OSC 7501 on the window side, `present` to
+`rename` and `attach` to `tern`.
 
 How the required members map: herdr `tab.create` (env) + `pane.send_text`, `pane.send_*`, `pane.read`,
 `pane.process_info`, `pane.close`; rex `session.new_split` (`command`, env via `/usr/bin/env K=V`), `block.event`,
@@ -70,7 +73,7 @@ gets the remote (`{ id: its name, target: its ssh target, link: what it reported
 machine with the link's id, else the local terminal ids of those sessions,
 `as` (its name for the machine) and a `note` when it cannot show them. It is read-only and runs inside `vibest ls`.
 
-herdr behaviour the in-memory fake (`packages/cli/test/fake-runtime.ts`) models: an agent's record outlives its
+herdr behaviour the in-memory fake (`packages/testkit/src/fake-runtime.ts`) models: an agent's record outlives its
 process, so `session` still answers after the harness exited while `state` answers `not_found`; a pane id handed out
 again is a new pane, not the agent that died in it; a resume moves the named agent to the new terminal; closing the
 last pane closes its workspace, and a main checkout's workspace takes its linked worktrees' workspaces with it.
