@@ -16,7 +16,7 @@ interface Call {
 
 interface Keys {
   readonly named: ReadonlyArray<string>
-  readonly spread: boolean
+  readonly open: boolean
 }
 
 const TOOLS_GLOBAL = "tools"
@@ -99,34 +99,28 @@ const boundNames = (node: AnyNode): ReadonlyArray<string> => {
 const bindsName = (node: AnyNode, name: string): boolean =>
   boundNames(node).includes(name) || childrenOf(node).some((child) => bindsName(child, name))
 
-const calleeOf = (node: AnyNode): AnyNode | undefined => {
-  if (node.type !== "CallExpression") return undefined
-
-  return node.callee.type === "ChainExpression" ? node.callee.expression : node.callee
-}
-
 const keysOf = (call: Call): Keys | undefined => {
   const { argument } = call
 
-  if (argument === undefined) return { named: [], spread: false }
+  if (argument === undefined) return { named: [], open: false }
 
   if (argument.type !== "ObjectExpression") return undefined
   const named: Array<string> = []
-  let spread = false
+  let open = false
 
   for (const property of argument.properties) {
     if (property.type === "SpreadElement") {
-      spread = true
+      open = true
       continue
     }
 
     const name = keyName(property.key, property.computed)
 
-    if (name === undefined) return undefined
-    named.push(name)
+    if (name === undefined) open = true
+    else named.push(name)
   }
 
-  return { named, spread }
+  return { named, open }
 }
 
 const argumentProblems = (path: string, tool: DeclarationTool, call: Call): ReadonlyArray<string> => {
@@ -137,7 +131,7 @@ const argumentProblems = (path: string, tool: DeclarationTool, call: Call): Read
   const accepted = Object.keys(schema.properties)
   const required = Array.isArray(schema.required) ? schema.required.filter(Predicate.isString) : []
   const takes = accepted.length === 0 ? "it takes none" : `it takes ${accepted.join(", ")}`
-  const missing = keys.spread ? [] : required.filter((key) => !keys.named.includes(key))
+  const missing = keys.open ? [] : required.filter((key) => !keys.named.includes(key))
 
   return [
     ...keys.named.filter((key) => !accepted.includes(key)).map((key) => `${path} has no argument "${key}"; ${takes}`),
@@ -177,11 +171,13 @@ export const checkToolCalls = (
       problems.push(...checkReference(reference, call).map((problem) => `line ${reference.line}: ${problem}`))
     }
 
-    const callee = calleeOf(node)
+    const callOf = (child: AnyNode): Call | undefined => {
+      if (node.type === "ChainExpression") return call
 
-    for (const child of childrenOf(node)) {
-      visit(child, child === callee && node.type === "CallExpression" ? { argument: node.arguments[0] } : undefined)
+      return node.type === "CallExpression" && child === node.callee ? { argument: node.arguments[0] } : undefined
     }
+
+    for (const child of childrenOf(node)) visit(child, callOf(child))
   }
 
   visit(parsed.program, undefined)

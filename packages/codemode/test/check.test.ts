@@ -31,17 +31,21 @@ describe("checkToolCalls", () => {
     ])
   })
 
-  it("matches names exactly as the runtime looks them up, and checks a call with no argument or a spread", () => {
+  it("matches names exactly as the runtime looks them up, and checks a call with no argument, a spread, a computed key or an optional chain", () => {
     const code = [
       'await tools.vibest["session.list"]()',
       "await tools.vibest.session_get()",
       "await tools.vibest.session_get({ ...opts, removed: true })",
+      'await tools.vibest.session_get({ [field]: "a", removed: true })',
+      "await (tools.vibest?.session_get)({ tail: 1 })",
     ].join("\n")
 
     assert.deepStrictEqual(checkToolCalls(code, tools, ["vibest"]), [
       "line 1: tools.vibest.session.list does not exist; it has session_get, session_list",
       'line 2: tools.vibest.session_get needs the argument "id"',
       'line 3: tools.vibest.session_get has no argument "removed"; it takes id, tail',
+      'line 4: tools.vibest.session_get has no argument "removed"; it takes id, tail',
+      'line 5: tools.vibest.session_get needs the argument "id"',
     ])
   })
 
