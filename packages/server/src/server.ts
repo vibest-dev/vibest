@@ -132,6 +132,7 @@ export const errorResponseLogger = HttpMiddleware.make((app) =>
 
 const unixServerLayer = HttpRouter.serve(apiRoutes, {
   disableLogger: true,
+  disableListenLog: true,
   middleware: (app) => errorResponseLogger(Requests.counted(app)),
 }).pipe(Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)))
 
