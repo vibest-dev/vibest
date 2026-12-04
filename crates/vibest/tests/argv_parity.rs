@@ -24,6 +24,16 @@ const ROUTES: &[(&str, &str, &str)] = &[
     ),
     (
         "GET",
+        "/api/session/ses_pane/peek",
+        r#"{"text":"one","terminal":{"machine":null,"target":{"pane":"%42"}},"view":null}"#,
+    ),
+    (
+        "POST",
+        "/api/session/ses_m/send",
+        r#"{"id":"ses_1","machine":"mini"}"#,
+    ),
+    (
+        "GET",
         "/api/session/*/peek",
         r#"{"text":"line one\nline two","terminal":{"machine":null,"target":{"pane":"p1","runtime":"herdr"}},"view":"tab 2"}"#,
     ),
@@ -245,9 +255,9 @@ fn serve(socket: &Path, version: String) -> Arc<Mutex<Vec<Value>>> {
     seen
 }
 
-fn normalize(text: &str, root: &Path) -> String {
+fn normalize(text: &str, root: &Path, version: &str) -> String {
     let real = fs::canonicalize(root).expect("canonical root");
-    let mut out = text.to_string();
+    let mut out = text.replace(version, "$VERSION");
     out = out.replace(common::BIN, "$BIN");
     if let Ok(bin) = std::env::var("VIBEST_PARITY_BIN") {
         out = out.replace(&bin, "$BIN");
@@ -292,8 +302,8 @@ fn run_case(bin: &str, version: &str, argv: &[String]) -> Value {
         "stderr": stderr,
         "requests": requests,
     });
-    let mut value: Value =
-        serde_json::from_str(&normalize(&value.to_string(), &root.0)).expect("normalized json");
+    let mut value: Value = serde_json::from_str(&normalize(&value.to_string(), &root.0, version))
+        .expect("normalized json");
     for request in value["requests"].as_array_mut().into_iter().flatten() {
         if let Ok(Value::Object(mut body)) =
             serde_json::from_str::<Value>(request[2].as_str().unwrap_or_default())
