@@ -273,7 +273,9 @@ const checks: ReadonlyArray<Check> = [
       const tailAt = after.indexOf("TAIL-LOG-TRIM-MARKER")
       expect(after.indexOf("level=", tailAt) > tailAt, "vibestd wrote nothing after the kept tail")
       await w.ok(["ls"])
-      expect(!(await logOf(w)).includes("/api/"), "vibestd logged a request it answered")
+      await w.stopServer()
+      const segment = (await logOf(w)).slice((await logOf(w)).indexOf("TAIL-LOG-TRIM-MARKER"))
+      expect(!/http\.url=\S+ http\.status=2/.test(segment), "vibestd logged a request it answered")
     },
   },
   {

@@ -1,3 +1,4 @@
+import { VibestApi } from "@vibest/protocol/api"
 import { Effect, Exit, Metric } from "effect"
 import { HttpMiddleware, HttpServerError, HttpServerRequest } from "effect/http"
 
@@ -7,14 +8,21 @@ const answered = Metric.frequency("vibest_http_requests", {
   description: "Answered HTTP requests by method, route and status",
 })
 
-const ID_SEGMENT = /^(?:[a-z]+_[A-Za-z0-9]+|\d+)$/
+const UNMATCHED = "(unmatched)"
 
-const routeOf = (url: string) =>
-  url
-    .split(/[?#]/, 1)[0]!
-    .split("/")
-    .map((segment) => (ID_SEGMENT.test(segment) ? ":id" : segment))
-    .join("/")
+const templates = Object.values(VibestApi.groups).flatMap((group) =>
+  Object.values(group.endpoints).map((endpoint) => ({
+    method: endpoint.method,
+    path: endpoint.path,
+    pattern: new RegExp(`^${endpoint.path.replace(/:[^/]+/g, "[^/]+")}$`),
+  })),
+)
+
+const routeOf = (method: string, url: string) => {
+  const path = url.split(/[?#]/, 1)[0]!
+
+  return templates.find((t) => t.method === method && t.pattern.test(path))?.path ?? UNMATCHED
+}
 
 const statusOf = <E>(exit: Exit.Exit<{ readonly status: number }, E>) =>
   Exit.isSuccess(exit)
@@ -26,7 +34,9 @@ export const counted = HttpMiddleware.make((app) =>
     app.pipe(
       Effect.onExit((exit) =>
         statusOf(exit).pipe(
-          Effect.flatMap((status) => Metric.update(answered, `${request.method} ${routeOf(request.url)} ${status}`)),
+          Effect.flatMap((status) =>
+            Metric.update(answered, `${request.method} ${routeOf(request.method, request.url)} ${status}`),
+          ),
         ),
       ),
     ),

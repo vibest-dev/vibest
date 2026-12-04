@@ -95,11 +95,11 @@ export const runVibestd = (argv: ReadonlyArray<string> = process.argv.slice(2)) 
   }
 
   const program = runForeground().pipe(
-    printFailure,
     Effect.provideService(EmbeddedAssets, materializeEmbedded),
     Effect.provide(serverLog),
     Effect.provide(Layout.layer),
     Effect.provideService(VibestCommand, Platform.selfCommand),
+    printFailure,
     Effect.provide(Platform.services),
   )
 
