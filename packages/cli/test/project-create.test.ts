@@ -454,7 +454,10 @@ describe("multi-repository isolated workspace", () => {
       yield* sessions.check(id)
       yield* until(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
       const before = (yield* herdr.callsTo("open")).length
+      const gone = yield* herdr.hold("run", id)
       yield* sessions.send(id, "again")
+      yield* gone.reached
+      yield* gone.release("not_found")
       const places = yield* until(herdr.callsTo("open"), (calls) => calls.length > before)
       assert.strictEqual(places.at(-1)!.project, root)
       assert.strictEqual((yield* herdr.callsTo("present")).at(-1)!.info.project, "combo")
