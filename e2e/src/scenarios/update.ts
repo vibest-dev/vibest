@@ -288,7 +288,7 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
   )
   const created = await vibest(["task", "create", "Ship login"])
   expect(created.code === 0, `vibest task create exited ${created.code}: ${out(created)}`)
-  const task = (JSON.parse(created.stdout) as { id: string }).id
+  const issue = (JSON.parse(created.stdout) as { id: string }).id.replace(/^tsk_/, "iss_")
   const before = { entry: entryRow()!, sub: read("s.id = ?", sub)! }
   const panes = { entry: paneOf(w, before.entry.id), sub: paneOf(w, sub) }
   const serverBefore = await w.serverPid()
@@ -336,10 +336,10 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
     const listed = await run(["ls"])
     const ids = (JSON.parse(listed.stdout) as { sessions: Array<{ id: string }> }).sessions.map((s) => s.id)
     expect(ids.includes(before.entry.id) && ids.includes(sub), `vibest ls after the update: ${out(listed)}`)
-    const tasks = await run(["task", "ls"])
+    const issues = await run(["issue", "ls"])
     expect(
-      (JSON.parse(tasks.stdout) as Array<{ id: string }>).some((t) => t.id === task),
-      `vibest task ls after the update: ${out(tasks)}`,
+      (JSON.parse(issues.stdout) as Array<{ id: string }>).some((t) => t.id === issue),
+      `vibest issue ls after the update: ${out(issues)}`,
     )
   }
 
@@ -429,7 +429,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U11",
     title:
-      "an older release installed with install.sh, running vibestd and Pi agents, updates itself with one vibest update to this build: vibestd answers with this version, the agents restart in their panes on the same sessions and conversations, sessions and tasks are still listed, and a second vibest update keeps vibestd",
+      "an older release installed with install.sh, running vibestd and Pi agents, updates itself with one vibest update to this build: vibestd answers with this version, the agents restart in their panes on the same sessions and conversations, sessions are still listed, the tasks the older release made are listed as issues, and a second vibest update keeps vibestd",
     run: async (w) => {
       for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = holdsSlowMessageModel()
