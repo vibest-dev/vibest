@@ -15,6 +15,4 @@ pub use server::{
 };
 pub use sse::{EFFECT_STREAM_FAILURE_EVENT, SseStream};
 pub use vibest_api_types as types;
-pub use vibest_sock::{
-    append_server_log, encode_uri_component, log_path_in, socket_path_in, vibest_home,
-};
+pub use vibest_sock::{encode_uri_component, log_path_in, socket_path_in, vibest_home};

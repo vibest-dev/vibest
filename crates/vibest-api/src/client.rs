@@ -2,7 +2,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use reqwest::Method;
-use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderValue};
+use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -10,7 +10,7 @@ use url::Url;
 use vibest_api_types::{PingResult, endpoints};
 
 use crate::error::ApiError;
-use crate::headers::{CallerHeaders, insert_header};
+use crate::headers::CallerHeaders;
 use crate::sse::SseStream;
 
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
@@ -244,31 +244,6 @@ impl Client {
         self.send_raw(Method::DELETE, url, None, self.timeout, None)
             .await?;
         Ok(())
-    }
-
-    pub async fn post_text(
-        &self,
-        path: &str,
-        extra: &[(String, String)],
-        body: Vec<u8>,
-    ) -> Result<Vec<u8>, ApiError> {
-        let url = self.base_url.join(path)?;
-        let mut headers = self.headers.to_header_map()?;
-        headers.insert(CONTENT_TYPE, HeaderValue::from_static("text/plain"));
-        for (name, value) in extra {
-            insert_header(&mut headers, name, value)?;
-        }
-        let mut request = self.http.post(url).headers(headers).body(body);
-        if let Some(limit) = self.timeout {
-            request = request.timeout(limit);
-        }
-        let response = request.send().await?;
-        let status = response.status();
-        let bytes = response.bytes().await?;
-        if !status.is_success() {
-            return Err(ApiError::from_error_response(status.as_u16(), &bytes));
-        }
-        Ok(bytes.to_vec())
     }
 
     pub async fn call(

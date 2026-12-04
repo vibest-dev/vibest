@@ -139,7 +139,7 @@ impl CallerHeaders {
     }
 }
 
-pub(crate) fn insert_header(map: &mut HeaderMap, name: &str, value: &str) -> Result<(), ApiError> {
+fn insert_header(map: &mut HeaderMap, name: &str, value: &str) -> Result<(), ApiError> {
     let header_name =
         HeaderName::from_bytes(name.as_bytes()).map_err(|_| ApiError::InvalidHeader {
             name: name.to_string(),
