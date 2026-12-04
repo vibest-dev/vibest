@@ -47,6 +47,12 @@ export type ListScope =
 
 export const ListScope = Data.taggedEnum<ListScope>()
 
+export type Links = {
+  readonly from: ReadonlyArray<string>
+  readonly to: ReadonlyArray<string>
+  readonly with: ReadonlyArray<string>
+}
+
 type Forwarded<A, E> = (client: PipeClient, at: At) => Effect.Effect<A, E>
 
 const REFUSED = [
@@ -273,11 +279,7 @@ const make = Effect.gen(function* () {
     machine: string,
     input: RunPayload,
     from: { readonly project: string; readonly session: string },
-    links: {
-      readonly from: ReadonlyArray<string>
-      readonly to: ReadonlyArray<string>
-      readonly with: ReadonlyArray<string>
-    },
+    links: Links,
   ) {
     yield* machines.link(machine)
     const start = { ...(yield* pin(from.project)), ...(input.project !== undefined && { project: input.project }) }
@@ -517,11 +519,7 @@ const make = Effect.gen(function* () {
       machine: string,
       input: RunPayload,
       from: { readonly project: string; readonly session: string },
-      links: {
-        readonly from: ReadonlyArray<string>
-        readonly to: ReadonlyArray<string>
-        readonly with: ReadonlyArray<string>
-      },
+      links: Links,
     ) {
       const refused = REFUSED.flatMap(([key, flag]) => (input[key] !== undefined ? [flag] : []))
 
