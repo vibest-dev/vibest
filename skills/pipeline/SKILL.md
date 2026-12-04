@@ -10,10 +10,10 @@ Plan → the user agrees → implement → review until the reviewer approves �
 ## 1. Plan
 
 ```
-vibest run [<harness>] --title 'Plan <topic>' -- 'Write an implementation plan for: <goal, paths, constraints>. Read the code. Send me the approach, the files to change, the steps, how to verify, and open questions. Do not modify files.'
+vibest run [<harness>] --issue <n> --title 'Plan <topic>' -- 'Write an implementation plan for: <goal, paths, constraints>. Read the code. Send me the approach, the files to change, the steps, how to verify, and open questions. Do not modify files.'
 ```
 
-Create the issue first: `vibest issue create 'Pipeline: <topic>' --status in_progress` prints its number `<n>`; run `vibest issue update <n> --add-session <planner id>` once it runs. Its session id (`id`, e.g. `ses_dd76e9ebaffeNVCBHFjryFYsB0`) is `<planner id>` (for another machine, pass `--machine <machine>`, never `<machine>/<id>`). Tell the user the plan is being written and end your execution.
+Create the issue first: `vibest issue create 'Pipeline: <topic>' --status in_progress` prints its number `<n>`; `--issue <n>` puts each session of the pipeline on it. Its session id (`id`, e.g. `ses_dd76e9ebaffeNVCBHFjryFYsB0`) is `<planner id>`. Tell the user the plan is being written and end your execution.
 
 ## 2. Agree
 
@@ -24,10 +24,10 @@ Show the plan in full, including open questions. Do not implement until the user
 Save the agreed plan, verbatim, with your file tool as `$VIBEST_PROJECT_DIR/artifacts/pipeline-<topic>-plan.md` (a new file name if that one exists), and link it: `vibest issue update <n> --add-artifact artifacts/pipeline-<topic>-plan.md`. Then:
 
 ```
-vibest run [<harness>] --title 'Implement <topic>' --file <absolute plan path> -- 'Implement the attached plan exactly. Run the tests and typecheck, commit on a branch, push, and send me the branch and hash. Do not open a pull request.'
+vibest run [<harness>] --issue <n> --title 'Implement <topic>' --file <absolute plan path> -- 'Implement the attached plan exactly. Run the tests and typecheck, commit on a branch, push, and send me the branch and hash. Do not open a pull request.'
 ```
 
-Its session id is `<implementer id>` (`vibest issue update <n> --add-session <implementer id>`). The absolute plan path is the value of VIBEST_PROJECT_DIR (`echo $VIBEST_PROJECT_DIR`) plus `/artifacts/` and the file name; vibest copies the file for the session and names the copy in an `<attachment>` tag of the task's message, outside the task text. When it sends its message, check the diff and the tests yourself before review.
+Its session id is `<implementer id>`. The absolute plan path is the value of VIBEST_PROJECT_DIR (`echo $VIBEST_PROJECT_DIR`) plus `/artifacts/` and the file name; vibest copies the file for the session and names the copy in an `<attachment>` tag of the task's message, outside the task text. When it sends its message, check the diff and the tests yourself before review.
 
 ## 4. Review
 
@@ -35,7 +35,7 @@ Its session id is `<implementer id>` (`vibest issue update <n> --add-session <im
 Read-only here is the prompt you pass, plus the shared-worktree git rule the session already has: no commit, and nothing that moves HEAD, a branch, or the index.
 
 ```
-vibest run [<harness>] --title 'Review <topic>' --share <implementer id> -- 'Review the change on this branch against the plan at <absolute plan path>. Run git diff main...HEAD. Do not modify files, commit, or move HEAD. Look for bugs, missing tests, and departures from the plan; run the tests. Send me a message that starts with "verdict: approve" or "verdict: changes requested", then each comment with file and line.'
+vibest run [<harness>] --issue <n> --title 'Review <topic>' --share <implementer id> -- 'Review the change on this branch against the plan at <absolute plan path>. Run git diff main...HEAD. Do not modify files, commit, or move HEAD. Look for bugs, missing tests, and departures from the plan; run the tests. Send me a message that starts with "verdict: approve" or "verdict: changes requested", then each comment with file and line.'
 ```
 
 Its session id is `<reviewer id>`. Set `vibest issue update <n> --status in_review`.

@@ -229,7 +229,7 @@ describe("git, the live layer: worktree add and remove", () => {
 
 describe("git, the live layer: reading a worktree's git state", () => {
   test(
-    "takes no index lock, so a spawn's git worktree add at that moment does not fail on index.lock",
+    "takes no index lock, so a run's git worktree add at that moment does not fail on index.lock",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path

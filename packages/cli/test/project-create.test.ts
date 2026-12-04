@@ -297,7 +297,7 @@ describe("multi-repository isolated workspace", () => {
         { agent: "coordinator" },
       )
 
-      const spawned = yield* runVibest(
+      const ran = yield* runVibest(
         root,
         {
           HOME: layout.home,
@@ -309,8 +309,8 @@ describe("multi-repository isolated workspace", () => {
         ["run", "--runtime", "herdr", "pi", "--", "do it"],
       )
 
-      assert.strictEqual(spawned.code, 0, spawned.stderr)
-      const { id } = JSON.parse(spawned.stdout) as { id: string }
+      assert.strictEqual(ran.code, 0, ran.stderr)
+      const { id } = JSON.parse(ran.stdout) as { id: string }
       yield* until(
         sessionStore.getSession(id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
@@ -382,7 +382,7 @@ describe("multi-repository isolated workspace", () => {
       const { id } = yield* authed(
         raw,
         sessionHeaders({ sessionId, repositoryRoot: app, projectId: String(projectId) }),
-      )["server.session"]["session.spawn"]({
+      )["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -429,7 +429,7 @@ describe("multi-repository isolated workspace", () => {
       const { id } = yield* authed(
         raw,
         sessionHeaders({ sessionId, repositoryRoot: workspace, projectId: String(projectId) }),
-      )["server.session"]["session.spawn"]({
+      )["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
