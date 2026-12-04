@@ -30,7 +30,7 @@ const rexBin = REX_CANDIDATES.find(
 )
 
 const root = rexBin === undefined ? "" : fs.mkdtempSync("/tmp/vbrex-")
-const socket = path.join(root, "server.sock")
+const socket = path.join(root, "Application Support", "server.sock")
 const zdotdir = path.join(root, "z")
 const serverPid: Array<number> = []
 
@@ -109,6 +109,7 @@ describe.skipIf(rexBin === undefined)("runtime-rex against an isolated Rex serve
   beforeAll(async () => {
     fs.mkdirSync(path.join(root, "state"), { recursive: true })
     fs.mkdirSync(zdotdir, { recursive: true })
+    fs.mkdirSync(path.dirname(socket), { recursive: true })
     fs.mkdirSync(path.join(root, "run"), { recursive: true })
     fs.writeFileSync(path.join(root, "init.lua"), "")
 
