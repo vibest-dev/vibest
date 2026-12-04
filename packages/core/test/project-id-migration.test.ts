@@ -48,12 +48,31 @@ const seedOldLedger = Effect.gen(function* () {
       )
       yield* bus.publish(
         SessionEvent.Created,
-        { sessionId: LEAD, project: UUID_PROJECT, agent: "lead", name: "lead", directory: "/p" },
+        {
+          sessionId: LEAD,
+          project: UUID_PROJECT,
+          agent: "lead",
+          name: "lead",
+          directory: "/p",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
+        },
         { at: 2100 },
       )
       yield* bus.publish(
         SessionEvent.Created,
-        { sessionId: WORKER, project: SHA_PROJECT, agent: "general", name: "worker", directory: "/q", parent: LEAD },
+        {
+          sessionId: WORKER,
+          project: SHA_PROJECT,
+          agent: "general",
+          name: "worker",
+          directory: "/q",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
+          parent: LEAD,
+        },
         { at: 2200 },
       )
       yield* bus.publish(

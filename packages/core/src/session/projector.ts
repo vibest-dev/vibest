@@ -26,10 +26,13 @@ export const layer = Layer.effectDiscard(
       const origin = data.origin
 
       return sql`INSERT INTO session (id, project_id, parent_session_id, agent, name, directory, origin_remote,
-          origin_project, origin_session, created_at, active_at, message_id)
+          origin_project, origin_session, created_at, active_at, message_id, harness, provider, model, runtime, machine,
+          start)
         VALUES (${data.sessionId}, ${data.project}, ${data.parent ?? null}, ${data.agent}, ${data.name},
           ${data.directory}, ${origin?.remote ?? null}, ${origin?.project ?? null}, ${origin?.session ?? null},
-          ${event.created}, ${origin === undefined ? null : event.created}, ${data.messageId ?? null})`
+          ${event.created}, ${origin === undefined ? null : event.created}, ${data.messageId ?? null}, ${data.harness},
+          ${data.provider ?? null}, ${data.model ?? null}, ${data.runtime}, ${data.machine},
+          ${data.start === undefined ? null : JSON.stringify(data.start)})`
     })
     yield* bus.project(
       SessionEvent.Renamed,

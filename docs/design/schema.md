@@ -38,8 +38,8 @@ appending facts.
   opens. An in-place restart or a harness change in the same pane keeps them (the pane's shell has them); a new
   terminal does not (a subagent resumed in a new terminal starts without them), and the user passes `--env` again.
 - Everything in one database is local: a session, a process and a terminal are on this machine, and no fact names a
-  machine. A session on another machine lives in that machine's vibestd (multi-machine.md). No worktree table: a
-  session records its directory. A directory under the vibest worktrees root is one vibest made; a name is reserved by
+  machine but a session's `machine` choice (`''` for this machine). A session on another machine lives in that
+  machine's vibestd (multi-machine.md). No worktree table: a session records its directory. A directory under the vibest worktrees root is one vibest made; a name is reserved by
   an atomic `mkdir`. It can be removed when no other live session uses the same directory, then after the lsof and git
   checks.
 - Replies and messages reach the database through vibestd, never through files: there is no `results/` or `reports/`.
@@ -143,12 +143,19 @@ CREATE TABLE session (
   ended_at              INTEGER,                      -- archived, or replaced by vibest --new
   process_id            INTEGER,                      -- its current process; its latest execution is its highest execution id
   active_at             INTEGER,
-  message_id            INTEGER
+  message_id            INTEGER,
+  harness               TEXT NOT NULL,                -- what the session runs: changing, not the history (that is process)
+  provider              TEXT,
+  model                 TEXT,
+  runtime               TEXT NOT NULL,
+  machine               TEXT NOT NULL,                -- '' for this machine
+  start                 TEXT                          -- write-once JSON {commit, folders?}: on A, for a session on another machine
 ) STRICT;
 CREATE INDEX session_project ON session (project_id);
 CREATE INDEX session_parent  ON session (parent_session_id);
 CREATE INDEX session_live    ON session (directory) WHERE ended_at IS NULL;
 CREATE INDEX session_origin  ON session (origin_remote, origin_project) WHERE origin_remote IS NOT NULL;
+CREATE INDEX session_waiting ON session (machine, created_at) WHERE ended_at IS NULL;
 
 CREATE TABLE session_edge (                           -- directed messaging graph; projected from session.linked / session.unlinked
   from_session_id       TEXT NOT NULL,
@@ -259,6 +266,11 @@ CREATE INDEX attention_issue_open ON attention (issue_id) WHERE resolved_at IS N
 triggers: the projectors keep the read model whole, and one live process and one open execution per session are
 unique indexes, so a fact that would break them fails its transaction.
 
+The session's `harness`, `provider`, `model`, `runtime` and `machine` are its current choice, projected from
+`session.created`: what the session runs, even before its first process. Migration `20261204000000_session_choice`
+added them, filling each `session.created` from the session's latest `process.started` (`harness` and `runtime` stay
+`''` for a session that never started) with `machine` `''`, and rewrote the process end reason `move` to `handoff`.
+
 ## Issues and attention
 
 Both are project facts (aggregate: the project id), added by migration `20261129000001_task_attention`
@@ -315,39 +327,39 @@ and encoding fails when its JSON does not decode back. `Routing` and `TraceEntry
 `packages/schema/src/plugin.ts` are part of the event contract through `process.started.routing`: change them by the same
 rules as a fact.
 
-| type                                | data                                                                                                                                                                           |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| project.created                     | projectId, directory?, repositories                                                                                                                                            |
-| project.moved                       | projectId, from, to, repositories                                                                                                                                              |
-| project.repositories_changed        | projectId, repositories                                                                                                                                                        |
-| project.archived                    | projectId                                                                                                                                                                      |
-| project.unarchived                  | projectId                                                                                                                                                                      |
-| session.created                     | sessionId, project, agent, name, directory, parent?, origin? {remote, project, session?}, messageId? (the original delegation messageId)                                       |
-| session.linked                      | sessionId, to, remote? (target session id and optional remote vibestd id for directed messaging edge from this session)                                                        |
-| session.unlinked                    | sessionId, to, remote? (target session id and optional remote vibestd id removed from directed messaging edges of this session)                                                |
-| session.renamed                     | sessionId, name                                                                                                                                                                |
-| session.directory_changed           | sessionId, directory                                                                                                                                                           |
-| session.archived                    | sessionId                                                                                                                                                                      |
-| process.started                     | sessionId, processId, harness, provider?, model?, routing?, resume?, runtime, terminal?, pid? (an entry session's launch)                                                      |
-| process.updated                     | sessionId, processId, terminal?, pid?, conversation?: patches terminal placement, pid, or harness conversation id                                                              |
-| process.ready                       | sessionId, processId, pid?, integration? {version, protocol}; may repeat after a plugin reload                                                                                 |
-| process.ended                       | sessionId, processId, reason: exited, restart, move (an entry session moving terminal), archived, launch_failed, superseded, stopped; by? (stopped: who stopped it, a sender)  |
-| session.execution.allocated         | sessionId, executionId, processId?, typed? (direct input; not an inbox message). Allocating this id is not a start.                                                            |
-| session.execution.started           | sessionId, executionId, processId?. Only with attributable start evidence.                                                                                                     |
-| session.execution.succeeded         | sessionId, executionId, reply?. The run ended normally. Not task acceptance and not a message sent.                                                                            |
-| session.execution.failed            | sessionId, executionId, failure {message, kind?: limit, resetAt?}, reply?. Only a confirmed error.                                                                             |
-| session.execution.interrupted       | sessionId, executionId, reason?, reply?. A stop request is not this event.                                                                                                     |
-| session.execution.unresolved        | sessionId, executionId, observation: lost or not_started, failure?, reply?. Timeout or disconnect. Not a confirmed failure; a later terminal event for this id still applies.  |
-| session.execution.input             | sessionId, executionId, typed. Additional direct input submitted while an execution is open.                                                                                   |
-| session.inbox.enqueued              | sessionId, messageId, sender, content, senderExecutionId?, requestId?, transferId?, aboutSessionId? (a notice). Starts pending; the event carries no status                    |
-| session.inbox.delivering            | sessionId, messageId, execution? (the reserved recipient execution when one is open). A reservation, not delivery, and not written again for each wait                         |
-| session.inbox.delivered             | sessionId, messageId, recipientExecutionId. Both required: handed as that execution's input                                                                                    |
-| session.inbox.failed                | sessionId, messageId, reason. A recorded failure, not an unknown result                                                                                                        |
-| session.inbox.dropped               | sessionId, messageId, reason. Local delivery responsibility ended (the entry session left, a waiting message withdrawn)                                                        |
-| machine.added, .connected, .removed | name (added: target, remote)                                                                                                                                                   |
-| remote.seen                         | remoteId, name                                                                                                                                                                 |
-| remote.outbox.queued                | id, remoteId, session (the sender), recipient? (the session on the remote; else the sender's origin session), kind?, content, execution? (a send: the sender's open execution) |
-| remote.outbox.acked                 | remoteId, ids                                                                                                                                                                  |
+| type                                | data                                                                                                                                                                                                                        |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| project.created                     | projectId, directory?, repositories                                                                                                                                                                                         |
+| project.moved                       | projectId, from, to, repositories                                                                                                                                                                                           |
+| project.repositories_changed        | projectId, repositories                                                                                                                                                                                                     |
+| project.archived                    | projectId                                                                                                                                                                                                                   |
+| project.unarchived                  | projectId                                                                                                                                                                                                                   |
+| session.created                     | sessionId, project, agent, name, directory, parent?, origin? {remote, project, session?}, messageId? (the original delegation messageId), harness, provider?, model?, runtime, machine, routing?, start? {commit, folders?} |
+| session.linked                      | sessionId, to, remote? (target session id and optional remote vibestd id for directed messaging edge from this session)                                                                                                     |
+| session.unlinked                    | sessionId, to, remote? (target session id and optional remote vibestd id removed from directed messaging edges of this session)                                                                                             |
+| session.renamed                     | sessionId, name                                                                                                                                                                                                             |
+| session.directory_changed           | sessionId, directory                                                                                                                                                                                                        |
+| session.archived                    | sessionId                                                                                                                                                                                                                   |
+| process.started                     | sessionId, processId, harness, provider?, model?, routing?, resume?, runtime, terminal?, pid? (an entry session's launch)                                                                                                   |
+| process.updated                     | sessionId, processId, terminal?, pid?, conversation?: patches terminal placement, pid, or harness conversation id                                                                                                           |
+| process.ready                       | sessionId, processId, pid?, integration? {version, protocol}; may repeat after a plugin reload                                                                                                                              |
+| process.ended                       | sessionId, processId, reason: exited, restart, handoff (an entry session moving terminal), archived, launch_failed, superseded, stopped; by? (stopped: who stopped it, a sender)                                            |
+| session.execution.allocated         | sessionId, executionId, processId?, typed? (direct input; not an inbox message). Allocating this id is not a start.                                                                                                         |
+| session.execution.started           | sessionId, executionId, processId?. Only with attributable start evidence.                                                                                                                                                  |
+| session.execution.succeeded         | sessionId, executionId, reply?. The run ended normally. Not task acceptance and not a message sent.                                                                                                                         |
+| session.execution.failed            | sessionId, executionId, failure {message, kind?: limit, resetAt?}, reply?. Only a confirmed error.                                                                                                                          |
+| session.execution.interrupted       | sessionId, executionId, reason?, reply?. A stop request is not this event.                                                                                                                                                  |
+| session.execution.unresolved        | sessionId, executionId, observation: lost or not_started, failure?, reply?. Timeout or disconnect. Not a confirmed failure; a later terminal event for this id still applies.                                               |
+| session.execution.input             | sessionId, executionId, typed. Additional direct input submitted while an execution is open.                                                                                                                                |
+| session.inbox.enqueued              | sessionId, messageId, sender, content, senderExecutionId?, requestId?, transferId?, aboutSessionId? (a notice). Starts pending; the event carries no status                                                                 |
+| session.inbox.delivering            | sessionId, messageId, execution? (the reserved recipient execution when one is open). A reservation, not delivery, and not written again for each wait                                                                      |
+| session.inbox.delivered             | sessionId, messageId, recipientExecutionId. Both required: handed as that execution's input                                                                                                                                 |
+| session.inbox.failed                | sessionId, messageId, reason. A recorded failure, not an unknown result                                                                                                                                                     |
+| session.inbox.dropped               | sessionId, messageId, reason. Local delivery responsibility ended (the entry session left, a waiting message withdrawn)                                                                                                     |
+| machine.added, .connected, .removed | name (added: target, remote)                                                                                                                                                                                                |
+| remote.seen                         | remoteId, name                                                                                                                                                                                                              |
+| remote.outbox.queued                | id, remoteId, session (the sender), recipient? (the session on the remote; else the sender's origin session), kind?, content, execution? (a send: the sender's open execution)                                              |
+| remote.outbox.acked                 | remoteId, ids                                                                                                                                                                                                               |
 
 An execution's input is its typed text, or the inbox rows delivered into that execution. A delivery opens the
 execution and then writes `session.inbox.delivered` with that execution's id, once the text is its input. Launch arguments are

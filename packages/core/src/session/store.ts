@@ -215,6 +215,12 @@ export const make = Effect.gen(function* () {
                   },
                 }),
                 ...(message !== undefined && { messageId: message }),
+                harness: row.harnessId,
+                ...(row.provider && { provider: row.provider }),
+                ...(row.model && { model: row.model }),
+                runtime: row.runtime,
+                machine: "",
+                ...(row.routing !== undefined && { routing: row.routing }),
               },
               { at: row.createdAt },
             )
@@ -413,6 +419,12 @@ export const make = Effect.gen(function* () {
                     name: entryLabel(start.projectDirectory ?? ""),
                     directory: start.projectDirectory ?? "",
                     ...(message !== undefined && { messageId: message }),
+                    harness,
+                    ...(start.provider && { provider: start.provider }),
+                    ...(start.model && { model: start.model }),
+                    runtime: location.runtime,
+                    machine: "",
+                    ...(start.routing && { routing: start.routing }),
                   },
                   { at },
                 )
@@ -432,7 +444,7 @@ export const make = Effect.gen(function* () {
               const current = yield* currentProcess(targetId)
 
               if (current !== undefined && current.ended === null)
-                yield* endProcess(targetId, movingHere ? "move" : "exited", at)
+                yield* endProcess(targetId, movingHere ? "handoff" : "exited", at)
 
               const harnessSessionId = current?.harnessSessionId ?? null
 

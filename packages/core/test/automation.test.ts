@@ -21,6 +21,7 @@ import {
   PROJECT_ID_MIGRATION_ID,
   PROJECT_ARCHIVE_MIGRATION_ID,
   ISSUE_MIGRATION_ID,
+  SESSION_CHOICE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Mcp } from "@vibest/core/mcp"
@@ -777,6 +778,11 @@ describe("Automation core", () => {
             yield* sql.unsafe(statement)
           }
 
+          yield* sql`DROP INDEX session_waiting`
+
+          for (const column of ["harness", "provider", "model", "runtime", "machine", "start"])
+            yield* sql.unsafe(`ALTER TABLE session DROP COLUMN ${column}`)
+
           yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', ${randomId()})`
           yield* bus.transaction(
             bus.publish(ProjectEvent.Created, { projectId: PROJECT_ID, directory: "/tmp/legacy", repositories: [] }),
@@ -796,6 +802,7 @@ describe("Automation core", () => {
               PROJECT_ID_MIGRATION_ID,
               PROJECT_ARCHIVE_MIGRATION_ID,
               ISSUE_MIGRATION_ID,
+              SESSION_CHOICE_MIGRATION_ID,
             ],
           )
 

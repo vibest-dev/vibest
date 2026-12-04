@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
 import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Sender } from "./event.ts"
+import { Routing } from "./plugin.ts"
 
 export * as SessionEvent from "./session-event.ts"
 
@@ -22,6 +23,13 @@ export const Created = Event.durable({
     parent: optional(Text),
     origin: optional(Schema.Struct({ remote: Text, project: Text, session: optional(Text) })),
     messageId: optional(PositiveInt),
+    harness: Schema.String,
+    provider: optional(Text),
+    model: optional(Text),
+    runtime: Schema.String,
+    machine: Schema.String,
+    routing: optional(Routing),
+    start: optional(Schema.Struct({ commit: Text, folders: optional(Schema.Array(Text)) })),
   },
 })
 

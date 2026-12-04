@@ -18,6 +18,8 @@ export const PROJECT_ARCHIVE_MIGRATION_ID = "20261130000001_project_archive"
 
 export const ISSUE_MIGRATION_ID = "20261203000000_issue"
 
+export const SESSION_CHOICE_MIGRATION_ID = "20261204000000_session_choice"
+
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
   OPENCODE_IDS_MIGRATION_ID,
@@ -25,6 +27,7 @@ export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   PROJECT_ID_MIGRATION_ID,
   PROJECT_ARCHIVE_MIGRATION_ID,
   ISSUE_MIGRATION_ID,
+  SESSION_CHOICE_MIGRATION_ID,
 ])
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
@@ -126,7 +129,9 @@ export const inspectSchema = (knownMigrations: ReadonlySet<string> = KNOWN_MIGRA
 
     const expected = [
       ...LOG_SCHEMA,
-      ...CORE_PROJECTION_SCHEMA,
+      ...CORE_PROJECTION_SCHEMA.filter(
+        (statement) => appliedSet.has(SESSION_CHOICE_MIGRATION_ID) || statement !== SESSION_WAITING_INDEX,
+      ),
       ...boardSchema(appliedSet),
       ...(appliedSet.has(AUTOMATION_MIGRATION_ID) ? AUTOMATION_SCHEMA : []),
     ]
@@ -148,6 +153,8 @@ export const PROJECT_TABLE = `CREATE TABLE project (
     directory   TEXT UNIQUE,
     archived_at INTEGER
   ) STRICT`
+
+export const SESSION_WAITING_INDEX = `CREATE INDEX session_waiting ON session (machine, created_at) WHERE ended_at IS NULL`
 
 export const CORE_PROJECTION_SCHEMA = [
   PROJECT_TABLE,
@@ -171,12 +178,19 @@ export const CORE_PROJECTION_SCHEMA = [
     ended_at              INTEGER,
     process_id            INTEGER,
     active_at             INTEGER,
-    message_id            INTEGER
+    message_id            INTEGER,
+    harness               TEXT NOT NULL,
+    provider              TEXT,
+    model                 TEXT,
+    runtime               TEXT NOT NULL,
+    machine               TEXT NOT NULL,
+    start                 TEXT
   ) STRICT`,
   `CREATE INDEX session_project ON session (project_id)`,
   `CREATE INDEX session_parent ON session (parent_session_id)`,
   `CREATE INDEX session_live ON session (directory) WHERE ended_at IS NULL`,
   `CREATE INDEX session_origin ON session (origin_remote, origin_project) WHERE origin_remote IS NOT NULL`,
+  SESSION_WAITING_INDEX,
   `CREATE TABLE session_edge (
     from_session_id TEXT NOT NULL,
     to_remote_id    TEXT NOT NULL DEFAULT '',
