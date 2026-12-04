@@ -238,15 +238,13 @@ export const make = Effect.gen(function* () {
         ),
       )
 
-  const launch = (before: SessionRow, process: number, now: StartNow | undefined) =>
+  const launch = (id: string, process: number, now: StartNow | undefined) =>
     Effect.suspend(() => {
-      const id = before.id
       const leave = drain.track(`start ${id}`)
 
       return locks
         .withLock(id)(
           Effect.gen(function* () {
-            yield* launcher.closeLeftTerminal(before)
             const session = yield* sessionStore.getSession(id)
 
             if (session === undefined || archived(session) || session.process?.id !== process) return
@@ -300,7 +298,7 @@ export const make = Effect.gen(function* () {
         if (admitted === "full") return
 
         if (admitted !== "gone")
-          yield* Effect.forkIn(launch(session, admitted, now?.id === id ? now.start : undefined), scope)
+          yield* Effect.forkIn(launch(id, admitted, now?.id === id ? now.start : undefined), scope)
       }
     })
 

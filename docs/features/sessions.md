@@ -186,7 +186,7 @@ has `vibest stop`; an older one is refused with a hint to update it. A plugin st
 `ctx.session.stop(id)`, recorded as the plugin; with `{ idleSince }` it stops the session only if it has done nothing
 since then and nothing waits for it, and answers whether it stopped it.
 
-## S68. Per-agent MCP server scoping
+## S71. Per-agent MCP server scoping
 
 An agent file may declare `mcpServers` as an inline or block YAML list of centrally configured MCP server names (omitted
 inherits all enabled servers; `[]` or an empty block disables all external MCP servers). Claude Code inline server

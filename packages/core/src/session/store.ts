@@ -631,6 +631,8 @@ export const make = Effect.gen(function* () {
       session.lastSessionAt(runtime, target).pipe(Effect.orDie),
     ),
 
+    lastTerminal: Effect.fn("SessionStore.lastTerminal")((id: string) => session.lastTerminal(id).pipe(Effect.orDie)),
+
     lastProjectTerminal: Effect.fn("SessionStore.lastProjectTerminal")((projectId: string, runtime: string) =>
       session.lastProjectTerminal(projectId, runtime).pipe(Effect.orDie),
     ),

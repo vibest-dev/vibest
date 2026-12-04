@@ -447,7 +447,9 @@ How these modules keep the rules:
   as worked when it was accepted (seen working, or a start of it was reported) or typed. Idle and never seen working: look again after the confirm timeout. Idle after working with no report: lost
   after the hook grace. A prompt that failed part way closes the execution so the queue moves again.
 - A Message stays queued only for what a retry can fix (the runtime unreachable, vibestd stopping); a refused start
-  is final. A session whose harness is being restarted is never resumed in another terminal.
+  is final. A session whose harness is being restarted is never resumed in another terminal. A message to a session
+  whose process is recorded as ended resumes it; no runtime state is read to decide that, because a terminal left at
+  its shell can still look busy.
 - Placing a start (`session/placement.ts`): the session's `process.start` is written before its terminal exists, so what the
   harness reports while it starts (ready, its pid) belongs to it; a terminal that never opens ends it as
   `launch_failed`. The worktree comes first: the terminal's cwd is in it, the argv names it, and the
@@ -548,9 +550,9 @@ Rows are never deleted. `vibest ls` lists Agents that have not exited; `vibest l
 
 An archive marks the session archived before anything is closed, so from then no Send, check or resume brings it
 back. A session keeps at most one terminal, because a harness that exits leaves the terminal's shell running in the
-worktree: an archive closes the terminal the row records even when its harness already exited, a start that opens a new
-terminal for the session (a resume) first closes the one its previous process left and stops if that close fails
-(a terminal already gone counts as closed), neither of them closes or interrupts a terminal that another
+worktree: an archive closes the terminal the row records even when its harness already exited, a resume types the
+harness into the terminal its previous process left, as a restart does, and opens a new terminal only when the runtime
+answers that one is gone, neither of them closes or types into a terminal that another
 session used after it (a newer entry session started in the same terminal, running or exited: the last process recorded
 at a terminal owns it), and the ownership check and the close run under a lock on the terminal that an entry session
 starting in place also takes, so the terminal cannot change hands between them, and a start whose harness
