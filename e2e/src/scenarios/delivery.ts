@@ -740,6 +740,14 @@ const checks: ReadonlyArray<Check> = [
           JSON.stringify(outcomes()) === '["interrupted","completed","completed","completed"]',
           `after the idle steer the subagent's executions: ${JSON.stringify(outcomes())}`,
         )
+        expect(
+          countFacts(
+            w,
+            "type = 'session.inbox.enqueued.1' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.steer') = 1",
+            sub,
+          ) === 1,
+          "the steer on the idle session was not a plain send",
+        )
       } finally {
         entryModel.stop()
         model.stop()
