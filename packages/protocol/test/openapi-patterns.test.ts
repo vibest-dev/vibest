@@ -14,6 +14,7 @@ const endpointNameFor = (path: string) =>
 
 const GROUP_NAME = /^server\.[a-z]+$/
 const PATH_SEGMENT = /^(:[a-zA-Z]+|[a-z][a-z0-9]*(-[a-z0-9]+)*)$/
+const VERSION_SEGMENT = /^v[0-9]+$/
 
 const HTTP_STATUS = /^[1-5][0-9]{2}$/
 
@@ -48,6 +49,12 @@ describe("openapi patterns", () => {
           PATH_SEGMENT,
           `endpoint ${endpoint.name} path ${endpoint.path} segment must be kebab-case`,
         )
+
+      assert.notMatch(
+        endpoint.path.split("/")[2] ?? "",
+        VERSION_SEGMENT,
+        `endpoint ${endpoint.name} path ${endpoint.path} is versioned`,
+      )
     }
   })
 

@@ -84,6 +84,8 @@ describe("vibest skill without vibestd", () => {
           printed.map((r) => [r.code, r.stdout]),
           sources.map((source) => [0, source]),
         )
+
+        for (const [at, name] of names.entries()) assert.match(sources[at]!, new RegExp(`^---\nname: ${name}\n`))
       }).pipe(Effect.provide(Platform.services)),
     TIMEOUT,
   )

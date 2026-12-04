@@ -25,7 +25,7 @@ Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `li
 `vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. A command's `group`, `summary`
 and `hidden` are in the Rust command spec (`crates/vibest/src/spec/`); `packages/cli/test/help-and-skills.test.ts`
 checks the root layout (groups, `connect` hidden since another machine's vibestd runs it, the paths and the agent
-section last).
+section); `crates/vibest/src/help.rs` puts the agent section last.
 
 ## Lifecycle
 

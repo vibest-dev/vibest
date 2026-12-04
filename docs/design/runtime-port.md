@@ -58,6 +58,9 @@ is the shape; each `packages/runtime-*` shows how it implements one):
 - `locate(remote, sessions)`: remote rows say "cannot be shown here".
 - `doctor(harnesses)`: `vibest doctor` shows `status` only.
 
+The planned tern runtime would bind `events` to `tern events`, `state` to OSC 7501 on the window side, `present` to
+`rename` and `attach` to `tern`.
+
 How the required members map: herdr `tab.create` (env) + `pane.send_text`, `pane.send_*`, `pane.read`,
 `pane.process_info`, `pane.close`; rex `session.new_split` (`command`, env via `/usr/bin/env K=V`), `block.event`,
 `terminal.format`, `terminal.process`, `block.close`; tern `split|new tab -- argv` (env via `/usr/bin/env`), `send`,

@@ -15,7 +15,8 @@
    or a CHANGELOG.md section `## <version>`). The workflow's jobs are the procedure: they run the whole of
    `pnpm verify --no-cache` on that commit (its E2E suites name every area exactly once, `e2e/test/suites.test.ts`), wait
    for the owner's approval (environment `release`), and only then tag that commit and publish exactly the files verify
-   checked. Nothing is rebuilt or repacked after verify.
+   checked. Nothing is rebuilt or repacked after verify, and nothing reads npm back after publishing (its reads lag
+   behind a publish).
 
    There is no local release or publish path: nobody tags or publishes from a machine.
 
