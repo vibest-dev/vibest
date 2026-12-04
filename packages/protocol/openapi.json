@@ -15118,6 +15118,16 @@
                           }
                         ]
                       },
+                      "message": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "choice": {
                         "anyOf": [
                           {

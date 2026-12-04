@@ -210,6 +210,7 @@ export type RemoteSessionSync = typeof RemoteSessionSync.Type
 export const RemoteSessionSyncSuccess = Schema.Struct({
   refused: Schema.optional(Schema.String),
   archived: Schema.optional(Schema.Boolean),
+  message: Schema.optional(Schema.String),
   choice: Schema.optional(
     Schema.Struct({
       harness: Schema.String,

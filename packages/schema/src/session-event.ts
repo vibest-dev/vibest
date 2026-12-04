@@ -264,7 +264,7 @@ export const Handoff = Event.durable({
     harness: Text,
     provider: optional(Text),
     model: optional(Text),
-    runtime: Text,
+    runtime: Schema.String,
     machine: Schema.String,
     routing: optional(Routing),
     process: optional(PositiveInt),

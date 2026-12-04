@@ -213,12 +213,42 @@ const make = Effect.gen(function* () {
 
   const sending = yield* KeyedMutex.make<string>()
 
+  const confirmed = (machine: string, id: string, choice: NonNullable<RemotePort.SyncAnswer["choice"]>) =>
+    Effect.gen(function* () {
+      const row = yield* sessionStore.getSession(id)
+
+      if (
+        row === undefined ||
+        row.choice.machine !== machine ||
+        (row.choice.harness === choice.harness &&
+          row.choice.provider === (choice.provider ?? null) &&
+          row.choice.model === (choice.model ?? null))
+      )
+        return
+
+      yield* sessionStore.switchCarrier(
+        id,
+        {
+          harness: choice.harness,
+          ...(choice.provider !== undefined && { provider: choice.provider }),
+          ...(choice.model !== undefined && { model: choice.model }),
+          runtime: row.choice.runtime,
+          machine,
+          by: { type: "vibest" },
+        },
+        undefined,
+        `runs on ${machine}`,
+      )
+    })
+
   const settle = (machine: string, id: string, answer: RemotePort.SyncAnswer) =>
     answer.archived === true
       ? sessionStore.archive(id)
-      : answer.refused === undefined
-        ? Effect.void
-        : refuse(machine, id, answer.refused)
+      : answer.refused !== undefined
+        ? refuse(machine, id, answer.refused)
+        : answer.choice === undefined
+          ? Effect.void
+          : confirmed(machine, id, answer.choice)
 
   const push = (machine: string, id: string, extra?: RemotePort.SyncExtra) =>
     sending.withLock(machine)(
@@ -526,8 +556,6 @@ const make = Effect.gen(function* () {
         ...(row?.view !== undefined && { view: row.view }),
       }
     }),
-
-    pin,
 
     push,
 

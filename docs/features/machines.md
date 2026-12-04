@@ -109,8 +109,7 @@ it again on the next connection: there is only ever one session with that id, an
 
 When B refuses a session (a missing commit or repository, no project, an unknown agent, a runtime it lacks), A marks
 the session's first input failed with B's reason, the session that ran `vibest run` gets one notice saying so, and
-`vibest ls` shows the session as `refused`. A does not send it to B again; it can be archived, or handed off to
-another machine.
+`vibest ls` shows the session as `refused`. A does not send it to B again; it can be archived.
 
 ## M18. B restarts with a session waiting
 

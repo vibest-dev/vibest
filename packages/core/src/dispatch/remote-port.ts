@@ -20,6 +20,7 @@ export interface SyncExtra {
 export interface SyncAnswer {
   readonly refused?: string | undefined
   readonly archived?: boolean | undefined
+  readonly message?: string | undefined
   readonly choice?:
     | {
         readonly harness: string

@@ -2,7 +2,8 @@ import { assert } from "@effect/vitest"
 import { terminalOf } from "@vibest/core/database/rows"
 import { Session } from "@vibest/core/session"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { makeRepository } from "@vibest/testkit/session"
+import { until } from "@vibest/testkit/observe"
+import { makeRepository, restartSessions } from "@vibest/testkit/session"
 import { idleSession, readyCandidates, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, Exit, Fiber } from "effect"
 import { SqlClient } from "effect/sql"
@@ -77,6 +78,15 @@ test(
     assert.deepStrictEqual([current?.harness, current?.endReason], ["pi", null])
     assert.deepStrictEqual([candidate?.harness, candidate?.endReason], ["claude", null])
     assert.deepStrictEqual(yield* carrier(id), [{ harness: "claude", process: candidate!.id }])
+
+    const again = yield* runtime.hold("close", old.target.id)
+    const restarting = yield* Effect.forkChild(restartSessions)
+    yield* again.reached
+    yield* again.release("unreachable")
+    const next = yield* Fiber.join(restarting)
+    yield* until(next.inMemory, (m) => m.reconciles > 0)
+    const [kept] = yield* processes(id)
+    assert.deepStrictEqual([kept?.harness, kept?.endReason], ["pi", null])
   }),
   { hooked: ["pi", "claude"] },
 )

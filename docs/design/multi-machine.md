@@ -113,8 +113,7 @@ notifies nobody.
 one call that creates or changes a session for another machine. Only A, the machine that holds the session's record,
 sends it, and B upserts by the session id, which is the same on both machines: A makes the id and B's replica keeps
 it. It carries the session's agent, name and current choice (harness, provider, model, runtime), its first input (the
-prompt and its files), the edges from it, an optional `handoff` (a new harness, provider and model, and the handoff
-input) or `archived`, and `start`, A's write-once record of where the session runs: either one repository
+prompt and its files), the edges from it, an optional `handoff` (a new harness, provider and model on the machine the session runs on) or `archived`, and `start`, A's write-once record of where the session runs: either one repository
 (`repository`, `identity`, `commit`: a single-repository project) or `repositories`, one entry per repository of a
 multi-repository project (`folder`, its folder name inside A's project, `repository`, `identity`, `commit`). A
 multi-repository project is just a folder holding several git repositories, on both machines. B finds the one project
@@ -145,21 +144,19 @@ notices go to B's own inbox delivery and no outbox row is written for it.
 
 B handles one sync per session id at a time (`server/src/machine/inbound.ts`):
 
-- An id B does not have: `archived` changes nothing. Otherwise B matches and checks as above and creates the replica
-  with the prompt as its first input. With a `handoff` (a session handed over from another machine) the handoff input
-  is the first input instead, and B answers only once the new process is ready: one that ends, or is not ready within
-  the start timeout, is archived and answered as a refusal.
+- An id B does not have: `archived` changes nothing, and a `handoff` is refused. Otherwise B matches and checks as above
+  and creates the replica with the prompt as its first input.
 - An id B has from another vibestd: refused ("<B> already has another session <id>").
 - An id B has from A: the prompt is ignored. `archived` archives the replica; a `handoff` hands the replica over to the
   new harness, provider and model on B, make before break, as a local `vibest handoff` does; with neither nothing
-  changes. A replica already archived answers `archived`, and refuses a `handoff` ("it cannot come back").
-- The answer is `choice` (the harness, provider and model B's hooks chose, with their routing), `refused` with the
-  reason, or `archived`. B's refusals, a failed match, a missing commit or a failed start included, are answers, not
+  changes. A replica already archived answers `archived`.
+- The answer is `choice` (the harness, provider and model B's hooks chose, with their routing; after a `handoff` also
+  B's `message`), `refused` with the reason, or `archived`. A records a `choice` that differs from its row as a
+  `session.handoff` by vibest, so A's row follows what B runs. B's refusals, a failed match, a missing commit or a failed start included, are answers, not
   errors.
 
 `remote.sessionReconcile { sessions }` names every session A has on B that is not archived; B archives each replica
-from A whose id is not on the list: a session archived on A while B was away, or a replica a cross-machine handoff left
-behind.
+from A whose id is not on the list: a session archived on A while B was away.
 
 Every notice of a remote session with a `reportTo` goes to B's `outbox` as a `notice`, and every `vibest send` it makes to a linked remote session goes as a `send`; an execution end queues nothing. The item is written as `remote.outbox.queued` in the transaction that writes the row. A forward writes no local inbox row: the outbox item is the receipt, and it is not an inbox delivery. With no `remote` row nothing is queued. `Remote.Outbox` streams
 the remote's rows in `seq` order, then each new one after its commit; an item over 1 MiB is sent cut with `cut: true`.
@@ -238,7 +235,7 @@ this machine knows), and with `--issue` the issue's new session. A is the only w
 current choice, and B's replica follows it. A then pushes `remote.sessionSync` and answers `{ id, machine, harness,
 provider?, model? }`, with B's choice when B answered. A refusal from B writes `session.inbox.failed` for the first
 input with "<B> refused it: <reason>" and notifies the creator; the session stays, is never pushed again, and can be
-handed off elsewhere or archived. A push that does not reach B leaves the session committed and the answer says
+archived. A push that does not reach B leaves the session committed and the answer says
 "<B> did not take it yet (…); vibest sends it when <B> is connected". A retry with the same request returns the same id.
 
 A pushes, to one machine one at a time:
@@ -248,7 +245,7 @@ A pushes, to one machine one at a time:
   creation order, then `remote.sessionReconcile` with their ids. B answering `archived` archives A's row;
 - at `vibest archive`, which writes `session.archived` on A and pushes `archived`; a push that fails is left to the
   next connect's reconcile;
-- at `vibest handoff --machine` (below).
+- at `vibest handoff` of a session on B (below).
 
 A push is idempotent, so a session B already has costs one round trip and changes nothing.
 

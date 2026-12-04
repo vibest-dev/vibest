@@ -254,11 +254,15 @@ export const make = Effect.gen(function* () {
     for (const stray of yield* sessionStore.strayProcesses) {
       const terminal = stray.terminal
 
-      if (terminal !== null)
-        yield* runtimes.route(stray.runtime).pipe(
+      const closed =
+        terminal === null ||
+        (yield* runtimes.route(stray.runtime).pipe(
           Effect.flatMap((h) => h.close(terminal)),
-          Effect.ignore,
-        )
+          Effect.as(true),
+          Effect.catch((e) => Effect.succeed(Predicate.isTagged(e, "RuntimeError") && e.code === "not_found")),
+        ))
+
+      if (!closed) continue
       yield* sessionStore.endOther(
         stray.sessionId,
         stray.process,

@@ -68,7 +68,13 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           .pipe(Effect.mapError((e: Unreached) => new LaunchFailed({ message: e.message })))
 
         if (answer.refused !== undefined) return yield* new LaunchFailed({ message: `${machine}: ${answer.refused}` })
-        const chosen = answer.choice ?? { ...requested, harness: requested.harness ?? from.harness }
+
+        if (answer.archived === true)
+          return yield* new NoSuchSession({ id, message: `${id} was archived on ${machine}` })
+        const chosen = answer.choice
+
+        if (chosen === undefined)
+          return yield* new LaunchFailed({ message: `${machine} did not say what ${id} runs on` })
 
         const carrier = {
           harness: chosen.harness,
@@ -87,7 +93,9 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         return {
           id,
           ...carrier,
-          message: `${id} now runs on ${machine} (${carrierLabel({ harness: carrier.harness, provider: chosen.provider ?? null, model: chosen.model ?? null })})`,
+          message:
+            answer.message ??
+            `${id} now runs on ${machine} (${carrierLabel({ harness: carrier.harness, provider: chosen.provider ?? null, model: chosen.model ?? null })})`,
         }
       })
 
@@ -173,7 +181,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         if (decision.machine.id !== "local")
           return yield* new HandoffRefused({
             id,
-            message: `a placement plugin chose ${decision.machine.id}; pass --machine ${decision.machine.id}`,
+            message: `a placement plugin chose ${decision.machine.id}, and a handoff to another machine is not supported yet`,
           })
 
         if (decision.harness === undefined) return yield* new NoHarnessChosen({ runnable: [] })

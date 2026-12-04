@@ -175,6 +175,33 @@ describe("vibest run --machine and remote sessions", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
+  it.effect("a handoff of a session B has archived fails on A and leaves A's choice as it was", () =>
+    Effect.gen(function* () {
+      const { a, b, asEntry } = yield* twoMachines()
+
+      const ran = yield* asEntry(
+        a.raw["server.session"]["session.run"]({
+          payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+        }),
+      )
+
+      const before = (yield* a.db.session.getSession(ran.id))!.choice
+      assert.strictEqual(
+        before.harness,
+        (yield* b.db.session.getSession(onB(ran.id)))!.choice.harness,
+        "A records B's choice",
+      )
+      yield* b.db.session.archive(onB(ran.id))
+
+      const handed = yield* asEntry(
+        a.raw["server.session"]["session.handoff"]({ params: { id: ran.id }, payload: { harness: "claude" } }),
+      ).pipe(Effect.flip)
+
+      assert.include(String(handed.message), "was archived on mb")
+      assert.deepStrictEqual((yield* a.db.session.getSession(ran.id))!.choice, before)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
   it.effect("a session another machine started starts agents like any session and is their creator", () =>
     Effect.gen(function* () {
       const b = yield* peerB

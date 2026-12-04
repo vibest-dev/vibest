@@ -260,9 +260,9 @@ const make = Effect.gen(function* () {
         name: input.name,
         prompt: input.prompt,
         agent: input.agent,
-        harness: input.handoff === undefined ? input.harness : input.handoff.harness,
-        provider: input.handoff === undefined ? input.provider : input.handoff.provider,
-        model: input.handoff === undefined ? input.model : input.handoff.model,
+        harness: input.harness,
+        provider: input.provider,
+        model: input.model,
         runtime: input.runtime,
         request: input.session,
         ...(input.start.repositories === undefined && target.pairs[0]!.row.path === target.directory
@@ -355,7 +355,7 @@ const make = Effect.gen(function* () {
                   : { type: "agent", session: reportTo, ...(machine !== undefined && { machine }) },
               )
               .pipe(
-                Effect.map(choiceOf),
+                Effect.map((handed) => ({ ...choiceOf(handed), message: handed.message })),
                 Effect.catch((e) => Effect.succeed(refusal(e))),
               )
           }),
