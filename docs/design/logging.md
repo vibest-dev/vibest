@@ -50,7 +50,8 @@ One file, `vibestd.log` in the vibest home, shared by every process that writes 
 file logger (`packages/client/src/logging.ts`), the standard output and error of a vibestd started in the background
 (the starter opens the file in append mode, so a crash or import error lands there too), and `vibest harness hook`
 when a report does not reach vibestd. Every line is logfmt: `timestamp`, `level`, `run`, `message`, then the
-structured fields, spans and annotations; the hook writes `run=hook`.
+structured fields, spans and annotations; the hook writes `run=hook`. vibestd's file logger appends a line as soon as it is
+logged (lines logged together go out in one write), so whatever the ledger already shows is already in the log.
 
 The file is bounded by compacting it in place, never by renaming: each process that opens the file logger trims at
 once and then every hour. A trim takes the lock directory `vibestd.log.trim` (`mkdir` is atomic), skips when another

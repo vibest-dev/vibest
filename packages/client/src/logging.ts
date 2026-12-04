@@ -9,6 +9,7 @@ import {
   Option,
   Path,
   Predicate,
+  Queue,
   Random,
   References,
   Schedule,
@@ -89,7 +90,26 @@ export const fileLogger = (target: string, run: string) =>
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     yield* fs.makeDirectory(path.dirname(target), { recursive: true })
-    const logger = yield* Logger.toFile(formatter(run), target, { flag: "a" })
+    const file = yield* fs.open(target, { flag: "a" })
+    const lines = yield* Queue.unbounded<string>()
+    const encoder = new TextEncoder()
+
+    const write = (batch: ReadonlyArray<string>) =>
+      batch.length === 0 ? Effect.void : file.writeAll(encoder.encode(batch.join("\n") + "\n")).pipe(Effect.ignore)
+
+    yield* Effect.addFinalizer(() => Queue.clear(lines).pipe(Effect.flatMap(write), Effect.ignore))
+    yield* Queue.takeAll(lines).pipe(
+      Effect.flatMap((batch) => Effect.uninterruptible(write(batch))),
+      Effect.forever,
+      Effect.forkScoped,
+    )
+
+    const format = formatter(run)
+
+    const logger = Logger.make((options) => {
+      Queue.offerUnsafe(lines, format.log(options))
+    })
+
     yield* trim(target).pipe(
       Effect.ignore,
       Effect.repeat(Schedule.spaced(LOG_TRIM_INTERVAL)),
