@@ -1,4 +1,3 @@
-pub mod api_bridge;
 pub mod auth;
 pub mod automation;
 pub mod catalog;
@@ -24,9 +23,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use vibest_sock::{Method, encode_uri_component, get};
+use vibest_api::{CallerHeaders, Method, encode_uri_component};
 
-use crate::rpc::{RpcOutcome, request_json, write_stderr_line};
+use crate::rpc::{execute_json, probe, write_stderr_line};
 
 const PING_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -90,6 +89,22 @@ pub(crate) fn resolve_lexical_path(cwd: &Path, raw: &str) -> PathBuf {
     out
 }
 
+pub fn current_directory() -> Option<String> {
+    std::env::current_dir().ok()?.to_str().map(str::to_owned)
+}
+
+pub fn resolve_from_cwd(raw: &str) -> Option<String> {
+    let cwd = std::env::current_dir().ok()?;
+    resolve_lexical_path(&cwd, raw).to_str().map(str::to_owned)
+}
+
+pub fn is_project_prefix(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix("prj_") else {
+        return false;
+    };
+    (8..=26).contains(&rest.len()) && rest.bytes().all(|byte| byte.is_ascii_alphanumeric())
+}
+
 pub(crate) fn strip_null_fields(obj: &mut Map<String, Value>, keys: &[&str]) {
     for &key in keys {
         if obj.get(key).is_some_and(Value::is_null) {
@@ -99,11 +114,13 @@ pub(crate) fn strip_null_fields(obj: &mut Map<String, Value>, keys: &[&str]) {
 }
 
 pub(crate) fn probe_ping(socket: &Path) -> Option<Map<String, Value>> {
-    let response = get(socket, "/api/daemon/ping", &[], PING_TIMEOUT).ok()?;
-    if !response.is_success() {
-        return None;
-    }
-    let Value::Object(obj) = serde_json::from_slice::<Value>(&response.body).ok()? else {
+    let Value::Object(obj) = probe(
+        socket,
+        "/api/daemon/ping",
+        CallerHeaders::protocol_only(),
+        PING_TIMEOUT,
+    )?
+    else {
         return None;
     };
     obj.get("version").and_then(Value::as_str)?;
@@ -114,19 +131,7 @@ pub(crate) fn execute_mutating_void<F>(method: Method, route: &str, on_success: 
 where
     F: FnOnce() -> Option<()>,
 {
-    match request_json(method, route, None) {
-        RpcOutcome::Success(_) => match on_success() {
-            Some(()) => ExitCode::SUCCESS,
-            None => {
-                write_stderr_line("InvalidResponse: failed to encode output");
-                ExitCode::FAILURE
-            }
-        },
-        RpcOutcome::ApiFailure { stderr_line } => {
-            write_stderr_line(&stderr_line);
-            ExitCode::FAILURE
-        }
-    }
+    execute_json(method, route, None, |_| on_success())
 }
 
 pub(crate) fn build_query(base: &str, params: &[(&str, Option<&str>)]) -> String {

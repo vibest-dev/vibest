@@ -11,11 +11,11 @@ use vibest_api_types::{
 };
 
 use crate::caller::require_user;
-use crate::commands::api_bridge::{
-    BridgeError, is_project_prefix, resolve_from_cwd, run_vibest, run_vibest_with_headers,
-    write_json_line,
+use crate::commands::{is_project_prefix, resolve_from_cwd};
+use crate::rpc::{
+    BridgeError, execute_get_json_line, expect_array, print_json, run_vibest,
+    run_vibest_with_headers, write_stderr_line,
 };
-use crate::rpc::{execute_get_json_line, expect_array, write_stderr_line};
 
 const CREATE_TIMEOUT: Duration = Duration::from_secs(300);
 
@@ -132,7 +132,7 @@ fn run_create(directory: &str, from: &[String]) -> ExitCode {
                 folder.source
             ));
         }
-        write_json_line(&created)
+        print_json(&created)
     })
 }
 
@@ -187,7 +187,7 @@ fn run_clone(url: &str, machine: Option<&str>, dir: Option<&str>) -> ExitCode {
             Some(ProjectCloneStep::ProjectId(done)) => {
                 let output =
                     format_clone_output(done.project_id, done.directory, machine_owned.as_deref());
-                write_json_line(&output)
+                print_json(&output)
             }
             _ => Err(BridgeError::Custom(
                 "ProjectCloneFailed: the clone ended without a project".to_string(),
@@ -213,7 +213,7 @@ fn run_add(directory: &str) -> ExitCode {
         let opened: ProjectOpenResponse = client
             .post_json(endpoints::PROJECT_OPEN.path, &payload)
             .await?;
-        write_json_line(&opened)
+        print_json(&opened)
     })
 }
 
@@ -238,7 +238,7 @@ fn run_move(old_directory: &str) -> ExitCode {
                 "a worktree of yours still names the old place; to repair it, run: {command}"
             ));
         }
-        write_json_line(&moved)
+        print_json(&moved)
     })
 }
 
@@ -268,7 +268,7 @@ fn run_archive(raw_project: &str, force: bool) -> ExitCode {
                 "kept {worktree}: it has changes; remove it yourself once you no longer need them"
             ));
         }
-        write_json_line(&archived)
+        print_json(&archived)
     })
 }
 

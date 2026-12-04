@@ -3,6 +3,7 @@ pub mod caller;
 pub mod cli;
 pub mod commands;
 pub mod endpoint;
+mod hook;
 pub mod rpc;
 
 use std::env;
@@ -182,7 +183,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         ["connect"] => run_connect(),
         ["harness", "hook", tail @ ..] => {
             let tail: Vec<String> = tail.iter().map(|word| (*word).to_string()).collect();
-            ExitCode::from(vibest_harness_hook::run_from_stdio(&tail))
+            ExitCode::from(hook::run_from_stdio(&tail))
         }
         _ => cli::run(args),
     }

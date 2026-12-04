@@ -6,10 +6,10 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
-use vibest_sock::{VibestHeaders, get, socket_path_in, vibest_home};
+use vibest_api::{CallerHeaders, socket_path_in, vibest_home};
 
 use crate::caller::{agent_session_from_env, non_empty_env};
-use crate::rpc::{write_json_line, write_stderr_line};
+use crate::rpc::{probe, write_json_line, write_stderr_line};
 
 const LOAD_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -157,17 +157,12 @@ fn read_recorded_pid(path: &Path) -> Option<Value> {
 }
 
 fn fetch_load(socket: &Path, cwd: &str) -> Option<Value> {
-    let headers = VibestHeaders {
-        caller: Some("cli".to_string()),
-        repository: Some(cwd.to_string()),
-        ..Default::default()
-    }
-    .to_headers();
-    let response = get(socket, "/api/machine/load", &headers, LOAD_TIMEOUT).ok()?;
-    if !response.is_success() {
-        return None;
-    }
-    let value = serde_json::from_slice::<Value>(&response.body).ok()?;
+    let value = probe(
+        socket,
+        "/api/machine/load",
+        CallerHeaders::cli(cwd),
+        LOAD_TIMEOUT,
+    )?;
     let obj = value.as_object()?;
     if !obj.get("sampledAt").is_some_and(Value::is_number)
         || !obj.get("cpu").is_some_and(Value::is_object)

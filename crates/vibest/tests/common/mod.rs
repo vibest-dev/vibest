@@ -176,7 +176,7 @@ pub fn run_with_stdin(cmd: &mut Command, payload: &[u8]) -> Output {
 pub fn ping_body(requests: bool) -> String {
     format!(
         r#"{{"protocol":{},"version":"0.0.1","capabilities":{{"requests":{requests}}}}}"#,
-        vibest_sock::PROTOCOL
+        vibest_api_types::PROTOCOL
     )
 }
 

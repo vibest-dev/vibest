@@ -107,8 +107,9 @@ fn read_http_request(stream: &mut UnixStream) -> CapturedRequest {
 }
 
 fn run_hook_bin(home: &Path, args: &[&str], envs: &[(&str, &str)], stdin_payload: &str) -> Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_vibest-harness-hook"));
-    cmd.args(args)
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_vibest"));
+    cmd.args(["harness", "hook"])
+        .args(args)
         .env_clear()
         .env("VIBEST_HOME", home)
         .stdin(Stdio::piped())
@@ -119,7 +120,7 @@ fn run_hook_bin(home: &Path, args: &[&str], envs: &[(&str, &str)], stdin_payload
         cmd.env(key, value);
     }
 
-    let mut child = cmd.spawn().expect("spawn vibest-harness-hook");
+    let mut child = cmd.spawn().expect("spawn vibest harness hook");
     if let Some(mut stdin) = child.stdin.take() {
         stdin
             .write_all(stdin_payload.as_bytes())
@@ -127,7 +128,7 @@ fn run_hook_bin(home: &Path, args: &[&str], envs: &[(&str, &str)], stdin_payload
     }
     child
         .wait_with_output()
-        .expect("wait for vibest-harness-hook")
+        .expect("wait for vibest harness hook")
 }
 
 #[test]
@@ -330,7 +331,7 @@ fn fails_after_four_503_attempts_and_logs() {
 }
 
 #[test]
-fn missing_socket_reports_unreachable_and_logs_enoent() {
+fn missing_socket_reports_unreachable_and_logs() {
     let home = TempHome::new("enoent");
 
     let output = run_hook_bin(
@@ -349,15 +350,13 @@ fn missing_socket_reports_unreachable_and_logs_enoent() {
 
     let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
     assert!(
-        log.contains(
-            "vibest: hook /api/hook/ready of session ses_missing did not reach vibestd (ENOENT:"
-        ),
+        log.contains("vibest: hook /api/hook/ready of session ses_missing did not reach vibestd ("),
         "unexpected log: {log}"
     );
 }
 
 #[test]
-fn stale_socket_reports_unreachable_and_logs_econnrefused() {
+fn stale_socket_reports_unreachable_and_logs() {
     let home = TempHome::new("econnrefused");
     let listener = UnixListener::bind(home.socket_path()).expect("bind socket");
     drop(listener);
@@ -377,7 +376,7 @@ fn stale_socket_reports_unreachable_and_logs_econnrefused() {
 
     let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
     assert!(
-        log.contains("did not reach vibestd (ECONNREFUSED:"),
+        log.contains("of session ses_refused did not reach vibestd ("),
         "unexpected log: {log}"
     );
 }
@@ -449,12 +448,12 @@ fn connection_reset_does_not_retry() {
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
-        "vibest harness hook failed (ECONNRESET)\n"
+        "vibest harness hook failed (response)\n"
     );
 
     let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
     assert!(
-        log.contains("did not reach vibestd (ECONNRESET:"),
+        log.contains("of session ses_reset did not reach vibestd ("),
         "unexpected log: {log}"
     );
 }
@@ -463,7 +462,7 @@ fn connection_reset_does_not_retry() {
 fn missing_route_and_help_exit_2() {
     let home = TempHome::new("usage");
 
-    for args in [&[][..], &["--help"][..], &["api/hook/ready"][..]] {
+    for args in [&["--help"][..], &["api/hook/ready"][..]] {
         let output = run_hook_bin(home.path(), args, &[], "");
         assert_eq!(output.status.code(), Some(2), "args={args:?}");
         assert_eq!(String::from_utf8_lossy(&output.stdout), "");

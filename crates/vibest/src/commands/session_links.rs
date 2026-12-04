@@ -1,10 +1,10 @@
 use std::process::ExitCode;
 
 use serde_json::{Map, Value};
-use vibest_sock::Method;
+use vibest_api::Method;
 
 use crate::commands::strip_null_fields;
-use crate::rpc::{execute_mutating_json_line, write_stderr_line};
+use crate::rpc::{execute_json, write_json_line, write_stderr_line};
 
 const SESSION_REF_OPTIONAL_FIELDS: [&str; 1] = ["machine"];
 
@@ -113,5 +113,7 @@ pub fn run(command: &SessionCommand) -> ExitCode {
         write_stderr_line("EmptyInput: session id and machine must not be empty");
         return ExitCode::FAILURE;
     };
-    execute_mutating_json_line(Method::Post, route, &payload, transform_edges_response)
+    execute_json(Method::POST, route, Some(&payload), |value| {
+        write_json_line(&transform_edges_response(value)?)
+    })
 }

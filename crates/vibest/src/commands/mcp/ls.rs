@@ -1,8 +1,7 @@
-use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value};
-use vibest_sock::{Method, encode_uri_component, socket_path_in, vibest_home};
+use vibest_api::{Method, encode_uri_component};
 
 use crate::caller::CallerContext;
 use crate::commands::mcp::{
@@ -11,7 +10,7 @@ use crate::commands::mcp::{
 };
 use crate::commands::{build_query, strip_null_fields};
 use crate::rpc::{
-    DEFAULT_TIMEOUT, RpcOutcome, execute_get_json, execute_get_json_line, request_at,
+    api_error_line, block_on, connect_api_async, execute_get_json_line, execute_json,
     write_json_line, write_stderr_line, write_stdout_line,
 };
 
@@ -45,27 +44,6 @@ fn transform_skill_list(mut value: Value) -> Option<Value> {
         }
     }
     Some(value)
-}
-
-fn optional_array_get<F>(
-    socket: &Path,
-    headers: &[(String, String)],
-    route: &str,
-    transform: F,
-) -> Result<Value, ExitCode>
-where
-    F: FnOnce(Value) -> Option<Value>,
-{
-    match request_at(socket, Method::Get, headers, route, None, DEFAULT_TIMEOUT) {
-        RpcOutcome::Success(response) => serde_json::from_slice::<Value>(&response.body)
-            .ok()
-            .and_then(transform)
-            .ok_or_else(|| {
-                write_stderr_line("InvalidResponse: unexpected response payload");
-                ExitCode::FAILURE
-            }),
-        RpcOutcome::ApiFailure { .. } => Ok(Value::Array(Vec::new())),
-    }
 }
 
 pub fn run_ls(
@@ -104,7 +82,7 @@ pub fn run_ls(
             "/api/codemode/declarations",
             &[("directory", Some(directory)), ("server", server)],
         );
-        return execute_get_json(&route, |value| {
+        return execute_json(Method::GET, &route, None, |value| {
             let declarations = value.as_object()?.get("declarations")?.as_str()?;
             write_stdout_line(declarations);
             Some(())
@@ -145,58 +123,52 @@ pub fn run_ls(
         return execute_get_json_line(&route, transform_skill_list);
     }
 
-    let socket = socket_path_in(&vibest_home());
-    let headers = caller.to_headers();
-    let tools_route = build_query(
-        "/api/mcp/tools",
-        &[
-            ("server", Some(server_name)),
-            ("directory", Some(directory)),
-        ],
-    );
-    let tools = match request_at(
-        &socket,
-        Method::Get,
-        &headers,
-        &tools_route,
-        None,
-        DEFAULT_TIMEOUT,
-    ) {
-        RpcOutcome::Success(response) => {
-            let Some(parsed) = serde_json::from_slice::<Value>(&response.body)
-                .ok()
-                .and_then(transform_tool_list)
-            else {
-                write_stderr_line("InvalidResponse: unexpected tool list payload");
-                return ExitCode::FAILURE;
-            };
-            parsed
-        }
-        RpcOutcome::ApiFailure { stderr_line } => {
-            write_stderr_line(&stderr_line);
+    let query = [("directory".to_string(), directory.to_string())];
+    let tools_query = [
+        ("server".to_string(), server_name.to_string()),
+        query[0].clone(),
+    ];
+    let listed = block_on(async {
+        let (client, _) = connect_api_async(&caller).await.map_err(|error| error.0)?;
+        let optional = |route: String| {
+            let client = client.clone();
+            let query = query.clone();
+            async move {
+                client
+                    .call(Method::GET, &route, &query, None)
+                    .await
+                    .ok()
+                    .flatten()
+            }
+        };
+        let tools = client
+            .call(Method::GET, "/api/mcp/tools", &tools_query, None)
+            .await
+            .map_err(api_error_line)?;
+        let skills = optional(format!("/api/mcp/{encoded_server}/skills")).await;
+        let events = optional(format!("/api/mcp/{encoded_server}/events")).await;
+        Ok::<_, String>((tools, skills, events))
+    });
+    let (tools, skills, events) = match listed {
+        Ok(listed) => listed,
+        Err(message) => {
+            write_stderr_line(&message);
             return ExitCode::FAILURE;
         }
     };
-
-    let skills_route = build_query(
-        &format!("/api/mcp/{encoded_server}/skills"),
-        &[("directory", Some(directory))],
-    );
-    let skill_items =
-        match optional_array_get(&socket, &headers, &skills_route, transform_skill_list) {
-            Ok(value) => value,
-            Err(outcome) => return outcome,
-        };
-
-    let events_route = build_query(
-        &format!("/api/mcp/{encoded_server}/events"),
-        &[("directory", Some(directory))],
-    );
-    let event_items =
-        match optional_array_get(&socket, &headers, &events_route, transform_event_list) {
-            Ok(value) => value,
-            Err(outcome) => return outcome,
-        };
+    let Some(tools) = tools.and_then(transform_tool_list) else {
+        write_stderr_line("InvalidResponse: unexpected tool list payload");
+        return ExitCode::FAILURE;
+    };
+    let empty = || Value::Array(Vec::new());
+    let Some(skill_items) = skills.map_or_else(|| Some(empty()), transform_skill_list) else {
+        write_stderr_line("InvalidResponse: unexpected response payload");
+        return ExitCode::FAILURE;
+    };
+    let Some(event_items) = events.map_or_else(|| Some(empty()), transform_event_list) else {
+        write_stderr_line("InvalidResponse: unexpected response payload");
+        return ExitCode::FAILURE;
+    };
 
     let mut out = Map::with_capacity(4);
     out.insert("server".to_string(), Value::String(server_name.to_string()));

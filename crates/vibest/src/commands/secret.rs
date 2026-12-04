@@ -2,13 +2,13 @@ use std::io::{self, IsTerminal, Read};
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
-use vibest_sock::{Method, encode_uri_component};
+use vibest_api::{Method, encode_uri_component};
 
 use crate::ask::{ask_confirm, is_interactive};
 use crate::caller::{command_line, refuse_to_agent};
 use crate::commands::Format;
 use crate::commands::auth::read_secret;
-use crate::rpc::{RpcOutcome, request_json, write_stderr_line, write_stdout_line};
+use crate::rpc::{request_json, write_stderr_line, write_stdout_line};
 
 const MIN_IMPORT_LENGTH: usize = 8;
 
@@ -95,15 +95,6 @@ pub fn run(command: &SecretCommand) -> ExitCode {
     }
 }
 
-fn call(method: Method, route: &str, body: Option<&Value>) -> Result<Value, String> {
-    match request_json(method, route, body) {
-        RpcOutcome::Success(response) if response.body.is_empty() => Ok(Value::Null),
-        RpcOutcome::Success(response) => serde_json::from_slice(&response.body)
-            .map_err(|_| "InvalidResponse: malformed JSON response".to_string()),
-        RpcOutcome::ApiFailure { stderr_line } => Err(stderr_line),
-    }
-}
-
 fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
 }
@@ -113,7 +104,7 @@ fn route(name: &str) -> String {
 }
 
 fn load() -> Result<Vec<Value>, String> {
-    let listed = call(Method::Get, "/api/secret", None)?;
+    let listed = request_json(Method::GET, "/api/secret", None)?;
     Ok(match listed.get("data") {
         Some(Value::Array(items)) => items.clone(),
         _ => Vec::new(),
@@ -194,7 +185,7 @@ fn get(name: &str, reveal: bool) -> Result<(), String> {
         "vibest secret get --reveal",
         &format!("vibest secret get {name} --reveal"),
     )?;
-    let revealed = call(Method::Get, &format!("{}/value", route(name)), None)?;
+    let revealed = request_json(Method::GET, &format!("{}/value", route(name)), None)?;
     write_stdout_line(text(&revealed, "value"));
     Ok(())
 }
@@ -229,7 +220,7 @@ fn store(name: &str, value: &str, description: Option<&str>) -> Result<(), Strin
     if let Some(description) = description {
         body["description"] = Value::String(description.to_string());
     }
-    call(Method::Put, &route(name), Some(&body)).map(|_| ())
+    request_json(Method::PUT, &route(name), Some(&body)).map(|_| ())
 }
 
 fn set(name: &str, description: Option<&str>) -> Result<(), String> {
@@ -252,7 +243,7 @@ fn remove(name: &str) -> Result<(), String> {
     if !confirmed(&format!("Remove {name}?")) {
         return Err("Cancelled".to_string());
     }
-    call(Method::Delete, &route(name), None)?;
+    request_json(Method::DELETE, &route(name), None)?;
     write_stdout_line(&format!("Removed {name}"));
     Ok(())
 }
@@ -341,7 +332,7 @@ fn numbered(content: &str) -> String {
 
 fn read(file: &str) -> Result<(), String> {
     let body = json!({ "path": absolute(file)? });
-    let read = call(Method::Post, "/api/secret/read", Some(&body))?;
+    let read = request_json(Method::POST, "/api/secret/read", Some(&body))?;
     write_stdout_line(&numbered(text(&read, "content")));
     Ok(())
 }
@@ -359,7 +350,7 @@ fn write(file: &str, content: Option<&str>) -> Result<(), String> {
         None => return Err("Provide the content with --content or on stdin".to_string()),
     };
     let body = json!({ "path": absolute(file)?, "content": content });
-    let written = call(Method::Post, "/api/secret/write", Some(&body))?;
+    let written = request_json(Method::POST, "/api/secret/write", Some(&body))?;
     let restored = written
         .get("restored")
         .and_then(Value::as_u64)

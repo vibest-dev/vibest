@@ -3,7 +3,7 @@ mod ls;
 mod ops;
 
 use serde_json::{Value, json};
-use vibest_sock::{Method, encode_uri_component};
+use vibest_api::{Method, encode_uri_component};
 
 use crate::commands::{execute_mutating_void, strip_null_fields};
 use crate::rpc::write_json_line;
@@ -141,7 +141,7 @@ pub fn run(command: &McpCommand) -> ExitCode {
         McpCommand::Add(opts) => ops::run_add(opts),
         McpCommand::Remove { server } => {
             let route = format!("/api/mcp/{}", encode_uri_component(server));
-            execute_mutating_void(Method::Delete, &route, || {
+            execute_mutating_void(Method::DELETE, &route, || {
                 write_json_line(&json!({ "removed": server }))
             })
         }

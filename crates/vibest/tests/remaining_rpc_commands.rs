@@ -10,7 +10,7 @@ use std::thread;
 
 use common::{
     CapturedRequest, TempDir, base_command, forbid_cli_script, read_http_request,
-    spawn_one_shot_server, spawn_scripted_server, stub_cli_script, write_executable,
+    spawn_scripted_server, stub_cli_script, write_executable,
 };
 use serde_json::Value;
 
@@ -52,11 +52,14 @@ impl RpcHarness {
         body: &'static str,
     ) -> (Output, CapturedRequest) {
         let args: Vec<&str> = cmd.split(' ').collect();
-        let sock = self.dir.0.join("vibest.sock");
-        let _ = fs::remove_file(&sock);
-        let server = spawn_one_shot_server(&sock, status, body);
-        let out = self.run_args(&args, &[]);
-        (out, server.join().expect("join server"))
+        let (out, mut reqs) = self.mock_script(
+            &args,
+            vec![
+                Some(("200 OK", ping_caps(false, false))),
+                Some((status, body.to_string())),
+            ],
+        );
+        (out, reqs.remove(1))
     }
 
     fn mock_script(
@@ -75,7 +78,7 @@ impl RpcHarness {
 fn ping_caps(events: bool, load: bool) -> String {
     format!(
         r#"{{"protocol":{},"version":"0.0.1","capabilities":{{"events":{events},"load":{load}}}}}"#,
-        vibest_sock::PROTOCOL
+        vibest_api_types::PROTOCOL
     )
 }
 
@@ -126,9 +129,10 @@ fn mcp_ls_modes_config_errors_and_remove_match_contract() {
         "declare const x: number;\n"
     );
 
-    let (inspect_out, reqs) = h.mock_script(
+    let (inspect_out, mut reqs) = h.mock_script(
         &["mcp", "ls", "fs"],
         vec![
+            Some(("200 OK", ping_caps(false, false))),
             Some((
                 "200 OK",
                 r#"[{"server":"fs","name":"read","title":null,"description":"Read file","signature":"read()","inputSchema":{},"outputSchema":null,"annotations":null}]"#.to_string(),
@@ -144,6 +148,7 @@ fn mcp_ls_modes_config_errors_and_remove_match_contract() {
         ],
     );
     assert!(inspect_out.status.success(), "{inspect_out:?}");
+    reqs.remove(0);
     assert_eq!(reqs.len(), 3);
     assert!(
         reqs[0]

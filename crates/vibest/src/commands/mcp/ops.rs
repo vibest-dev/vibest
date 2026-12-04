@@ -10,12 +10,9 @@ use vibest_api_types::{
     McpReadRequest, McpSearchQuery, McpServerConfig, endpoints,
 };
 
-use crate::commands::api_bridge::{
-    current_directory, resolve_from_cwd, run_vibest, write_transformed_json,
-};
 use crate::commands::mcp::{transform_server_info, transform_tool_list};
-use crate::commands::strip_null_fields;
-use crate::rpc::write_stderr_line;
+use crate::commands::{current_directory, resolve_from_cwd, strip_null_fields};
+use crate::rpc::{run_vibest, write_stderr_line, write_transformed_json};
 
 const READ_RESULT_OPTIONAL_FIELDS: [&str; 2] = ["truncated", "outputFile"];
 const RESOURCE_CONTENT_OPTIONAL_FIELDS: [&str; 3] = ["mimeType", "text", "blob"];

@@ -26,7 +26,7 @@ use vibest_api_types::{PROTOCOL, PingResult, capabilities, endpoints};
 fn ping_with_caps(caps: &str) -> String {
     format!(
         r#"{{"protocol":{},"version":"0.0.2-dev","capabilities":{{{caps}}}}}"#,
-        vibest_sock::PROTOCOL
+        vibest_api_types::PROTOCOL
     )
 }
 

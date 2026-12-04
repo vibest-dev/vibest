@@ -1646,8 +1646,6 @@ dependencies = [
  "vibest-api",
  "vibest-api-types",
  "vibest-connect",
- "vibest-harness-hook",
- "vibest-sock",
  "vibest-update",
 ]
 
@@ -1664,7 +1662,6 @@ dependencies = [
  "tokio",
  "url",
  "vibest-api-types",
- "vibest-sock",
 ]
 
 [[package]]
@@ -1677,17 +1674,6 @@ dependencies = [
 
 [[package]]
 name = "vibest-connect"
-version = "0.1.0"
-
-[[package]]
-name = "vibest-harness-hook"
-version = "0.1.0"
-dependencies = [
- "vibest-sock",
-]
-
-[[package]]
-name = "vibest-sock"
 version = "0.1.0"
 
 [[package]]

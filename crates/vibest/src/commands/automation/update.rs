@@ -5,8 +5,7 @@ use vibest_api::encode_uri_component;
 use vibest_api_types::{AutomationScheduleTrigger, AutomationUpdateInput};
 
 use super::create::{read_code_file, target_of};
-use crate::commands::api_bridge::{run_vibest, write_transformed_json};
-use crate::rpc::{expect_object, write_stderr_line};
+use crate::rpc::{expect_object, run_vibest, write_stderr_line, write_transformed_json};
 
 #[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
 pub struct AutomationUpdateOptions {

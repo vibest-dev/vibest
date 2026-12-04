@@ -19,8 +19,6 @@ uuid = { version = "1", features = ["v4"] }
 vibest-api = { path = "../vibest-api" }
 vibest-api-types = { path = "../vibest-api-types" }
 vibest-connect = { path = "../vibest-connect" }
-vibest-harness-hook = { path = "../vibest-harness-hook" }
-vibest-sock = { path = "../vibest-sock" }
 vibest-update = { path = "../vibest-update" }
 
 [build-dependencies]

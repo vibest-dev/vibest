@@ -9,10 +9,8 @@ use vibest_api_types::{
 };
 
 use crate::caller::agent_session_from_env;
-use crate::commands::api_bridge::{
-    current_directory, resolve_from_cwd, run_vibest, write_transformed_json,
-};
-use crate::rpc::{expect_object, write_stderr_line};
+use crate::commands::{current_directory, resolve_from_cwd};
+use crate::rpc::{expect_object, run_vibest, write_stderr_line, write_transformed_json};
 
 #[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
 pub struct AutomationCreateOptions {

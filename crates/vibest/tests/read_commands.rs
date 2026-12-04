@@ -1,6 +1,8 @@
 mod common;
 
-use common::{TempDir, base_command, forbid_cli_script, spawn_one_shot_server, write_executable};
+use common::{
+    TempDir, base_command, forbid_cli_script, ping_body, spawn_scripted_server, write_executable,
+};
 
 #[test]
 fn project_ls_and_get_enforce_user_only_and_format_json_and_errors() {
@@ -24,12 +26,18 @@ fn project_ls_and_get_enforce_user_only_and_format_json_and_errors() {
     );
 
     let list_body = r#"[{"id":"prj_1","directory":"/tmp/repo","archivedAt":null}]"#;
-    let server = spawn_one_shot_server(&sock, "200 OK", list_body);
+    let server = spawn_scripted_server(
+        &sock,
+        vec![
+            Some(("200 OK", ping_body(false))),
+            Some(("200 OK", list_body.to_string())),
+        ],
+    );
     let listed = base_command(&dir.0, &stub, &dir.0)
         .args(["project", "ls", "--all"])
         .output()
         .expect("run vibest project ls --all");
-    let req = server.join().expect("join server");
+    let req = server.join().expect("join server").remove(1);
     assert!(listed.status.success());
     assert!(!sentinel.exists());
     assert_eq!(req.route, "/api/project/list?all=true");
