@@ -78,7 +78,7 @@ guard rules come from plugins, not from the definition. Bare `vibest` opens the 
 `general` session unless `--agent` names another registered id, and on another machine the same id is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
-interrupt, peek at and archive only the sessions it started; it sends along its links (S67).
+interrupt, peek at and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).
 
 ## S60. Agents from files
 
