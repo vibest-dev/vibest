@@ -2,13 +2,18 @@ import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
 import { api, type HcFailure, type HcClient, HcTransportError, type Notice } from "@vibest/herdr-core-sdk"
 import type * as VibestPlugin from "@vibest/plugin/effect"
 import { Runtime as RuntimeApi } from "@vibest/plugin/effect"
-import { isShellHandoff, launchLine, typedLine } from "@vibest/plugin/effect/launch"
-import { Host } from "@vibest/plugin/host"
+import {
+  follow,
+  inLoginShell,
+  isInteractiveShell,
+  isShellHandoff,
+  launchLine,
+  shellWaiters,
+  typedLine,
+} from "@vibest/plugin/effect/launch"
 import { SessionPrefix } from "@vibest/schema/id"
 import {
-  Clock,
   Config,
-  Deferred,
   Duration,
   Effect,
   type FileSystem,
@@ -17,7 +22,6 @@ import {
   Predicate,
   PubSub,
   type Scope,
-  Schedule,
   Schema,
   Stream,
 } from "effect"
@@ -88,26 +92,11 @@ export const seenOf = (t: api.Terminal): VibestPlugin.Runtime.Seen => {
 export const PRESENT_SESSION = "session"
 export const PRESENT_PROJECT_ID = "projectId"
 
-const INTERACTIVE_SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"])
-
-export const atShell = (foreground: Pick<api.Foreground, "name" | "argv"> | null | undefined): boolean => {
-  if (foreground === null || foreground === undefined) return false
-  const name = foreground.name.replace(/^-/, "").replace(/^.*\//, "")
-
-  return INTERACTIVE_SHELLS.has(name) && foreground.argv.slice(1).every((arg) => arg.startsWith("-"))
-}
-
-const POSIX_SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"])
-
-export const inLoginShell = (shell: string, argv: ReadonlyArray<string>): ReadonlyArray<string> => {
-  const name = shell.replace(/^.*\//, "")
-
-  if (POSIX_SHELLS.has(name)) return [shell, "-lic", '"$@"; exec "$0" -li', shell, ...argv]
-
-  if (name === "fish") return [shell, "-lic", "command $argv[2..]; exec $argv[1] -li", shell, ...argv]
-
-  return ["/bin/sh", "-c", '"$@"; exec "$0" -i', shell, ...argv]
-}
+export const atShell = (foreground: Pick<api.Foreground, "name" | "argv"> | null | undefined): boolean =>
+  foreground !== null &&
+  foreground !== undefined &&
+  isInteractiveShell(foreground.name) &&
+  foreground.argv.slice(1).every((arg) => arg.startsWith("-"))
 
 const slug = (text: string) =>
   text
@@ -164,10 +153,7 @@ export const failure = (
 
 const failWith = <A, R>(effect: Effect.Effect<A, HcFailure, R>) => effect.pipe(Effect.mapError(failure))
 
-const SHELL_WAIT = Duration.seconds(30)
 export const FOLLOW_ATTEMPTS = 8
-
-const FOLLOW_BACKOFF = Host.reconnectSchedule({ first: Duration.millis(500), max: Duration.seconds(30) })
 
 const EXIT_EVENTS = new Set(["finished", "removed", "lost"])
 
@@ -178,7 +164,7 @@ const decodeForeground = Schema.decodeUnknownSync(Schema.NullishOr(api.Foregroun
 type Core = {
   readonly hc: HcClient
   readonly busy: Set<string>
-  readonly waiting: Map<string, Set<Deferred.Deferred<void>>>
+  readonly waiters: ReturnType<typeof shellWaiters>
 }
 
 export const make = (deps: {
@@ -201,17 +187,16 @@ export const make = (deps: {
     const shell =
       Option.getOrElse(yield* Config.option(Config.String("SHELL")).pipe(Effect.orDie), () => "") || "/bin/sh"
 
-    const wake = (core: Core, address: string) =>
-      Effect.forEach(core.waiting.get(address) ?? [], (waiter) => Deferred.succeed(waiter, undefined), {
-        discard: true,
-      })
-
     const exited = (socket: string, core: Core, address: string) => {
       core.busy.delete(address)
 
-      return wake(core, address).pipe(
-        Effect.andThen(PubSub.publish(events, { type: "exited", terminal: hcTerminal(socket, address, deps.socket) })),
-      )
+      return core.waiters
+        .wake(address)
+        .pipe(
+          Effect.andThen(
+            PubSub.publish(events, { type: "exited", terminal: hcTerminal(socket, address, deps.socket) }),
+          ),
+        )
     }
 
     const track = (core: Core, t: api.Terminal) => {
@@ -226,7 +211,7 @@ export const make = (deps: {
 
           for (const t of notice.result.terminals) track(core, t)
 
-          for (const t of notice.result.terminals) if (!core.busy.has(t.address)) yield* wake(core, t.address)
+          for (const t of notice.result.terminals) if (!core.busy.has(t.address)) yield* core.waiters.wake(t.address)
           yield* PubSub.publish(events, { type: "reset" })
         })
 
@@ -271,41 +256,29 @@ export const make = (deps: {
             .pipe(Effect.asVoid, Effect.ignore)
         }
 
-        return core.busy.has(terminal) ? exited(socket, core, terminal) : wake(core, terminal)
+        return core.busy.has(terminal) ? exited(socket, core, terminal) : core.waiters.wake(terminal)
       }
 
       return Effect.void
     }
 
-    const follow = (socket: string, core: Core) =>
-      Effect.gen(function* () {
-        let failures = 0
-        let step = yield* Schedule.toStep(FOLLOW_BACKOFF)
+    const subscribeOnce = (socket: string, core: Core) =>
+      Effect.suspend(() => {
+        let subscribed = false
 
-        while (socket === deps.socket || failures < FOLLOW_ATTEMPTS) {
-          let subscribed = false
-          yield* core.hc.subscribe({ labels: { [LABEL.runtime]: KIND } }).pipe(
-            Stream.runForEach((notice) =>
-              onNotice(socket, core, notice).pipe(
-                Effect.tap(() =>
-                  Effect.sync(() => {
-                    if (Predicate.isTagged(notice, "Subscribed")) subscribed = true
-                  }),
-                ),
+        return core.hc.subscribe({ labels: { [LABEL.runtime]: KIND } }).pipe(
+          Stream.runForEach((notice) =>
+            onNotice(socket, core, notice).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  if (Predicate.isTagged(notice, "Subscribed")) subscribed = true
+                }),
               ),
             ),
-            Effect.ignore,
-          )
-
-          if (subscribed) {
-            yield* PubSub.publish(events, { type: "reset" })
-            step = yield* Schedule.toStep(FOLLOW_BACKOFF)
-          }
-
-          failures = subscribed ? 1 : failures + 1
-          const [, delay] = yield* Effect.orDie(step(yield* Clock.currentTimeMillis, undefined))
-          yield* Effect.sleep(delay)
-        }
+          ),
+          Effect.ignore,
+          Effect.map(() => subscribed),
+        )
       })
 
     const coreAt = (socket: string) =>
@@ -317,11 +290,15 @@ export const make = (deps: {
         const core: Core = {
           hc: socket === deps.socket ? home : yield* connect(socket),
           busy: new Set(),
-          waiting: new Map(),
+          waiters: shellWaiters(),
         }
 
         cores.set(socket, core)
-        yield* follow(socket, core).pipe(Effect.ensuring(Effect.sync(() => cores.delete(socket))), Effect.forkIn(scope))
+        yield* follow(
+          subscribeOnce(socket, core),
+          PubSub.publish(events, { type: "reset" }),
+          socket === deps.socket ? Number.POSITIVE_INFINITY : FOLLOW_ATTEMPTS,
+        ).pipe(Effect.ensuring(Effect.sync(() => cores.delete(socket))), Effect.forkIn(scope))
 
         return core
       })
@@ -510,43 +487,21 @@ export const make = (deps: {
       )
 
     const backToShell = (core: Core, address: string, terminal: HcTerminal) =>
-      Deferred.make<void>().pipe(
-        Effect.flatMap((back) => {
-          const waiters = core.waiting.get(address) ?? new Set()
-          core.waiting.set(address, waiters.add(back))
-
-          return Effect.gen(function* () {
-            const t = yield* failWith(core.hc.call("terminal.get", { terminal: address }))
-
-            if (t.state !== "live")
-              return yield* new RuntimeApi.RuntimeError({
-                code: "not_found",
-                message: `terminal ${formatHcTerminal(terminal)} has finished`,
-              })
-
-            if (atShell(t.foreground)) return
-            yield* Deferred.await(back).pipe(
-              Effect.timeoutOrElse({
-                duration: SHELL_WAIT,
-                orElse: () =>
-                  Effect.fail(
-                    new RuntimeApi.RuntimeError({
-                      code: "busy",
-                      message: `terminal ${formatHcTerminal(terminal)} did not come back to its shell within ${Duration.format(SHELL_WAIT)}`,
-                    }),
-                  ),
-              }),
-            )
-          }).pipe(
-            Effect.ensuring(
-              Effect.sync(() => {
-                waiters.delete(back)
-
-                if (waiters.size === 0 && core.waiting.get(address) === waiters) core.waiting.delete(address)
-              }),
-            ),
-          )
-        }),
+      core.waiters.backToShell(
+        address,
+        formatHcTerminal(terminal),
+        failWith(core.hc.call("terminal.get", { terminal: address })).pipe(
+          Effect.flatMap((t) =>
+            t.state === "live"
+              ? Effect.succeed(atShell(t.foreground))
+              : Effect.fail(
+                  new RuntimeApi.RuntimeError({
+                    code: "not_found",
+                    message: `terminal ${formatHcTerminal(terminal)} has finished`,
+                  }),
+                ),
+          ),
+        ),
       )
 
     const run: NonNullable<VibestPlugin.Runtime.RuntimeDefinition<HcTerminal>["run"]> = (terminal, launch) =>

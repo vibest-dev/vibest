@@ -1,7 +1,22 @@
 import { shellQuote } from "@vibest/schema/layout"
-import { Config, Context, Data, Effect, FileSystem, Option, Path, Predicate, Random } from "effect"
+import {
+  Clock,
+  Config,
+  Context,
+  Data,
+  Deferred,
+  Duration,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Predicate,
+  Random,
+  Schedule,
+} from "effect"
 
-import type { Launch } from "./runtime.ts"
+import { reconnectSchedule } from "./reconnect.ts"
+import { type Launch, RuntimeError } from "./runtime.ts"
 
 export type { Launch } from "./runtime.ts"
 
@@ -166,3 +181,91 @@ export const typedLine = Effect.fn("typedLine")(function* (launch: Launch) {
 
   return shellLine(["sh", script])
 })
+
+const INTERACTIVE_SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"])
+
+const POSIX_SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"])
+
+export const programName = (name: string) => name.replace(/^-/, "").replace(/^.*\//, "")
+
+export const isInteractiveShell = (name: string) => INTERACTIVE_SHELLS.has(programName(name))
+
+export const inLoginShell = (shell: string, argv: ReadonlyArray<string>): ReadonlyArray<string> => {
+  const name = programName(shell)
+
+  if (POSIX_SHELLS.has(name)) return [shell, "-lic", '"$@"; exec "$0" -li', shell, ...argv]
+
+  if (name === "fish") return [shell, "-lic", "command $argv[2..]; exec $argv[1] -li", shell, ...argv]
+
+  return ["/bin/sh", "-c", '"$@"; exec "$0" -i', shell, ...argv]
+}
+
+const SHELL_WAIT = Duration.seconds(30)
+
+export const shellWaiters = () => {
+  const waiting = new Map<string, Set<Deferred.Deferred<void>>>()
+
+  const wake = (key: string) =>
+    Effect.forEach(waiting.get(key) ?? [], (waiter) => Deferred.succeed(waiter, undefined), { discard: true })
+
+  const backToShell = <E>(key: string, terminal: string, atShell: Effect.Effect<boolean, E>) =>
+    Deferred.make<void>().pipe(
+      Effect.flatMap((back) => {
+        const waiters = waiting.get(key) ?? new Set()
+        waiting.set(key, waiters.add(back))
+
+        return atShell.pipe(
+          Effect.flatMap((ready) =>
+            ready
+              ? Effect.void
+              : Deferred.await(back).pipe(
+                  Effect.timeoutOrElse({
+                    duration: SHELL_WAIT,
+                    orElse: () =>
+                      Effect.fail(
+                        new RuntimeError({
+                          code: "busy",
+                          message: `terminal ${terminal} did not come back to its shell within ${Duration.format(SHELL_WAIT)}`,
+                        }),
+                      ),
+                  }),
+                ),
+          ),
+          Effect.ensuring(
+            Effect.sync(() => {
+              waiters.delete(back)
+
+              if (waiters.size === 0 && waiting.get(key) === waiters) waiting.delete(key)
+            }),
+          ),
+        )
+      }),
+    )
+
+  return { wake, backToShell }
+}
+
+const FOLLOW_BACKOFF = reconnectSchedule({ first: Duration.millis(500), max: Duration.seconds(30) })
+
+export const follow = <R>(
+  subscribeOnce: Effect.Effect<boolean, never, R>,
+  onSubscribed: Effect.Effect<void>,
+  attempts = Number.POSITIVE_INFINITY,
+) =>
+  Effect.gen(function* () {
+    let failures = 0
+    let step = yield* Schedule.toStep(FOLLOW_BACKOFF)
+
+    while (failures < attempts) {
+      const subscribed = yield* subscribeOnce
+
+      if (subscribed) {
+        yield* onSubscribed
+        step = yield* Schedule.toStep(FOLLOW_BACKOFF)
+      }
+
+      failures = subscribed ? 1 : failures + 1
+      const [, delay] = yield* Effect.orDie(step(yield* Clock.currentTimeMillis, undefined))
+      yield* Effect.sleep(delay)
+    }
+  })
