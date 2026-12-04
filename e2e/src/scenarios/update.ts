@@ -22,7 +22,7 @@ import {
   type World,
 } from "../world.ts"
 import { installers, packageRegistry, runnerDir } from "../world/package-managers.ts"
-import { NEWER_VERSION, OLDER_VERSION, releaseBuild } from "../world/release-build.ts"
+import { NEWER_VERSION, OLDER_VERSION, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
 const out = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
@@ -164,7 +164,7 @@ const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
 
   if (!Bun.which(manager)) throw new Skip(`${manager} not on PATH`)
   const root = await workDir(w, `u18-${kind}`)
-  const newer = path.join(await releaseBuild(NEWER_VERSION), "npm")
+  const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "npm")
   const registry = await packageRegistry([packs, newer], NEWER_VERSION)
 
   try {
@@ -554,7 +554,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const root = await workDir(w, "u15-install")
       const install = await thisInstall(w, root)
-      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
 
       const routes = new Map([
         ["/version", () => new Response(`${NEWER_VERSION}\n`)],
@@ -608,7 +608,7 @@ const checks: ReadonlyArray<Check> = [
       const install = await thisInstall(w, root)
       const unpacked = path.join(root, "broken-release")
       await fs.mkdir(unpacked)
-      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
       const extracted = await w.run(root, ["tar", "-xzf", newer, "-C", unpacked])
       expect(extracted.code === 0, `tar: ${out(extracted)}`)
       await fs.writeFile(
@@ -673,7 +673,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const root = await workDir(w, "u17-install")
       const install = await thisInstall(w, root)
-      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
       const sum = await sha256(newer)
 
       const release = serve(
@@ -749,7 +749,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const root = await workDir(w, "u19-install")
       const install = await thisInstall(w, root)
-      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
       const sum = await sha256(newer)
 
       const release = serve(
