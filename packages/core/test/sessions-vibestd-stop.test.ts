@@ -4,7 +4,7 @@ import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf } from "@vibest/testkit/directory"
 import { FakeProcesses } from "@vibest/testkit/fake-processes"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
+import { FakeRuntime, type HoldMethod } from "@vibest/testkit/fake-runtime"
 import { CLAUDE, CURSOR, PI } from "@vibest/testkit/harnesses"
 import { until, processEnds } from "@vibest/testkit/observe"
 import { makeRepository, restartSessions, type TestServices } from "@vibest/testkit/session"
@@ -20,13 +20,14 @@ const nextVibestd = (done: Effect.Effect<boolean, never, TestServices>) =>
     yield* until(next.inMemory, (m) => m.locks === 0)
   })
 
-const heldAtOpen = <A, E, R, R2>(
+const heldAt = <A, E, R, R2>(
+  method: HoldMethod,
   target: string | undefined,
   start: Effect.Effect<unknown, never, R2>,
   body: Effect.Effect<A, E, R>,
 ) =>
   Effect.gen(function* () {
-    const held = yield* (yield* FakeRuntime).hold("open", target)
+    const held = yield* (yield* FakeRuntime).hold(method, target)
     yield* start
     yield* held.reached
 
@@ -50,7 +51,8 @@ describe.concurrent("after a vibestd stop", () => {
       )
       const spawned = yield* Deferred.make<string>()
 
-      return yield* heldAtOpen(
+      return yield* heldAt(
+        "open",
         undefined,
         Effect.flatMap(Session.Service, (sessions) =>
           spawnInput(repo).pipe(
@@ -112,7 +114,8 @@ describe.concurrent("after a vibestd stop", () => {
       const before = (yield* sessionStore.getSession(id))!
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* sessions.check(id)
-      yield* heldAtOpen(
+      yield* heldAt(
+        "run",
         id,
         sessions.send(id, "next").pipe(Effect.orDie),
         Effect.gen(function* () {

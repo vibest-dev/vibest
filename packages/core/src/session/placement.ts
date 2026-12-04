@@ -38,7 +38,7 @@ import {
   projectRoot,
 } from "../project/create.ts"
 import { ProjectStore } from "../project/store.ts"
-import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
+import { Runtimes, type Runtime, type RuntimeError, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
 import { KEY_ENV } from "../secret/store.ts"
 import { addWorktree, copyIncluded, mainCheckout, removeWorktree, repositoryDirectoryName } from "../worktree.ts"
@@ -364,9 +364,9 @@ export const make = Effect.gen(function* () {
     })
 
   const ownTerminal = Effect.fn("Placement.ownTerminal")(function* (session: SessionRow) {
-    const recorded = terminalOf(session)
+    const recorded = yield* sessionStore.lastTerminal(session.id)
 
-    if (recorded === null) return undefined
+    if (recorded === undefined) return undefined
 
     return (yield* sessionStore.lastSessionAt(recorded.runtime, recorded.target)) === session.id
       ? recorded.target
@@ -381,23 +381,50 @@ export const make = Effect.gen(function* () {
       return recorded === null ? effect : locks.withLock(terminalLock(recorded.runtime, recorded.target))(effect)
     }
 
-  const closeLeftTerminal = Effect.fn("Placement.closeLeftTerminal")(function* (session: SessionRow) {
-    if (exitedAt(session) === null) return
-
-    yield* terminalLocked(session)(
-      Effect.gen(function* () {
-        const left = yield* ownTerminal(session)
-        const owner = runtimes.find(runtimeOf(session))
-
-        if (left === undefined || owner === undefined) return
-        yield* owner.close(left).pipe(
-          Effect.catchIf(
-            (e) => e.code === "not_found",
-            () => Effect.void,
-          ),
-        )
-      }),
+  const closeGone = (h: Runtime, terminal: Terminal) =>
+    h.close(terminal).pipe(
+      Effect.catchIf(
+        (e) => e.code === "not_found",
+        () => Effect.void,
+      ),
     )
+
+  const ownTerminalLocked =
+    (h: Runtime, terminal: Terminal) =>
+    <A, E, R>(session: SessionRow, owned: Effect.Effect<A, E, R>, other: Effect.Effect<A, E, R>) =>
+      locks.withLock(terminalLock(h.id, terminal))(
+        Effect.flatMap(sessionStore.lastSessionAt(h.id, terminal), (last) => (last === session.id ? owned : other)),
+      )
+
+  const closeOwn = (h: Runtime, session: SessionRow, terminal: Terminal) =>
+    ownTerminalLocked(h, terminal)(session, closeGone(h, terminal), Effect.void)
+
+  const placing = Effect.fnUntraced(function* (
+    h: Runtime,
+    session: SessionRow,
+    reuse: boolean,
+    launch: Launch,
+    opening: Effect.Effect<Terminal, RuntimeError>,
+  ) {
+    const place = (terminal: Terminal) => Effect.as(sessionStore.placeProcess(session.id, terminal), terminal)
+    const fresh = Effect.flatMap(opening, place)
+    const left = reuse ? yield* sessionStore.lastTerminal(session.id) : undefined
+
+    if (left === undefined || left.runtime !== h.id) return yield* fresh
+    const target = left.target
+
+    const inPlace =
+      h.run === undefined
+        ? Effect.andThen(closeGone(h, target), fresh)
+        : h.run(target, launch).pipe(
+            Effect.andThen(place(target)),
+            Effect.catchIf(
+              (e) => e.code === "not_found",
+              () => fresh,
+            ),
+          )
+
+    return yield* ownTerminalLocked(h, target)(session, inPlace, fresh)
   })
 
   const openTerminal = Effect.fn("Placement.openTerminal")(function* (
@@ -413,6 +440,7 @@ export const make = Effect.gen(function* () {
       readonly env?: Readonly<Record<string, string>> | undefined
       readonly endedByCaller?: boolean
       readonly beforeStart?: Effect.Effect<void>
+      readonly reuse?: boolean
     },
   ) {
     const remote = yield* sessionStore.startedByRemote(session.id)
@@ -430,29 +458,24 @@ export const make = Effect.gen(function* () {
 
     if (input.beforeStart !== undefined) yield* input.beforeStart
     const started = yield* sessionStore.currentProcessId(session.id)
-    const launch = input.launch(started)
+    const own = input.launch(started)
+    const launch = { ...own, env: { ...input.env, ...own.env } }
 
-    const opened = yield* h
-      .open({
-        project: input.project,
-        cwd: input.cwd,
-        launch: { ...launch, env: { ...input.env, ...launch.env } },
-        label: session.name.slice(0, 60),
-        ...(creator !== undefined && { parent: creator }),
-        ...(near !== undefined && { near }),
-        ...(input.split === true && { split: true }),
-        ...(remote && { remote: true }),
-        ...(target !== undefined && { target }),
-      })
-      .pipe(
-        Effect.onError(() =>
-          input.endedByCaller ? Effect.void : sessionStore.endProcess(session.id, "launch_failed"),
-        ),
-      )
+    const opening = h.open({
+      project: input.project,
+      cwd: input.cwd,
+      launch,
+      label: session.name.slice(0, 60),
+      ...(creator !== undefined && { parent: creator }),
+      ...(near !== undefined && { near }),
+      ...(input.split === true && { split: true }),
+      ...(remote && { remote: true }),
+      ...(target !== undefined && { target }),
+    })
 
-    yield* sessionStore.placeProcess(session.id, opened)
-
-    return opened
+    return yield* placing(h, session, input.reuse === true, launch, opening).pipe(
+      Effect.onError(() => (input.endedByCaller ? Effect.void : sessionStore.endProcess(session.id, "launch_failed"))),
+    )
   }, provided)
 
   const shareRow = (session: SessionRow, splitFrom: string) =>
@@ -602,8 +625,9 @@ export const make = Effect.gen(function* () {
             cwd,
             launch: plan.launch,
             beforeStart: plan.beforeStart,
+            reuse: true,
           }),
-          (terminal) => h.close(terminal).pipe(Effect.ignore),
+          (terminal) => closeOwn(h, session, terminal).pipe(Effect.ignore),
         ).pipe(Effect.tap((terminal) => show(h, session, terminal, root))),
       )
 
@@ -647,7 +671,6 @@ export const make = Effect.gen(function* () {
     republish,
     recount,
     openTerminal,
-    closeLeftTerminal,
     ownTerminal,
     terminalLocked,
     show,

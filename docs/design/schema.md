@@ -35,8 +35,8 @@ appending facts.
   write the read model (oxlint rule `vibest/projector-writes`), and no query reads into a fact's payload
   (oxlint rule `vibest/no-payload-sql`).
 - `--env` values are never stored: not in the database, logs or telemetry. They reach the terminal only when it
-  opens. An in-place restart or a harness change in the same pane keeps them (the pane's shell has them); a new
-  terminal does not (a subagent resumed in a new terminal starts without them), and the user passes `--env` again.
+  opens. An in-place restart, a resume in the terminal the exit left, or a harness change in the same pane keeps them (the
+  pane's shell has them); a new terminal does not (a subagent resumed after its terminal closed starts without them), and the user passes `--env` again.
 - Everything in one database is local: a session, a process and a terminal are on this machine, and no fact names a
   machine. A session on another machine lives in that machine's vibestd (multi-machine.md). No worktree table: a
   session records its directory. A directory under the vibest worktrees root is one vibest made; a name is reserved by

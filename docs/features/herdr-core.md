@@ -31,7 +31,8 @@ idle.
 
 ## S68. A session keeps one terminal
 
-A session has at most one terminal. A harness that exits before it reports ready leaves no terminal behind; a session
-sent a message after its harness exited starts again in a new terminal under the same name, and the old one is gone;
+A session has at most one terminal. A harness still running when its ready timeout expires, without having reported ready, leaves no terminal behind; a session
+sent a message after its harness exited starts again in the terminal the exit left at its shell, under the same name,
+and opens a new one only when that terminal is gone;
 `vibest archive` closes the session's terminal even when its harness had already exited, so the worktree is not kept for
 the shell left in it.

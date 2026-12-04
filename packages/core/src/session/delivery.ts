@@ -215,6 +215,24 @@ export const make = Effect.gen(function* () {
 
   const relaunch = (id: string) => locked(id)(resumeAdmitted(id)).pipe(Reactor.logFailure(`relaunch ${id}`))
 
+  const wakeEnded = Effect.fn("Delivery.wakeEnded")(function* (session: SessionRow, localRoot: boolean) {
+    const id = session.id
+
+    if (localRoot || (yield* inboxStore.pendingInbox(id)).length === 0) return
+
+    if (!(yield* harnesses.get(harnessIdOf(session))).ownSessionId && !(session.process?.harnessSessionId ?? null))
+      return yield* new NoSuchSession({
+        id,
+        message: `${id} exited before the runtime reported its session id; spawn a new session`,
+      })
+
+    const start = startOf(session)
+
+    if (!(yield* starts.admit(id, start))) return yield* starts.wait({ id, start, launch: relaunch(id) })
+
+    return yield* resumeAdmitted(id)
+  })
+
   const deliver = Effect.fn("Delivery.deliver")(function* (id: string) {
     const session = yield* getRow(id)
 
@@ -222,12 +240,15 @@ export const make = Effect.gen(function* () {
 
     const localRoot = isRoot(session) && !(yield* sessionStore.startedByRemote(id))
 
+    if (yield* sessionLive.restarting.has(id)) return
+
+    if (exitedAt(session) !== null) return yield* wakeEnded(session, localRoot)
+
     if (
-      (localRoot && exitedAt(session) === null && inbox.pulls(harnessIdOf(session))) ||
+      (localRoot && inbox.pulls(harnessIdOf(session))) ||
       executionStateOf(session) === "open" ||
       session.status === "blocked" ||
-      ((session.process?.placedAt ?? null) === null && exitedAt(session) === null) ||
-      (yield* sessionLive.restarting.has(id))
+      (session.process?.placedAt ?? null) === null
     )
       return
     const h = yield* runtimes.route(runtimeOf(session))
@@ -237,25 +258,8 @@ export const make = Effect.gen(function* () {
 
     if (state !== undefined && busy(state)) return
 
-    if (state === undefined && (terminal === undefined || !(yield* alive(h, terminal)))) {
-      if (exitedAt(session) === null) return yield* exits.settle(h, id, session.process?.id)
-
-      if (localRoot) return
-
-      if ((yield* inboxStore.pendingInbox(id)).length === 0) return
-
-      if (!(yield* harnesses.get(harnessIdOf(session))).ownSessionId && !(session.process?.harnessSessionId ?? null))
-        return yield* new NoSuchSession({
-          id,
-          message: `${id} exited before the runtime reported its session id; spawn a new session`,
-        })
-
-      const start = startOf(session)
-
-      if (!(yield* starts.admit(id, start))) return yield* starts.wait({ id, start, launch: relaunch(id) })
-
-      return yield* resumeAdmitted(id)
-    }
+    if (state === undefined && (terminal === undefined || !(yield* alive(h, terminal))))
+      return yield* exits.settle(h, id, session.process?.id)
 
     const fresh = (yield* sessionStore.getSession(id)) ?? session
     const freshTerminal = terminalOf(fresh)?.target
