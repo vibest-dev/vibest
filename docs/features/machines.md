@@ -122,18 +122,25 @@ again, and its message arrives on A once.
 
 `vibest archive <id>` for a session on B works while B is not connected: A archives it at once and, when B connects,
 B archives its copy. On each connection A also sends the ids of its sessions on B, and B retires any copy from A that
-A no longer has on B: it ends its process and keeps the copy, unlisted, so the session can come back to B later.
+A no longer has on B: it ends its process and keeps the copy, unlisted, so the session can come back to B later. A
+process B could not close is tried again at each connection until it is closed or gone, and what the copy had not
+taken comes back to A.
 
 ## M20. A handoff across machines
 
 `vibest handoff <id> --machine <C>` moves a session to another machine. C first checks that it could run it (project,
 commit, agent, harness, runtime) without starting anything; a machine that cannot run it refuses, and the session stays
-where it was. Then A records the move, sends the session to C with the handoff message first and every message still
-waiting on A after it, and the handoff answers once C's process is ready; each of those messages is delivered once, on
-C. When C refuses to start it or does not answer ready in time, the handoff fails with C's reason, the session goes back
-to its old carrier, which kept running and gets nothing it already had, and C retires its copy. Only once C is ready is the old carrier ended: on A its terminal is closed, and when it cannot be closed the process is kept and
-the answer says so; another machine keeps a retired copy of the session that a later handoff back brings to life. C
-starts from A's recorded commit (for a session that ran on A, the commit its worktree was at). The handoff message
-includes what the session reported from the old machine and says that changes not committed there did not come along.
-A handoff back to A creates A's worktree at the recorded commit only once the harness and plugins accepted it, and
-does not deliver the session's first task again.
+where it was. A session running on another machine B then stops taking input there, its process still running, and B
+hands back to A the replies and failures of its executions and every message it had not taken. A records the move and
+sends the session to C with the handoff message first and every message still waiting on A after it, and the handoff
+answers once C's process is ready; each of those messages is delivered once, on C. When C refuses to start it or does
+not answer ready in time, the handoff fails with C's reason, the session goes back to its old carrier, which kept
+running and gets back what it had not taken and nothing it already had, and C retires its copy; a later handoff still
+delivers each message once. Only once C is ready is the old carrier ended: its terminal is closed, and when it cannot
+be closed the process is kept and the answer says so (on another machine it is tried again at its next connection).
+Another machine keeps a retired copy of the session that a later handoff back brings to life. C starts from the commit
+pinned for this move (for a session that ran on A, the commit its worktree is at now). The handoff message includes
+the first task, every execution's reply or failure on the old machine and what the session sent from there, and says
+that changes not committed there did not come along. A handoff runs to its end, or back, even when the client that
+asked for it goes away. A handoff back to A creates A's worktree at the recorded commit only once the harness and
+plugins accepted it, and does not deliver the session's first task again.

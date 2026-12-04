@@ -308,7 +308,7 @@ const make = Effect.gen(function* () {
           ...(link.remote !== self.id && { remote: link.remote }),
         })),
       )
-    yield* inboxStore.receiveInputs(ran.id, input.inputs.slice(1))
+    yield* inboxStore.receiveInputs(ran.id, self.id, input.inputs.slice(1))
 
     return ran
   })
@@ -390,7 +390,7 @@ const make = Effect.gen(function* () {
             const existing = yield* sessionStore.getSession(id)
 
             if (existing === undefined) {
-              if (input.archived === true || input.retired === true) return {}
+              if (input.archived === true || input.retired === true || input.release === true) return {}
 
               if (input.handoff !== undefined) return yield* prepared(input, input.handoff)
               const first = input.inputs[0]
@@ -417,9 +417,11 @@ const make = Effect.gen(function* () {
                   )
 
             if (archived(existing))
-              return input.handoff === undefined && input.retired !== true
-                ? { archived: true }
-                : { refused: `${id} ran on ${self.name} before and was archived there; it cannot come back` }
+              return input.retired === true || input.release === true
+                ? {}
+                : input.handoff === undefined
+                  ? { archived: true }
+                  : { refused: `${id} ran on ${self.name} before and was archived there; it cannot come back` }
 
             const machine = yield* remoteStore.nameForRemote(remote)
 
@@ -428,14 +430,9 @@ const make = Effect.gen(function* () {
                 ? { type: "user" }
                 : { type: "agent", session: reportTo, ...(machine !== undefined && { machine }) }
 
-            if (input.retired === true) {
-              const failed = yield* dispatch.retire(id, machine ?? remote, by)
+            if (input.release === true) return yield* dispatch.release(id, machine ?? remote, by)
 
-              if (failed !== undefined)
-                yield* Effect.logWarning(`${id} was retired but its carrier still runs: ${failed}`)
-
-              return {}
-            }
+            if (input.retired === true) return yield* dispatch.retire(id, machine ?? remote, by)
 
             const inert = existing.choice.machine !== ""
             const { handoff } = input
@@ -458,8 +455,8 @@ const make = Effect.gen(function* () {
                 )
             }
 
-            if (!inert) {
-              yield* inboxStore.receiveInputs(id, input.inputs)
+            if (!inert || (input.wait !== true && (yield* dispatch.resume(id, by)))) {
+              yield* inboxStore.receiveInputs(id, self.id, input.inputs)
 
               return choiceOf(existing.choice)
             }
@@ -485,7 +482,7 @@ const make = Effect.gen(function* () {
               Effect.catch((e) => Effect.succeed(refusal(e))),
             )
 
-            if (answer.refused === undefined) yield* inboxStore.receiveInputs(id, rest)
+            if (answer.refused === undefined) yield* inboxStore.receiveInputs(id, self.id, rest)
 
             return answer
           }),
@@ -498,9 +495,15 @@ const make = Effect.gen(function* () {
 
       const unlisted = (yield* sessionStore.replicasFrom(remote)).filter((id) => !keep.has(id))
 
-      for (const id of unlisted) yield* dispatch.retire(id, machine, { type: "vibest" }).pipe(Effect.ignore)
+      const retired = yield* Effect.forEach(unlisted, (id) =>
+        Effect.map(dispatch.retire(id, machine, { type: "vibest" }), (answer) =>
+          answer.handback === undefined
+            ? []
+            : [{ session: id, handback: answer.handback, ...(answer.kept !== undefined && { kept: answer.kept }) }],
+        ),
+      )
 
-      return { retired: unlisted }
+      return { retired: retired.flat() }
     }),
 
     outbox: (remote: string): Stream.Stream<OutboxItem> =>

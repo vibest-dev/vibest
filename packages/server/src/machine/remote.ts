@@ -6,7 +6,7 @@ import { RemotePort } from "@vibest/core/dispatch/remote-port"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
 import { Inbox } from "@vibest/core/inbox"
-import { InboxStore } from "@vibest/core/inbox/store"
+import { InboxStore, transferKey } from "@vibest/core/inbox/store"
 import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin/sources"
 import { cloneDestination } from "@vibest/core/project/clone"
 import { listProjectRepositories } from "@vibest/core/project/create"
@@ -31,7 +31,7 @@ import {
   PromptTooLarge,
 } from "@vibest/schema/machine"
 import { ProjectCloneFailed } from "@vibest/schema/project"
-import type { SessionStart } from "@vibest/schema/session-event"
+import type { Handback, SessionStart } from "@vibest/schema/session-event"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Context, Data, Effect, FileSystem, Layer, Path, Predicate, Result, Stream } from "effect"
@@ -159,7 +159,7 @@ const make = Effect.gen(function* () {
       const row = yield* sessionStore.away(id)
 
       if (row === undefined) return yield* new MachineFailed({ message: `no session ${id}` })
-      const ending = extra.archived === true || extra.retired === true
+      const ending = extra.archived === true || extra.retired === true || extra.release === true
       const files = ending ? [] : yield* filesOf(row.projectId, id)
       const travelling = ending || extra.handoff !== undefined ? [] : yield* sessionStore.travelling(id)
 
@@ -179,11 +179,12 @@ const make = Effect.gen(function* () {
         ...(row.model !== null && { model: row.model }),
         ...(row.runtime !== "" && { runtime: row.runtime }),
         start: extra.start ?? row.start,
-        inputs: travelling.map((input) => ({ key: `${self.id}:${id}:${input.id}`, content: input.content })),
+        inputs: travelling.map((input) => ({ key: transferKey(self.id, id, input), content: input.content })),
         ...(files.length > 0 && { files }),
         ...(links.length > 0 && { links }),
         ...(extra.handoff !== undefined && { handoff: extra.handoff }),
         ...(extra.wait === true && { wait: true }),
+        ...(extra.release === true && { release: true }),
         ...(extra.retired === true && { retired: true }),
         ...(extra.archived === true && { archived: true }),
       }
@@ -211,6 +212,14 @@ const make = Effect.gen(function* () {
 
   const sending = yield* KeyedMutex.make<string>()
 
+  const takeBack = (id: string, handback: Handback | undefined) =>
+    handback === undefined
+      ? Effect.void
+      : Effect.andThen(
+          inboxStore.carry(id, handback.executions),
+          inboxStore.receiveInputs(id, self.id, handback.inputs),
+        )
+
   const settle = (
     machine: string,
     id: string,
@@ -218,53 +227,68 @@ const make = Effect.gen(function* () {
   ) =>
     answer.archived === true
       ? sessionStore.archive(id)
-      : answer.refused === undefined
-        ? inboxStore.handOver(id, sent, `handed to ${machine}`)
-        : refuse(machine, id, answer.refused)
-
-  const push = (machine: string, id: string, extra: RemotePort.SyncExtra = {}) =>
-    sending.withLock(machine)(
-      pushNow(machine, id, extra).pipe(
-        Effect.tap((pushed) =>
-          extra.handoff === undefined &&
-          extra.archived !== true &&
-          extra.retired !== true &&
-          !(extra.wait === true && pushed.answer.refused !== undefined)
-            ? settle(machine, id, pushed)
-            : Effect.void,
-        ),
-        Effect.map((pushed) => pushed.answer),
-      ),
-    )
-
-  const reconcile = (machine: string) =>
-    sending.withLock(machine)(
-      Effect.gen(function* () {
-        const ids = yield* sessionStore.awayOn(machine)
-
-        for (const id of ids) {
-          const row = yield* sessionStore.away(id)
-
-          if (row === undefined || row.refused) continue
-          yield* settle(machine, id, yield* pushNow(machine, id))
-        }
-
-        const link = yield* machines.link(machine)
-
-        const { retired } = yield* link.call(
-          withHeaders(
-            link.client["server.remote"]["remote.sessionReconcile"]({ payload: { sessions: ids } }),
-            remoteHeaders(self.id),
-          ),
+      : Effect.andThen(
+          takeBack(id, answer.handback),
+          answer.refused === undefined ? inboxStore.handOver(id, sent, `handed to ${machine}`) : Effect.void,
         )
 
-        for (const id of retired) {
-          const row = yield* sessionStore.getSession(id)
+  const forward = (from: string, id: string, handback: Handback | undefined): Effect.Effect<void> =>
+    Effect.gen(function* () {
+      if (handback === undefined || handback.inputs.length === 0) return
+      const now = yield* sessionStore.getSession(id)
 
-          if (row !== undefined && row.endedAt !== null && row.choice.machine === machine)
-            yield* pushNow(machine, id, { archived: true })
-        }
-      }),
+      if (now !== undefined && now.endedAt === null && now.choice.machine !== "" && now.choice.machine !== from)
+        yield* push(now.choice.machine, id).pipe(Effect.ignore)
+    })
+
+  const push = (machine: string, id: string, extra: RemotePort.SyncExtra = {}) =>
+    Effect.gen(function* () {
+      const pushed = yield* sending.withLock(machine)(
+        Effect.tap(pushNow(machine, id, extra), (p) => settle(machine, id, p)),
+      )
+
+      yield* forward(machine, id, pushed.answer.handback)
+
+      return pushed.answer
+    })
+
+  const reconcile = (machine: string) =>
+    Effect.flatMap(
+      sending.withLock(machine)(
+        Effect.gen(function* () {
+          const ids = yield* sessionStore.awayOn(machine)
+
+          for (const id of ids) {
+            const row = yield* sessionStore.away(id)
+
+            if (row === undefined || row.refused) continue
+            const pushed = yield* pushNow(machine, id)
+            yield* settle(machine, id, pushed)
+
+            if (pushed.answer.refused !== undefined) yield* refuse(machine, id, pushed.answer.refused)
+          }
+
+          const link = yield* machines.link(machine)
+
+          const { retired } = yield* link.call(
+            withHeaders(
+              link.client["server.remote"]["remote.sessionReconcile"]({ payload: { sessions: ids } }),
+              remoteHeaders(self.id),
+            ),
+          )
+
+          for (const { session: id, handback, kept } of retired) {
+            yield* takeBack(id, handback)
+            const row = yield* sessionStore.getSession(id)
+
+            if (kept === undefined && row !== undefined && row.endedAt !== null && row.choice.machine === machine)
+              yield* pushNow(machine, id, { archived: true })
+          }
+
+          return retired
+        }),
+      ),
+      (retired) => Effect.forEach(retired, (r) => forward(machine, r.session, r.handback), { discard: true }),
     )
 
   const place = Effect.fn("Remote.place")(function* (
@@ -592,6 +616,9 @@ const make = Effect.gen(function* () {
 
       const { id, ready } = yield* place(machine, input, from, links)
       const answer = yield* Effect.result(push(machine, id))
+
+      if (Result.isSuccess(answer) && answer.success.refused !== undefined)
+        yield* refuse(machine, id, answer.success.refused)
 
       const note = Result.isFailure(answer)
         ? `${machine} did not take it yet (${answer.failure.message}); vibest sends it when ${machine} is connected`

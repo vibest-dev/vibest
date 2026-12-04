@@ -8,7 +8,8 @@ import {
   LaunchFailed,
   SessionBusy,
 } from "@vibest/schema/session"
-import { Cause, Effect, Option, Predicate, Ref, Result } from "effect"
+import type { Handback } from "@vibest/schema/session-event"
+import { Cause, Effect, Fiber, Option, Predicate, Ref, Result } from "effect"
 
 import { type SessionRow, archived, exitedAt, terminalOf } from "../database/rows.ts"
 import { harnessOptions, Harness, preflight } from "../harness.ts"
@@ -34,6 +35,10 @@ import { type Handoff, type HandoffInput, type Placement } from "./handoff-port.
 import { RemotePort, type Unreached } from "./remote-port.ts"
 import type * as Start from "./start.ts"
 
+type Released = { readonly handback?: Handback | undefined; readonly kept?: string | undefined }
+
+const nothing: Released = {}
+
 type Requested = {
   readonly harness: string | undefined
   readonly provider: string | undefined
@@ -58,6 +63,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const inboxStore = yield* InboxStore.Service
     const secrets = yield* Secret.Service
     const { startOf, provided, machinesListing, chosenRuntime, prepare } = start
+    const scope = yield* Effect.scope
 
     const isHere = (machine: string) => machine === "" || machine === "local" || machine === identity.name
 
@@ -127,32 +133,68 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const keptNote = (failed: string | undefined) =>
       failed === undefined ? "" : `; the old carrier could not be closed (${failed}) and still runs`
 
-    const retire = Effect.fn("Dispatch.retire")(function* (id: string, machine: string, by: Sender) {
-      return yield* locks.withLock(id)(
+    const same = (choice: SessionRow["choice"], machine: string, by: Sender) => ({
+      harness: choice.harness,
+      ...(choice.provider !== null && { provider: choice.provider }),
+      ...(choice.model !== null && { model: choice.model }),
+      runtime: choice.runtime,
+      machine,
+      by,
+    })
+
+    const stopCarrying = (id: string, machine: string, by: Sender) =>
+      Effect.gen(function* () {
+        const before = yield* sessionStore.getSession(id)
+
+        if (before === undefined || archived(before)) return undefined
+
+        if (before.choice.machine === "")
+          yield* sessionStore.switchCarrier(id, same(before.choice, machine, by), undefined, `handed off to ${machine}`)
+
+        return { before, handback: yield* inboxStore.handBack(id, identity.id, `handed back to ${machine}`) }
+      })
+
+    const release = Effect.fn("Dispatch.release")((id: string, machine: string, by: Sender) =>
+      locks.withLock(id)(
+        Effect.map(stopCarrying(id, machine, by), (stopped) =>
+          stopped === undefined ? nothing : { handback: stopped.handback },
+        ),
+      ),
+    )
+
+    const retire = Effect.fn("Dispatch.retire")((id: string, machine: string, by: Sender) =>
+      locks.withLock(id)(
+        Effect.gen(function* () {
+          const stopped = yield* stopCarrying(id, machine, by)
+
+          if (stopped === undefined) return nothing
+          const kept = yield* retireLive(id, stopped.before, `handed off to ${machine}`)
+
+          return { handback: stopped.handback, ...(kept !== undefined && { kept }) } satisfies Released
+        }),
+      ),
+    )
+
+    const resume = Effect.fn("Dispatch.resume")((id: string, by: Sender) =>
+      locks.withLock(id)(
         Effect.gen(function* () {
           const before = yield* sessionStore.getSession(id)
 
-          if (before === undefined || archived(before) || before.choice.machine !== "") return undefined
-          const { harness, provider, model, runtime } = before.choice
-
-          yield* sessionStore.switchCarrier(
-            id,
-            {
-              harness,
-              ...(provider !== null && { provider }),
-              ...(model !== null && { model }),
-              runtime,
-              machine,
-              by,
-            },
-            undefined,
-            `handed off to ${machine}`,
+          if (
+            before === undefined ||
+            archived(before) ||
+            before.choice.machine === "" ||
+            before.process === null ||
+            exitedAt(before) !== null
           )
+            return false
 
-          return yield* retireLive(id, before, `handed off to ${machine}`)
+          yield* sessionStore.switchCarrier(id, same(before.choice, "", by), undefined, "resumed")
+
+          return true
         }),
-      )
-    })
+      ),
+    )
 
     const placementOf = (session: SessionRow) =>
       Effect.gen(function* () {
@@ -201,6 +243,46 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
       ...(chosen.model !== undefined && { model: chosen.model }),
     })
 
+    const missed = (machine: string | undefined, released: Result.Result<unknown, Unreached> | undefined) =>
+      released !== undefined && Result.isFailure(released)
+        ? `; ${machine} was not reached before the move (${released.failure.message}), so what it did there since its last report is missing from the handoff input`
+        : ""
+
+    const retiredThere = (machine: string, id: string) =>
+      Effect.map(Effect.result(remotePort.push(machine, id, { retired: true })), (answer) =>
+        Result.isFailure(answer)
+          ? `; ${machine} was not reached (${answer.failure.message}) and retires its copy when it connects`
+          : answer.success.kept === undefined
+            ? ""
+            : `; the old carrier on ${machine} could not be closed (${answer.success.kept}) and still runs; ${machine} retries when it connects`,
+      )
+
+    const rollback = (session: SessionRow, target: string, input: number | undefined, by: Sender, reason: string) =>
+      Effect.gen(function* () {
+        const { id } = session
+        const here = session.choice.machine
+
+        yield* remotePort.push(target, id, { retired: true }).pipe(Effect.ignore)
+        yield* locks.withLock(id)(
+          Effect.gen(function* () {
+            yield* sessionStore.switchCarrier(
+              id,
+              same(session.choice, here, by),
+              undefined,
+              `${target} did not start it`,
+            )
+
+            if (input !== undefined) yield* inboxStore.handOver(id, [input], `${target} did not start it`)
+          }),
+        )
+
+        if (here !== "") yield* remotePort.push(here, id).pipe(Effect.ignore)
+
+        return yield* new LaunchFailed({
+          message: `${target} did not start ${id}: ${reason}; it stays on ${carrierLabel(session.choice)}${here === "" ? "" : ` on ${here}`}`,
+        })
+      })
+
     const toMachine = (session: SessionRow, target: string, requested: Requested, by: Sender) =>
       Effect.gen(function* () {
         const { id } = session
@@ -233,6 +315,11 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           model: chosen.model ?? null,
         })
 
+        const moving = target !== here
+
+        const released =
+          moving && here !== "" ? yield* Effect.result(remotePort.push(here, id, { release: true })) : undefined
+
         const switched = yield* locks.withLock(id)(
           Effect.gen(function* () {
             const before = yield* sessionStore.getSession(id)
@@ -240,16 +327,15 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             if (before === undefined) return undefined
             const live = here === "" && before.process !== null && exitedAt(before) === null
 
-            const text =
-              target === here
-                ? undefined
-                : yield* recordText(session, 0, {
-                    from: `${carrierLabel(from)} on ${here === "" ? identity.name : here}`,
-                    by,
-                    interrupted: live && before.openExecution !== null,
-                    resumed: false,
-                    moved: here === "" ? identity.name : here,
-                  })
+            const text = moving
+              ? yield* recordText(session, 0, {
+                  from: `${carrierLabel(from)} on ${here === "" ? identity.name : here}`,
+                  by,
+                  interrupted: live && before.openExecution !== null,
+                  resumed: false,
+                  moved: here === "" ? identity.name : here,
+                })
+              : undefined
 
             return yield* sessionStore.switchCarrier(
               id,
@@ -263,7 +349,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         if (switched === undefined)
           return yield* new NoSuchSession({ id, message: `${id} was archived during the handoff` })
 
-        if (target === here) return { id, ...carrier, message: `${id} now runs on ${target} (${label})` }
+        if (!moving) return { id, ...carrier, message: `${id} now runs on ${target} (${label})` }
 
         const answer = yield* Effect.result(
           remotePort.push(target, id, { wait: true }).pipe(Effect.timeoutOption(START_TIMEOUT)),
@@ -275,47 +361,24 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             ? "it did not answer in time"
             : answer.success.value.refused
 
-        if (notStarted !== undefined) {
-          yield* remotePort.push(target, id, { retired: true }).pipe(Effect.ignore)
-          yield* locks.withLock(id)(
-            Effect.gen(function* () {
-              yield* sessionStore.switchCarrier(
-                id,
-                {
-                  harness: from.harness,
-                  ...(from.provider !== null && { provider: from.provider }),
-                  ...(from.model !== null && { model: from.model }),
-                  runtime: from.runtime,
-                  machine: here,
-                  by,
-                },
-                undefined,
-                `${target} did not start it`,
-              )
+        if (notStarted !== undefined) return yield* rollback(session, target, switched.input, by, notStarted)
 
-              if (switched.input !== undefined)
-                yield* inboxStore.handOver(id, [switched.input], `${target} did not start it`)
-            }),
-          )
-
-          return yield* new LaunchFailed({
-            message: `${target} did not start ${id}: ${notStarted}; it stays on ${carrierLabel(from)}${here === "" ? "" : ` on ${here}`}`,
-          })
-        }
-
-        const failed =
+        const retirement =
           here === ""
-            ? yield* locks.withLock(id)(
-                Effect.flatMap(sessionStore.getSession(id), (now) =>
-                  now === undefined ? Effect.succeed(undefined) : retireLive(id, now, `handed off to ${target}`),
+            ? keptNote(
+                yield* locks.withLock(id)(
+                  Effect.flatMap(sessionStore.getSession(id), (now) =>
+                    now === undefined ? Effect.succeed(undefined) : retireLive(id, now, `handed off to ${target}`),
+                  ),
                 ),
               )
-            : yield* remotePort.push(here, id, { retired: true }).pipe(
-                Effect.as(undefined),
-                Effect.catch(() => Effect.succeed(undefined)),
-              )
+            : yield* retiredThere(here, id)
 
-        return { id, ...carrier, message: `${id} now runs on ${target} (${label})${keptNote(failed)}` }
+        return {
+          id,
+          ...carrier,
+          message: `${id} now runs on ${target} (${label})${missed(here, released)}${retirement}`,
+        }
       })
 
     const toHere = (session: SessionRow, input: HandoffInput, by: Sender, requested: Requested) =>
@@ -445,6 +508,10 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             )
         }
 
+        const coordinated = moved !== undefined && input.placement === undefined
+
+        const released = coordinated ? yield* Effect.result(remotePort.push(moved, id, { release: true })) : undefined
+
         const switched = yield* locks.withLock(id)(
           Effect.gen(function* () {
             const before = yield* sessionStore.getSession(id)
@@ -500,14 +567,13 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         yield* Ref.set(owned, true)
         yield* launcher.recount(rt.id, session.projectId).pipe(Effect.ignore)
 
-        if (moved !== undefined && input.placement === undefined)
-          yield* remotePort.push(moved, id, { retired: true }).pipe(Effect.ignore)
+        const retirement = coordinated ? yield* retiredThere(moved, id) : keptNote(switched.failed)
 
         return {
           id,
           ...carrier,
           message: live
-            ? `${id} now runs on ${carrierLabel(choice)}${resumed ? ", resuming its earlier conversation there" : ""}${keptNote(switched.failed)}`
+            ? `${id} now runs on ${carrierLabel(choice)}${resumed ? ", resuming its earlier conversation there" : ""}${missed(moved, released)}${retirement}`
             : `${id} will run on ${carrierLabel(choice)} when its next input starts it`,
         }
       }).pipe(Effect.scoped)
@@ -530,7 +596,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
       if (!(yield* sessionLive.beginHandoff(id)))
         return yield* new SessionBusy({ id, message: `${id}: a handoff is in progress` })
 
-      return yield* Effect.gen(function* () {
+      const moving = Effect.gen(function* () {
         const from = session.choice
         const here = from.machine
         const target = input.machine === undefined ? here : isHere(input.machine) ? "" : input.machine
@@ -546,7 +612,9 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
 
         return yield* toHere(session, input, by, requested)
       }).pipe(Effect.ensuring(sessionLive.endHandoff(id)))
+
+      return yield* Fiber.join(yield* Effect.forkIn(moving, scope))
     }, provided)
 
-    return { handoff, retire }
+    return { handoff, release, retire, resume }
   })

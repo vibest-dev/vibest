@@ -1,5 +1,5 @@
 import type { MachineFailed, MachineIncompatible, MachineUnavailable, UnknownMachine } from "@vibest/schema/machine"
-import type { SessionStart } from "@vibest/schema/session-event"
+import type { Handback, SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Deferred, Effect, Layer } from "effect"
 
@@ -17,6 +17,7 @@ export interface SyncExtra {
     | undefined
   readonly start?: SessionStart | undefined
   readonly wait?: boolean | undefined
+  readonly release?: boolean | undefined
   readonly retired?: boolean | undefined
   readonly archived?: boolean | undefined
 }
@@ -24,6 +25,8 @@ export interface SyncExtra {
 export interface SyncAnswer {
   readonly refused?: string | undefined
   readonly archived?: boolean | undefined
+  readonly handback?: Handback | undefined
+  readonly kept?: string | undefined
   readonly choice?:
     | {
         readonly harness: string

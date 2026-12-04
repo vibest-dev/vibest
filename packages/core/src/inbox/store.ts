@@ -1,5 +1,6 @@
 import { type Sender } from "@vibest/schema/event"
 import { type InboxStatus } from "@vibest/schema/session"
+import { SessionEvent, type Handback } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
 
@@ -10,6 +11,7 @@ import { Projectors } from "../reactor.ts"
 import { nextBatch } from "../runtime/batch.ts"
 import {
   allocateExecution,
+  nextExecutionId,
   fromOldProcess,
   isLiveSession,
   observable,
@@ -22,6 +24,7 @@ import {
   confirmTask,
   dropUnsent,
   findSend,
+  HANDOFF_REQUEST,
   inboxIn,
   inboxWhere,
   insertInboxRow,
@@ -36,6 +39,16 @@ import {
 } from "./sql.ts"
 
 export * as InboxStore from "./store.ts"
+
+type Input = { readonly key: string; readonly content: string }
+
+const baseKey = (key: string) => key.split("/")[0]!
+
+export const transferKey = (
+  own: string,
+  session: string,
+  row: { readonly id: number; readonly transferId: string | null },
+) => (row.transferId === null ? `${own}:${session}:${row.id}` : baseKey(row.transferId))
 
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
@@ -73,25 +86,99 @@ export const make = Effect.gen(function* () {
           ).pipe(Effect.asVoid, Effect.orDie),
     ),
 
-    receiveInputs: Effect.fn("InboxStore.receiveInputs")(
-      (id: string, inputs: ReadonlyArray<{ readonly key: string; readonly content: string }>) =>
-        tx(
-          Effect.forEach(
-            inputs,
-            (input) =>
-              Effect.gen(function* () {
-                if ((yield* sql`SELECT 1 FROM inbox WHERE transfer_id = ${input.key}`).length > 0) return
+    receiveInputs: Effect.fn("InboxStore.receiveInputs")((id: string, own: string, inputs: ReadonlyArray<Input>) =>
+      tx(
+        Effect.forEach(
+          inputs,
+          (input) =>
+            Effect.gen(function* () {
+              const key = baseKey(input.key)
+              const ownRow = key.startsWith(`${own}:${id}:`) ? Number(key.slice(own.length + id.length + 2)) : -1
 
-                yield* queueInbox(sql, publish, {
-                  recipient: id,
-                  sender: { type: "vibest" },
-                  content: input.content,
-                  transfer: input.key,
-                })
-              }),
-            { discard: true },
-          ),
-        ).pipe(Effect.orDie),
+              const rows = yield* sql<{
+                status: string
+                transferId: string | null
+              }>`SELECT status, transfer_id FROM inbox
+                  WHERE transfer_id = ${key} OR substr(transfer_id, 1, ${key.length + 1}) = ${`${key}/`}
+                    OR (recipient_session_id = ${id} AND id = ${ownRow})`
+
+              if (rows.some((row) => row.status !== "failed" && row.status !== "dropped")) return
+              const claimed = rows.filter((row) => row.transferId !== null).length
+
+              yield* queueInbox(sql, publish, {
+                recipient: id,
+                sender: { type: "vibest" },
+                content: input.content,
+                transfer: claimed === 0 ? key : `${key}/${claimed}`,
+              })
+            }),
+          { discard: true },
+        ),
+      ).pipe(Effect.orDie),
+    ),
+
+    handBack: Effect.fn("InboxStore.handBack")((id: string, own: string, reason: string) =>
+      tx(
+        Effect.gen(function* () {
+          const rows = yield* sql<{ id: number; transferId: string | null; content: string }>`SELECT id, transfer_id,
+              content FROM inbox WHERE recipient_session_id = ${id} AND status = 'pending'
+                AND coalesce(request_id, '') NOT LIKE ${`${HANDOFF_REQUEST}%`} ORDER BY id`
+
+          if (rows.length > 0)
+            yield* moveInbox(
+              sql,
+              bus,
+              sql`recipient_session_id = ${id} AND ${sql.in(
+                "id",
+                rows.map((row) => row.id),
+              )}`,
+              "dropped",
+              { reason },
+            )
+
+          const executions = yield* sql<{
+            bookedAt: number
+            endedAt: number
+            outcome: Handback["executions"][number]["outcome"]
+            failure: string | null
+            reply: string | null
+          }>`SELECT booked_at, ended_at, outcome, failure, reply FROM execution
+              WHERE session_id = ${id} AND outcome IS NOT NULL AND ended_at IS NOT NULL ORDER BY id`
+
+          return {
+            executions: executions.map(({ failure, reply, ...rest }) => ({
+              ...rest,
+              ...(failure !== null && { failure }),
+              ...(reply !== null && { reply }),
+            })),
+            inputs: rows.map((row) => ({ key: transferKey(own, id, row), content: row.content })),
+          } satisfies Handback
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
+    carry: Effect.fn("InboxStore.carry")((id: string, executions: Handback["executions"]) =>
+      tx(
+        Effect.forEach(
+          executions,
+          (execution) =>
+            Effect.gen(function* () {
+              const known = yield* sql`SELECT 1 FROM execution WHERE session_id = ${id} AND process_id IS NULL
+                  AND booked_at = ${execution.bookedAt} AND ended_at = ${execution.endedAt}
+                  AND outcome = ${execution.outcome}`
+
+              if (known.length > 0) return
+              const { endedAt, ...rest } = execution
+
+              yield* publish(
+                SessionEvent.ExecutionCarried,
+                { sessionId: id, executionId: yield* nextExecutionId(sql, id), ...rest },
+                { at: endedAt },
+              )
+            }),
+          { discard: true },
+        ),
+      ).pipe(Effect.orDie),
     ),
 
     insertInbox: Effect.fn("InboxStore.insertInbox")((row: NewInboxRow) =>

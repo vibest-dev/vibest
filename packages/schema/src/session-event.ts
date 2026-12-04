@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Sender } from "./event.ts"
+import { Event, ExecutionFailure, ExecutionObservation, ExecutionOutcome, PositiveInt, Sender } from "./event.ts"
 import { Routing } from "./plugin.ts"
 
 export * as SessionEvent from "./session-event.ts"
@@ -21,6 +21,21 @@ export const SessionStart = Schema.Struct({
 })
 
 export type SessionStart = typeof SessionStart.Type
+
+export const Handback = Schema.Struct({
+  executions: Schema.Array(
+    Schema.Struct({
+      bookedAt: Schema.Number,
+      endedAt: Schema.Number,
+      outcome: ExecutionOutcome,
+      failure: optional(Schema.String),
+      reply: optional(Schema.String),
+    }),
+  ),
+  inputs: Schema.Array(Schema.Struct({ key: Schema.String, content: Schema.String })),
+})
+
+export type Handback = typeof Handback.Type
 
 const options = { durable: { aggregate: "sessionId", version: 1 } } as const
 
@@ -179,6 +194,21 @@ export const ExecutionUnresolved = Event.durable({
 
 export type ExecutionUnresolved = Event.Payload<typeof ExecutionUnresolved>
 
+export const ExecutionCarried = Event.durable({
+  type: "session.execution.carried",
+  ...options,
+  schema: {
+    ...Base,
+    executionId: PositiveInt,
+    bookedAt: Schema.Number,
+    outcome: ExecutionOutcome,
+    failure: optional(Schema.String),
+    reply: optional(Schema.String),
+  },
+})
+
+export type ExecutionCarried = Event.Payload<typeof ExecutionCarried>
+
 export const ExecutionInput = Event.durable({
   type: "session.execution.input",
   ...options,
@@ -289,6 +319,7 @@ export const Public = Event.inventory(
   ExecutionFailed,
   ExecutionInterrupted,
   ExecutionUnresolved,
+  ExecutionCarried,
   ExecutionInput,
   InboxEnqueued,
   InboxDelivered,

@@ -630,7 +630,7 @@ export const make = Effect.gen(function* () {
     provided,
   )
 
-  const { handoff, retire } = yield* HandoffFlow.make(start)
+  const { handoff, release, retire, resume } = yield* HandoffFlow.make(start)
 
   yield* reactor.on([ProcessEvent.Ended, SessionEvent.InboxEnqueued], () => walk)
   yield* admission.limits.pipe(
@@ -641,7 +641,7 @@ export const make = Effect.gen(function* () {
 
   yield* handoffPort.bind(handoff)
 
-  return { run, runAway, check, handoff, retire }
+  return { run, runAway, check, handoff, release, retire, resume }
 })
 
 export type Interface = Effect.Success<typeof make>

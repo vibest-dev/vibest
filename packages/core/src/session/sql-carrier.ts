@@ -1,3 +1,4 @@
+import { randomId } from "@vibest/schema/id"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { Clock, Effect } from "effect"
 import type { SqlClient } from "effect/sql"
@@ -54,7 +55,7 @@ export const carrierSql = (
               recipient: id,
               sender: { type: "vibest" },
               content: noticeEnvelope(input.text),
-              request: `${HANDOFF_REQUEST}${at}`,
+              request: `${HANDOFF_REQUEST}${randomId()}`,
               transfer: input.transfer,
               at,
             })

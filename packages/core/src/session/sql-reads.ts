@@ -157,7 +157,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
 
       const reported = yield* sql<{ at: number; to: string; content: string }>`SELECT m.enqueued_at AS at,
           m.recipient_session_id AS "to", m.content FROM inbox m
-        WHERE m.about_session_id = ${id} AND m.transfer_id IS NOT NULL AND m.recipient_session_id != ${id}
+        WHERE m.sender_type = 'agent' AND m.sender_machine IS NOT NULL AND m.sender_session_id = ${id}
           AND m.enqueued_at > coalesce((SELECT ended_at FROM execution WHERE session_id = ${id} AND id = ${after}), -1)`
 
       const executions = yield* sql<{
@@ -221,7 +221,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
   ),
 
   travelling: Effect.fn("SessionStore.travelling")((id: string) =>
-    sql<{ id: number; content: string }>`SELECT id, content FROM inbox
+    sql<{ id: number; transferId: string | null; content: string }>`SELECT id, transfer_id, content FROM inbox
         WHERE recipient_session_id = ${id} AND status = 'pending'
         ORDER BY coalesce(request_id, '') LIKE ${`${HANDOFF_REQUEST}%`} DESC, id`.pipe(Effect.orDie),
   ),

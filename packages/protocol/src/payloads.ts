@@ -2,7 +2,7 @@ import { AgentFrom } from "@vibest/schema/event"
 import { MachineName, ProjectId, RequestId, SessionId } from "@vibest/schema/id"
 import { MachineKind, MachineNote, RuntimeThere } from "@vibest/schema/machine"
 import { Routing } from "@vibest/schema/plugin"
-import { SessionStart } from "@vibest/schema/session-event"
+import { Handback, SessionStart } from "@vibest/schema/session-event"
 import { SessionRef, TerminalTarget } from "@vibest/schema/terminal"
 import { Schema } from "effect"
 
@@ -203,6 +203,7 @@ export const RemoteSessionSync = Schema.Struct({
     }),
   ),
   wait: Schema.optional(Schema.Boolean),
+  release: Schema.optional(Schema.Boolean),
   retired: Schema.optional(Schema.Boolean),
   archived: Schema.optional(Schema.Boolean),
 })
@@ -212,6 +213,8 @@ export type RemoteSessionSync = typeof RemoteSessionSync.Type
 export const RemoteSessionSyncSuccess = Schema.Struct({
   refused: Schema.optional(Schema.String),
   archived: Schema.optional(Schema.Boolean),
+  handback: Schema.optional(Handback),
+  kept: Schema.optional(Schema.String),
   choice: Schema.optional(
     Schema.Struct({
       harness: Schema.String,

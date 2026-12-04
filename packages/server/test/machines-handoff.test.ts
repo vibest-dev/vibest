@@ -1,17 +1,21 @@
 import { assert, describe, it } from "@effect/vitest"
-import { exitedAt } from "@vibest/core/database/rows"
+import { exitedAt, terminalOf } from "@vibest/core/database/rows"
 import { Session } from "@vibest/core/session"
 import { noticeEnvelope } from "@vibest/core/session/replies"
+import { Git } from "@vibest/core/worktree/git"
 import type { RemoteSessionSync } from "@vibest/protocol/payloads"
 import { randomId } from "@vibest/schema/id"
 import type { HarnessId } from "@vibest/schema/session"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { FakeGit, until } from "@vibest/testkit/fakes"
 import { COMMIT, REMOTE, REPOSITORY, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
+import { writeEnd } from "@vibest/testkit/observe"
 import * as Platform from "@vibest/testkit/platform"
 import { readyCandidates } from "@vibest/testkit/sessions-helpers"
 import { Cause, Effect, Exit, Fiber, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { Inbound } from "../src/machine/inbound.ts"
 
 const real = { sessions: <S>(s: S) => s, hooked: ["pi"] } as const
 
@@ -174,6 +178,126 @@ describe("handoff between machines", () => {
       assert.deepStrictEqual(yield* worktrees, before)
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
+  it.effect("coming back from mb brings its untaken input and its execution replies", () =>
+    Effect.gen(function* () {
+      const { a, b, asEntry } = yield* stacks
+      const ran = yield* asEntry(a.raw["server.session"]["session.run"](runPayload("FIRST-TASK", { machine: "mb" })))
+      yield* placed(b.db.session.getSession(ran.id))
+      yield* until(b.db.session.openExecution(ran.id), (execution) => execution !== undefined)
+      yield* b.run(writeEnd(ran.id, "pi", { text: "DECISION-ON-B" }))
+
+      const send = (message: string) =>
+        asEntry(a.raw["server.session"]["session.send"]({ params: { id: ran.id }, payload: { message } }))
+
+      const status = (rows: ReadonlyArray<{ readonly content: string; readonly status: string }>, text: string) =>
+        rows.flatMap((row) => (row.content.includes(text) ? [row.status] : []))
+
+      yield* send("PENDING-ON-B")
+      assert.deepStrictEqual(status(yield* b.run(inbox(ran.id)), "PENDING-ON-B"), ["pending"])
+
+      yield* a.run(handoff(ran.id, { machine: "local" }))
+
+      const rows = yield* a.run(inbox(ran.id))
+      assert.include(rows.find((row) => row.content.includes("is handed over to you"))?.content, "DECISION-ON-B")
+      assert.lengthOf(status(rows, "PENDING-ON-B"), 1)
+      assert.notInclude(["failed", "dropped"], status(rows, "PENDING-ON-B")[0])
+      assert.deepStrictEqual(status(yield* b.run(inbox(ran.id)), "PENDING-ON-B"), ["dropped"])
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("an input left by a failed move is delivered once by the next move", () =>
+    Effect.gen(function* () {
+      const { a, b, asEntry } = yield* stacks
+      const ran = yield* asEntry(a.raw["server.session"]["session.run"](runPayload("FIRST-TASK")))
+      yield* placed(a.db.session.getSession(ran.id))
+      yield* asEntry(
+        a.raw["server.session"]["session.send"]({ params: { id: ran.id }, payload: { message: "MUST-DELIVER" } }),
+      )
+      const held = yield* b.run(Effect.flatMap(FakeRuntime, (rt) => rt.hold("open")))
+      const failing = yield* Effect.forkChild(a.run(handoff(ran.id, { machine: "mb" })))
+      yield* held.reached
+      yield* held.release("failed")
+      assert.isTrue(Exit.isFailure(yield* Fiber.await(failing)))
+
+      yield* a.run(handoff(ran.id, { machine: "mb" }))
+
+      const live = (rows: ReadonlyArray<{ readonly content: string; readonly status: string }>) =>
+        rows.filter(
+          (row) => row.content.includes("MUST-DELIVER") && row.status !== "failed" && row.status !== "dropped",
+        )
+
+      assert.lengthOf(live(yield* b.run(inbox(ran.id))), 1)
+      assert.lengthOf(live(yield* a.run(inbox(ran.id))), 0)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a client that goes away after the move is recorded does not skip the rollback", () =>
+    Effect.gen(function* () {
+      const { a, b, asEntry } = yield* stacks
+      const ran = yield* asEntry(a.raw["server.session"]["session.run"](runPayload("STAYS")))
+      yield* placed(a.db.session.getSession(ran.id))
+      const before = (yield* a.db.session.getSession(ran.id))!
+      const held = yield* b.run(Effect.flatMap(FakeRuntime, (rt) => rt.hold("open")))
+
+      const client = yield* Effect.forkChild(
+        asEntry(a.raw["server.session"]["session.handoff"]({ params: { id: ran.id }, payload: { machine: "mb" } })),
+      )
+
+      yield* held.reached
+      yield* Fiber.interrupt(client)
+      yield* held.release("failed")
+
+      const after = (yield* until(a.db.session.getSession(ran.id), (s) => s?.choice.machine === ""))!
+      assert.strictEqual(after.process?.id, before.process?.id)
+      assert.isNull(exitedAt(after))
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a later move starts from the commit pinned for that move", () =>
+    Effect.gen(function* () {
+      const { a, b, asEntry } = yield* stacks
+      const ran = yield* asEntry(a.raw["server.session"]["session.run"](runPayload("PINNED")))
+      yield* placed(a.db.session.getSession(ran.id))
+      yield* a.run(handoff(ran.id, { machine: "mb" }))
+      yield* a.run(handoff(ran.id, { machine: "local" }))
+      const later = "3333333333333333333333333333333333333333"
+      const directory = (yield* a.db.session.sessionDirectory(ran.id))!
+      yield* a.run(Effect.flatMap(FakeGit, (git) => git.checkout(directory, { head: later })))
+      yield* b.run(
+        Effect.flatMap(FakeGit, (git) => git.update(b.directory, { ...REPOSITORY, commits: [COMMIT, later] })),
+      )
+
+      yield* a.run(handoff(ran.id, { machine: "mb" }))
+
+      assert.strictEqual((yield* a.db.session.away(ran.id))?.start.commit, later)
+      const there = (yield* b.db.session.sessionDirectory(ran.id))!
+      assert.strictEqual(yield* b.run(Effect.flatMap(Git.Service, (git) => git.head(there))), later)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("an old carrier on mb that could not be closed is closed by the next reconcile", () =>
+    Effect.gen(function* () {
+      const { a, b, asEntry } = yield* stacks
+      const ran = yield* asEntry(a.raw["server.session"]["session.run"](runPayload("TWICE", { machine: "mb" })))
+      yield* placed(b.db.session.getSession(ran.id))
+      const old = terminalOf((yield* b.db.session.getSession(ran.id))!)!
+      const held = yield* b.run(Effect.flatMap(FakeRuntime, (rt) => rt.hold("close", old.target.id)))
+      const handing = yield* Effect.forkChild(a.run(handoff(ran.id, { machine: "local" })))
+      yield* held.reached
+      yield* held.release("unreachable")
+
+      assert.include((yield* Fiber.join(handing)).message, "could not be closed")
+      assert.isNull(exitedAt((yield* b.db.session.getSession(ran.id))!))
+
+      const answer = yield* b.run(Effect.flatMap(Inbound.Service, (inbound) => inbound.reconcile(a.id, [])))
+
+      assert.deepStrictEqual(
+        answer.retired.map((r) => [r.session, r.kept]),
+        [[ran.id, undefined]],
+      )
+      assert.isNotNull(exitedAt((yield* b.db.session.getSession(ran.id))!))
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
 })
 
 describe("remote.sessionSync on the receiving machine", () => {
@@ -223,7 +347,7 @@ describe("remote.sessionSync on the receiving machine", () => {
       assert.isUndefined(ran.refused)
       yield* placed(b.db.session.getSession(id))
 
-      assert.deepStrictEqual(yield* sync(b, call, id, { retired: true }), {})
+      assert.deepStrictEqual(yield* sync(b, call, id, { retired: true }), { handback: { executions: [], inputs: [] } })
       const retired = (yield* b.db.session.getSession(id))!
       assert.strictEqual(retired.choice.machine, `a-${remote.slice(0, 4)}`)
       assert.strictEqual(retired.process?.endReason, "handoff")

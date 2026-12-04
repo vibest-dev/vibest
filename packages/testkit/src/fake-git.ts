@@ -157,7 +157,7 @@ export class FakeGit extends Context.Service<
 
             if (taken) return yield* refused(args, `fatal: '${path}' already exists`)
             yield* fs.makeDirectory(path, { recursive: true }).pipe(Effect.mapError(platform(args)))
-            found.repository.checkouts.set(yield* real(path), { facts: {} })
+            found.repository.checkouts.set(yield* real(path), { facts: commit === undefined ? {} : { head: commit } })
             yield* checkOut(found.repository, path, args)
           }),
         head: (dir) =>

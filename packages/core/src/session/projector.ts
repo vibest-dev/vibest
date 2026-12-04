@@ -41,7 +41,7 @@ export const layer = Layer.effectDiscard(
         sql`UPDATE session SET harness = ${data.harness}, provider = ${data.provider ?? null},
             model = ${data.model ?? null}, runtime = ${data.runtime}, machine = ${data.machine},
             process_id = coalesce(${data.process ?? null}, process_id),
-            start = coalesce(start, ${data.start === undefined ? null : JSON.stringify(data.start)})
+            start = coalesce(${data.start === undefined ? null : JSON.stringify(data.start)}, start)
           WHERE id = ${data.sessionId}`,
         sql`UPDATE OR IGNORE session_edge
           SET to_remote_id = coalesce((SELECT remote_id FROM machine WHERE name = ${data.machine}), '')
@@ -204,6 +204,13 @@ export const layer = Layer.effectDiscard(
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
       ),
     )
+    yield* bus.project(SessionEvent.ExecutionCarried, (event) => {
+      const { data } = event
+
+      return sql`INSERT INTO execution (session_id, id, booked_at, outcome, failure, reply, ended_at, owner)
+          VALUES (${data.sessionId}, ${data.executionId}, ${data.bookedAt}, ${data.outcome}, ${data.failure ?? null},
+            ${data.reply ?? null}, ${event.created}, 0)`
+    })
     yield* bus.project(
       SessionEvent.ExecutionUnresolved,
       active(
