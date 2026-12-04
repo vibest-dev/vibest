@@ -211,7 +211,10 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["secret.reveal", c["server.secret"]["secret.reveal"]({ params: { name: "k" } })],
         ["secret.read", c["server.secret"]["secret.read"]({ payload: { path: "/k" } })],
         ["secret.write", c["server.secret"]["secret.write"]({ payload: { path: "/k", content: "" } })],
-        ["generate.decisions", c["server.generate"]["generate.decisions"]({ payload: decisionRequest })],
+        [
+          "experimental.generate.decisions",
+          c["server.generate"]["experimental.generate.decisions"]({ payload: decisionRequest }),
+        ],
       ]
 
       const bare = yield* client

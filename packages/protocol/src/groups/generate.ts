@@ -14,7 +14,7 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 export const GenerateGroup = HttpApiGroup.make("server.generate")
   .add(
-    HttpApiEndpoint.post("generate.decisions", "/api/experimental/generate/decisions", {
+    HttpApiEndpoint.post("experimental.generate.decisions", "/api/experimental/generate/decisions", {
       payload: Generate.DecisionRequest,
       success: Schema.Struct({ data: Generate.DecisionResult }).annotate({ identifier: "GenerateDecisionsResponse" }),
       error: [
@@ -27,7 +27,7 @@ export const GenerateGroup = HttpApiGroup.make("server.generate")
       ],
     }).annotateMerge(
       OpenApi.annotations({
-        identifier: "generate.decisions",
+        identifier: "experimental.generate.decisions",
         summary: "Generate decisions",
         description:
           "Ask a decision model typed predicate, choice and score questions about the input and return one probability-bearing answer per question, in question order. Stateless: nothing is stored.",

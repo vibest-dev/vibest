@@ -43,7 +43,7 @@ export const ALLOWED_VIBEST_OPERATIONS: ReadonlySet<string> = new Set([
   "codemode.declarations",
   "automation.list",
   "automation.get",
-  "generate.decisions",
+  "experimental.generate.decisions",
 ])
 
 export const DEFAULT_VIBEST_API_OPERATIONS: ReadonlyArray<string> = [

@@ -219,8 +219,8 @@ pub mod endpoints {
         path: "/api/event",
         sse: true,
     };
-    pub const GENERATE_DECISIONS: Endpoint = Endpoint {
-        id: "generate.decisions",
+    pub const EXPERIMENTAL_GENERATE_DECISIONS: Endpoint = Endpoint {
+        id: "experimental.generate.decisions",
         method: HttpMethod::Post,
         path: "/api/experimental/generate/decisions",
         sse: false,
@@ -700,7 +700,7 @@ pub mod endpoints {
         DAEMON_PING,
         DAEMON_STOP,
         EVENT_SUBSCRIBE,
-        GENERATE_DECISIONS,
+        EXPERIMENTAL_GENERATE_DECISIONS,
         HARNESS_LIST,
         HARNESS_SETUP,
         HARNESS_INSTALL,
@@ -3287,9 +3287,9 @@ pub struct EventSubscribeEvent {
     pub data: serde_json::Value,
 }
 
-pub type GenerateDecisionsRequest = GenerateDecisionRequest;
+pub type ExperimentalGenerateDecisionsRequest = GenerateDecisionRequest;
 
-pub type GenerateDecisionsResponse2 = GenerateDecisionsResponse;
+pub type ExperimentalGenerateDecisionsResponse = GenerateDecisionsResponse;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HarnessListQuery {
