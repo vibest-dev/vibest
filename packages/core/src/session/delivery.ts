@@ -304,10 +304,10 @@ export const make = Effect.gen(function* () {
     merge: (pending, next) => ({ rows: new Set([...pending.rows, ...next.rows]), ended: pending.ended || next.ended }),
   })
 
-  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string) {
+  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number) {
     const known = yield* getRow(id)
 
-    if (yield* starts.remove(id)) {
+    if (only === undefined && (yield* starts.remove(id))) {
       if (known.process === null) {
         yield* sessionStore.endUnstarted(id, "not_started")
 
@@ -326,7 +326,7 @@ export const make = Effect.gen(function* () {
         const terminal = terminalOf(session)?.target
         const execution = yield* sessionStore.openExecution(id)
 
-        if (execution === undefined)
+        if (execution === undefined || (only !== undefined && execution !== only))
           return {
             message: `${id} is not working; its execution had already finished and its reply is recorded`,
           }

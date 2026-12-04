@@ -37,7 +37,7 @@ Three levels, three verbs. Each leaves more of the session in place than the one
 
 Execution level. `vibest interrupt <id>` stops the running execution. The session stays, and its terminal stays. That execution sends no reply. The next `vibest send` continues the same session.
 
-`vibest send --steer <id> <message>` is a send and an interrupt in one vibestd call, with the access rules of both. vibestd first queues the message marked `steer` on its `session.inbox.enqueued` fact, then interrupts. A pending steered row is taken before every other pending row and alone, so whichever path hands the inbox over next (a push after the interrupted execution ends, or a harness that pulls its inbox when idle) delivers it first, with no window in between. On an idle session the interrupt finds nothing to stop. A session on another machine is refused.
+`vibest send --steer <id> <message>` is a send and an interrupt in one vibestd call, with the access rules of both. vibestd notes the execution open at the call, queues the message marked `steer` on its `session.inbox.enqueued` fact, then interrupts that execution only: not when the send was a repeat of a request already queued, not when no execution was open (a session waiting for a free slot keeps its place), and not a later execution. A pending steered row is taken before every other pending row, the newest steered row first, and alone, so whichever path hands the inbox over next (a push after the interrupted execution ends, or a harness that pulls its inbox when idle) delivers it first, with no window in between. On an idle session the interrupt finds nothing to stop. A session on another machine is refused.
 
 The user, or a session for a session it started.
 

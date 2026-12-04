@@ -39,7 +39,7 @@ export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: In
   return inboxWhere(
     sql,
     sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation}`,
-    sql`m.steer DESC, m.id`,
+    sql`m.steer DESC, CASE WHEN m.steer = 1 THEN -m.id ELSE m.id END`,
   )
 }
 

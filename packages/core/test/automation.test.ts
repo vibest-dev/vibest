@@ -159,6 +159,8 @@ const makeHarness = (options: HarnessOptions = {}) => {
             sent.push(record)
 
             if (options.onSend) yield* options.onSend(record)
+
+            return true
           }),
     admit: () => Effect.fail(new NoSuchSession({ id: "", message: "not implemented" })),
     interrupt: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),

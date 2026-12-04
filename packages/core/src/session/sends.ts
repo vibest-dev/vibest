@@ -41,7 +41,7 @@ export const make = Effect.gen(function* () {
   ) {
     const session = yield* getRow(id)
 
-    if (request !== undefined && (yield* inboxStore.queuedFrom(sender, request))) return
+    if (request !== undefined && (yield* inboxStore.queuedFrom(sender, request))) return false
     const directory = yield* sessionStore.sessionDirectory(id)
 
     if (
@@ -52,6 +52,8 @@ export const make = Effect.gen(function* () {
     const row = yield* inboxStore.insertSend(id, secrets.redact(message), sender, request, steer)
 
     if (!row) return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
+
+    return true
   })
 
   const admit = Effect.fn("Sends.admit")(function* (
@@ -97,9 +99,8 @@ export const make = Effect.gen(function* () {
 
     if (!(stopped && mine === id)) {
       if (stopped) return yield* new NoSuchSession({ id, message: `${id} was archived` })
-      yield* send(id, message, from, request, steer)
 
-      return { id }
+      return { id, queued: yield* send(id, message, from, request, steer) }
     }
 
     const heir = yield* sessionStore.nearestAlive(sender.sessionId)
