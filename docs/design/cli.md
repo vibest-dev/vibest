@@ -6,7 +6,7 @@ The command surface: what each command is for, and who calls it. Help text (`vib
 - **Agent.** A session. Its environment has `VIBEST_SESSION_ID`. `vibest run` is how it starts another session.
 - **Harness integration.** The plugin or hook vibest installed in a harness. It reports prompts, execution ends and tool calls. An agent does not run these commands.
 
-A session interrupts, peeks at and archives only the sessions it started, and sends only to the sessions it is linked to (`vibest run` links a new session and the session that started it both ways). The entry session is not interrupted, peeked at or archived this way: end it in its own terminal.
+A session interrupts, peeks at and archives the sessions whose nearest unarchived creator it is (the sessions it started, and theirs once those are archived), and sends only to the sessions it is linked to (`vibest run` links a new session and the session that started it both ways). The entry session is not interrupted, peeked at or archived this way: end it in its own terminal.
 
 An id is the session id (`ses_…`), or a unique prefix of it that starts with `ses_`. A text argument is literal, or `-` to read stdin. Put `--` before text that starts with `-`.
 

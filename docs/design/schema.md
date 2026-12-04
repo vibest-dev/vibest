@@ -45,8 +45,8 @@ appending facts.
 - Replies and messages reach the database through vibestd, never through files: there is no `results/` or `reports/`.
 - Engine telemetry (lock waits, retries, hook timings) goes to logs and OpenTelemetry, not the event log.
 - Leases, the restarting mark, running work and per-session locks are memory only (see Memory).
-- An agent's prompt, harness, model and MCP servers come from the agent definition in configuration, not from the
-  database; whom a session may message is its `session_edge` links. A routing decision is not recorded separately: it is the recipient of the notice or send row.
+- An agent's prompt comes from its agent definition in configuration (which may also choose a harness and model, and
+  filter the configured MCP servers), not from the database; whom a session may message is its `session_edge` links. A routing decision is not recorded separately: it is the recipient of the notice or send row.
 - Times are epoch milliseconds.
 - Ids follow OpenCode's `Identifier` (packages/schema/src/identifier.ts): a three-letter prefix, `_`, 12 hex digits of
   `time * 0x1000 + counter` (inverted for descending ids) and 14 random base62 characters. Sessions are `ses_`
