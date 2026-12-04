@@ -183,20 +183,25 @@ const checks: ReadonlyArray<Check> = [
       await w.ok(["automation", "update", retried.id, "--code-file", fixed])
       await until("the updated automation to run on its schedule", async () => ((await read()).runCount ?? 0) >= 1)
 
-      const rescheduled = JSON.parse(await w.ok(["automation", "update", retried.id, "--every", "2 hours"])) as {
+      const hourly = JSON.parse(
+        await w.ok(["automation", "create", "hourly", "--every", "1 hour", "--code-file", fixed]),
+      ) as { id: string }
+
+      const rescheduled = JSON.parse(await w.ok(["automation", "update", hourly.id, "--every", "1 second"])) as {
         id?: string
-        trigger?: { type?: string; every?: string }
-        runCount?: number
-        nextDueAt?: number
+        trigger?: { every?: string }
       }
 
       expect(
-        rescheduled.id === retried.id &&
-          rescheduled.trigger?.every === "2 hours" &&
-          (rescheduled.runCount ?? 0) >= 1 &&
-          (rescheduled.nextDueAt ?? 0) > Date.now() + 60 * 60 * 1000,
+        rescheduled.id === hourly.id && rescheduled.trigger?.every === "1 second",
         `automation after a new trigger: ${JSON.stringify(rescheduled)}`,
       )
+
+      await until("the automation to fire on its new interval", async () => {
+        const got = JSON.parse(await w.ok(["automation", "get", hourly.id])) as { runCount?: number }
+
+        return (got.runCount ?? 0) >= 1
+      })
     },
   },
 ]

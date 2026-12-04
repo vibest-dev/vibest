@@ -77,5 +77,5 @@ automation or a new prompt (`--prompt`) of a prompt automation; and a new target
 given fields change. A new script gets the same check as create and is refused with the errors when it fails; when it
 passes, the failure count and backoff are cleared and a paused automation resumes. An event automation keeps its event
 trigger. Working means a script that fails at run pauses the automation, its creating session receives the notice, after
-`automation update` with a working script the automation is active and its next run succeeds, and an update with a new
-trigger keeps the id and run count and moves the next due time.
+`automation update` with a working script the automation is active and its next run succeeds, and an hourly automation
+updated to a one-second interval keeps its id and fires on the new interval.

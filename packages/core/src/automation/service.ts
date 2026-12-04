@@ -401,23 +401,10 @@ export const make = Effect.gen(function* () {
     id: string,
     input: Automation.UpdateInput,
   ): Effect.fn.Return<Automation.Info, Automation.NotFoundError | Automation.InvalidError> {
-    const row = yield* store.requireRow(id)
-    const info = toInfo(row)
     const refuse = (message: string) => new Automation.InvalidError({ message })
-
-    if (info.status === "done") return yield* refuse(`Automation ${id} is already done`)
 
     if (Object.values(input).every((value) => value === undefined))
       return yield* refuse("Nothing to change: give a new trigger, script, prompt or target")
-
-    if (input.code !== undefined && info.action.type !== "code")
-      return yield* refuse(`Automation ${id} sends a prompt; it has no script to replace`)
-
-    if (input.prompt !== undefined && info.action.type !== "prompt")
-      return yield* refuse(`Automation ${id} runs a script; it has no prompt to replace`)
-
-    if (input.trigger !== undefined && info.trigger.type === "event")
-      return yield* refuse(`Automation ${id} runs on an MCP event; its trigger cannot become a schedule`)
 
     if (input.code !== undefined) {
       const checked = AutomationCode.validateCode(codemode, input.code)
@@ -425,23 +412,39 @@ export const make = Effect.gen(function* () {
       if (Result.isFailure(checked)) return yield* refuse(misfitReason(checked.failure))
     }
 
-    const now = yield* Clock.currentTimeMillis
-    const schedule = input.trigger === undefined ? undefined : yield* scheduleOf(input.trigger, now)
+    const existing = yield* store.requireRow(id)
 
-    if (schedule?.nextDueAt != null && row.expiresAt !== null && schedule.nextDueAt > row.expiresAt)
-      return yield* refuse("First trigger time is after expires time")
+    const edit = Effect.gen(function* () {
+      const row = yield* store.requireRow(existing.id)
+      const info = toInfo(row)
 
-    const to = input.to === undefined ? {} : { to: input.to }
+      if (info.status === "done") return yield* refuse(`Automation ${id} is already done`)
 
-    const action: Automation.Action =
-      info.action.type === "code"
-        ? { ...info.action, ...to, ...(input.code !== undefined && { code: input.code }) }
-        : { ...info.action, ...to, ...(input.prompt !== undefined && { prompt: secrets.redact(input.prompt) }) }
+      if (input.code !== undefined && info.action.type !== "code")
+        return yield* refuse(`Automation ${id} sends a prompt; it has no script to replace`)
 
-    const repaired = input.code !== undefined
+      if (input.prompt !== undefined && info.action.type !== "prompt")
+        return yield* refuse(`Automation ${id} runs a script; it has no prompt to replace`)
 
-    yield* runLocks.withLock(info.id)(
-      store.edit(
+      if (input.trigger !== undefined && info.trigger.type === "event")
+        return yield* refuse(`Automation ${id} runs on an MCP event; its trigger cannot become a schedule`)
+
+      const now = yield* Clock.currentTimeMillis
+      const schedule = input.trigger === undefined ? undefined : yield* scheduleOf(input.trigger, now)
+
+      if (schedule?.nextDueAt != null && row.expiresAt !== null && schedule.nextDueAt > row.expiresAt)
+        return yield* refuse("First trigger time is after expires time")
+
+      const to = input.to === undefined ? {} : { to: input.to }
+
+      const action: Automation.Action =
+        info.action.type === "code"
+          ? { ...info.action, ...to, ...(input.code !== undefined && { code: input.code }) }
+          : { ...info.action, ...to, ...(input.prompt !== undefined && { prompt: secrets.redact(input.prompt) }) }
+
+      const repaired = input.code !== undefined
+
+      yield* store.edit(
         info.id,
         {
           trigger: schedule?.trigger ?? info.trigger,
@@ -452,9 +455,11 @@ export const make = Effect.gen(function* () {
           retryAt: repaired ? null : row.retryAt,
         },
         now,
-      ),
-    )
-    const updated = repaired ? yield* resume(info.id) : yield* store.get(info.id)
+      )
+    })
+
+    yield* runLocks.withLock(Automation.ID.make(existing.id))(edit)
+    const updated = input.code === undefined ? yield* store.get(existing.id) : yield* resume(existing.id)
 
     yield* armNext
 

@@ -1,14 +1,11 @@
-use std::fs;
 use std::process::ExitCode;
 
 use serde_json::Value;
 use vibest_api::encode_uri_component;
-use vibest_api_types::{
-    AutomationScheduleTrigger, AutomationTarget, AutomationTargetAgent, AutomationTargetSession,
-    AutomationUpdateInput,
-};
+use vibest_api_types::{AutomationScheduleTrigger, AutomationUpdateInput};
 
-use crate::commands::api_bridge::{resolve_from_cwd, run_vibest, write_transformed_json};
+use super::create::{read_code_file, target_of};
+use crate::commands::api_bridge::{run_vibest, write_transformed_json};
 use crate::rpc::{expect_object, write_stderr_line};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,23 +44,6 @@ fn build_trigger(
     }
 }
 
-fn build_target(opts: &AutomationUpdateOptions) -> Result<Option<AutomationTarget>, String> {
-    match (&opts.session, &opts.agent) {
-        (Some(_), Some(_)) => Err("Specify at most one of --session or --agent".to_string()),
-        (Some(session_id), None) => Ok(Some(AutomationTarget::AutomationTargetSession(
-            AutomationTargetSession {
-                session_id: session_id.clone(),
-            },
-        ))),
-        (None, Some(agent)) => Ok(Some(AutomationTarget::AutomationTargetAgent(
-            AutomationTargetAgent {
-                agent: agent.clone(),
-            },
-        ))),
-        (None, None) => Ok(None),
-    }
-}
-
 fn build_update_input(
     opts: &AutomationUpdateOptions,
     code_file: Option<Result<String, String>>,
@@ -84,7 +64,7 @@ fn build_update_input(
         trigger: build_trigger(opts)?,
         code,
         prompt: opts.prompt.clone(),
-        to: build_target(opts)?,
+        to: target_of(opts.session.as_ref(), opts.agent.as_ref())?,
     };
     if input.trigger.is_none()
         && input.code.is_none()
@@ -100,10 +80,7 @@ fn build_update_input(
 }
 
 pub fn run_update(opts: &AutomationUpdateOptions) -> ExitCode {
-    let code_file = opts.code_file.as_deref().map(|path_arg| {
-        let resolved = resolve_from_cwd(path_arg).unwrap_or_else(|| path_arg.to_string());
-        fs::read_to_string(&resolved).map_err(|error| format!("Failed to read {path_arg}: {error}"))
-    });
+    let code_file = opts.code_file.as_deref().map(read_code_file);
     let payload = match build_update_input(opts, code_file) {
         Ok(payload) => payload,
         Err(message) => {
