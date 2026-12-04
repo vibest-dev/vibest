@@ -7,10 +7,15 @@ import { HttpApi, OpenApi } from "effect/http-api"
 import { VibestApi } from "../src/api.ts"
 
 const ENDPOINT_NAME = /^[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/
+const EXPERIMENTAL_ENDPOINT_NAME = /^experimental\.[a-z][a-zA-Z0-9]*\.[a-z][a-zA-Z0-9]*$/
+
+const endpointNameFor = (path: string) =>
+  path.startsWith("/api/experimental/") ? EXPERIMENTAL_ENDPOINT_NAME : ENDPOINT_NAME
+
 const HTTP_STATUS = /^[1-5][0-9]{2}$/
 
 describe("openapi patterns", () => {
-  it("every endpoint uses a <group>.<action> identifier and /api/ route prefix", () => {
+  it("every endpoint uses a <group>.<action> identifier, prefixed experimental. under /api/experimental/, and /api/ route prefix", () => {
     const endpoints: Array<{ readonly group: string; readonly name: string; readonly path: string }> = []
 
     HttpApi.reflect(VibestApi, {
@@ -23,7 +28,11 @@ describe("openapi patterns", () => {
     assert.isAbove(endpoints.length, 0)
 
     for (const endpoint of endpoints) {
-      assert.match(endpoint.name, ENDPOINT_NAME, `endpoint ${endpoint.name} must match <group>.<action>`)
+      assert.match(
+        endpoint.name,
+        endpointNameFor(endpoint.path),
+        `endpoint ${endpoint.name} must match <group>.<action>`,
+      )
       assert.isTrue(
         endpoint.path.startsWith("/api/"),
         `endpoint ${endpoint.name} path ${endpoint.path} must start with /api/`,
@@ -49,7 +58,11 @@ describe("openapi patterns", () => {
         const operation = item[method]
 
         if (operation === undefined) continue
-        assert.match(operation.operationId ?? "", ENDPOINT_NAME, `${method.toUpperCase()} ${route} operationId`)
+        assert.match(
+          operation.operationId ?? "",
+          endpointNameFor(route),
+          `${method.toUpperCase()} ${route} operationId`,
+        )
         const statuses = Object.keys(operation.responses)
         assert.isAbove(statuses.length, 0, `${method.toUpperCase()} ${route} must declare responses`)
 

@@ -82,7 +82,7 @@ export const ACCESS = {
   "integration.oauthStatus": "user",
   "integration.oauthComplete": "user",
   "integration.oauthCancel": "user",
-  "generate.decisions": "agent",
+  "experimental.generate.decisions": "agent",
   "credential.list": "agent",
   "credential.activate": "user",
   "credential.remove": "user",

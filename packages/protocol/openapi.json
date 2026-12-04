@@ -146,7 +146,7 @@
     "integration.oauthStatus": "user",
     "integration.oauthComplete": "user",
     "integration.oauthCancel": "user",
-    "generate.decisions": "agent",
+    "experimental.generate.decisions": "agent",
     "credential.list": "agent",
     "credential.activate": "user",
     "credential.remove": "user",
@@ -12604,7 +12604,7 @@
           "tags": [
             "generate"
           ],
-          "operationId": "generate.decisions",
+          "operationId": "experimental.generate.decisions",
           "parameters": [],
           "security": [],
           "responses": {

@@ -11,8 +11,8 @@ export const GenerateHandler = HttpApiBuilder.group(VibestApi, "server.generate"
     const { agent } = yield* CallerChecks.Service
     const generate = yield* Generate.Service
 
-    return handlers.handle("generate.decisions", ({ payload }) =>
-      agent("generate.decisions").pipe(
+    return handlers.handle("experimental.generate.decisions", ({ payload }) =>
+      agent("experimental.generate.decisions").pipe(
         Effect.andThen(
           new Set(payload.questions.map((question) => question.name)).size === payload.questions.length
             ? generate.decisions(payload)

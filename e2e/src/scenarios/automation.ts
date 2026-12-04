@@ -8,14 +8,14 @@ import { decisionCall, decisionServer, localProvider, start, UNREACHABLE, writeC
 const checks: ReadonlyArray<Check> = [
   {
     id: "AUTO8",
-    title: "an automation code gate asks a decision model through tools.vibest.generate_decisions",
+    title: "an automation code gate asks a decision model through tools.vibest.experimental_generate_decisions",
     run: async (w) => {
       const decisions = decisionServer()
 
       try {
         await writeConfig(w, {
           providers: localProvider(decisions.url),
-          codemode: { vibest: ["generate.decisions"] },
+          codemode: { vibest: ["experimental.generate.decisions"] },
         })
 
         await start(w, UNREACHABLE)

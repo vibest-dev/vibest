@@ -2,7 +2,7 @@
 
 vibestd knows model providers the way OpenCode does: the models.dev catalog, overlaid by the `providers` block of
 `~/.vibest/vibest.json` (OpenCode's provider config shape). Every provider is an integration that `vibest auth` signs in to
-([auth.md](auth.md)), and vibestd answers stateless decision questions through `generate.decisions`. Each capability below says
+([auth.md](auth.md)), and vibestd answers stateless decision questions through `experimental.generate.decisions`. Each capability below says
 what it is and when it counts as working.
 
 ## PRV1. Integrations from models.dev on demand and from vibest.json
@@ -13,7 +13,7 @@ downloads the catalog only when a call needs it, keeps it in `~/.vibest/cache/mo
 (revalidating with its ETag after that), and runs no refresh loop. Working means two lists within five minutes fetch the
 catalog once, and a catalog provider shows a key method and its environment variables.
 
-## PRV3. `generate.decisions`
+## PRV3. `experimental.generate.decisions`
 
 `POST /api/experimental/generate/decisions` takes OpenCode's `DecisionRequest` (a model ref, text, JSON or file input,
 and predicate, choice or score questions) and returns `{ data: DecisionResult }`: one answer per question, in order, with
@@ -27,4 +27,4 @@ repeated question names are refused.
 
 A provider defined fully in `vibest.json` (its `package` and a model with `type: "decision"`) needs no catalog, and a
 catalog that cannot be downloaded falls back to the cached copy. Working means, with models.dev unreachable, a
-configured provider lists its saved key and answers `generate.decisions`.
+configured provider lists its saved key and answers `experimental.generate.decisions`.
