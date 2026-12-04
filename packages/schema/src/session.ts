@@ -188,6 +188,15 @@ export class SessionBusy extends Schema.TaggedError<SessionBusy>()(
   { httpApiStatus: 409 },
 ) {}
 
+export class HandoffRefused extends Schema.TaggedError<HandoffRefused>()(
+  "HandoffRefused",
+  {
+    id: Schema.String,
+    message: Schema.String,
+  },
+  { httpApiStatus: 422 },
+) {}
+
 export class NotReady extends Schema.TaggedError<NotReady>()(
   "NotReady",
   {

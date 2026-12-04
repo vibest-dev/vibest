@@ -16,6 +16,7 @@ import { NoSuchProject } from "@vibest/schema/project"
 import {
   AllocationFailed,
   AmbiguousSession,
+  HandoffRefused,
   HarnessUnavailable,
   LaunchFailed,
   NoCallingSession,
@@ -39,6 +40,8 @@ import {
   AttachSuccess,
   ClaimPayload,
   ClaimSuccess,
+  HandoffPayload,
+  HandoffSuccess,
   LaunchPayload,
   LaunchSuccess,
   SendBody,
@@ -220,6 +223,26 @@ export const SessionGroup = HttpApiGroup.make("server.session")
     })
       .middleware(AdmissionMiddleware)
       .annotateMerge(OpenApi.annotations({ identifier: "session.stop", summary: "Stop session process" })),
+  )
+  .add(
+    HttpApiEndpoint.post("session.handoff", "/api/session/:id/handoff", {
+      params: Schema.Struct({ id: Schema.String }),
+      payload: HandoffPayload,
+      success: HandoffSuccess,
+      error: [
+        ...PROCESS_ERRORS,
+        HandoffRefused,
+        HarnessUnavailable,
+        NoHarnessChosen,
+        SessionRefused,
+        PluginsNotActive,
+        LaunchFailed,
+      ],
+    })
+      .middleware(AdmissionMiddleware)
+      .annotateMerge(
+        OpenApi.annotations({ identifier: "session.handoff", summary: "Hand a session over to another carrier" }),
+      ),
   )
   .add(
     HttpApiEndpoint.post("session.archive", "/api/session/:id/archive", {

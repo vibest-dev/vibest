@@ -396,8 +396,11 @@ export const make = Effect.gen(function* () {
     reuse: boolean,
     launch: Launch,
     opening: Effect.Effect<Terminal, RuntimeError>,
+    candidate: number | undefined,
   ) {
-    const place = (terminal: Terminal) => Effect.as(sessionStore.placeProcess(session.id, terminal), terminal)
+    const place = (terminal: Terminal) =>
+      Effect.as(sessionStore.placeProcess(session.id, terminal, candidate), terminal)
+
     const fresh = Effect.flatMap(opening, place)
     const left = reuse ? yield* sessionStore.lastTerminal(session.id) : undefined
 
@@ -431,6 +434,7 @@ export const make = Effect.gen(function* () {
       readonly env?: Readonly<Record<string, string>> | undefined
       readonly beforeStart?: Effect.Effect<void>
       readonly reuse?: boolean
+      readonly candidate?: number
     },
   ) {
     const remote = yield* sessionStore.startedByRemote(session.id)
@@ -445,7 +449,7 @@ export const make = Effect.gen(function* () {
             : undefined))
 
     if (input.beforeStart !== undefined) yield* input.beforeStart
-    const started = yield* sessionStore.currentProcessId(session.id)
+    const started = input.candidate ?? (yield* sessionStore.currentProcessId(session.id))
     const own = input.launch(started)
     const launch = { ...own, env: { ...input.env, ...own.env } }
 
@@ -461,7 +465,7 @@ export const make = Effect.gen(function* () {
       ...(target !== undefined && { target }),
     })
 
-    return yield* placing(h, session, input.reuse === true, launch, opening)
+    return yield* placing(h, session, input.reuse === true, launch, opening, input.candidate)
   }, provided)
 
   const shareRow = (session: SessionRow, splitFrom: string) =>
@@ -541,6 +545,27 @@ export const make = Effect.gen(function* () {
     provided,
   )
 
+  const candidate = Effect.fn("Launcher.candidate")(
+    function* (h: Runtime, session: SessionRow, process: number, near: Terminal | undefined) {
+      const { root, cwd } = yield* locate(session)
+      const plan = yield* launching(session, true)
+
+      const terminal = yield* openTerminal(h, undefined, session, {
+        project: root,
+        cwd,
+        launch: plan.launch,
+        candidate: process,
+        ...(near !== undefined && { near }),
+      })
+
+      yield* show(h, session, terminal, root)
+
+      return terminal
+    },
+    Effect.scoped,
+    provided,
+  )
+
   const republish = Effect.fn("Launcher.republish")(function* () {
     const rows = (yield* sessionStore.listSessions()).filter((row) => !archived(row) && terminalOf(row) !== null)
 
@@ -571,6 +596,7 @@ export const make = Effect.gen(function* () {
     taskInput,
     limitOf,
     start,
+    candidate,
     republish,
     recount,
     openTerminal,

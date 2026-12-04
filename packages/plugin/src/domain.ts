@@ -12,6 +12,10 @@ export class SessionSendFailed extends Schema.TaggedError<SessionSendFailed>()("
   message: Schema.String,
 }) {}
 
+export class SessionHandoffFailed extends Schema.TaggedError<SessionHandoffFailed>()("SessionHandoffFailed", {
+  message: Schema.String,
+}) {}
+
 export class SessionStopFailed extends Schema.TaggedError<SessionStopFailed>()("SessionStopFailed", {
   message: Schema.String,
 }) {}
@@ -102,6 +106,19 @@ export interface SessionStartBefore extends SessionContext {
   runtime: string | undefined
   readonly parentRuntime: string | undefined
   readonly machines: ReadonlyArray<MachineInfo>
+  readonly handoff?: { readonly from: SessionCarrier } | undefined
+}
+
+export interface SessionCarrier {
+  readonly harness: string
+  readonly provider?: string | undefined
+  readonly model?: string | undefined
+}
+
+export interface SessionHandoff {
+  readonly harness?: string
+  readonly provider?: string
+  readonly model?: string
 }
 
 export interface SessionToolExecuteBefore {

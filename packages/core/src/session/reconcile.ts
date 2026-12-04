@@ -250,6 +250,24 @@ export const make = Effect.gen(function* () {
       reconciles++
     })
 
+  const endStrays = Effect.gen(function* () {
+    for (const stray of yield* sessionStore.strayProcesses) {
+      const terminal = stray.terminal
+
+      if (terminal !== null)
+        yield* runtimes.route(stray.runtime).pipe(
+          Effect.flatMap((h) => h.close(terminal)),
+          Effect.ignore,
+        )
+      yield* sessionStore.endOther(
+        stray.sessionId,
+        stray.process,
+        stray.candidate ? "launch_failed" : "handoff",
+        stray.candidate ? "vibestd restarted before the handoff finished" : undefined,
+      )
+    }
+  })
+
   const checkFailed = (id: string) =>
     Effect.forkIn(locked(id, true)(check(id)).pipe(logged(`check ${id}`)), scope).pipe(Effect.asVoid)
 
@@ -278,7 +296,10 @@ export const make = Effect.gen(function* () {
     republish().pipe(Effect.andThen(reconcile({ runtime: event.data.runtime }))),
   )
 
-  yield* Effect.forkIn(republish().pipe(Effect.andThen(reconcile("all")), logged("reconcile")), scope)
+  yield* Effect.forkIn(
+    endStrays.pipe(Effect.andThen(republish()), Effect.andThen(reconcile("all")), logged("reconcile")),
+    scope,
+  )
 
   return { check: checkLocked, reconciles: Effect.sync(() => reconciles) }
 })

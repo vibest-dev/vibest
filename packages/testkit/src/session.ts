@@ -5,6 +5,7 @@ import { AttentionStore } from "@vibest/core/attention/store"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
+import { HandoffPort } from "@vibest/core/dispatch/handoff-port"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -171,6 +172,7 @@ export const pluginsHost = (
       RemoteStore.node,
       Harnesses.node,
       Hooks.node,
+      HandoffPort.node,
       Runtimes.node,
       Sends.node,
       SessionLive.node,

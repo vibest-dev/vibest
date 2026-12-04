@@ -312,7 +312,7 @@ export const sessionSql = (
 
   const running = sql`p_ended IS NULL`
 
-  const selectRaw = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment) =>
+  const selectRaw = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment, process?: number) =>
     sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id AS project, s.agent, s.name,
         s.created_at, s.ended_at, s.active_at, s.parent_session_id AS parent,
         s.harness AS c_harness, s.provider AS c_provider, s.model AS c_model, s.runtime AS c_runtime,
@@ -322,7 +322,8 @@ export const sessionSql = (
         o.id AS o_id, o.process_id AS o_process, o.booked_at AS o_booked, o.started_at AS o_at,
         l.id AS l_id, l.process_id AS l_process, l.outcome AS l_outcome, l.started_at AS l_at,
         l.ended_at AS l_ended, l.reply AS l_reply, l.failure AS l_failure, l.failure_kind AS l_failure_kind
-      FROM session s LEFT JOIN process p ON p.session_id = s.id AND p.id = s.process_id
+      FROM session s LEFT JOIN process p ON p.session_id = s.id
+          AND p.id = ${process === undefined ? sql`s.process_id` : process}
         LEFT JOIN execution o ON o.session_id = s.id AND o.owner = 1
         LEFT JOIN execution l ON l.session_id = s.id AND l.id = (SELECT id FROM execution
           WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)
@@ -404,8 +405,8 @@ export const sessionSql = (
       }),
     )
 
-  const selectSessions = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment) =>
-    selectRaw(where, filter).pipe(
+  const selectSessions = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment, process?: number) =>
+    selectRaw(where, filter, process).pipe(
       Effect.flatMap((rows) =>
         Effect.forEach(rows, (row) =>
           Effect.gen(function* () {
@@ -416,7 +417,8 @@ export const sessionSql = (
       Effect.flatMap(decodeSessions),
     )
 
-  const findSession = (id: string) => selectSessions([sql`s.id = ${id}`]).pipe(Effect.map((rows) => rows[0]))
+  const findSession = (id: string, process?: number) =>
+    selectSessions([sql`s.id = ${id}`], undefined, process).pipe(Effect.map((rows) => rows[0]))
 
   const currentProcess = (id: string) =>
     sql<ProcessColumns>`SELECT ${sql.literal(PROCESS_COLUMNS)} FROM process
@@ -426,7 +428,7 @@ export const sessionSql = (
 
   const liveProcess = (id: string) =>
     sql<ProcessColumns>`SELECT ${sql.literal(PROCESS_COLUMNS)} FROM process
-      WHERE session_id = ${id} AND ended_at IS NULL`.pipe(
+      WHERE session_id = ${id} AND ended_at IS NULL AND id = (SELECT process_id FROM session WHERE id = ${id})`.pipe(
       Effect.map((rows) => (rows[0] === undefined ? undefined : currentOf(rows[0]))),
     )
 
@@ -521,9 +523,20 @@ export const sessionSql = (
     live.start.runtime === start.runtime &&
     routingJson(live.start.routing) === routingJson(start.routing)
 
-  const placeProcess = (id: string, terminal: TerminalTarget, pid?: number, at?: number) =>
+  const liveCandidate = (id: string, process: number) =>
+    sql`SELECT 1 FROM process WHERE session_id = ${id} AND id = ${process} AND ended_at IS NULL
+      AND id > coalesce((SELECT process_id FROM session WHERE id = ${id}), 0)`.pipe(
+      Effect.map((rows) => rows.length > 0),
+    )
+
+  const placeProcess = (id: string, terminal: TerminalTarget, pid?: number, at?: number, candidate?: number) =>
     Effect.gen(function* () {
-      const live = yield* liveProcess(id)
+      const live =
+        candidate === undefined
+          ? yield* liveProcess(id)
+          : (yield* liveCandidate(id, candidate))
+            ? { id: candidate, terminal: null }
+            : undefined
 
       if (live === undefined || live.terminal !== null) return undefined
       yield* publish(
@@ -580,6 +593,61 @@ export const sessionSql = (
       return processId
     })
 
+  const startCandidate = (id: string, start: ProcessStart) =>
+    Effect.gen(function* () {
+      const processId = yield* nextProcessId(id)
+
+      yield* publish(ProcessEvent.Started, {
+        sessionId: id,
+        processId,
+        harness: start.harness,
+        ...(start.provider && { provider: start.provider }),
+        ...(start.model && { model: start.model }),
+        ...(start.routing !== undefined && { routing: start.routing }),
+        ...(start.resume && { resume: start.resume }),
+        runtime: start.runtime,
+        candidate: true,
+      })
+
+      return processId
+    })
+
+  const endOther = (id: string, process: number, reason: ProcessEndReason, failure?: string) =>
+    Effect.gen(function* () {
+      const [row] = yield* sql<{ current: number | null }>`SELECT process_id AS current FROM session WHERE id = ${id}`
+
+      if (row?.current === process) return false
+      const live = yield* sql`SELECT 1 FROM process WHERE session_id = ${id} AND id = ${process} AND ended_at IS NULL`
+
+      if (live.length === 0) return false
+      yield* publish(ProcessEvent.Ended, {
+        sessionId: id,
+        processId: process,
+        reason,
+        ...(failure !== undefined && { failure }),
+      })
+
+      return true
+    })
+
+  const strayProcesses = sql<{
+    sessionId: string
+    process: number
+    current: number | null
+    runtime: string
+    terminal: string | null
+  }>`SELECT p.session_id, p.id AS process, s.process_id AS current, p.runtime, p.terminal FROM process p
+      JOIN session s ON s.id = p.session_id
+    WHERE p.ended_at IS NULL AND p.id IS NOT s.process_id`.pipe(
+    Effect.map((rows) =>
+      rows.map((row) => ({
+        ...row,
+        terminal: row.terminal === null ? null : decodeTerminalJson(row.terminal),
+        candidate: row.process > (row.current ?? 0),
+      })),
+    ),
+  )
+
   const ensureProcess = (id: string, start: ProcessStart) =>
     Effect.gen(function* () {
       const live = yield* liveProcess(id)
@@ -623,6 +691,12 @@ export const sessionSql = (
 
   const noteConversation = (id: string, conversation: string, process?: number) =>
     Effect.gen(function* () {
+      if (process !== undefined && (yield* liveCandidate(id, process))) {
+        yield* publish(ProcessEvent.Updated, { sessionId: id, processId: process, conversation })
+
+        return true
+      }
+
       const current = yield* currentProcess(id)
 
       if (current === undefined || current.harnessSessionId === conversation) return false
@@ -898,6 +972,10 @@ export const sessionSql = (
     endProcess,
     placeProcess,
     startProcess,
+    startCandidate,
+    endOther,
+    strayProcesses,
+    liveCandidate,
     ensureProcess,
     rename,
     labelOf,

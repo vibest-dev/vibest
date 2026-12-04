@@ -243,8 +243,27 @@ export const InboxDropped = Event.durable({
 
 export type InboxDropped = Event.Payload<typeof InboxDropped>
 
+export const Handoff = Event.durable({
+  type: "session.handoff",
+  ...options,
+  schema: {
+    ...Base,
+    harness: Text,
+    provider: optional(Text),
+    model: optional(Text),
+    runtime: Text,
+    machine: Schema.String,
+    routing: optional(Routing),
+    process: optional(PositiveInt),
+    by: Sender,
+  },
+})
+
+export type Handoff = Event.Payload<typeof Handoff>
+
 export const Public = Event.inventory(
   Created,
+  Handoff,
   Renamed,
   DirectoryChanged,
   Archived,

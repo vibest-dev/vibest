@@ -627,6 +627,12 @@ pub mod endpoints {
         path: "/api/session/{id}/archive",
         sse: false,
     };
+    pub const SESSION_HANDOFF: Endpoint = Endpoint {
+        id: "session.handoff",
+        method: HttpMethod::Post,
+        path: "/api/session/{id}/handoff",
+        sse: false,
+    };
     pub const SESSION_INTERRUPT: Endpoint = Endpoint {
         id: "session.interrupt",
         method: HttpMethod::Post,
@@ -768,6 +774,7 @@ pub mod endpoints {
         SESSION_UNLINK,
         SESSION_GET,
         SESSION_ARCHIVE,
+        SESSION_HANDOFF,
         SESSION_INTERRUPT,
         SESSION_PEEK,
         SESSION_SEEN,
@@ -1926,6 +1933,14 @@ pub struct GenerateUsage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GenerateDecisionsResponse {
     pub data: GenerateDecisionResult,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HandoffRefusedEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub id: String,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -5374,6 +5389,30 @@ pub struct SessionArchiveResponseValue {
 }
 
 pub type SessionArchiveResponse = Option<SessionArchiveResponseValue>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionHandoffRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionHandoffResponse {
+    pub id: String,
+    pub harness: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    pub runtime: String,
+    pub message: String,
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionInterruptQuery {

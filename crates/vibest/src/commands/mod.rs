@@ -67,6 +67,7 @@ pub enum Command {
         id: String,
         machine: Option<String>,
     },
+    Handoff(session_actions::Handoff),
     Archive {
         id: String,
         machine: Option<String>,
@@ -114,6 +115,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["send"] => session_actions::send_from_values(values),
         ["interrupt"] => session_actions::interrupt_from_values(values),
         ["stop"] => session_actions::stop_from_values(values),
+        ["handoff"] => session_actions::handoff_from_values(values),
         ["archive"] => session_actions::archive_from_values(values),
         ["session", sub] => session_links::from_values(sub, values, args).map(Command::SessionLink),
         ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
@@ -163,6 +165,7 @@ pub fn run(command: &Command) -> ExitCode {
             session_actions::run_interrupt(id, machine.as_deref())
         }
         Command::Stop { id, machine } => session_actions::run_stop(id, machine.as_deref()),
+        Command::Handoff(handoff) => session_actions::run_handoff(handoff),
         Command::Archive {
             id,
             machine,

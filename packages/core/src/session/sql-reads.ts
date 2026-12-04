@@ -1,5 +1,35 @@
-import { Effect } from "effect"
+import { Effect, Match } from "effect"
 import type { SqlClient } from "effect/sql"
+
+import { HANDOFF_REQUEST } from "../inbox/sql.ts"
+
+export type RecordEntry =
+  | {
+      readonly kind: "received"
+      readonly at: number
+      readonly from: string
+      readonly content: string
+    }
+  | { readonly kind: "sent"; readonly at: number; readonly to: string; readonly content: string }
+  | {
+      readonly kind: "execution"
+      readonly at: number
+      readonly id: number
+      readonly outcome: string
+      readonly reply: string | null
+      readonly failure: string | null
+    }
+
+export const senderLabel = (sender: {
+  readonly type: string
+  readonly session?: string | null
+  readonly plugin?: string | null
+}) =>
+  Match.value(sender.type).pipe(
+    Match.when("agent", () => `session ${sender.session ?? ""}`),
+    Match.when("plugin", () => `plugin ${sender.plugin ?? ""}`),
+    Match.orElse((type) => `the ${type}`),
+  )
 
 export const sessionReads = (sql: SqlClient.SqlClient) => ({
   sessionDirectory: Effect.fn("SessionStore.sessionDirectory")((id: string) =>
@@ -43,6 +73,52 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
       Effect.map((rows) => rows[0]?.id),
       Effect.orDie,
     ),
+  ),
+
+  sessionRecord: Effect.fn("SessionStore.sessionRecord")((id: string, after: number) =>
+    Effect.gen(function* () {
+      const [task] = yield* sql<{ content: string }>`SELECT i.content FROM inbox i JOIN session s
+          ON s.id = i.recipient_session_id AND s.message_id = i.id WHERE s.id = ${id}`
+
+      const received = yield* sql<{
+        at: number
+        senderType: string
+        senderSession: string | null
+        senderPlugin: string | null
+        content: string
+      }>`SELECT m.enqueued_at AS at, m.sender_type, m.sender_session_id AS sender_session, m.sender_plugin, m.content
+          FROM inbox m WHERE m.recipient_session_id = ${id} AND m.status = 'delivered'
+            AND m.recipient_execution_id > ${after}
+            AND m.id IS NOT (SELECT message_id FROM session WHERE id = ${id})
+            AND coalesce(m.request_id, '') NOT LIKE ${`${HANDOFF_REQUEST}%`}`
+
+      const sent = yield* sql<{ at: number; to: string; content: string }>`SELECT m.enqueued_at AS at,
+          m.recipient_session_id AS "to", m.content FROM inbox m
+        WHERE m.sender_type = 'agent' AND m.sender_machine IS NULL AND m.sender_session_id = ${id}
+          AND coalesce(m.sender_execution_id, 1) > ${after}`
+
+      const executions = yield* sql<{
+        id: number
+        at: number
+        outcome: string
+        reply: string | null
+        failure: string | null
+      }>`SELECT id, ended_at AS at, outcome, reply, failure FROM execution
+        WHERE session_id = ${id} AND outcome IS NOT NULL AND id > ${after}`
+
+      const entries: Array<RecordEntry> = [
+        ...received.map((r) => ({
+          kind: "received" as const,
+          at: r.at,
+          from: senderLabel({ type: r.senderType, session: r.senderSession, plugin: r.senderPlugin }),
+          content: r.content,
+        })),
+        ...sent.map((r) => ({ kind: "sent" as const, ...r })),
+        ...executions.map((r) => ({ kind: "execution" as const, ...r })),
+      ]
+
+      return { task: task?.content, entries: entries.toSorted((a, b) => a.at - b.at) }
+    }).pipe(Effect.orDie),
   ),
 
   sessionIdentity: Effect.fn("SessionStore.sessionIdentity")((id: string) =>

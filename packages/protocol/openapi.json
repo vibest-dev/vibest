@@ -76,6 +76,7 @@
       "owner",
       "remote"
     ],
+    "session.handoff": "owner",
     "session.archive": [
       "owner",
       "remote"
@@ -5716,6 +5717,260 @@
             }
           },
           "summary": "Stop session process"
+        }
+      },
+      "/api/session/{id}/handoff": {
+        "post": {
+          "tags": [
+            "session"
+          ],
+          "operationId": "session.handoff",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^ses_"
+                      },
+                      "harness": {
+                        "type": "string"
+                      },
+                      "provider": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "model": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "runtime": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "harness",
+                      "runtime",
+                      "message"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | SessionRefused | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/SessionRefusedEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession | UnknownMachine",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "AmbiguousSession | SessionBusy | MachineIncompatible | ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AmbiguousSessionEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/SessionBusyEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/MachineIncompatibleEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "HandoffRefused | NoHarnessChosen",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/HandoffRefusedEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoHarnessChosenEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "LaunchFailed",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/LaunchFailedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | HarnessUnavailable | PluginsNotActive | DaemonStopping",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/RuntimeUnreachableEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoRuntimeEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/MachineUnavailableEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/PluginsNotActiveEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "summary": "Hand a session over to another carrier",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "harness": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "provider": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "model": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "machine": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": true
+          }
         }
       },
       "/api/session/{id}/archive": {
@@ -23796,6 +24051,29 @@
           },
           "required": [
             "_tag",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "HandoffRefusedEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "HandoffRefused"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "id",
             "message"
           ],
           "additionalProperties": false

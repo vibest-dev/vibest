@@ -35,6 +35,30 @@ pub fn stop_from_values(values: &Values) -> Option<Command> {
     })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Handoff {
+    #[serde(skip)]
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub machine: Option<String>,
+}
+
+pub fn handoff_from_values(values: &Values) -> Option<Command> {
+    Some(Command::Handoff(Handoff {
+        id: non_empty_id(values)?,
+        harness: values.flag_string("harness"),
+        provider: values.flag_string("provider"),
+        model: values.flag_string("model"),
+        machine: non_empty_machine(values)?,
+    }))
+}
+
 pub fn archive_from_values(values: &Values) -> Option<Command> {
     Some(Command::Archive {
         id: non_empty_id(values)?,
@@ -123,6 +147,12 @@ pub fn run_interrupt(id: &str, machine: Option<&str>) -> ExitCode {
 pub fn run_stop(id: &str, machine: Option<&str>) -> ExitCode {
     let route = build_action_route(id, "stop", machine);
     execute_post_json_line(&route, None, Some)
+}
+
+pub fn run_handoff(handoff: &Handoff) -> ExitCode {
+    let route = build_action_route(&handoff.id, "handoff", None);
+    let payload = serde_json::to_value(handoff).unwrap_or(Value::Null);
+    execute_post_json_line(&route, Some(&payload), Some)
 }
 
 pub fn run_archive(id: &str, machine: Option<&str>, keep_worktree: bool) -> ExitCode {
@@ -246,6 +276,21 @@ mod tests {
             None
         );
         assert_eq!(parse(&["archive", ""]), None);
+    }
+
+    #[test]
+    fn parse_handoff_sends_only_the_flags_given() {
+        let Some(Command::Handoff(handoff)) = parse(&["handoff", "ses_1", "--harness", "pi"])
+        else {
+            panic!("handoff did not parse");
+        };
+        assert_eq!(handoff.id, "ses_1");
+        assert_eq!(
+            serde_json::to_string(&handoff).expect("serialize"),
+            r#"{"harness":"pi"}"#
+        );
+        assert_eq!(parse(&["handoff"]), None);
+        assert_eq!(parse(&["handoff", "ses_1", "extra"]), None);
     }
 
     #[test]

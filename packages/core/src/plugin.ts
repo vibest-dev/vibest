@@ -9,6 +9,7 @@ import { Clock, Context, Duration, Effect, Exit, Latch, Layer, Option, Predicate
 import { Agents } from "./agent/registry.ts"
 import { Bus } from "./bus.ts"
 import { Admission } from "./dispatch/admission.ts"
+import { HandoffPort } from "./dispatch/handoff-port.ts"
 import { PlatformNode } from "./effect/platform.ts"
 import { Harnesses } from "./harness/registry.ts"
 import { Subscriptions } from "./harness/subscriptions.ts"
@@ -565,6 +566,7 @@ export const node = LayerNode.make({
     Runtimes.node,
     Sends.node,
     Archive.node,
+    HandoffPort.node,
     Subscriptions.node,
     Summaries.node,
     PlatformNode.digest,

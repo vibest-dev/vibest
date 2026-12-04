@@ -3,7 +3,7 @@ import { Clock, Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import type { Migration } from "../migration.ts"
-import { SESSION_CHOICE_MIGRATION_ID, SESSION_WAITING_INDEX } from "../schema.sql.ts"
+import { PROCESS_LIVE_INDEX, SESSION_CHOICE_MIGRATION_ID, SESSION_WAITING_INDEX } from "../schema.sql.ts"
 
 type EventRow = {
   readonly position: number
@@ -162,6 +162,8 @@ export const sessionChoiceMigration: Migration = {
       yield* tx`ALTER TABLE session ADD COLUMN start TEXT`
       yield* tx`ALTER TABLE inbox ADD COLUMN enqueued_at INTEGER NOT NULL DEFAULT 0`
       yield* tx.unsafe(SESSION_WAITING_INDEX)
+      yield* tx`DROP INDEX process_live`
+      yield* tx.unsafe(PROCESS_LIVE_INDEX)
       yield* tx`UPDATE session SET (harness, provider, model, runtime) = (SELECT p.harness, p.provider, p.model, p.runtime
         FROM process p WHERE p.session_id = session.id ORDER BY p.id DESC LIMIT 1)
         WHERE EXISTS (SELECT 1 FROM process p WHERE p.session_id = session.id)`

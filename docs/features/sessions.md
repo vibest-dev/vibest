@@ -197,3 +197,29 @@ named inline entries extract the server name and surface non-blocking `warnings`
 `mcp.search`, and `codemode.declarations` to the allowlist, refuses disallowed servers with `Forbidden` before waking or
 connecting them across MCP, CodeMode, and Automation creation, and enforces the same allowlist during background
 execution of automations owned by that session.
+
+## S72. Handing a session to another harness
+
+`vibest handoff <id> --harness <h> [--provider <p>] [--model <m>]` moves a session to another harness, provider or
+model; the session id, worktree, issues, links and inbox stay. vibest checks the new choice first (plugins and
+preflight: an unknown harness or a model the harness does not list is refused at once with a non-zero exit, and nothing
+changes). For a running session it then starts the new harness beside the old one, in the session's own admission slot,
+and waits for it to be ready. If it does not start (it exits, or never becomes ready) the command exits non-zero with
+the reason, the ledger ends the new process as `launch_failed` with that reason, and the old harness keeps running its
+execution untouched. Once the new harness is ready, one switch records `session.handoff` (the new choice and who asked),
+makes it the session's process, ends the open execution as interrupted, puts the handoff input first in the inbox, and
+then ends the old harness (`handoff`). The handoff input is built only from vibest's records: the first task, the
+issues the session is on, the messages it received and sent, each execution's reply or failure, a note naming the
+previous harness and who handed it over, and a request to run git status and git diff; the oldest entries are cut first
+with a note when it is long. A stopped session only has its choice switched; its next input starts the new harness. A
+second handoff while one runs is refused ("a handoff is in progress"); the entry session is refused (bare
+`vibest --harness` switches it, recorded the same way); `--machine` other than this machine is refused with
+"cross-machine handoff comes with remote sync". A vibestd restart during a handoff ends the unfinished new process and
+the session stays on its old harness. A plugin hands off with `ctx.session.handoff(id, choice)`, recorded as the
+plugin.
+
+## S73. Handing a session back
+
+Handing a session back to a harness and provider it ran on before resumes that harness session (its own conversation)
+instead of a fresh one, and its handoff input holds only what happened since it left. A message waiting for the session
+during a handoff is delivered once, after the handoff input, to the new harness.

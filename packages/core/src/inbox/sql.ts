@@ -19,6 +19,8 @@ import { isLiveSession, nearestAlive, openExecution } from "../session/sql.ts"
 
 type InboxKey = { readonly session: string; readonly id: number }
 
+export const HANDOFF_REQUEST = "handoff:"
+
 const decodeInbox = Schema.decodeUnknownEffect(Schema.Array(InboxRow))
 
 export const inboxWhere = (
@@ -36,7 +38,11 @@ export const inboxIn = (sql: SqlClient.SqlClient, recipient: string, ids: Readon
 export const findSend = (sql: SqlClient.SqlClient, sessionId: string, status: InboxStatus) => {
   const notDelegation = sql`NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`
 
-  return inboxWhere(sql, sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation}`)
+  return inboxWhere(
+    sql,
+    sql`m.recipient_session_id = ${sessionId} AND m.status = ${status} AND ${notDelegation}`,
+    sql`coalesce(m.request_id, '') LIKE ${`${HANDOFF_REQUEST}%`} DESC, m.id`,
+  )
 }
 
 export const untakenTask = (sql: SqlClient.SqlClient, id: string) =>

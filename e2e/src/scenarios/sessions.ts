@@ -16,6 +16,7 @@ import {
 import { alive, expect, row, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 import { piProject } from "./exits.ts"
+import handoff from "./handoff.ts"
 import sessionStop from "./session-stop.ts"
 
 type ListedGit = {
@@ -617,4 +618,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default [...checks, ...sessionStop]
+export default [...checks, ...sessionStop, ...handoff]

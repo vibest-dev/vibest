@@ -23,6 +23,7 @@ import { ChildProcessSpawner } from "effect/process"
 
 import { type SessionRow, terminalOf, exitedAt } from "./database/rows.ts"
 import { type Accepted, Dispatch, type LinkRefused, type RunInput } from "./dispatch/dispatch.ts"
+import type { Handoff } from "./dispatch/handoff-port.ts"
 import { PlatformNode } from "./effect/platform.ts"
 import { raisesSeen } from "./project/activity.ts"
 import { projectRoot, workspaceGit } from "./project/create.ts"
@@ -58,6 +59,8 @@ export { CONFIRM_TIMEOUT, READY_TIMEOUT, STOP_WAIT } from "./session/executions.
 export { HOOK_GRACE, START_TIMEOUT } from "./session/reconcile.ts"
 
 export { defaultSessionName, type Accepted, type RunInput } from "./dispatch/dispatch.ts"
+
+export type { HandedOff, HandoffInput } from "./dispatch/handoff-port.ts"
 
 const LIST_CONCURRENCY = 8
 
@@ -115,6 +118,7 @@ export interface Interface {
     | Issue.NoSuchIssue
     | Issue.AmbiguousIssue
   >
+  readonly handoff: Handoff
   readonly send: (id: string, message: string, sender?: Sender, request?: string) => Effect.Effect<void, NoSuchSession>
   readonly admit: (
     sender: { readonly sessionId: string; readonly projectId: string },
@@ -170,7 +174,7 @@ export const make = Effect.gen(function* () {
   const { worktreeOf } = yield* Launcher.Service
   const { send, admit, interrupt, userPrompt, typeTaken } = yield* Delivery.Service
   const reconcile = yield* Reconcile.Service
-  const { run } = yield* Dispatch.Service
+  const { run, handoff } = yield* Dispatch.Service
   const { archive, stop } = yield* Archive.Service
   const { outdated, restart } = yield* Update.Service
   const seenLocked = yield* KeyedMutex.make<string>()
@@ -301,6 +305,7 @@ export const make = Effect.gen(function* () {
 
   return Service.of({
     run,
+    handoff,
     send,
     admit,
     interrupt,

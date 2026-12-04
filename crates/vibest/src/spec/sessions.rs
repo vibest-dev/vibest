@@ -217,6 +217,34 @@ pub const STOP: CommandSpec = CommandSpec::new(
 .summary("End a session process; the next send resumes it")
 .params(SESSION_TARGET_PARAMS);
 
+const HANDOFF_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Arg(SESSION_ID),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "harness",
+        "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "provider",
+        "The provider. With --harness, leave it out for that harness's default",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "model",
+        "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "machine",
+        "The machine to run the session on (vibest machine ls)",
+    )),
+];
+
+pub const HANDOFF: CommandSpec = CommandSpec::new(
+    "handoff",
+    "hand this session over to another harness, provider, model or machine; the session id and conversation continue",
+)
+.group("Sessions")
+.summary("hand this session over to another harness, provider, model or machine; the session id and conversation continue")
+.params(HANDOFF_PARAMS);
+
 const ARCHIVE_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(SESSION_ID),
     ParamSpec::Flag(SESSION_MACHINE),

@@ -21,7 +21,14 @@ import { Machines } from "../machine/machines.ts"
 import { type At, Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 
-type Routed = "session.send" | "session.interrupt" | "session.stop" | "session.archive" | "session.get" | "session.peek"
+type Routed =
+  | "session.send"
+  | "session.interrupt"
+  | "session.stop"
+  | "session.handoff"
+  | "session.archive"
+  | "session.get"
+  | "session.peek"
 
 type Local<A, E, R> = (id: string) => Effect.Effect<A, E, R>
 

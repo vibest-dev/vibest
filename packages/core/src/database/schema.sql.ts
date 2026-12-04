@@ -156,6 +156,8 @@ export const PROJECT_TABLE = `CREATE TABLE project (
 
 export const SESSION_WAITING_INDEX = `CREATE INDEX session_waiting ON session (machine, created_at) WHERE ended_at IS NULL`
 
+export const PROCESS_LIVE_INDEX = `CREATE INDEX process_live ON process (session_id) WHERE ended_at IS NULL`
+
 export const CORE_PROJECTION_SCHEMA = [
   PROJECT_TABLE,
   `CREATE TABLE project_repository (
@@ -218,7 +220,7 @@ export const CORE_PROJECTION_SCHEMA = [
     end_reason           TEXT,
     PRIMARY KEY (session_id, id)
   ) STRICT`,
-  `CREATE UNIQUE INDEX process_live ON process (session_id) WHERE ended_at IS NULL`,
+  PROCESS_LIVE_INDEX,
   `CREATE INDEX process_terminal ON process (runtime, terminal) WHERE ended_at IS NULL AND terminal IS NOT NULL`,
   `CREATE TABLE execution (
     session_id   TEXT NOT NULL,

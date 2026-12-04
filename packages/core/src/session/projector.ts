@@ -34,6 +34,14 @@ export const layer = Layer.effectDiscard(
           ${data.provider ?? null}, ${data.model ?? null}, ${data.runtime}, ${data.machine},
           ${data.start === undefined ? null : JSON.stringify(data.start)})`
     })
+    yield* bus.project(SessionEvent.Handoff, (event) => {
+      const { data } = event
+
+      return sql`UPDATE session SET harness = ${data.harness}, provider = ${data.provider ?? null},
+          model = ${data.model ?? null}, runtime = ${data.runtime}, machine = ${data.machine},
+          process_id = coalesce(${data.process ?? null}, process_id)
+        WHERE id = ${data.sessionId}`
+    })
     yield* bus.project(
       SessionEvent.Renamed,
       (event) => sql`UPDATE session SET name = ${event.data.name} WHERE id = ${event.data.sessionId}`,
@@ -66,13 +74,27 @@ export const layer = Layer.effectDiscard(
       active((event) => {
         const { data } = event
 
+        const live = sql<{ n: number }>`SELECT count(*) AS n FROM process
+          WHERE session_id = ${data.sessionId} AND ended_at IS NULL`.pipe(
+          Effect.flatMap(([row]) =>
+            (row?.n ?? 0) > (data.candidate === true ? 1 : 0)
+              ? Effect.die(new Error(`${data.sessionId} already has a live process`))
+              : Effect.void,
+          ),
+        )
+
         return Effect.andThen(
-          sql`INSERT INTO process (id, session_id, harness, provider, model, routing, harness_session_id, runtime, terminal,
+          live,
+          Effect.andThen(
+            sql`INSERT INTO process (id, session_id, harness, provider, model, routing, harness_session_id, runtime, terminal,
               pid, started_at, placed_at)
             VALUES (${data.processId}, ${data.sessionId}, ${data.harness}, ${data.provider ?? null}, ${data.model ?? null},
               ${data.routing === undefined ? null : JSON.stringify(data.routing)}, ${data.resume ?? null}, ${data.runtime},
               ${data.terminal === undefined ? null : canonicalTarget(data.terminal)}, ${data.pid ?? null}, ${event.created}, ${data.terminal === undefined ? null : event.created})`,
-          sql`UPDATE session SET process_id = ${data.processId} WHERE id = ${data.sessionId}`,
+            data.candidate === true
+              ? Effect.void
+              : sql`UPDATE session SET process_id = ${data.processId} WHERE id = ${data.sessionId}`,
+          ),
         )
       }),
     )

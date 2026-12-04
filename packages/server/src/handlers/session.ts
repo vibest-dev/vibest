@@ -87,6 +87,20 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         } satisfies AgentSender
       })
 
+    const callerSender = Effect.gen(function* () {
+      const caller = yield* Caller
+
+      const fromSession = Predicate.isTagged(caller, "Session")
+        ? yield* remoteStore.senderOf(caller.sessionId)
+        : undefined
+
+      return Predicate.isTagged(caller, "Remote")
+        ? ((yield* remoteSender(caller, undefined)) ?? { type: "user" as const })
+        : fromSession === undefined
+          ? { type: "user" as const }
+          : { type: "agent" as const, ...fromSession }
+    })
+
     const startedByRemote = (
       scope: NonNullable<Parameters<typeof sessionStore.resolveSession>[1]>,
       id: string,
@@ -680,24 +694,17 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           managed("session.stop", input).pipe(
             Effect.flatMap((resolved) =>
               Effect.gen(function* () {
-                const caller = yield* Caller
-
-                const fromSession = Predicate.isTagged(caller, "Session")
-                  ? yield* remoteStore.senderOf(caller.sessionId)
-                  : undefined
-
-                const by = Predicate.isTagged(caller, "Remote")
-                  ? ((yield* remoteSender(caller, undefined)) ?? { type: "user" as const })
-                  : fromSession === undefined
-                    ? { type: "user" as const }
-                    : { type: "agent" as const, ...fromSession }
-
-                const { message } = yield* sessions.stop(resolved, by)
+                const { message } = yield* sessions.stop(resolved, yield* callerSender)
 
                 return { id: resolved, message }
               }),
             ),
           ),
+        ),
+      )
+      .handle("session.handoff", ({ params: { id }, payload }) =>
+        managed("session.handoff", id).pipe(
+          Effect.flatMap((resolved) => Effect.flatMap(callerSender, (by) => sessions.handoff(resolved, payload, by))),
         ),
       )
       .handle("session.archive", ({ params: { id }, payload: { machine, keepWorktree } }) =>

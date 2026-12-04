@@ -164,6 +164,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     interrupt: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     archive: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     stop: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
+    handoff: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     get: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     peek: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     seen: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),

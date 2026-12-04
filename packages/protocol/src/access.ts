@@ -30,6 +30,7 @@ export const ACCESS = {
   "session.send": ["owner", "session", "remote"],
   "session.interrupt": ["owner", "remote"],
   "session.stop": ["owner", "remote"],
+  "session.handoff": "owner",
   "session.archive": ["owner", "remote"],
   "session.link": "agent",
   "session.unlink": "agent",

@@ -43,6 +43,22 @@ export const SpawnSuccess = Schema.Struct({
   notes: Schema.optional(Schema.Array(MachineNote)),
 })
 
+export const HandoffPayload = Schema.Struct({
+  harness: Schema.optional(Schema.String),
+  provider: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  machine: Schema.optional(MachineName),
+})
+
+export const HandoffSuccess = Schema.Struct({
+  id: SessionId,
+  harness: Schema.String,
+  provider: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  runtime: Schema.String,
+  message: Schema.String,
+})
+
 export const LaunchPayload = Schema.Struct({
   projectId: Schema.optional(Schema.String),
   sessionId: Schema.optional(Schema.String),
