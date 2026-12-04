@@ -19,7 +19,7 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { defaultSessionName } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
-import type { RemoteSessionSync, SpawnPayload } from "@vibest/protocol/payloads"
+import type { RemoteSessionSync, RunPayload } from "@vibest/protocol/payloads"
 import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import type { SessionInfo } from "@vibest/protocol/schemas"
 import { Layout } from "@vibest/schema/layout"
@@ -253,7 +253,7 @@ const make = Effect.gen(function* () {
 
   const place = Effect.fn("Remote.place")(function* (
     machine: string,
-    input: SpawnPayload,
+    input: RunPayload,
     from: { readonly project: string; readonly session: string },
     links: {
       readonly from: ReadonlyArray<string>
@@ -533,7 +533,7 @@ const make = Effect.gen(function* () {
 
     run: Effect.fn("Remote.run")(function* (
       machine: string,
-      input: SpawnPayload,
+      input: RunPayload,
       from: { readonly project: string; readonly session: string },
       links: {
         readonly from: ReadonlyArray<string>

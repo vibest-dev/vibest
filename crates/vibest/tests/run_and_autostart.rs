@@ -224,8 +224,8 @@ fn run_spawns_with_full_payload_base64_attachments_uuid_and_drop_retry() {
     );
     assert_eq!(reqs.len(), 4);
     assert_eq!(reqs[1].method, "POST");
-    assert_eq!(reqs[1].route, "/api/session/spawn");
-    assert_eq!(reqs[3].route, "/api/session/spawn");
+    assert_eq!(reqs[1].route, "/api/session/run");
+    assert_eq!(reqs[3].route, "/api/session/run");
 
     let first_body: Value = serde_json::from_str(&reqs[1].body).expect("parse first body");
     let second_body: Value = serde_json::from_str(&reqs[3].body).expect("parse second body");
@@ -372,7 +372,7 @@ finally:
 }
 
 #[test]
-fn requested_timeout_does_not_retry_session_spawn() {
+fn requested_timeout_does_not_retry_session_run() {
     let dir = TempDir::new("spawn-timeout-no-retry");
     let sock = dir.0.join("vibest.sock");
     let listener = UnixListener::bind(&sock).expect("bind unix socket");
@@ -386,7 +386,7 @@ fn requested_timeout_does_not_retry_session_spawn() {
         let (mut stream, _) = listener.accept().expect("accept spawn");
         let req = read_http_request(&mut stream);
         assert_eq!(req.method, "POST");
-        assert_eq!(req.route, endpoints::SESSION_SPAWN.path);
+        assert_eq!(req.route, endpoints::SESSION_RUN.path);
         hits_for_server.fetch_add(1, Ordering::SeqCst);
         thread::sleep(Duration::from_millis(120));
         let _ = stream.write_all(
@@ -420,7 +420,7 @@ fn requested_timeout_does_not_retry_session_spawn() {
         ping,
         |c, _, req_id| async move {
             c.post_json(
-                endpoints::SESSION_SPAWN.path,
+                endpoints::SESSION_RUN.path,
                 &json!({ "prompt": "slow", "request": req_id }),
             )
             .await

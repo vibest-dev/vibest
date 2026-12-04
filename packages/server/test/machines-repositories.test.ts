@@ -209,7 +209,7 @@ describe("remote.sessionSync for a project of several repositories", () => {
         yield* add("s", "https://host/o/s")
 
         const refused = yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
           }),
         )
@@ -233,7 +233,7 @@ describe("remote.sessionSync for a project of several repositories", () => {
         const project = yield* a.db.project.createProject(root, [{ path: child, remote: REMOTE }])
         const { asEntry } = yield* entryOn({ ...a, project, directory: root })
         yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
           }),
         )

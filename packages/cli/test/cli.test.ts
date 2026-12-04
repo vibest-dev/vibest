@@ -180,7 +180,7 @@ describe("vibest run links and vibest session link/unlink", () => {
 
         if (req.method === "GET" && url.pathname === "/api/harness") return replyJson(res, [])
 
-        if (req.method === "POST" && url.pathname === "/api/session/spawn") {
+        if (req.method === "POST" && url.pathname === "/api/session/run") {
           const params = JSON.parse((await readBody(req)) || "{}") as SpawnCall
           spawns.push(params)
 

@@ -125,7 +125,7 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
 
     const spawn = (runtime = "view") =>
       here(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {}, runtime },
         }),
       )

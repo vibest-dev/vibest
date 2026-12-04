@@ -90,7 +90,7 @@ describe("vibest.sock", () => {
       const c = asCli(yield* client, repo)
       const spawner = yield* asEntry(yield* client, repo)
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -107,7 +107,7 @@ describe("vibest.sock", () => {
         { id },
       )
 
-      const sharer = yield* spawner["server.session"]["session.spawn"]({
+      const sharer = yield* spawner["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -153,7 +153,7 @@ describe("vibest.sock", () => {
       const c = asCli(yield* client, repo)
       const spawner = yield* asEntry(yield* client, repo)
 
-      const first = yield* spawner["server.session"]["session.spawn"]({
+      const first = yield* spawner["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -164,7 +164,7 @@ describe("vibest.sock", () => {
       })
 
       assert.deepStrictEqual(
-        yield* spawner["server.session"]["session.spawn"]({
+        yield* spawner["server.session"]["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it", request: "spawn-1" },
         }),
         first,
@@ -232,7 +232,7 @@ describe("vibest.sock", () => {
       const c = asCli(raw, yield* makeRepository)
       const spawner = yield* asEntry(raw, yield* makeRepository)
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "cursor", prompt: "work" },
       })
 
@@ -276,11 +276,11 @@ describe("vibest.sock", () => {
       const exact = "e".repeat(500)
       const prompt = "p".repeat(501)
 
-      const fit = yield* spawner["server.session"]["session.spawn"]({
+      const fit = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: exact },
       })
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt },
       })
 
@@ -331,7 +331,7 @@ describe("vibest.sock", () => {
       const c = asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -428,7 +428,7 @@ describe("vibest.sock", () => {
       const c = asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -624,7 +624,7 @@ describe("vibest.sock", () => {
       const a = yield* asEntry(repo, "p1")
       const b = yield* asEntry(yield* makeRepository, "p2")
 
-      const { id } = yield* a["server.session"]["session.spawn"]({
+      const { id } = yield* a["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 

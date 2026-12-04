@@ -22,13 +22,13 @@ describe("Session graph links RPC", () => {
       const fromEntry = yield* asEntry(base, repo)
       const fromOtherEntry = yield* asEntry(base, otherRepo)
 
-      const a = yield* fromEntry["server.session"]["session.spawn"]({
+      const a = yield* fromEntry["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "a" },
       })
 
       const refA = { id: a.id }
 
-      const b = yield* fromEntry["server.session"]["session.spawn"]({
+      const b = yield* fromEntry["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -40,7 +40,7 @@ describe("Session graph links RPC", () => {
 
       const refB = { id: b.id }
 
-      const c = yield* fromEntry["server.session"]["session.spawn"]({
+      const c = yield* fromEntry["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -51,13 +51,13 @@ describe("Session graph links RPC", () => {
         },
       })
 
-      const d = yield* fromEntry["server.session"]["session.spawn"]({
+      const d = yield* fromEntry["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "d" },
       })
 
       const refD = { id: d.id }
 
-      const otherChild = yield* fromOtherEntry["server.session"]["session.spawn"]({
+      const otherChild = yield* fromOtherEntry["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -155,7 +155,7 @@ describe("Session graph links RPC", () => {
       assert.strictEqual(crossProject._tag, "Forbidden")
 
       const remoteLinks = yield* Effect.flip(
-        fromEntry["server.session"]["session.spawn"]({
+        fromEntry["server.session"]["session.run"]({
           payload: {
             agent: "general",
             callerEnv: {},

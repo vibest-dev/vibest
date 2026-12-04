@@ -345,6 +345,7 @@ export const make = Effect.gen(function* () {
           runtime: followedShare === undefined ? input.runtime : runtimeOf(followedShare),
           parentRuntime,
           machines: yield* machinesListing,
+          ...(boundIssue !== undefined && { issues: [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }] }),
         },
         ownLaunch?.decidedBy,
       )

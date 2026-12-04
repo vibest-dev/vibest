@@ -69,7 +69,7 @@ const RUN_PARAMS: &[ParamSpec] = &[
     )),
     ParamSpec::Flag(FlagSpec::new(
         "env",
-        "KEY=VALUE for the harness. Not saved: pass it again when the session opens a new terminal",
+        "KEY=VALUE for the harness, for a start that happens now. Never saved: a run that would wait for a free slot is refused, and a later resume starts without it",
         ValueKind::KeyValue,
         Count::Repeated {
             min: Some(1),

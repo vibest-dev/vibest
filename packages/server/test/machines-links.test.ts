@@ -18,13 +18,13 @@ describe("cross-machine directed session graph", () => {
       const { a, b, entryId, asEntry } = yield* twoMachines()
 
       const local = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", prompt: "local worker", callerEnv: {} },
         }),
       )
 
       const remote = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "remote worker", callerEnv: {} },
         }),
       )
@@ -148,13 +148,13 @@ describe("cross-machine directed session graph", () => {
       const { a, b, asEntry } = yield* twoMachines()
 
       const local = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", prompt: "local sibling", callerEnv: {} },
         }),
       )
 
       const remote = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: {
             agent: "general",
             machine: "mb",
@@ -195,13 +195,13 @@ describe("cross-machine directed session graph", () => {
       )
 
       const onMb = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "on b", callerEnv: {} },
         }),
       )
 
       const onMc = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mc", prompt: "on c", callerEnv: {} },
         }),
       )
@@ -237,11 +237,11 @@ describe("cross-machine directed session graph", () => {
         const { a, b, asEntry } = yield* twoMachines()
 
         const s1 = yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({ payload: { agent: "general", prompt: "s1", callerEnv: {} } }),
+          a.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "s1", callerEnv: {} } }),
         )
 
         const s2 = yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({ payload: { agent: "general", prompt: "s2", callerEnv: {} } }),
+          a.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "s2", callerEnv: {} } }),
         )
 
         const r1 = { id: s1.id }
@@ -276,7 +276,7 @@ describe("cross-machine directed session graph", () => {
 
         const invalidSpawn = yield* Effect.flip(
           asEntry(
-            a.raw["server.session"]["session.spawn"]({
+            a.raw["server.session"]["session.run"]({
               payload: {
                 agent: "general",
                 machine: "mb",
@@ -292,7 +292,7 @@ describe("cross-machine directed session graph", () => {
         assert.lengthOf(b.spawns, 0)
 
         const remote = yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: { agent: "general", machine: "mb", prompt: "r1", callerEnv: {} },
           }),
         )
@@ -354,13 +354,13 @@ describe("cross-machine directed session graph", () => {
       )
 
       const onMb = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "on b", callerEnv: {} },
         }),
       )
 
       const onMc = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mc", prompt: "on c", callerEnv: {} },
         }),
       )
@@ -425,7 +425,7 @@ describe("cross-machine directed session graph", () => {
         }
 
         const local = yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({ payload: { agent: "general", prompt: "local", callerEnv: {} } }),
+          a.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "local", callerEnv: {} } }),
         )
 
         const asLocal = asSession(local.id, a.project, a.directory)
@@ -489,7 +489,7 @@ describe("cross-machine directed session graph", () => {
         yield* until(b.run(inboxOf(r1Id)), (rows) => rows.some((r) => r.content.includes("resolved-13-chars")))
 
         const localWithRemote = yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: {
               agent: "general",
               prompt: "spawned with unqualified remote",
@@ -546,7 +546,7 @@ describe("cross-machine directed session graph", () => {
         })
 
         const peer = yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({ payload: { agent: "general", prompt: "peer", callerEnv: {} } }),
+          a.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "peer", callerEnv: {} } }),
         )
 
         const ambigLiveLink = yield* Effect.flip(
@@ -565,7 +565,7 @@ describe("cross-machine directed session graph", () => {
 
         const ambigLiveSpawn = yield* Effect.flip(
           asEntry(
-            a.raw["server.session"]["session.spawn"]({
+            a.raw["server.session"]["session.run"]({
               payload: {
                 agent: "general",
                 prompt: "colliding --with",

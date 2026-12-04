@@ -89,7 +89,7 @@ describe("the remote caller", () => {
       assert.deepStrictEqual(yield* remotes, [{ id: remote, name: "mac-mini-2" }])
 
       const refused: ReadonlyArray<Effect.Effect<unknown, unknown>> = [
-        client["server.session"]["session.spawn"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
+        client["server.session"]["session.run"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
         client["server.session"]["session.claim"]({
           payload: { agent: "coordinator", fresh: false, terminal: { id: "t1" } },
         }),

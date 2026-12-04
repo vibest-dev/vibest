@@ -606,10 +606,10 @@ pub mod endpoints {
         path: "/api/session/link",
         sse: false,
     };
-    pub const SESSION_SPAWN: Endpoint = Endpoint {
-        id: "session.spawn",
+    pub const SESSION_RUN: Endpoint = Endpoint {
+        id: "session.run",
         method: HttpMethod::Post,
-        path: "/api/session/spawn",
+        path: "/api/session/run",
         sse: false,
     };
     pub const SESSION_UNLINK: Endpoint = Endpoint {
@@ -774,7 +774,7 @@ pub mod endpoints {
         SESSION_CLAIM,
         SESSION_LAUNCH,
         SESSION_LINK,
-        SESSION_SPAWN,
+        SESSION_RUN,
         SESSION_UNLINK,
         SESSION_GET,
         SESSION_ARCHIVE,
@@ -4962,34 +4962,34 @@ pub struct SessionLinkResponse {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionSpawnRequestFilesItem {
+pub struct SessionRunRequestFilesItem {
     pub name: String,
     pub content: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionSpawnRequestFromItem {
+pub struct SessionRunRequestFromItem {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionSpawnRequestToItem {
+pub struct SessionRunRequestToItem {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionSpawnRequestWithItem {
+pub struct SessionRunRequestWithItem {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionSpawnRequest {
+pub struct SessionRunRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub prompt: String,
@@ -5018,19 +5018,19 @@ pub struct SessionSpawnRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub files: Option<Vec<SessionSpawnRequestFilesItem>>,
+    pub files: Option<Vec<SessionRunRequestFilesItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub from: Option<Vec<SessionSpawnRequestFromItem>>,
+    pub from: Option<Vec<SessionRunRequestFromItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub to: Option<Vec<SessionSpawnRequestToItem>>,
+    pub to: Option<Vec<SessionRunRequestToItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub with: Option<Vec<SessionSpawnRequestWithItem>>,
+    pub with: Option<Vec<SessionRunRequestWithItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub issue: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum SessionSpawnResponseTraceItemOutcome {
+pub enum SessionRunResponseTraceItemOutcome {
     #[serde(rename = "ok")]
     Ok,
     #[serde(rename = "refused")]
@@ -5042,7 +5042,7 @@ pub enum SessionSpawnResponseTraceItemOutcome {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionSpawnResponseTraceItemChangesItem {
+pub struct SessionRunResponseTraceItemChangesItem {
     pub field: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<serde_json::Value>,
@@ -5053,12 +5053,12 @@ pub struct SessionSpawnResponseTraceItemChangesItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionSpawnResponseTraceItem {
+pub struct SessionRunResponseTraceItem {
     pub plugin: String,
     pub hook: String,
-    pub outcome: SessionSpawnResponseTraceItemOutcome,
+    pub outcome: SessionRunResponseTraceItemOutcome,
     pub ms: f64,
-    pub changes: Vec<SessionSpawnResponseTraceItemChangesItem>,
+    pub changes: Vec<SessionRunResponseTraceItemChangesItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -5066,7 +5066,7 @@ pub struct SessionSpawnResponseTraceItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionSpawnResponseNotesItem {
+pub struct SessionRunResponseNotesItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin: Option<String>,
     pub message: String,
@@ -5075,7 +5075,7 @@ pub struct SessionSpawnResponseNotesItem {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SessionSpawnResponse {
+pub struct SessionRunResponse {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine: Option<String>,
@@ -5086,9 +5086,9 @@ pub struct SessionSpawnResponse {
     pub model: Option<String>,
     #[serde(rename = "decidedBy")]
     pub decided_by: BTreeMap<String, String>,
-    pub trace: Vec<SessionSpawnResponseTraceItem>,
+    pub trace: Vec<SessionRunResponseTraceItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notes: Option<Vec<SessionSpawnResponseNotesItem>>,
+    pub notes: Option<Vec<SessionRunResponseNotesItem>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

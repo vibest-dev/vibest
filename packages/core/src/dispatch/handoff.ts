@@ -242,6 +242,9 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           runtime: from.runtime || undefined,
           parentRuntime: undefined,
           machines: yield* machinesListing,
+          issues: (yield* issueStore.list(session.projectId))
+            .filter((issue) => issue.sessions.includes(id))
+            .map((issue) => ({ ref: `I-${issue.number}`, title: issue.title })),
           handoff: {
             from: {
               harness: from.harness,

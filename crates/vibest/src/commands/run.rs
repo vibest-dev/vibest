@@ -9,9 +9,9 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use vibest_api::Client;
 use vibest_api_types::{
-    HarnessListResponse, PingResult, SessionSpawnRequest, SessionSpawnRequestFilesItem,
-    SessionSpawnRequestFromItem, SessionSpawnRequestToItem, SessionSpawnRequestWithItem,
-    SessionSpawnResponse, capabilities, endpoints,
+    HarnessListResponse, PingResult, SessionRunRequest, SessionRunRequestFilesItem,
+    SessionRunRequestFromItem, SessionRunRequestToItem, SessionRunRequestWithItem,
+    SessionRunResponse, capabilities, endpoints,
 };
 
 use crate::caller::{CallerContext, agent_session_from_env};
@@ -109,7 +109,7 @@ fn map_non_empty<T>(items: &[String], map: impl Fn(String) -> T) -> Option<Vec<T
 pub fn read_attachments(
     cwd: &Path,
     files: &[String],
-) -> Result<Vec<SessionSpawnRequestFilesItem>, String> {
+) -> Result<Vec<SessionRunRequestFilesItem>, String> {
     let mut out = Vec::with_capacity(files.len());
     for file in files {
         let resolved = resolve_lexical_path(cwd, file);
@@ -127,7 +127,7 @@ pub fn read_attachments(
             .file_name()
             .map(|part| part.to_string_lossy().into_owned())
             .unwrap_or_default();
-        out.push(SessionSpawnRequestFilesItem {
+        out.push(SessionRunRequestFilesItem {
             name,
             content: STANDARD.encode(&bytes),
         });
@@ -138,11 +138,11 @@ pub fn read_attachments(
 fn build_spawn_request(
     command: &RunCommand,
     prompt: &str,
-    files: &[SessionSpawnRequestFilesItem],
+    files: &[SessionRunRequestFilesItem],
     request_id: Option<String>,
     caller_env: BTreeMap<String, String>,
-) -> SessionSpawnRequest {
-    SessionSpawnRequest {
+) -> SessionRunRequest {
+    SessionRunRequest {
         name: command.title.clone(),
         prompt: prompt.to_string(),
         harness: command.harness.clone(),
@@ -158,15 +158,15 @@ fn build_spawn_request(
         machine: command.machine.clone(),
         project: command.project.clone(),
         files: (!files.is_empty()).then(|| files.to_vec()),
-        from: map_non_empty(&command.from, |id| SessionSpawnRequestFromItem {
+        from: map_non_empty(&command.from, |id| SessionRunRequestFromItem {
             id,
             machine: None,
         }),
-        to: map_non_empty(&command.to, |id| SessionSpawnRequestToItem {
+        to: map_non_empty(&command.to, |id| SessionRunRequestToItem {
             id,
             machine: None,
         }),
-        with: map_non_empty(&command.with, |id| SessionSpawnRequestWithItem {
+        with: map_non_empty(&command.with, |id| SessionRunRequestWithItem {
             id,
             machine: None,
         }),
@@ -183,7 +183,7 @@ struct SpawnOutput<'a> {
     notes: Vec<&'a str>,
 }
 
-fn spawn_output(spawned: &SessionSpawnResponse) -> SpawnOutput<'_> {
+fn spawn_output(spawned: &SessionRunResponse) -> SpawnOutput<'_> {
     SpawnOutput {
         id: &spawned.id,
         machine: spawned.machine.as_deref(),
@@ -201,10 +201,10 @@ async fn attempt_spawn(
     ping: &PingResult,
     command: &RunCommand,
     prompt: &str,
-    attachments: &[SessionSpawnRequestFilesItem],
+    attachments: &[SessionRunRequestFilesItem],
     request_id: Option<String>,
     caller_env: &BTreeMap<String, String>,
-) -> Result<SessionSpawnResponse, RequestedFailure> {
+) -> Result<SessionRunResponse, RequestedFailure> {
     if command.runtime.is_some() && !ping_has_capability(ping, capabilities::SPAWN_RUNTIME) {
         return Err(RequestedFailure::Validation(NO_SPAWN_RUNTIME.to_string()));
     }
@@ -230,7 +230,7 @@ async fn attempt_spawn(
     let payload = build_spawn_request(command, prompt, attachments, request_id, caller_env.clone());
     client
         .without_timeout()
-        .post_json(endpoints::SESSION_SPAWN.path, &payload)
+        .post_json(endpoints::SESSION_RUN.path, &payload)
         .await
         .map_err(RequestedFailure::Api)
 }
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn format_spawn_output_matches_typescript_key_order() {
-        let local = SessionSpawnResponse {
+        let local = SessionRunResponse {
             id: "ses_1".to_string(),
             machine: None,
             harness: "claude".to_string(),
@@ -364,7 +364,7 @@ mod tests {
             r#"{"id":"ses_1"}"#
         );
 
-        let remote = SessionSpawnResponse {
+        let remote = SessionRunResponse {
             machine: Some("mini".to_string()),
             ..local
         };

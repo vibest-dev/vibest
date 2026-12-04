@@ -53,7 +53,7 @@
       "owner",
       "remote"
     ],
-    "session.spawn": "agent",
+    "session.run": "agent",
     "session.launch": [
       "user",
       "remote"
@@ -3507,12 +3507,12 @@
           "summary": "Peek session terminal"
         }
       },
-      "/api/session/spawn": {
+      "/api/session/run": {
         "post": {
           "tags": [
             "session"
           ],
-          "operationId": "session.spawn",
+          "operationId": "session.run",
           "parameters": [],
           "security": [],
           "responses": {
@@ -3886,7 +3886,7 @@
               }
             }
           },
-          "summary": "Spawn session",
+          "summary": "Run session",
           "requestBody": {
             "content": {
               "application/json": {

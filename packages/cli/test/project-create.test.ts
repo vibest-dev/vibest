@@ -382,7 +382,7 @@ describe("multi-repository isolated workspace", () => {
       const { id } = yield* authed(
         raw,
         sessionHeaders({ sessionId, repositoryRoot: app, projectId: String(projectId) }),
-      )["server.session"]["session.spawn"]({
+      )["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -429,7 +429,7 @@ describe("multi-repository isolated workspace", () => {
       const { id } = yield* authed(
         raw,
         sessionHeaders({ sessionId, repositoryRoot: workspace, projectId: String(projectId) }),
-      )["server.session"]["session.spawn"]({
+      )["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 

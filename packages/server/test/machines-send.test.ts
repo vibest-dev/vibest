@@ -25,7 +25,7 @@ describe("a Send retried with the same request across machines", () => {
       const { a, b, entryId, asEntry } = yield* twoMachines()
 
       const spawned = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "ask me", callerEnv: {} },
         }),
       )
@@ -120,7 +120,7 @@ describe("a Send retried with the same request across machines", () => {
       yield* until(b.cli(b.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "connected")
 
       const midOnB = (yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "mid", callerEnv: {} },
         }),
       )).id
@@ -129,7 +129,7 @@ describe("a Send retried with the same request across machines", () => {
         withHeaders(effect, sessionHeaders({ sessionId: midOnB, projectId: b.project, repositoryRoot: b.directory }))
 
       const leafOnC = (yield* asMid(
-        b.raw["server.session"]["session.spawn"]({
+        b.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mc", prompt: "leaf", callerEnv: {} },
         }),
       )).id

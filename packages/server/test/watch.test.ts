@@ -103,7 +103,7 @@ describe("Watch", () => {
         [[entryId, "coordinator", null]],
       )
 
-      const { id } = yield* entryClient["server.session"]["session.spawn"]({
+      const { id } = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -148,7 +148,7 @@ describe("Watch", () => {
       const { next, c } = yield* watching(repo)
       yield* next(isSnapshot)
 
-      const { id } = yield* entryClient["server.session"]["session.spawn"]({
+      const { id } = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -200,7 +200,7 @@ describe("Watch", () => {
       const { repo, entryClient } = yield* withEntry
 
       const spawn = yield* entryClient["server.session"]
-        ["session.spawn"]({
+        ["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "race" },
         })
         .pipe(Effect.forkScoped)
@@ -225,7 +225,7 @@ describe("Watch", () => {
       const { next, c } = yield* watching(repo)
       yield* next(isSnapshot)
 
-      const { id } = yield* entryClient["server.session"]["session.spawn"]({
+      const { id } = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -273,7 +273,7 @@ describe("Watch", () => {
       const { next, c } = yield* watching(repo)
       yield* next(isSnapshot)
 
-      const { id } = yield* entryClient["server.session"]["session.spawn"]({
+      const { id } = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -564,11 +564,11 @@ describe("Watch", () => {
       const { repo, entryId, entryClient } = yield* withEntry
       const cli = authed(yield* client, cliHeaders(repo))
 
-      const a = yield* entryClient["server.session"]["session.spawn"]({
+      const a = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "a" },
       })
 
-      const b = yield* entryClient["server.session"]["session.spawn"]({
+      const b = yield* entryClient["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "b" },
       })
 
@@ -610,7 +610,7 @@ describe("Watch", () => {
       const sessionStore = yield* SessionStore.Service
       const { repo, entryId, entryClient } = yield* withEntry
 
-      const { id: childId } = yield* entryClient["server.session"]["session.spawn"]({
+      const { id: childId } = yield* entryClient["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},

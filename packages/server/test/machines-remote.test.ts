@@ -37,13 +37,13 @@ describe("vibest run --machine and remote sessions", () => {
       yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
 
       const spawned = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
         }),
       )
 
       const onC = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mc", prompt: "y", callerEnv: {} },
         }),
       )
@@ -91,7 +91,7 @@ describe("vibest run --machine and remote sessions", () => {
         )
         const { asEntry: here } = yield* entryOn(a)
         yield* here(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
           }),
         )
@@ -99,7 +99,7 @@ describe("vibest run --machine and remote sessions", () => {
         assert.strictEqual(b.spawns[0]!.root, b.directory)
 
         const missing = yield* here(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: { agent: "general", machine: "mo", prompt: "x", callerEnv: {} },
           }),
         )
@@ -122,7 +122,7 @@ describe("vibest run --machine and remote sessions", () => {
       yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "connected")
       const { asEntry: here } = yield* entryOn(a)
       yield* here(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
         }),
       )
@@ -139,7 +139,7 @@ describe("vibest run --machine and remote sessions", () => {
 
       const refused = yield* Effect.flip(
         a.cli(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
           }),
         ),
@@ -155,14 +155,14 @@ describe("vibest run --machine and remote sessions", () => {
       const { a, b, asEntry } = yield* twoMachines()
 
       const local = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
+        a.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "x", callerEnv: {} } }),
       )
 
       const asSession = <A, E>(effect: Effect.Effect<A, E>) =>
         withHeaders(effect, sessionHeaders({ sessionId: local.id, projectId: a.project }))
 
       const spawned = yield* asSession(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "y", callerEnv: {} },
         }),
       )
@@ -180,7 +180,7 @@ describe("vibest run --machine and remote sessions", () => {
       const call = yield* b.as(randomId(), "aproj")
       const { session } = yield* b.spawn(call)
       yield* withHeaders(
-        b.raw["server.session"]["session.spawn"]({ payload: { agent: "general", prompt: "more", callerEnv: {} } }),
+        b.raw["server.session"]["session.run"]({ payload: { agent: "general", prompt: "more", callerEnv: {} } }),
         sessionHeaders({ sessionId: session, projectId: b.project }),
       )
       assert.lengthOf(b.spawns, 2)
@@ -195,7 +195,7 @@ describe("vibest run --machine and remote sessions", () => {
         const { a, b, entryId, asEntry } = yield* twoMachines()
 
         const spawned = yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: { agent: "general", machine: "mb", prompt: "do it there", callerEnv: {} },
           }),
         )
@@ -252,7 +252,7 @@ describe("vibest run --machine and remote sessions", () => {
       const { a, b, entryId, asEntry } = yield* twoMachines()
 
       const spawned = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "ask", callerEnv: {} },
         }),
       )
@@ -277,17 +277,17 @@ describe("vibest run --machine and remote sessions", () => {
         const term = callerPlugin("term", { env: ["TERM_PANE"], terminal: () => Effect.succeed({ id: "p1" }) })
         const { net, a, b, asEntry } = yield* twoMachines({ a: { plugins: [term] } })
         yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
           }),
         )
         yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: { TERM_PANE: "p1" } },
           }),
         )
         yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: { TERM_PANE: "p1" }, runtime: "rex" },
           }),
         )
@@ -301,7 +301,7 @@ describe("vibest run --machine and remote sessions", () => {
         yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[1]?.state === "connected")
 
         const failed = yield* asEntry(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: {
               agent: "general",
               machine: "mc",
@@ -324,15 +324,15 @@ describe("vibest run --machine and remote sessions", () => {
       const { net, a, asEntry } = yield* twoMachines()
 
       const there = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
         }),
       )
 
-      const run = (more: Partial<Parameters<(typeof a.raw)["server.session"]["session.spawn"]>[0]["payload"]>) =>
+      const run = (more: Partial<Parameters<(typeof a.raw)["server.session"]["session.run"]>[0]["payload"]>) =>
         Effect.flip(
           asEntry(
-            a.raw["server.session"]["session.spawn"]({
+            a.raw["server.session"]["session.run"]({
               payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {}, ...more },
             }),
           ),
@@ -346,7 +346,7 @@ describe("vibest run --machine and remote sessions", () => {
 
       const nosuch = yield* Effect.flip(
         asEntry(
-          a.raw["server.session"]["session.spawn"]({
+          a.raw["server.session"]["session.run"]({
             payload: { agent: "general", machine: "nosuch", prompt: "x", callerEnv: {} },
           }),
         ),
@@ -403,7 +403,7 @@ describe("vibest run --machine and remote sessions", () => {
       cutOnce.net = net
 
       const spawned = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
         }),
       )
@@ -420,13 +420,13 @@ describe("vibest run --machine and remote sessions", () => {
       const { net, a, b, entryId, asEntry } = yield* twoMachines()
 
       const first = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "one", callerEnv: {} },
         }),
       )
 
       const second = yield* asEntry(
-        a.raw["server.session"]["session.spawn"]({
+        a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "two", callerEnv: {} },
         }),
       )

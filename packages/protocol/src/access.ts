@@ -23,7 +23,7 @@ export const ACCESS = {
   "session.list": ["agent", "remote"],
   "session.get": ["agent", "remote"],
   "session.peek": ["owner", "remote"],
-  "session.spawn": "agent",
+  "session.run": "agent",
   "session.launch": ["user", "remote"],
   "session.attach": "cli",
   "session.claim": "cli",

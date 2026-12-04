@@ -10,7 +10,7 @@ export const Attachments = Schema.optional(
   Schema.Array(Schema.Struct({ name: Schema.String, content: Schema.Uint8ArrayFromBase64 })),
 )
 
-export const SpawnPayload = Schema.Struct({
+export const RunPayload = Schema.Struct({
   name: Schema.optional(Schema.String),
   prompt: Schema.String,
   harness: Schema.optional(Schema.String),
@@ -32,9 +32,9 @@ export const SpawnPayload = Schema.Struct({
   issue: Schema.optional(Schema.String),
 })
 
-export type SpawnPayload = typeof SpawnPayload.Type
+export type RunPayload = typeof RunPayload.Type
 
-export const SpawnSuccess = Schema.Struct({
+export const RunSuccess = Schema.Struct({
   id: SessionId,
   machine: Schema.optional(MachineName),
   harness: Schema.String,

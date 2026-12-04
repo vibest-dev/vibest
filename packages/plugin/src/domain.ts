@@ -106,7 +106,13 @@ export interface SessionStartBefore extends SessionContext {
   runtime: string | undefined
   readonly parentRuntime: string | undefined
   readonly machines: ReadonlyArray<MachineInfo>
+  readonly issues?: ReadonlyArray<IssueRef> | undefined
   readonly handoff?: { readonly from: SessionCarrier } | undefined
+}
+
+export interface IssueRef {
+  readonly ref: string
+  readonly title: string
 }
 
 export interface SessionCarrier {

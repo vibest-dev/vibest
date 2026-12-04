@@ -44,8 +44,8 @@ import {
   LaunchPayload,
   LaunchSuccess,
   SendBody,
-  SpawnPayload,
-  SpawnSuccess,
+  RunPayload,
+  RunSuccess,
 } from "../payloads.ts"
 import { BooleanFromQuery, EdgeSpec, IntFromQuery, SessionEdge, SessionInfo, SessionStatusInfo } from "../schemas.ts"
 
@@ -93,9 +93,9 @@ export const SessionGroup = HttpApiGroup.make("server.session")
     }).annotateMerge(OpenApi.annotations({ identifier: "session.peek", summary: "Peek session terminal" })),
   )
   .add(
-    HttpApiEndpoint.post("session.spawn", "/api/session/spawn", {
-      payload: SpawnPayload,
-      success: SpawnSuccess,
+    HttpApiEndpoint.post("session.run", "/api/session/run", {
+      payload: RunPayload,
+      success: RunSuccess,
       error: [
         InvalidCaller,
         Forbidden,
@@ -124,7 +124,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.spawn", summary: "Spawn session" })),
+      .annotateMerge(OpenApi.annotations({ identifier: "session.run", summary: "Run session" })),
   )
   .add(
     HttpApiEndpoint.post("session.launch", "/api/session/launch", {

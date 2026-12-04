@@ -422,17 +422,17 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
         ),
       )
-      .handle("session.spawn", ({ payload }) =>
+      .handle("session.run", ({ payload }) =>
         Effect.gen(function* () {
           const input = { ...payload, prompt: secrets.redact(payload.prompt) }
           const c = yield* Caller
 
           if (!Predicate.isTagged(c, "Session")) return yield* new NoCallingSession()
-          const project = yield* projectOf(c, "session.spawn")
+          const project = yield* projectOf(c, "session.run")
 
           if (input.machine !== undefined) {
             const resolve = (ref: SessionRef) =>
-              resolveEndpoint("session.spawn", project.id, ref).pipe(
+              resolveEndpoint("session.run", project.id, ref).pipe(
                 Effect.flatMap((ep) =>
                   ep.local
                     ? Effect.succeed(ep.id)
@@ -450,7 +450,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               with: yield* Effect.forEach(input.with ?? [], resolve),
             }).pipe(
               Effect.catchTag("LinkRefused", (e) =>
-                Effect.fail(new Forbidden({ method: "session.spawn", message: e.message })),
+                Effect.fail(new Forbidden({ method: "session.run", message: e.message })),
               ),
             )
           }
@@ -460,7 +460,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               message: "--project names a project of another machine; give --machine too",
             })
 
-          const resolve = (ref: SessionRef) => resolveEndpoint("session.spawn", project.id, ref)
+          const resolve = (ref: SessionRef) => resolveEndpoint("session.run", project.id, ref)
           const fromEndpoints = yield* Effect.forEach(input.from ?? [], resolve)
           const toEndpoints = yield* Effect.forEach(input.to ?? [], resolve)
           const withEndpoints = yield* Effect.forEach(input.with ?? [], resolve)
@@ -469,7 +469,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           const spawned = yield* sessions
             .run({
-              machine: yield* machineFromCaller("session.spawn", input),
+              machine: yield* machineFromCaller("session.run", input),
               root: project.directory,
               projectId: project.id,
               name: input.name ?? defaultSessionName(input.prompt),
@@ -494,7 +494,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             })
             .pipe(
               Effect.catchTag("LinkRefused", (e) =>
-                Effect.fail(new Forbidden({ method: "session.spawn", message: e.message })),
+                Effect.fail(new Forbidden({ method: "session.run", message: e.message })),
               ),
             )
 

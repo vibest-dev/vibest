@@ -44,7 +44,7 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       const a = yield* asEntryPane(repo, "p1")
 
-      const { id } = yield* a["server.session"]["session.spawn"]({
+      const { id } = yield* a["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -59,8 +59,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         c: Client,
       ): ReadonlyArray<readonly [string, Effect.Effect<unknown, { readonly _tag: string }>]> => [
         [
-          "session.spawn",
-          c["server.session"]["session.spawn"]({
+          "session.run",
+          c["server.session"]["session.run"]({
             payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "more" },
           }),
         ],
@@ -255,7 +255,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         entryBefore,
       )
 
-      const child = yield* w["server.session"]["session.spawn"]({
+      const child = yield* w["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "from a session" },
       })
 
@@ -324,7 +324,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       const cli = asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 

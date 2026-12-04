@@ -7,7 +7,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
-import type { SendBody, SpawnPayload } from "@vibest/protocol/payloads"
+import type { SendBody, RunPayload } from "@vibest/protocol/payloads"
 import { REMOTE_BY_USER, REMOTE_PROJECT_HEADER } from "@vibest/protocol/protocol"
 import { AmbiguousSession } from "@vibest/schema/session"
 import { Context, Effect, Layer, Predicate } from "effect"
@@ -212,7 +212,7 @@ const makeRouting = Effect.gen(function* () {
 
     runOn: (
       machine: string,
-      input: SpawnPayload,
+      input: RunPayload,
       session: string,
       project: string,
       links: {

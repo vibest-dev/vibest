@@ -67,7 +67,7 @@ interface FakeSentMessage {
   readonly request?: string | undefined
 }
 
-interface FakeSpawnCall {
+interface FakeRunCall {
   readonly agent: string
   readonly prompt: string
   readonly request?: string | undefined
@@ -86,7 +86,7 @@ interface HarnessOptions {
 
 const makeHarness = (options: HarnessOptions = {}) => {
   const sent: Array<FakeSentMessage> = []
-  const spawned: Array<FakeSpawnCall> = []
+  const ran: Array<FakeRunCall> = []
   const streamCursors: Array<string | null | undefined> = []
 
   const fakeMcp: Mcp.Interface = {
@@ -138,10 +138,10 @@ const makeHarness = (options: HarnessOptions = {}) => {
   const fakeSession: Session.Interface = {
     run: (input) =>
       Effect.sync(() => {
-        spawned.push({ agent: input.agent, prompt: input.prompt, request: input.request })
+        ran.push({ agent: input.agent, prompt: input.prompt, request: input.request })
 
         return {
-          id: `child-${spawned.length}`,
+          id: `child-${ran.length}`,
           harness: "claude",
           provider: undefined,
           model: undefined,
@@ -213,7 +213,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
     },
   )
 
-  return { layer, sent, spawned, streamCursors }
+  return { layer, sent, ran, streamCursors }
 }
 
 describe("Automation core", () => {
@@ -297,7 +297,7 @@ describe("Automation core", () => {
           assert.strictEqual(after1.runCount, 1)
           assert.deepStrictEqual(after1.state, { seen: 1 })
           assert.strictEqual(harness.sent.length, 0)
-          assert.strictEqual(harness.spawned.length, 0)
+          assert.strictEqual(harness.ran.length, 0)
 
           yield* TestClock.adjust(Duration.minutes(1))
           const after2 = yield* automation.get(created.id)
