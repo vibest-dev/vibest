@@ -73,19 +73,19 @@ whether the creator is the entry session or another session, and on another mach
 
 ## S42. Agent definitions
 
-Every session runs as an agent definition: an id, a description and a system prompt, optionally with a guard that adds
-rules to the ones every agent has. Bare `vibest` opens the entry session as `coordinator`; `vibest run` starts a
+Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
+guard rules come from plugins, not from the definition. Bare `vibest` opens the entry session as `coordinator`; `vibest run` starts a
 `general` session unless `--agent` names another registered id, and on another machine the same id is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
-manage (send to, interrupt, peek at, archive) only the sessions it started.
+interrupt, peek at and archive only the sessions it started; it sends along its links (S67).
 
 ## S60. Agents from files
 
 A user defines an agent with one Markdown file, `~/.vibest/agents/<id>.md`: the file name is the id (lowercase letters,
 digits and `-`, starting with a letter, at most 32 characters), the frontmatter holds `description` (required) and
 optionally `name` (equal to the file name), `harness`, `provider`, `model` and `mcpServers`, and the text after it is the prompt.
-Each file is a whole definition: it does not take another agent's prompt or guard.
+Each file is a whole definition: it does not take another agent's prompt.
 
 ```markdown
 ---
@@ -123,7 +123,7 @@ from the file.
 ## S63. Replacing a builtin agent
 
 A file whose id is a builtin's (`general.md`, `coordinator.md`) replaces it for every new start. The file is the whole
-definition: it does not keep the builtin's prompt or its extra guard. The rules every agent has still apply. Removing
+definition: it does not keep the builtin's prompt. The rules every agent has still apply. Removing
 the file restores the builtin.
 
 ## S64. The entry session as another agent

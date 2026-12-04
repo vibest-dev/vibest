@@ -598,8 +598,7 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "S49",
-    covers: ["S45"],
+    id: "S45-claude-entry",
     title:
       "a Pi subagent's vibest send to a Claude entry session (which polls) is one send row from the subagent to the entry session, delivered, with one session.inbox.enqueued and one session.inbox.delivered; the entry session's conversation holds a line naming the subagent and an <vibest-agent-message> with its id and text",
     run: async (w) => {

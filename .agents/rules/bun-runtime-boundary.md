@@ -4,6 +4,7 @@ The monorepo uses `pnpm` for package management. Bun is used only as:
 
 1. The test runner (Vitest’s JS entry, via `pnpm run test`).
 2. The standalone binary compiler (`bun build --compile`).
+3. The runtime of the compiled `vibestd` server, behind `packages/platform-bun` ([packaging-and-platforms.md](packaging-and-platforms.md)).
 
 Business code has zero intrusion from proprietary Bun APIs:
 
