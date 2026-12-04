@@ -12,7 +12,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S68",
     title:
-      "herdr-core runtime: a session keeps one terminal: a harness still running unready at its ready timeout leaves no terminal, a resume after an exit replaces the old terminal under the same name, and vibest archive closes the terminal of a session whose harness already exited",
+      "herdr-core runtime: a session keeps one terminal: a harness still running unready at its ready timeout leaves no terminal, a resume after an exit starts again in the terminal the exit left at its shell, opening no second one, and vibest archive closes the terminal of a session whose harness already exited",
     run: async (w) => {
       for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = holdsSlowMessageModel()
@@ -75,19 +75,22 @@ const checks: ReadonlyArray<Check> = [
         const name = (await core.get(first)).name
         await exitOf(a)
         expect(await live(first), `the exited harness left no shell in ${first}, so nothing here reproduces`)
+        const terminals = (await core.terminals()).length
 
         await w.okViaEntry(["send", a, "--", ask("two")], { cwd: repo })
         await until(
-          "the resumed subagent ready in a new terminal",
+          "the resumed subagent ready",
           () => {
             const now = current(a)
 
-            return now?.ready !== null && now?.ended === null && terminalOf(a) !== first
+            return now !== undefined && now.ready !== null && now.ended === null
           },
           90_000,
         ).catch((e: Error) => failing("resume", e))
         const second = terminalOf(a)
-        expect(!(await live(first)), `the resume left the old terminal ${first} live beside ${second}`)
+        expect(second === first, `the resume moved from ${first} to ${second}`)
+        const after = (await core.terminals()).length
+        expect(after === terminals, `the resume left ${after} terminals, not ${terminals}`)
         const renamed = (await core.get(second)).name
         expect(renamed === name, `the resumed terminal is named ${renamed}, not ${name}`)
 

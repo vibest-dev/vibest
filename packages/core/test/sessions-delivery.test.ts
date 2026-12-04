@@ -493,9 +493,9 @@ describe.concurrent("Session", () => {
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* sessions.check(id)
       yield* until(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
-      const starts = (yield* herdr.callsTo("open")).length
+      const starts = (yield* herdr.callsTo("run")).length
       yield* sessions.send(id, "next")
-      const calls = yield* until(herdr.callsTo("open"), (c) => c.length > starts)
+      const calls = yield* until(herdr.callsTo("run"), (c) => c.length > starts)
       assert.deepStrictEqual(harnessArgv(calls.at(-1)!.argv).slice(0, 2), ["cursor-agent", "--resume=c-123"])
       yield* writeEnd(
         id,
@@ -623,7 +623,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "a resume of a harness that takes its first message in its launch argv whose terminal fails to open closes the execution it opened, so the next send resumes again",
+    "a resume of a harness that takes its first message in its launch argv whose start in its old terminal fails closes the execution it opened, so the next send resumes again",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -643,14 +643,15 @@ describe.concurrent("Session", () => {
       yield* sessions.check(id)
       yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
       const placed = (yield* herdr.callsTo("open")).length
-      const held = yield* herdr.hold("open", id)
+      const held = yield* herdr.hold("run", id)
       yield* sessions.send(id, "again")
       yield* held.reached
       yield* held.release("failed")
       yield* until(sessionStore.openExecution(id), (open) => open === undefined)
       yield* sessions.send(id, "once more")
-      const opens = yield* until(herdr.callsTo("open"), (calls) => calls.length === placed + 2)
-      assert.include(opens.at(-1)!.argv.at(-1)!, "once more")
+      const runs = yield* until(herdr.callsTo("run"), (calls) => calls.length === 2)
+      assert.include(runs.at(-1)!.argv.at(-1)!, "once more")
+      assert.lengthOf(yield* herdr.callsTo("open"), placed)
     }),
     { harnesses: [PI, FIRST_IN_ARGV] },
   )

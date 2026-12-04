@@ -782,6 +782,15 @@ export const sessionSql = (
     }>`SELECT session_id FROM process WHERE runtime = ${runtime} AND terminal = ${canonicalTarget(target)}
       ORDER BY started_at DESC, rowid DESC LIMIT 1`.pipe(Effect.map((rows) => rows[0]?.sessionId))
 
+  const lastTerminal = (id: string) =>
+    sql<{ runtime: string; terminal: string }>`SELECT runtime, terminal FROM process
+      WHERE session_id = ${id} AND terminal IS NOT NULL
+      ORDER BY started_at DESC, rowid DESC LIMIT 1`.pipe(
+      Effect.map((rows) =>
+        rows[0] === undefined ? undefined : { runtime: rows[0].runtime, target: decodeTerminalJson(rows[0].terminal) },
+      ),
+    )
+
   const lastProjectTerminal = (projectId: string, runtime: string) =>
     sql<{ terminal: string }>`SELECT p.terminal FROM process p
       JOIN session s ON s.id = p.session_id
@@ -885,6 +894,7 @@ export const sessionSql = (
     liveSessionsAt,
     processesAt,
     lastSessionAt,
+    lastTerminal,
     lastProjectTerminal,
     unusedId,
     fromCurrentHarness,

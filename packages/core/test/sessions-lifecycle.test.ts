@@ -21,7 +21,7 @@ import { TestClock } from "effect/testing"
 
 describe.concurrent("Session", () => {
   test(
-    "a resume first closes the terminal its exited harness left, and a start that fails places nothing more to close; the next resume on the same harness starts a process whose terminal report is accepted",
+    "a resume starts the harness again in the terminal its exited harness left, and a start that fails there keeps it; once that terminal is gone, the next resume opens a new one whose process report is accepted",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const { id, sessions } = yield* idleSession(yield* makeRepository)
@@ -29,20 +29,27 @@ describe.concurrent("Session", () => {
       yield* sessions.check(id)
       const left = terminalOf((yield* (yield* SessionStore.Service).getSession(id))!)!.target["id"]!
       const placed = (yield* herdr.callsTo("open")).length
-      const held = yield* herdr.hold("open", id)
+      const held = yield* herdr.hold("run", id)
       yield* sessions.send(id, "again")
       yield* held.reached
       yield* held.release("failed")
-      yield* until(herdr.callsTo("open"), (calls) => calls.length === placed + 1)
-      assert.deepStrictEqual(yield* herdr.callsTo("close"), [{ terminal: left }])
 
       const notice = yield* until(sqlNotices(id), (rows) =>
         rows.some((message) => message.includes("A message to") && message.includes("again")),
       )
 
-      assert.include(notice.at(-1)!, "open: failed")
+      assert.include(notice.at(-1)!, "run: failed")
+      assert.deepStrictEqual(
+        (yield* herdr.callsTo("run")).map((c) => c.terminal),
+        [left],
+      )
+      assert.lengthOf(yield* herdr.callsTo("open"), placed)
+      assert.lengthOf(yield* herdr.callsTo("close"), 0)
+      const gone = yield* herdr.hold("run", id)
       yield* sessions.send(id, "once more")
-      const opens = yield* until(herdr.callsTo("open"), (calls) => calls.length === placed + 2)
+      yield* gone.reached
+      yield* gone.release("not_found")
+      const opens = yield* until(herdr.callsTo("open"), (calls) => calls.length === placed + 1)
       const reporter = Number(opens.at(-1)!.env.VIBEST_PROCESS)
       const sessionStore = yield* SessionStore.Service
       assert.strictEqual(yield* sessionStore.currentProcessId(id), reporter)
@@ -53,33 +60,6 @@ describe.concurrent("Session", () => {
       assert.strictEqual(yield* (yield* Integration.Service).ready(id, 4242, undefined, reporter), reporter)
     }),
     { hooked: ["pi"] },
-  )
-
-  test(
-    "a resume whose close of the left terminal fails opens no second terminal and keeps the old record; a left terminal already gone counts as closed",
-    Effect.gen(function* () {
-      const herdr = yield* FakeRuntime
-      const sessionStore = yield* SessionStore.Service
-      const { id, sessions } = yield* idleSession(yield* makeRepository)
-      yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
-      yield* sessions.check(id)
-      const left = (yield* sessionStore.getSession(id))!
-      const placed = (yield* herdr.callsTo("open")).length
-      const notices = (yield* sqlNotices(id)).length
-      const refused = yield* herdr.hold("close", terminalOf(left)!.target["id"]!)
-      yield* sessions.send(id, "again")
-      yield* refused.reached
-      yield* refused.release("failed")
-      yield* until(sqlNotices(id), (rows) => rows.length > notices)
-      assert.strictEqual((yield* herdr.callsTo("open")).length, placed)
-      assert.strictEqual(yield* sessionStore.currentProcessId(id), left.process!.id)
-
-      const gone = yield* herdr.hold("close", terminalOf(left)!.target["id"]!)
-      yield* sessions.send(id, "once more")
-      yield* gone.reached
-      yield* gone.release("not_found")
-      yield* until(herdr.callsTo("open"), (calls) => calls.length === placed + 1)
-    }),
   )
 
   test(
