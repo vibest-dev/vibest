@@ -5,12 +5,15 @@ import { described } from "../endpoint.ts"
 import { ProtocolMiddleware } from "../middleware.ts"
 import { RuntimeDoctor } from "../schemas.ts"
 
-export const RuntimeGroup = HttpApiGroup.make("server.runtime")
-  .add(
-    HttpApiEndpoint.post("runtime.doctor", "/api/runtime/doctor", {
-      payload: Schema.Struct({ harnesses: Schema.Array(Schema.String) }),
-      success: Schema.Array(RuntimeDoctor),
-    }).pipe(described("Run runtime doctor checks")),
-  )
+const endpoints = HttpApiGroup.make("server.runtime").add(
+  HttpApiEndpoint.post("runtime.doctor", "/api/runtime/doctor", {
+    payload: Schema.Struct({ harnesses: Schema.Array(Schema.String) }),
+    success: Schema.Array(RuntimeDoctor),
+  }).pipe(described("Run runtime doctor checks", "open", { codemode: "offered" })),
+)
+
+export type RuntimeEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
+
+export const RuntimeGroup = endpoints
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "runtime" }))

@@ -8,27 +8,30 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const credentialParam = { credentialID: Credential.ID }
 
-export const CredentialGroup = HttpApiGroup.make("server.credential")
-  .add(
-    HttpApiEndpoint.get("credential.list", "/api/credential", {
-      success: Schema.Struct({ data: Schema.Array(CredentialSummary) }),
-      error: [Forbidden, ServiceUnavailableError],
-    }).pipe(described("List credentials", "List every stored integration credential without its secret value.")),
-  )
-  .add(
-    HttpApiEndpoint.post("credential.activate", "/api/credential/:credentialID/activate", {
-      params: credentialParam,
-      success: HttpApiSchema.NoContent,
-      error: [Forbidden, ServiceUnavailableError],
-    }).pipe(described("Activate credential", "Activate a stored integration credential.")),
-  )
-  .add(
-    HttpApiEndpoint.delete("credential.remove", "/api/credential/:credentialID", {
-      params: credentialParam,
-      success: HttpApiSchema.NoContent,
-      error: [Forbidden, ServiceUnavailableError],
-    }).pipe(described("Remove credential", "Remove a stored integration credential.")),
-  )
+const endpoints = HttpApiGroup.make("server.credential").add(
+  HttpApiEndpoint.get("credential.list", "/api/credential", {
+    success: Schema.Struct({ data: Schema.Array(CredentialSummary) }),
+    error: [Forbidden, ServiceUnavailableError],
+  }).pipe(
+    described("List credentials", "agent", {
+      description: "List every stored integration credential without its secret value.",
+    }),
+  ),
+  HttpApiEndpoint.post("credential.activate", "/api/credential/:credentialID/activate", {
+    params: credentialParam,
+    success: HttpApiSchema.NoContent,
+    error: [Forbidden, ServiceUnavailableError],
+  }).pipe(described("Activate credential", "user", { description: "Activate a stored integration credential." })),
+  HttpApiEndpoint.delete("credential.remove", "/api/credential/:credentialID", {
+    params: credentialParam,
+    success: HttpApiSchema.NoContent,
+    error: [Forbidden, ServiceUnavailableError],
+  }).pipe(described("Remove credential", "user", { description: "Remove a stored integration credential." })),
+)
+
+export type CredentialEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
+
+export const CredentialGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "credential" }))

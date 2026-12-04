@@ -1,18 +1,45 @@
-import type { Context } from "effect"
+import { Context } from "effect"
 import { OpenApi } from "effect/http-api"
+
+export type Access = "open" | "session" | "agent" | "owner" | "user" | "cli" | "self" | "remote"
+
+export type AccessLevel = Access | readonly Access[]
+
+export type CodeModeOffer = "offered" | "default"
+
+export class AccessAnnotation extends Context.Service<AccessAnnotation, AccessLevel>()("vibest/protocol/Access") {}
+
+export class CodeModeAnnotation extends Context.Service<CodeModeAnnotation, CodeModeOffer>()(
+  "vibest/protocol/CodeMode",
+) {}
+
+export interface Accessed<A extends AccessLevel> {
+  readonly "~access": A
+}
 
 interface Annotatable<E> {
   readonly identifier: string
   readonly annotateMerge: (annotations: Context.Context<never>) => E
 }
 
-export const described =
-  (summary: string, description?: string) =>
-  <E extends Annotatable<E>>(endpoint: E): E =>
+interface Details {
+  readonly description?: string
+  readonly codemode?: CodeModeOffer
+}
+
+export function described<const A extends AccessLevel>(
+  summary: string,
+  access: A,
+  details?: Details,
+): <E extends Annotatable<E>>(endpoint: E) => E & Accessed<A>
+export function described(summary: string, access: AccessLevel, details: Details = {}) {
+  return <E extends Annotatable<E>>(endpoint: E): E =>
     endpoint.annotateMerge(
-      OpenApi.annotations({
-        identifier: endpoint.identifier,
-        summary,
-        ...(description !== undefined && { description }),
-      }),
+      Context.merge(
+        OpenApi.annotations({ identifier: endpoint.identifier, summary, description: details.description }),
+        details.codemode === undefined
+          ? Context.make(AccessAnnotation, access)
+          : Context.make(AccessAnnotation, access).pipe(Context.add(CodeModeAnnotation, details.codemode)),
+      ),
     )
+}
