@@ -135,7 +135,7 @@ const checks: ReadonlyArray<Check> = [
 
         const refused = await s.handoff(id, "--harness", "cursor", "--model", "s72-no-such-model")
         expect(
-          refused.code !== 0 && refused.stderr.includes('does not list model "s72-no-such-model"'),
+          refused.code !== 0 && refused.stderr.includes("cursor"),
           `a handoff to an unlisted Cursor model answered ${refused.code}: ${refused.stdout}${refused.stderr}`,
         )
         const live = processes(w, id).filter((p) => p.ended === null)

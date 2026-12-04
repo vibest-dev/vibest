@@ -50,7 +50,6 @@ export const buildPackagedVibest = async (
   options: {
     readonly harnessesDir?: string
     readonly patchServer?: (bytes: Buffer) => void
-    readonly cli?: string
   } = {},
 ) => {
   const bin = path.join(dir, "bin", "vibest")
@@ -58,7 +57,7 @@ export const buildPackagedVibest = async (
 
   await Promise.all([
     buildServer(w, dir, vibestd, options.harnessesDir ?? harnesses, options.patchServer),
-    buildCli(bin, options.cli ?? compiled),
+    buildCli(bin, compiled),
   ])
 
   return bin

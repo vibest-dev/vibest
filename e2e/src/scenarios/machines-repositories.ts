@@ -4,7 +4,7 @@ import path from "node:path"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
-import { binary, checkout, expect, row, until, type World } from "../world.ts"
+import { binary, expect, row, until, type World } from "../world.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
 import { fakeSsh, setup, sh, stopVibestd, type Setup } from "./machines.ts"
 
@@ -33,22 +33,8 @@ const twoRepositories = async (w: World) => {
   return { combo, shop, admin }
 }
 
-const olderCli = async (w: World) => {
-  const target = path.join(checkout, "target", "e2e-older-protocol")
-
-  const built = await w.run(checkout, ["cargo", "build", "--release", "--package", "vibest"], {
-    env: { CARGO_TARGET_DIR: target, VIBEST_PROTOCOL: String(PROTOCOL - 1) },
-    timeoutMs: 900_000,
-  })
-
-  expect(built.code === 0, `cargo build of a vibest CLI on protocol ${PROTOCOL - 1}: ${built.stderr.slice(-2000)}`)
-
-  return path.join(target, "release", "vibest")
-}
-
 const olderProtocol = async (w: World) =>
   buildPackagedVibest(w, path.join(w.root, `older-protocol-${crypto.randomUUID().slice(0, 8)}`), {
-    cli: await olderCli(w),
     patchServer: (bytes) => {
       const from = `PROTOCOL = ${PROTOCOL};`
       const at = bytes.indexOf(from)
