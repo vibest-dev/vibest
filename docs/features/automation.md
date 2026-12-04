@@ -47,9 +47,10 @@ stores the decision model's probability in the automation's state.
 ## AUTO9. Saved scripts are checked against the current CodeMode API
 
 A code action's script is checked against the `tools.vibest.*` declarations vibestd gives scripts right now (the
-`codemode.vibest` allowlist decides which exist): every `tools.vibest.<tool>` it names must exist, and an object literal
-passed to one must use only the tool's argument names and give its required ones. Tools of other MCP servers are not
-checked, because listing them would start those servers. The check runs when an automation is created (a script that
+`codemode.vibest` allowlist decides which exist): every `tools.vibest.<tool>` it names must exist under that exact name,
+and a call with no argument or an object literal must use only the tool's argument names and give its required ones (a
+spread leaves the required ones unchecked). Tools of other MCP servers are not checked, because listing them would start
+those servers, and neither is a script that binds a name `tools` of its own. The check runs when an automation is created (a script that
 fails is refused with the errors, one per line with its line number), when vibestd starts (so after every update or
 `codemode.vibest` change) for every active automation, and on `resume`. An active automation whose script fails when
 vibestd starts is paused with the errors in `lastOutput`, which `vibest automation ls` and `get` show, and its creating

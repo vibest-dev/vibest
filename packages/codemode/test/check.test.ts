@@ -31,8 +31,34 @@ describe("checkToolCalls", () => {
     ])
   })
 
-  it("leaves servers it was not asked to check and arguments it cannot see", () => {
-    const code = "const args = { limit: 1 }\nawait tools.github.list_issues({})\nawait tools.vibest.session_get(args)"
+  it("matches names exactly as the runtime looks them up, and checks a call with no argument or a spread", () => {
+    const code = [
+      'await tools.vibest["session.list"]()',
+      "await tools.vibest.session_get()",
+      "await tools.vibest.session_get({ ...opts, removed: true })",
+    ].join("\n")
+
+    assert.deepStrictEqual(checkToolCalls(code, tools, ["vibest"]), [
+      "line 1: tools.vibest.session.list does not exist; it has session_get, session_list",
+      'line 2: tools.vibest.session_get needs the argument "id"',
+      'line 3: tools.vibest.session_get has no argument "removed"; it takes id, tail',
+    ])
+  })
+
+  it("leaves servers it was not asked to check, arguments it cannot see, and references it does not call", () => {
+    const code = [
+      "const args = { limit: 1 }",
+      "await tools.github.list_issues({})",
+      "await tools.vibest.session_get(args)",
+      "const get = tools.vibest.session_get",
+    ].join("\n")
+
+    assert.deepStrictEqual(checkToolCalls(code, tools, ["vibest"]), [])
+  })
+
+  it("does not check a script that binds its own tools", () => {
+    const code =
+      "const counts = [{ vibest: { count: 3 } }].map((tools) => tools.vibest.count)\nreturn { state: counts[0] }"
 
     assert.deepStrictEqual(checkToolCalls(code, tools, ["vibest"]), [])
   })

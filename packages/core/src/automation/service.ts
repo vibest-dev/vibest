@@ -197,9 +197,11 @@ export const make = Effect.gen(function* () {
   const pauseMisfit = Effect.fn("Automation.pauseMisfit")(function* (info: Automation.Info) {
     if (info.action.type !== "code") return
     const checked = AutomationCode.validateCode(codemode, info.action.code)
+
+    if (Result.isSuccess(checked)) return
     const row = yield* store.getRow(info.id)
 
-    if (Result.isSuccess(checked) || row === undefined) return
+    if (row === undefined) return
     const now = yield* Clock.currentTimeMillis
 
     yield* pauseWith(row, now, AutomationCode.boundedOutput(`Paused: ${misfitReason(checked.failure)}`))
