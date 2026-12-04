@@ -8,7 +8,7 @@ vibestd runs native event-driven automations (`at`, `every`, `cron`, and MCP `SE
 
 ## AUTO2. 0-Token CodeMode gate (`action.type === "code"`)
 
-Code actions are syntax-checked at creation via `CodeMode.checkSyntax(code)` (`psychoscript` `parseProgram`) and execute
+Code actions are checked at creation via `CodeMode.check(code)` (see AUTO9) and execute
 inside the confined `@vibest/codemode` `psychoscript/effect` bytecode VM (`30s` timeout, `20` max MCP tool calls, `32 KiB`
 log cap) with bindings `{ input, state, now, runs, args, event? }` and lazy `Host.namespace` `@vibest/mcp` tool
 dispatch. A runtime `allowTool` policy guard forbids `shell` and recursive `automation.*` / `*.automation_*` tools (except the read-only `vibest.automation_list` and
@@ -32,11 +32,11 @@ Automations live in a single operational SQLite table (`automation`, created by 
 
 ## AUTO6. Failure backoff and auto-pause protection
 
-Transient failures in scheduled CodeMode runs back off by 1 minute and auto-pause after 3 consecutive failures (`MAX_CODE_FAILURES = 3`). Invalid code errors (parse errors, forbidden tools, invalid return shapes), failed delivery handoffs, and event-stream invalidations pause immediately with a bounded diagnostic in `lastOutput`.
+Transient failures in scheduled CodeMode runs back off by 1 minute and auto-pause after 3 consecutive failures (`MAX_CODE_FAILURES = 3`). Invalid code errors (parse errors, forbidden tools, invalid return shapes), failed delivery handoffs, and event-stream invalidations pause immediately with a bounded diagnostic in `lastOutput`. Every automatic pause of a code automation sends the repair notice of AUTO10.
 
 ## AUTO7. HttpApi surface, server capability, and `vibest automation` CLI
 
-`vibestd` advertises `capabilities.automation: true` in `daemon.ping`, exposes the `server.automation` HttpApi group (`/api/automation`, `/api/automation/:id`, `/pause`, `/resume`, `/run-now`, `/tick`) documented in `packages/protocol/openapi.json`, and the CLI exposes `vibest automation create|ls|get|pause|resume|remove|rm|run-now`.
+`vibestd` advertises `capabilities.automation: true` in `daemon.ping`, exposes the `server.automation` HttpApi group (`/api/automation`, `/api/automation/:id` with `GET`, `PATCH` and `DELETE`, `/pause`, `/resume`, `/run-now`, `/tick`) documented in `packages/protocol/openapi.json`, and the CLI exposes `vibest automation create|ls|get|pause|resume|update|remove|rm|run-now`.
 
 ## AUTO8. Decision models inside a code gate
 
@@ -44,3 +44,38 @@ With `experimental.generate.decisions` enabled for CodeMode (CM7), an automation
 `tools.vibest.experimental_generate_decisions` with the creating session as caller, and decide from the answer's probabilities
 whether to `send` a prompt, still spending no agent tokens when it does not. Working means `run-now` of such a gate
 stores the decision model's probability in the automation's state.
+
+## AUTO9. Saved scripts are checked against the current CodeMode API
+
+A code action's script is checked against the `tools.vibest.*` declarations vibestd gives scripts right now (the
+`codemode.vibest` allowlist decides which exist): every `tools.vibest.<tool>` it names must exist under that exact name,
+and a call with no argument or an object literal must use only the tool's argument names and give its required ones (a
+spread or computed key leaves the required ones unchecked). Tools of other MCP servers are not checked, because listing them would start
+those servers, and neither is a script that binds a name `tools` of its own. The check runs when an automation is created (a script that
+fails is refused with the errors, one per line with its line number), when vibestd starts (so after every update or
+`codemode.vibest` change) for every active automation, and on `resume`. An active automation whose script fails when
+vibestd starts is paused with the errors in `lastOutput`, which `vibest automation ls` and `get` show, and gets the
+repair notice of AUTO10; `resume` refuses while the script still fails. Working means a script calling a tool
+that does not exist is refused at create, and a saved script whose tool the allowlist no longer offers is paused with
+the reason when vibestd restarts and cannot be resumed.
+
+## AUTO10. Paused code automations are repaired by the agent that created them
+
+vibest never rewrites a script; the agent that created the automation repairs it. Every automatic pause of a code
+automation (the startup check of AUTO9, an invalid result, a failed handoff, repeated failed runs, an invalidated event
+stream) goes through one notice: a message from vibest to the creating session that names the automation (id, name,
+trigger), gives the reason (the check errors or the bounded last output), and lists the commands to repair it without
+asking: `vibest mcp ls --types` for the tools a script can call now, `vibest automation get <id>` for the script and its
+output, `vibest automation update <id> --code-file <file>`, or `vibest automation remove <id>`. When no session created the
+automation, or that session is archived or gone, the notice opens an item in the user's attention queue of the
+automation's project instead, so the user can hand it to a session.
+
+`vibest automation update <id>` (`PATCH /api/automation/:id`) changes an automation in place and keeps its id, name,
+creator, state and run history. It takes the fields of create that can change: a new schedule trigger (`--at`, `--every`
+or `--cron`, with `--tz`), which recomputes the next due time; a new script (`--code` or `--code-file`) of a code
+automation or a new prompt (`--prompt`) of a prompt automation; and a new target (`--session` or `--agent`). Only the
+given fields change. A new script gets the same check as create and is refused with the errors when it fails; when it
+passes, the failure count and backoff are cleared and a paused automation resumes. An event automation keeps its event
+trigger. Working means a script that fails at run pauses the automation, its creating session receives the notice, after
+`automation update` with a working script the automation is active and its next run succeeds, and an hourly automation
+updated to a one-second interval keeps its id and fires on the new interval.

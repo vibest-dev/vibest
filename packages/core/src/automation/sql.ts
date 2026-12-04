@@ -44,6 +44,15 @@ export interface InsertAutomationRow {
   readonly timeUpdated: number
 }
 
+export interface Edit {
+  readonly trigger: Automation.Trigger
+  readonly tz: string
+  readonly action: Automation.Action
+  readonly nextDueAt: number | null
+  readonly failures: number
+  readonly retryAt: number | null
+}
+
 export interface SettlePatch {
   readonly status?: Automation.Status | undefined
   readonly nextDueAt?: number | null | undefined
@@ -238,6 +247,17 @@ export const automationSql = (sql: SqlClient.SqlClient) => ({
           retry_at = NULL,
           time_updated = ${patch.timeUpdated}
       WHERE id = ${id} AND status = 'paused'`.pipe(Effect.asVoid),
+
+  edit: (id: string, patch: Edit, now: number) =>
+    sql`UPDATE automation
+      SET trigger = ${JSON.stringify(patch.trigger)},
+          tz = ${patch.tz},
+          action = ${JSON.stringify(patch.action)},
+          next_due_at = ${patch.nextDueAt},
+          failures = ${patch.failures},
+          retry_at = ${patch.retryAt},
+          time_updated = ${now}
+      WHERE id = ${id} AND status <> 'done'`.pipe(Effect.asVoid),
 
   remove: (id: string) => sql`DELETE FROM automation WHERE id = ${id}`.pipe(Effect.asVoid),
 

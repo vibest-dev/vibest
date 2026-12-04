@@ -73,6 +73,7 @@ pub enum Command {
     },
     SessionLink(session_links::SessionLinkCommand),
     Automation(Box<automation::AutomationCreateOptions>),
+    AutomationUpdate(Box<automation::AutomationUpdateOptions>),
     Call(&'static crate::spec::Call, Values),
     Mcp(mcp::McpCommand),
     Machine(machine::MachineCommand),
@@ -117,6 +118,9 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["archive"] => session_actions::archive_from_values(values),
         ["session", sub] => session_links::from_values(sub, values, args).map(Command::SessionLink),
         ["automation", "create"] => automation::from_values(values).map(Command::Automation),
+        ["automation", "update"] => {
+            automation::update_from_values(values).map(Command::AutomationUpdate)
+        }
         ["mcp", sub] => mcp::from_values(sub, values).map(Command::Mcp),
         ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
         ["auth", sub] => auth::from_values(sub, values).map(Command::Auth),
@@ -169,6 +173,7 @@ pub fn run(command: &Command) -> ExitCode {
         } => session_actions::run_archive(id, machine.as_deref(), *keep_worktree),
         Command::SessionLink(cmd) => session_links::run(cmd),
         Command::Automation(opts) => automation::run_create(opts),
+        Command::AutomationUpdate(opts) => automation::run_update(opts),
         Command::Call(call, values) => call::run(call, values),
         Command::Mcp(cmd) => mcp::run(cmd),
         Command::Machine(cmd) => machine::run(cmd),
