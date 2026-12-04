@@ -28,6 +28,7 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
 import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
+import { Git } from "@vibest/core/worktree/git"
 import { Automation as AutomationSchema } from "@vibest/schema/automation"
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
 import { randomId } from "@vibest/schema/id"
@@ -37,6 +38,7 @@ import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { NoSuchSession } from "@vibest/schema/session"
 import { memorySqlite, services as bunServices } from "@vibest/testkit/bun"
+import { FakeGit } from "@vibest/testkit/fake-git"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import { LayerNode } from "@vibest/util/layer-node"
 import {
@@ -188,6 +190,7 @@ const makeHarness = (options: HarnessOptions = {}) => {
       replacements: [
         PlatformNode.sqlClientLayer.replace(Layer.succeed(PlatformNode.SqlClientLayer, Layer.fresh(memorySqlite))),
         Mcp.node.replace(Layer.succeed(Mcp.Service, fakeMcp)),
+        Git.node.replace(FakeGit.layers.pipe(Layer.provide(bunServices))),
         CodeMode.node.replace(Layer.succeed(CodeMode.Service, fakeCodeMode)),
         Session.node.replace(Layer.succeed(Session.Service, fakeSession)),
         PlatformNode.path.replace(bunServices),

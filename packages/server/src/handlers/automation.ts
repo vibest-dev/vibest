@@ -28,13 +28,7 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
             })
           }
 
-          const project = Predicate.isTagged(caller, "Cli")
-            ? yield* checks
-                .resolveAt(caller.repositoryRoot)
-                .pipe(Effect.catchTag("NotInRepository", () => Effect.succeed(undefined)))
-            : undefined
-
-          return yield* automation.create(project === undefined ? payload : { ...payload, projectId: project.id })
+          return yield* automation.create(payload)
         }),
       )
       .handle("automation.list", ({ query }) =>

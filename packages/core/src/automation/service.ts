@@ -11,6 +11,7 @@ import {
   Effect,
   FiberMap,
   FiberSet,
+  FileSystem,
   Layer,
   Option,
   Path,
@@ -25,11 +26,13 @@ import { AttentionStore } from "../attention/store.ts"
 import { CodeMode } from "../codemode.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Mcp } from "../mcp.ts"
+import { locateProject, resolveProject } from "../project/identity.ts"
 import { ProjectStore } from "../project/store.ts"
 import { logFailure } from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
 import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
+import { Git } from "../worktree/git.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
 import { FAILED_RETRY, LATE_AFTER, createExecutor } from "./execute.ts"
@@ -87,6 +90,8 @@ export const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
   const ids = Identifier.make()
   const path = yield* Path.Path
+  const fs = yield* FileSystem.FileSystem
+  const git = yield* Git.Service
   const timers = yield* FiberMap.make<string>()
   const handlers = yield* FiberSet.make()
   const armLock = yield* Semaphore.make(1)
@@ -104,7 +109,7 @@ export const make = Effect.gen(function* () {
   const cancel = (key: string): Effect.Effect<void> => FiberMap.remove(timers, key)
 
   const resolveMcpScope = (sessionId: string) => sessionMcpScope(sessionStore, agents, sessionId)
-  const notifyPaused = AutomationNotice.make({ sessions, attention })
+  const notifyPaused = AutomationNotice.make({ sessions, attention, projectOf: (info) => projectOfAutomation(info) })
 
   const { pauseWith, executeRow } = createExecutor({ store, notifyPaused, codemode, sessions, resolveMcpScope })
 
@@ -119,10 +124,27 @@ export const make = Effect.gen(function* () {
     resolveMcpScope,
   })
 
+  const projectOfDirectory = (directory: string): Effect.Effect<string> =>
+    locateProject(directory).pipe(
+      Effect.flatMap((located) => resolveProject(projectStore, located)),
+      Effect.map((project) => project.id),
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+      Effect.provideService(Git.Service, git),
+      Effect.orElseSucceed(() => directory),
+    )
+
   const resolveProjectId = (directory: string, explicitProjectId?: string): Effect.Effect<string> =>
-    explicitProjectId !== undefined
-      ? Effect.succeed(explicitProjectId)
-      : projectStore.projectAt(directory).pipe(Effect.map((found) => found?.id ?? directory))
+    explicitProjectId !== undefined ? Effect.succeed(explicitProjectId) : projectOfDirectory(directory)
+
+  const projectOfAutomation = (info: Automation.Info): Effect.Effect<string> =>
+    projectStore
+      .projectDirectory(info.projectId)
+      .pipe(
+        Effect.flatMap((directory) =>
+          directory === undefined ? projectOfDirectory(info.directory) : Effect.succeed(info.projectId),
+        ),
+      )
 
   const tickCore = Effect.fn("Automation.tick")(function* () {
     const from = yield* Clock.currentTimeMillis
@@ -466,6 +488,8 @@ export const node = LayerNode.make({
     SessionStore.node,
     Agents.node,
     ProjectStore.node,
+    Git.node,
+    PlatformNode.fileSystem,
     PlatformNode.path,
   ],
 })

@@ -40,23 +40,27 @@ export const pausedText = (info: Automation.Info, reason: string): string =>
 export interface Deps {
   readonly sessions: Session.Interface
   readonly attention: AttentionStore.Interface
+  readonly projectOf: (info: Automation.Info) => Effect.Effect<string>
 }
 
 export const make =
-  ({ sessions, attention }: Deps) =>
+  ({ sessions, attention, projectOf }: Deps) =>
   (info: Automation.Info, reason: string, at: number): Effect.Effect<void> => {
     const text = pausedText(info, reason)
 
-    const askUser = attention
-      .open(
-        info.projectId,
-        undefined,
-        {
-          summary: `No session that created this automation can take this; hand it to a session to repair it.\n${text}`,
-        },
-        { type: "vibest" },
-      )
-      .pipe(Effect.asVoid)
+    const askUser = projectOf(info).pipe(
+      Effect.flatMap((projectId) =>
+        attention.open(
+          projectId,
+          undefined,
+          {
+            summary: `No session that created this automation can take this; hand it to a session to repair it.\n${text}`,
+          },
+          { type: "vibest" },
+        ),
+      ),
+      Effect.asVoid,
+    )
 
     const tellCreator =
       info.sessionId === undefined
