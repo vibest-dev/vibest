@@ -1,4 +1,10 @@
-use super::{ArgSpec, CommandSpec, Count, DefaultValue, FlagSpec, ParamSpec, TEXT_DESC, ValueKind};
+use vibest_sock::Method;
+
+use super::To::{Body, BodyList, BodyStdin, BodyTrue, Path, Query, QueryBool};
+use super::{
+    ArgSpec, Call, CommandSpec, Count, DefaultValue, FlagSpec, Out, ParamSpec, TEXT_DESC,
+    ValueKind, wire,
+};
 
 const ISSUE_STATUS_CHOICES: &[&str] = &[
     "backlog",
@@ -175,14 +181,53 @@ const ISSUE_COMMANDS: &[CommandSpec] = &[
         "create",
         "Create an issue in this project; its status is todo unless --status says otherwise",
     )
-    .params(ISSUE_CREATE_PARAMS),
+    .params(ISSUE_CREATE_PARAMS)
+    .call(Call::new(
+        Method::Post,
+        "/api/issue",
+        &[
+            wire("title", "title", Body),
+            wire("status", "status", Body),
+            wire("session", "sessions", BodyList),
+            wire("artifact", "artifacts", BodyList),
+        ],
+        Out::Object,
+    )),
     CommandSpec::new(
         "update",
         "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
     )
-    .params(ISSUE_UPDATE_PARAMS),
-    CommandSpec::new("ls", "This project's issues, by number").params(ISSUE_LS_PARAMS),
-    CommandSpec::new("get", "One issue").params(ISSUE_REF_PARAMS),
+    .params(ISSUE_UPDATE_PARAMS)
+    .call(Call::new(
+        Method::Patch,
+        "/api/issue/{issue}",
+        &[
+            wire("issue", "issue", Path),
+            wire("title", "title", Body),
+            wire("status", "status", Body),
+            wire("add-session", "addSessions", BodyList),
+            wire("remove-session", "removeSessions", BodyList),
+            wire("add-artifact", "addArtifacts", BodyList),
+            wire("remove-artifact", "removeArtifacts", BodyList),
+        ],
+        Out::Object,
+    )),
+    CommandSpec::new("ls", "This project's issues, by number")
+        .params(ISSUE_LS_PARAMS)
+        .call(Call::new(
+            Method::Get,
+            "/api/issue",
+            &[wire("status", "status", Query)],
+            Out::Array,
+        )),
+    CommandSpec::new("get", "One issue")
+        .params(ISSUE_REF_PARAMS)
+        .call(Call::new(
+            Method::Get,
+            "/api/issue/{issue}",
+            &[wire("issue", "issue", Path)],
+            Out::Object,
+        )),
 ];
 
 pub const ISSUE: CommandSpec = CommandSpec::new(
@@ -227,22 +272,52 @@ const ATTENTION_COMMANDS: &[CommandSpec] = &[
         "open",
         "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
     )
-    .params(ATTENTION_OPEN_PARAMS),
+    .params(ATTENTION_OPEN_PARAMS)
+    .call(Call::new(
+        Method::Post,
+        "/api/attention",
+        &[
+            wire("summary", "summary", Body),
+            wire("issue", "issue", Body),
+        ],
+        Out::Object,
+    )),
     CommandSpec::new(
         "reply",
         "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
     )
-    .params(ATTENTION_REPLY_PARAMS),
+    .params(ATTENTION_REPLY_PARAMS)
+    .call(Call::new(
+        Method::Post,
+        "/api/attention/{id}/reply",
+        &[
+            wire("id", "id", Path),
+            wire("message", "message", BodyStdin),
+        ],
+        Out::Object,
+    )),
     CommandSpec::new(
         "resolve",
         "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
     )
-    .params(ATTENTION_RESOLVE_PARAMS),
+    .params(ATTENTION_RESOLVE_PARAMS)
+    .call(Call::new(
+        Method::Post,
+        "/api/attention/resolve",
+        &[wire("id", "id", Body), wire("all", "all", BodyTrue)],
+        Out::Array,
+    )),
     CommandSpec::new(
         "ls",
         "This project's open items, the most recently changed first",
     )
-    .params(ATTENTION_LS_PARAMS),
+    .params(ATTENTION_LS_PARAMS)
+    .call(Call::new(
+        Method::Get,
+        "/api/attention",
+        &[wire("all", "all", QueryBool)],
+        Out::Array,
+    )),
 ];
 
 pub const ATTENTION: CommandSpec = CommandSpec::new(
