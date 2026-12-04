@@ -12,7 +12,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S68",
     title:
-      "herdr-core runtime: a session keeps one terminal: a harness that never reports ready leaves no terminal, a resume after an exit replaces the old terminal under the same name, and vibest archive closes the terminal of a session whose harness already exited",
+      "herdr-core runtime: a session keeps one terminal: a harness still running unready at its ready timeout leaves no terminal, a resume after an exit replaces the old terminal under the same name, and vibest archive closes the terminal of a session whose harness already exited",
     run: async (w) => {
       for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = holdsSlowMessageModel()

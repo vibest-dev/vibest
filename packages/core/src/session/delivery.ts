@@ -9,6 +9,7 @@ import {
   harnessIdOf,
   isRoot,
   runtimeOf,
+  placedTerminal,
   terminalOf,
   exitedAt,
   executionStateOf,
@@ -231,15 +232,14 @@ export const make = Effect.gen(function* () {
     )
       return
     const h = yield* runtimes.route(runtimeOf(session))
-    const terminal = terminalOf(session)?.target
-    const exited = exitedAt(session) !== null
-    const seen = terminal === undefined || exited ? ("absent" as const) : yield* agentState(h, terminal)
+    const terminal = placedTerminal(session)?.target
+    const seen = terminal === undefined ? ("absent" as const) : yield* agentState(h, terminal)
     const state = stateOf(seen) === "unknown" ? undefined : stateOf(seen)
 
     if (state !== undefined && busy(state)) return
 
-    if (state === undefined && (exited || terminal === undefined || !(yield* alive(h, terminal)))) {
-      if (!exited) return yield* exits.settle(h, id, session.process?.id)
+    if (state === undefined && (terminal === undefined || !(yield* alive(h, terminal)))) {
+      if (exitedAt(session) === null) return yield* exits.settle(h, id, session.process?.id)
 
       if (localRoot) return
 
