@@ -377,8 +377,7 @@ fn stale_socket_reports_unreachable_and_logs_econnrefused() {
 
     let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
     assert!(
-        log.contains("did not reach vibestd\" harness=")
-            && log.contains("detail=\"ECONNREFUSED:"),
+        log.contains("did not reach vibestd\" harness=") && log.contains("detail=\"ECONNREFUSED:"),
         "unexpected log: {log}"
     );
 }
@@ -455,8 +454,7 @@ fn connection_reset_does_not_retry() {
 
     let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
     assert!(
-        log.contains("did not reach vibestd\" harness=")
-            && log.contains("detail=\"ECONNRESET:"),
+        log.contains("did not reach vibestd\" harness=") && log.contains("detail=\"ECONNRESET:"),
         "unexpected log: {log}"
     );
 }
