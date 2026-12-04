@@ -29,6 +29,7 @@ import { Harnesses } from "../harness/registry.ts"
 import { limitSeen, Subscriptions } from "../harness/subscriptions.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
+import { IssueStore } from "../issue/store.ts"
 import {
   createIsolatedWorktrees,
   discardIsolatedWorktrees,
@@ -40,7 +41,6 @@ import { ProjectStore } from "../project/store.ts"
 import { Runtimes, type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
 import { KEY_ENV } from "../secret/store.ts"
-import { TaskStore } from "../task/store.ts"
 import { addWorktree, copyIncluded, mainCheckout, removeWorktree, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { Executions, notStartedMessage, Pickup } from "./executions.ts"
@@ -94,7 +94,7 @@ export const make = Effect.gen(function* () {
   const vibest = yield* VibestCommand
   const { openFirst, launched } = yield* Executions.Service
   const locks = yield* SessionLocks.Service
-  const taskStore = yield* TaskStore.Service
+  const issueStore = yield* IssueStore.Service
   const secrets = yield* Secret.Service
   const attentionStore = yield* AttentionStore.Service
 
@@ -131,8 +131,8 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  const vibestEnv = (session: SessionRow, taskId: string | undefined) => ({
-    ...(taskId !== undefined && { VIBEST_TASK_ID: taskId }),
+  const vibestEnv = (session: SessionRow, issueId: string | undefined) => ({
+    ...(issueId !== undefined && { VIBEST_ISSUE_ID: issueId }),
     VIBEST_SESSION_ID: session.id,
     VIBEST_PROJECT_ID: session.projectId,
     VIBEST_PROJECT_DIR: layout.project(session.projectId),
@@ -144,10 +144,10 @@ export const make = Effect.gen(function* () {
   })
 
   const boardFor = Effect.fn("Placement.boardFor")(function* (session: SessionRow) {
-    const tasks = yield* taskStore.list(session.projectId)
+    const issues = yield* issueStore.list(session.projectId)
     const attention = yield* attentionStore.list(session.projectId, false)
 
-    return boardOf(session.id, tasks, attention.length)
+    return boardOf(session.id, issues, attention.length)
   })
 
   const promptInputOf = Effect.fn("Placement.promptInputOf")(function* (session: SessionRow) {
@@ -679,7 +679,7 @@ export const node = LayerNode.make({
     Runtimes.node,
     SessionLocks.node,
     Subscriptions.node,
-    TaskStore.node,
+    IssueStore.node,
     PlatformNode.childProcessSpawner,
     PlatformNode.fileSystem,
     PlatformNode.layout,

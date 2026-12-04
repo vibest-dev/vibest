@@ -1,6 +1,6 @@
 use super::{ArgSpec, CommandSpec, Count, DefaultValue, FlagSpec, ParamSpec, TEXT_DESC, ValueKind};
 
-const TASK_STATUS_CHOICES: &[&str] = &[
+const ISSUE_STATUS_CHOICES: &[&str] = &[
     "backlog",
     "todo",
     "in_progress",
@@ -9,9 +9,9 @@ const TASK_STATUS_CHOICES: &[&str] = &[
     "done",
     "canceled",
 ];
-const TASK_REF: ArgSpec = ArgSpec::required_string(
-    "task",
-    "A task: its number (1 or T-1) in this project, its id (tsk_…), or a unique prefix of the id",
+const ISSUE_REF: ArgSpec = ArgSpec::required_string(
+    "issue",
+    "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id",
 );
 const ATTENTION_REF: ArgSpec = ArgSpec::required_string(
     "id",
@@ -98,7 +98,7 @@ const PROJECT_COMMANDS: &[CommandSpec] = &[
     .params(PROJECT_MOVE_PARAMS),
     CommandSpec::new(
         "archive",
-        "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list. Its repository and its project folder (memories, notes, artifacts, tasks) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first. Only the user runs this",
+        "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list. Its repository and its project folder (memories, notes, artifacts, issues) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first. Only the user runs this",
     )
     .params(PROJECT_ARCHIVE_PARAMS),
     CommandSpec::new(
@@ -116,12 +116,12 @@ pub const PROJECT: CommandSpec = CommandSpec::new(
 .summary("Projects: create, clone, add, move, archive, ls")
 .commands(PROJECT_COMMANDS);
 
-const TASK_CREATE_PARAMS: &[ParamSpec] = &[
+const ISSUE_CREATE_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(ArgSpec::required_string("title", "")),
     ParamSpec::Flag(FlagSpec::new(
         "status",
         "backlog, todo, in_progress, in_review, blocked, done or canceled",
-        ValueKind::Choice(TASK_STATUS_CHOICES),
+        ValueKind::Choice(ISSUE_STATUS_CHOICES),
         Count::Optional,
     )),
     ParamSpec::Flag(FlagSpec::repeated_string(
@@ -134,15 +134,15 @@ const TASK_CREATE_PARAMS: &[ParamSpec] = &[
     )),
 ];
 
-const TASK_REF_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(TASK_REF)];
+const ISSUE_REF_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(ISSUE_REF)];
 
-const TASK_UPDATE_PARAMS: &[ParamSpec] = &[
-    ParamSpec::Arg(TASK_REF),
+const ISSUE_UPDATE_PARAMS: &[ParamSpec] = &[
+    ParamSpec::Arg(ISSUE_REF),
     ParamSpec::Flag(FlagSpec::optional_string("title", "Its new title")),
     ParamSpec::Flag(FlagSpec::new(
         "status",
         "Its new status",
-        ValueKind::Choice(TASK_STATUS_CHOICES),
+        ValueKind::Choice(ISSUE_STATUS_CHOICES),
         Count::Optional,
     )),
     ParamSpec::Flag(FlagSpec::repeated_string(
@@ -163,35 +163,35 @@ const TASK_UPDATE_PARAMS: &[ParamSpec] = &[
     )),
 ];
 
-const TASK_LS_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(FlagSpec::new(
+const ISSUE_LS_PARAMS: &[ParamSpec] = &[ParamSpec::Flag(FlagSpec::new(
     "status",
-    "Only tasks with this status",
-    ValueKind::Choice(TASK_STATUS_CHOICES),
+    "Only issues with this status",
+    ValueKind::Choice(ISSUE_STATUS_CHOICES),
     Count::Optional,
 ))];
 
-const TASK_COMMANDS: &[CommandSpec] = &[
+const ISSUE_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new(
         "create",
-        "Create a task in this project; its status is todo unless --status says otherwise",
+        "Create an issue in this project; its status is todo unless --status says otherwise",
     )
-    .params(TASK_CREATE_PARAMS),
+    .params(ISSUE_CREATE_PARAMS),
     CommandSpec::new(
         "update",
-        "Change a task's title, status, sessions or artifacts. A task changes only when told",
+        "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
     )
-    .params(TASK_UPDATE_PARAMS),
-    CommandSpec::new("ls", "This project's tasks, by number").params(TASK_LS_PARAMS),
-    CommandSpec::new("get", "One task").params(TASK_REF_PARAMS),
+    .params(ISSUE_UPDATE_PARAMS),
+    CommandSpec::new("ls", "This project's issues, by number").params(ISSUE_LS_PARAMS),
+    CommandSpec::new("get", "One issue").params(ISSUE_REF_PARAMS),
 ];
 
-pub const TASK: CommandSpec = CommandSpec::new(
-    "task",
-    "The project's tasks: numbered work items (T-1, T-2, …) with a status, the sessions working on them and their artifacts. Prints JSON",
+pub const ISSUE: CommandSpec = CommandSpec::new(
+    "issue",
+    "The project's issues: numbered work items (I-1, I-2, …) with a status, the sessions working on them and their artifacts. Prints JSON",
 )
 .group("Project")
-.summary("The project's numbered tasks")
-.commands(TASK_COMMANDS);
+.summary("The project's numbered issues")
+.commands(ISSUE_COMMANDS);
 
 const ATTENTION_OPEN_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(ArgSpec::required_string(
@@ -199,8 +199,8 @@ const ATTENTION_OPEN_PARAMS: &[ParamSpec] = &[
         "What the user needs to decide or do",
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
-        "task",
-        "The task it is about: its number (1 or T-1) or id (tsk_…)",
+        "issue",
+        "The issue it is about: its number (1 or I-1) or id (iss_…)",
     )),
 ];
 

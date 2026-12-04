@@ -16,12 +16,15 @@ export const PROJECT_ID_MIGRATION_ID = "20261130000000_project_id"
 
 export const PROJECT_ARCHIVE_MIGRATION_ID = "20261130000001_project_archive"
 
+export const ISSUE_MIGRATION_ID = "20261203000000_issue"
+
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
   OPENCODE_IDS_MIGRATION_ID,
   TASK_ATTENTION_MIGRATION_ID,
   PROJECT_ID_MIGRATION_ID,
   PROJECT_ARCHIVE_MIGRATION_ID,
+  ISSUE_MIGRATION_ID,
 ])
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
@@ -117,7 +120,7 @@ export const inspectSchema = (knownMigrations: ReadonlySet<string> = KNOWN_MIGRA
     const expected = [
       ...LOG_SCHEMA,
       ...CORE_PROJECTION_SCHEMA,
-      ...(appliedSet.has(TASK_ATTENTION_MIGRATION_ID) ? TASK_ATTENTION_SCHEMA : []),
+      ...(appliedSet.has(ISSUE_MIGRATION_ID) ? ISSUE_ATTENTION_SCHEMA : []),
       ...(appliedSet.has(AUTOMATION_MIGRATION_ID) ? AUTOMATION_SCHEMA : []),
     ]
 
@@ -269,8 +272,8 @@ export const CORE_PROJECTION_SCHEMA = [
   `CREATE INDEX outbox_session ON outbox (session_id)`,
 ]
 
-export const TASK_ATTENTION_SCHEMA = [
-  `CREATE TABLE task (
+export const ISSUE_ATTENTION_SCHEMA = [
+  `CREATE TABLE issue (
     id         TEXT    PRIMARY KEY,
     project_id TEXT    NOT NULL,
     number     INTEGER NOT NULL,
@@ -284,12 +287,12 @@ export const TASK_ATTENTION_SCHEMA = [
     updated_at INTEGER NOT NULL,
     UNIQUE (project_id, number)
   ) STRICT`,
-  `CREATE INDEX task_board ON task (project_id, status, number)`,
+  `CREATE INDEX issue_board ON issue (project_id, status, number)`,
   `CREATE TABLE attention (
     id          TEXT    PRIMARY KEY,
     project_id  TEXT    NOT NULL,
     session_id  TEXT,
-    task_id     TEXT,
+    issue_id    TEXT,
     summary     TEXT    NOT NULL,
     created_at  INTEGER NOT NULL,
     updated_at  INTEGER NOT NULL,
@@ -297,10 +300,10 @@ export const TASK_ATTENTION_SCHEMA = [
   ) STRICT`,
   `CREATE INDEX attention_open ON attention (project_id, updated_at DESC, id DESC) WHERE resolved_at IS NULL`,
   `CREATE INDEX attention_session_open ON attention (session_id) WHERE resolved_at IS NULL AND session_id IS NOT NULL`,
-  `CREATE INDEX attention_task_open ON attention (task_id) WHERE resolved_at IS NULL AND task_id IS NOT NULL`,
+  `CREATE INDEX attention_issue_open ON attention (issue_id) WHERE resolved_at IS NULL AND issue_id IS NOT NULL`,
 ]
 
-export const PROJECTION_SCHEMA = [...CORE_PROJECTION_SCHEMA, ...TASK_ATTENTION_SCHEMA]
+export const PROJECTION_SCHEMA = [...CORE_PROJECTION_SCHEMA, ...ISSUE_ATTENTION_SCHEMA]
 
 export const AUTOMATION_SCHEMA = [
   `CREATE TABLE automation (
@@ -343,6 +346,6 @@ export const PROJECTION_TABLES = {
   machine: "name",
   remote: "id",
   outbox: "id",
-  task: "id",
+  issue: "id",
   attention: "id",
 } as const

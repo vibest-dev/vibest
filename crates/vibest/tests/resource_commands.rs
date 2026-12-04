@@ -89,36 +89,36 @@ fn check_err(
 }
 
 #[test]
-fn task_ls_get_create_update_match_http_contract_and_stdout() {
-    let h = ResourceHarness::new("task", false);
-    let list = r#"[{"id":"tsk_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}]"#;
-    let item = r#"{"id":"tsk_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}"#;
+fn issue_ls_get_create_update_match_http_contract_and_stdout() {
+    let h = ResourceHarness::new("issue", false);
+    let list = r#"[{"id":"iss_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}]"#;
+    let item = r#"{"id":"iss_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}"#;
 
     assert_eq!(
-        check_ok(&h, "task ls", "GET", "/api/task", "", list),
+        check_ok(&h, "issue ls", "GET", "/api/issue", "", list),
         format!("{list}\n")
     );
     assert_eq!(
         check_ok(
             &h,
-            "task ls --status in_progress",
+            "issue ls --status in_progress",
             "GET",
-            "/api/task?status=in_progress",
+            "/api/issue?status=in_progress",
             "",
             "[]"
         ),
         "[]\n"
     );
     assert_eq!(
-        check_ok(&h, "task get T-1", "GET", "/api/task/T-1", "", item),
+        check_ok(&h, "issue get I-1", "GET", "/api/issue/I-1", "", item),
         format!("{item}\n")
     );
     assert_eq!(
         check_ok(
             &h,
-            "task create Ship --status in_progress --session ses_1 --artifact artifacts/plan.md",
+            "issue create Ship --status in_progress --session ses_1 --artifact artifacts/plan.md",
             "POST",
-            "/api/task",
+            "/api/issue",
             r#"{"title":"Ship","status":"in_progress","sessions":["ses_1"],"artifacts":["artifacts/plan.md"]}"#,
             item,
         ),
@@ -127,9 +127,9 @@ fn task_ls_get_create_update_match_http_contract_and_stdout() {
     assert_eq!(
         check_ok(
             &h,
-            "task update 35 --title Updated --status=in_review --add-session ses_2 --remove-session ses_1 --add-artifact https://example.com --remove-artifact artifacts/old.md",
+            "issue update 35 --title Updated --status=in_review --add-session ses_2 --remove-session ses_1 --add-artifact https://example.com --remove-artifact artifacts/old.md",
             "PATCH",
-            "/api/task/35",
+            "/api/issue/35",
             r#"{"title":"Updated","status":"in_review","addSessions":["ses_2"],"removeSessions":["ses_1"],"addArtifacts":["https://example.com"],"removeArtifacts":["artifacts/old.md"]}"#,
             item,
         ),
@@ -140,8 +140,8 @@ fn task_ls_get_create_update_match_http_contract_and_stdout() {
 #[test]
 fn attention_ls_get_open_reply_resolve_and_empty_reply_guard() {
     let h = ResourceHarness::new("attention", false);
-    let item = r#"{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","taskId":"tsk_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}"#;
-    let list = r#"[{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","taskId":"tsk_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}]"#;
+    let item = r#"{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","issueId":"iss_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}"#;
+    let list = r#"[{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","issueId":"iss_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}]"#;
 
     assert_eq!(
         check_ok(
@@ -168,10 +168,10 @@ fn attention_ls_get_open_reply_resolve_and_empty_reply_guard() {
     assert_eq!(
         check_ok(
             &h,
-            "attention open Review --task 35",
+            "attention open Review --issue 35",
             "POST",
             "/api/attention",
-            r#"{"summary":"Review","task":"35"}"#,
+            r#"{"summary":"Review","issue":"35"}"#,
             item,
         ),
         format!("{item}\n")
@@ -300,24 +300,24 @@ fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() 
     let h = ResourceHarness::new("mutating-err", false);
     check_err(
         &h,
-        &["task", "create", ""],
+        &["issue", "create", ""],
         "422 Unprocessable Entity",
-        r#"{"_tag":"InvalidTask","message":"title must not be empty"}"#,
-        "InvalidTask: title must not be empty\n",
+        r#"{"_tag":"InvalidIssue","message":"title must not be empty"}"#,
+        "InvalidIssue: title must not be empty\n",
     );
     check_err(
         &h,
-        &["task", "update", "T-99", "--status", "done"],
+        &["issue", "update", "I-99", "--status", "done"],
         "404 Not Found",
-        r#"{"_tag":"NoSuchTask","ref":"T-99"}"#,
-        "NoSuchTask: no task T-99 in this project\n",
+        r#"{"_tag":"NoSuchIssue","ref":"I-99"}"#,
+        "NoSuchIssue: no issue I-99 in this project\n",
     );
     check_err(
         &h,
-        &["task", "update", "tsk_a", "--status", "done"],
+        &["issue", "update", "iss_a", "--status", "done"],
         "409 Conflict",
-        r#"{"_tag":"AmbiguousTask","prefix":"tsk_a","matches":["tsk_a1","tsk_a2"]}"#,
-        "AmbiguousTask: tsk_a matches tsk_a1, tsk_a2; retry with more characters of the task id\n",
+        r#"{"_tag":"AmbiguousIssue","prefix":"iss_a","matches":["iss_a1","iss_a2"]}"#,
+        "AmbiguousIssue: iss_a matches iss_a1, iss_a2; retry with more characters of the issue id\n",
     );
     check_err(
         &h,
@@ -349,7 +349,7 @@ fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() 
     );
     check_err(
         &h,
-        &["task", "create", "bad"],
+        &["issue", "create", "bad"],
         "400 Bad Request",
         "plain bad request",
         "HTTP 400: plain bad request\n",
@@ -363,7 +363,7 @@ fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() 
         let _ = read_http_request(&mut stream);
     });
     let dropped = base_command(&h.dir.0, &h.stub, &h.dir.0)
-        .args(["task", "create", "no-retry-on-reset"])
+        .args(["issue", "create", "no-retry-on-reset"])
         .output()
         .expect("reset test");
     drop_server.join().expect("join drop server");
@@ -379,11 +379,11 @@ fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() 
         ),
         (
             "409 Conflict",
-            r#"{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest update","method":"task.create","callerProtocol":"20"}"#,
+            r#"{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest update","method":"issue.create","callerProtocol":"20"}"#,
             "9.0.0",
         ),
     ] {
-        let (out, _) = h.mock(&["task", "create", "hello"], status, body);
+        let (out, _) = h.mock(&["issue", "create", "hello"], status, body);
         assert_eq!(out.status.code(), Some(1), "{status}: {out:?}");
         assert!(out.stdout.is_empty());
         let stderr = String::from_utf8_lossy(&out.stderr);
@@ -400,8 +400,8 @@ fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() 
 fn usage_errors_and_unreachable_agent_are_handled_natively() {
     let h = ResourceHarness::new("usage-and-agent", false);
     let usage_commands = [
-        "task ls --status bogus",
-        "task create --bogus title",
+        "issue ls --status bogus",
+        "issue create --bogus title",
         "attention ls -a",
         "attention resolve -a",
         "harness ls -m mini",
@@ -420,10 +420,10 @@ fn usage_errors_and_unreachable_agent_are_handled_natively() {
     }
 
     let agent_stopped = base_command(&h.dir.0, &h.stub, &h.dir.0)
-        .args(["task", "ls"])
+        .args(["issue", "ls"])
         .env("VIBEST_SESSION_ID", "ses_agent1")
         .output()
-        .expect("run stopped agent task ls");
+        .expect("run stopped agent issue ls");
     assert_eq!(agent_stopped.status.code(), Some(1));
     assert!(
         String::from_utf8_lossy(&agent_stopped.stderr)

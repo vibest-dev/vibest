@@ -1,7 +1,7 @@
 import { type Sender } from "@vibest/schema/event"
 import { Identifier } from "@vibest/schema/identifier"
+import { Issue } from "@vibest/schema/issue"
 import { ProjectEvent } from "@vibest/schema/project-event"
-import { Task } from "@vibest/schema/task"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer } from "effect"
 
@@ -10,25 +10,25 @@ import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
 import { Projectors } from "../reactor.ts"
 import { SessionStore } from "../session/store.ts"
-import { taskSql } from "./sql.ts"
+import { issueSql } from "./sql.ts"
 
-export * as TaskStore from "./store.ts"
+export * as IssueStore from "./store.ts"
 
 const unique = <A>(values: ReadonlyArray<A>) => [...new Set(values)]
 
 const same = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
   a.length === b.length && a.every((v, i) => v === b[i])
 
-const invalid = (message: string) => new Task.InvalidTask({ message })
+const invalid = (message: string) => new Issue.InvalidIssue({ message })
 
 const titleOf = (title: string) => {
   const trimmed = title.trim()
 
-  return trimmed === "" ? Effect.fail(invalid("a task needs a title")) : Effect.succeed(trimmed)
+  return trimmed === "" ? Effect.fail(invalid("an issue needs a title")) : Effect.succeed(trimmed)
 }
 
 const artifactsOf = (refs: ReadonlyArray<string>) => {
-  const bad = refs.find((ref) => !Task.isArtifactRef(ref))
+  const bad = refs.find((ref) => !Issue.isArtifactRef(ref))
 
   return bad === undefined
     ? Effect.succeed(unique(refs))
@@ -39,7 +39,7 @@ export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const { publish, transaction: tx } = yield* Bus.Service
   const sessionStore = yield* SessionStore.Service
-  const tasks = taskSql(sql)
+  const issues = issueSql(sql)
   const ids = Identifier.make()
 
   const sessionOf = (projectId: string, ref: string) =>
@@ -73,17 +73,17 @@ export const make = Effect.gen(function* () {
       return unique([...current, ...added]).filter((value) => !removed.has(value))
     })
 
-  const create = Effect.fn("TaskStore.create")((projectId: string, input: Task.CreateInput, actor: Sender) =>
+  const create = Effect.fn("IssueStore.create")((projectId: string, input: Issue.CreateInput, actor: Sender) =>
     tx(
       Effect.gen(function* () {
         const at = yield* Clock.currentTimeMillis
-        const taskId = Task.ID.make(`tsk_${ids.ascending(at)}`)
+        const issueId = Issue.ID.make(`iss_${ids.ascending(at)}`)
         yield* publish(
-          ProjectEvent.TaskCreated,
+          ProjectEvent.IssueCreated,
           {
             projectId,
-            taskId,
-            number: yield* tasks.nextNumber(projectId),
+            issueId,
+            number: yield* issues.nextNumber(projectId),
             title: yield* titleOf(input.title),
             status: input.status ?? "todo",
             sessions: yield* sessionsOf(projectId, input.sessions ?? []),
@@ -93,16 +93,16 @@ export const make = Effect.gen(function* () {
           { at },
         )
 
-        return yield* tasks.byId(taskId)
+        return yield* issues.byId(issueId)
       }),
     ).pipe(Effect.catchTag("SqlError", (e) => Effect.die(e))),
   )
 
-  const update = Effect.fn("TaskStore.update")(
-    (projectId: string, ref: string, input: Task.UpdateInput, actor: Sender) =>
+  const update = Effect.fn("IssueStore.update")(
+    (projectId: string, ref: string, input: Issue.UpdateInput, actor: Sender) =>
       tx(
         Effect.gen(function* () {
-          const current = yield* tasks.resolve(projectId, ref)
+          const current = yield* issues.resolve(projectId, ref)
           const title = input.title === undefined ? current.title : yield* titleOf(input.title)
           const status = input.status ?? current.status
           const check = (refs: ReadonlyArray<string>) => sessionsOf(projectId, refs)
@@ -119,12 +119,12 @@ export const make = Effect.gen(function* () {
           }
 
           if (Object.keys(changes).length === 0) return current
-          yield* publish(ProjectEvent.TaskUpdated, { projectId, taskId: current.id, ...changes, actor })
+          yield* publish(ProjectEvent.IssueUpdated, { projectId, issueId: current.id, ...changes, actor })
 
-          if (changes.status !== undefined && Task.CLOSED.has(changes.status))
-            yield* resolveOpenAttention(sql, publish, sql`task_id = ${current.id}`, "task_closed", actor)
+          if (changes.status !== undefined && Issue.CLOSED.has(changes.status))
+            yield* resolveOpenAttention(sql, publish, sql`issue_id = ${current.id}`, "issue_closed", actor)
 
-          return yield* tasks.byId(current.id)
+          return yield* issues.byId(current.id)
         }),
       ).pipe(Effect.catchTag("SqlError", (e) => Effect.die(e))),
   )
@@ -132,14 +132,14 @@ export const make = Effect.gen(function* () {
   return {
     create,
     update,
-    get: Effect.fn("TaskStore.get")((projectId: string, ref: string) => tasks.resolve(projectId, ref)),
-    list: Effect.fn("TaskStore.list")((projectId: string, status?: Task.Status) => tasks.list(projectId, status)),
+    get: Effect.fn("IssueStore.get")((projectId: string, ref: string) => issues.resolve(projectId, ref)),
+    list: Effect.fn("IssueStore.list")((projectId: string, status?: Issue.Status) => issues.list(projectId, status)),
   }
 })
 
 export type Interface = Effect.Success<typeof make>
 
-export class Service extends Context.Service<Service, Interface>()("vibest/TaskStore") {}
+export class Service extends Context.Service<Service, Interface>()("vibest/IssueStore") {}
 
 export const layer = Layer.effect(Service, make)
 

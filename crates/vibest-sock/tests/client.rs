@@ -129,7 +129,7 @@ fn get_and_post_over_unix_listener() {
 
     let post_resp = post(
         &sock,
-        "/api/task",
+        "/api/issue",
         &headers,
         br#"{"title":"ship"}"#,
         Duration::from_secs(2),
@@ -144,7 +144,7 @@ fn get_and_post_over_unix_listener() {
     assert_eq!(get_req.headers.get("content-length"), None);
     assert_eq!(
         get_req.headers.get("vibest-protocol").map(String::as_str),
-        Some("20")
+        Some("21")
     );
     assert_eq!(
         get_req.headers.get("vibest-caller").map(String::as_str),
@@ -155,7 +155,7 @@ fn get_and_post_over_unix_listener() {
         Some("%2Ftmp%2Fwork")
     );
 
-    assert_eq!(post_req.request_line, "POST /api/task HTTP/1.1");
+    assert_eq!(post_req.request_line, "POST /api/issue HTTP/1.1");
     assert_eq!(post_req.body, r#"{"title":"ship"}"#);
 }
 
@@ -198,7 +198,7 @@ fn put_patch_and_delete_over_unix_listener() {
 
     let put_resp = put(
         &sock,
-        "/api/task/29",
+        "/api/issue/29",
         &[],
         br#"{"status":"in_review"}"#,
         Duration::from_secs(2),
@@ -209,7 +209,7 @@ fn put_patch_and_delete_over_unix_listener() {
 
     let patch_resp = patch(
         &sock,
-        "/api/task/29",
+        "/api/issue/29",
         &[],
         br#"{"status":"done"}"#,
         Duration::from_secs(2),
@@ -219,16 +219,16 @@ fn put_patch_and_delete_over_unix_listener() {
     assert_eq!(patch_resp.body, b"patched");
 
     let del_resp =
-        delete(&sock, "/api/task/29", &[], Duration::from_secs(2)).expect("DELETE should succeed");
+        delete(&sock, "/api/issue/29", &[], Duration::from_secs(2)).expect("DELETE should succeed");
     assert_eq!(del_resp.status, 204);
     assert!(del_resp.body.is_empty());
 
     let (put_req, patch_req, del_req) = server.join().expect("join server");
-    assert_eq!(put_req.request_line, "PUT /api/task/29 HTTP/1.1");
+    assert_eq!(put_req.request_line, "PUT /api/issue/29 HTTP/1.1");
     assert_eq!(put_req.body, r#"{"status":"in_review"}"#);
-    assert_eq!(patch_req.request_line, "PATCH /api/task/29 HTTP/1.1");
+    assert_eq!(patch_req.request_line, "PATCH /api/issue/29 HTTP/1.1");
     assert_eq!(patch_req.body, r#"{"status":"done"}"#);
-    assert_eq!(del_req.request_line, "DELETE /api/task/29 HTTP/1.1");
+    assert_eq!(del_req.request_line, "DELETE /api/issue/29 HTTP/1.1");
 }
 
 #[test]

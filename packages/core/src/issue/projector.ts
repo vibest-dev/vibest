@@ -9,22 +9,22 @@ export const layer = Layer.effectDiscard(
     const bus = yield* Bus.Service
     const sql = yield* SqlClient.SqlClient
     yield* bus.project(
-      ProjectEvent.TaskCreated,
+      ProjectEvent.IssueCreated,
       ({ created, data }) =>
-        sql`INSERT INTO task (id, project_id, number, title, status, sessions, artifacts, created_at, updated_at)
-        VALUES (${data.taskId}, ${data.projectId}, ${data.number}, ${data.title}, ${data.status},
+        sql`INSERT INTO issue (id, project_id, number, title, status, sessions, artifacts, created_at, updated_at)
+        VALUES (${data.issueId}, ${data.projectId}, ${data.number}, ${data.title}, ${data.status},
           ${JSON.stringify(data.sessions)}, ${JSON.stringify(data.artifacts)}, ${created}, ${created})`,
     )
     yield* bus.project(
-      ProjectEvent.TaskUpdated,
+      ProjectEvent.IssueUpdated,
       ({ created, data }) =>
-        sql`UPDATE task SET
+        sql`UPDATE issue SET
           title = coalesce(${data.title ?? null}, title),
           status = coalesce(${data.status ?? null}, status),
           sessions = coalesce(${data.sessions === undefined ? null : JSON.stringify(data.sessions)}, sessions),
           artifacts = coalesce(${data.artifacts === undefined ? null : JSON.stringify(data.artifacts)}, artifacts),
           updated_at = ${created}
-        WHERE id = ${data.taskId}`,
+        WHERE id = ${data.issueId}`,
     )
   }),
 )

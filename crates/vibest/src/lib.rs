@@ -448,8 +448,8 @@ mod tests {
             })
         ));
         assert_eq!(
-            classify(&os_args(&["task", "ls"])),
-            Route::Command(Command::Task(commands::task::TaskCommand::Ls {
+            classify(&os_args(&["issue", "ls"])),
+            Route::Command(Command::Issue(commands::issue::IssueCommand::Ls {
                 status: None
             }))
         );
@@ -672,7 +672,7 @@ mod tests {
             &["ls", "-h"],
             &["ls", "-ah"],
             &["project", "ls", "--help"],
-            &["task", "update", "-h"],
+            &["issue", "update", "-h"],
             &["mcp", "rm", "--help"],
             &["nonexistent", "--help"],
             &["skill", "list", "--help"],

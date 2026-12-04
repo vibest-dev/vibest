@@ -73,7 +73,7 @@ pub fn format_tagged_error_message(tag: &str, obj: &Map<String, Value>) -> Optio
             Some(format!("{path} is not inside a git repository"))
         }
         "AmbiguousSession" => format_ambiguous("session", obj),
-        "AmbiguousTask" => format_ambiguous("task", obj),
+        "AmbiguousIssue" => format_ambiguous("issue", obj),
         "AmbiguousAttention" => format_ambiguous("attention", obj),
         "UnknownMachine" => {
             let machine = obj.get("machine")?.as_str()?;
@@ -86,9 +86,9 @@ pub fn format_tagged_error_message(tag: &str, obj: &Map<String, Value>) -> Optio
             };
             Some(format!("unknown machine {quoted}; {known}"))
         }
-        "NoSuchTask" => {
-            let task_ref = obj.get("ref")?.as_str()?;
-            Some(format!("no task {task_ref} in this project"))
+        "NoSuchIssue" => {
+            let issue_ref = obj.get("ref")?.as_str()?;
+            Some(format!("no issue {issue_ref} in this project"))
         }
         "NoSuchAttention" => {
             let att_ref = obj.get("ref")?.as_str()?;

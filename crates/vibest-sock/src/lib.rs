@@ -187,7 +187,7 @@ mod tests {
             repository: Some("/tmp/my repo".to_string()),
         };
         let headers = full.to_headers();
-        assert_eq!(header_value(&headers, "vibest-protocol"), Some("20"));
+        assert_eq!(header_value(&headers, "vibest-protocol"), Some("21"));
         assert_eq!(header_value(&headers, "vibest-caller"), Some("session"));
         assert_eq!(header_value(&headers, "vibest-session-id"), Some("ses_1"));
         assert_eq!(header_value(&headers, "vibest-project-id"), Some("prj_2"));
@@ -210,7 +210,7 @@ mod tests {
         let minimal_headers = minimal.to_headers();
         assert_eq!(
             header_value(&minimal_headers, "vibest-protocol"),
-            Some("20")
+            Some("21")
         );
         assert_eq!(header_value(&minimal_headers, "vibest-caller"), Some("cli"));
         assert_eq!(header_value(&minimal_headers, "vibest-session-id"), None);

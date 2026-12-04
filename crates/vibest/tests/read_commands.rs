@@ -36,7 +36,7 @@ fn ls_default_and_all_flags_transform_titled_and_send_cli_headers() {
         assert_eq!(req.route, expected_route);
         assert_eq!(
             req.headers.get("vibest-protocol").map(String::as_str),
-            Some("20")
+            Some("21")
         );
         assert_eq!(
             req.headers.get("vibest-caller").map(String::as_str),
