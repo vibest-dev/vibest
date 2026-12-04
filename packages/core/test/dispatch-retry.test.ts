@@ -3,7 +3,7 @@ import { Admission } from "@vibest/core/dispatch/admission"
 import { Session } from "@vibest/core/session"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
-import { spawnInput, test } from "@vibest/testkit/sessions-helpers"
+import { runInput, test } from "@vibest/testkit/sessions-helpers"
 import { Effect } from "effect"
 
 test(
@@ -12,7 +12,7 @@ test(
     const sessions = yield* Session.Service
     yield* (yield* FakeRuntime).seedAgent("test/coord")
     yield* (yield* Admission.Service).configure([{ max: 2 }])
-    const input = { ...(yield* spawnInput(yield* makeRepository)), env: { A: "1" }, request: "req-1" }
+    const input = { ...(yield* runInput(yield* makeRepository)), env: { A: "1" }, request: "req-1" }
     const first = yield* sessions.run(input)
     const retried = yield* sessions.run(input)
     assert.strictEqual(retried.id, first.id)

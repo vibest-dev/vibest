@@ -231,7 +231,7 @@ describe("cross-machine directed session graph", () => {
   )
 
   it.effect(
-    "edge expansion preserves deduplicated Mutual and non-self Directed pairs; invalid Spawn --machine --with leaks no remote session; short prefixes and archived remote targets are refused",
+    "edge expansion preserves deduplicated Mutual and non-self Directed pairs; invalid run --machine --with leaks no remote session; short prefixes and archived remote targets are refused",
     () =>
       Effect.gen(function* () {
         const { a, b, asEntry } = yield* twoMachines()
@@ -274,7 +274,7 @@ describe("cross-machine directed session graph", () => {
           { from: r2, to: r1 },
         ])
 
-        const invalidSpawn = yield* Effect.flip(
+        const invalidRun = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.run"]({
               payload: {
@@ -288,8 +288,8 @@ describe("cross-machine directed session graph", () => {
           ),
         )
 
-        assert.strictEqual(invalidSpawn._tag, "NoSuchSession")
-        assert.lengthOf(b.spawns, 0)
+        assert.strictEqual(invalidRun._tag, "NoSuchSession")
+        assert.lengthOf(b.runs, 0)
 
         const remote = yield* asEntry(
           a.raw["server.session"]["session.run"]({
@@ -394,7 +394,7 @@ describe("cross-machine directed session graph", () => {
   )
 
   it.effect(
-    "unqualified remote prefix resolution works in Session.Link and Spawn --with, surfaces remote linkedTargets, and completes AmbiguousSession on a longer prefix",
+    "unqualified remote prefix resolution works in Session.Link and run --with, surfaces remote linkedTargets, and completes AmbiguousSession on a longer prefix",
     () =>
       Effect.gen(function* () {
         const { a, b, asEntry } = yield* twoMachines()
@@ -492,26 +492,26 @@ describe("cross-machine directed session graph", () => {
           a.raw["server.session"]["session.run"]({
             payload: {
               agent: "general",
-              prompt: "spawned with unqualified remote",
+              prompt: "ran with unqualified remote",
               with: [{ id: "ses_756c38b6202d" }],
               callerEnv: {},
             },
           }),
         )
 
-        const asSpawned = asSession(localWithRemote.id, a.project, a.directory)
-        yield* asSpawned(
+        const asRun = asSession(localWithRemote.id, a.project, a.directory)
+        yield* asRun(
           a.raw["server.session"]["session.send"]({
             params: { id: "ses_756c38b6202d" },
-            payload: { message: "from spawned --with" },
+            payload: { message: "from ran --with" },
           }),
         )
-        yield* until(b.run(inboxOf(r2Id)), (rows) => rows.some((r) => r.content.includes("from spawned --with")))
+        yield* until(b.run(inboxOf(r2Id)), (rows) => rows.some((r) => r.content.includes("from ran --with")))
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect(
-    "local+remote prefix collisions return AmbiguousSession on Session.Link and Spawn --with (including archived local), and a longer prefix completes",
+    "local+remote prefix collisions return AmbiguousSession on Session.Link and run --with (including archived local), and a longer prefix completes",
     () =>
       Effect.gen(function* () {
         const { a, b, asEntry } = yield* twoMachines()
@@ -563,7 +563,7 @@ describe("cross-machine directed session graph", () => {
           assert.deepStrictEqual([...ambigLiveLink.matches].sort(), [localCollidingId, remoteCollidingId].sort())
         }
 
-        const ambigLiveSpawn = yield* Effect.flip(
+        const ambigLiveRun = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.run"]({
               payload: {
@@ -576,10 +576,10 @@ describe("cross-machine directed session graph", () => {
           ),
         )
 
-        assert.strictEqual(ambigLiveSpawn._tag, "AmbiguousSession")
+        assert.strictEqual(ambigLiveRun._tag, "AmbiguousSession")
 
-        if (Predicate.isTagged(ambigLiveSpawn, "AmbiguousSession")) {
-          assert.deepStrictEqual([...ambigLiveSpawn.matches].sort(), [localCollidingId, remoteCollidingId].sort())
+        if (Predicate.isTagged(ambigLiveRun, "AmbiguousSession")) {
+          assert.deepStrictEqual([...ambigLiveRun.matches].sort(), [localCollidingId, remoteCollidingId].sort())
         }
 
         yield* a.db.session.endProcess(localCollidingId, "archived")

@@ -9,28 +9,20 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use vibest_api::Client;
 use vibest_api_types::{
-    HarnessListResponse, PingResult, SessionRunRequest, SessionRunRequestFilesItem,
-    SessionRunRequestFromItem, SessionRunRequestToItem, SessionRunRequestWithItem,
-    SessionRunResponse, capabilities, endpoints,
+    HarnessListResponse, SessionRunRequest, SessionRunRequestFilesItem, SessionRunRequestFromItem,
+    SessionRunRequestToItem, SessionRunRequestWithItem, SessionRunResponse, endpoints,
 };
 
 use crate::caller::{CallerContext, agent_session_from_env};
 use crate::commands::{is_js_whitespace, non_empty_machine, read_text_input, resolve_lexical_path};
 use crate::parse::Values;
 use crate::rpc::{
-    RequestedFailure, block_on, ping_has_capability, with_requested_async, write_serialized_json,
-    write_stderr_line,
+    RequestedFailure, block_on, with_requested_async, write_serialized_json, write_stderr_line,
 };
 
 pub const FILE_CAP: u64 = 10 * 1024 * 1024;
 
 const NO_CALLING_SESSION: &str = "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal";
-const NO_SPAWN_RUNTIME: &str =
-    "LaunchFailed: this vibestd does not take --runtime on vibest run; run vibest update";
-const NO_SPAWN_ISSUE: &str =
-    "LaunchFailed: this vibestd does not take --issue on vibest run; run vibest update";
-const NO_SPAWN_FILES: &str =
-    "LaunchFailed: this vibestd does not take --file on vibest run; run vibest update";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RunCommand {
@@ -135,7 +127,7 @@ pub fn read_attachments(
     Ok(out)
 }
 
-fn build_spawn_request(
+fn build_run_request(
     command: &RunCommand,
     prompt: &str,
     files: &[SessionRunRequestFilesItem],
@@ -175,7 +167,7 @@ fn build_spawn_request(
 }
 
 #[derive(Serialize)]
-struct SpawnOutput<'a> {
+struct RunOutput<'a> {
     id: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
     machine: Option<&'a str>,
@@ -183,11 +175,11 @@ struct SpawnOutput<'a> {
     notes: Vec<&'a str>,
 }
 
-fn spawn_output(spawned: &SessionRunResponse) -> SpawnOutput<'_> {
-    SpawnOutput {
-        id: &spawned.id,
-        machine: spawned.machine.as_deref(),
-        notes: spawned
+fn run_output(ran: &SessionRunResponse) -> RunOutput<'_> {
+    RunOutput {
+        id: &ran.id,
+        machine: ran.machine.as_deref(),
+        notes: ran
             .notes
             .iter()
             .flatten()
@@ -196,25 +188,14 @@ fn spawn_output(spawned: &SessionRunResponse) -> SpawnOutput<'_> {
     }
 }
 
-async fn attempt_spawn(
+async fn attempt_run(
     client: &Client,
-    ping: &PingResult,
     command: &RunCommand,
     prompt: &str,
     attachments: &[SessionRunRequestFilesItem],
     request_id: Option<String>,
     caller_env: &BTreeMap<String, String>,
 ) -> Result<SessionRunResponse, RequestedFailure> {
-    if command.runtime.is_some() && !ping_has_capability(ping, capabilities::SPAWN_RUNTIME) {
-        return Err(RequestedFailure::Validation(NO_SPAWN_RUNTIME.to_string()));
-    }
-    if command.issue.is_some() && !ping_has_capability(ping, capabilities::SPAWN_ISSUE) {
-        return Err(RequestedFailure::Validation(NO_SPAWN_ISSUE.to_string()));
-    }
-    if !attachments.is_empty() && !ping_has_capability(ping, capabilities::SPAWN_FILES) {
-        return Err(RequestedFailure::Validation(NO_SPAWN_FILES.to_string()));
-    }
-
     if command.harness.is_none() && is_single_word(prompt) {
         let choices: HarnessListResponse = client
             .get_json(endpoints::HARNESS_LIST.path)
@@ -227,7 +208,7 @@ async fn attempt_spawn(
         }
     }
 
-    let payload = build_spawn_request(command, prompt, attachments, request_id, caller_env.clone());
+    let payload = build_run_request(command, prompt, attachments, request_id, caller_env.clone());
     client
         .without_timeout()
         .post_json(endpoints::SESSION_RUN.path, &payload)
@@ -266,14 +247,13 @@ pub fn run(command: &RunCommand) -> ExitCode {
 
     let caller_env: BTreeMap<String, String> = env::vars().collect();
     block_on(async {
-        match with_requested_async(&caller, |client, ping, request_id| {
+        match with_requested_async(&caller, |client, _ping, request_id| {
             let prompt = prompt.as_str();
             let attachments = attachments.as_slice();
             let caller_env = &caller_env;
             async move {
-                attempt_spawn(
+                attempt_run(
                     &client,
-                    &ping,
                     command,
                     prompt,
                     attachments,
@@ -285,7 +265,7 @@ pub fn run(command: &RunCommand) -> ExitCode {
         })
         .await
         {
-            Ok(spawned) => write_serialized_json(&spawn_output(&spawned)),
+            Ok(ran) => write_serialized_json(&run_output(&ran)),
             Err(outcome) => outcome,
         }
     })
@@ -348,7 +328,7 @@ mod tests {
     }
 
     #[test]
-    fn format_spawn_output_matches_typescript_key_order() {
+    fn format_run_output_matches_typescript_key_order() {
         let local = SessionRunResponse {
             id: "ses_1".to_string(),
             machine: None,
@@ -360,7 +340,7 @@ mod tests {
             notes: None,
         };
         assert_eq!(
-            serde_json::to_string(&spawn_output(&local)).expect("json"),
+            serde_json::to_string(&run_output(&local)).expect("json"),
             r#"{"id":"ses_1"}"#
         );
 
@@ -369,7 +349,7 @@ mod tests {
             ..local
         };
         assert_eq!(
-            serde_json::to_string(&spawn_output(&remote)).expect("json"),
+            serde_json::to_string(&run_output(&remote)).expect("json"),
             r#"{"id":"ses_1","machine":"mini"}"#
         );
     }

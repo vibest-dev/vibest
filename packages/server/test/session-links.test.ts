@@ -10,7 +10,7 @@ import { Effect } from "effect"
 
 describe("Session graph links RPC", () => {
   test(
-    "Spawn --from/--to/--with and Session.Link / Session.Unlink govern directed messaging and reject invalid edges",
+    "run --from/--to/--with and Session.Link / Session.Unlink govern directed messaging and reject invalid edges",
     Effect.gen(function* () {
       const base = yield* client
       const repo = yield* makeRepository

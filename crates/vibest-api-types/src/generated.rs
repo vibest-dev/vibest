@@ -38,10 +38,6 @@ pub mod capabilities {
     pub const PROJECTS: &str = "projects";
     pub const REMOTE_WATCH: &str = "remoteWatch";
     pub const REQUESTS: &str = "requests";
-    pub const SPAWN_FILES: &str = "spawnFiles";
-    pub const SPAWN_ISSUE: &str = "spawnIssue";
-    pub const SPAWN_RUNTIME: &str = "spawnRuntime";
-    pub const STEER: &str = "steer";
     pub const STOP: &str = "stop";
     pub const WATCH: &str = "watch";
     pub const WORKTREES: &str = "worktrees";

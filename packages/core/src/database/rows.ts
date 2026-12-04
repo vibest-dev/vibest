@@ -143,7 +143,7 @@ export type NewInboxRow = {
   readonly message: string
 }
 
-export type SpawnedBefore = {
+export type RunBefore = {
   readonly id: string
   readonly harness: string
   readonly provider: string | undefined

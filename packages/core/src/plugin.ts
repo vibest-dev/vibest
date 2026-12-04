@@ -16,7 +16,7 @@ import { Subscriptions } from "./harness/subscriptions.ts"
 import { errorMessage, Hooks } from "./plugin/hooks.ts"
 import * as PluginHost from "./plugin/host.ts"
 import * as Registry from "./plugin/registry.ts"
-import { Service, type StartInput, type MachineHook, type PluginNote, type SpawnDecision } from "./plugin/service.ts"
+import { Service, type StartInput, type MachineHook, type PluginNote, type RunDecision } from "./plugin/service.ts"
 import { type AnyPlugin, type Candidate, keyOf, openSources, PluginLoader, pluginLoaderNode } from "./plugin/sources.ts"
 import { supervise } from "./plugin/supervisor.ts"
 import { logFailure } from "./reactor.ts"
@@ -35,7 +35,7 @@ export { DEBOUNCE, RECHECK } from "./plugin/supervisor.ts"
 
 export { errorMessage }
 
-export type { Interface, MachineHook, PluginNote, SpawnDecision, StartInput } from "./plugin/service.ts"
+export type { Interface, MachineHook, PluginNote, RunDecision, StartInput } from "./plugin/service.ts"
 
 export { Service } from "./plugin/service.ts"
 
@@ -448,7 +448,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           runtime: event.runtime,
           decidedBy,
           trace,
-        } satisfies SpawnDecision
+        } satisfies RunDecision
       })
     })
 

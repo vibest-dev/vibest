@@ -10,7 +10,7 @@ import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { until } from "@vibest/testkit/observe"
 import { makeRepository } from "@vibest/testkit/session"
-import { idleSession, spawnInput, test } from "@vibest/testkit/sessions-helpers"
+import { idleSession, runInput, test } from "@vibest/testkit/sessions-helpers"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -35,7 +35,7 @@ test(
     const runtime = yield* FakeRuntime
     const sessions = yield* Session.Service
     const held = yield* runtime.hold("open")
-    const { id } = yield* sessions.run(yield* spawnInput(yield* makeRepository))
+    const { id } = yield* sessions.run(yield* runInput(yield* makeRepository))
     yield* held.reached
     assert.deepStrictEqual(yield* inboxStatus(id), [{ status: "delivering" }])
     yield* held.release("failed")
@@ -119,7 +119,7 @@ test(
     const sql = yield* SqlClient.SqlClient
     const sessions = yield* Session.Service
     const runtime = yield* FakeRuntime
-    const input = yield* spawnInput(yield* makeRepository)
+    const input = yield* runInput(yield* makeRepository)
     yield* runtime.seedAgent("test/coord")
     yield* (yield* Admission.Service).configure([{ max: 1 }])
     const second = yield* sessions.run(input)

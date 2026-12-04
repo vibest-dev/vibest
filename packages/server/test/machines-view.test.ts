@@ -4,7 +4,7 @@ import type { RunInput } from "@vibest/core/session"
 import { type MachineEvent, Plugin } from "@vibest/plugin/effect"
 import { REPAIR_PAUSE } from "@vibest/server/machine/machines"
 import { FakeRuntime, PluginHost, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
-import { entryOn, fakeSpawns, Net, repoStack } from "@vibest/testkit/machines-fakes"
+import { entryOn, fakeRuns, Net, repoStack } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Duration, Effect, Fiber, PubSub, Stream } from "effect"
 import { TestClock } from "effect/testing"
@@ -110,12 +110,12 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
     const net = new Net()
     const A = side("a")
     const B = side("b")
-    const spawned: Array<RunInput> = []
+    const ran: Array<RunInput> = []
     const a = yield* repoStack(net, { plugins: [...(options.late ? [] : [viewPlugin(A)]), ...extra] })
 
     const b = yield* repoStack(net, {
       plugins: [viewPlugin(B)],
-      sessions: fakeSpawns(spawned, (input, id) => (input.runtime === undefined ? "" : `t-${id}`)),
+      sessions: fakeRuns(ran, (input, id) => (input.runtime === undefined ? "" : `t-${id}`)),
     })
 
     net.route("b-host", b.layout.socket)
@@ -123,7 +123,7 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
     yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "connected")
     const { asEntry: here } = yield* entryOn(a)
 
-    const spawn = (runtime = "view") =>
+    const runOnB = (runtime = "view") =>
       here(
         a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {}, runtime },
@@ -135,7 +135,7 @@ const pair = (extra: ReadonlyArray<Plugin.Plugin> = [], options: { readonly late
         r.sessions.find((row) => row.id === id)!,
       )
 
-    return { net, A, B, a, b, added, here, spawn, listed, spawned }
+    return { net, A, B, a, b, added, here, runOnB, listed, ran }
   })
 
 const runs = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.scoped, Effect.provide(Platform.services))
@@ -185,36 +185,32 @@ describe("another machine's terminals here", () => {
   it.effect("the runtime forgot B: List, Get and run --machine call connect on the owner first", () =>
     runs(
       Effect.gen(function* () {
-        const { A, a, here, spawn, listed } = yield* pair()
-        const spawned = yield* spawn()
-        const row = yield* listed(spawned.id)
-        assert.deepStrictEqual(row.terminal, { runtime: "view", target: { id: `mb/${spawned.id}` } })
+        const { A, a, here, runOnB, listed } = yield* pair()
+        const ran = yield* runOnB()
+        const row = yield* listed(ran.id)
+        assert.deepStrictEqual(row.terminal, { runtime: "view", target: { id: `mb/${ran.id}` } })
         assert.lengthOf(A.connects, 1)
         const events = (yield* a.run(FakeRuntime)).events
         const foreign = { id: `${row.terminal!.target["id"]}@/a.sock` }
         yield* PubSub.publish(events, { type: "state", terminal: foreign, state: "working" })
         yield* PubSub.publish(events, { type: "exited", terminal: foreign })
         yield* yieldToIo
-        assert.deepStrictEqual(
-          (yield* listed(spawned.id)).status,
-          row.status,
-          "events for unknown terminals are ignored",
-        )
+        assert.deepStrictEqual((yield* listed(ran.id)).status, row.status, "events for unknown terminals are ignored")
         A.mirror.clear()
-        assert.deepStrictEqual((yield* listed(spawned.id)).terminal, row.terminal)
+        assert.deepStrictEqual((yield* listed(ran.id)).terminal, row.terminal)
         assert.lengthOf(A.connects, 2)
         A.mirror.clear()
 
-        const got = yield* here(a.raw["server.session"]["session.get"]({ params: { id: spawned.id } }))
+        const got = yield* here(a.raw["server.session"]["session.get"]({ params: { id: ran.id } }))
 
         assert.deepStrictEqual(got.terminal, row.terminal)
         assert.lengthOf(A.connects, 3)
         A.mirror.clear()
-        const again = yield* spawn()
+        const again = yield* runOnB()
         assert.isUndefined(again.notes)
         assert.lengthOf(A.connects, 4)
         assert.strictEqual(A.mirror.get("core-b"), "mb")
-        const other = yield* spawn("herdr")
+        const other = yield* runOnB("herdr")
         const plain = yield* listed(other.id)
         assert.deepStrictEqual(plain.terminal, {
           runtime: "herdr",
@@ -223,13 +219,13 @@ describe("another machine's terminals here", () => {
         })
         assert.include(plain.view ?? "", "cannot be shown here")
 
-        const peeked = yield* here(a.raw["server.session"]["session.peek"]({ params: { id: spawned.id }, query: {} }))
+        const peeked = yield* here(a.raw["server.session"]["session.peek"]({ params: { id: ran.id }, query: {} }))
 
         assert.deepStrictEqual(peeked.terminal, row.terminal)
         A.refuse = true
         A.mirror.clear()
 
-        const unseen = yield* here(a.raw["server.session"]["session.peek"]({ params: { id: spawned.id }, query: {} }))
+        const unseen = yield* here(a.raw["server.session"]["session.peek"]({ params: { id: ran.id }, query: {} }))
 
         assert.strictEqual(unseen.view, "cannot add; fix: add by hand")
       }),
@@ -241,23 +237,23 @@ describe("another machine's terminals here", () => {
     () =>
       runs(
         Effect.gen(function* () {
-          const { A, spawn, listed } = yield* pair()
-          const spawned = yield* spawn()
+          const { A, runOnB, listed } = yield* pair()
+          const ran = yield* runOnB()
           A.hang = true
           A.mirror.clear()
-          const first = yield* Effect.forkChild(listed(spawned.id))
+          const first = yield* Effect.forkChild(listed(ran.id))
           yield* until(
             Effect.sync(() => A.connects.length),
             (n) => n === 2,
           )
-          const queued = yield* Effect.forkChild(listed(spawned.id))
+          const queued = yield* Effect.forkChild(listed(ran.id))
           yield* yieldToIo
           yield* TestClock.adjust(MACHINE_TIMEOUT)
           const row = yield* Fiber.join(first)
           assert.include(row.view ?? "", "timed out after 30")
           yield* Fiber.join(queued)
           yield* TestClock.adjust(Duration.seconds(1))
-          yield* listed(spawned.id)
+          yield* listed(ran.id)
           assert.lengthOf(A.connects, 2, "no repair within the pause")
         }),
       ),
@@ -269,10 +265,10 @@ describe("another machine's terminals here", () => {
       runs(
         Effect.gen(function* () {
           const seen: Array<string> = []
-          const { A, a, net, spawn, listed } = yield* pair([counting(seen)], { late: true })
+          const { A, a, net, runOnB, listed } = yield* pair([counting(seen)], { late: true })
           assert.deepStrictEqual(seen, ["mb"])
-          const spawned = yield* spawn()
-          assert.include((yield* listed(spawned.id)).view ?? "", "cannot be shown here")
+          const ran = yield* runOnB()
+          assert.include((yield* listed(ran.id)).view ?? "", "cannot be shown here")
           const dials = net.argv.length
           yield* (yield* a.run(PluginHost)).load([counting(seen), viewPlugin(A)])
           yield* until(
@@ -281,9 +277,9 @@ describe("another machine's terminals here", () => {
           )
           assert.deepStrictEqual(seen, ["mb"], "a hook for another runtime is not called again")
           assert.strictEqual(net.argv.length, dials, "no reconnect")
-          assert.deepStrictEqual((yield* listed(spawned.id)).terminal, {
+          assert.deepStrictEqual((yield* listed(ran.id)).terminal, {
             runtime: "view",
-            target: { id: `mb/${spawned.id}` },
+            target: { id: `mb/${ran.id}` },
           })
         }),
       ),
@@ -292,24 +288,24 @@ describe("another machine's terminals here", () => {
   it.effect("a repair that fails: the note and no address; paused 30 s for ls; run --machine tries and starts", () =>
     runs(
       Effect.gen(function* () {
-        const { A, spawned: onBSide, spawn, listed } = yield* pair()
-        const spawned = yield* spawn()
+        const { A, ran: onBSide, runOnB, listed } = yield* pair()
+        const ran = yield* runOnB()
         A.refuse = true
         A.mirror.clear()
-        const row = yield* listed(spawned.id)
+        const row = yield* listed(ran.id)
         assert.deepStrictEqual(row.terminal, {
           runtime: "view",
           machine: "mb",
-          target: { id: `t-${spawned.id}` },
+          target: { id: `t-${ran.id}` },
         })
         assert.strictEqual(row.view, "cannot add; fix: add by hand")
         assert.lengthOf(A.connects, 2)
-        yield* listed(spawned.id)
+        yield* listed(ran.id)
         assert.lengthOf(A.connects, 2, "within the pause")
         yield* TestClock.adjust(REPAIR_PAUSE)
-        yield* listed(spawned.id)
+        yield* listed(ran.id)
         assert.lengthOf(A.connects, 3, "after the pause")
-        const started = yield* spawn()
+        const started = yield* runOnB()
         assert.lengthOf(A.connects, 4, "run --machine does not wait for the pause")
         assert.deepStrictEqual(started.notes, [{ message: "cannot add; fix: add by hand" }])
         assert.lengthOf(onBSide, 2)

@@ -24,13 +24,13 @@ describe("a Send retried with the same request across machines", () => {
     Effect.gen(function* () {
       const { a, b, entryId, asEntry } = yield* twoMachines()
 
-      const spawned = yield* asEntry(
+      const ran = yield* asEntry(
         a.raw["server.session"]["session.run"]({
           payload: { agent: "general", machine: "mb", prompt: "ask me", callerEnv: {} },
         }),
       )
 
-      const middle = onB(spawned.id)
+      const middle = onB(ran.id)
       const child = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
       yield* b.db.session.insertSession(
         { ...peerSession, id: child, name: "child", createdAt: 1, lastActive: 1 },

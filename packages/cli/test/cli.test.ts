@@ -148,7 +148,7 @@ describe("vibest CLI without vibestd", () => {
 })
 
 describe("vibest run links and vibest session link/unlink", () => {
-  type SpawnCall = {
+  type RunCall = {
     harness?: string | null
     prompt?: string
     from?: ReadonlyArray<{ id: string; machine?: string }>
@@ -159,12 +159,12 @@ describe("vibest run links and vibest session link/unlink", () => {
   type LinkCall = { method: "Session.Link" | "Session.Unlink"; spec: unknown }
 
   const agentEnv = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
-  const spawnedId = "ses_11111111111111111111111111"
+  const runId = "ses_11111111111111111111111111"
 
   const linkServer = () =>
     Effect.gen(function* () {
       const home = yield* tempDirectory("vibest-link-cli-")
-      const spawns: Array<SpawnCall> = []
+      const runs: Array<RunCall> = []
       const links: Array<LinkCall> = []
 
       const server = http.createServer(async (req, res) => {
@@ -181,11 +181,11 @@ describe("vibest run links and vibest session link/unlink", () => {
         if (req.method === "GET" && url.pathname === "/api/harness") return replyJson(res, [])
 
         if (req.method === "POST" && url.pathname === "/api/session/run") {
-          const params = JSON.parse((await readBody(req)) || "{}") as SpawnCall
-          spawns.push(params)
+          const params = JSON.parse((await readBody(req)) || "{}") as RunCall
+          runs.push(params)
 
           return replyJson(res, {
-            id: spawnedId,
+            id: runId,
             harness: params.harness ?? "pi",
             decidedBy: {},
             trace: [],
@@ -211,7 +211,7 @@ describe("vibest run links and vibest session link/unlink", () => {
       const run = (args: ReadonlyArray<string>, extra: Record<string, string> = agentEnv) =>
         vibest(home, { HOME: home, VIBEST_HOME: home, ...extra }, args)
 
-      return { home, spawns, links, run }
+      return { home, runs, links, run }
     })
 
   it.effect(
@@ -236,8 +236,8 @@ describe("vibest run links and vibest session link/unlink", () => {
         ])
 
         assert.strictEqual(r.code, 0, r.stderr)
-        assert.deepStrictEqual(JSON.parse(r.stdout), { id: spawnedId })
-        assert.deepInclude(d.spawns[0], {
+        assert.deepStrictEqual(JSON.parse(r.stdout), { id: runId })
+        assert.deepInclude(d.runs[0], {
           harness: "pi",
           prompt: "do work",
           from: [{ id: "aaaa1111" }, { id: "bbbb2222" }],

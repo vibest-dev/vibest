@@ -2,7 +2,7 @@ import { entryLabel } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import {
   addPluginHint,
-  describeSpawn,
+  describeRun,
   LaunchFailed,
   NoRuntime,
   NoSuchSession,
@@ -415,7 +415,7 @@ const make = Effect.gen(function* () {
       const routing =
         Object.keys(decision.decidedBy).length === 0
           ? undefined
-          : describeSpawn({
+          : describeRun({
               harness: chosen,
               provider: decision.provider,
               model: decision.model,
@@ -468,7 +468,7 @@ const make = Effect.gen(function* () {
     if (harnesses.find(decision.harness) === undefined)
       return yield* new HarnessUnavailable({
         harness: decision.harness,
-        message: `unknown harness ${decision.harness}; loaded: ${harnessIds().join(", ")}; ${addPluginHint} (routed: ${describeSpawn({ ...decision, harness: decision.harness })})`,
+        message: `unknown harness ${decision.harness}; loaded: ${harnessIds().join(", ")}; ${addPluginHint} (routed: ${describeRun({ ...decision, harness: decision.harness })})`,
       })
 
     const kind = decision.runtime ?? input.runtime ?? (yield* onlyRuntime)
@@ -482,7 +482,7 @@ const make = Effect.gen(function* () {
     const routing =
       Object.keys(decision.decidedBy).length === 0
         ? undefined
-        : describeSpawn({
+        : describeRun({
             harness: chosenHarness,
             provider: decision.provider,
             model: decision.model,

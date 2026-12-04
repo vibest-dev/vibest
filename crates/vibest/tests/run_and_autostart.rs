@@ -31,9 +31,7 @@ fn ping_with_caps(caps: &str) -> String {
 }
 
 fn full_ping() -> String {
-    ping_with_caps(
-        r#""requests":true,"events":true,"agents":true,"spawnRuntime":true,"spawnIssue":true,"spawnFiles":true"#,
-    )
+    ping_with_caps(r#""requests":true,"events":true,"agents":true"#)
 }
 
 fn kill_pid(pid: i32) {
@@ -123,38 +121,6 @@ fn run_validation_attachments_capability_gates_and_harness_guard() {
     );
     assert!(!sentinel.exists());
 
-    let sample = dir.0.join("doc.txt");
-    fs::write(&sample, b"hi").expect("write sample");
-
-    for (args, caps, expected) in [
-        (
-            &["run", "--runtime", "hc", "do work"][..],
-            r#""requests":true"#,
-            "LaunchFailed: this vibestd does not take --runtime on vibest run; run vibest update\n",
-        ),
-        (
-            &["run", "--issue", "I-1", "do work"][..],
-            r#""requests":true,"spawnRuntime":true"#,
-            "LaunchFailed: this vibestd does not take --issue on vibest run; run vibest update\n",
-        ),
-        (
-            &["run", "--file", "doc.txt", "do work"][..],
-            r#""requests":true,"spawnRuntime":true,"spawnIssue":true"#,
-            "LaunchFailed: this vibestd does not take --file on vibest run; run vibest update\n",
-        ),
-    ] {
-        let _ = fs::remove_file(&sock);
-        let server = spawn_scripted_server(&sock, vec![Some(("200 OK", ping_with_caps(caps)))]);
-        let out = base_command(&dir.0, &stub, &dir.0)
-            .args(args)
-            .env("VIBEST_SESSION_ID", "ses_parent")
-            .output()
-            .expect("run cap check");
-        let _ = server.join().expect("join");
-        assert_eq!(out.status.code(), Some(1));
-        assert_eq!(String::from_utf8_lossy(&out.stderr), expected);
-    }
-
     let _ = fs::remove_file(&sock);
     let harness_list = r#"[{"harness":"claude","binary":"claude","problem":null,"models":[]}]"#;
     let server = spawn_scripted_server(
@@ -181,8 +147,8 @@ fn run_validation_attachments_capability_gates_and_harness_guard() {
 }
 
 #[test]
-fn run_spawns_with_full_payload_base64_attachments_uuid_and_drop_retry() {
-    let dir = TempDir::new("run-spawn");
+fn run_posts_full_payload_base64_attachments_uuid_and_drop_retry() {
+    let dir = TempDir::new("run-post");
     let sock = dir.0.join("vibest.sock");
     let sentinel = dir.0.join("cli-invoked");
     let stub = dir.0.join("stub-cli");
@@ -191,7 +157,7 @@ fn run_spawns_with_full_payload_base64_attachments_uuid_and_drop_retry() {
     let note_path = dir.0.join("spec.bin");
     fs::write(&note_path, b"\x00abc\xff").expect("write spec");
 
-    let spawn_resp =
+    let run_resp =
         r#"{"id":"ses_child","machine":"mini","harness":"claude","decidedBy":{},"trace":[]}"#;
     let server = spawn_scripted_server(
         &sock,
@@ -199,7 +165,7 @@ fn run_spawns_with_full_payload_base64_attachments_uuid_and_drop_retry() {
             Some(("200 OK", full_ping())),
             None,
             Some(("200 OK", full_ping())),
-            Some(("200 OK", spawn_resp.to_string())),
+            Some(("200 OK", run_resp.to_string())),
         ],
     );
 
@@ -213,7 +179,7 @@ fn run_spawns_with_full_payload_base64_attachments_uuid_and_drop_retry() {
             .env("VIBEST_PROJECT_ID", "prj_parent"),
         b"prompt from stdin\n",
     );
-    let reqs = server.join().expect("join spawn retry server");
+    let reqs = server.join().expect("join run retry server");
 
     assert!(out.status.success(), "run failed: {out:?}");
     assert!(!sentinel.exists());
@@ -373,17 +339,17 @@ finally:
 
 #[test]
 fn requested_timeout_does_not_retry_session_run() {
-    let dir = TempDir::new("spawn-timeout-no-retry");
+    let dir = TempDir::new("run-timeout-no-retry");
     let sock = dir.0.join("vibest.sock");
     let listener = UnixListener::bind(&sock).expect("bind unix socket");
     listener
         .set_nonblocking(false)
         .expect("configure blocking listener");
 
-    let spawn_hits = Arc::new(AtomicUsize::new(0));
-    let hits_for_server = Arc::clone(&spawn_hits);
+    let run_hits = Arc::new(AtomicUsize::new(0));
+    let hits_for_server = Arc::clone(&run_hits);
     let server = thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("accept spawn");
+        let (mut stream, _) = listener.accept().expect("accept run");
         let req = read_http_request(&mut stream);
         assert_eq!(req.method, "POST");
         assert_eq!(req.route, endpoints::SESSION_RUN.path);
@@ -430,5 +396,5 @@ fn requested_timeout_does_not_retry_session_run() {
 
     server.join().expect("join server");
     assert!(matches!(result, Err(code) if code == ExitCode::FAILURE));
-    assert_eq!(spawn_hits.load(Ordering::SeqCst), 1);
+    assert_eq!(run_hits.load(Ordering::SeqCst), 1);
 }

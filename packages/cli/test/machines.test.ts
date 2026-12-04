@@ -450,14 +450,14 @@ describe("another machine's vibestd runs agents here", () => {
         const b = yield* peerB
         const a = randomId()
         const call = yield* b.as(a, "aproj")
-        const spawned = yield* b.spawn(call)
-        assert.isUndefined(spawned.refused)
-        assert.strictEqual(b.spawns[0]!.root, b.directory)
-        assert.strictEqual(b.spawns[0]!.commit, COMMIT)
-        assert.strictEqual(b.spawns[0]!.projectId, b.project)
+        const ran = yield* b.sync(call)
+        assert.isUndefined(ran.refused)
+        assert.strictEqual(b.runs[0]!.root, b.directory)
+        assert.strictEqual(b.runs[0]!.commit, COMMIT)
+        assert.strictEqual(b.runs[0]!.projectId, b.project)
         assert.deepStrictEqual(
           (yield* call(b.raw["server.session"]["session.list"]({ query: {} }))).sessions.map((r) => r.id),
-          [spawned.session],
+          [ran.session],
         )
         assert.deepStrictEqual(
           yield* (yield* b.as(a, "other"))(b.raw["server.session"]["session.list"]({ query: {} })),
@@ -472,18 +472,18 @@ describe("another machine's vibestd runs agents here", () => {
               sql<{
                 parent: string | null
                 origin: string | null
-              }>`SELECT parent_session_id AS parent, origin_session AS origin FROM session WHERE id = ${spawned.session}`,
+              }>`SELECT parent_session_id AS parent, origin_session AS origin FROM session WHERE id = ${ran.session}`,
           ),
         )
 
         assert.deepStrictEqual(row, [{ parent: null, origin: A_ENTRY }])
 
-        const [task] = yield* b.run(sendersTo(spawned.session, "task"))
+        const [task] = yield* b.run(sendersTo(ran.session, "task"))
 
         assert.include(task, { type: "agent", session: A_ENTRY }, "the task is from A's entry session")
         assert.property(task, "machine")
-        assert.isUndefined((yield* b.spawn(call, spawned.session)).refused, "the same session")
-        assert.lengthOf(b.spawns, 1, "the same session is not started twice")
+        assert.isUndefined((yield* b.sync(call, ran.session)).refused, "the same session")
+        assert.lengthOf(b.runs, 1, "the same session is not started twice")
 
         const noCommit = yield* call(
           b.raw["server.remote"]["remote.sessionSync"]({
@@ -512,7 +512,7 @@ describe("another machine's vibestd runs agents here", () => {
         )
 
         assert.include(noProject.refused, "vibest project add")
-        const spawnsBefore = b.spawns.length
+        const runsBefore = b.runs.length
 
         const big = yield* call(
           b.raw["server.remote"]["remote.sessionSync"]({
@@ -527,7 +527,7 @@ describe("another machine's vibestd runs agents here", () => {
         )
 
         assert.include(big.refused, "at most 1048576 bytes (1 MiB)")
-        assert.lengthOf(b.spawns, spawnsBefore, "nothing was started for it")
+        assert.lengthOf(b.runs, runsBefore, "nothing was started for it")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -536,7 +536,7 @@ describe("another machine's vibestd runs agents here", () => {
       const b = yield* peerB
       const a = randomId()
       const call = yield* b.as(a, "aproj")
-      const { session } = yield* b.spawn(call)
+      const { session } = yield* b.sync(call)
       const items = yield* Queue.unbounded<OutboxItem>()
       yield* call.outbox.pipe(
         Stream.runForEach((item) => Queue.offer(items, item)),
@@ -564,7 +564,7 @@ describe("another machine's vibestd runs agents here", () => {
     Effect.gen(function* () {
       const b = yield* peerB
       const call = yield* b.as(randomId(), "aproj")
-      const { session } = yield* b.spawn(call)
+      const { session } = yield* b.sync(call)
       yield* finish(b.db, session, "one")
       yield* b.db.inbox.insertInbox({ sessionId: session, message: "two" })
       const first = yield* call.outbox.pipe(Stream.take(2), Stream.runCollect)
@@ -589,7 +589,7 @@ describe("another machine's vibestd runs agents here", () => {
       const b = yield* peerB
       const a1 = yield* b.as(randomId(), "p1")
       const a2 = yield* b.as(randomId(), "p2")
-      const { session } = yield* b.spawn(a1)
+      const { session } = yield* b.sync(a1)
       yield* finish(b.db, session, "for a1")
       assert.lengthOf(yield* a1.outbox.pipe(Stream.take(1), Stream.runCollect), 1)
       const waiting = yield* a2.outbox.pipe(Stream.runCollect, Effect.timeoutOption("300 millis"), Effect.forkScoped)
@@ -634,7 +634,7 @@ describe("another machine's vibestd runs agents here", () => {
       const b = yield* peerB
       const a = randomId()
       const call = yield* b.as(a, "aproj")
-      const { session } = yield* b.spawn(call)
+      const { session } = yield* b.sync(call)
       const get = b.raw["server.session"]["session.get"]({ params: { id: session } })
       assert.strictEqual((yield* Effect.flip(withHeaders(get, remoteHeaders(a, "aproj"))))._tag, "InvalidCaller")
       assert.strictEqual(
@@ -660,7 +660,7 @@ describe("another machine's vibestd runs agents here", () => {
         const x = yield* b.as(a, "aproj")
         const z = yield* b.as(a, "aproj", other)
         const user = yield* b.as(a, "aproj", REMOTE_BY_USER)
-        const { session } = yield* b.spawn(x)
+        const { session } = yield* b.sync(x)
         assert.deepStrictEqual(
           (yield* z(b.raw["server.session"]["session.list"]({ query: {} }))).sessions.map((r) => r.id),
           [],
@@ -712,7 +712,7 @@ describe("another machine's vibestd runs agents here", () => {
       const b = yield* peerB
       const a = randomId()
       const x = yield* b.as(a, "aproj")
-      const { session } = yield* b.spawn(x)
+      const { session } = yield* b.sync(x)
       const grandchild = "ses_cccccccccccccccccccccccccc"
       yield* b.db.session.insertSession(
         { ...peerSession, id: grandchild, name: "grand", createdAt: 1, lastActive: 1 },
@@ -763,8 +763,8 @@ describe("another machine's vibestd runs agents here", () => {
     Effect.gen(function* () {
       const b = yield* peerB
       const call = yield* b.as(randomId(), "aproj")
-      const kept = yield* b.spawn(call)
-      const archived = yield* b.spawn(call)
+      const kept = yield* b.sync(call)
+      const archived = yield* b.sync(call)
       yield* finish(b.db, kept.session, "waiting")
       yield* finish(b.db, archived.session, "archived")
       yield* b.db.session.archive(archived.session)

@@ -119,9 +119,9 @@ describe("plugins: builtins follow the latest config", () => {
         yield* fs.writeFileString(config, `{ "plugins": ["-harness-x"] }`)
         yield* until("the removal", () => events.at(-1) === "close")
 
-        const spawning = yield* Effect.forkChild(plugins.start(event))
+        const starting = yield* Effect.forkChild(plugins.start(event))
         release()
-        const decision = yield* TestClock.withLive(Fiber.join(spawning).pipe(Effect.timeout("60 seconds")))
+        const decision = yield* TestClock.withLive(Fiber.join(starting).pipe(Effect.timeout("60 seconds")))
         assert.isFalse(
           decision.trace.some((t) => t.plugin === "harness-x"),
           "the removed builtin ran",

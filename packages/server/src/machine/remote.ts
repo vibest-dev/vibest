@@ -550,7 +550,7 @@ const make = Effect.gen(function* () {
       if (bytes > PROMPT_MAX) return yield* new PromptTooLarge({ bytes })
 
       const retried =
-        input.request === undefined ? undefined : yield* sessionStore.spawnedBy(from.project, input.request)
+        input.request === undefined ? undefined : yield* sessionStore.runByRequest(from.project, input.request)
 
       const { id, ready } =
         retried === undefined ? yield* place(machine, input, from, links) : { id: retried.id, ready: undefined }

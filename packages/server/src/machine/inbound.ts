@@ -253,7 +253,7 @@ const make = Effect.gen(function* () {
         message: `${missing.map(({ wanted, row }) => `${self.name}'s checkout ${row.path} does not have ${wanted.commit}`).join("; ")}: push ${missing.length === 1 ? "it" : "them"} and fetch ${missing.length === 1 ? "it" : "them"} there`,
       })
 
-    const spawned = yield* sessions
+    const ran = yield* sessions
       .run({
         id: input.session,
         machine: { id: "local" },
@@ -285,13 +285,13 @@ const make = Effect.gen(function* () {
     if (links.length > 0)
       yield* sessionStore.linkSessions(
         links.map((link) => ({
-          from: spawned.id,
+          from: ran.id,
           to: link.session,
           ...(link.remote !== self.id && { remote: link.remote }),
         })),
       )
 
-    return spawned
+    return ran
   })
 
   const choiceOf = (choice: {

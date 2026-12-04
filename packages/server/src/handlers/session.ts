@@ -347,19 +347,19 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         (message) => Effect.fail(new Forbidden({ method, message })),
       ).pipe(Effect.flatMap((pairs) => applyEndpointPairs(pairs, mode)))
 
-    const linkSpawnedEndpoints = (
-      spawnedEp: ResolvedEndpoint,
+    const linkRunEndpoints = (
+      runEp: ResolvedEndpoint,
       fromEndpoints: ReadonlyArray<ResolvedEndpoint>,
       toEndpoints: ReadonlyArray<ResolvedEndpoint>,
       withEndpoints: ReadonlyArray<ResolvedEndpoint>,
     ) => {
       const pairs = dedupePairs(
         [
-          ...fromEndpoints.map((from): readonly [ResolvedEndpoint, ResolvedEndpoint] => [from, spawnedEp]),
-          ...toEndpoints.map((to): readonly [ResolvedEndpoint, ResolvedEndpoint] => [spawnedEp, to]),
+          ...fromEndpoints.map((from): readonly [ResolvedEndpoint, ResolvedEndpoint] => [from, runEp]),
+          ...toEndpoints.map((to): readonly [ResolvedEndpoint, ResolvedEndpoint] => [runEp, to]),
           ...withEndpoints.flatMap((target): ReadonlyArray<readonly [ResolvedEndpoint, ResolvedEndpoint]> => [
-            [target, spawnedEp],
-            [spawnedEp, target],
+            [target, runEp],
+            [runEp, target],
           ]),
         ],
         endpointKey,
@@ -467,7 +467,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const allEndpoints = [...fromEndpoints, ...toEndpoints, ...withEndpoints]
           const anyRemoteLink = allEndpoints.some((ep) => !ep.local)
 
-          const spawned = yield* sessions
+          const ran = yield* sessions
             .run({
               machine: yield* machineFromCaller("session.run", input),
               root: project.directory,
@@ -499,14 +499,14 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             )
 
           if (anyRemoteLink)
-            yield* linkSpawnedEndpoints(
-              { local: true, id: spawned.id, remoteId: selfIdentity.id },
+            yield* linkRunEndpoints(
+              { local: true, id: ran.id, remoteId: selfIdentity.id },
               fromEndpoints,
               toEndpoints,
               withEndpoints,
             )
 
-          return spawned
+          return ran
         }),
       )
       .handle("session.launch", ({ payload: input }) =>

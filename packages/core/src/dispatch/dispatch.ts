@@ -3,7 +3,7 @@ import { sessionLabel } from "@vibest/schema/id"
 import { ProcessEvent } from "@vibest/schema/process-event"
 import {
   AllocationFailed,
-  describeSpawn,
+  describeRun,
   NoCallingSession,
   NoHarnessChosen,
   NoSuchSession,
@@ -372,7 +372,7 @@ export const make = Effect.gen(function* () {
         Effect.gen(function* () {
           const origin =
             Object.keys(decision.decidedBy).length > 0
-              ? ` (routed: ${describeSpawn({ ...decision, harness: e.harness })})`
+              ? ` (routed: ${describeRun({ ...decision, harness: e.harness })})`
               : inheritedFrom === undefined
                 ? ""
                 : ` (inherited from ${inheritedFrom})`
@@ -446,7 +446,7 @@ export const make = Effect.gen(function* () {
                   const retried =
                     input.request === undefined
                       ? undefined
-                      : yield* sessionStore.spawnedBy(input.projectId, input.request)
+                      : yield* sessionStore.runByRequest(input.projectId, input.request)
 
                   if (retried !== undefined) return { before: retried }
 
@@ -541,7 +541,7 @@ export const make = Effect.gen(function* () {
       const withLinks = yield* Effect.forEach(input.with ?? [], resolveLink)
 
       const retried =
-        input.request === undefined ? undefined : yield* sessionStore.spawnedBy(input.projectId, input.request)
+        input.request === undefined ? undefined : yield* sessionStore.runByRequest(input.projectId, input.request)
 
       if (retried !== undefined) return retried.id
       const id = yield* sessionStore.newSessionId

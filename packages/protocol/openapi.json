@@ -7,8 +7,6 @@
     "remoteWatch": true,
     "events": true,
     "projects": true,
-    "spawnRuntime": true,
-    "spawnFiles": true,
     "projectClone": true,
     "load": true,
     "agents": true,
@@ -17,9 +15,7 @@
     "mcp": true,
     "codemode": true,
     "automation": true,
-    "harnessSetup": true,
-    "spawnIssue": true,
-    "steer": true
+    "harnessSetup": true
   },
   "access": {
     "daemon.ping": [

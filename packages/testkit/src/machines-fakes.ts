@@ -156,13 +156,13 @@ export const peerSession = {
   executionPromptedAt: 0,
 }
 
-export const fakeSpawns =
-  (spawns: Array<RunInput>, terminal: (input: RunInput, id: string) => string = () => "") =>
+export const fakeRuns =
+  (runs: Array<RunInput>, terminal: (input: RunInput, id: string) => string = () => "") =>
   (sessions: Session.Interface, sessionStore: SessionStore.Interface, bus: Bus.Interface) => ({
     ...sessions,
     run: (input: RunInput) =>
       Effect.gen(function* () {
-        spawns.push(input)
+        runs.push(input)
         const id = input.id ?? newSessionId()
         const at = yield* Clock.currentTimeMillis
         const t = terminal(input, id)
@@ -219,11 +219,11 @@ export const REPOSITORY = { origin: REMOTE, head: COMMIT, commits: [COMMIT] }
 
 export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE) =>
   Effect.gen(function* () {
-    const spawns: Array<RunInput> = []
+    const runs: Array<RunInput> = []
     const transport = net === undefined ? {} : { transport: net.transport() }
 
     const context = yield* Layer.build(
-      served({ ...transport, ...options, sessions: options.sessions ?? fakeSpawns(spawns) }),
+      served({ ...transport, ...options, sessions: options.sessions ?? fakeRuns(runs) }),
     )
 
     const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
@@ -260,7 +260,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
         })
       })
 
-    const spawn = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, session = newSessionId()) =>
+    const sync = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, session = newSessionId()) =>
       Effect.map(
         call(
           raw["server.remote"]["remote.sessionSync"]({
@@ -276,7 +276,7 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
         (answer) => ({ ...answer, session }),
       )
 
-    return { run, db, raw, cli, as, spawn, spawns, directory, project, layout, id: (yield* run(Identity.Service)).id }
+    return { run, db, raw, cli, as, sync, runs, directory, project, layout, id: (yield* run(Identity.Service)).id }
   })
 
 export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>

@@ -89,7 +89,7 @@ const git = async (w: World, cwd: string, ...args: Array<string>) => {
 const archive = async (w: World, p: Project, id: string, ...flags: Array<string>) =>
   JSON.parse(await w.ok(["archive", id, ...flags], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })) as Removed
 
-const spawningModel = (child: string, flags: string) => {
+const childRunModel = (child: string, flags: string) => {
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -100,7 +100,7 @@ const spawningModel = (child: string, flags: string) => {
       const last = messages.at(-1)
 
       const answer =
-        vibest !== undefined && last?.role === "user" && text(last).includes("spawn-child")
+        vibest !== undefined && last?.role === "user" && text(last).includes("run-child")
           ? toolCall("call-run", "bash", { command: `${vibest} run pi ${flags} -- '${ask(child)}'` })
           : reply(text(last).includes(`done-${child}`) ? `done-${child}\nstatus: completed` : "ok")
 
@@ -489,11 +489,11 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const p = await piProject(w, "s41")
       const subDir = path.join(w.root, "pi-s41-sub")
-      const spawning = spawningModel("s41c", `--env PI_CODING_AGENT_DIR=${subDir}`)
+      const childModel = childRunModel("s41c", `--env PI_CODING_AGENT_DIR=${subDir}`)
 
       try {
         p.model.release()
-        await piShadow(subDir, w.profile, { fake: { baseUrl: spawning.url } })
+        await piShadow(subDir, w.profile, { fake: { baseUrl: childModel.url } })
         const before = await git(w, p.repo, "worktree", "list", "--porcelain")
         const listed = (await ls(w, p)).length
         const refused = await w.vibest(["run", "pi", "--", ask("s41x")], { cwd: p.repo, env: p.env })
@@ -518,7 +518,7 @@ const checks: ReadonlyArray<Check> = [
                 "--env",
                 `PI_CODING_AGENT_DIR=${subDir}`,
                 "--",
-                ask("spawn-child"),
+                ask("run-child"),
               ],
               { cwd: p.repo, env: p.env, timeoutMs: 90_000 },
             ),
@@ -537,7 +537,7 @@ const checks: ReadonlyArray<Check> = [
           `the first session's creator is not the entry session ${entry}`,
         )
       } finally {
-        spawning.stop()
+        childModel.stop()
         await p.close()
       }
     },

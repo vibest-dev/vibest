@@ -6,7 +6,7 @@ import { FakeProcesses } from "@vibest/testkit/fake-processes"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { until } from "@vibest/testkit/observe"
 import { makeRepository, type TestOptions } from "@vibest/testkit/session"
-import { spawnInput, idleSession, sessionWorktree, test } from "@vibest/testkit/sessions-helpers"
+import { runInput, idleSession, sessionWorktree, test } from "@vibest/testkit/sessions-helpers"
 import { Deferred, Effect, Fiber, FileSystem, HashMap } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -66,7 +66,7 @@ describe.concurrent("Session", () => {
       const split = yield* herdr.hold("open")
       const reset = Effect.all([cwd.release(), split.release(), parked.release], { discard: true }).pipe(Effect.ignore)
       yield* Effect.gen(function* () {
-        const spawning = yield* Effect.forkChild(owner.sessions.run({ ...(yield* spawnInput(repo)), share: owner.id }))
+        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), share: owner.id }))
 
         yield* parked.reached
         const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
@@ -99,7 +99,7 @@ describe.concurrent("Session", () => {
         assert.include(archived.reasons.join("\n"), (yield* sharersOfDirectory(owner.id))[0]!.id)
         assert.isTrue(yield* fs.exists(worktree))
         yield* split.release()
-        yield* Fiber.join(spawning)
+        yield* Fiber.join(starting)
       }).pipe(Effect.ensuring(reset))
     }),
     parked.options,
@@ -115,10 +115,10 @@ describe.concurrent("Session", () => {
       const worktree = yield* sessionWorktree(owner.id)
       const split = yield* herdr.hold("open")
       yield* Effect.gen(function* () {
-        const spawning = yield* Effect.forkChild(owner.sessions.run({ ...(yield* spawnInput(repo)), share: owner.id }))
+        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), share: owner.id }))
 
         yield* split.reached
-        const admitted = yield* Fiber.join(spawning)
+        const admitted = yield* Fiber.join(starting)
         const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
         yield* until(
           Effect.sync(() => archiving.pollUnsafe()),
@@ -147,7 +147,7 @@ describe.concurrent("Session", () => {
       const repo = yield* makeRepository
       const owner = yield* idleSession(repo)
       const worktree = yield* sessionWorktree(owner.id)
-      const mid = yield* owner.sessions.run({ ...(yield* spawnInput(repo)), share: owner.id })
+      const mid = yield* owner.sessions.run({ ...(yield* runInput(repo)), share: owner.id })
       yield* until(
         owner.sessionStore.getSession(mid.id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
@@ -165,7 +165,7 @@ describe.concurrent("Session", () => {
       )
 
       yield* Effect.gen(function* () {
-        const spawning = yield* Effect.forkChild(owner.sessions.run({ ...(yield* spawnInput(repo)), share: mid.id }))
+        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), share: mid.id }))
         yield* parkedBehindShare.reached
         const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
 
@@ -193,7 +193,7 @@ describe.concurrent("Session", () => {
         assert.strictEqual(archived.worktree, "kept")
         assert.isTrue(yield* fs.exists(worktree))
         yield* split.release()
-        yield* Fiber.join(spawning)
+        yield* Fiber.join(starting)
       }).pipe(Effect.ensuring(reset))
     }),
     parkedBehindShare.options,
@@ -211,7 +211,7 @@ describe.concurrent("Session", () => {
       const closesBefore = (yield* herdr.callsTo("close")).map((c) => c.terminal)
       const created = (yield* herdr.callsTo("open")).length
       const held = yield* herdr.hold("open")
-      const { id } = yield* owner.sessions.run({ ...(yield* spawnInput(repo, "claude")), share: owner.id })
+      const { id } = yield* owner.sessions.run({ ...(yield* runInput(repo, "claude")), share: owner.id })
       yield* held.reached
       yield* held.release("failed")
       yield* until(owner.sessionStore.getSession(id), (w) => !!w && exitedAt(w) !== null)

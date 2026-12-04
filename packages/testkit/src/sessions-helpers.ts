@@ -64,7 +64,7 @@ export const entryOfProject = (repo: string) =>
 export const taskOf = (repo: string, text = "do it") =>
   Effect.map(entryOfProject(repo), (id) => sessionEnvelope(id, text))
 
-export const spawnInput = (repo: string, harness: HarnessId = "pi") =>
+export const runInput = (repo: string, harness: HarnessId = "pi") =>
   Effect.gen(function* () {
     const parentSessionId = yield* entryOfProject(repo)
 
@@ -88,13 +88,13 @@ export const claudeEnd = (reason: string) => ({
   last_assistant_message: "",
 })
 
-export const spawnWorking = (repo: string, harness: HarnessId = "pi") =>
+export const runWorking = (repo: string, harness: HarnessId = "pi") =>
   Effect.gen(function* () {
     const sessions = yield* Session.Service
     const sessionStore = yield* SessionStore.Service
     const inboxStore = yield* InboxStore.Service
     yield* (yield* FakeRuntime).seedAgent("test/coord")
-    const { id } = yield* sessions.run(yield* spawnInput(repo, harness))
+    const { id } = yield* sessions.run(yield* runInput(repo, harness))
 
     yield* until(
       sessionStore.getSession(id),
@@ -110,7 +110,7 @@ export const spawnWorking = (repo: string, harness: HarnessId = "pi") =>
 export const idleSession = (repo: string) =>
   Effect.gen(function* () {
     const herdr = yield* FakeRuntime
-    const w = yield* spawnWorking(repo, "pi")
+    const w = yield* runWorking(repo, "pi")
     yield* herdr.endExecution(w.id)
     const open = yield* w.sessionStore.openExecution(w.id)
     yield* writeEnd(w.id, "pi", { text: "status: completed", ...(open !== undefined && { execution: open }) })
@@ -135,13 +135,13 @@ export const test = <E>(
   options?: TestOptions,
 ) => it.effect(name, () => program.pipe(Effect.provide(sessionFrom(options))))
 
-export const SPAWN_HEAVY_TEST_TIMEOUT = 90_000
+export const RUN_HEAVY_TEST_TIMEOUT = 90_000
 
 export const slowTest = <E>(
   name: string,
   program: Effect.Effect<void, E, TestServices | Scope.Scope>,
   options?: TestOptions,
-) => it.effect(name, () => program.pipe(Effect.provide(sessionFrom(options))), { timeout: SPAWN_HEAVY_TEST_TIMEOUT })
+) => it.effect(name, () => program.pipe(Effect.provide(sessionFrom(options))), { timeout: RUN_HEAVY_TEST_TIMEOUT })
 
 export const pick = (w: SessionRow | undefined) => ({
   status: w?.status,

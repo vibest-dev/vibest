@@ -26,7 +26,7 @@ import {
   type Integration,
   type NewSession,
   type ProcessStart,
-  type SpawnedBefore,
+  type RunBefore,
 } from "../database/rows.ts"
 import {
   confirm,
@@ -43,7 +43,7 @@ import { ofRemote, remoteName, senderOf, type RemoteScope, type RemoteStart } fr
 import { SessionLive } from "./live.ts"
 import { type ObservedEnd } from "./replies.ts"
 import { carrierSql, type CarrierChoice } from "./sql-carrier.ts"
-import { sessionEdges, type SpawnLinks } from "./sql-edges.ts"
+import { sessionEdges, type RunLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
 import {
   allocateExecution,
@@ -57,7 +57,7 @@ import {
 
 export * as SessionStore from "./store.ts"
 
-export type { SessionEdge, SpawnLinks } from "./sql-edges.ts"
+export type { SessionEdge, RunLinks } from "./sql-edges.ts"
 
 export const LIVE_PROCESS_COUNT =
   "SELECT count(*) AS n FROM process p JOIN session s ON s.id = p.session_id AND s.process_id = p.id WHERE p.ended_at IS NULL"
@@ -160,16 +160,16 @@ export const make = Effect.gen(function* () {
           readonly parentSessionId?: string | undefined
           readonly request?: string | undefined
           readonly origin?: RemoteStart | undefined
-          readonly links?: SpawnLinks | undefined
+          readonly links?: RunLinks | undefined
           readonly away?:
             | { readonly machine: string; readonly remote: string; readonly start: SessionStart }
             | undefined
         } = {},
-      ): Effect.Effect<true | SpawnedBefore | "parent-ended"> =>
+      ): Effect.Effect<true | RunBefore | "parent-ended"> =>
         tx(
           Effect.gen(function* () {
             if (request !== undefined) {
-              const before = yield* queries.spawnedBy(project, request)
+              const before = yield* queries.runByRequest(project, request)
 
               if (before !== undefined) return before
             }

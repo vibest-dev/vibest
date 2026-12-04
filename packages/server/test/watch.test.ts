@@ -107,14 +107,14 @@ describe("Watch", () => {
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
-      const spawned = yield* next(
+      const ran = yield* next(
         (e): e is Extract<WatchEvent, { _tag: "Session" }> =>
           Predicate.isTagged(e, "Session") && e.session.id === id && e.session.executionState === "open",
       )
 
-      assert.strictEqual(spawned.session.parentId, entryId)
-      assert.strictEqual(spawned.session.projectId, project)
-      assert.strictEqual(spawned.session.task, "do it")
+      assert.strictEqual(ran.session.parentId, entryId)
+      assert.strictEqual(ran.session.projectId, project)
+      assert.strictEqual(ran.session.task, "do it")
 
       const other = yield* makeRepository
       const opened = yield* authed(yield* client, cliHeaders(other))["server.project"]["project.open"]({ payload: {} })
@@ -199,7 +199,7 @@ describe("Watch", () => {
     Effect.gen(function* () {
       const { repo, entryClient } = yield* withEntry
 
-      const spawn = yield* entryClient["server.session"]
+      const running = yield* entryClient["server.session"]
         ["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "race" },
         })
@@ -207,7 +207,7 @@ describe("Watch", () => {
 
       const { next } = yield* watching(repo)
       const snapshot = yield* next(isSnapshot)
-      const { id } = yield* Fiber.join(spawn)
+      const { id } = yield* Fiber.join(running)
 
       if (!snapshot.sessions.some((s) => s.id === id))
         yield* next(
@@ -559,7 +559,7 @@ describe("Watch", () => {
   )
 
   test(
-    "WatchSession.to reflects spawn edges in Snapshot and live Session deltas on Session.Link and Session.Unlink",
+    "WatchSession.to reflects running edges in Snapshot and live Session deltas on Session.Link and Session.Unlink",
     Effect.gen(function* () {
       const { repo, entryId, entryClient } = yield* withEntry
       const cli = authed(yield* client, cliHeaders(repo))

@@ -18,7 +18,7 @@ import { Deferred, Effect, Exit, Fiber, FileSystem, Path, Scheduler, type Scope 
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
 
-const spawnInput = (repo: string, harness: HarnessId = "pi") =>
+const runInput = (repo: string, harness: HarnessId = "pi") =>
   Effect.map(
     projectOf(repo),
     (projectId) =>
@@ -92,7 +92,7 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
       yield* marker(taken)
       const link = layout.allocationWorktree(repository, "ab02")
       yield* fs.symlink("nowhere", link)
-      const { id } = yield* sessions.run(yield* spawnInput(repo))
+      const { id } = yield* sessions.run(yield* runInput(repo))
       assert.strictEqual(yield* directoryOf(id), layout.allocationWorktree(repository, "ab03"))
       yield* until(sessionStore.getSession(id), (w) => (w ? (w.process?.placedAt ?? null) : undefined) !== null)
       assert.strictEqual(yield* fs.readFileString(path.join(taken, "keep")), "keep\n")
@@ -115,7 +115,7 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
       yield* fs.makeDirectory(layout.worktrees, { recursive: true })
       yield* (yield* FakeGit).git.addWorktree(repo, parent)
       yield* fs.writeFileString(path.join(parent, ".git"), "gitdir: elsewhere\n")
-      const failed = yield* Effect.flip(sessions.run(yield* spawnInput(repo)))
+      const failed = yield* Effect.flip(sessions.run(yield* runInput(repo)))
       assert.strictEqual(failed._tag, "AllocationFailed")
       assert.include(failed.message, parent)
       assert.lengthOf(yield* herdr.callsTo("open"), 0)
@@ -133,7 +133,7 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
       const held = yield* herdr.hold("open")
-      const { id } = yield* (yield* Session.Service).run(yield* spawnInput(repo))
+      const { id } = yield* (yield* Session.Service).run(yield* runInput(repo))
       yield* held.reached
       const wt = yield* directoryOf(id)
       assert.isTrue(yield* fs.exists(wt))
@@ -185,14 +185,14 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
       yield* (yield* FakeGit).update(repo, { origin: "git@github.com:Org/MyRepo.git" })
       yield* (yield* FakeGit).update(other, { origin: "git@github.com:Other/myrepo.git" })
       const held = yield* herdr.hold("open")
-      const first = yield* sessions.run(yield* spawnInput(repo))
+      const first = yield* sessions.run(yield* runInput(repo))
       yield* held.reached
       assert.strictEqual(yield* directoryOf(first.id), layout.allocationWorktree("MyRepo", "abcd"))
       assert.isTrue(
         yield* fs.exists(layout.allocationWorktree("MyRepo", "abcd")),
         "the directory exists before the terminal opens",
       )
-      const second = yield* sessions.run(yield* spawnInput(other))
+      const second = yield* sessions.run(yield* runInput(other))
       yield* until(
         sessionStore.getSession(second.id),
         (w): w is NonNullable<typeof w> => (w ? executionStateOf(w) : undefined) === "open",
@@ -224,7 +224,7 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
       const file = layout.allocationWorktree("MyRepo", "abce")
       yield* fs.writeFileString(file, "keep\n")
       const before = (yield* sessionStore.listSessions({ stopped: true })).map((row) => row.id)
-      const failed = yield* Effect.flip(sessions.run(yield* spawnInput(repo)))
+      const failed = yield* Effect.flip(sessions.run(yield* runInput(repo)))
       assert.strictEqual(failed._tag, "AllocationFailed")
       assert.include(failed.message, "no unused 4-hex")
       assert.lengthOf(yield* herdr.callsTo("open"), 0)
@@ -244,7 +244,7 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
       const layout = yield* Layout
       const sessions = yield* Session.Service
       const repo = yield* makeRepository
-      const exit = yield* Effect.exit(sessions.run(yield* spawnInput(repo)))
+      const exit = yield* Effect.exit(sessions.run(yield* runInput(repo)))
       assert.isTrue(Exit.isFailure(exit))
       const parent = path.join(layout.worktrees, yield* repositoryDirectoryName(repo))
       assert.deepStrictEqual(yield* fs.readDirectory(parent), [])
@@ -253,7 +253,7 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
   )
 
   test(
-    "a spawn interrupted after its directory was reserved and before its admission leaves no directory and no row",
+    "a run interrupted after its directory was reserved and before its admission leaves no directory and no row",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const files = yield* FileSystem.FileSystem
@@ -265,13 +265,13 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
       const parent = path.join(layout.worktrees, yield* repositoryDirectoryName(repo))
       const reserved = () => fs.existsSync(parent) && fs.readdirSync(parent).length > 0
 
-      const spawning = yield* Effect.forkChild(
+      const starting = yield* Effect.forkChild(
         sessions
-          .run(yield* spawnInput(repo))
+          .run(yield* runInput(repo))
           .pipe(Effect.provideService(Scheduler.Scheduler, interruptOnceReady(reserved))),
       )
 
-      const exit = yield* Fiber.await(spawning)
+      const exit = yield* Fiber.await(starting)
       assert.isTrue(Exit.hasInterrupts(exit))
       assert.deepStrictEqual(yield* files.readDirectory(parent), [])
       assert.lengthOf(yield* sessionStore.listSessions({ stopped: true }), 0)
@@ -300,15 +300,15 @@ describe("repository-grouped worktrees at worktrees/<repository name>/<4 hex>: a
 
   const held = heldAfterInsert()
   test(
-    "a spawn interrupted right after its admission still has exactly one launch owner",
+    "a run interrupted right after its admission still has exactly one launch owner",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
       const repo = yield* makeRepository
-      const spawning = yield* Effect.forkChild(sessions.run(yield* spawnInput(repo)))
+      const starting = yield* Effect.forkChild(sessions.run(yield* runInput(repo)))
       yield* held.inserted
-      const interrupting = yield* Effect.forkChild(Fiber.interrupt(spawning))
+      const interrupting = yield* Effect.forkChild(Fiber.interrupt(starting))
       yield* Effect.yieldNow
       yield* held.go
       yield* Fiber.join(interrupting)

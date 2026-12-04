@@ -70,7 +70,7 @@ describe("vibest run --file", () => {
 
         const env = agentEnv(layout.home, entry.sessionId, String(entry.projectId))
 
-        const spawned = yield* runVibest(repo, env, [
+        const ran = yield* runVibest(repo, env, [
           "run",
           "--runtime",
           "herdr",
@@ -84,8 +84,8 @@ describe("vibest run --file", () => {
           "do the task",
         ])
 
-        assert.strictEqual(spawned.code, 0, spawned.stderr)
-        const { id } = JSON.parse(spawned.stdout) as { id: string }
+        assert.strictEqual(ran.code, 0, ran.stderr)
+        const { id } = JSON.parse(ran.stdout) as { id: string }
         const folder = path.join(layout.sessionFolder(String(entry.projectId), id), "files")
         const copies = ["task.md", "task-2.md", "data.bin"].map((name) => path.join(folder, name))
         assert.deepStrictEqual(seen.files, copies)

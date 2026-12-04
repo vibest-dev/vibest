@@ -63,7 +63,7 @@ const workingSession = Effect.gen(function* () {
   const row = (yield* sessionStore.getSession(id))!
   const worktree = yield* sessionStore.sessionDirectory(row.id)
 
-  if (worktree === undefined) return yield* Effect.die(`spawned ${id} has no worktree path`)
+  if (worktree === undefined) return yield* Effect.die(`session ${id} has no worktree path`)
 
   return { id, repo, pane, sessions, sessionStore, herdr, worktree, rules: yield* systemPromptFile(id) }
 })
@@ -335,7 +335,7 @@ describe.concurrent("vibest archive: process proof", () => {
       assert.lengthOf(
         (yield* herdr.callsTo("send")).filter((c: { keys?: ReadonlyArray<string> }) => c.keys),
         1,
-        "one key press, the interrupt; the spawn's prompt text is a send without keys",
+        "one key press, the interrupt; the run's prompt text is a send without keys",
       )
       const row = (yield* sessionStore.getSession(id))!
       assert.strictEqual(row.status, "unknown")

@@ -143,7 +143,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "a Send or Spawn repeated with its request id queues nothing more and answers as the first; a Send repeat still answers once archived",
+    "a send or run repeated with its request id queues nothing more and answers as the first; a Send repeat still answers once archived",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -159,13 +159,13 @@ describe("vibest.sock", () => {
           callerEnv: {},
           harness: "pi",
           prompt: "do it",
-          request: "spawn-1",
+          request: "run-1",
         },
       })
 
       assert.deepStrictEqual(
         yield* spawner["server.session"]["session.run"]({
-          payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it", request: "spawn-1" },
+          payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it", request: "run-1" },
         }),
         first,
       )
@@ -193,7 +193,7 @@ describe("vibest.sock", () => {
         Effect.map((rows) => rows[0]!.n),
       )
 
-      assert.strictEqual(yield* queued("spawn-1"), 1)
+      assert.strictEqual(yield* queued("run-1"), 1)
 
       const sent = yield* c["server.session"]["session.send"]({
         params: { id: first.id },
@@ -599,7 +599,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "an entry session manages only the sessions it spawned, and another project's reads them but does not list them; the command line (the user) manages any",
+    "an entry session manages only the sessions it started, and another project's reads them but does not list them; the command line (the user) manages any",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const inboxStore = yield* InboxStore.Service

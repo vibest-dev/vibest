@@ -8,7 +8,7 @@ import { FakeRuntime, type HoldMethod } from "@vibest/testkit/fake-runtime"
 import { CLAUDE, CURSOR, PI } from "@vibest/testkit/harnesses"
 import { until, processEnds, settled } from "@vibest/testkit/observe"
 import { makeRepository, restartSessions, type TestServices } from "@vibest/testkit/session"
-import { idleSession, sessionWorktree, spawnInput, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
+import { idleSession, sessionWorktree, runInput, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
 import { Deferred, Effect, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -38,7 +38,7 @@ const heldAt = <A, E, R, R2>(
   })
 
 describe.concurrent("after a vibestd stop", () => {
-  const cutOffSpawn = <A, E, R>(body: (id: string) => Effect.Effect<A, E, R>) =>
+  const cutOffRun = <A, E, R>(body: (id: string) => Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
@@ -52,29 +52,29 @@ describe.concurrent("after a vibestd stop", () => {
         },
         { agent: "coordinator" },
       )
-      const spawned = yield* Deferred.make<string>()
+      const ran = yield* Deferred.make<string>()
 
       return yield* heldAt(
         "open",
         undefined,
         Effect.flatMap(Session.Service, (sessions) =>
-          spawnInput(repo).pipe(
+          runInput(repo).pipe(
             Effect.flatMap(sessions.run),
-            Effect.flatMap(({ id }) => Deferred.succeed(spawned, id)),
+            Effect.flatMap(({ id }) => Deferred.succeed(ran, id)),
             Effect.orDie,
           ),
         ),
-        Effect.flatMap(Deferred.await(spawned), body),
+        Effect.flatMap(Deferred.await(ran), body),
       )
     })
 
   test(
-    "a spawn cut off before its terminal is a failed start: launch_failed, its execution not_started, one notice to its creator, not archived with its worktree kept, and its next send starts it",
+    "a run cut off before its terminal is a failed start: launch_failed, its execution not_started, one notice to its creator, not archived with its worktree kept, and its next send starts it",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const sql = yield* SqlClient.SqlClient
 
-      const { id, next } = yield* cutOffSpawn((id) =>
+      const { id, next } = yield* cutOffRun((id) =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
           const worktree = yield* sessionWorktree(id)
@@ -112,7 +112,7 @@ describe.concurrent("after a vibestd stop", () => {
       const sql = yield* SqlClient.SqlClient
       yield* (yield* FakeRuntime).seedAgent("test/coord")
       yield* (yield* Admission.Service).configure([{ max: 1 }])
-      const { id } = yield* (yield* Session.Service).run(yield* spawnInput(yield* makeRepository))
+      const { id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
       yield* until(sessionStore.waitingToStart(id), (ids) => ids.length === 1)
       const { harness, runtime } = (yield* sessionStore.getSession(id))!.choice
       yield* sessionStore.admitProcess(id, { harness, runtime }, undefined)

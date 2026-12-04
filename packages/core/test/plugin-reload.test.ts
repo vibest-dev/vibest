@@ -175,12 +175,12 @@ describe("plugins: activation", () => {
 
         yield* h.activate([candidate("slow", "1", slow)])
         yield* takeEvents
-        const spawning = yield* Effect.forkChild(h.service.start(event))
+        const starting = yield* Effect.forkChild(h.service.start(event))
         yield* Deferred.await(entered)
         yield* h.activate([])
         assert.deepStrictEqual(yield* takeEvents, ["close slow"])
         yield* Deferred.succeed(gate, undefined)
-        assert.strictEqual((yield* Fiber.join(spawning)).model, "slow")
+        assert.strictEqual((yield* Fiber.join(starting)).model, "slow")
       }),
     ),
   )
@@ -616,11 +616,11 @@ describe("plugins: supervisor", () => {
         yield* untilSignal(() => entered.value, "a's setup to start")
         yield* fs.writeFileString(path.join(dir, "plugins", "z.ts"), pluginFile("z", "pending-z", `"z2"`))
         yield* watchSees(path.join(dir, "plugins"), "z.ts")
-        const spawning = yield* Effect.forkChild(plugins.start(event))
+        const starting = yield* Effect.forkChild(plugins.start(event))
         yield* TestClock.adjust("6 seconds")
-        assert.isUndefined(spawning.pollUnsafe(), "readiness opened on the pre-change activation")
+        assert.isUndefined(starting.pollUnsafe(), "readiness opened on the pre-change activation")
         yield* TestClock.adjust("200 millis")
-        const s = yield* TestClock.withLive(Fiber.join(spawning).pipe(Effect.timeout(fsEventsDeliveryUnderLoad)))
+        const s = yield* TestClock.withLive(Fiber.join(starting).pipe(Effect.timeout(fsEventsDeliveryUnderLoad)))
         assert.strictEqual(s.model, "z2")
         assert.deepStrictEqual(
           s.trace.map((t) => t.plugin),

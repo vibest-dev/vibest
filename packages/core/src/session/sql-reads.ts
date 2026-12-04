@@ -2,7 +2,7 @@ import { SessionStart } from "@vibest/schema/session-event"
 import { Effect, Match, Schema } from "effect"
 import type { SqlClient } from "effect/sql"
 
-import { decodeRoutingJson, type SpawnedBefore } from "../database/rows.ts"
+import { decodeRoutingJson, type RunBefore } from "../database/rows.ts"
 import { HANDOFF_REQUEST } from "../inbox/sql.ts"
 import { creatorOf, nearestAlive } from "./sql.ts"
 
@@ -58,7 +58,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
     }).pipe(Effect.orDie),
   ),
 
-  spawnedBy: Effect.fn("SessionStore.spawnedBy")((project: string, request: string) =>
+  runByRequest: Effect.fn("SessionStore.runByRequest")((project: string, request: string) =>
     sql<{
       id: string
       harness: string | null
@@ -72,7 +72,7 @@ export const sessionReads = (sql: SqlClient.SqlClient) => ({
       WHERE i.request_id = ${request} AND s.project_id = ${project}
       ORDER BY s.created_at, s.id LIMIT 1`
       .pipe(
-        Effect.map((rows): SpawnedBefore | undefined => {
+        Effect.map((rows): RunBefore | undefined => {
           const found = rows[0]
 
           if (found === undefined) return undefined

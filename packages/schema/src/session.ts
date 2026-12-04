@@ -268,7 +268,7 @@ export class NotInRepository extends Schema.TaggedError<NotInRepository>()(
   }
 }
 
-export const describeSpawn = (s: {
+export const describeRun = (s: {
   harness: string
   provider?: string | undefined
   model?: string | undefined

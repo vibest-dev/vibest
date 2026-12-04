@@ -2,19 +2,16 @@ use std::process::ExitCode;
 
 use serde::Serialize;
 use serde_json::Value;
-use vibest_api_types::{SessionSendRequest, SessionSendResponse, capabilities};
+use vibest_api_types::{SessionSendRequest, SessionSendResponse};
 use vibest_sock::encode_uri_component;
 
 use crate::caller::CallerContext;
 use crate::commands::{Command, non_empty_id, non_empty_machine, read_text_input};
 use crate::parse::Values;
 use crate::rpc::{
-    RequestedFailure, block_on, execute_post_json_line, ping_has_capability, with_requested_async,
+    RequestedFailure, block_on, execute_post_json_line, with_requested_async,
     write_serialized_json, write_stderr_line,
 };
-
-const NO_STEER: &str =
-    "Unsupported: this vibestd does not take --steer on vibest send; run vibest update";
 
 pub fn send_from_values(values: &Values) -> Option<Command> {
     Some(Command::Send {
@@ -104,9 +101,8 @@ pub fn run_send(id: &str, raw_message: &str, steer: bool) -> ExitCode {
 
     let route = build_action_route(id, "send");
     block_on(async {
-        match with_requested_async(&caller, |client, ping, request| {
+        match with_requested_async(&caller, |client, _ping, request| {
             let route = route.as_str();
-            let unsupported = steer && !ping_has_capability(&ping, capabilities::STEER);
             let payload = SessionSendRequest {
                 message: message.clone(),
                 request,
@@ -114,9 +110,6 @@ pub fn run_send(id: &str, raw_message: &str, steer: bool) -> ExitCode {
                 steer: steer.then_some(true),
             };
             async move {
-                if unsupported {
-                    return Err(RequestedFailure::Validation(NO_STEER.to_string()));
-                }
                 client
                     .post_json::<SessionSendRequest, SessionSendResponse>(route, &payload)
                     .await

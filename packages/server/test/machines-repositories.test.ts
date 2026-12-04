@@ -44,7 +44,7 @@ describe("remote.sessionSync for a project of several repositories", () => {
             return { id, dir, paths }
           })
 
-        const spawn = (
+        const syncWanted = (
           repositories: ReadonlyArray<{ folder: string; repository: string; commit: string }>,
           project?: string,
         ) => sync(b, call, { repositories, ...(project !== undefined && { project }) })
@@ -55,15 +55,15 @@ describe("remote.sessionSync for a project of several repositories", () => {
         ]
 
         const first = yield* project("first")
-        assert.isUndefined((yield* spawn(wanted)).refused)
-        assert.strictEqual(b.spawns.at(-1)!.root, first.dir)
-        assert.deepStrictEqual(b.spawns.at(-1)!.folders, [
+        assert.isUndefined((yield* syncWanted(wanted)).refused)
+        assert.strictEqual(b.runs.at(-1)!.root, first.dir)
+        assert.deepStrictEqual(b.runs.at(-1)!.folders, [
           { name: "y", path: first.paths[1], commit: COMMIT },
           { name: "x", path: first.paths[0], commit: COMMIT },
         ])
-        assert.isUndefined(b.spawns.at(-1)!.commit)
+        assert.isUndefined(b.runs.at(-1)!.commit)
 
-        const lacking = (yield* spawn([
+        const lacking = (yield* syncWanted([
           ...wanted,
           { folder: "z", repository: "https://example.com/o/z", commit: COMMIT },
         ])).refused
@@ -71,21 +71,21 @@ describe("remote.sessionSync for a project of several repositories", () => {
         assert.include(lacking, "has no checkout of https://example.com/o/z")
         assert.include(lacking, "vibest project add")
 
-        const noCommit = (yield* spawn([wanted[0]!, { ...wanted[1]!, commit: "fedcba9" }])).refused
+        const noCommit = (yield* syncWanted([wanted[0]!, { ...wanted[1]!, commit: "fedcba9" }])).refused
         assert.include(noCommit, `${first.paths[0]} does not have fedcba9: push it and fetch it there`)
 
         const second = yield* project("second")
-        const several = (yield* spawn(wanted)).refused
+        const several = (yield* syncWanted(wanted)).refused
         assert.include(
           several,
           `several projects for ${y}, ${x}: ${first.id} (${first.dir}), ${second.id} (${second.dir}); pass --project`,
         )
-        assert.isUndefined((yield* spawn(wanted, second.id.slice(0, 20))).refused)
-        assert.strictEqual(b.spawns.at(-1)!.root, second.dir)
+        assert.isUndefined((yield* syncWanted(wanted, second.id.slice(0, 20))).refused)
+        assert.strictEqual(b.runs.at(-1)!.root, second.dir)
 
-        const notHolding = (yield* spawn([wanted[0]!], second.id)).refused
+        const notHolding = (yield* syncWanted([wanted[0]!], second.id)).refused
         assert.include(notHolding, `project ${second.id} (${second.dir}) does not hold exactly ${y}`)
-        const unknown = (yield* spawn(wanted, "nosuch")).refused
+        const unknown = (yield* syncWanted(wanted, "nosuch")).refused
         assert.include(unknown, "has no project nosuch; its projects:")
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
@@ -125,17 +125,17 @@ describe("remote.sessionSync for a project of several repositories", () => {
 
             const out = yield* sync(b, call, { repositories })
 
-            return { out, spawns: b.spawns, root }
+            return { out, runs: b.runs, root }
           })
 
         const scope = yield* attempt("scope", [`${x}.git`, y])
         assert.isUndefined(scope.out.refused)
-        assert.strictEqual(scope.spawns.at(-1)!.root, scope.root)
+        assert.strictEqual(scope.runs.at(-1)!.root, scope.root)
 
         const greedy = yield* attempt("greedy", [x, `${x}.git`])
         assert.isUndefined(greedy.out.refused)
         assert.deepStrictEqual(
-          greedy.spawns.at(-1)!.folders?.map((f) => [f.name, f.path]),
+          greedy.runs.at(-1)!.folders?.map((f) => [f.name, f.path]),
           [
             ["a", `${greedy.root}/r1`],
             ["b", `${greedy.root}/r0`],
@@ -144,7 +144,7 @@ describe("remote.sessionSync for a project of several repositories", () => {
 
         const folded = yield* attempt("case", [x, y])
         assert.strictEqual(folded.out.refused !== undefined, caseFoldedWorktrees)
-        assert.lengthOf(folded.spawns, caseFoldedWorktrees ? 0 : 1)
+        assert.lengthOf(folded.runs, caseFoldedWorktrees ? 0 : 1)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -165,24 +165,24 @@ describe("remote.sessionSync for a project of several repositories", () => {
             yield* b.db.project.createProject(parent, rows)
             const call = yield* b.as(randomId(), "aproj")
 
-            const spawn = sync(b, call, { repository: x, commit: COMMIT })
+            const synced = sync(b, call, { repository: x, commit: COMMIT })
 
-            return { parent, child, spawn }
+            return { parent, child, synced }
           })
 
         const both = yield* repoStack(undefined, {}, x)
         const ambiguous = yield* parentProject(both, ["https://host/o/y"])
-        const several = (yield* ambiguous.spawn).refused
+        const several = (yield* ambiguous.synced).refused
         assert.include(several, `several projects for ${x}: ${both.project} (${both.directory}), `)
         assert.include(several, `(${ambiguous.parent}); pass --project <id>`)
-        assert.lengthOf(both.spawns, 0)
+        assert.lengthOf(both.runs, 0)
 
         const b = yield* repoStack(undefined, {}, "https://other/o/s")
         const only = yield* parentProject(b)
-        yield* only.spawn
-        assert.strictEqual(b.spawns.at(-1)!.root, only.parent)
-        assert.deepStrictEqual(b.spawns.at(-1)!.folders, [{ name: "r", path: only.child, commit: COMMIT }])
-        assert.isUndefined(b.spawns.at(-1)!.commit)
+        yield* only.synced
+        assert.strictEqual(b.runs.at(-1)!.root, only.parent)
+        assert.deepStrictEqual(b.runs.at(-1)!.folders, [{ name: "r", path: only.child, commit: COMMIT }])
+        assert.isUndefined(b.runs.at(-1)!.commit)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -216,7 +216,7 @@ describe("remote.sessionSync for a project of several repositories", () => {
 
         assert.include(refused.notes?.[0]?.message, "mb refused it: ")
         assert.include(refused.notes?.[0]?.message, "has no checkout of https://host/o/s")
-        assert.lengthOf(b.spawns, 0)
+        assert.lengthOf(b.runs, 0)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -237,8 +237,8 @@ describe("remote.sessionSync for a project of several repositories", () => {
             payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
           }),
         )
-        assert.strictEqual(b.spawns.at(-1)!.commit, COMMIT)
-        assert.isUndefined(b.spawns.at(-1)!.folders)
+        assert.strictEqual(b.runs.at(-1)!.commit, COMMIT)
+        assert.isUndefined(b.runs.at(-1)!.folders)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
@@ -256,7 +256,7 @@ describe("remote.sessionSync for a project of several repositories", () => {
         assert.isUndefined(
           (yield* sync(b, call, { repository: x, identity: "host/o/x", commit: COMMIT, project })).refused,
         )
-        assert.strictEqual(b.spawns.at(-1)!.root, root)
+        assert.strictEqual(b.runs.at(-1)!.root, root)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 })
