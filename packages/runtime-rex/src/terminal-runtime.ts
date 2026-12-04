@@ -547,6 +547,7 @@ export const make = (deps: {
           )
 
         return {
+          busyFromProcess: true,
           subscribe,
           info: (terminal) =>
             withConnection((connection) => blockMethod(connection, terminal, "process").pipe(decoded(Process))).pipe(

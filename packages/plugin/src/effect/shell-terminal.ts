@@ -46,6 +46,7 @@ export interface Driver<T> {
   }
   readonly channel?: (terminal: T) => string
   readonly attempts?: (channel: string) => number
+  readonly busyFromProcess?: boolean
   readonly subscribe: (channel: string) => Effect.Effect<boolean>
   readonly info: (terminal: T) => Effect.Effect<Info, RuntimeError>
   readonly type: (terminal: T, line: string) => Effect.Effect<void, RuntimeError>
@@ -225,7 +226,7 @@ export const shellRuntime = <T>(
                 ? { running: false }
                 : { running: false, exitCode: info.ended.exitCode }
 
-            if (info.foreground === "program") running(terminal)
+            if (info.foreground === "program" && driver.busyFromProcess === true) running(terminal)
 
             if (info.foreground !== "shell") return { running: true }
             const typed = info.typedAt ?? typedAt.get(keyOf(terminal))
