@@ -93,7 +93,7 @@ describe("the remote caller", () => {
         client["server.session"]["session.claim"]({
           payload: { agent: "coordinator", fresh: false, terminal: { id: "t1" } },
         }),
-        client["server.daemon"]["daemon.stop"]({ payload: { instance: "x" } }),
+        client["server.server"]["daemon.stop"]({ payload: { instance: "x" } }),
       ]
 
       for (const call of refused) assert.strictEqual(failureTag(yield* Effect.exit(as(call))), "InvalidCaller")

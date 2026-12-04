@@ -25,7 +25,7 @@ const signedIn = async (w: World) => {
   return binary
 }
 
-const daemonLog = (w: World) => fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
+const serverLog = (w: World) => fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
 
 type Runtime = "herdr" | "hc"
 
@@ -52,7 +52,7 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
 
   if (entry === "pi") await w.entry({ cwd: repo, ...placement })
   else {
-    await w.ok(["daemon"], { cwd: repo })
+    await w.ok(["server", "start"], { cwd: repo })
     await w.startEntry({ harness: "agy", cwd: repo, timeoutMs: 240_000, ...placement })
   }
 
@@ -128,7 +128,7 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
     )
 
   const close = async () => {
-    await w.stopDaemon()
+    await w.stopServer()
 
     if (core) await core.stop()
     else await dropHerdrSession(w, session)
@@ -169,9 +169,9 @@ const checks: ReadonlyArray<Check> = [
       "agy (real): loaded by default, the harness is listed as available, its models come from the CLI without a model turn, and the subscription list has no agy row",
     run: async (w) => {
       const binary = await signedIn(w)
-      await w.stopDaemon()
+      await w.stopServer()
       await useAgyBinary(w, binary)
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
 
       const list = await w.json<Array<{ harness: string; binary: string; available: boolean }>>(["harness", "ls"], {
         timeoutMs: 120_000,
@@ -200,7 +200,7 @@ const checks: ReadonlyArray<Check> = [
       "agy (real): vibest run agy completes its execution at agy's Stop hook, with no reply text and the conversation id recorded from its SessionStart; a send is the next execution; after its pane closes a send resumes the same conversation (it still knows the word it was given)",
     run: async (w, evidence) => {
       const binary = await signedIn(w)
-      await w.stopDaemon()
+      await w.stopServer()
       await useAgyBinary(w, binary)
       await withSession(w, "agy", [], PONG(1), async ({ id, socket }) => {
         await untilShown(
@@ -213,7 +213,7 @@ const checks: ReadonlyArray<Check> = [
         const first = await latest(w, id)
         expect(first?.status === "completed" && first.message === "", `the first result: ${JSON.stringify(first)}`)
         expect(
-          (await daemonLog(w)).includes(`execution end ${id} (agy, completed)`),
+          (await serverLog(w)).includes(`execution end ${id} (agy, completed)`),
           "the execution did not end at agy's Stop hook",
         )
         await until(
@@ -262,7 +262,7 @@ const checks: ReadonlyArray<Check> = [
       "agy (real) on herdr-core, which has no state for it: a session vibest starts takes its first message in its launch argv and completes it at Stop; a message sent when it is idle again is typed and completes; after its terminal is gone a message resumes the conversation with the message in the argv",
     run: async (w, evidence) => {
       const binary = await signedIn(w)
-      await w.stopDaemon()
+      await w.stopServer()
       await useAgyBinary(w, binary)
       const a = await agyWorld(w, "hc", "agy-h11", "pi")
 
@@ -306,7 +306,7 @@ const checks: ReadonlyArray<Check> = [
       "agy (real) as the entry session on herdr: a message sent while it is idle is typed into agy and completes as its execution; a draft left in its input box is cleared and a message sent then arrives alone; a prompt typed in the pane opens an execution, and a message sent while it works waits for its Stop",
     run: async (w) => {
       const binary = await signedIn(w)
-      await w.stopDaemon()
+      await w.stopServer()
       await useAgyBinary(w, binary)
       const a = await agyWorld(w, "herdr", "agy-entry", "agy")
 
@@ -378,7 +378,7 @@ const checks: ReadonlyArray<Check> = [
       "agy (real): a tool call vibest's guard refuses does not run (curl targeting vibest.sock); the session goes on and writes its marker",
     run: async (w, evidence) => {
       const binary = await signedIn(w)
-      await w.stopDaemon()
+      await w.stopServer()
       await useAgyBinary(w, binary)
       const ran = path.join(w.root, "h14-ran.txt")
       const marker = path.join(w.root, "h14-marker.txt")
@@ -407,7 +407,7 @@ const checks: ReadonlyArray<Check> = [
       const plugin = path.join(harnesses, "agy", ".agents", "plugins", "vibest")
       const valid = await w.run(w.repository, [binary, "plugin", "validate", plugin, "--strict", "--json"])
       expect(valid.code === 0, `agy plugin validate: ${valid.stdout}${valid.stderr}`)
-      await w.stopDaemon()
+      await w.stopServer()
       await useAgyBinary(w, binary)
       const a = await agyWorld(w, "herdr", "agy-h13", "agy")
 

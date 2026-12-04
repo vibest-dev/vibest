@@ -40,7 +40,7 @@ export const piEntry = async (w: World, name: string, url: string) => {
   const session = `${w.herdrSession}-${name}`
   const repo = await project(w, name)
   const dir = await piDir(w, `pi-${name}`, url)
-  await w.daemon()
+  await w.freshServer()
   await w.startEntry({ harness: "pi", session, cwd: repo, env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 90_000 })
 
   return { session, repo }
@@ -741,7 +741,7 @@ const checks: ReadonlyArray<Check> = [
         messages.some((m) => m.role === "tool")
           ? reply("done-s40\nstatus: completed")
           : toolCall("call1", "bash", {
-              command: `perl -MJSON::PP -e 'print encode_json(\\%ENV)' > ${envFile}; ${binary} daemon --foreground > ${asAgent} 2>&1`,
+              command: `perl -MJSON::PP -e 'print encode_json(\\%ENV)' > ${envFile}; ${binary} server start > ${asAgent} 2>&1`,
             }),
       )
 

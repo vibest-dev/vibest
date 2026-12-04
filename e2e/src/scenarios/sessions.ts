@@ -118,7 +118,7 @@ const fileReadingModel = () => {
     fetch: async (req) => {
       const { messages = [] } = (await req.json()) as { messages?: Array<Message> }
       const last = messages.at(-1)
-      const attached = /Attached files: ([^\s\\"]+)/.exec(text(last))?.[1]
+      const attached = /<attachment>([^<]+)<\/attachment>/.exec(text(last))?.[1]
       const word = /s57-word-(\w+)/.exec(text(last))?.[1]
 
       const answer =
@@ -257,13 +257,13 @@ const checks: ReadonlyArray<Check> = [
           `execution.reply: ${JSON.stringify(projected)}, vibest result: ${JSON.stringify(after.reply)}`,
         )
 
-        const status = await w.json<{ daemon: { status: string; pid: number | null } }>(["status"], {
+        const status = await w.json<{ server: { status: string; pid: number | null } }>(["status"], {
           cwd: p.repo,
           env: p.env,
         })
 
         expect(
-          status.daemon.status === "running" && status.daemon.pid === (await w.daemonPid()),
+          status.server.status === "running" && status.server.pid === (await w.serverPid()),
           `status: ${JSON.stringify(status)}`,
         )
         await until("the subagent idle", () => p.idle(a), 30_000)
@@ -388,8 +388,8 @@ const checks: ReadonlyArray<Check> = [
           `--share: ${JSON.stringify(sharedOut)}`,
         )
         const from = (await p.log()).length
-        await w.stopDaemon()
-        await p.startDaemon()
+        await w.stopServer()
+        await p.startServer()
         await until(
           "the reconcile after the restart",
           async () => /reconcile all: \d+ live sessions/.test((await p.log()).slice(from)),
@@ -551,7 +551,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S57",
     title:
-      "vibest run --file copies the file into the session's files folder in the project folder and ends the task with a line naming the copy; a plugin sees that path in session.start.before files and reads the copy during the hook; the Pi subagent reads the copy and answers with a word from it; archive removes the session's folder",
+      "vibest run --file copies the file into the session's files folder in the project folder and names the copy in an <attachment> tag of the task's envelope, outside the task text; a plugin sees that path in session.start.before files and reads the copy during the hook; the Pi subagent reads the copy and answers with a word from it; archive removes the session's folder",
     run: async (w) => {
       const p = await piProject(w, "s57")
       const model = fileReadingModel()
@@ -602,7 +602,7 @@ const checks: ReadonlyArray<Check> = [
             path.basename(copy) === "s57-notes.md" &&
             folder.endsWith(`/sessions/${id}`) &&
             path.dirname(path.dirname(path.dirname(folder))).endsWith("/projects") &&
-            seen.prompt === `Read the attached file and answer with its word.\n\nAttached files: ${copy}` &&
+            seen.prompt === "Read the attached file and answer with its word." &&
             !seen.prompt.includes("s57-word-hazel"),
           `session.start.before saw ${JSON.stringify(seen)} for ${id}`,
         )

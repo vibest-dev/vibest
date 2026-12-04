@@ -36,13 +36,7 @@ appending facts.
   (oxlint rule `vibest/no-payload-sql`).
 - `--env` values are never stored: not in the database, logs or telemetry. They reach the terminal only when it
   opens. An in-place restart or a harness change in the same pane keeps them (the pane's shell has them); a new
-  terminal does not (a subagent resumed in a new terminal starts without them), and the user passes `--env` again. A
-  entry session's `vibest --env` values go to the harness it execs. Outside herdr they travel as the pane's
-  `VIBEST_MAIN_ENV`, not on the command herdr types and not as names a shell rc can override. Only the command
-  Launch typed reads it; a later `vibest` in that pane ignores it. That command passes the pairs on as its own `--env`. Inside herdr below the root, that same process continues at the root and types
-  nothing (typing `cd && vibest --env …` would leave the values in the shell history). vibestd keeps them in its
-  memory for a restart in place (`vibest update`); a handoff passes them to the next vibestd in that process's
-  environment, which the next one reads once and removes, so nothing it starts inherits them. A vibestd that stops without a handoff forgets them.
+  terminal does not (a subagent resumed in a new terminal starts without them), and the user passes `--env` again.
 - Everything in one database is local: a session, a process and a terminal are on this machine, and no fact names a
   machine. A session on another machine lives in that machine's vibestd (multi-machine.md). No worktree table: a
   session records its directory. A directory under the vibest worktrees root is one vibest made; a name is reserved by
@@ -465,7 +459,7 @@ manifest round-trips.
 - Live status: from the integration's events (working between `session.execution.started` and a terminal execution event, plus `blocked`), and
   from the runtime only for a harness with no integration.
 - On start, a `delivering` row (a hand-over that started and was not confirmed) stays `delivering`. It is not
-  delivered again, it is not recorded as a failure, and it does not keep the daemon from stopping: the result is
+  delivered again, it is not recorded as a failure, and it does not keep vibestd from stopping: the result is
   unknown. `take` and the launch arguments only reserve the batch (`session.inbox.delivering`). Delivery is the
   integration reporting that this execution's input was submitted, or a typed send that both wrote the batch and
   was accepted. A session that never launches does not receive its first message.

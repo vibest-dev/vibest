@@ -6,9 +6,18 @@ import { SessionStore } from "@vibest/core/session/store"
 import { ACCESS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
 import { EdgeMutual } from "@vibest/protocol/schemas"
+import { Credential, Generate, Integration } from "@vibest/schema/provider"
 import { FakeRuntime, makeRepository, until } from "@vibest/testkit/fakes"
 import { asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
-import { Effect, Stream } from "effect"
+import { Effect, Schema, Stream } from "effect"
+
+const attempt = { integrationID: Integration.ID.make("x"), attemptID: Integration.AttemptID.make("con_a") }
+
+const decisionRequest = Schema.decodeUnknownSync(Generate.DecisionRequest)({
+  model: { providerID: "p", id: "m" },
+  input: [{ type: "text", text: "t" }],
+  questions: [{ type: "predicate", name: "q", instructions: "i" }],
+})
 
 describe("vibest.sock access and endpoint coverage", () => {
   test(
@@ -93,8 +102,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["session.stop", c["server.session"]["session.stop"]({ params: { id }, query: {} })],
         ["session.peek", c["server.session"]["session.peek"]({ params: { id }, query: {} })],
         ["session.archive", c["server.session"]["session.archive"]({ params: { id }, payload: {} })],
-        ["daemon.stop", c["server.daemon"]["daemon.stop"]({ payload: { instance: "x" } })],
-        ["daemon.handoff", c["server.daemon"]["daemon.handoff"]({ payload: { instance: "x", command: ["vibest"] } })],
+        ["daemon.stop", c["server.server"]["daemon.stop"]({ payload: { instance: "x" } })],
         ["hook.ready", c["server.hook"]["hook.ready"]({ payload: {} })],
         ["agent.outdated", c["server.agent"]["agent.outdated"]({})],
         ["agent.restart", c["server.agent"]["agent.restart"]({ payload: { ids: [id] } })],
@@ -138,16 +146,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["mcp.events", c["server.mcp"]["mcp.events"]({ params: { server: "demo" }, query: {} })],
         ["mcp.skills", c["server.mcp"]["mcp.skills"]({ params: { server: "demo" }, query: {} })],
         ["mcp.read", c["server.mcp"]["mcp.read"]({ params: { server: "demo" }, payload: { uri: "skill://a" } })],
-        ["mcp.authStart", c["server.mcp"]["mcp.authStart"]({ params: { server: "demo" } })],
-        [
-          "mcp.authComplete",
-          c["server.mcp"]["mcp.authComplete"]({ params: { server: "demo" }, payload: { redirectUrlOrCode: "c" } }),
-        ],
-        [
-          "mcp.authSetToken",
-          c["server.mcp"]["mcp.authSetToken"]({ params: { server: "demo" }, payload: { accessToken: "t" } }),
-        ],
-        ["mcp.authLogout", c["server.mcp"]["mcp.authLogout"]({ params: { server: "demo" } })],
         ["codemode.execute", c["server.codemode"]["codemode.execute"]({ payload: { code: "return 1;" } })],
         ["codemode.declarations", c["server.codemode"]["codemode.declarations"]({ query: {} })],
         [
@@ -180,6 +178,40 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["attention.list", c["server.attention"]["attention.list"]({ query: {} })],
         ["harness.setup", c["server.harness"]["harness.setup"]({ query: {} })],
         ["harness.install", c["server.harness"]["harness.install"]({ payload: { harness: "agy", reviewed: null } })],
+        ["integration.list", c["server.integration"]["integration.list"]({})],
+        [
+          "integration.connectKey",
+          c["server.integration"]["integration.connectKey"]({
+            params: { integrationID: Integration.ID.make("x") },
+            payload: { key: "k" },
+          }),
+        ],
+        [
+          "integration.oauthConnect",
+          c["server.integration"]["integration.oauthConnect"]({ params: { integrationID: Integration.ID.make("x") } }),
+        ],
+        ["integration.oauthStatus", c["server.integration"]["integration.oauthStatus"]({ params: attempt })],
+        [
+          "integration.oauthComplete",
+          c["server.integration"]["integration.oauthComplete"]({ params: attempt, payload: {} }),
+        ],
+        ["integration.oauthCancel", c["server.integration"]["integration.oauthCancel"]({ params: attempt })],
+        ["credential.list", c["server.credential"]["credential.list"]({})],
+        [
+          "credential.activate",
+          c["server.credential"]["credential.activate"]({ params: { credentialID: Credential.ID.make("cred_a") } }),
+        ],
+        [
+          "credential.remove",
+          c["server.credential"]["credential.remove"]({ params: { credentialID: Credential.ID.make("cred_a") } }),
+        ],
+        ["secret.list", c["server.secret"]["secret.list"]({})],
+        ["secret.set", c["server.secret"]["secret.set"]({ params: { name: "k" }, payload: { value: "v" } })],
+        ["secret.remove", c["server.secret"]["secret.remove"]({ params: { name: "k" } })],
+        ["secret.reveal", c["server.secret"]["secret.reveal"]({ params: { name: "k" } })],
+        ["secret.read", c["server.secret"]["secret.read"]({ payload: { path: "/k" } })],
+        ["secret.write", c["server.secret"]["secret.write"]({ payload: { path: "/k", content: "" } })],
+        ["generate.decisions", c["server.generate"]["generate.decisions"]({ payload: decisionRequest })],
       ]
 
       const bare = yield* client
@@ -187,7 +219,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       for (const [method, call] of protectedCalls(bare))
         assert.strictEqual(
           failureTag(yield* Effect.exit(call)),
-          method === "daemon.stop" || method === "daemon.handoff" ? "InvalidCaller" : "ProtocolRejected",
+          method === "daemon.stop" ? "InvalidCaller" : "ProtocolRejected",
           method,
         )
       const w = yield* asSession(yield* client, id)
@@ -230,7 +262,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       assert.isArray(yield* w["server.mcp"]["mcp.list"]({ query: {} }))
       assert.isString((yield* w["server.codemode"]["codemode.declarations"]({ query: {} })).declarations)
       assert.isArray(yield* w["server.automation"]["automation.list"]({ query: {} }))
-      yield* withHeaders(bare["server.daemon"]["daemon.concurrency"]({}), protocolHeaders())
+      yield* withHeaders(bare["server.server"]["server.concurrency"]({}), protocolHeaders())
       assert.isArray(
         yield* withHeaders(
           bare["server.runtime"]["runtime.doctor"]({ payload: { harnesses: ["pi"] } }),
@@ -259,7 +291,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ...protectedCalls(bare).map(([method]) => method),
         "daemon.ping",
         "plugin.list",
-        "daemon.concurrency",
+        "server.concurrency",
         "harness.list",
         "agent.list",
         "worktree.list",

@@ -881,7 +881,7 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
   if (error instanceof UnauthorizedError || error instanceof InsufficientScopeError) {
     return yield* new NeedsAuthError({
       server,
-      message: error.message,
+      message: `${error.message}. Ask the user to run: vibest auth login ${server}`,
       ...(errorState.requiredScope !== undefined && { requiredScope: errorState.requiredScope }),
     })
   }
@@ -889,7 +889,7 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
   if (error instanceof SdkHttpError && error.status === 403 && errorState.requiredScope !== undefined) {
     return yield* new NeedsAuthError({
       server,
-      message: `Insufficient scope: ${errorState.requiredScope || "re-authentication required"}`,
+      message: `Insufficient scope: ${errorState.requiredScope || "re-authentication required"}. Ask the user to run: vibest auth login ${server}`,
       requiredScope: errorState.requiredScope,
     })
   }

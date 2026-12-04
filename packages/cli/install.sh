@@ -4,7 +4,7 @@
 #
 # Each version unpacks into its own directory, ~/.local/share/vibest/versions/<version>/ (bin/vibest entrypoint paired
 # with libexec/vibestd, which extracts harness plugins and skills into ~/.vibest/cache/assets/<version>-<hash>/
-# on daemon startup), and ~/.local/bin/vibest links to the newest. A running vibestd and its sessions keep the version
+# on vibestd startup), and ~/.local/bin/vibest links to the newest. A running vibestd and its sessions keep the version
 # they started from; the one before the newest and any a running process still uses are kept, older ones are removed.
 # Nothing outside these paths is written.
 #   VIBEST_DOWNLOAD_URL  the archives of one release, installed whatever the channel

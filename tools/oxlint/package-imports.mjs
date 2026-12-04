@@ -35,7 +35,7 @@ const allowed = {
   ],
   "plugin-report-reminder": ["@vibest/plugin"],
   "plugin-idle-stop": ["@vibest/plugin"],
-  cli: ["@vibest/schema", "@vibest/protocol", "@vibest/client", "=@vibest/server/daemon", "#platform"],
+  cli: ["@vibest/schema", "@vibest/protocol", "@vibest/client", "=@vibest/server/serve", "#platform"],
   "plugin-harnesses": ["@vibest/plugin", "@vibest/schema"],
   "runtime-herdr-core": ["@vibest/plugin", "@vibest/schema", "@vibest/herdr-core-sdk"],
   "runtime-rex": ["@vibest/plugin"],
@@ -50,12 +50,6 @@ const allowed = {
   "tools/verify": ["@vibest/cli"],
 }
 
-const handoff = {
-  file: "/packages/cli/src/daemon.ts",
-  source: "@vibest/server/server",
-  name: "HANDOFF_ENV",
-}
-
 const isWorkspace = (source) => /^(@vibest\/|#)/.test(source)
 
 const isTestkit = (source) => source === "@vibest/testkit" || source.startsWith("@vibest/testkit/")
@@ -66,15 +60,6 @@ const isTestFile = (file) =>
 
 const permits = (entry, source) =>
   entry.startsWith("=") ? source === entry.slice(1) : source === entry || source.startsWith(`${entry}/`)
-
-const isHandoff = (file, node, source) =>
-  file.endsWith(handoff.file) &&
-  source === handoff.source &&
-  node.type === "ImportDeclaration" &&
-  node.importKind !== "type" &&
-  node.specifiers.length === 1 &&
-  node.specifiers[0].type === "ImportSpecifier" &&
-  node.specifiers[0].imported.name === handoff.name
 
 const specifierOf = (source) => {
   if (Predicate.isString(source?.value)) return source.value
@@ -118,7 +103,7 @@ export const packageImports = {
         return
       }
 
-      if (!isWorkspace(source) || list.some((entry) => permits(entry, source)) || isHandoff(file, node, source)) return
+      if (!isWorkspace(source) || list.some((entry) => permits(entry, source))) return
       const names = list.map((entry) => entry.replace(/^=/, ""))
       context.report({
         node,

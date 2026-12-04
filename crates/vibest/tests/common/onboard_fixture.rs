@@ -76,22 +76,22 @@ impl Ui for MockUi {
 
 pub type Handler = Arc<dyn Fn(&str, &str, &[u8]) -> (u16, String) + Send + Sync>;
 
-pub struct MockDaemon {
+pub struct MockServer {
     pub socket: PathBuf,
     task: JoinHandle<()>,
 }
 
-impl Drop for MockDaemon {
+impl Drop for MockServer {
     fn drop(&mut self) {
         self.task.abort();
     }
 }
 
-impl MockDaemon {
+impl MockServer {
     pub async fn start(dir: &Path, handler: Handler) -> Self {
         let socket = dir.join("vibest.sock");
         let _ = fs::remove_file(&socket);
-        let listener = UnixListener::bind(&socket).expect("bind mock daemon");
+        let listener = UnixListener::bind(&socket).expect("bind mock server");
         let task = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let handler = Arc::clone(&handler);

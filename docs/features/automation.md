@@ -33,6 +33,13 @@ Automations live in a single operational SQLite table (`automation`, created by 
 
 Transient failures in scheduled CodeMode runs back off by 1 minute and auto-pause after 3 consecutive failures (`MAX_CODE_FAILURES = 3`). Invalid code errors (parse errors, forbidden tools, invalid return shapes), failed delivery handoffs, and event-stream invalidations pause immediately with a bounded diagnostic in `lastOutput`.
 
-## AUTO7. HttpApi surface, daemon capability, and `vibest automation` CLI
+## AUTO7. HttpApi surface, server capability, and `vibest automation` CLI
 
 `vibestd` advertises `capabilities.automation: true` in `daemon.ping`, exposes the `server.automation` HttpApi group (`/api/automation`, `/api/automation/:id`, `/pause`, `/resume`, `/run-now`, `/tick`) documented in `packages/protocol/openapi.json`, and the CLI exposes `vibest automation create|ls|get|pause|resume|remove|rm|run-now`.
+
+## AUTO8. Decision models inside a code gate
+
+With `generate.decisions` enabled for CodeMode (CM7), an automation's code gate can call
+`tools.vibest.generate_decisions` with the creating session as caller, and decide from the answer's probabilities
+whether to `send` a prompt, still spending no agent tokens when it does not. Working means `run-now` of such a gate
+stores the decision model's probability in the automation's state.

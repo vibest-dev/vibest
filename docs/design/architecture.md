@@ -38,7 +38,7 @@ Reference implementations:
   patterns, and plugin API, and its split of **domain in the core, implementation and rules in plugins**. It
   does not borrow the coding-agent domain or the vocabulary; Appendix A maps each borrowed pattern to its source.
 - **omac** (`iamdin/pi-orchestrator`): the predecessor. Where its implementation is good, vibest copies the code
-  and refactors it into vibest's model (D12, §15): protocol, daemon, delivery, cleanup, integrations, guard.
+  and refactors it into vibest's model (D12, §15): protocol, server, delivery, cleanup, integrations, guard.
 - The orchestrator survey in `~/ObsidianVault/CLI-Agent-Orchestration-Research/` (§1).
 
 ## 0. Fixed decisions
@@ -50,7 +50,7 @@ Reference implementations:
 | D3  | The execution unit is the **Run**: one or more subagents working on one input. The core defines no orchestration patterns and no roles. Every Run is controlled by the entry session (or the user) that started it. A flow over several subagents is a skill the entry session follows; there is no workflow engine or program controller. Plugins observe, refuse, transform, schedule, and enforce rules (such as "a writing subagent is done only when the tests pass"); they never start or steer Runs.                                                                                                                                                                                                                                            |
 | D4  | `vibest` runs inside a Project directory and opens that Project's entry session; there is always exactly one, with one active conversation and earlier ones kept (`vibest --new`). There is no separate `launch` command: the entry session starts through the same path as every Agent, placed in the current terminal. `vibest run` starts subagents, and only the entry session (or the user) can run it: subagents never start Agents, so there is no nesting. Every result, and every exchange the user has directly with a subagent, returns to the entry session. Status: this describes today and the default mode; D13 and §1.1 plan an optional entry session, nested leads and routing as data.                                             |
 | D5  | Plugins follow OpenCode V2: `{ id, effect }` or `{ id, setup }` with Promises.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| D6  | Products are composed per host from shared packages; hosts are fully isolated (no shared daemon, database, or Runs). The Herdr TUI product comes first; the herdr-core desktop application comes after the base capabilities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| D6  | Products are composed per host from shared packages; hosts are fully isolated (no shared vibestd, database, or Runs). The Herdr TUI product comes first; the herdr-core desktop application comes after the base capabilities.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | D7  | Machine and multi-repository Project dimensions exist from the first commit; one machine and one repository are special cases. Several repositories are composed by copying them into one directory, never by symlinks (Node and other toolchains break on symlinked folders).                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | D8  | In scope now: delegation (entry session and subagents); the `pipeline` skill (plan → implement → review → pull request); multi-machine scheduling. Other multi-agent flows (committee, racing, advisor, …) are added later as skills, by us or by the user, without core changes. Out of scope: DynamicWorkflow and any workflow engine, work-item intake, several accounts per CLI (each CLI's own login is its one Subscription for now).                                                                                                                                                                                                                                                                                                            |
 | D9  | Names are spelled out (`repository`, never `repo`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -158,30 +158,30 @@ started, an entry session) cannot answer results with results (rule 4), and that
 (`@vibest/plugin/effect`, `@vibest/plugin/testing`; host-side helpers that vibestd and the builtin plugins share, such as `capture` and `isLimited`, are on `@vibest/plugin/host`, off the plugin API). A module imports a name from the module that defines it (no re-exports of other
 modules' names, except a domain facade re-exporting its own domain, see below).
 
-| Package                  | Role                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `util`                   | Pure leaf Effect utilities (`bounded.ts`, `keyed-mutex.ts`, `layer-node.ts`); depends only on `effect`, zero workspace imports.                                                                                                                                                                                                                                                                                                              |
-| `schema`                 | Browser-safe contracts: branded ids, domain structs and errors, unified `Event` definitions (`event.ts` and domain `*-event.ts` modules), the layout, `PROTOCOL` and `VERSION` (`version.ts`).                                                                                                                                                                                                                                               |
-| `plugin`                 | The plugin authoring API, as an Effect plugin (`effect/`) or a Promise plugin (`promise/`).                                                                                                                                                                                                                                                                                                                                                  |
-| `protocol`               | The single `HttpApi` (`effect/http-api` in `api.ts` and `groups/<domain>.ts`), caller and peer headers, tagged errors, the OpenAPI contract in `openapi.json`.                                                                                                                                                                                                                                                                               |
-| `client`                 | The Effect `HttpApiClient` with the per-command preflight and auto-start, the Unix HTTP connector (`unix-http.node.ts`), the release lookup (`release.ts`).                                                                                                                                                                                                                                                                                  |
-| `core`                   | The agent engine: persistence and the ledger, the Bus, sessions and their executions, the inbox, the plugin host, harness, runtime and agent catalogs.                                                                                                                                                                                                                                                                                       |
-| `server`                 | vibestd: the `HttpApi` handlers (`handlers/<domain>.ts`), admission, the service graph roots (`services.ts`, `app.ts`), the Unix socket and loopback UI listeners, other machines (`machine/`), the hourly update check (`update-check.ts`).                                                                                                                                                                                                 |
-| `platform-bun`           | The Bun platform of the binary (`bun.ts`: the daemon `Host` and its `replacements`; `plugin-source.ts`). `packages/cli` maps `#platform` to it.                                                                                                                                                                                                                                                                                              |
-| `plugin-builtins`        | The builtin plugins in load order (`pre`): the agent definitions, the Pi and Claude harnesses, the hc and herdr runtimes, runtime choice, `vibest.harness-default`, `vibest.agent-files`.                                                                                                                                                                                                                                                    |
-| `plugin-idle-stop`       | Shipped optional plugin `vibest.idle-stop`.                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `plugin-report-reminder` | Shipped optional plugin `vibest.report-reminder`.                                                                                                                                                                                                                                                                                                                                                                                            |
-| `cli`                    | The pure Bun daemon (`libexec/vibestd`): minimal `daemon --foreground [--import]` entrypoint (`src/main.ts`, `src/daemon.ts`), embedded harness/skill asset archiving (`assets-archive.ts`, `embedded-assets.ts`), the hourly update check (`update-check.ts`), platform target definitions (`platform-target.ts`), and the build/pack scripts (`script/build.ts`, `script/pack.ts`) that pair Rust `bin/vibest` with Bun `libexec/vibestd`. |
-| `plugin-harnesses`       | The builtin harness plugins `pi`, `claude`, `cursor`, `agy` and `grok`: one `HarnessDefinition` per CLI.                                                                                                                                                                                                                                                                                                                                     |
-| `runtime-herdr`          | The Runtime port on herdr (`terminal-runtime.ts`, `pool.ts`), herdr's saved machines, runtime choice.                                                                                                                                                                                                                                                                                                                                        |
-| `runtime-herdr-core`     | The Runtime port on herdr-core (hc).                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `herdr-sdk`              | Effect client for the herdr socket API.                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `herdr-core-sdk`         | Effect client for the herdr-core socket API.                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `harness-claude`         | The vibest Claude Code plugin (one hooks module), loaded with `claude --plugin-dir`.                                                                                                                                                                                                                                                                                                                                                         |
-| `harness-pi`             | The vibest Pi extension, loaded with `pi -e`.                                                                                                                                                                                                                                                                                                                                                                                                |
-| `harness-cursor`         | The vibest Cursor CLI plugin (hooks posting to `vibest.sock`), loaded with `cursor-agent --plugin-dir`.                                                                                                                                                                                                                                                                                                                                      |
-| `harness-agy`            | The vibest Antigravity CLI plugin (hooks posting to `vibest.sock`), registered once in `~/.gemini/config/plugins.json` by `vibest harness setup`.                                                                                                                                                                                                                                                                                            |
-| `harness-grok`           | The vibest Grok Build plugin (hooks posting to `vibest.sock`), loaded with `grok --no-leader --plugin-dir`.                                                                                                                                                                                                                                                                                                                                  |
+| Package                  | Role                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `util`                   | Pure leaf Effect utilities (`bounded.ts`, `keyed-mutex.ts`, `layer-node.ts`); depends only on `effect`, zero workspace imports.                                                                                                                                                                                                                                                                          |
+| `schema`                 | Browser-safe contracts: branded ids, domain structs and errors, unified `Event` definitions (`event.ts` and domain `*-event.ts` modules), the layout, `PROTOCOL` and `VERSION` (`version.ts`).                                                                                                                                                                                                           |
+| `plugin`                 | The plugin authoring API, as an Effect plugin (`effect/`) or a Promise plugin (`promise/`).                                                                                                                                                                                                                                                                                                              |
+| `protocol`               | The single `HttpApi` (`effect/http-api` in `api.ts` and `groups/<domain>.ts`), caller and peer headers, tagged errors, the OpenAPI contract in `openapi.json`.                                                                                                                                                                                                                                           |
+| `client`                 | The Effect `HttpApiClient` with the per-command preflight and auto-start, the Unix HTTP connector (`unix-http.node.ts`), the release lookup (`release.ts`).                                                                                                                                                                                                                                              |
+| `core`                   | The agent engine: persistence and the ledger, the Bus, sessions and their executions, the inbox, the plugin host, harness, runtime and agent catalogs.                                                                                                                                                                                                                                                   |
+| `server`                 | vibestd: the `HttpApi` handlers (`handlers/<domain>.ts`), admission, the service graph roots (`services.ts`, `app.ts`), the Unix socket and loopback UI listeners, other machines (`machine/`), the hourly update check (`update-check.ts`).                                                                                                                                                             |
+| `platform-bun`           | The Bun platform of the binary (`bun.ts`: vibestd `Host` and its `replacements`; `plugin-source.ts`). `packages/cli` maps `#platform` to it.                                                                                                                                                                                                                                                             |
+| `plugin-builtins`        | The builtin plugins in load order (`pre`): the agent definitions, the Pi and Claude harnesses, the hc and herdr runtimes, runtime choice, `vibest.harness-default`, `vibest.agent-files`.                                                                                                                                                                                                                |
+| `plugin-idle-stop`       | Shipped optional plugin `vibest.idle-stop`.                                                                                                                                                                                                                                                                                                                                                              |
+| `plugin-report-reminder` | Shipped optional plugin `vibest.report-reminder`.                                                                                                                                                                                                                                                                                                                                                        |
+| `cli`                    | The pure Bun server (`libexec/vibestd`): its entrypoint (`src/main.ts`, `src/vibestd.ts`), embedded harness/skill asset archiving (`assets-archive.ts`, `embedded-assets.ts`), the hourly update check (`update-check.ts`), platform target definitions (`platform-target.ts`), and the build/pack scripts (`script/build.ts`, `script/pack.ts`) that pair Rust `bin/vibest` with Bun `libexec/vibestd`. |
+| `plugin-harnesses`       | The builtin harness plugins `pi`, `claude`, `cursor`, `agy` and `grok`: one `HarnessDefinition` per CLI.                                                                                                                                                                                                                                                                                                 |
+| `runtime-herdr`          | The Runtime port on herdr (`terminal-runtime.ts`, `pool.ts`), herdr's saved machines, runtime choice.                                                                                                                                                                                                                                                                                                    |
+| `runtime-herdr-core`     | The Runtime port on herdr-core (hc).                                                                                                                                                                                                                                                                                                                                                                     |
+| `herdr-sdk`              | Effect client for the herdr socket API.                                                                                                                                                                                                                                                                                                                                                                  |
+| `herdr-core-sdk`         | Effect client for the herdr-core socket API.                                                                                                                                                                                                                                                                                                                                                             |
+| `harness-claude`         | The vibest Claude Code plugin (one hooks module), loaded with `claude --plugin-dir`.                                                                                                                                                                                                                                                                                                                     |
+| `harness-pi`             | The vibest Pi extension, loaded with `pi -e`.                                                                                                                                                                                                                                                                                                                                                            |
+| `harness-cursor`         | The vibest Cursor CLI plugin (hooks posting to `vibest.sock`), loaded with `cursor-agent --plugin-dir`.                                                                                                                                                                                                                                                                                                  |
+| `harness-agy`            | The vibest Antigravity CLI plugin (hooks posting to `vibest.sock`), registered once in `~/.gemini/config/plugins.json` by `vibest harness setup`.                                                                                                                                                                                                                                                        |
+| `harness-grok`           | The vibest Grok Build plugin (hooks posting to `vibest.sock`), loaded with `grok --no-leader --plugin-dir`.                                                                                                                                                                                                                                                                                              |
 
 Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
@@ -199,7 +199,7 @@ platform-bun           util, schema, plugin, core, client, server, plugin-builti
 plugin-builtins        plugin, plugin-harnesses, plugin-idle-stop, plugin-report-reminder, runtime-herdr, runtime-herdr-core, runtime-rex
 plugin-idle-stop       plugin
 plugin-report-reminder plugin
-cli                    schema, protocol, client, server/daemon (and HANDOFF_ENV of server/server), #platform
+cli                    schema, protocol, client, server/serve, #platform
 plugin-harnesses       plugin, schema
 runtime-herdr-core     plugin, schema, herdr-core-sdk
 runtime-herdr          plugin, schema, herdr-sdk
@@ -214,8 +214,7 @@ herdr-*-sdk            nothing
 
 oxlint enforces the list with `vibest/package-imports` (`tools/oxlint/package-imports.mjs`, one map): it checks static
 imports, re-exports, dynamic `import()` and type queries (`import("…").T`) in each package's `src`, refuses a relative
-path that leaves the package, and lets only `commands/handlers/daemon/default.ts` take `HANDOFF_ENV` from
-`@vibest/server/server`. Bun stays behind `platform/` directories, `bun.ts` / `*.bun.ts` adapters and `packages/platform-bun`
+path that leaves the package. Bun stays behind `platform/` directories, `bun.ts` / `*.bun.ts` adapters and `packages/platform-bun`
 (`.agents/rules/bun-runtime-boundary.md`).
 
 **Core layout.** As OpenCode lays out `packages/core/src`: a domain with several files has a root facade beside a
@@ -323,7 +322,7 @@ by `vibest interrupt`. Text the user types into a subagent's pane is recorded as
 opens no such Message; when that execution ends, the user's text and the subagent's reply go to the entry session as one
 `notice` (information, delivered with its next input, never a task it must act on).
 
-**Answers** come through the best channel (D11): the integration sends its execution-end event to the daemon, which writes the agent's last reply (Claude `last_assistant_message`, Cursor and Pi `text`) in `session.execution.succeeded`; the projection keeps it as `execution.reply`, read with `vibest result` and shown as the summary in `vibest ls`. Nothing is sent to anyone: an agent that has something to say runs `vibest send <id>`; `herdr agent read` is last.
+**Answers** come through the best channel (D11): the integration sends its execution-end event to vibestd, which writes the agent's last reply (Claude `last_assistant_message`, Cursor and Pi `text`) in `session.execution.succeeded`; the projection keeps it as `execution.reply`, read with `vibest result` and shown as the summary in `vibest ls`. Nothing is sent to anyone: an agent that has something to say runs `vibest send <id>`; `herdr agent read` is last.
 
 The subagent's rules ask for a message whose first line is one sentence the recipient can relay, then the details, and an
 optional `## Remember`. The recipient gets it as:
@@ -341,7 +340,7 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
 
 - **Inbox.** One lock per receiver; read, mark `delivering`, deliver, mark `delivered` only on success. Consecutive
   Messages from one sender are delivered as one. Triggers: on write, on the receiver's status event, a 10 s
-  reconcile tick, daemon start. A `blocked` receiver gets nothing.
+  reconcile tick, vibestd start. A `blocked` receiver gets nothing.
 - **Pull or type is a property of the harness.** Every harness definition declares `delivery`: `pull` (Claude, Pi) or
   `typed` (Cursor, agy). Core reads only that field. How a pulling adapter fetches is its own business (the Claude
   plugin polls over HTTP on `vibest.sock`, the Pi extension follows its SSE stream); the integration asks
@@ -671,25 +670,25 @@ Rule state lives in `storage` and decisions are idempotent, because decision hoo
 - Implemented with `LayerNode` (`packages/util/src/layer-node.ts`, ported with its tests from OpenCode's
   `packages/util/src/effect/layer-node.ts`, MIT, Copyright (c) 2025 opencode; `unbound` is infallible).
   Its release tracking is kept: `LayerNode.Releases` records each node whose layer is still releasing, and when
-  shutdown passes its deadline the daemon prints them (`server/src/daemon.ts`, `server/src/shutdown-deadline.ts`). Each service has a `node` listing its `deps`; what the host supplies
-  (the platform services, the daemon's identity) is an unbound node. The SQL client, the socket server and the HTTP
+  shutdown passes its deadline vibestd prints them (`server/src/serve.ts`, `server/src/shutdown-deadline.ts`). Each service has a `node` listing its `deps`; what the host supplies
+  (the platform services, vibestd's identity) is an unbound node. The SQL client, the socket server and the HTTP
   server can fail to open, so the host supplies each as an infallible layer token (`SqlClientLayer`,
   `SocketServerLayer`, `HttpServerLayer`: an unbound node whose value is a `Layer`), and a real provider node
   (`sqlClient`, `socketServer`, `httpServer`) consumes the token and carries the failure (`DatabaseOpenFailed`,
   `SchemaMismatch`, `SqlError`, `SocketServerError`, `ServeError`) in its type; a host that omits a token is
-  refused when the graph is compiled. The roots are `services` (`packages/server/src/services.ts`) and `daemon`
-  (`packages/server/src/app.ts`), which adds the RPC and HTTP servers. The daemon compiles `daemon` and the tests compile `services`, each with its own
+  refused when the graph is compiled. The roots are `services` (`packages/server/src/services.ts`) and `server`
+  (`packages/server/src/app.ts`), which adds the RPC and HTTP servers. vibestd compiles `server` and the tests compile `services`, each with its own
   replacements. The platform (`packages/platform-bun/src/bun.ts`) exports `replacements` for everything it supplies
   (platform services, sqlite, the sockets, the machine transport, the plugin loader, the builtin plugins, the host
   environment, the process platform, the host facts); its `Host` keeps only `lock` and `trimLog`, which run
-  before the graph is built. The daemon adds its `Layout`, `Identity` and `Shutdown`. The vibestd identity is the first root, so a malformed identity file stops vibestd before the database is opened. Dependencies of one node build concurrently and a group's roots build in order; a replacement drops
+  before the graph is built. vibestd adds its `Layout`, `Identity` and `Shutdown`. The vibestd identity is the first root, so a malformed identity file stops vibestd before the database is opened. Dependencies of one node build concurrently and a group's roots build in order; a replacement drops
   the replaced node's own dependencies, so a fake is never built beside the real service.
-- Today there is only the daemon scope: plugins and catalogs are the same for every Project. Tags exist in
+- Today there is only vibestd scope: plugins and catalogs are the same for every Project. Tags exist in
   `LayerNode` and are not declared until a project scope is built.
 
 | Scope                   | Lives                                                               | Holds                                                                                                                                                        |
 | ----------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **daemon**              | once per daemon                                                     | the database and its ledger, the Bus, projects, machines, sessions and their executions, the inbox, the plugin host, the harness, runtime and agent catalogs |
+| **server**              | once per vibestd                                                    | the database and its ledger, the Bus, projects, machines, sessions and their executions, the inbox, the plugin host, the harness, runtime and agent catalogs |
 | **project** (not built) | one compiled graph per Project, in a `LayerMap` keyed by Project id | the plugin registry and supervisor, the agent, harness and runtime catalogs, for that project's sessions                                                     |
 
 ## 6. Persistence and events
@@ -712,7 +711,7 @@ Copied from omac `db.ts`, on the four tables of `schema.md`:
   conversation is the Project's entry session row. An Agent's status is live from the runtime (memory only); its
   task is its `task` inbox row. Facts are never deleted.
 - Files keep one writer each and are written to a temporary file and renamed (omac write model): system prompt
-  files by the daemon (the entry session's by `vibest`); never the user's harness configuration.
+  files by vibestd (the entry session's by `vibest`); never the user's harness configuration.
 - Not stored: worktree branches and dirty state (asked from git), herdr panes and states (asked from herdr).
 - Events reach the reactions through one in-memory Bus (`core/bus.ts`): the Bus itself appends facts (`Bus.publish` inside `Bus.transaction`), applies each through the projector its domain registered
   (`bus.project`, from `project/`, `session/` and `remote/` `projector.ts`) and publishes a committed transaction's facts
@@ -844,7 +843,7 @@ that routes to a builtin runtime never finds it unregistered. User plugins activ
 and a start during that activation is refused rather than admitted without them. Choosing a place and reading the
 caller's runtime do not wait, so the first start waits once, at this gate. A builtin plugin's setup must not do I/O (it connects lazily, as `vibest.runtime-herdr`
 does), because every builtin setup runs before vibestd listens and a slow one would push startup past the
-client's `DAEMON_START_TIMEOUT` of 10 s; triggers are configuration changes and module file changes, debounced by
+client's `SERVER_START_TIMEOUT` of 10 s; triggers are configuration changes and module file changes, debounced by
 100 ms.
 
 **Loading and watching:** local plugin changes reload without repeating unchanged imports; failed revisions keep
@@ -1127,7 +1126,7 @@ vibest wait | resume <run>
 vibest ls [--run …] [--all]             Runs and their Agents
 vibest read <agent> · attach <agent> · result <run|agent> · events [--run …]
 vibest send <agent> -- <text|->             from the user, the entry session or any subagent
-vibest daemon [--foreground] · daemon restart · status · update · doctor
+vibest status · server start | stop | status | restart · update · doctor
 vibest harness ls | models [<harness>] | usage
 vibest project | workspace | definition | subscription | machine …
 ```
@@ -1138,9 +1137,9 @@ Plugins add subcommands through the `command` catalog.
 `<Tag>: <message>` on stderr; exit codes 0, 1 failure, 2 usage, 130 interrupted; text is a literal argument or
 `-` for stdin, empty text is `EmptyInput`, `@file` is not expanded.
 
-**Protocol** (`packages/protocol/src/api.ts`, `groups/*.ts`, `protocol.ts`, `server.ts`, `client.ts`): unified `effect/http-api` over the Unix socket (`vibest.sock`), with SSE (`text/event-stream`) for streaming endpoints (`watch`, `event.stream`, `inbox.subscribe`) and a loopback HTTP UI listener (`127.0.0.1:<port>` with `vibest-token`). Every endpoint except `daemon.ping`, `daemon.stop`, and `daemon.handoff` checks the `vibest-protocol` header; each command pings once first and stops with `IncompatibleDaemon` on a mismatch; the package version is informational. `PROTOCOL` is the only version (HTTP paths carry none); old versions are not served. An additive feature does not bump it:
+**Protocol** (`packages/protocol/src/api.ts`, `groups/*.ts`, `protocol.ts`, `server.ts`, `client.ts`): unified `effect/http-api` over the Unix socket (`vibest.sock`), with SSE (`text/event-stream`) for streaming endpoints (`watch`, `event.stream`, `inbox.subscribe`) and a loopback HTTP UI listener (`127.0.0.1:<port>` with `vibest-token`). Every endpoint except `daemon.ping` and `daemon.stop` checks the `vibest-protocol` header; each command pings once first and stops with `IncompatibleServer` on a mismatch; the package version is informational. `PROTOCOL` is the only version (HTTP paths carry none); old versions are not served. An additive feature does not bump it:
 Ping's `capabilities` gets a boolean flag, and a client uses the feature only when the flag is there. Flags: `http`,
-`handoff`, `requests` (`Send` and `Spawn` take an optional `request` id: `vibest send` and `vibest run` make one per
+`requests` (`Send` and `Spawn` take an optional `request` id: `vibest send` and `vibest run` make one per
 invocation and send a call whose connection dropped once more with it, and vibestd answers a repeat as the first;
 only to a vibestd that has the flag, since an older one would act on a repeat twice, and never after an answer, a
 refusal included). A mismatch is
@@ -1150,13 +1149,13 @@ the new version; an older caller is told vibest was updated, a newer one that vi
 (`user` with a Project directory, or `agent` with `VIBEST_SESSION_ID`); the role comes from the stored row, and
 missing or mixed headers are `InvalidCaller`, never the user. The ACCESS table lists every endpoint, checked at
 compile time: open (integration notifications), subagent (`Report`), entry session or user (`Run`, `Send`,
-`Interrupt`, `Stop`, …, only on Runs of its Project), user only (daemon, update). Socket mode 0600 is
+`Interrupt`, `Stop`, …, only on Runs of its Project), user only (server, update). Socket mode 0600 is
 the authentication; roles prevent mistakes, not attackers.
 
-**HttpApi endpoints** (`packages/protocol/src/api.ts` and `groups/<domain>.ts`). Three middlewares: `ProtocolGate` (every endpoint except `daemon.ping`, `daemon.stop`, `daemon.handoff`),
+**HttpApi endpoints** (`packages/protocol/src/api.ts` and `groups/<domain>.ts`). Three middlewares: `ProtocolGate` (every endpoint except `daemon.ping` and `daemon.stop`),
 `CallerGate` on scoped methods (resolves the caller for that request only, from its headers and the stored row; a
 session never declares itself entry session), and `Admission` on methods that change something (see
-[drain admission](daemon.md#admission-while-draining)). Protocol-only methods take no caller: `Plugins`,
+[drain admission](server.md#admission-while-draining)). Protocol-only methods take no caller: `Plugins`,
 `Harnesses.List` (each harness with `problem`, null when vibestd can start it, else why not, and the models it lists;
 the same preflight `Spawn` routes by, so the catalog and a run never disagree; `vibest harness models` and `vibest harness ls`
 print it. `Project.StartEntry` routes by availability alone (binary on PATH, plugin folder, environment check) and lists
@@ -1197,10 +1196,9 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
   with `NoSuchSession`), or the whole log in commit order with each aggregate's `seq` rising. It reads the log by cursor in
   pages (`Bus.log`) and uses the Bus subscription only to wake, so no fact is skipped or repeated whatever order the Bus published commits in;
   A read without `follow` stops at the latest `seq` (or log position) captured when it starts; `follow` continues past it and keeps the stream open for facts committed later, and only a following read subscribes to the Bus. `after` (valid only with `session`) starts after that `seq` with no gap or repeat; the whole log has no resume cursor, and the log position never leaves vibestd.
-- `Daemon.Stop` (user only, naming the instance from Ping): accepted, not exited; a client sends it once and
-  watches Ping. `Daemon.Handoff` (`handoff` capability) takes `command`, the new vibestd (`libexec/vibestd` beside the
-  new `bin/vibest`; an older `bin/vibest` sends itself, and the new `bin/vibest` passes `--import` on to its vibestd), drains as `Daemon.Stop` does, starts `command daemon --foreground --import`, then hands over its sockets and lock; a
-  failure before that leaves it serving. `spawnDaemon`'s `env` reaches only the new vibestd's environment.
+- `daemon.stop` (user only, naming the instance from Ping): accepted, not exited; a client sends it once and
+  watches Ping. `vibest update` and `vibest server restart` replace vibestd with it: the old vibestd never starts the
+  new one; the CLI starts it once the old one has stopped answering.
 - A restart in place types the entry session's harness command into its shell with the identity variables as an env prefix, so the shell does not keep them.
   `Session.Ready` is the integration saying the harness takes input, with the harness's own `pid` (or, with `conversation`, the
   conversation id a harness made for the session, the last report wins); vibestd hands over a
@@ -1220,20 +1218,20 @@ call itself carries its headers. The RPC protocol layer is built into the caller
 close the socket as soon as the client is made. Its keep-alive ping timeout is a day, because the JSON-RPC
 serialization does not encode keep-alive pings and the default 5 s timeout would cut every longer call (an
 `Inbox.Subscribe` stream); a closed unix socket still fails the read at once. An incompatible vibestd that `vibest
-daemon restart` cannot replace is stopped by the user: vibest prints the PID check and `kill -TERM`, and never
+server restart` cannot replace is stopped by the user: vibest prints the PID check and `kill -TERM`, and never
 signals it.
 
-**Daemon:** only the user starts vibestd; replacement drains daemon operations, not running agents.
-See [daemon lifecycle and replacement](daemon.md#lifecycle-and-replacement).
+**Server:** only the user starts vibestd; replacement drains vibestd operations, not running agents.
+See [server lifecycle and replacement](server.md#lifecycle-and-replacement).
 
-**Daemon start:** a start lock serializes startup and handoff; a successor never removes a live daemon's socket.
-See [daemon start](daemon.md#daemon-start).
+**Server start:** a start lock serializes startup; a successor never removes a live vibestd's socket.
+See [server start](server.md#server-start).
 
 **Admission while draining:** new changes are refused while already-started work can settle.
-See [drain admission](daemon.md#admission-while-draining).
+See [drain admission](server.md#admission-while-draining).
 
 **Session requests:** each request is checked against its session and Project; entry session starts are serialized
-per Project. See [session requests](daemon.md#session-requests).
+per Project. See [session requests](server.md#session-requests).
 
 **Integration hook and inbox routes** (on the same `vibest.sock` `HttpApi`, `packages/protocol/src/groups/hook.ts` and `inbox.ts`): what harness integrations call directly (`$.http.fetch`, `"$VIBEST_CLI" harness hook`, or in-process HTTP/SSE). Every route uses the shared protocol and session headers. `vibest harness hook <route> [header: value]...` (handled natively in Rust by `crates/vibest-harness-hook` inside `bin/vibest`) posts stdin to the route with the session headers from the environment plus the given ones, prints the answer of a 2xx, and otherwise exits 1 with the reason on stderr (`vibestd unreachable`, or `vibest harness hook failed (<HTTP status or error code>)`) and appends the details to `vibestd.log`. Like the `curl` it replaces (some endpoint protection kills `curl` at random), it retries only what vibestd never handled: no connection and HTTP 503, four attempts 0.1, 0.3 and 0.9 s apart, each with a 5 s timeout.
 
@@ -1267,7 +1265,7 @@ npm in its prefix. Its own entries:
   vibest.db                  the ledger and read model (with its -wal and -shm files)
   identity.json              this machine's id, name and machine_id; created or rewritten at every vibestd start
   vibest.sock                vibestd's unified HttpApi Unix socket (0600)
-  vibestd.pid  vibestd.log   vibestd's start lock and record, and its log (trimmed at startup; see daemon.md)
+  vibestd.pid  vibestd.log   vibestd's start lock and record, and its log (trimmed at startup; see server.md)
   projects/<project id>/     the project folder: preferences.md, notes.md, memories/, artifacts/
   worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied)
 ```
@@ -1314,7 +1312,7 @@ and are the acceptance for each part.
 | herdr client                               | `packages/herdr-sdk`                                                                                                                             | regenerate for herdr 0.9.5, pin its protocol                     | —                                                                                                          |
 | herdr connections                          | `herdr-pool.ts`                                                                                                                                  | moved to `runtime-herdr/pool.ts`                                 | `live.test.ts`                                                                                             |
 | Protocol, caller, ACCESS, admission        | `api.ts`, `groups/*.ts`, `protocol.ts`, `server.ts`, `client.ts`                                                                                 | unified `HttpApi` endpoints; roles main / subagent / user / open | `rpc.test.ts`                                                                                              |
-| Daemon lock, instance, replacement, update | `daemon.ts`, `core/drain.ts`, `replace.ts`, `commands/handlers/daemon/`, `update.ts`                                                             | blockers are unfinished daemon operations, never Agents          | `daemon.test.ts`, `stop.test.ts`                                                                           |
+| Server lock, instance, replacement, update | `serve.ts`, `core/drain.ts`, `replace.ts`, `commands/server/`, `update.ts`                                                                       | blockers are unfinished vibestd operations, never Agents         | `serve.test.ts`, `stop.test.ts`                                                                            |
 | Distribution                               | `packages/cli/bin`, `packages/cli-*`, `script/build.ts`                                                                                          | names                                                            | `release-smoke.test.ts`                                                                                    |
 | Database                                   | `db.ts`, `platform-bun/src/bun.ts`                                                                                                               | tables of §6                                                     | —                                                                                                          |
 | Starting an Agent                          | `session/spawn.ts`, `session/placement.ts`, `worktree.ts`, `harness.ts` (the `Harnesses` registry; the adapters are `packages/plugin-harnesses`) | session → Agent in a Run; Workspace types                        | `sessions.test.ts`, `worktree-group.test.ts`                                                               |
@@ -1375,7 +1373,7 @@ Paths are in `anomalyco/opencode` at `f0944f0`. These are sources to read when i
 | Plugin entries (§7)                            | ordered `plugins` directives: name, path, `{ package, options }`, `-id` to remove; options on `context.options` | `packages/schema/src/config/plugin.ts`, `packages/core/src/config/plugin/source.ts`, `packages/plugin/src/effect/plugin.ts`                        |
 | Configuration through plugins (§7)             | configuration files projected into catalogs by builtin plugins                                                  | `packages/core/src/config/plugin/agent.ts`                                                                                                         |
 
-Where vibest differs: protocol, persistence, delivery, and daemon come from omac (§15), not from OpenCode;
+Where vibest differs: protocol, persistence, delivery, and the server come from omac (§15), not from OpenCode;
 graphs are per Project, not per directory; decision points survive restarts; notify hooks have a timeout; no
 coding-agent domain; harness adapters sit on top of an external runtime (herdr). Plugin activation is a gate with
 a 10 s bound that refuses with `PluginsNotActive`, not an unbounded wait.

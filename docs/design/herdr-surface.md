@@ -141,12 +141,12 @@ Verified read-only against the user's saved machines (`herdr machine status --js
 - The UI combines agents of all connected machines, with a `machine` token in default Agent rows; the agent view
   filter applies across machines.
 
-So: **herdr reaches a remote runtime, but not a remote vibest.** A local daemon can start, prompt, read, and
+So: **herdr reaches a remote runtime, but not a remote vibest.** A local vibestd can start, prompt, read, and
 watch agents on a saved machine through `herdr --machine` (or by spawning `ssh <target> herdr --session <s>
 remote-api-bridge` itself for subscriptions). vibest still needs:
 
 1. **A way back from the remote machine.** Harness integrations (hooks, `vibest send`, the guard) run on the
-   remote host and must reach vibestd: a remote `vibest` with a reverse SSH tunnel to the daemon socket, or a
+   remote host and must reach vibestd: a remote `vibest` with a reverse SSH tunnel to vibestd's socket, or a
    small machine agent. herdr gives nothing here.
 2. **Workspace types on the remote filesystem**: `worktree.create` is forwarded, but repository copies
    (`project create --from`), the `isolated` type's cleanup, and git state in results need remote file and git
@@ -194,7 +194,7 @@ need its own cleanup. Because env is lost on restart, the agent's identity must 
 **Machines.** Use herdr saved machines as the **runtime** transport (`MachineTransport` for the Runtime port:
 one `remote-api-bridge` SSH process per request and per subscription, the same JSON as the local socket), and
 decide separately the **vibest-side** transport for hooks and Workspace types. Smallest option: install `vibest`
-on the remote host and give it `VIBEST_DAEMON` over an SSH reverse-forwarded socket, so hooks and `vibest send`
+on the remote host and give it `VIBEST_SERVER` over an SSH reverse-forwarded socket, so hooks and `vibest send`
 work unchanged, and run Workspace type steps as SSH commands. A machine agent is only needed if that proves too
 fragile.
 

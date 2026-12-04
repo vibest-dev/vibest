@@ -46,7 +46,7 @@ describe("cache key", () => {
       userFiles: {},
     })
 
-    const before = await key("daemon", "D1")
+    const before = await key("server", "D1")
     await fs.writeFile(compiled, "core 2")
 
     const after = await (
@@ -57,7 +57,7 @@ describe("cache key", () => {
         method: "npm",
         userFiles: {},
       })
-    )("daemon", "D1")
+    )("server", "D1")
 
     expect(after).not.toBe(before)
   }, 60_000)

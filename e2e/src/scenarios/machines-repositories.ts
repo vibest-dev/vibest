@@ -42,7 +42,7 @@ const disableCapability = (bytes: Buffer, name: string) => {
 
 const beforeRepositoryLists = (w: World) =>
   buildPackagedVibest(w, path.join(w.root, `before-repo-lists-${crypto.randomUUID().slice(0, 8)}`), {
-    patchDaemon: (bytes) => {
+    patchServer: (bytes) => {
       disableCapability(bytes, "remoteSpawnRepositories")
       disableCapability(bytes, "remoteSpawnProject")
       disableCapability(bytes, "projectClone")
@@ -125,6 +125,13 @@ const checks: ReadonlyArray<Check> = [
         s = await setup(w, { aProject: a.combo })
         await s.okA(["machine", "add", "mb", "b-host"])
 
+        const mb = async () =>
+          (
+            JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; since: number; loadError?: string }>
+          )[0]
+
+        const firstConnection = (await mb())?.since
+
         await stopVibestd(s.bEnv.VIBEST_HOME)
 
         for (const file of ["vibest.db", "vibest.db-wal", "vibest.db-shm"])
@@ -143,9 +150,12 @@ const checks: ReadonlyArray<Check> = [
         expect(addedOld.code === 0, `old B project add: ${addedOld.stderr}${addedOld.stdout}`)
 
         await until(
-          "mb reconnected",
-          async () =>
-            (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string }>)[0]?.state === "connected",
+          "mb reconnected to the old vibestd",
+          async () => {
+            const now = await mb()
+
+            return now?.state === "connected" && now.since !== firstConnection && now.loadError === undefined
+          },
           30_000,
         )
 
@@ -286,11 +296,11 @@ const checks: ReadonlyArray<Check> = [
 
         await fs.mkdir(oldHome, { recursive: true })
 
-        const startedOld = await w.run(w.repository, [oldBin, "daemon"], {
+        const startedOld = await w.run(w.repository, [oldBin, "server", "start"], {
           env: { ...s.aEnv, VIBEST_HOME: oldHome },
         })
 
-        expect(startedOld.code === 0, `old A daemon: ${startedOld.stderr}${startedOld.stdout}`)
+        expect(startedOld.code === 0, `old A vibest server start: ${startedOld.stderr}${startedOld.stdout}`)
 
         const r = await w.run(
           w.repository,

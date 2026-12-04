@@ -212,7 +212,7 @@ fn send_stdin_reads_message_rejects_empty_and_handles_large_and_early_exit_fallb
     assert!(mismatch_out.stdout.is_empty());
     let stderr = String::from_utf8_lossy(&mismatch_out.stderr);
     assert!(
-        stderr.starts_with("IncompatibleDaemon: "),
+        stderr.starts_with("IncompatibleServer: "),
         "stderr={stderr}"
     );
     assert!(stderr.contains("protocol 999"), "stderr={stderr}");
@@ -314,7 +314,7 @@ fn mutating_errors_and_action_drops_never_retry_or_fallback_to_bun() {
             true,
             "503 Service Unavailable",
             r#"{"_tag":"DaemonStopping","method":"session.send"}"#,
-            "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest status)\n",
+            "DaemonStopping: vibestd is stopping to be replaced; session.send was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n",
         ),
         (
             &["interrupt", "ses_1"],
@@ -474,7 +474,7 @@ fn protocol_mismatch_and_invalid_flags_are_handled_natively_before_mutation() {
         assert_eq!(out.status.code(), Some(1), "{args:?}: {:?}", out);
         assert!(out.stdout.is_empty());
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(stderr.starts_with("IncompatibleDaemon: "), "stderr={stderr}");
+        assert!(stderr.starts_with("IncompatibleServer: "), "stderr={stderr}");
         assert!(!mismatch_sentinel.exists());
     }
 }

@@ -132,7 +132,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const env = { PI_CODING_AGENT_DIR: await piDir(w, "pi-launch", model.url) }
-        await w.daemon({ env })
+        await w.freshServer({ env })
         const sub = path.join(w.repository, "src")
         await fs.mkdir(sub)
         const out = await w.ok(["--harness", "pi", "--detach"], { cwd: sub, env, timeoutMs: 60_000 })
@@ -172,7 +172,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const env = { PI_CODING_AGENT_DIR: await piDir(w, "pi-resume", model.url) }
-        await w.daemon({ env })
+        await w.freshServer({ env })
 
         const start = async (extra: ReadonlyArray<string>, what: string) => {
           const before = processStarts(w)
@@ -248,7 +248,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const env = { PI_CODING_AGENT_DIR: await piDir(w, "pi-tools", model.url) }
-        await w.daemon({ env })
+        await w.freshServer({ env })
         await w.startEntry({ harness: "pi", session, env, timeoutMs: 60_000 })
         const { pane } = await piReady(w, "the entry session")
         await typePrompt(socket, pane, "group-tools")
@@ -295,7 +295,7 @@ const checks: ReadonlyArray<Check> = [
       await git(shop, "worktree", "add", "-q", "--detach", linked)
       await fs.mkdir(path.join(shop, "src"))
 
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
       const shopProject = await info(shop)
       const adminProject = await info(admin)
       expect(adminProject !== shopProject, "admin shares shop's Project")
@@ -312,7 +312,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-repos", model.url)}`
-        await w.daemon()
+        await w.freshServer()
         await w.entry({ cwd: shop })
         await w.entry({ cwd: admin })
 
@@ -360,7 +360,7 @@ const checks: ReadonlyArray<Check> = [
       const model = heldModel()
       model.release()
       w.ownRuntimes.add("hc")
-      await w.stopDaemon()
+      await w.stopServer()
       const piAgentDir = await piDir(w, "pi-s69", model.url)
       const core = await isolatedCore(w, piAgentDir, "s69")
       const config = path.join(w.vibestHome, "vibest.json")
@@ -404,7 +404,7 @@ const checks: ReadonlyArray<Check> = [
       } finally {
         model.stop()
         await (before === undefined ? fs.rm(config, { force: true }) : fs.writeFile(config, before))
-        await w.stopDaemon()
+        await w.stopServer()
         await core.stop()
       }
     },
@@ -420,7 +420,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-agents", model.url)}`
-        await w.daemon()
+        await w.freshServer()
         await w.entry({ cwd: w.repository })
         const worktrees = async () => (await fs.readdir(path.join(w.vibestHome, "worktrees")).catch(() => [])).length
         const before = await worktrees()

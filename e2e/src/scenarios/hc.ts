@@ -114,7 +114,7 @@ const checks: ReadonlyArray<Check> = [
       for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = delegatingModel("pi", { heldMs: 3_000 })
       w.ownRuntimes.add("hc")
-      await w.stopDaemon()
+      await w.stopServer()
       const piAgentDir = await piDir(w, "pi-hc", model.url)
       const env = `PI_CODING_AGENT_DIR=${piAgentDir}`
       const core = await isolatedCore(w, piAgentDir, "hc")
@@ -290,7 +290,7 @@ const checks: ReadonlyArray<Check> = [
         )
       } finally {
         model.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await core.stop()
       }
     },
@@ -303,7 +303,7 @@ const checks: ReadonlyArray<Check> = [
       for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = delegatingModel("pi")
       w.ownRuntimes.add("hc")
-      await w.stopDaemon()
+      await w.stopServer()
       const piAgentDir = await piDir(w, "pi-hc-here", model.url)
       const core = await isolatedCore(w, piAgentDir, "hc-here")
 
@@ -366,7 +366,7 @@ const checks: ReadonlyArray<Check> = [
         expect(all.length === 1, `vibest opened terminals of its own: ${JSON.stringify(all)}`)
       } finally {
         model.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await core.stop()
       }
     },
@@ -379,7 +379,7 @@ const checks: ReadonlyArray<Check> = [
       for (const bin of ["pi", "hc", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = delegatingModel("pi")
       w.ownRuntimes.add("hc")
-      await w.stopDaemon()
+      await w.stopServer()
       const piAgentDir = await piDir(w, "pi-follow", model.url)
       const env = `PI_CODING_AGENT_DIR=${piAgentDir}`
       const core = await isolatedCore(w, piAgentDir, "follow")
@@ -491,7 +491,7 @@ const checks: ReadonlyArray<Check> = [
         expect(herdrAt.kind === "herdr", `the herdr subagent runs in ${JSON.stringify(herdrAt)}`)
       } finally {
         model.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await core.stop()
       }
     },
@@ -504,7 +504,7 @@ const checks: ReadonlyArray<Check> = [
       for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = delegatingModel("pi")
       w.ownRuntimes.add("hc")
-      await w.stopDaemon()
+      await w.stopServer()
       const piAgentDir = await piDir(w, "pi-hc-seen", model.url)
       const env = `PI_CODING_AGENT_DIR=${piAgentDir}`
       const core = await isolatedCore(w, piAgentDir, "hc-seen")
@@ -588,7 +588,7 @@ const checks: ReadonlyArray<Check> = [
         expect(labels["herdr.seen"] === String(finished), `herdr.seen ${labels["herdr.seen"]}, finished ${finished}`)
       } finally {
         model.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await restore()
         await core.stop()
       }
@@ -602,7 +602,7 @@ const checks: ReadonlyArray<Check> = [
       for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = delegatingModel("pi")
       w.ownRuntimes.add("hc")
-      await w.stopDaemon()
+      await w.stopServer()
       const piAgentDir = await piDir(w, "pi-hc-exit", model.url)
       const core = await isolatedCore(w, piAgentDir, "hc-exit")
       const broken = await piDir(w, "pi-hc-exit-broken", model.url)
@@ -737,7 +737,7 @@ const checks: ReadonlyArray<Check> = [
         })
       } finally {
         model.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await core.stop()
       }
     },

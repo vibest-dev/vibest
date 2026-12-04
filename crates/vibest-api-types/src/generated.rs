@@ -30,7 +30,6 @@ pub mod capabilities {
     pub const AUTOMATION: &str = "automation";
     pub const CODEMODE: &str = "codemode";
     pub const EVENTS: &str = "events";
-    pub const HANDOFF: &str = "handoff";
     pub const HARNESS_SETUP: &str = "harnessSetup";
     pub const HTTP: &str = "http";
     pub const LOAD: &str = "load";
@@ -184,16 +183,22 @@ pub mod endpoints {
         path: "/api/codemode/execute",
         sse: false,
     };
-    pub const DAEMON_CONCURRENCY: Endpoint = Endpoint {
-        id: "daemon.concurrency",
+    pub const CREDENTIAL_LIST: Endpoint = Endpoint {
+        id: "credential.list",
         method: HttpMethod::Get,
-        path: "/api/daemon/concurrency",
+        path: "/api/credential",
         sse: false,
     };
-    pub const DAEMON_HANDOFF: Endpoint = Endpoint {
-        id: "daemon.handoff",
+    pub const CREDENTIAL_REMOVE: Endpoint = Endpoint {
+        id: "credential.remove",
+        method: HttpMethod::Delete,
+        path: "/api/credential/{credentialID}",
+        sse: false,
+    };
+    pub const CREDENTIAL_ACTIVATE: Endpoint = Endpoint {
+        id: "credential.activate",
         method: HttpMethod::Post,
-        path: "/api/daemon/handoff",
+        path: "/api/credential/{credentialID}/activate",
         sse: false,
     };
     pub const DAEMON_PING: Endpoint = Endpoint {
@@ -213,6 +218,12 @@ pub mod endpoints {
         method: HttpMethod::Get,
         path: "/api/event",
         sse: true,
+    };
+    pub const GENERATE_DECISIONS: Endpoint = Endpoint {
+        id: "generate.decisions",
+        method: HttpMethod::Post,
+        path: "/api/experimental/generate/decisions",
+        sse: false,
     };
     pub const HARNESS_LIST: Endpoint = Endpoint {
         id: "harness.list",
@@ -268,6 +279,42 @@ pub mod endpoints {
         path: "/api/inbox/take",
         sse: false,
     };
+    pub const INTEGRATION_LIST: Endpoint = Endpoint {
+        id: "integration.list",
+        method: HttpMethod::Get,
+        path: "/api/integration",
+        sse: false,
+    };
+    pub const INTEGRATION_CONNECT_KEY: Endpoint = Endpoint {
+        id: "integration.connectKey",
+        method: HttpMethod::Post,
+        path: "/api/integration/{integrationID}/connect/key",
+        sse: false,
+    };
+    pub const INTEGRATION_OAUTH_CONNECT: Endpoint = Endpoint {
+        id: "integration.oauthConnect",
+        method: HttpMethod::Post,
+        path: "/api/integration/{integrationID}/connect/oauth",
+        sse: false,
+    };
+    pub const INTEGRATION_OAUTH_STATUS: Endpoint = Endpoint {
+        id: "integration.oauthStatus",
+        method: HttpMethod::Get,
+        path: "/api/integration/{integrationID}/connect/oauth/{attemptID}",
+        sse: false,
+    };
+    pub const INTEGRATION_OAUTH_CANCEL: Endpoint = Endpoint {
+        id: "integration.oauthCancel",
+        method: HttpMethod::Delete,
+        path: "/api/integration/{integrationID}/connect/oauth/{attemptID}",
+        sse: false,
+    };
+    pub const INTEGRATION_OAUTH_COMPLETE: Endpoint = Endpoint {
+        id: "integration.oauthComplete",
+        method: HttpMethod::Post,
+        path: "/api/integration/{integrationID}/connect/oauth/{attemptID}/complete",
+        sse: false,
+    };
     pub const MACHINE_LIST: Endpoint = Endpoint {
         id: "machine.list",
         method: HttpMethod::Get,
@@ -320,30 +367,6 @@ pub mod endpoints {
         id: "mcp.remove",
         method: HttpMethod::Delete,
         path: "/api/mcp/{server}",
-        sse: false,
-    };
-    pub const MCP_AUTH_LOGOUT: Endpoint = Endpoint {
-        id: "mcp.authLogout",
-        method: HttpMethod::Delete,
-        path: "/api/mcp/{server}/auth",
-        sse: false,
-    };
-    pub const MCP_AUTH_COMPLETE: Endpoint = Endpoint {
-        id: "mcp.authComplete",
-        method: HttpMethod::Post,
-        path: "/api/mcp/{server}/auth/complete",
-        sse: false,
-    };
-    pub const MCP_AUTH_START: Endpoint = Endpoint {
-        id: "mcp.authStart",
-        method: HttpMethod::Post,
-        path: "/api/mcp/{server}/auth/start",
-        sse: false,
-    };
-    pub const MCP_AUTH_SET_TOKEN: Endpoint = Endpoint {
-        id: "mcp.authSetToken",
-        method: HttpMethod::Post,
-        path: "/api/mcp/{server}/auth/token",
         sse: false,
     };
     pub const MCP_CONNECT: Endpoint = Endpoint {
@@ -482,6 +505,48 @@ pub mod endpoints {
         id: "runtime.doctor",
         method: HttpMethod::Post,
         path: "/api/runtime/doctor",
+        sse: false,
+    };
+    pub const SECRET_LIST: Endpoint = Endpoint {
+        id: "secret.list",
+        method: HttpMethod::Get,
+        path: "/api/secret",
+        sse: false,
+    };
+    pub const SECRET_READ: Endpoint = Endpoint {
+        id: "secret.read",
+        method: HttpMethod::Post,
+        path: "/api/secret/read",
+        sse: false,
+    };
+    pub const SECRET_WRITE: Endpoint = Endpoint {
+        id: "secret.write",
+        method: HttpMethod::Post,
+        path: "/api/secret/write",
+        sse: false,
+    };
+    pub const SECRET_SET: Endpoint = Endpoint {
+        id: "secret.set",
+        method: HttpMethod::Put,
+        path: "/api/secret/{name}",
+        sse: false,
+    };
+    pub const SECRET_REMOVE: Endpoint = Endpoint {
+        id: "secret.remove",
+        method: HttpMethod::Delete,
+        path: "/api/secret/{name}",
+        sse: false,
+    };
+    pub const SECRET_REVEAL: Endpoint = Endpoint {
+        id: "secret.reveal",
+        method: HttpMethod::Get,
+        path: "/api/secret/{name}/value",
+        sse: false,
+    };
+    pub const SERVER_CONCURRENCY: Endpoint = Endpoint {
+        id: "server.concurrency",
+        method: HttpMethod::Get,
+        path: "/api/server/concurrency",
         sse: false,
     };
     pub const SESSION_LIST: Endpoint = Endpoint {
@@ -629,11 +694,13 @@ pub mod endpoints {
         AUTOMATION_RUN_NOW,
         CODEMODE_DECLARATIONS,
         CODEMODE_EXECUTE,
-        DAEMON_CONCURRENCY,
-        DAEMON_HANDOFF,
+        CREDENTIAL_LIST,
+        CREDENTIAL_REMOVE,
+        CREDENTIAL_ACTIVATE,
         DAEMON_PING,
         DAEMON_STOP,
         EVENT_SUBSCRIBE,
+        GENERATE_DECISIONS,
         HARNESS_LIST,
         HARNESS_SETUP,
         HARNESS_INSTALL,
@@ -643,6 +710,12 @@ pub mod endpoints {
         HOOK_PROMPT,
         INBOX_SUBSCRIBE,
         INBOX_TAKE,
+        INTEGRATION_LIST,
+        INTEGRATION_CONNECT_KEY,
+        INTEGRATION_OAUTH_CONNECT,
+        INTEGRATION_OAUTH_STATUS,
+        INTEGRATION_OAUTH_CANCEL,
+        INTEGRATION_OAUTH_COMPLETE,
         MACHINE_LIST,
         MACHINE_ADD,
         MACHINE_LOAD,
@@ -652,10 +725,6 @@ pub mod endpoints {
         MCP_TOOLS,
         MCP_ADD,
         MCP_REMOVE,
-        MCP_AUTH_LOGOUT,
-        MCP_AUTH_COMPLETE,
-        MCP_AUTH_START,
-        MCP_AUTH_SET_TOKEN,
         MCP_CONNECT,
         MCP_DISCONNECT,
         MCP_EVENTS,
@@ -679,6 +748,13 @@ pub mod endpoints {
         REMOTE_SPAWN,
         REMOTE_UNLINK,
         RUNTIME_DOCTOR,
+        SECRET_LIST,
+        SECRET_READ,
+        SECRET_WRITE,
+        SECRET_SET,
+        SECRET_REMOVE,
+        SECRET_REVEAL,
+        SERVER_CONCURRENCY,
         SESSION_LIST,
         SESSION_ATTACH,
         SESSION_CLAIM,
@@ -1141,6 +1217,84 @@ pub enum CodeModeToolCallStatus {
     Cancelled,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ConnectionCredentialInfoMethod {
+    #[serde(rename = "key")]
+    Key,
+    #[serde(rename = "oauth")]
+    Oauth,
+    #[serde(rename = "external")]
+    External,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConnectionCredentialInfo {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub id: CredentialID,
+    pub label: String,
+    pub method: ConnectionCredentialInfoMethod,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<ConnectionStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConnectionEnvInfo {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<ConnectionStatus>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ConnectionInfoCredentialMethod {
+    #[serde(rename = "key")]
+    Key,
+    #[serde(rename = "oauth")]
+    Oauth,
+    #[serde(rename = "external")]
+    External,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum ConnectionInfo {
+    #[serde(rename = "credential")]
+    Credential {
+        id: CredentialID,
+        label: String,
+        method: ConnectionInfoCredentialMethod,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        status: Option<ConnectionStatus>,
+    },
+    #[serde(rename = "env")]
+    Env {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        status: Option<ConnectionStatus>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConnectionStatus {
+    pub status: String,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+pub type CredentialID = String;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CredentialSummary {
+    pub id: CredentialID,
+    #[serde(rename = "integrationID")]
+    pub integration_id: IntegrationID,
+    pub label: String,
+    pub active: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DaemonBusyEncodedBlockersItem {
     pub id: String,
@@ -1170,10 +1324,814 @@ pub struct ForbiddenEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FormBooleanField {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Vec<FormWhen>>,
+    #[serde(rename = "type")]
+    pub r#type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FormExternalField {
+    pub key: String,
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FormFieldStringFormat {
+    #[serde(rename = "email")]
+    Email,
+    #[serde(rename = "uri")]
+    Uri,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "date-time")]
+    DateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum FormField {
+    #[serde(rename = "string")]
+    String {
+        key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hidden: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        when: Option<Vec<FormWhen>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        format: Option<FormFieldStringFormat>,
+        #[serde(rename = "minLength")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_length: Option<i64>,
+        #[serde(rename = "maxLength")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_length: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pattern: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        placeholder: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        options: Option<Vec<FormOption>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        custom: Option<bool>,
+    },
+    #[serde(rename = "number")]
+    Number {
+        key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hidden: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        when: Option<Vec<FormWhen>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        minimum: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        maximum: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default: Option<f64>,
+    },
+    #[serde(rename = "integer")]
+    Integer {
+        key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hidden: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        when: Option<Vec<FormWhen>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        minimum: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        maximum: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default: Option<f64>,
+    },
+    #[serde(rename = "boolean")]
+    Boolean {
+        key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hidden: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        when: Option<Vec<FormWhen>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default: Option<bool>,
+    },
+    #[serde(rename = "multiselect")]
+    Multiselect {
+        key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        required: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hidden: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        when: Option<Vec<FormWhen>>,
+        options: Vec<FormOption>,
+        #[serde(rename = "minItems")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_items: Option<i64>,
+        #[serde(rename = "maxItems")]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_items: Option<i64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        custom: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        default: Option<Vec<String>>,
+    },
+    #[serde(rename = "external")]
+    External {
+        key: String,
+        url: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        description: Option<String>,
+    },
+}
+
+pub type FormFields = Vec<FormField>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FormIntegerField {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Vec<FormWhen>>,
+    #[serde(rename = "type")]
+    pub r#type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minimum: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maximum: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FormMultiselectField {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Vec<FormWhen>>,
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub options: Vec<FormOption>,
+    #[serde(rename = "minItems")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_items: Option<i64>,
+    #[serde(rename = "maxItems")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_items: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FormNumberField {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Vec<FormWhen>>,
+    #[serde(rename = "type")]
+    pub r#type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minimum: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maximum: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FormOption {
+    pub value: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FormStringFieldFormat {
+    #[serde(rename = "email")]
+    Email,
+    #[serde(rename = "uri")]
+    Uri,
+    #[serde(rename = "date")]
+    Date,
+    #[serde(rename = "date-time")]
+    DateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FormStringField {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<Vec<FormWhen>>,
+    #[serde(rename = "type")]
+    pub r#type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<FormStringFieldFormat>,
+    #[serde(rename = "minLength")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_length: Option<i64>,
+    #[serde(rename = "maxLength")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_length: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<FormOption>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FormWhenOp {
+    #[serde(rename = "eq")]
+    Eq,
+    #[serde(rename = "neq")]
+    Neq,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum FormWhenValueString2 {
+    Infinity,
+    #[serde(rename = "-Infinity")]
+    Infinity2,
+    NaN,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FormWhenValue {
+    String(String),
+    Number(f64),
+    String2(FormWhenValueString2),
+    Bool(bool),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FormWhen {
+    pub key: String,
+    pub op: FormWhenOp,
+    pub value: FormWhenValue,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateChoiceAnswerProbabilitiesItem {
+    pub value: GenerateChoiceValue,
+    pub probability: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateChoiceAnswer {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub choice: GenerateChoiceValue,
+    pub probabilities: Vec<GenerateChoiceAnswerProbabilitiesItem>,
+    pub confidence: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateChoiceQuestionChoicesItem {
+    pub value: GenerateChoiceValue,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateChoiceQuestion {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub instructions: String,
+    pub choices: Vec<GenerateChoiceQuestionChoicesItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum GenerateChoiceValue {
+    String(String),
+    Bool(bool),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionAnswerChoiceProbabilitiesItem {
+    pub value: GenerateChoiceValue,
+    pub probability: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionAnswerScoreProbabilitiesItem {
+    pub value: i64,
+    pub label: String,
+    pub probability: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum GenerateDecisionAnswer {
+    #[serde(rename = "predicate")]
+    Predicate { name: String, probability: f64 },
+    #[serde(rename = "choice")]
+    Choice {
+        name: String,
+        choice: GenerateChoiceValue,
+        probabilities: Vec<GenerateDecisionAnswerChoiceProbabilitiesItem>,
+        confidence: f64,
+    },
+    #[serde(rename = "score")]
+    Score {
+        name: String,
+        score: f64,
+        probabilities: Vec<GenerateDecisionAnswerScoreProbabilitiesItem>,
+        confidence: f64,
+    },
+    #[serde(rename = "error")]
+    Error {
+        name: String,
+        reason: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        message: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionFilePart {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub data: PromptBase64,
+    pub mime: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionJsonPart {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub value: serde_json::Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum GenerateDecisionPart {
+    #[serde(rename = "text")]
+    Text { text: String },
+    #[serde(rename = "json")]
+    Json { value: serde_json::Value },
+    #[serde(rename = "file")]
+    File {
+        data: PromptBase64,
+        mime: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionQuestionPredicateCriteria {
+    #[serde(rename = "true")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#true: Option<String>,
+    #[serde(rename = "false")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#false: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionQuestionChoiceChoicesItem {
+    pub value: GenerateChoiceValue,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionQuestionScoreLevelsItem {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum GenerateDecisionQuestion {
+    #[serde(rename = "predicate")]
+    Predicate {
+        name: String,
+        instructions: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        criteria: Option<GenerateDecisionQuestionPredicateCriteria>,
+    },
+    #[serde(rename = "choice")]
+    Choice {
+        name: String,
+        instructions: String,
+        choices: Vec<GenerateDecisionQuestionChoiceChoicesItem>,
+    },
+    #[serde(rename = "score")]
+    Score {
+        name: String,
+        instructions: String,
+        levels: Vec<GenerateDecisionQuestionScoreLevelsItem>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionRequest {
+    pub model: ModelRef,
+    pub input: Vec<GenerateDecisionPart>,
+    pub questions: Vec<GenerateDecisionQuestion>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionResult {
+    pub answers: Vec<GenerateDecisionAnswer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<MoneyUSD>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tokens: Option<GenerateUsage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native: Option<GenerateNative>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionTextPart {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateErrorAnswer {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+pub type GenerateNative = BTreeMap<String, serde_json::Value>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeneratePredicateAnswer {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub probability: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeneratePredicateQuestionCriteria {
+    #[serde(rename = "true")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#true: Option<String>,
+    #[serde(rename = "false")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#false: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeneratePredicateQuestion {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub instructions: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub criteria: Option<GeneratePredicateQuestionCriteria>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateScoreAnswerProbabilitiesItem {
+    pub value: i64,
+    pub label: String,
+    pub probability: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateScoreAnswer {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub score: f64,
+    pub probabilities: Vec<GenerateScoreAnswerProbabilitiesItem>,
+    pub confidence: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateScoreQuestionLevelsItem {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateScoreQuestion {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub name: String,
+    pub instructions: String,
+    pub levels: Vec<GenerateScoreQuestionLevelsItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateUsage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GenerateDecisionsResponse {
+    pub data: GenerateDecisionResult,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HarnessUnavailableEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
     pub harness: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum IntegrationAttemptEncodedMode {
+    #[serde(rename = "auto")]
+    Auto,
+    #[serde(rename = "code")]
+    Code,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptEncodedTime {
+    pub created: f64,
+    pub expires: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptEncoded {
+    #[serde(rename = "attemptID")]
+    pub attempt_id: IntegrationAttemptID,
+    pub url: String,
+    pub instructions: String,
+    pub mode: IntegrationAttemptEncodedMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paste: Option<bool>,
+    pub time: IntegrationAttemptEncodedTime,
+}
+
+pub type IntegrationAttemptID = String;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptStatusPendingTime {
+    pub created: f64,
+    pub expires: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptStatusCompleteTime {
+    pub created: f64,
+    pub expires: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptStatusFailedTime {
+    pub created: f64,
+    pub expires: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptStatusExpiredTime {
+    pub created: f64,
+    pub expires: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "status")]
+pub enum IntegrationAttemptStatus {
+    #[serde(rename = "pending")]
+    Pending {
+        time: IntegrationAttemptStatusPendingTime,
+    },
+    #[serde(rename = "complete")]
+    Complete {
+        time: IntegrationAttemptStatusCompleteTime,
+    },
+    #[serde(rename = "failed")]
+    Failed {
+        message: String,
+        time: IntegrationAttemptStatusFailedTime,
+    },
+    #[serde(rename = "expired")]
+    Expired {
+        time: IntegrationAttemptStatusExpiredTime,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationCommandMethod {
+    pub id: IntegrationMethodID,
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub label: String,
+    pub command: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationEnvMethod {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub names: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationExternalMethod {
+    pub id: IntegrationMethodID,
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<FormFields>,
+}
+
+pub type IntegrationID = String;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationInfo {
+    pub id: IntegrationID,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<BTreeMap<String, serde_json::Value>>,
+    pub methods: Vec<IntegrationMethod>,
+    pub connections: Vec<ConnectionInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationKeyMethod {
+    #[serde(rename = "type")]
+    pub r#type: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<FormFields>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum IntegrationMethod {
+    #[serde(rename = "oauth")]
+    Oauth {
+        id: IntegrationMethodID,
+        label: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        form: Option<FormFields>,
+    },
+    #[serde(rename = "command")]
+    Command {
+        id: IntegrationMethodID,
+        label: String,
+        command: Vec<String>,
+    },
+    #[serde(rename = "key")]
+    Key {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        label: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        form: Option<FormFields>,
+    },
+    #[serde(rename = "external")]
+    External {
+        id: IntegrationMethodID,
+        label: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        form: Option<FormFields>,
+    },
+    #[serde(rename = "env")]
+    Env { names: Vec<String> },
+}
+
+pub type IntegrationMethodID = String;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationOAuthMethod {
+    pub id: IntegrationMethodID,
+    #[serde(rename = "type")]
+    pub r#type: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<FormFields>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationAttemptNotFoundErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    #[serde(rename = "integrationID")]
+    pub integration_id: String,
+    #[serde(rename = "attemptID")]
+    pub attempt_id: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationMethodNotFoundErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    #[serde(rename = "integrationID")]
+    pub integration_id: String,
+    #[serde(rename = "methodID")]
+    pub method_id: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationNotFoundErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    #[serde(rename = "integrationID")]
+    pub integration_id: String,
     pub message: String,
 }
 
@@ -1241,17 +2199,6 @@ pub struct MachineUnavailableEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct McpAuthCompleteResult {
-    pub server: McpServerName,
-    pub authenticated: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scope: Option<String>,
-    #[serde(rename = "expiresAt")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<f64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct McpAuthErrorEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
@@ -1260,19 +2207,6 @@ pub struct McpAuthErrorEncoded {
     #[serde(rename = "requiredScope")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub required_scope: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct McpAuthStartResult {
-    pub server: McpServerName,
-    #[serde(rename = "authorizationUrl")]
-    pub authorization_url: String,
-    pub state: String,
-    #[serde(rename = "expiresAt")]
-    pub expires_at: f64,
-    #[serde(rename = "callbackUrl")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub callback_url: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1744,6 +2678,28 @@ pub struct McpToolNotFoundErrorEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelRef {
+    pub id: String,
+    #[serde(rename = "providerID")]
+    pub provider_id: ProviderID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelNotFoundErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    #[serde(rename = "providerID")]
+    pub provider_id: String,
+    #[serde(rename = "modelID")]
+    pub model_id: String,
+    pub message: String,
+}
+
+pub type MoneyUSD = f64;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MoveRefusedEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
@@ -1850,6 +2806,8 @@ pub struct ProjectCreateFailedEncoded {
     pub message: String,
 }
 
+pub type PromptBase64 = String;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PromptTooLargeEncoded {
     #[serde(rename = "_tag")]
@@ -1871,6 +2829,39 @@ pub struct ProtocolRejectedEncoded {
     pub caller_protocol: Option<String>,
 }
 
+pub type ProviderID = String;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ProviderRequestErrorEncodedReason {
+    #[serde(rename = "authentication")]
+    Authentication,
+    #[serde(rename = "rate_limit")]
+    RateLimit,
+    #[serde(rename = "content_filter")]
+    ContentFilter,
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "overloaded")]
+    Overloaded,
+    #[serde(rename = "provider")]
+    Provider,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProviderRequestErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    #[serde(rename = "providerID")]
+    pub provider_id: String,
+    pub reason: ProviderRequestErrorEncodedReason,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<i64>,
+    #[serde(rename = "retryAfterMs")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_after_ms: Option<i64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RuntimeIncompatibleEncoded {
     #[serde(rename = "_tag")]
@@ -1885,6 +2876,35 @@ pub struct RuntimeUnreachableEncoded {
     pub tag: String,
     pub session: String,
     pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretInfo {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(rename = "updatedAt")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<f64>,
+}
+
+pub type SecretName = String;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretNotFoundErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub name: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServiceUnavailableErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1992,6 +3012,18 @@ pub struct UnknownMachineEncoded {
     pub tag: String,
     pub machine: String,
     pub machines: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnsupportedModelErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    #[serde(rename = "providerID")]
+    pub provider_id: String,
+    #[serde(rename = "modelID")]
+    pub model_id: String,
+    pub capability: String,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2145,22 +3177,8 @@ pub type CodemodeExecuteRequest = CodeModeExecuteRequest;
 pub type CodemodeExecuteResponse = CodeModeExecutionResult;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DaemonConcurrencyResponse {
-    #[serde(default)]
-    pub max: Option<f64>,
-    pub problems: Vec<String>,
-    pub unsupported: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DaemonHandoffRequest {
-    pub instance: String,
-    pub command: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct DaemonHandoffResponse {
-    pub instance: String,
+pub struct CredentialListResponse {
+    pub data: Vec<CredentialSummary>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -2268,6 +3286,10 @@ pub struct EventSubscribeEvent {
     pub durable: EventSubscribeEventDurable,
     pub data: serde_json::Value,
 }
+
+pub type GenerateDecisionsRequest = GenerateDecisionRequest;
+
+pub type GenerateDecisionsResponse2 = GenerateDecisionsResponse;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HarnessListQuery {
@@ -2386,6 +3408,28 @@ pub struct InboxTakeResponse {
     pub ids: Vec<f64>,
     pub content: String,
     pub detail: Vec<InboxTakeResponseDetailItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationListResponse {
+    pub data: Vec<IntegrationInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationConnectKeyRequest {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+pub type IntegrationOauthConnectResponse = IntegrationAttemptEncoded;
+
+pub type IntegrationOauthStatusResponse = IntegrationAttemptStatus;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IntegrationOauthCompleteRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -2608,34 +3652,6 @@ pub type McpToolsResponse = Vec<McpToolInfo>;
 pub type McpAddRequest = McpServerConfig;
 
 pub type McpAddResponse = McpServerInfo;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct McpAuthCompleteRequest {
-    #[serde(rename = "redirectUrlOrCode")]
-    pub redirect_url_or_code: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub state: Option<String>,
-}
-
-pub type McpAuthCompleteResponse = McpAuthCompleteResult;
-
-pub type McpAuthStartResponse = McpAuthStartResult;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct McpAuthSetTokenRequest {
-    #[serde(rename = "accessToken")]
-    pub access_token: String,
-    #[serde(rename = "refreshToken")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refresh_token: Option<String>,
-    #[serde(rename = "expiresAt")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub expires_at: Option<f64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scope: Option<String>,
-}
-
-pub type McpAuthSetTokenResponse = McpAuthCompleteResult;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct McpConnectRequestValue {
@@ -3151,6 +4167,52 @@ pub struct RuntimeDoctorResponseItem {
 }
 
 pub type RuntimeDoctorResponse = Vec<RuntimeDoctorResponseItem>;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretListResponse {
+    pub data: Vec<SecretInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretReadRequest {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretReadResponse {
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretWriteRequest {
+    pub path: String,
+    pub content: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretWriteResponse {
+    pub restored: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretSetRequest {
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecretRevealResponse {
+    pub value: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServerConcurrencyResponse {
+    #[serde(default)]
+    pub max: Option<f64>,
+    pub problems: Vec<String>,
+    pub unsupported: Vec<String>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SessionListQueryStopped {

@@ -98,7 +98,6 @@ export const sessionHeaders = (who: SessionIdentity) => ({
 
 export const CAPABILITIES = {
   http: true,
-  handoff: true,
   requests: true,
   watch: true,
   remoteWatch: true,

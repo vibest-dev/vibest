@@ -5,7 +5,7 @@ use std::thread;
 use std::time::Duration;
 
 use vibest_sock::{
-    RequestError, VibestHeaders, append_daemon_log, header_value, is_valid_route, post, set_header,
+    RequestError, VibestHeaders, append_server_log, header_value, is_valid_route, post, set_header,
     socket_path_in, utc_now_iso, vibest_home,
 };
 
@@ -149,7 +149,7 @@ fn append_failure_log(home: &Path, headers: &[(String, String)], route: &str, de
         "{} vibest: {harness} {route} of session {session_id} did not reach vibestd ({detail})",
         utc_now_iso(),
     );
-    append_daemon_log(home, &line);
+    append_server_log(home, &line);
 }
 
 fn parse_args(args: &[String]) -> Option<(&str, &[String])> {

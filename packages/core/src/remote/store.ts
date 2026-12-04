@@ -100,7 +100,7 @@ export const make = Effect.gen(function* () {
 
             const content =
               item.kind === "send"
-                ? sessionEnvelope(item.from.session, item.content, item.from.machine)
+                ? sessionEnvelope(item.from.session, item.content, { machine: item.from.machine })
                 : noticeEnvelope(`${noticeSender}: ${item.content}`)
 
             if (heir !== undefined && "remote" in heir) {

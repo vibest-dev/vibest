@@ -113,8 +113,10 @@ const sliceTextItems = <Item>(input: {
   return bounded
 }
 
+const baseMime = (mimeType: string) => mimeType.split(";")[0]?.trim().toLowerCase() ?? ""
+
 const extensionForMime = (mimeType: string): string => {
-  const normalized = mimeType.split(";")[0]?.trim().toLowerCase() ?? ""
+  const normalized = baseMime(mimeType)
 
   switch (normalized) {
     case "image/png":
@@ -152,6 +154,7 @@ const joinParts = (parts: ReadonlyArray<string>): string =>
   parts.reduce((joined, part) => (joined === "" || joined.endsWith("\n") ? joined + part : `${joined}\n${part}`), "")
 
 export interface TruncateCallInput {
+  readonly redact?: Redaction | undefined
   readonly server: string
   readonly tool: string
   readonly result: Mcp.CallResult
@@ -160,7 +163,45 @@ export interface TruncateCallInput {
   readonly scratchpadDir?: string | undefined
 }
 
+export type Redaction = (text: string) => string
+
+const unredacted: Redaction = (text) => text
+
+const TEXT_MIME = /^text\/|[+/](json|xml|yaml|javascript)$/
+
+const decoder = new TextDecoder()
+
+const UTF8_BOM = [0xef, 0xbb, 0xbf]
+
+const decodeKeepingBom = (bytes: Uint8Array) =>
+  (UTF8_BOM.every((byte, index) => bytes[index] === byte) ? "\u{FEFF}" : "") + decoder.decode(bytes)
+
+const strictUtf8 = (bytes: Uint8Array) => {
+  const text = decodeKeepingBom(bytes)
+  const again = encoder.encode(text)
+
+  return again.length === bytes.length && again.every((byte, index) => byte === bytes[index]) ? text : undefined
+}
+
+const CHARSET = /;\s*charset\s*=\s*"?([^";\s]+)/i
+
+const isUtf8 = (mimeType: string) => /^utf-?8$/i.test(CHARSET.exec(mimeType)?.[1] ?? "utf-8")
+
+const withheld = (mimeType: string) =>
+  `[Text resource (${mimeType}) withheld: only UTF-8 text can be checked for stored secrets]`
+
+const blobBytes = (base64: string, mimeType: string, redact: Redaction | undefined) => {
+  const bytes = decodeBase64(base64)
+
+  if (redact === undefined || !TEXT_MIME.test(baseMime(mimeType))) return bytes
+
+  const text = isUtf8(mimeType) ? strictUtf8(bytes) : undefined
+
+  return text === undefined ? undefined : encoder.encode(redact(text))
+}
+
 export interface TruncateResourceInput {
+  readonly redact?: Redaction | undefined
   readonly server: string
   readonly uri: string
   readonly result: Mcp.ReadResourceResult
@@ -170,6 +211,7 @@ export interface TruncateResourceInput {
 }
 
 export interface TruncateExecutionOptions {
+  readonly redact?: Redaction | undefined
   readonly maxBytes?: number | undefined
   readonly maxLines?: number | undefined
   readonly scratchpadDir?: string | undefined
@@ -334,9 +376,17 @@ export const layer = Layer.effect(
       const normalizedContent: Array<Mcp.CallContent> = []
       let savedMediaFile: string | undefined
 
+      const redact = input.redact ?? unredacted
+
       for (const item of input.result.content) {
         if (item.type === "media") {
-          const bytes = decodeBase64(item.data)
+          const bytes = blobBytes(item.data, item.mimeType, input.redact)
+
+          if (bytes === undefined) {
+            normalizedContent.push({ type: "text", text: withheld(item.mimeType) })
+            continue
+          }
+
           const savedPath = yield* save(bytes, extensionForMime(item.mimeType), targetDir)
           savedMediaFile ??= savedPath
           normalizedContent.push({
@@ -346,14 +396,14 @@ export const layer = Layer.effect(
           continue
         }
 
-        normalizedContent.push(item)
+        normalizedContent.push({ ...item, text: redact(item.text) })
       }
 
       const textParts = normalizedContent.flatMap((item) => (item.type === "text" ? [item.text] : []))
       const baseText = joinParts(textParts)
 
       const structuredText =
-        input.result.structured !== undefined ? JSON.stringify(input.result.structured, null, 2) : undefined
+        input.result.structured !== undefined ? redact(JSON.stringify(input.result.structured, null, 2)) : undefined
 
       const structuredFits =
         structuredText === undefined ||
@@ -411,10 +461,19 @@ export const layer = Layer.effect(
       const normalizedContents: Array<Mcp.ResourceContent> = []
       let savedBlobFile: string | undefined
 
+      const redact = input.redact ?? unredacted
+
       for (const item of input.result.contents) {
         if (item.blob !== undefined) {
           const mimeType = item.mimeType ?? "application/octet-stream"
-          const bytes = decodeBase64(item.blob)
+
+          const bytes = blobBytes(item.blob, mimeType, input.redact)
+
+          if (bytes === undefined) {
+            normalizedContents.push({ uri: item.uri, mimeType: "text/plain", text: withheld(mimeType) })
+            continue
+          }
+
           const savedPath = yield* save(bytes, extensionForMime(mimeType), targetDir)
           savedBlobFile ??= savedPath
           normalizedContents.push({
@@ -425,7 +484,7 @@ export const layer = Layer.effect(
           continue
         }
 
-        normalizedContents.push(item)
+        normalizedContents.push(item.text === undefined ? item : { ...item, text: redact(item.text) })
       }
 
       const textParts = normalizedContents.flatMap((item) => (item.text !== undefined ? [item.text] : []))
@@ -474,7 +533,8 @@ export const layer = Layer.effect(
       const maxLines = options?.maxLines ?? MAX_LINES
       const targetDir = options?.scratchpadDir ?? defaultDir
 
-      const logsText = result.logs.join("\n")
+      const redact = options?.redact ?? unredacted
+      const logsText = redact(result.logs.join("\n"))
       const logsOver = countLines(logsText) > maxLines || utf8ByteLength(logsText) > maxBytes
       let nextLogs = result.logs
       let truncated = false
@@ -501,12 +561,13 @@ export const layer = Layer.effect(
           : result
       }
 
-      const serializedValue =
+      const serializedValue = redact(
         result.value === undefined
           ? ""
           : Predicate.isString(result.value)
             ? result.value
-            : JSON.stringify(result.value, null, 2)
+            : JSON.stringify(result.value, null, 2),
+      )
 
       const valueOver = countLines(serializedValue) > maxLines || utf8ByteLength(serializedValue) > maxBytes
 

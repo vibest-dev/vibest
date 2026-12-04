@@ -4,6 +4,7 @@ import { Identity } from "@vibest/core/identity"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { Secret } from "@vibest/core/secret/secret"
 import { defaultSessionName, NoSuchSession, Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
 import { resolveLiveTarget } from "@vibest/core/session/spawn"
@@ -55,6 +56,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       yield* CallerChecks.Service
 
     const { reach, routed, spawnOn } = yield* Routing
+    const secrets = yield* Secret.Service
     const listing = yield* Listing.Service
     const sessions = yield* Session.Service
     const sessionLaunch = yield* SessionLaunch.Service
@@ -379,8 +381,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           ),
         ),
       )
-      .handle("session.spawn", ({ payload: input }) =>
+      .handle("session.spawn", ({ payload }) =>
         Effect.gen(function* () {
+          const input = { ...payload, prompt: secrets.redact(payload.prompt) }
           const c = yield* Caller
 
           if (!Predicate.isTagged(c, "Session")) return yield* new NoCallingSession()
@@ -611,8 +614,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             ),
           ),
       )
-      .handle("session.send", ({ params: { id }, payload: p }) =>
-        routed.send({ id, ...p }, (input) =>
+      .handle("session.send", ({ params: { id }, payload }) => {
+        const p = { ...payload, message: secrets.redact(payload.message) }
+
+        return routed.send({ id, ...p }, (input) =>
           Effect.gen(function* () {
             const caller = yield* Caller
 
@@ -646,8 +651,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
             return { id: target }
           }),
-        ),
-      )
+        )
+      })
       .handle("session.interrupt", ({ params: { id }, query: { machine } }) =>
         routed.interrupt({ id, ...(machine !== undefined && { machine }) }, (input) =>
           managed("session.interrupt", input).pipe(

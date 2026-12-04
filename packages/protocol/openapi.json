@@ -2,7 +2,6 @@
   "protocol": 20,
   "capabilities": {
     "http": true,
-    "handoff": true,
     "requests": true,
     "watch": true,
     "remoteWatch": true,
@@ -29,9 +28,8 @@
       "open",
       "remote"
     ],
-    "daemon.concurrency": "open",
+    "server.concurrency": "open",
     "daemon.stop": "cli",
-    "daemon.handoff": "cli",
     "project.open": [
       "user",
       "remote"
@@ -121,10 +119,6 @@
     "mcp.events": "agent",
     "mcp.skills": "agent",
     "mcp.read": "agent",
-    "mcp.authStart": "user",
-    "mcp.authComplete": "user",
-    "mcp.authSetToken": "user",
-    "mcp.authLogout": "user",
     "codemode.execute": "agent",
     "codemode.declarations": "agent",
     "subscription.list": "open",
@@ -146,6 +140,22 @@
       "user",
       "remote"
     ],
+    "integration.list": "agent",
+    "integration.connectKey": "user",
+    "integration.oauthConnect": "user",
+    "integration.oauthStatus": "user",
+    "integration.oauthComplete": "user",
+    "integration.oauthCancel": "user",
+    "generate.decisions": "agent",
+    "credential.list": "agent",
+    "credential.activate": "user",
+    "credential.remove": "user",
+    "secret.list": "agent",
+    "secret.set": "user",
+    "secret.remove": "user",
+    "secret.reveal": "user",
+    "secret.read": "agent",
+    "secret.write": "agent",
     "automation.create": "agent",
     "automation.list": "agent",
     "automation.get": "agent",
@@ -173,7 +183,7 @@
       "/api/daemon/ping": {
         "get": {
           "tags": [
-            "daemon"
+            "server"
           ],
           "operationId": "daemon.ping",
           "parameters": [],
@@ -403,15 +413,15 @@
               }
             }
           },
-          "summary": "Ping daemon"
+          "summary": "Ping server"
         }
       },
-      "/api/daemon/concurrency": {
+      "/api/server/concurrency": {
         "get": {
           "tags": [
-            "daemon"
+            "server"
           ],
-          "operationId": "daemon.concurrency",
+          "operationId": "server.concurrency",
           "parameters": [],
           "security": [],
           "responses": {
@@ -490,7 +500,7 @@
       "/api/daemon/stop": {
         "post": {
           "tags": [
-            "daemon"
+            "server"
           ],
           "operationId": "daemon.stop",
           "parameters": [],
@@ -580,7 +590,7 @@
               }
             }
           },
-          "summary": "Stop daemon",
+          "summary": "Stop server",
           "requestBody": {
             "content": {
               "application/json": {
@@ -593,138 +603,6 @@
                   },
                   "required": [
                     "instance"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": true
-          }
-        }
-      },
-      "/api/daemon/handoff": {
-        "post": {
-          "tags": [
-            "daemon"
-          ],
-          "operationId": "daemon.handoff",
-          "parameters": [],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "Success",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "instance": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "instance"
-                    ],
-                    "additionalProperties": false
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequestError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "Forbidden | InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "NoSuchSession",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "WrongInstance | DaemonBusy",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/WrongInstanceEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/DaemonBusyEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "500": {
-              "description": "LaunchFailed",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/LaunchFailedEncoded"
-                  }
-                }
-              }
-            },
-            "503": {
-              "description": "DaemonStopping",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Hand off daemon",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "instance": {
-                      "type": "string"
-                    },
-                    "command": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  },
-                  "required": [
-                    "instance",
-                    "command"
                   ],
                   "additionalProperties": false
                 }
@@ -10384,469 +10262,6 @@
           }
         }
       },
-      "/api/mcp/{server}/auth/start": {
-        "post": {
-          "tags": [
-            "mcp"
-          ],
-          "operationId": "mcp.authStart",
-          "parameters": [
-            {
-              "name": "server",
-              "in": "path",
-              "schema": {
-                "type": "string"
-              },
-              "required": true
-            }
-          ],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "McpAuthStartResult",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/McpAuthStartResult"
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequestError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                  }
-                }
-              }
-            },
-            "401": {
-              "description": "McpAuthError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/McpAuthErrorEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "Forbidden | InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "McpNotFoundError | NoSuchSession",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Start MCP OAuth flow"
-        }
-      },
-      "/api/mcp/{server}/auth/complete": {
-        "post": {
-          "tags": [
-            "mcp"
-          ],
-          "operationId": "mcp.authComplete",
-          "parameters": [
-            {
-              "name": "server",
-              "in": "path",
-              "schema": {
-                "type": "string"
-              },
-              "required": true
-            }
-          ],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "McpAuthCompleteResult",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/McpAuthCompleteResult"
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequestError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                  }
-                }
-              }
-            },
-            "401": {
-              "description": "McpAuthError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/McpAuthErrorEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "Forbidden | InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "McpNotFoundError | NoSuchSession",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Complete MCP OAuth flow",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "redirectUrlOrCode": {
-                      "type": "string"
-                    },
-                    "state": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "redirectUrlOrCode"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": true
-          }
-        }
-      },
-      "/api/mcp/{server}/auth/token": {
-        "post": {
-          "tags": [
-            "mcp"
-          ],
-          "operationId": "mcp.authSetToken",
-          "parameters": [
-            {
-              "name": "server",
-              "in": "path",
-              "schema": {
-                "type": "string"
-              },
-              "required": true
-            }
-          ],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "McpAuthCompleteResult",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/McpAuthCompleteResult"
-                  }
-                }
-              }
-            },
-            "400": {
-              "description": "InvalidRequestError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                  }
-                }
-              }
-            },
-            "401": {
-              "description": "McpAuthError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/McpAuthErrorEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "Forbidden | InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "McpNotFoundError | NoSuchSession",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Set static MCP token",
-          "requestBody": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "accessToken": {
-                      "type": "string"
-                    },
-                    "refreshToken": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "expiresAt": {
-                      "anyOf": [
-                        {
-                          "type": "number"
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "Infinity",
-                            "-Infinity",
-                            "NaN"
-                          ]
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "scope": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "accessToken"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            },
-            "required": true
-          }
-        }
-      },
-      "/api/mcp/{server}/auth": {
-        "delete": {
-          "tags": [
-            "mcp"
-          ],
-          "operationId": "mcp.authLogout",
-          "parameters": [
-            {
-              "name": "server",
-              "in": "path",
-              "schema": {
-                "type": "string"
-              },
-              "required": true
-            }
-          ],
-          "security": [],
-          "responses": {
-            "200": {
-              "description": "<No Content>"
-            },
-            "400": {
-              "description": "InvalidRequestError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
-                  }
-                }
-              }
-            },
-            "401": {
-              "description": "McpAuthError",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/McpAuthErrorEncoded"
-                  }
-                }
-              }
-            },
-            "403": {
-              "description": "Forbidden | InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/ForbiddenEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/InvalidCallerEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "404": {
-              "description": "McpNotFoundError | NoSuchSession",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/McpNotFoundErrorEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
-                      }
-                    ]
-                  }
-                }
-              }
-            },
-            "409": {
-              "description": "ProtocolRejected",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
-                  }
-                }
-              }
-            }
-          },
-          "summary": "Remove MCP OAuth credentials"
-        }
-      },
       "/api/codemode/execute": {
         "post": {
           "tags": [
@@ -11693,6 +11108,1613 @@
             }
           },
           "summary": "Run an automation once immediately"
+        }
+      },
+      "/api/integration": {
+        "get": {
+          "tags": [
+            "integration"
+          ],
+          "operationId": "integration.list",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Integration.Info"
+                        }
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Retrieve available integrations and their authentication methods.",
+          "summary": "List integrations"
+        }
+      },
+      "/api/integration/{integrationID}/connect/key": {
+        "post": {
+          "tags": [
+            "integration"
+          ],
+          "operationId": "integration.connectKey",
+          "parameters": [
+            {
+              "name": "integrationID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Integration.ID"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "204": {
+              "description": "<No Content>"
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "IntegrationNotFoundError | NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/IntegrationNotFoundErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Run a key authentication method and store the resulting credential.",
+          "summary": "Connect with key",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "key"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": true
+          }
+        }
+      },
+      "/api/integration/{integrationID}/connect/oauth": {
+        "post": {
+          "tags": [
+            "integration"
+          ],
+          "operationId": "integration.oauthConnect",
+          "parameters": [
+            {
+              "name": "integrationID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Integration.ID"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Integration.Attempt",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Integration.AttemptEncoded"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "IntegrationNotFoundError | IntegrationMethodNotFoundError | NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/IntegrationNotFoundErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/IntegrationMethodNotFoundErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Start an OAuth attempt and return the authorization details.",
+          "summary": "Begin OAuth connection"
+        }
+      },
+      "/api/integration/{integrationID}/connect/oauth/{attemptID}": {
+        "get": {
+          "tags": [
+            "integration"
+          ],
+          "operationId": "integration.oauthStatus",
+          "parameters": [
+            {
+              "name": "integrationID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Integration.ID"
+              },
+              "required": true
+            },
+            {
+              "name": "attemptID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Integration.AttemptID"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Integration.AttemptStatus",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/Integration.AttemptStatus"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "IntegrationAttemptNotFoundError | NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/IntegrationAttemptNotFoundErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Poll the current status of an OAuth attempt.",
+          "summary": "Get OAuth attempt status"
+        },
+        "delete": {
+          "tags": [
+            "integration"
+          ],
+          "operationId": "integration.oauthCancel",
+          "parameters": [
+            {
+              "name": "integrationID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Integration.ID"
+              },
+              "required": true
+            },
+            {
+              "name": "attemptID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Integration.AttemptID"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "204": {
+              "description": "<No Content>"
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Cancel an OAuth attempt and release its resources.",
+          "summary": "Cancel OAuth connection"
+        }
+      },
+      "/api/integration/{integrationID}/connect/oauth/{attemptID}/complete": {
+        "post": {
+          "tags": [
+            "integration"
+          ],
+          "operationId": "integration.oauthComplete",
+          "parameters": [
+            {
+              "name": "integrationID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Integration.ID"
+              },
+              "required": true
+            },
+            {
+              "name": "attemptID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Integration.AttemptID"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "204": {
+              "description": "<No Content>"
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "IntegrationAttemptNotFoundError | NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/IntegrationAttemptNotFoundErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Hand an OAuth attempt the redirect URL copied from the browser; the result arrives through the attempt status.",
+          "summary": "Complete OAuth connection",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": true
+          }
+        }
+      },
+      "/api/credential": {
+        "get": {
+          "tags": [
+            "credential"
+          ],
+          "operationId": "credential.list",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Credential.Summary"
+                        }
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "List every stored integration credential without its secret value.",
+          "summary": "List credentials"
+        }
+      },
+      "/api/credential/{credentialID}/activate": {
+        "post": {
+          "tags": [
+            "credential"
+          ],
+          "operationId": "credential.activate",
+          "parameters": [
+            {
+              "name": "credentialID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Credential.ID"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "204": {
+              "description": "<No Content>"
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Activate a stored integration credential.",
+          "summary": "Activate credential"
+        }
+      },
+      "/api/credential/{credentialID}": {
+        "delete": {
+          "tags": [
+            "credential"
+          ],
+          "operationId": "credential.remove",
+          "parameters": [
+            {
+              "name": "credentialID",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/Credential.ID"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "204": {
+              "description": "<No Content>"
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Remove a stored integration credential.",
+          "summary": "Remove credential"
+        }
+      },
+      "/api/secret": {
+        "get": {
+          "tags": [
+            "secret"
+          ],
+          "operationId": "secret.list",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/SecretInfo"
+                        }
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "List stored secret names, descriptions and update times, and auth/<integration> for active keys, without values.",
+          "summary": "List secrets"
+        }
+      },
+      "/api/secret/{name}": {
+        "put": {
+          "tags": [
+            "secret"
+          ],
+          "operationId": "secret.set",
+          "parameters": [
+            {
+              "name": "name",
+              "in": "path",
+              "schema": {
+                "$ref": "#/components/schemas/SecretName"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "204": {
+              "description": "<No Content>"
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Store or replace a secret value.",
+          "summary": "Set secret",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "value": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": true
+          }
+        },
+        "delete": {
+          "tags": [
+            "secret"
+          ],
+          "operationId": "secret.remove",
+          "parameters": [
+            {
+              "name": "name",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "204": {
+              "description": "<No Content>"
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "SecretNotFoundError | NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SecretNotFoundErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Remove a stored secret.",
+          "summary": "Remove secret"
+        }
+      },
+      "/api/secret/{name}/value": {
+        "get": {
+          "tags": [
+            "secret"
+          ],
+          "operationId": "secret.reveal",
+          "parameters": [
+            {
+              "name": "name",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "value": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "SecretNotFoundError | NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/SecretNotFoundErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Return a stored secret value or the active key of auth/<integration>; the user only.",
+          "summary": "Reveal secret"
+        }
+      },
+      "/api/secret/read": {
+        "post": {
+          "tags": [
+            "secret"
+          ],
+          "operationId": "secret.read",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "content": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "content"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Read a file with stored values replaced by <vibest-secret:NAME> and unvaulted secret-like values by <vibest-secret:UNVAULTED:sha256:HASH>.",
+          "summary": "Read a file with placeholders",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": true
+          }
+        }
+      },
+      "/api/secret/write": {
+        "post": {
+          "tags": [
+            "secret"
+          ],
+          "operationId": "secret.write",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "restored": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "restored"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Write a file with <vibest-secret:NAME> placeholders replaced by stored values and UNVAULTED placeholders by the values the file holds.",
+          "summary": "Write a file restoring placeholders",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "content"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": true
+          }
+        }
+      },
+      "/api/experimental/generate/decisions": {
+        "post": {
+          "tags": [
+            "generate"
+          ],
+          "operationId": "generate.decisions",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "GenerateDecisionsResponse",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/GenerateDecisionsResponse"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "ModelNotFoundError | NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ModelNotFoundErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "UnsupportedModelError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnsupportedModelErrorEncoded"
+                  }
+                }
+              }
+            },
+            "502": {
+              "description": "ProviderRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProviderRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "ServiceUnavailableError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ServiceUnavailableErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Ask a decision model typed predicate, choice and score questions about the input and return one probability-bearing answer per question, in question order. Stateless: nothing is stored.",
+          "summary": "Generate decisions",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Generate.DecisionRequest"
+                }
+              }
+            },
+            "required": true
+          }
         }
       },
       "/api/task": {
@@ -18069,6 +19091,1889 @@
           ],
           "additionalProperties": false
         },
+        "ServiceUnavailableErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "ServiceUnavailableError"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "service": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "ProviderRequestErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "ProviderRequestError"
+              ]
+            },
+            "providerID": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "authentication",
+                "rate_limit",
+                "content_filter",
+                "invalid_request",
+                "overloaded",
+                "provider"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "status": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "retryAfterMs": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "providerID",
+            "reason",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "UnsupportedModelErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "UnsupportedModelError"
+              ]
+            },
+            "providerID": {
+              "type": "string"
+            },
+            "modelID": {
+              "type": "string"
+            },
+            "capability": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "providerID",
+            "modelID",
+            "capability",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "ModelNotFoundErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "ModelNotFoundError"
+              ]
+            },
+            "providerID": {
+              "type": "string"
+            },
+            "modelID": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "providerID",
+            "modelID",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "GenerateDecisionsResponse": {
+          "type": "object",
+          "properties": {
+            "data": {
+              "$ref": "#/components/schemas/Generate.DecisionResult"
+            }
+          },
+          "required": [
+            "data"
+          ],
+          "additionalProperties": false
+        },
+        "Generate.DecisionResult": {
+          "type": "object",
+          "properties": {
+            "answers": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Generate.DecisionAnswer"
+              },
+              "description": "One answer per question, in question order"
+            },
+            "cost": {
+              "$ref": "#/components/schemas/Money.USD"
+            },
+            "tokens": {
+              "$ref": "#/components/schemas/Generate.Usage"
+            },
+            "native": {
+              "$ref": "#/components/schemas/Generate.Native"
+            }
+          },
+          "required": [
+            "answers"
+          ],
+          "additionalProperties": false
+        },
+        "Generate.Native": {
+          "type": "object",
+          "description": "Provider-specific data the shared fields do not cover"
+        },
+        "Generate.Usage": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "number"
+            },
+            "output": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": false,
+          "description": "Token counts, when the provider reports them"
+        },
+        "Money.USD": {
+          "type": "number"
+        },
+        "Generate.DecisionAnswer": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Generate.PredicateAnswer"
+            },
+            {
+              "$ref": "#/components/schemas/Generate.ChoiceAnswer"
+            },
+            {
+              "$ref": "#/components/schemas/Generate.ScoreAnswer"
+            },
+            {
+              "$ref": "#/components/schemas/Generate.ErrorAnswer"
+            }
+          ]
+        },
+        "Generate.ErrorAnswer": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "error"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string",
+              "description": "Why the question has no answer, for example refusal"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "description": "This one question has no answer; the other answers still came back"
+        },
+        "Generate.ScoreAnswer": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "score"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "score": {
+              "type": "number",
+              "description": "Probability-weighted level index, so it can fall between levels"
+            },
+            "probabilities": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "integer",
+                    "minimum": -9007199254740991,
+                    "maximum": 9007199254740991
+                  },
+                  "label": {
+                    "type": "string"
+                  },
+                  "probability": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "value",
+                  "label",
+                  "probability"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "confidence": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "score",
+            "probabilities",
+            "confidence"
+          ],
+          "additionalProperties": false
+        },
+        "Generate.ChoiceAnswer": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "choice"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "choice": {
+              "$ref": "#/components/schemas/Generate.ChoiceValue"
+            },
+            "probabilities": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "$ref": "#/components/schemas/Generate.ChoiceValue"
+                  },
+                  "probability": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "value",
+                  "probability"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "confidence": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "choice",
+            "probabilities",
+            "confidence"
+          ],
+          "additionalProperties": false
+        },
+        "Generate.ChoiceValue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Choice values are typed: true and \"true\" are different values"
+        },
+        "Generate.PredicateAnswer": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "predicate"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "probability": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "probability"
+          ],
+          "additionalProperties": false
+        },
+        "Generate.DecisionRequest": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "$ref": "#/components/schemas/Model.Ref"
+            },
+            "input": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Generate.DecisionPart"
+              },
+              "description": "The evidence every question is asked about, in order"
+            },
+            "questions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Generate.DecisionQuestion"
+              },
+              "minItems": 1,
+              "description": "Question names must be unique; duplicates fail with InvalidRequestError"
+            }
+          },
+          "required": [
+            "model",
+            "input",
+            "questions"
+          ],
+          "additionalProperties": false
+        },
+        "Generate.DecisionQuestion": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Generate.PredicateQuestion"
+            },
+            {
+              "$ref": "#/components/schemas/Generate.ChoiceQuestion"
+            },
+            {
+              "$ref": "#/components/schemas/Generate.ScoreQuestion"
+            }
+          ]
+        },
+        "Generate.ScoreQuestion": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "score"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "description": "Unique within the request; echoed on the matching answer"
+            },
+            "instructions": {
+              "type": "string"
+            },
+            "levels": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "label"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "instructions",
+            "levels"
+          ],
+          "additionalProperties": false,
+          "description": "Place the input on ordered levels, lowest first"
+        },
+        "Generate.ChoiceQuestion": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "choice"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "description": "Unique within the request; echoed on the matching answer"
+            },
+            "instructions": {
+              "type": "string"
+            },
+            "choices": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "$ref": "#/components/schemas/Generate.ChoiceValue"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "value"
+                ],
+                "additionalProperties": false
+              },
+              "minItems": 1
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "instructions",
+            "choices"
+          ],
+          "additionalProperties": false,
+          "description": "Pick one value from a fixed set"
+        },
+        "Generate.PredicateQuestion": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "predicate"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "description": "Unique within the request; echoed on the matching answer"
+            },
+            "instructions": {
+              "type": "string"
+            },
+            "criteria": {
+              "type": "object",
+              "properties": {
+                "true": {
+                  "type": "string"
+                },
+                "false": {
+                  "type": "string"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "instructions"
+          ],
+          "additionalProperties": false,
+          "description": "The probability that a statement is true"
+        },
+        "Generate.DecisionPart": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Generate.DecisionTextPart"
+            },
+            {
+              "$ref": "#/components/schemas/Generate.DecisionJsonPart"
+            },
+            {
+              "$ref": "#/components/schemas/Generate.DecisionFilePart"
+            }
+          ]
+        },
+        "Generate.DecisionFilePart": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "file"
+              ]
+            },
+            "data": {
+              "$ref": "#/components/schemas/Prompt.Base64"
+            },
+            "mime": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "data",
+            "mime"
+          ],
+          "additionalProperties": false
+        },
+        "Prompt.Base64": {
+          "type": "string",
+          "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$"
+        },
+        "Generate.DecisionJsonPart": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "json"
+              ]
+            },
+            "value": {}
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "Generate.DecisionTextPart": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "text"
+              ]
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "Model.Ref": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "providerID": {
+              "$ref": "#/components/schemas/Provider.ID"
+            },
+            "variant": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "providerID"
+          ],
+          "additionalProperties": false
+        },
+        "Provider.ID": {
+          "type": "string"
+        },
+        "SecretNotFoundErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "SecretNotFoundError"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "name",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "SecretName": {
+          "type": "string"
+        },
+        "SecretInfo": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "updatedAt": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "Credential.ID": {
+          "type": "string"
+        },
+        "Credential.Summary": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/components/schemas/Credential.ID"
+            },
+            "integrationID": {
+              "$ref": "#/components/schemas/Integration.ID"
+            },
+            "label": {
+              "type": "string"
+            },
+            "active": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "id",
+            "integrationID",
+            "label",
+            "active"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.ID": {
+          "type": "string"
+        },
+        "Integration.AttemptID": {
+          "type": "string"
+        },
+        "IntegrationAttemptNotFoundErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "IntegrationAttemptNotFoundError"
+              ]
+            },
+            "integrationID": {
+              "type": "string"
+            },
+            "attemptID": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "integrationID",
+            "attemptID",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.AttemptStatus": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending"
+                  ]
+                },
+                "time": {
+                  "type": "object",
+                  "properties": {
+                    "created": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "Infinity",
+                            "-Infinity",
+                            "NaN"
+                          ]
+                        }
+                      ]
+                    },
+                    "expires": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "Infinity",
+                            "-Infinity",
+                            "NaN"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "created",
+                    "expires"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "status",
+                "time"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "complete"
+                  ]
+                },
+                "time": {
+                  "type": "object",
+                  "properties": {
+                    "created": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "Infinity",
+                            "-Infinity",
+                            "NaN"
+                          ]
+                        }
+                      ]
+                    },
+                    "expires": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "Infinity",
+                            "-Infinity",
+                            "NaN"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "created",
+                    "expires"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "status",
+                "time"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "failed"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "object",
+                  "properties": {
+                    "created": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "Infinity",
+                            "-Infinity",
+                            "NaN"
+                          ]
+                        }
+                      ]
+                    },
+                    "expires": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "Infinity",
+                            "-Infinity",
+                            "NaN"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "created",
+                    "expires"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "status",
+                "message",
+                "time"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "expired"
+                  ]
+                },
+                "time": {
+                  "type": "object",
+                  "properties": {
+                    "created": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "Infinity",
+                            "-Infinity",
+                            "NaN"
+                          ]
+                        }
+                      ]
+                    },
+                    "expires": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "Infinity",
+                            "-Infinity",
+                            "NaN"
+                          ]
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "created",
+                    "expires"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "status",
+                "time"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "IntegrationMethodNotFoundErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "IntegrationMethodNotFoundError"
+              ]
+            },
+            "integrationID": {
+              "type": "string"
+            },
+            "methodID": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "integrationID",
+            "methodID",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "IntegrationNotFoundErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "IntegrationNotFoundError"
+              ]
+            },
+            "integrationID": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "integrationID",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.AttemptEncoded": {
+          "type": "object",
+          "properties": {
+            "attemptID": {
+              "$ref": "#/components/schemas/Integration.AttemptID"
+            },
+            "url": {
+              "type": "string"
+            },
+            "instructions": {
+              "type": "string"
+            },
+            "mode": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "code"
+              ]
+            },
+            "paste": {
+              "type": "boolean",
+              "enum": [
+                true
+              ]
+            },
+            "time": {
+              "type": "object",
+              "properties": {
+                "created": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
+                },
+                "expires": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "enum": [
+                        "Infinity",
+                        "-Infinity",
+                        "NaN"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "created",
+                "expires"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "attemptID",
+            "url",
+            "instructions",
+            "mode",
+            "time"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.Info": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/components/schemas/Integration.ID"
+            },
+            "name": {
+              "type": "string"
+            },
+            "metadata": {
+              "type": "object"
+            },
+            "methods": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Integration.Method"
+              }
+            },
+            "connections": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Connection.Info"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "methods",
+            "connections"
+          ],
+          "additionalProperties": false
+        },
+        "Connection.Info": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Connection.CredentialInfo"
+            },
+            {
+              "$ref": "#/components/schemas/Connection.EnvInfo"
+            }
+          ]
+        },
+        "Connection.EnvInfo": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "env"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "status": {
+              "$ref": "#/components/schemas/Connection.Status"
+            }
+          },
+          "required": [
+            "type",
+            "name"
+          ],
+          "additionalProperties": false
+        },
+        "Connection.Status": {
+          "type": "object",
+          "properties": {
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "needs_auth"
+                  ]
+                }
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "Connection.CredentialInfo": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "credential"
+              ]
+            },
+            "id": {
+              "$ref": "#/components/schemas/Credential.ID"
+            },
+            "label": {
+              "type": "string"
+            },
+            "method": {
+              "type": "string",
+              "enum": [
+                "key",
+                "oauth",
+                "external"
+              ]
+            },
+            "status": {
+              "$ref": "#/components/schemas/Connection.Status"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "label",
+            "method"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.Method": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Integration.OAuthMethod"
+            },
+            {
+              "$ref": "#/components/schemas/Integration.CommandMethod"
+            },
+            {
+              "$ref": "#/components/schemas/Integration.KeyMethod"
+            },
+            {
+              "$ref": "#/components/schemas/Integration.ExternalMethod"
+            },
+            {
+              "$ref": "#/components/schemas/Integration.EnvMethod"
+            }
+          ]
+        },
+        "Integration.EnvMethod": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "env"
+              ]
+            },
+            "names": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "names"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.ExternalMethod": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/components/schemas/Integration.MethodID"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "external"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "form": {
+              "$ref": "#/components/schemas/Form.Fields"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "label"
+          ],
+          "additionalProperties": false
+        },
+        "Form.Fields": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/components/schemas/Form.Field"
+            }
+          ],
+          "minItems": 1,
+          "items": {
+            "$ref": "#/components/schemas/Form.Field"
+          }
+        },
+        "Form.Field": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/Form.StringField"
+            },
+            {
+              "$ref": "#/components/schemas/Form.NumberField"
+            },
+            {
+              "$ref": "#/components/schemas/Form.IntegerField"
+            },
+            {
+              "$ref": "#/components/schemas/Form.BooleanField"
+            },
+            {
+              "$ref": "#/components/schemas/Form.MultiselectField"
+            },
+            {
+              "$ref": "#/components/schemas/Form.ExternalField"
+            }
+          ]
+        },
+        "Form.ExternalField": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "external"
+              ]
+            },
+            "url": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "type",
+            "url"
+          ],
+          "additionalProperties": false
+        },
+        "Form.MultiselectField": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.When"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "multiselect"
+              ]
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.Option"
+              }
+            },
+            "minItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "maxItems": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "custom": {
+              "type": "boolean"
+            },
+            "default": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "key",
+            "type",
+            "options"
+          ],
+          "additionalProperties": false
+        },
+        "Form.Option": {
+          "type": "object",
+          "properties": {
+            "value": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "value",
+            "label"
+          ],
+          "additionalProperties": false
+        },
+        "Form.When": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "op": {
+              "type": "string",
+              "enum": [
+                "eq",
+                "neq"
+              ]
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                },
+                {
+                  "type": "boolean"
+                }
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "op",
+            "value"
+          ],
+          "additionalProperties": false
+        },
+        "Form.BooleanField": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.When"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "boolean"
+              ]
+            },
+            "default": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "key",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "Form.IntegerField": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.When"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "integer"
+              ]
+            },
+            "minimum": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "maximum": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "default": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "Form.NumberField": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.When"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "number"
+              ]
+            },
+            "minimum": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "maximum": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            },
+            "default": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "Infinity",
+                    "-Infinity",
+                    "NaN"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "key",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "Form.StringField": {
+          "type": "object",
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "description": {
+              "type": "string"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "when": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.When"
+              }
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "string"
+              ]
+            },
+            "format": {
+              "type": "string",
+              "enum": [
+                "email",
+                "uri",
+                "date",
+                "date-time"
+              ]
+            },
+            "minLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "maxLength": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "pattern": {
+              "type": "string"
+            },
+            "placeholder": {
+              "type": "string"
+            },
+            "default": {
+              "type": "string"
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Form.Option"
+              }
+            },
+            "custom": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "key",
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.MethodID": {
+          "type": "string"
+        },
+        "Integration.KeyMethod": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "key"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "form": {
+              "$ref": "#/components/schemas/Form.Fields"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.CommandMethod": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/components/schemas/Integration.MethodID"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "command"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "command": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "label",
+            "command"
+          ],
+          "additionalProperties": false
+        },
+        "Integration.OAuthMethod": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/components/schemas/Integration.MethodID"
+            },
+            "type": {
+              "type": "string",
+              "enum": [
+                "oauth"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "form": {
+              "$ref": "#/components/schemas/Form.Fields"
+            }
+          },
+          "required": [
+            "id",
+            "type",
+            "label"
+          ],
+          "additionalProperties": false
+        },
         "AutomationInvalidErrorEncoded": {
           "type": "object",
           "properties": {
@@ -18972,123 +21877,6 @@
           ],
           "additionalProperties": false
         },
-        "McpNotFoundErrorEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "McpNotFoundError"
-              ]
-            },
-            "server": {
-              "type": "string"
-            },
-            "message": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "_tag",
-            "server",
-            "message"
-          ],
-          "additionalProperties": false
-        },
-        "McpAuthCompleteResult": {
-          "type": "object",
-          "properties": {
-            "server": {
-              "$ref": "#/components/schemas/McpServerName"
-            },
-            "authenticated": {
-              "type": "boolean"
-            },
-            "scope": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "expiresAt": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "server",
-            "authenticated"
-          ],
-          "additionalProperties": false
-        },
-        "McpServerName": {
-          "type": "string",
-          "minLength": 1
-        },
-        "McpAuthStartResult": {
-          "type": "object",
-          "properties": {
-            "server": {
-              "$ref": "#/components/schemas/McpServerName"
-            },
-            "authorizationUrl": {
-              "type": "string"
-            },
-            "state": {
-              "type": "string"
-            },
-            "expiresAt": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "string",
-                  "enum": [
-                    "Infinity",
-                    "-Infinity",
-                    "NaN"
-                  ]
-                }
-              ]
-            },
-            "callbackUrl": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "server",
-            "authorizationUrl",
-            "state",
-            "expiresAt"
-          ],
-          "additionalProperties": false
-        },
         "McpToolCallErrorEncoded": {
           "type": "object",
           "properties": {
@@ -19112,6 +21900,29 @@
             "_tag",
             "server",
             "tool",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "McpNotFoundErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "McpNotFoundError"
+              ]
+            },
+            "server": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "server",
             "message"
           ],
           "additionalProperties": false
@@ -19536,6 +22347,10 @@
             "inputSchema"
           ],
           "additionalProperties": false
+        },
+        "McpServerName": {
+          "type": "string",
+          "minLength": 1
         },
         "McpServerInfo": {
           "type": "object",
@@ -20556,7 +23371,7 @@
     "security": [],
     "tags": [
       {
-        "name": "daemon"
+        "name": "server"
       },
       {
         "name": "project"
@@ -20593,6 +23408,18 @@
       },
       {
         "name": "automation"
+      },
+      {
+        "name": "integration"
+      },
+      {
+        "name": "credential"
+      },
+      {
+        "name": "secret"
+      },
+      {
+        "name": "generate"
       },
       {
         "name": "task"

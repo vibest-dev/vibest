@@ -1,4 +1,5 @@
 import type { Mcp } from "@vibest/schema/mcp"
+import { ServiceUnavailableError } from "@vibest/schema/provider"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, type Schema, type Stream } from "effect"
 
@@ -47,24 +48,10 @@ export interface Interface {
     readonly uri: string
     readonly directory?: string | undefined
   }) => Effect.Effect<Mcp.ReadResourceResult, Mcp.NotFoundError | Mcp.ToolCallError | Mcp.AuthError>
-  readonly authStart: (server: string) => Effect.Effect<Mcp.AuthStartResult, Mcp.NotFoundError | Mcp.AuthError>
-  readonly authComplete: (
-    server: string,
-    redirectUrlOrCode: string,
-    state?: string,
-  ) => Effect.Effect<Mcp.AuthCompleteResult, Mcp.NotFoundError | Mcp.AuthError>
-  readonly authSetToken: (
-    server: string,
-    input: {
-      readonly accessToken: string
-      readonly refreshToken?: string | undefined
-      readonly expiresAt?: number | undefined
-      readonly scope?: string | undefined
-    },
-  ) => Effect.Effect<Mcp.AuthCompleteResult, Mcp.NotFoundError | Mcp.AuthError>
-  readonly authLogout: (server: string) => Effect.Effect<void, Mcp.NotFoundError | Mcp.AuthError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Mcp") {}
 
-export const node = LayerNode.unbound<Service, Interface, LayerNode.Error<typeof Bus.node>>(Service)
+export const node = LayerNode.unbound<Service, Interface, LayerNode.Error<typeof Bus.node> | ServiceUnavailableError>(
+  Service,
+)

@@ -65,7 +65,7 @@ const move = (harness: "claude" | "pi"): Check => ({
     const session = `${w.herdrSession}-move`
     const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
     const env = {}
-    await w.daemon({ env })
+    await w.freshServer({ env })
 
     try {
       await w.startEntry({
@@ -190,7 +190,7 @@ const move = (harness: "claude" | "pi"): Check => ({
     } finally {
       pi.stop()
       claude.stop()
-      await w.stopDaemon()
+      await w.stopServer()
 
       if (
         await fs.stat(path.dirname(socket)).then(

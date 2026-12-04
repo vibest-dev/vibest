@@ -9,4 +9,4 @@ The terminal runtime (herdr and hc today) is a plugin that adds a `RuntimeDefini
 5. Remote machines will come. Do not bake in "local only" without naming the ceiling in the design document of that area (see [no-comments.md](no-comments.md)).
 6. The runtime is the terminal, the process and the machine: open and placement, labels, close, liveness and exit, keys and reading the screen on request, machine status and setup. Agent state comes from the harness integrations, not the runtime: readiness, execution state, waiting for a permission decision, and the conversation id.
 
-Status: in force on `main`. `packages/core/src/guard.ts` no longer hardcodes `herdr`, `VIBEST_RUNTIME` carries opaque runtime JSON, in-place restart uses optional `run`, and harness integrations report readiness and execution completion directly over the daemon socket.
+Status: in force on `main`. `packages/core/src/guard.ts` no longer hardcodes `herdr`, `VIBEST_RUNTIME` carries opaque runtime JSON, in-place restart uses optional `run`, and harness integrations report readiness and execution completion directly over vibestd's socket.
