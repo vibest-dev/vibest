@@ -796,16 +796,14 @@ describe.concurrent("Session", () => {
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* sessions.check(id)
       yield* settled
-      const held = yield* herdr.hold("state", id)
-      yield* sessions.send(id, "first")
-      yield* held.reached
-      yield* sessions.send(id, "second")
-      yield* held.release()
 
       const undeliveredNotices = Effect.map(sqlNotices(id), (rows) =>
         rows.filter((message) => message.includes("was not delivered")),
       )
 
+      yield* sessions.send(id, "first")
+      yield* until(undeliveredNotices, (rows) => rows.length === 1)
+      yield* sessions.send(id, "second")
       const notices = yield* until(undeliveredNotices, (rows) => rows.length === 2)
       assert.deepStrictEqual(
         notices.map((message) => message.split("\n\n").at(-1)),
