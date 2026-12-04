@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL: u32 = 20;
+pub const PROTOCOL: u32 = 21;
 
 pub mod headers {
     pub const PROTOCOL: &str = "vibest-protocol";
@@ -42,8 +42,8 @@ pub mod capabilities {
     pub const REMOTE_WATCH: &str = "remoteWatch";
     pub const REQUESTS: &str = "requests";
     pub const SPAWN_FILES: &str = "spawnFiles";
+    pub const SPAWN_ISSUE: &str = "spawnIssue";
     pub const SPAWN_RUNTIME: &str = "spawnRuntime";
-    pub const SPAWN_TASK: &str = "spawnTask";
     pub const STOP: &str = "stop";
     pub const WATCH: &str = "watch";
     pub const WORKTREES: &str = "worktrees";
@@ -313,6 +313,30 @@ pub mod endpoints {
         id: "integration.oauthComplete",
         method: HttpMethod::Post,
         path: "/api/integration/{integrationID}/connect/oauth/{attemptID}/complete",
+        sse: false,
+    };
+    pub const ISSUE_LIST: Endpoint = Endpoint {
+        id: "issue.list",
+        method: HttpMethod::Get,
+        path: "/api/issue",
+        sse: false,
+    };
+    pub const ISSUE_CREATE: Endpoint = Endpoint {
+        id: "issue.create",
+        method: HttpMethod::Post,
+        path: "/api/issue",
+        sse: false,
+    };
+    pub const ISSUE_GET: Endpoint = Endpoint {
+        id: "issue.get",
+        method: HttpMethod::Get,
+        path: "/api/issue/{ref}",
+        sse: false,
+    };
+    pub const ISSUE_UPDATE: Endpoint = Endpoint {
+        id: "issue.update",
+        method: HttpMethod::Patch,
+        path: "/api/issue/{ref}",
         sse: false,
     };
     pub const MACHINE_LIST: Endpoint = Endpoint {
@@ -639,30 +663,6 @@ pub mod endpoints {
         path: "/api/subscription",
         sse: false,
     };
-    pub const TASK_LIST: Endpoint = Endpoint {
-        id: "task.list",
-        method: HttpMethod::Get,
-        path: "/api/task",
-        sse: false,
-    };
-    pub const TASK_CREATE: Endpoint = Endpoint {
-        id: "task.create",
-        method: HttpMethod::Post,
-        path: "/api/task",
-        sse: false,
-    };
-    pub const TASK_GET: Endpoint = Endpoint {
-        id: "task.get",
-        method: HttpMethod::Get,
-        path: "/api/task/{ref}",
-        sse: false,
-    };
-    pub const TASK_UPDATE: Endpoint = Endpoint {
-        id: "task.update",
-        method: HttpMethod::Patch,
-        path: "/api/task/{ref}",
-        sse: false,
-    };
     pub const WATCH_SUBSCRIBE: Endpoint = Endpoint {
         id: "watch.subscribe",
         method: HttpMethod::Get,
@@ -716,6 +716,10 @@ pub mod endpoints {
         INTEGRATION_OAUTH_STATUS,
         INTEGRATION_OAUTH_CANCEL,
         INTEGRATION_OAUTH_COMPLETE,
+        ISSUE_LIST,
+        ISSUE_CREATE,
+        ISSUE_GET,
+        ISSUE_UPDATE,
         MACHINE_LIST,
         MACHINE_ADD,
         MACHINE_LOAD,
@@ -770,10 +774,6 @@ pub mod endpoints {
         SESSION_SEND,
         SESSION_STOP,
         SUBSCRIPTION_LIST,
-        TASK_LIST,
-        TASK_CREATE,
-        TASK_GET,
-        TASK_UPDATE,
         WATCH_SUBSCRIBE,
         WORKTREE_LIST,
     ];
@@ -803,7 +803,7 @@ pub struct AmbiguousAttentionEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct AmbiguousSessionEncoded {
+pub struct AmbiguousIssueEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
     pub prefix: String,
@@ -811,7 +811,7 @@ pub struct AmbiguousSessionEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct AmbiguousTaskEncoded {
+pub struct AmbiguousSessionEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
     pub prefix: String,
@@ -828,9 +828,9 @@ pub struct AttentionInfo {
     #[serde(rename = "sessionId")]
     #[serde(default)]
     pub session_id: Option<String>,
-    #[serde(rename = "taskId")]
+    #[serde(rename = "issueId")]
     #[serde(default)]
-    pub task_id: Option<TaskId>,
+    pub issue_id: Option<IssueId>,
     pub summary: String,
     #[serde(rename = "createdAt")]
     pub created_at: f64,
@@ -845,7 +845,7 @@ pub struct AttentionInfo {
 pub struct AttentionOpenInput {
     pub summary: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub task: Option<String>,
+    pub issue: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2151,6 +2151,13 @@ pub struct InvalidCallerEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InvalidIssueEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InvalidRequestErrorEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
@@ -2162,10 +2169,70 @@ pub struct InvalidRequestErrorEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct InvalidTaskEncoded {
-    #[serde(rename = "_tag")]
-    pub tag: String,
-    pub message: String,
+pub struct IssueCreateInput {
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<IssueStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sessions: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifacts: Option<Vec<String>>,
+}
+
+pub type IssueId = String;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueInfo {
+    pub id: IssueId,
+    #[serde(rename = "projectId")]
+    pub project_id: String,
+    pub number: i64,
+    pub title: String,
+    pub status: IssueStatus,
+    pub sessions: Vec<String>,
+    pub artifacts: Vec<String>,
+    #[serde(rename = "createdAt")]
+    pub created_at: f64,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum IssueStatus {
+    #[serde(rename = "backlog")]
+    Backlog,
+    #[serde(rename = "todo")]
+    Todo,
+    #[serde(rename = "in_progress")]
+    InProgress,
+    #[serde(rename = "in_review")]
+    InReview,
+    #[serde(rename = "blocked")]
+    Blocked,
+    #[serde(rename = "done")]
+    Done,
+    #[serde(rename = "canceled")]
+    Canceled,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueUpdateInput {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<IssueStatus>,
+    #[serde(rename = "addSessions")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add_sessions: Option<Vec<String>>,
+    #[serde(rename = "removeSessions")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove_sessions: Option<Vec<String>>,
+    #[serde(rename = "addArtifacts")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add_artifacts: Option<Vec<String>>,
+    #[serde(rename = "removeArtifacts")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remove_artifacts: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2749,6 +2816,14 @@ pub struct NoSuchAttentionEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct NoSuchIssueEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    #[serde(rename = "ref")]
+    pub r#ref: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NoSuchProjectEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
@@ -2761,14 +2836,6 @@ pub struct NoSuchSessionEncoded {
     pub tag: String,
     pub id: String,
     pub message: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct NoSuchTaskEncoded {
-    #[serde(rename = "_tag")]
-    pub tag: String,
-    #[serde(rename = "ref")]
-    pub r#ref: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2921,73 +2988,6 @@ pub struct SessionRefusedEncoded {
     pub tag: String,
     pub plugin: String,
     pub reason: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TaskCreateInput {
-    pub title: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<TaskStatus>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sessions: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub artifacts: Option<Vec<String>>,
-}
-
-pub type TaskId = String;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TaskInfo {
-    pub id: TaskId,
-    #[serde(rename = "projectId")]
-    pub project_id: String,
-    pub number: i64,
-    pub title: String,
-    pub status: TaskStatus,
-    pub sessions: Vec<String>,
-    pub artifacts: Vec<String>,
-    #[serde(rename = "createdAt")]
-    pub created_at: f64,
-    #[serde(rename = "updatedAt")]
-    pub updated_at: f64,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum TaskStatus {
-    #[serde(rename = "backlog")]
-    Backlog,
-    #[serde(rename = "todo")]
-    Todo,
-    #[serde(rename = "in_progress")]
-    InProgress,
-    #[serde(rename = "in_review")]
-    InReview,
-    #[serde(rename = "blocked")]
-    Blocked,
-    #[serde(rename = "done")]
-    Done,
-    #[serde(rename = "canceled")]
-    Canceled,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TaskUpdateInput {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<TaskStatus>,
-    #[serde(rename = "addSessions")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub add_sessions: Option<Vec<String>>,
-    #[serde(rename = "removeSessions")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub remove_sessions: Option<Vec<String>>,
-    #[serde(rename = "addArtifacts")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub add_artifacts: Option<Vec<String>>,
-    #[serde(rename = "removeArtifacts")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub remove_artifacts: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3431,6 +3431,24 @@ pub struct IntegrationOauthCompleteRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueListQuery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<IssueStatus>,
+}
+
+pub type IssueListResponse = Vec<IssueInfo>;
+
+pub type IssueCreateRequest = IssueCreateInput;
+
+pub type IssueCreateResponse = IssueInfo;
+
+pub type IssueGetResponse = IssueInfo;
+
+pub type IssueUpdateRequest = IssueUpdateInput;
+
+pub type IssueUpdateResponse = IssueInfo;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MachineListResponseItemState {
@@ -4748,7 +4766,7 @@ pub struct SessionSpawnRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub with: Option<Vec<SessionSpawnRequestWithItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub task: Option<String>,
+    pub issue: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -5297,24 +5315,6 @@ pub struct SubscriptionListResponseItem {
 }
 
 pub type SubscriptionListResponse = Vec<SubscriptionListResponseItem>;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct TaskListQuery {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<TaskStatus>,
-}
-
-pub type TaskListResponse = Vec<TaskInfo>;
-
-pub type TaskCreateRequest = TaskCreateInput;
-
-pub type TaskCreateResponse = TaskInfo;
-
-pub type TaskGetResponse = TaskInfo;
-
-pub type TaskUpdateRequest = TaskUpdateInput;
-
-pub type TaskUpdateResponse = TaskInfo;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum WatchSubscribeEventSnapshotProjectsItemActivity {

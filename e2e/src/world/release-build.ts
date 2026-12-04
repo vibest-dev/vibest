@@ -10,6 +10,8 @@ export const OLDER_COMMIT = "3d21eb816d32fb12db50d193250c4a2543d6dfd6"
 export const OLDER_VERSION = "0.0.1-beta.0"
 export const NEWER_VERSION = "99.0.0"
 
+export const THIS_COMMIT = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: checkout }).stdout.toString().trim()
+
 const VERSIONED = ["packages", "skills", "tools/tsconfig", "tools/verify"]
 
 const run = async (cwd: string, argv: ReadonlyArray<string>, env: Record<string, string>) => {
@@ -30,14 +32,13 @@ const exists = (file: string) =>
     () => false,
   )
 
-const buildEnv = () => ({
-  ...Object.fromEntries(
+const buildEnv = () =>
+  Object.fromEntries(
     Object.entries(process.env).filter(
-      (e): e is [string, string] => e[1] !== undefined && !e[0].startsWith("VIBEST_") && !e[0].startsWith("TURBO_"),
+      (e): e is [string, string] =>
+        e[1] !== undefined && !e[0].startsWith("VIBEST_") && !e[0].startsWith("TURBO_") && e[0] !== "CARGO_TARGET_DIR",
     ),
-  ),
-  CARGO_TARGET_DIR: path.join(os.tmpdir(), "vibest-e2e-cargo-target"),
-})
+  )
 
 const setVersion = async (source: string, version: string) => {
   const manifests = (

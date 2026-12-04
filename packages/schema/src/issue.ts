@@ -3,11 +3,11 @@ import { Schema } from "effect"
 import { PositiveInt } from "./event.ts"
 import { ProjectId, SessionId } from "./id.ts"
 
-export * as Task from "./task.ts"
+export * as Issue from "./issue.ts"
 
-export const ID = Schema.String.check(Schema.isStartingWith("tsk_")).pipe(
-  Schema.brand("Task.ID"),
-  Schema.annotate({ identifier: "TaskId" }),
+export const ID = Schema.String.check(Schema.isStartingWith("iss_")).pipe(
+  Schema.brand("Issue.ID"),
+  Schema.annotate({ identifier: "IssueId" }),
 )
 
 export type ID = typeof ID.Type
@@ -20,7 +20,7 @@ export const Status = Schema.Literals([
   "blocked",
   "done",
   "canceled",
-]).annotate({ identifier: "TaskStatus" })
+]).annotate({ identifier: "IssueStatus" })
 
 export type Status = typeof Status.Type
 
@@ -52,7 +52,7 @@ export const Info = Schema.Struct({
   artifacts: Schema.Array(Schema.NonEmptyString),
   createdAt: Schema.Number,
   updatedAt: Schema.Number,
-}).annotate({ identifier: "TaskInfo" })
+}).annotate({ identifier: "IssueInfo" })
 
 export type Info = typeof Info.Type
 
@@ -61,7 +61,7 @@ export const CreateInput = Schema.Struct({
   status: Schema.optionalKey(Status),
   sessions: Schema.optionalKey(Schema.Array(Schema.String)),
   artifacts: Schema.optionalKey(Schema.Array(Schema.String)),
-}).annotate({ identifier: "TaskCreateInput" })
+}).annotate({ identifier: "IssueCreateInput" })
 
 export type CreateInput = typeof CreateInput.Type
 
@@ -72,32 +72,32 @@ export const UpdateInput = Schema.Struct({
   removeSessions: Schema.optionalKey(Schema.Array(Schema.String)),
   addArtifacts: Schema.optionalKey(Schema.Array(Schema.String)),
   removeArtifacts: Schema.optionalKey(Schema.Array(Schema.String)),
-}).annotate({ identifier: "TaskUpdateInput" })
+}).annotate({ identifier: "IssueUpdateInput" })
 
 export type UpdateInput = typeof UpdateInput.Type
 
-export class NoSuchTask extends Schema.TaggedError<NoSuchTask>()(
-  "NoSuchTask",
+export class NoSuchIssue extends Schema.TaggedError<NoSuchIssue>()(
+  "NoSuchIssue",
   { ref: Schema.String },
   { httpApiStatus: 404 },
 ) {
   override get message() {
-    return `no task ${this.ref} in this project`
+    return `no issue ${this.ref} in this project`
   }
 }
 
-export class AmbiguousTask extends Schema.TaggedError<AmbiguousTask>()(
-  "AmbiguousTask",
+export class AmbiguousIssue extends Schema.TaggedError<AmbiguousIssue>()(
+  "AmbiguousIssue",
   { prefix: Schema.String, matches: Schema.Array(Schema.String) },
   { httpApiStatus: 409 },
 ) {
   override get message() {
-    return `${this.prefix} matches ${this.matches.join(", ")}; retry with more characters of the task id`
+    return `${this.prefix} matches ${this.matches.join(", ")}; retry with more characters of the issue id`
   }
 }
 
-export class InvalidTask extends Schema.TaggedError<InvalidTask>()(
-  "InvalidTask",
+export class InvalidIssue extends Schema.TaggedError<InvalidIssue>()(
+  "InvalidIssue",
   { message: Schema.String },
   { httpApiStatus: 422 },
 ) {}

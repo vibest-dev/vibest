@@ -1,6 +1,7 @@
 import type { ArchiveOutcome } from "@vibest/schema/archive"
 import { messageOf } from "@vibest/schema/error"
 import type { Sender } from "@vibest/schema/event"
+import type { Issue } from "@vibest/schema/issue"
 import type { SessionRefused, PluginsNotActive } from "@vibest/schema/plugin"
 import {
   AllocationFailed,
@@ -14,7 +15,6 @@ import {
   type UnknownAgent,
   HarnessUnavailable,
 } from "@vibest/schema/session"
-import type { Task } from "@vibest/schema/task"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -113,8 +113,8 @@ export interface Interface {
     | NoSuchSession
     | AmbiguousSession
     | LinkRefused
-    | Task.NoSuchTask
-    | Task.AmbiguousTask
+    | Issue.NoSuchIssue
+    | Issue.AmbiguousIssue
   >
   readonly send: (id: string, message: string, sender?: Sender, request?: string) => Effect.Effect<void, NoSuchSession>
   readonly admit: (

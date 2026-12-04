@@ -1,5 +1,6 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
 import { MachineName } from "@vibest/schema/id"
+import { Issue } from "@vibest/schema/issue"
 import {
   ListedMachine,
   MachineFailed,
@@ -27,7 +28,6 @@ import {
   SessionBusy,
   UnknownAgent,
 } from "@vibest/schema/session"
-import { Task } from "@vibest/schema/task"
 import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
@@ -120,8 +120,8 @@ export const SessionGroup = HttpApiGroup.make("server.session")
         AmbiguousSession,
         RuntimeUnreachable,
         RuntimeIncompatible,
-        Task.NoSuchTask,
-        Task.AmbiguousTask,
+        Issue.NoSuchIssue,
+        Issue.AmbiguousIssue,
       ],
     })
       .middleware(AdmissionMiddleware)

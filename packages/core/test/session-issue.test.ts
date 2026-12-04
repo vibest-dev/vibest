@@ -2,9 +2,9 @@ import path from "node:path"
 
 import { assert, describe } from "@effect/vitest"
 import { exitedAt } from "@vibest/core/database/rows"
+import { IssueStore } from "@vibest/core/issue/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import { TaskStore } from "@vibest/core/task/store"
 import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { systemPromptFile, until, writeEnd } from "@vibest/testkit/observe"
@@ -25,32 +25,32 @@ const noticesTo = (id: string) =>
     return rows.map((row) => row.content)
   })
 
-describe.concurrent("vibest run --task", () => {
+describe.concurrent("vibest run --issue", () => {
   test(
-    "links the new session to the task, gives it VIBEST_TASK_ID and names the task in its session facts; an unknown task starts nothing",
+    "links the new session to the issue, gives it VIBEST_ISSUE_ID and names the issue in its session facts; an unknown issue starts nothing",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
-      const tasks = yield* TaskStore.Service
+      const issues = yield* IssueStore.Service
       const repo = yield* makeRepository
       const projectId = yield* projectOf(repo)
       yield* herdr.seedAgent("test/coord")
-      const task = yield* tasks.create(projectId, { title: "Ship the board" }, USER)
-      yield* tasks.create(projectId, { title: "Other work", status: "blocked" }, USER)
+      const issue = yield* issues.create(projectId, { title: "Ship the board" }, USER)
+      yield* issues.create(projectId, { title: "Other work", status: "blocked" }, USER)
 
-      const { id } = yield* sessions.spawn({ ...(yield* spawnInput(repo)), task: "T-1" })
+      const { id } = yield* sessions.spawn({ ...(yield* spawnInput(repo)), issue: "I-1" })
 
-      assert.deepStrictEqual((yield* tasks.get(projectId, "1")).sessions, [id])
+      assert.deepStrictEqual((yield* issues.get(projectId, "1")).sessions, [id])
       const open = yield* until(herdr.callsTo("open"), (calls) => calls.some((c) => c.env?.VIBEST_SESSION_ID === id))
-      assert.strictEqual(open.find((c) => c.env?.VIBEST_SESSION_ID === id)?.env?.VIBEST_TASK_ID, task.id)
+      assert.strictEqual(open.find((c) => c.env?.VIBEST_SESSION_ID === id)?.env?.VIBEST_ISSUE_ID, issue.id)
       const prompt = yield* fs.readFileString(yield* systemPromptFile(id))
-      assert.include(prompt, "- Task: T-1 (Ship the board). Keep its status current with `vibest task update 1")
-      assert.include(prompt, "  - T-2 [blocked] Other work")
+      assert.include(prompt, "- Issue: I-1 (Ship the board). Keep its status current with `vibest issue update 1")
+      assert.include(prompt, "  - I-2 [blocked] Other work")
 
-      const refused = yield* Effect.flip(sessions.spawn({ ...(yield* spawnInput(repo)), task: "T-9" }))
-      assert.strictEqual(refused._tag, "NoSuchTask")
-      assert.deepStrictEqual((yield* tasks.get(projectId, "1")).sessions, [id])
+      const refused = yield* Effect.flip(sessions.spawn({ ...(yield* spawnInput(repo)), issue: "I-9" }))
+      assert.strictEqual(refused._tag, "NoSuchIssue")
+      assert.deepStrictEqual((yield* issues.get(projectId, "1")).sessions, [id])
     }),
   )
 })

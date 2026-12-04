@@ -3,12 +3,12 @@ import { AttentionStore } from "@vibest/core/attention/store"
 import { Bus, equalToReplay } from "@vibest/core/bus"
 import { Database } from "@vibest/core/database/database"
 import { InboxStore } from "@vibest/core/inbox/store"
+import { IssueStore } from "@vibest/core/issue/store"
 import { ProjectStore } from "@vibest/core/project/store"
 import { Projectors } from "@vibest/core/reactor"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
-import { TaskStore } from "@vibest/core/task/store"
 import { memorySqlite } from "@vibest/testkit/bun"
 import { projectOf } from "@vibest/testkit/directory"
 import { session } from "@vibest/testkit/unit-helpers"
@@ -23,7 +23,7 @@ const ORPHAN = "ses_ffffffffffff0eeeeeeeeeeeee"
 const agent = (id: string) => ({ type: "agent", session: id }) as const
 
 const memory = () =>
-  Layer.mergeAll(TaskStore.layer, AttentionStore.layer).pipe(
+  Layer.mergeAll(IssueStore.layer, AttentionStore.layer).pipe(
     Layer.provideMerge(Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer)),
     Layer.provideMerge(Database.layer),
     Layer.provide(Projectors.layer),
@@ -36,11 +36,11 @@ const replaying = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(me
 
 describe("AttentionStore", () => {
   it.effect(
-    "one open item per session, updated in place; a user send, a closed task and an archive resolve it; an orphan's notice opens one",
+    "one open item per session, updated in place; a user send, a closed issue and an archive resolve it; an orphan's notice opens one",
     () =>
       Effect.gen(function* () {
         const attention = yield* AttentionStore.Service
-        const tasks = yield* TaskStore.Service
+        const issues = yield* IssueStore.Service
         const sessions = yield* SessionStore.Service
         const inbox = yield* InboxStore.Service
         const project = yield* projectOf("/r")
@@ -48,24 +48,24 @@ describe("AttentionStore", () => {
         for (const id of [LEAD, ASKER, BUILDER, LEAVER])
           yield* sessions.insertSession(session(id), project, id === LEAD ? {} : { parentSessionId: LEAD })
 
-        const task = yield* tasks.create(project, { title: "ship" }, { type: "user" })
+        const issue = yield* issues.create(project, { title: "ship" }, { type: "user" })
         const first = yield* attention.open(project, ASKER, { summary: "pick a name" }, agent(ASKER))
 
         const again = yield* attention.open(
           project,
           ASKER,
-          { summary: "pick a name: a or b", task: "T-1" },
+          { summary: "pick a name: a or b", issue: "I-1" },
           agent(ASKER),
         )
 
         assert.strictEqual(again.id, first.id)
-        assert.deepStrictEqual([again.summary, again.taskId], ["pick a name: a or b", task.id])
+        assert.deepStrictEqual([again.summary, again.issueId], ["pick a name: a or b", issue.id])
         assert.strictEqual(
           (yield* Effect.flip(attention.open(project, ASKER, { summary: " " }, agent(ASKER))))._tag,
           "InvalidAttention",
         )
         assert.strictEqual(
-          (yield* Effect.flip(attention.open(project, ASKER, { summary: "x", task: "T-9" }, agent(ASKER))))._tag,
+          (yield* Effect.flip(attention.open(project, ASKER, { summary: "x", issue: "I-9" }, agent(ASKER))))._tag,
           "InvalidAttention",
         )
 
@@ -75,7 +75,7 @@ describe("AttentionStore", () => {
         const blocked = yield* attention.open(
           project,
           BUILDER,
-          { summary: "review the plan", task: "1" },
+          { summary: "review the plan", issue: "1" },
           agent(BUILDER),
         )
 
@@ -87,7 +87,7 @@ describe("AttentionStore", () => {
           [mine.id, leaving.id, blocked.id],
         )
 
-        yield* tasks.update(project, "T-1", { status: "done" }, agent(LEAD))
+        yield* issues.update(project, "I-1", { status: "done" }, agent(LEAD))
         assert.isNotNull((yield* attention.get(project, blocked.id)).resolvedAt)
 
         yield* sessions.archive(LEAVER)

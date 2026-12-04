@@ -114,7 +114,7 @@ fn help_flags_render_natively_without_execing_cli() {
         &["--help"][..],
         &["-h"],
         &["ls", "--help"],
-        &["task", "update", "-h"],
+        &["issue", "update", "-h"],
         &["mcp", "rm", "--help"],
         &["connect", "--help"],
     ] {

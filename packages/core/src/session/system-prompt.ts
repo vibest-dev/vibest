@@ -251,49 +251,53 @@ export interface SystemPromptInput {
   readonly board?: Board | undefined
 }
 
-export interface BoardTask {
+export interface BoardIssue {
   readonly number: number
   readonly title: string
   readonly status: string
 }
 
 export interface Board {
-  readonly own: ReadonlyArray<BoardTask>
-  readonly active: ReadonlyArray<BoardTask>
+  readonly own: ReadonlyArray<BoardIssue>
+  readonly active: ReadonlyArray<BoardIssue>
   readonly openAttention: number
 }
 
-const ACTIVE_TASK_STATUSES: ReadonlySet<string> = new Set(["todo", "in_progress", "blocked", "in_review"])
+const ACTIVE_ISSUE_STATUSES: ReadonlySet<string> = new Set(["todo", "in_progress", "blocked", "in_review"])
 
-export const boardOf = <T extends BoardTask & { readonly sessions: ReadonlyArray<string> }>(
+export const boardOf = <T extends BoardIssue & { readonly sessions: ReadonlyArray<string> }>(
   sessionId: string,
-  tasks: ReadonlyArray<T>,
+  issues: ReadonlyArray<T>,
   openAttention: number,
 ) => {
-  const active = tasks.filter((task) => ACTIVE_TASK_STATUSES.has(task.status))
+  const active = issues.filter((issue) => ACTIVE_ISSUE_STATUSES.has(issue.status))
 
-  return { own: active.filter((task) => task.sessions.includes(sessionId)), active, openAttention }
+  return { own: active.filter((issue) => issue.sessions.includes(sessionId)), active, openAttention }
 }
 
 const BOARD_LIMIT = 15
 
-const taskRef = (task: BoardTask) => `T-${task.number} (${clip(task.title)})`
+const issueRef = (issue: BoardIssue) => `I-${issue.number} (${clip(issue.title)})`
 
-const ownTaskFact = (own: Board["own"]) =>
+const ownIssueFact = (own: Board["own"]) =>
   own.length === 0
     ? []
     : [
-        `Task: ${own.map(taskRef).join(", ")}. Keep its status current with \`vibest task update ${own[0]!.number} --status in_progress|blocked|in_review\`; whoever started you sets it done or canceled.`,
+        `Issue: ${own.map(issueRef).join(", ")}. Keep its status current with \`vibest issue update ${own[0]!.number} --status in_progress|blocked|in_review\`; whoever started you sets it done or canceled.`,
       ]
 
-const activeTasksFact = (active: Board["active"]) => {
+const activeIssuesFact = (active: Board["active"]) => {
   if (active.length === 0) return []
-  const shown = active.slice(0, BOARD_LIMIT).map((task) => `  - T-${task.number} [${task.status}] ${clip(task.title)}`)
+
+  const shown = active
+    .slice(0, BOARD_LIMIT)
+    .map((issue) => `  - I-${issue.number} [${issue.status}] ${clip(issue.title)}`)
+
   const left = active.length - shown.length
 
   return [
     [
-      "Active project tasks when your process started (`vibest task ls` is the current board):",
+      "Active project issues when your process started (`vibest issue ls` is the current board):",
       ...shown,
       ...(left > 0 ? [`  - and ${left} more`] : []),
     ].join("\n"),
@@ -306,7 +310,7 @@ const attentionFact = (open: number) =>
 const boardFacts = (board: Board | undefined) =>
   board === undefined
     ? []
-    : [...ownTaskFact(board.own), ...activeTasksFact(board.active), ...attentionFact(board.openAttention)]
+    : [...ownIssueFact(board.own), ...activeIssuesFact(board.active), ...attentionFact(board.openAttention)]
 
 const ROSTER_LIMIT = 20
 
@@ -348,7 +352,7 @@ const facts = (r: SystemPromptInput) =>
       : [
           `Sessions you are linked to and may message directly with \`vibest send <id> -- '<message>'\`: ${r.linkedTo.map((s) => `${s.id} (${s.label})`).join(", ")}.`,
         ]),
-    `The project folder is ${r.projectDir} (VIBEST_PROJECT_DIR); ${r.projectDir}/notes.md is the project's single living status brief, and ${r.projectDir}/artifacts/ is the only folder for persistent deliverables. \`vibest task\` (\`create\`, \`update\`, \`ls\`, \`get\`) tracks project tasks, and \`vibest attention\` (\`open\`, \`resolve\`, \`ls\`, \`get\`) is the user's attention queue.`,
+    `The project folder is ${r.projectDir} (VIBEST_PROJECT_DIR); ${r.projectDir}/notes.md is the project's single living status brief, and ${r.projectDir}/artifacts/ is the only folder for persistent deliverables. \`vibest issue\` (\`create\`, \`update\`, \`ls\`, \`get\`) tracks project issues, and \`vibest attention\` (\`open\`, \`resolve\`, \`ls\`, \`get\`) is the user's attention queue.`,
     ...(r.scratchpadDir === undefined
       ? []
       : [

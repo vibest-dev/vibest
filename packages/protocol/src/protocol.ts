@@ -117,5 +117,5 @@ export const CAPABILITIES = {
   codemode: true,
   automation: true,
   harnessSetup: true,
-  spawnTask: true,
+  spawnIssue: true,
 } as const

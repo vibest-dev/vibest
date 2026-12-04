@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod default;
 pub mod doctor;
 pub mod harness_setup;
+pub mod issue;
 pub mod ls;
 pub mod machine;
 pub mod mcp;
@@ -21,7 +22,6 @@ pub mod session_actions;
 pub mod session_links;
 pub mod skill;
 pub mod status;
-pub mod task;
 pub mod update;
 
 use std::io::{self, Read};
@@ -75,7 +75,7 @@ pub enum Command {
     Automation(automation::AutomationCommand),
     Mcp(mcp::McpCommand),
     Machine(machine::MachineCommand),
-    Task(task::TaskCommand),
+    Issue(issue::IssueCommand),
     Attention(attention::AttentionCommand),
     Auth(auth::AuthCommand),
     Secret(secret::SecretCommand),
@@ -117,7 +117,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
         ["mcp", sub] => mcp::from_values(sub, values).map(Command::Mcp),
         ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
-        ["task", sub] => task::from_values(sub, values).map(Command::Task),
+        ["issue", sub] => issue::from_values(sub, values).map(Command::Issue),
         ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
         ["auth", sub] => auth::from_values(sub, values).map(Command::Auth),
         ["login"] => Some(Command::Auth(auth::login_from_values(values))),
@@ -170,7 +170,7 @@ pub fn run(command: &Command) -> ExitCode {
         Command::Automation(cmd) => automation::run(cmd),
         Command::Mcp(cmd) => mcp::run(cmd),
         Command::Machine(cmd) => machine::run(cmd),
-        Command::Task(cmd) => task::run(cmd),
+        Command::Issue(cmd) => issue::run(cmd),
         Command::Attention(cmd) => attention::run(cmd),
         Command::Auth(cmd) => auth::run(cmd),
         Command::Secret(cmd) => secret::run(cmd),

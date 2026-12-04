@@ -16,12 +16,15 @@ export const PROJECT_ID_MIGRATION_ID = "20261130000000_project_id"
 
 export const PROJECT_ARCHIVE_MIGRATION_ID = "20261130000001_project_archive"
 
+export const ISSUE_MIGRATION_ID = "20261203000000_issue"
+
 export const KNOWN_MIGRATIONS: ReadonlySet<string> = new Set([
   AUTOMATION_MIGRATION_ID,
   OPENCODE_IDS_MIGRATION_ID,
   TASK_ATTENTION_MIGRATION_ID,
   PROJECT_ID_MIGRATION_ID,
   PROJECT_ARCHIVE_MIGRATION_ID,
+  ISSUE_MIGRATION_ID,
 ])
 
 export const APPEND_ONLY_TRIGGER = `CREATE TRIGGER event_no_update BEFORE UPDATE ON event
@@ -88,6 +91,13 @@ export const mismatch = (version: number, applicationId: number, detail?: string
 export const ledgerOf = (sql: SqlClient.SqlClient) =>
   sql<{ value: string }>`SELECT value FROM kv WHERE key = 'ledger'`.pipe(Effect.map((rows) => rows[0]?.value))
 
+const boardSchema = (applied: ReadonlySet<string>) =>
+  applied.has(ISSUE_MIGRATION_ID)
+    ? ISSUE_ATTENTION_SCHEMA
+    : applied.has(TASK_ATTENTION_MIGRATION_ID)
+      ? TASK_ATTENTION_SCHEMA
+      : []
+
 export const inspectSchema = (knownMigrations: ReadonlySet<string> = KNOWN_MIGRATIONS) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
@@ -117,7 +127,7 @@ export const inspectSchema = (knownMigrations: ReadonlySet<string> = KNOWN_MIGRA
     const expected = [
       ...LOG_SCHEMA,
       ...CORE_PROJECTION_SCHEMA,
-      ...(appliedSet.has(TASK_ATTENTION_MIGRATION_ID) ? TASK_ATTENTION_SCHEMA : []),
+      ...boardSchema(appliedSet),
       ...(appliedSet.has(AUTOMATION_MIGRATION_ID) ? AUTOMATION_SCHEMA : []),
     ]
 
@@ -300,7 +310,38 @@ export const TASK_ATTENTION_SCHEMA = [
   `CREATE INDEX attention_task_open ON attention (task_id) WHERE resolved_at IS NULL AND task_id IS NOT NULL`,
 ]
 
-export const PROJECTION_SCHEMA = [...CORE_PROJECTION_SCHEMA, ...TASK_ATTENTION_SCHEMA]
+export const ISSUE_ATTENTION_SCHEMA = [
+  `CREATE TABLE issue (
+    id         TEXT    PRIMARY KEY,
+    project_id TEXT    NOT NULL,
+    number     INTEGER NOT NULL,
+    title      TEXT    NOT NULL,
+    status     TEXT    NOT NULL CHECK (status IN (
+                 'backlog', 'todo', 'in_progress', 'in_review', 'blocked', 'done', 'canceled'
+               )),
+    sessions   TEXT    NOT NULL DEFAULT '[]',
+    artifacts  TEXT    NOT NULL DEFAULT '[]',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (project_id, number)
+  ) STRICT`,
+  `CREATE INDEX issue_board ON issue (project_id, status, number)`,
+  `CREATE TABLE attention (
+    id          TEXT    PRIMARY KEY,
+    project_id  TEXT    NOT NULL,
+    session_id  TEXT,
+    issue_id    TEXT,
+    summary     TEXT    NOT NULL,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL,
+    resolved_at INTEGER
+  ) STRICT`,
+  `CREATE INDEX attention_open ON attention (project_id, updated_at DESC, id DESC) WHERE resolved_at IS NULL`,
+  `CREATE INDEX attention_session_open ON attention (session_id) WHERE resolved_at IS NULL AND session_id IS NOT NULL`,
+  `CREATE INDEX attention_issue_open ON attention (issue_id) WHERE resolved_at IS NULL AND issue_id IS NOT NULL`,
+]
+
+export const PROJECTION_SCHEMA = [...CORE_PROJECTION_SCHEMA, ...ISSUE_ATTENTION_SCHEMA]
 
 export const AUTOMATION_SCHEMA = [
   `CREATE TABLE automation (
@@ -343,6 +384,6 @@ export const PROJECTION_TABLES = {
   machine: "name",
   remote: "id",
   outbox: "id",
-  task: "id",
+  issue: "id",
   attention: "id",
 } as const

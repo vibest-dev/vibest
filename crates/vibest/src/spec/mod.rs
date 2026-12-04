@@ -353,7 +353,7 @@ const ROOT_COMMANDS: &[CommandSpec] = &[
     sessions::ARCHIVE,
     sessions::SESSION,
     project::PROJECT,
-    project::TASK,
+    project::ISSUE,
     project::ATTENTION,
     tools::HARNESS,
     tools::AGENT,
