@@ -372,6 +372,24 @@ describe("handoff between machines", () => {
       assert.strictEqual(yield* latest, "NEWEST-RESULT-ON-A")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
+  it.effect("the result stays the last ended execution while the next one runs", () =>
+    Effect.gen(function* () {
+      const { a, b, asEntry } = yield* stacks
+      const ran = yield* asEntry(a.raw["server.session"]["session.run"](runPayload("FIRST-TASK", { machine: "mb" })))
+      yield* placed(b.db.session.getSession(ran.id))
+      yield* until(b.db.session.openExecution(ran.id), (execution) => execution !== undefined)
+      yield* b.run(writeEnd(ran.id, "pi", { text: "LAST-COMPLETED-ON-B" }))
+
+      const result = asEntry(a.raw["server.session"]["session.get"]({ params: { id: ran.id } })).pipe(
+        Effect.map((got) => got.reply?.text),
+      )
+
+      assert.strictEqual(yield* result, "LAST-COMPLETED-ON-B")
+      yield* a.run(handoff(ran.id, { machine: "local" }))
+      yield* until(a.db.session.openExecution(ran.id), (execution) => execution !== undefined)
+      assert.strictEqual(yield* result, "LAST-COMPLETED-ON-B")
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
 })
 
 describe("remote.sessionSync on the receiving machine", () => {

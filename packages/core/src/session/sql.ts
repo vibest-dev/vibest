@@ -313,7 +313,7 @@ export const sessionSql = (
 
   const current = sql`NOT (execution.process_id IS NULL AND EXISTS (SELECT 1 FROM execution later
       WHERE later.session_id = execution.session_id AND later.process_id IS NOT NULL
-        AND coalesce(later.ended_at, later.booked_at) > execution.ended_at))`
+        AND later.outcome IS NOT NULL AND later.ended_at > execution.ended_at))`
 
   const selectRaw = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment, process?: number) =>
     sql<SessionColumns>`SELECT * FROM (SELECT s.id, s.project_id AS project, s.agent, s.name,
