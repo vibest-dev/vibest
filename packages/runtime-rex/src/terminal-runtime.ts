@@ -40,6 +40,8 @@ export const formatRexTerminal = (terminal: RexTerminal): string => `${terminal.
 
 export const KIND = "rex"
 
+const CALLER_ENV = ["REX_BLOCK"] as const
+
 export const MIN_API_REVISION = API_REVISION
 
 export const FLAVOR = "com.superlogical.terminal.shell"
@@ -129,8 +131,15 @@ const Created = Schema.Struct({
   initial_windows: Schema.optional(Schema.NullOr(Schema.Array(Opened))),
 })
 
-const Sessions = Schema.Struct({
-  sessions: Schema.NullOr(Schema.Array(Schema.Struct({ session_id: Schema.String, label: Schema.String }))),
+const Resolved = Schema.Struct({
+  results: Schema.NullOr(
+    Schema.Array(
+      Schema.Struct({
+        status: Schema.String,
+        target: Schema.optional(Schema.NullOr(Schema.Struct({ session_id: Schema.optional(Schema.String) }))),
+      }),
+    ),
+  ),
 })
 
 const ForegroundSchema = Schema.Struct({ name: Schema.String, script: Schema.optional(Schema.String) })
@@ -209,7 +218,6 @@ export const make = (deps: {
   readonly scope: Scope.Scope
   readonly shell: string
   readonly typedLaunch?: Duration.Input
-  readonly caller?: VibestPlugin.Runtime.RuntimeCaller<RexTerminal>
 }): Effect.Effect<Runtime> =>
   Effect.gen(function* () {
     const typedLaunchMs = Duration.toMillis(deps.typedLaunch ?? Duration.millis(TYPED_LAUNCH_MS))
@@ -425,11 +433,24 @@ export const make = (deps: {
         : Effect.succeed(id)
     }
 
-    const sessionNamed = (connection: Connection, label: string) =>
-      call(connection, "session.list", {}).pipe(
-        decoded(Sessions),
-        Effect.map((r) => r.sessions?.find((s) => s.label === label || s.session_id === label)?.session_id),
+    const sessionNamed = (connection: Connection, name: string) =>
+      call(connection, "target.resolve", { kinds: ["session"], queries: [name] }).pipe(
+        decoded(Resolved),
+        Effect.map((r) => {
+          const found = r.results?.[0]
+
+          return found?.status === "resolved" ? found.target?.session_id : undefined
+        }),
       )
+
+    const caller: VibestPlugin.Runtime.RuntimeCaller<RexTerminal> = {
+      env: CALLER_ENV,
+      terminal: (env) =>
+        withConnection((connection) => sessionNamed(connection, env.REX_BLOCK!)).pipe(
+          Effect.map((session) => (session === undefined ? undefined : { session, block: env.REX_BLOCK! })),
+        ),
+      target: (env, named) => named || env.REX_BLOCK || undefined,
+    }
 
     const isMissing = (e: RuntimeApi.RuntimeError) => e.code === "not_found"
 
@@ -768,7 +789,7 @@ export const make = (deps: {
 
     return RuntimeApi.define({
       id: KIND,
-      ...(deps.caller !== undefined && { caller: deps.caller }),
+      caller,
       terminal: RexTerminal,
       format: formatRexTerminal,
       status,
