@@ -8,36 +8,35 @@ import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 
-export const HarnessGroup = HttpApiGroup.make("server.harness")
-  .add(
-    HttpApiEndpoint.get("harness.list", "/api/harness", {
-      query: Schema.Struct({
-        provider: Schema.optional(Schema.String),
-        machine: Schema.optional(MachineName),
-      }),
-      success: Schema.Array(HarnessChoice),
-      error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],
-    }).pipe(described("List harnesses")),
-  )
-  .add(
-    HttpApiEndpoint.get("harness.setup", "/api/harness/setup", {
-      query: Schema.Struct({ harness: Schema.optional(Schema.String) }),
-      success: Schema.Array(HarnessSetup),
-      error: [Forbidden, HarnessUnavailable],
-    })
-      .middleware(UserMiddleware)
-      .middleware(CallerMiddleware)
-      .pipe(described("List the setup changes harnesses still need")),
-  )
-  .add(
-    HttpApiEndpoint.post("harness.install", "/api/harness/setup", {
-      payload: Schema.Struct({ harness: Schema.String, reviewed: Schema.NullOr(Schema.String) }),
-      success: Schema.Void,
-      error: [Forbidden, HarnessUnavailable],
-    })
-      .middleware(UserMiddleware)
-      .middleware(CallerMiddleware)
-      .pipe(described("Apply a reviewed harness setup")),
-  )
+const endpoints = HttpApiGroup.make("server.harness").add(
+  HttpApiEndpoint.get("harness.list", "/api/harness", {
+    query: Schema.Struct({
+      provider: Schema.optional(Schema.String),
+      machine: Schema.optional(MachineName),
+    }),
+    success: Schema.Array(HarnessChoice),
+    error: [Forbidden, UnknownMachine, MachineUnavailable, MachineIncompatible],
+  }).pipe(described("List harnesses", ["open", "remote"], { codemode: "default" })),
+  HttpApiEndpoint.get("harness.setup", "/api/harness/setup", {
+    query: Schema.Struct({ harness: Schema.optional(Schema.String) }),
+    success: Schema.Array(HarnessSetup),
+    error: [Forbidden, HarnessUnavailable],
+  })
+    .middleware(UserMiddleware)
+    .middleware(CallerMiddleware)
+    .pipe(described("List the setup changes harnesses still need", "user")),
+  HttpApiEndpoint.post("harness.install", "/api/harness/setup", {
+    payload: Schema.Struct({ harness: Schema.String, reviewed: Schema.NullOr(Schema.String) }),
+    success: Schema.Void,
+    error: [Forbidden, HarnessUnavailable],
+  })
+    .middleware(UserMiddleware)
+    .middleware(CallerMiddleware)
+    .pipe(described("Apply a reviewed harness setup", "user")),
+)
+
+export type HarnessEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
+
+export const HarnessGroup = endpoints
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "harness" }))
