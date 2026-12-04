@@ -79,19 +79,19 @@ whether the creator is the entry session or another session, and on another mach
 
 ## S42. Agent definitions
 
-Every session runs as an agent definition: an id, a description and a system prompt, optionally with a guard that adds
-rules to the ones every agent has. Bare `vibest` opens the entry session as `coordinator`; `vibest run` starts a
+Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
+guard rules come from plugins, not from the definition. Bare `vibest` opens the entry session as `coordinator`; `vibest run` starts a
 `general` session unless `--agent` names another registered id, and on another machine the same id is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
-manage (send to, interrupt, peek at, archive) only the sessions it started.
+interrupt, peek at and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).
 
 ## S60. Agents from files
 
 A user defines an agent with one Markdown file, `~/.vibest/agents/<id>.md`: the file name is the id (lowercase letters,
 digits and `-`, starting with a letter, at most 32 characters), the frontmatter holds `description` (required) and
 optionally `name` (equal to the file name), `harness`, `provider`, `model` and `mcpServers`, and the text after it is the prompt.
-Each file is a whole definition: it does not take another agent's prompt or guard.
+Each file is a whole definition: it does not take another agent's prompt.
 
 ```markdown
 ---
@@ -129,7 +129,7 @@ from the file.
 ## S63. Replacing a builtin agent
 
 A file whose id is a builtin's (`general.md`, `coordinator.md`) replaces it for every new start. The file is the whole
-definition: it does not keep the builtin's prompt or its extra guard. The rules every agent has still apply. Removing
+definition: it does not keep the builtin's prompt. The rules every agent has still apply. Removing
 the file restores the builtin.
 
 ## S64. The entry session as another agent
@@ -192,7 +192,7 @@ machine is not connected. A plugin stops a session with
 `ctx.session.stop(id)`, recorded as the plugin; with `{ idleSince }` it stops the session only if it has done nothing
 since then and nothing waits for it, and answers whether it stopped it.
 
-## S71. Per-agent MCP server scoping
+## S75. Per-agent MCP server scoping
 
 An agent file may declare `mcpServers` as an inline or block YAML list of centrally configured MCP server names (omitted
 inherits all enabled servers; `[]` or an empty block disables all external MCP servers). Claude Code inline server
@@ -217,7 +217,7 @@ issues the session is on, the messages it received and sent, each execution's re
 previous harness and who handed it over, and a request to run git status and git diff; the oldest entries are cut first
 with a note when it is long. A stopped session only has its choice switched; its next input starts the new harness. A
 second handoff while one runs is refused ("a handoff is in progress"); the entry session is refused (bare
-`vibest --harness` switches it, recorded the same way); `--machine` moves it to another machine (machines.md M20). A
+`vibest --harness` switches it, recorded the same way); a handoff to another machine is refused (machines.md M20). A
 vibestd restart during a handoff ends the unfinished new process and
 the session stays on its old harness. A plugin hands off with `ctx.session.handoff(id, choice)`, recorded as the
 plugin.

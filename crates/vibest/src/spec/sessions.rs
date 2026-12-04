@@ -101,7 +101,7 @@ const RUN_PARAMS: &[ParamSpec] = &[
     )),
     ParamSpec::Flag(FlagSpec::repeated_string(
         "file",
-        "Attach this file. It is copied into the project folder for the new session, and the task ends with a line naming the copy. Repeat for each file. A file over 10 MiB, or one that cannot be read, refuses the run",
+        "Attach this file. It is copied into the project folder for the new session, and the task's message names the copy in an <attachment> tag, outside the task text. Repeat for each file. A file over 10 MiB, or one that cannot be read, refuses the run",
     )),
     ParamSpec::Flag(FlagSpec::repeated_string(
         "from",

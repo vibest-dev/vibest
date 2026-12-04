@@ -29,7 +29,7 @@ Format:
 
 \`\`\`xml
 <vibest-agent-message>
-<session-id>{8-char id}</session-id>
+<session-id>{session id, ses_…}</session-id>
 <machine>{machine, only when from another machine}</machine>
 <message>
 {what the agent sent}
