@@ -204,7 +204,7 @@ execution of automations owned by that session.
 
 ## S72. Handing a session to another harness
 
-`vibest handoff <id> --harness <h> [--provider <p>] [--model <m>] [--machine <name>]` moves a session to another harness, provider or
+`vibest handoff <id> --harness <h> [--provider <p>] [--model <m>]` moves a session to another harness, provider or
 model; the session id, worktree, issues, links and inbox stay. vibest checks the new choice first (plugins and
 preflight: an unknown harness or a model the harness does not list is refused at once with a non-zero exit, and nothing
 changes). For a running session it then starts the new harness beside the old one, in the session's own admission slot,

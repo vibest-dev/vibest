@@ -230,16 +230,16 @@ const HANDOFF_PARAMS: &[ParamSpec] = &[
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
         "machine",
-        "The machine to run the session on (vibest machine ls)",
+        "The machine the session runs on; a handoff to another machine is refused",
     )),
 ];
 
 pub const HANDOFF: CommandSpec = CommandSpec::new(
     "handoff",
-    "hand this session over to another harness, provider, model or machine; the session id and conversation continue",
+    "hand this session over to another harness, provider or model; the session id and conversation continue",
 )
 .group("Sessions")
-.summary("hand this session over to another harness, provider, model or machine; the session id and conversation continue")
+.summary("hand this session over to another harness, provider or model; the session id and conversation continue")
 .params(HANDOFF_PARAMS);
 
 const ARCHIVE_PARAMS: &[ParamSpec] = &[

@@ -1103,7 +1103,7 @@ chooses or refuses by quota. vibestd validates the final harness (a plugin provi
 its model list reads, the model is offered) and refuses a start that never settled on one.
 
 A usage limit is not a routing decision: vibest never moves the work to another harness or login on its own;
-the creator, the user or a plugin does, with `vibest handoff <session> --harness/--provider/--model/--machine` or
+the creator, the user or a plugin does, with `vibest handoff <session> --harness/--provider/--model` or
 `ctx.session.handoff`. The execution the
 limit ended closes `failed` with failure kind `limit` and, when the harness's Subscription row reports an exhausted
 window with a reset time, its `resetAt` (the earliest one); the creator gets one notice naming the limit and the
@@ -1209,7 +1209,7 @@ prompt from the entry session or from vibest's own delivery is ignored). Of the 
 - `Run` (`session.run`): `harness` is optional when a routing plugin picks it; `agent` defaults to general and may not be the
   entry session; `machine` defaults to `local`; `share` shares that session's worktree in a split of its pane; `issue`
   adds the new session to that issue in the same transaction.
-- `Handoff` (`session.handoff`): switches a session's carrier to another harness, provider, model or machine, make
+- `Handoff` (`session.handoff`): switches a session's carrier to another harness, provider or model, make
   before break: the new choice is validated (`session.start.before` with `handoff: {from}`, preflight), a candidate
   process starts in the session's worktree while the old carrier keeps running, and only once it is ready does one
   transaction write `session.handoff`, make it the current process, mark an open execution `interrupted` and put a

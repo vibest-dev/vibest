@@ -15118,112 +15118,6 @@
                           }
                         ]
                       },
-                      "handback": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "properties": {
-                              "executions": {
-                                "type": "array",
-                                "items": {
-                                  "type": "object",
-                                  "properties": {
-                                    "bookedAt": {
-                                      "anyOf": [
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "Infinity",
-                                            "-Infinity",
-                                            "NaN"
-                                          ]
-                                        }
-                                      ]
-                                    },
-                                    "endedAt": {
-                                      "anyOf": [
-                                        {
-                                          "type": "number"
-                                        },
-                                        {
-                                          "type": "string",
-                                          "enum": [
-                                            "Infinity",
-                                            "-Infinity",
-                                            "NaN"
-                                          ]
-                                        }
-                                      ]
-                                    },
-                                    "outcome": {
-                                      "type": "string",
-                                      "enum": [
-                                        "completed",
-                                        "failed",
-                                        "interrupted",
-                                        "lost",
-                                        "not_started"
-                                      ]
-                                    },
-                                    "failure": {
-                                      "type": "string"
-                                    },
-                                    "reply": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "bookedAt",
-                                    "endedAt",
-                                    "outcome"
-                                  ],
-                                  "additionalProperties": false
-                                }
-                              },
-                              "inputs": {
-                                "type": "array",
-                                "items": {
-                                  "type": "object",
-                                  "properties": {
-                                    "key": {
-                                      "type": "string"
-                                    },
-                                    "content": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "key",
-                                    "content"
-                                  ],
-                                  "additionalProperties": false
-                                }
-                              }
-                            },
-                            "required": [
-                              "executions",
-                              "inputs"
-                            ],
-                            "additionalProperties": false
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "kept": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
                       "choice": {
                         "anyOf": [
                           {
@@ -15551,24 +15445,8 @@
                       },
                       "additionalProperties": false
                     },
-                    "inputs": {
-                      "type": "array",
-                      "items": {
-                        "type": "object",
-                        "properties": {
-                          "key": {
-                            "type": "string"
-                          },
-                          "content": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "key",
-                          "content"
-                        ],
-                        "additionalProperties": false
-                      }
+                    "prompt": {
+                      "type": "string"
                     },
                     "files": {
                       "anyOf": [
@@ -15668,49 +15546,6 @@
                         }
                       ]
                     },
-                    "wait": {
-                      "anyOf": [
-                        {
-                          "type": "boolean"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "release": {
-                      "anyOf": [
-                        {
-                          "type": "boolean"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "acked": {
-                      "anyOf": [
-                        {
-                          "type": "array",
-                          "items": {
-                            "type": "string"
-                          }
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "retired": {
-                      "anyOf": [
-                        {
-                          "type": "boolean"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
                     "archived": {
                       "anyOf": [
                         {
@@ -15727,7 +15562,7 @@
                     "agent",
                     "name",
                     "start",
-                    "inputs"
+                    "prompt"
                   ],
                   "additionalProperties": false
                 }
@@ -15746,136 +15581,8 @@
           "parameters": [],
           "security": [],
           "responses": {
-            "200": {
-              "description": "Success",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "type": "object",
-                    "properties": {
-                      "retired": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "session": {
-                              "type": "string"
-                            },
-                            "handback": {
-                              "type": "object",
-                              "properties": {
-                                "executions": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "bookedAt": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string",
-                                            "enum": [
-                                              "Infinity",
-                                              "-Infinity",
-                                              "NaN"
-                                            ]
-                                          }
-                                        ]
-                                      },
-                                      "endedAt": {
-                                        "anyOf": [
-                                          {
-                                            "type": "number"
-                                          },
-                                          {
-                                            "type": "string",
-                                            "enum": [
-                                              "Infinity",
-                                              "-Infinity",
-                                              "NaN"
-                                            ]
-                                          }
-                                        ]
-                                      },
-                                      "outcome": {
-                                        "type": "string",
-                                        "enum": [
-                                          "completed",
-                                          "failed",
-                                          "interrupted",
-                                          "lost",
-                                          "not_started"
-                                        ]
-                                      },
-                                      "failure": {
-                                        "type": "string"
-                                      },
-                                      "reply": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "required": [
-                                      "bookedAt",
-                                      "endedAt",
-                                      "outcome"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "inputs": {
-                                  "type": "array",
-                                  "items": {
-                                    "type": "object",
-                                    "properties": {
-                                      "key": {
-                                        "type": "string"
-                                      },
-                                      "content": {
-                                        "type": "string"
-                                      }
-                                    },
-                                    "required": [
-                                      "key",
-                                      "content"
-                                    ],
-                                    "additionalProperties": false
-                                  }
-                                }
-                              },
-                              "required": [
-                                "executions",
-                                "inputs"
-                              ],
-                              "additionalProperties": false
-                            },
-                            "kept": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            }
-                          },
-                          "required": [
-                            "session",
-                            "handback"
-                          ],
-                          "additionalProperties": false
-                        }
-                      }
-                    },
-                    "required": [
-                      "retired"
-                    ],
-                    "additionalProperties": false
-                  }
-                }
-              }
+            "204": {
+              "description": "<No Content>"
             },
             "400": {
               "description": "InvalidRequestError",
@@ -15935,7 +15642,7 @@
               }
             }
           },
-          "summary": "Retire sessions from the caller that it no longer runs here and hand back what each left",
+          "summary": "Archive sessions from the caller that it no longer runs here",
           "requestBody": {
             "content": {
               "application/json": {

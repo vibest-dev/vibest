@@ -20,7 +20,6 @@ export interface CheckoutFacts {
   readonly state?: GitState
   readonly stateError?: string
   readonly refuseRemove?: string
-  readonly head?: string
 }
 
 interface Checkout {
@@ -157,17 +156,15 @@ export class FakeGit extends Context.Service<
 
             if (taken) return yield* refused(args, `fatal: '${path}' already exists`)
             yield* fs.makeDirectory(path, { recursive: true }).pipe(Effect.mapError(platform(args)))
-            found.repository.checkouts.set(yield* real(path), { facts: commit === undefined ? {} : { head: commit } })
+            found.repository.checkouts.set(yield* real(path), { facts: {} })
             yield* checkOut(found.repository, path, args)
           }),
         head: (dir) =>
-          Effect.flatMap(inRepository(["rev-parse", "HEAD"], dir), (found) => {
-            const head = found.checkout.facts.head ?? found.repository.facts.head
-
-            return head === undefined
+          Effect.flatMap(inRepository(["rev-parse", "HEAD"], dir), (found) =>
+            found.repository.facts.head === undefined
               ? Effect.fail(refused(["rev-parse", "HEAD"], "fatal: ambiguous argument 'HEAD'"))
-              : Effect.succeed(head)
-          }),
+              : Effect.succeed(found.repository.facts.head),
+          ),
         hasCommit: (dir, commit) =>
           Effect.map(locate(dir), (found) => found?.repository.facts.commits?.includes(commit) ?? false),
         removeWorktree: (root, path) =>

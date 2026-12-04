@@ -133,7 +133,7 @@ export const layer = Layer.effect(
       if ((yield* drain.phase) !== "open") return undefined
       const session = yield* sessionStore.getSession(sessionId)
 
-      if (session === undefined || session.choice.machine !== "" || !pulls(harnessIdOf(session))) return undefined
+      if (session === undefined || !pulls(harnessIdOf(session))) return undefined
       const taken = yield* drain.work(`take inbox of ${sessionId}`, inboxStore.takeInbox(sessionId, process))
 
       if (taken === undefined) return undefined

@@ -297,7 +297,7 @@ export const make = Effect.gen(function* () {
 
   const list = Effect.fn("Session.list")((filter: SessionFilter = {}) =>
     sessionStore
-      .listSessions({ ...filter, carried: true })
+      .listSessions(filter)
       .pipe(
         Effect.flatMap((rows) =>
           Effect.forEach(

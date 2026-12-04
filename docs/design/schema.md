@@ -149,7 +149,7 @@ CREATE TABLE session (
   model                 TEXT,
   runtime               TEXT NOT NULL,
   machine               TEXT NOT NULL,                -- '' for this machine
-  start                 TEXT                          -- JSON {commit, folders?}: on A, the pin of the session's latest move to another machine
+  start                 TEXT                          -- write-once JSON {commit, folders?}: on A, for a session on another machine
 ) STRICT;
 CREATE INDEX session_project ON session (project_id);
 CREATE INDEX session_parent  ON session (parent_session_id);
@@ -218,7 +218,7 @@ CREATE TABLE inbox (                                  -- id: explicit per-sessio
   about_session_id       TEXT,                        -- a notice: the session it is about, else null
   content                TEXT    NOT NULL,
   request_id             TEXT,
-  transfer_id            TEXT,                        -- a cross-machine transfer: its key, with /<n> when the key is taken again, else null
+  transfer_id            TEXT,                        -- a cross-machine transfer: the sender's existing item id, else null
   status                 TEXT    NOT NULL CHECK (status IN ('pending', 'delivering', 'delivered', 'failed', 'dropped')),
   sender_execution_id    INTEGER,                     -- a local agent send: the sender's open execution, else null
   recipient_execution_id INTEGER,                     -- delivered: the recipient execution that took it
@@ -350,7 +350,6 @@ rules as a fact.
 | session.execution.failed            | sessionId, executionId, failure {message, kind?: limit, resetAt?}, reply?. Only a confirmed error.                                                                                                                          |
 | session.execution.interrupted       | sessionId, executionId, reason?, reply?. A stop request is not this event.                                                                                                                                                  |
 | session.execution.unresolved        | sessionId, executionId, observation: lost or not_started, failure?, reply?. Timeout or disconnect. Not a confirmed failure; a later terminal event for this id still applies.                                               |
-| session.execution.carried           | sessionId, executionId, bookedAt, outcome, failure?, reply?; created at its end. An execution another machine ran, handed back to the origin; it orders by its end.                                                         |
 | session.execution.input             | sessionId, executionId, typed. Additional direct input submitted while an execution is open.                                                                                                                                |
 | session.inbox.enqueued              | sessionId, messageId, sender, content, senderExecutionId?, requestId?, transferId?, aboutSessionId? (a notice). Starts pending; the event carries no status                                                                 |
 | session.inbox.delivering            | sessionId, messageId, execution? (the reserved recipient execution when one is open). A reservation, not delivery, and not written again for each wait                                                                      |

@@ -13,7 +13,6 @@ export interface HandoffRecord {
   readonly task: string | undefined
   readonly issues: ReadonlyArray<{ readonly ref: string; readonly title: string }>
   readonly entries: ReadonlyArray<RecordEntry>
-  readonly moved?: string | undefined
 }
 
 export const carrierLabel = (choice: {
@@ -50,9 +49,7 @@ export const handoffInput = (record: HandoffRecord, limit = HANDOFF_INPUT_LIMIT)
       ? `This vibest session (${record.id}, agent ${record.agent}) is handed back to you from ${record.from} by ${record.by}; you resume your own conversation. What happened since you left it, from vibest's records, follows in time order.`
       : `This vibest session (${record.id}, agent ${record.agent}) is handed over to you from ${record.from} by ${record.by}. You continue it: the same session id, worktree, issues and links. Its record from vibest follows: the first task, the issues it is on, and every message it received and sent and every execution's reply or failure, in time order. The previous harness's own history (its tool calls and their results, files it read, its reasoning and todos) did not come along.`,
     ...(record.interrupted ? [`Its execution in progress was interrupted by the handoff.`] : []),
-    record.moved === undefined
-      ? `The worktree holds the changes ${record.from} left: run git status and git diff before you continue.`
-      : `It moved here from ${record.moved}: the worktree starts from the commit vibest recorded when the session started, and changes not committed on ${record.moved} did not come along. Check what is missing before you continue.`,
+    `The worktree holds the changes ${record.from} left: run git status and git diff before you continue.`,
   ].join(" ")
 
   const fixed = [

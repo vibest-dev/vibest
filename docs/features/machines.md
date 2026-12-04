@@ -103,8 +103,7 @@ it does here. A `vibest run --machine` while B is not connected is refused at on
 the session but the connection dropped before A heard back, or A's vibestd stopped while sending it, the run (or A's next
 start) still answers with the session id, `vibest ls` shows it as `waiting for machine` until B confirms, and A sends
 it again on the next connection: there is only ever one session with that id, and a message sent to it arrives once.
-A retried run with the same request id answers the session as A records it now (its machine, harness and model) and
-sends nothing. `send`, `interrupt`, `peek`, `result` and `stop` fail while B is not connected.
+`send`, `interrupt`, `peek`, `result` and `stop` fail while B is not connected.
 
 ## M17. B refuses a session
 
@@ -121,28 +120,11 @@ again, and its message arrives on A once.
 ## M19. Archiving while B is away
 
 `vibest archive <id>` for a session on B works while B is not connected: A archives it at once and, when B connects,
-B archives its copy. On each connection A also sends the ids of its sessions on B, and B retires any copy from A that
-A no longer has on B: it ends its process and keeps the copy, unlisted, so the session can come back to B later. A
-process B could not close is tried again at each connection until it is closed or gone, and what the copy had not
-taken comes back to A.
+B archives its copy. On each connection A also sends the ids of its sessions on B, and B archives any copy from A
+that A no longer has on B.
 
-## M20. A handoff across machines
+## M20. No handoff to another machine yet
 
-`vibest handoff <id> --machine <C>` moves a session to another machine. C first checks that it could run it (project,
-commit, agent, harness, runtime) without starting anything; a machine that cannot run it refuses, and the session stays
-where it was. A session running on another machine B then stops taking input there, its process still running, and B
-hands back to A the replies and failures of its executions and every message it had not taken, keeping those messages
-until A confirms it has them (a lost answer hands them back again at the next connection). An execution A learns about
-this way never replaces a result that ended later. A records the move and
-sends the session to C with the handoff message first and every message still waiting on A after it, and the handoff
-answers once C's process is ready; each of those messages is delivered once, on C. When C refuses to start it or does
-not answer ready in time, the handoff fails with C's reason, the session goes back to its old carrier, which kept
-running and gets back what it had not taken and nothing it already had, and C retires its copy; a later handoff still
-delivers each message once. Only once C is ready is the old carrier ended: its terminal is closed, and when it cannot
-be closed the process is kept and the answer says so (on another machine it is tried again at its next connection).
-Another machine keeps a retired copy of the session that a later handoff back brings to life. C starts from the commit
-pinned for this move (for a session that ran on A, the commit its worktree is at now). The handoff message includes
-the first task, every execution's reply or failure on the old machine and what the session sent from there, and says
-that changes not committed there did not come along. A handoff runs to its end, or back, even when the client that
-asked for it goes away. A handoff back to A creates A's worktree at the recorded commit only once the harness and
-plugins accepted it, and does not deliver the session's first task again.
+`vibest handoff <id> --machine <other>` for a session that runs on one machine and would move to another is refused
+with a non-zero exit saying a handoff to another machine is not supported yet; the session stays where it runs and its
+process keeps running. A handoff on the machine the session runs on (another harness, provider or model) works.

@@ -14,24 +14,13 @@ import type {
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Deferred, Effect, Layer } from "effect"
 
-import type { PinnedFolder } from "../project/create.ts"
-import type { HandoffText } from "../session/sql-carrier.ts"
-
 export * as HandoffPort from "./handoff-port.ts"
-
-export interface Placement {
-  readonly root: string
-  readonly commit?: string | undefined
-  readonly folders?: ReadonlyArray<PinnedFolder> | undefined
-}
 
 export interface HandoffInput {
   readonly harness?: HarnessId | undefined
   readonly provider?: string | undefined
   readonly model?: string | undefined
   readonly machine?: string | undefined
-  readonly placement?: Placement | undefined
-  readonly input?: HandoffText | undefined
 }
 
 export interface HandedOff {

@@ -433,7 +433,7 @@ describe("another machine's vibestd runs agents here", () => {
             agent: "reviewer",
             name: "x",
             start: { repository: REMOTE, commit: COMMIT },
-            inputs: [{ key: randomId(), content: "x" }],
+            prompt: "x",
           },
         }),
       )
@@ -492,7 +492,7 @@ describe("another machine's vibestd runs agents here", () => {
               agent: "general",
               name: "x",
               start: { repository: REMOTE, commit: "fedcba9" },
-              inputs: [{ key: randomId(), content: "x" }],
+              prompt: "x",
             },
           }),
         )
@@ -506,7 +506,7 @@ describe("another machine's vibestd runs agents here", () => {
               agent: "general",
               name: "x",
               start: { repository: "other", commit: COMMIT },
-              inputs: [{ key: randomId(), content: "x" }],
+              prompt: "x",
             },
           }),
         )
@@ -521,7 +521,7 @@ describe("another machine's vibestd runs agents here", () => {
               agent: "general",
               name: "x",
               start: { repository: REMOTE, commit: COMMIT },
-              inputs: [{ key: randomId(), content: "é".repeat(PROMPT_MAX / 2 + 1) }],
+              prompt: "é".repeat(PROMPT_MAX / 2 + 1),
             },
           }),
         )

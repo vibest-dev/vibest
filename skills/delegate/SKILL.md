@@ -57,7 +57,7 @@ Then say what changed, the evidence, and the branch.
 - More work on the same change → `vibest send <id> -- '<message>'`. It waits until the session is idle and does not interrupt the execution.
 - Wrong direction while it is working → `vibest send --steer <id> -- '<the corrected task>'`. It stops the running execution, which sends nothing, and the corrected task is then delivered in queue order, usually together with anything queued earlier. The session stays. To only stop it, `vibest interrupt <id>`.
 - A new set of eyes, or a wrong approach → a new `vibest run`.
-- A usage limit, or a harness that cannot go on → `vibest handoff <id> --harness <harness>` (or `--provider`, `--model`, `--machine`). The same session continues there: its id, worktree, issues, links and messages stay, and the new harness gets its task, messages and replies so far, and reads the worktree for the changes. If the new harness cannot start, the command fails with the reason and the session stays where it was; try another.
+- A usage limit, or a harness that cannot go on → `vibest handoff <id> --harness <harness>` (or `--provider`, `--model`). The same session continues there: its id, worktree, issues, links and messages stay, and the new harness gets its task, messages and replies so far, and reads the worktree for the changes. If the new harness cannot start, the command fails with the reason and the session stays where it was; try another.
 - Pause a running agent → `vibest stop <id>`: its harness ends, and the next `vibest send` resumes it. A session still waiting to start cannot be stopped; `vibest archive <id>` cancels it.
 
 ## Finish

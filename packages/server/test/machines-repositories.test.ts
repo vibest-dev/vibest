@@ -14,13 +14,7 @@ const sync = (
 ) =>
   call(
     b.raw["server.remote"]["remote.sessionSync"]({
-      payload: {
-        session: newSessionId(),
-        agent: "general",
-        name: "x",
-        start,
-        inputs: [{ key: newSessionId(), content: "x" }],
-      },
+      payload: { session: newSessionId(), agent: "general", name: "x", start, prompt: "x" },
     }),
   )
 

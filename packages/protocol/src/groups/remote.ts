@@ -1,6 +1,5 @@
 import { OutboxItem } from "@vibest/schema/machine"
 import { AmbiguousSession, NoSuchSession } from "@vibest/schema/session"
-import { Handback } from "@vibest/schema/session-event"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -37,18 +36,14 @@ export const RemoteGroup = HttpApiGroup.make("server.remote")
   .add(
     HttpApiEndpoint.post("remote.sessionReconcile", "/api/remote/session/reconcile", {
       payload: Schema.Struct({ sessions: Schema.Array(Schema.String) }),
-      success: Schema.Struct({
-        retired: Schema.Array(
-          Schema.Struct({ session: Schema.String, handback: Handback, kept: Schema.optional(Schema.String) }),
-        ),
-      }),
+      success: HttpApiSchema.NoContent,
       error: [Forbidden],
     })
       .middleware(AdmissionMiddleware)
       .annotateMerge(
         OpenApi.annotations({
           identifier: "remote.sessionReconcile",
-          summary: "Retire sessions from the caller that it no longer runs here and hand back what each left",
+          summary: "Archive sessions from the caller that it no longer runs here",
         }),
       ),
   )

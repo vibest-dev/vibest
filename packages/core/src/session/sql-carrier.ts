@@ -1,4 +1,3 @@
-import { randomId } from "@vibest/schema/id"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { Clock, Effect } from "effect"
 import type { SqlClient } from "effect/sql"
@@ -12,11 +11,6 @@ import { openExecution, type sessionSql } from "./sql.ts"
 
 export type CarrierChoice = Omit<SessionEvent.Handoff["data"], "sessionId">
 
-export interface HandoffText {
-  readonly text: string
-  readonly transfer?: string | undefined
-}
-
 export const carrierSql = (
   sql: SqlClient.SqlClient,
   bus: Bus.Interface,
@@ -25,13 +19,7 @@ export const carrierSql = (
 ) => {
   const { publish } = bus
 
-  const switchCarrier = (
-    id: string,
-    handoff: CarrierChoice,
-    input: HandoffText | undefined,
-    interrupted: string,
-    directory?: string,
-  ) =>
+  const switchCarrier = (id: string, handoff: CarrierChoice, input: string | undefined, interrupted: string) =>
     Effect.gen(function* () {
       const [row] = yield* sql<{ endedAt: number | null; current: number | null }>`SELECT ended_at,
           process_id AS current FROM session WHERE id = ${id}`
@@ -41,28 +29,22 @@ export const carrierSql = (
       if (handoff.process !== undefined && !(yield* session.liveCandidate(id, handoff.process))) return undefined
       const at = yield* Clock.currentTimeMillis
       yield* publish(SessionEvent.Handoff, { sessionId: id, ...handoff }, { at })
-
-      if (directory !== undefined) yield* publish(SessionEvent.DirectoryChanged, { sessionId: id, directory }, { at })
       const execution = handoff.process === undefined ? undefined : yield* openExecution(sql, id)
 
       if (execution !== undefined)
         yield* session.finishExecution(id, execution, { outcome: "interrupted", failure: { message: interrupted } }, at)
 
-      const queued =
-        input === undefined
-          ? undefined
-          : yield* queueInbox(sql, publish, {
-              recipient: id,
-              sender: { type: "vibest" },
-              content: noticeEnvelope(input.text),
-              request: `${HANDOFF_REQUEST}${randomId()}`,
-              transfer: input.transfer,
-              at,
-            })
-
+      if (input !== undefined)
+        yield* queueInbox(sql, publish, {
+          recipient: id,
+          sender: { type: "vibest" },
+          content: noticeEnvelope(input),
+          request: `${HANDOFF_REQUEST}${at}`,
+          at,
+        })
       yield* bus.afterCommit(() => Effect.runSync(sessionLive.forgetProcess(id)))
 
-      return { old: row.current, input: queued }
+      return { old: row.current }
     })
 
   const noteEntryChoice = (id: string, start: ProcessStart, at: number) =>

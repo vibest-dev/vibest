@@ -121,7 +121,7 @@ describe("vibest.sock access and endpoint coverage", () => {
               agent: "general",
               name: "x",
               start: { repository: "r", commit: "abc1234" },
-              inputs: [{ key: id, content: "x" }],
+              prompt: "x",
             },
           }),
         ],

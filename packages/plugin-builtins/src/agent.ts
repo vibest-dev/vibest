@@ -42,7 +42,7 @@ Format:
 - vibest's own notices say only what an agent could not say itself: it exited, never started, ended an execution with an error, is waiting on a permission, or a message to it was not delivered
 - An idle agent may have finished without a word, or may be looping on purpose: vibest never tells you it went idle. When the user asks, or before you conclude, read \`vibest ls\` (state) and \`vibest result <id>\` (its last reply)
 - Send to an agent with \`vibest send <id>\`
-- An agent that hit a usage limit, or whose harness cannot go on, continues on another harness with \`vibest handoff <id> --harness <harness>\` (or \`--provider\`, \`--model\`, \`--machine\`): the same session id, worktree, issues, links and messages, and the new harness gets the session's record so far. If the new harness cannot start, the agent stays where it was
+- An agent that hit a usage limit, or whose harness cannot go on, continues on another harness with \`vibest handoff <id> --harness <harness>\` (or \`--provider\`, \`--model\`): the same session id, worktree, issues, links and messages, and the new harness gets the session's record so far. If the new harness cannot start, the agent stays where it was
 - A message may end with "## Remember": keep a lesson that stays true, as the \`delegate\` skill says — maintain both the topic file \`memories/<name>.md\` and its one-line entry in \`memories/MEMORY.md\`, updating or removing stale entries instead of only appending
 
 ## 3. Agents

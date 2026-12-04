@@ -228,14 +228,13 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M20",
     title:
-      "vibest handoff <id> --machine local moves a session from mb back to A: A records it on this machine and runs it in a worktree of A's repository at the commit recorded at run, its handoff input says it moved from mb and that uncommitted changes did not come along, and mb's process ends",
+      "vibest handoff <id> --machine local for a session on mb is refused with a non-zero exit saying a handoff to another machine is not supported yet; A still records it on mb and mb's process keeps running",
     run: async (w) => {
       let s: Setup | undefined
 
       try {
         s = await setup(w)
         await s.okA(["machine", "add", "mb", "b-host"])
-        const commit = (await w.run(w.repository, ["git", "rev-parse", "HEAD"])).stdout.trim()
         const id = await s.run("mhandoff")
         await until("the first notice", () => s!.notices(id, "mhandoff") === 1, 120_000)
         await until(
@@ -245,40 +244,22 @@ const checks: ReadonlyArray<Check> = [
               ?.n === 1,
           30_000,
         )
-        await s.okA(["handoff", id, "--machine", "local"])
+        const refused = await s.onA(["handoff", id, "--machine", "local"])
+        expect(
+          refused.code !== 0 &&
+            `${refused.stdout}${refused.stderr}`.includes("a handoff to another machine is not supported yet"),
+          `handoff --machine local answered ${refused.code}: ${refused.stdout}${refused.stderr}`,
+        )
+
         const here = row<{ machine: string }>(w, "SELECT machine FROM session WHERE id = ?", id)
-        expect(here?.machine === "", `A's row after the handoff: ${JSON.stringify(here)}`)
-        const got = JSON.parse(await s.okA(["result", id])) as { worktree?: string; machine?: string }
-        expect(
-          got.machine === undefined && (got.worktree ?? "") !== "",
-          `result after the handoff: ${JSON.stringify(got)}`,
-        )
-        const head = (await w.run(got.worktree!, ["git", "rev-parse", "HEAD"])).stdout.trim()
+        expect(here?.machine === "mb", `A's row after the refused handoff: ${JSON.stringify(here)}`)
 
-        const common = (
-          await w.run(got.worktree!, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"])
-        ).stdout.trim()
-
-        expect(
-          head === commit && common === path.join(await fs.realpath(w.repository), ".git"),
-          `A's worktree ${got.worktree} at ${head} of ${common}, recorded ${commit}`,
-        )
-
-        const told = row<{ n: number }>(
-          w,
-          "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND content LIKE ?",
+        const running = s.bDb<{ n: number }>(
+          "SELECT count(*) AS n FROM process WHERE session_id = ? AND ended_at IS NULL",
           id,
-          "%moved here from mb%did not come along%",
         )?.n
 
-        expect(told === 1, `${told} handoff inputs saying the session moved from mb`)
-        await until(
-          "B's process ended",
-          () =>
-            s!.bDb<{ n: number }>("SELECT count(*) AS n FROM process WHERE session_id = ? AND ended_at IS NULL", id)
-              ?.n === 0,
-          60_000,
-        )
+        expect(running === 1, `${running} live processes on mb after the refused handoff`)
       } finally {
         await s?.stop()
       }

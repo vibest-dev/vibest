@@ -4260,58 +4260,6 @@ pub struct RemoteSessionReconcileRequest {
     pub sessions: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum RemoteSessionReconcileResponseRetiredItemHandbackExecutionsItemOutcome {
-    #[serde(rename = "completed")]
-    Completed,
-    #[serde(rename = "failed")]
-    Failed,
-    #[serde(rename = "interrupted")]
-    Interrupted,
-    #[serde(rename = "lost")]
-    Lost,
-    #[serde(rename = "not_started")]
-    NotStarted,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSessionReconcileResponseRetiredItemHandbackExecutionsItem {
-    #[serde(rename = "bookedAt")]
-    pub booked_at: f64,
-    #[serde(rename = "endedAt")]
-    pub ended_at: f64,
-    pub outcome: RemoteSessionReconcileResponseRetiredItemHandbackExecutionsItemOutcome,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub failure: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reply: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSessionReconcileResponseRetiredItemHandbackInputsItem {
-    pub key: String,
-    pub content: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSessionReconcileResponseRetiredItemHandback {
-    pub executions: Vec<RemoteSessionReconcileResponseRetiredItemHandbackExecutionsItem>,
-    pub inputs: Vec<RemoteSessionReconcileResponseRetiredItemHandbackInputsItem>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSessionReconcileResponseRetiredItem {
-    pub session: String,
-    pub handback: RemoteSessionReconcileResponseRetiredItemHandback,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kept: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSessionReconcileResponse {
-    pub retired: Vec<RemoteSessionReconcileResponseRetiredItem>,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RemoteSessionSyncRequestStartRepositoriesItem {
     pub folder: String,
@@ -4333,12 +4281,6 @@ pub struct RemoteSessionSyncRequestStart {
     pub commit: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repositories: Option<Vec<RemoteSessionSyncRequestStartRepositoriesItem>>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSessionSyncRequestInputsItem {
-    pub key: String,
-    pub content: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -4377,7 +4319,7 @@ pub struct RemoteSessionSyncRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<String>,
     pub start: RemoteSessionSyncRequestStart,
-    pub inputs: Vec<RemoteSessionSyncRequestInputsItem>,
+    pub prompt: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files: Option<Vec<RemoteSessionSyncRequestFilesItem>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -4385,54 +4327,7 @@ pub struct RemoteSessionSyncRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<RemoteSessionSyncRequestHandoff>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wait: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub release: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub acked: Option<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retired: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<bool>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub enum RemoteSessionSyncResponseHandbackExecutionsItemOutcome {
-    #[serde(rename = "completed")]
-    Completed,
-    #[serde(rename = "failed")]
-    Failed,
-    #[serde(rename = "interrupted")]
-    Interrupted,
-    #[serde(rename = "lost")]
-    Lost,
-    #[serde(rename = "not_started")]
-    NotStarted,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSessionSyncResponseHandbackExecutionsItem {
-    #[serde(rename = "bookedAt")]
-    pub booked_at: f64,
-    #[serde(rename = "endedAt")]
-    pub ended_at: f64,
-    pub outcome: RemoteSessionSyncResponseHandbackExecutionsItemOutcome,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub failure: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reply: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSessionSyncResponseHandbackInputsItem {
-    pub key: String,
-    pub content: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct RemoteSessionSyncResponseHandback {
-    pub executions: Vec<RemoteSessionSyncResponseHandbackExecutionsItem>,
-    pub inputs: Vec<RemoteSessionSyncResponseHandbackInputsItem>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -4489,10 +4384,6 @@ pub struct RemoteSessionSyncResponse {
     pub refused: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub archived: Option<bool>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub handback: Option<RemoteSessionSyncResponseHandback>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kept: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choice: Option<RemoteSessionSyncResponseChoice>,
 }
