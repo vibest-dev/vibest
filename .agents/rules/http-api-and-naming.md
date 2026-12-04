@@ -3,9 +3,9 @@
 1. **Single Contract and Transport**: one `HttpApi.make("server")` (`effect/http-api`) in `@vibest/protocol` (OpenAPI spec at `packages/protocol/openapi.json`, regenerated via `pnpm --filter @vibest/protocol contract`), served on `~/.vibest/vibest.sock` (`0600`) for all local CLI commands, `@vibest/client`, harness integrations (`claude`, `pi`, `cursor`, `agy`), and `vibest connect` SSH tunnels, plus the `vibest-token`-authenticated loopback `127.0.0.1:<port>` listener for local UI (`Origin` rejected with `403`, `UI_CALLS` gated). Zero second Unix socket and zero custom JSON-RPC / NDJSON-RPC server.
 2. **One-Domain-One-File Decomposition**: `packages/protocol/src/groups/<domain>.ts` pairs 1:1 with `packages/server/src/handlers/<domain>.ts` (`server`, `project`, `session`, `inbox`, `hook`, `worktree`, `agent`, `harness`, `runtime`, `plugin`, `subscription`, `machine`, `remote`, `event`, `watch`).
 3. **Naming Convention**:
-   - Group identifier: `"server.<domain>"` (singular lowercase noun).
-   - Endpoint identifier: `"<domain>.<action>"` (lowercase camelCase action when multi-word, e.g. `hook.executionEnd`, matching OpenCode); an endpoint under `/api/experimental/` is `"experimental.<domain>.<action>"` (e.g. `experimental.generate.decisions`), as OpenCode marks experimental routes.
-   - URL path: `/api/<domain>` or `/api/<domain>/<action>` (kebab-case path segments, e.g. `/api/hook/:harness/execution-end`; never versioned `/v1/...`).
+   - Group `server.<domain>` (singular lowercase noun), endpoint `<domain>.<action>` (camelCase action, as OpenCode;
+     `experimental.<domain>.<action>` under `/api/experimental/`), path `/api/<domain>[/<action>]` in kebab-case, never
+     versioned: `packages/protocol/test/openapi-patterns.test.ts` checks all of them.
    - Streaming: `HttpApiSchema.StreamSse({ data: Schema })` over `text/event-stream` with 15 s `: heartbeat\n\n` keepalive on long-lived fanout streams; volatile stream semantics where slow consumers fail rather than growing unbounded memory.
 4. **Errors and Middleware**:
    - Every protocol error is a `Schema.TaggedError` with an explicit `{ httpApiStatus }` annotation.

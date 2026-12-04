@@ -22,12 +22,10 @@ Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `li
 
 ## Help
 
-`vibest --help` is the map, not the manual: the commands in groups (Sessions, Project, Agents & Tools,
-System), each on one line from its `summary`, then the paths of the vibest home and a section for AI agents that
-points at `vibest skill`. `vibest <command> --help` keeps the full description and flags. `connect` is
-callable and keeps its own help but is left out of the root list: it is run by another machine's vibestd over
-ssh. A command's `group`, `summary` and `hidden` are defined in the Rust command spec (`crates/vibest/src/spec/`); the
-footer is added by the help formatter (`crates/vibest/src/help.rs`) for the root command only.
+`vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. A command's `group`, `summary`
+and `hidden` are in the Rust command spec (`crates/vibest/src/spec/`); `packages/cli/test/help-and-skills.test.ts`
+checks the root layout (groups, `connect` hidden since another machine's vibestd runs it, the paths and the agent
+section); `crates/vibest/src/help.rs` puts the agent section last.
 
 ## Lifecycle
 
@@ -79,7 +77,7 @@ The user, or a session for a session it started.
 | `vibest interrupt <id>`           | See [Lifecycle](#interrupt).                                                                                                                                                                                                                                                                                                                                                          | User or agent |
 | `vibest archive <id>`             | See [Lifecycle](#archive).                                                                                                                                                                                                                                                                                                                                                            | User or agent |
 
-`vibest run` options a caller needs: leave the harness out and the session uses the caller's harness, provider and model; name a harness to switch, and then leaving `--provider` and `--model` out uses that harness's default. `--title` names the pane; `--env KEY=VALUE` reaches the harness and is not saved; `--share <id>` runs in that session's directory instead of a new worktree; `--file` attaches a file, copied into the project folder; `--machine` runs it on another machine, and `--project` picks which of that machine's projects when it has several; `--agent` picks the agent definition (`general` by default); `--runtime` picks the terminal runtime; `--session` picks the runtime's session.
+`vibest run --help` lists its options.
 
 ### Issues and attention
 

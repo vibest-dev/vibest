@@ -7,6 +7,6 @@
    - Keep `crates/vibest-harness-hook`, `crates/vibest-connect`, and `crates/vibest-sock` pure-`std` (zero external runtime dependencies) so hook invocations and SSH tunnel proxies stay minimal and start in low milliseconds.
    - `crates/vibest` CLI and `crates/vibest-api` use `crates/vibest-api-types` together with mature crates (`tokio`, `reqwest` with `rustls` + Unix socket + `json` + `stream`, `eventsource-stream`, `futures-util`, `serde` derive, `serde_json` with `preserve_order`, `url`) and small standard-algorithm crates (`base64`, `uuid`, `semver`, `sha2`, etc.) instead of hand-rolling HTTP, SSE, TLS, or standard encodings.
    - Keep `crates/vibest-sock` protocol constants aligned with `packages/schema/src/version.ts` (verified by test). Express intent through clear names and small functions rather than code comments (see [no-comments.md](no-comments.md)).
-5. **Verification**: Every Rust change must pass `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, `cargo test --workspace`, and `cargo build --workspace --release` (also exposed as `pnpm run rust:fmt`, `rust:lint`, `rust:test`, `rust:build`). CI enforces the first three in the parallel `rust` job in `.github/workflows/ci.yml`.
+5. **Verification**: Every Rust change must pass `pnpm run rust:fmt`, `rust:lint`, `rust:test` and `rust:build` (the cargo commands are in `package.json`); CI runs the first three in the `rust` job of `.github/workflows/ci.yml`.
 
 Status: in force.
