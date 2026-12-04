@@ -41,6 +41,7 @@ pub mod capabilities {
     pub const SPAWN_FILES: &str = "spawnFiles";
     pub const SPAWN_ISSUE: &str = "spawnIssue";
     pub const SPAWN_RUNTIME: &str = "spawnRuntime";
+    pub const STEER: &str = "steer";
     pub const STOP: &str = "stop";
     pub const WATCH: &str = "watch";
     pub const WORKTREES: &str = "worktrees";
@@ -216,8 +217,8 @@ pub mod endpoints {
         path: "/api/event",
         sse: true,
     };
-    pub const GENERATE_DECISIONS: Endpoint = Endpoint {
-        id: "generate.decisions",
+    pub const EXPERIMENTAL_GENERATE_DECISIONS: Endpoint = Endpoint {
+        id: "experimental.generate.decisions",
         method: HttpMethod::Post,
         path: "/api/experimental/generate/decisions",
         sse: false,
@@ -709,7 +710,7 @@ pub mod endpoints {
         DAEMON_PING,
         DAEMON_STOP,
         EVENT_SUBSCRIBE,
-        GENERATE_DECISIONS,
+        EXPERIMENTAL_GENERATE_DECISIONS,
         HARNESS_LIST,
         HARNESS_SETUP,
         HARNESS_INSTALL,
@@ -3506,9 +3507,9 @@ pub struct EventSubscribeEvent {
     pub data: serde_json::Value,
 }
 
-pub type GenerateDecisionsRequest = GenerateDecisionRequest;
+pub type ExperimentalGenerateDecisionsRequest = GenerateDecisionRequest;
 
-pub type GenerateDecisionsResponse2 = GenerateDecisionsResponse;
+pub type ExperimentalGenerateDecisionsResponse = GenerateDecisionsResponse;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HarnessListQuery {
@@ -5506,6 +5507,8 @@ pub struct SessionSendRequest {
     pub request: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<SessionSendRequestFrom>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steer: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

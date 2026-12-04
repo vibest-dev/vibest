@@ -102,7 +102,7 @@ const decide = (w: World, providerID: string, modelID: string, questions: Readon
     questions: [...questions],
   })
 
-export const decisionCall = `tools.vibest.generate_decisions({
+export const decisionCall = `tools.vibest.experimental_generate_decisions({
   model: { providerID: "local", id: "judge" },
   input: [{ type: "text", text: "CI is green." }],
   questions: [{ type: "predicate", name: "is_ready", instructions: "Is the build ready to ship?" }],
@@ -149,7 +149,7 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "PRV3",
-    title: "generate.decisions answers through a saved key and the models.dev route",
+    title: "experimental.generate.decisions answers through a saved key and the models.dev route",
     run: async (w) => {
       const decisions = decisionServer()
       const catalog = catalogServer(decisions.url)
@@ -159,7 +159,7 @@ const checks: ReadonlyArray<Check> = [
         await saveKey(w, "typesafe-ai")
 
         const reply = await decide(w, "typesafe-ai", "judge-1", [question])
-        expect("result" in reply, `generate.decisions: ${JSON.stringify(reply)}`)
+        expect("result" in reply, `experimental.generate.decisions: ${JSON.stringify(reply)}`)
 
         const data = (
           reply as {
@@ -211,7 +211,7 @@ const checks: ReadonlyArray<Check> = [
         const listed = await w.ok(["auth", "list"])
         expect(/^Local judge\s+Local judge\s+stored$/m.test(listed), `auth list offline: ${listed}`)
         const reply = await decide(w, "local", "judge", [question])
-        expect("result" in reply, `generate.decisions offline: ${JSON.stringify(reply)}`)
+        expect("result" in reply, `experimental.generate.decisions offline: ${JSON.stringify(reply)}`)
         expect(
           decisions.seen[0]?.authorization === `Bearer ${FAKE_KEY}`,
           "the saved key reaches the configured provider",

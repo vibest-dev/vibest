@@ -42,24 +42,31 @@ export const make = Effect.gen(function* () {
   const { publish, transaction: tx } = bus
   const now = Clock.currentTimeMillis
 
+  const sendOnce = Effect.fn("InboxStore.sendOnce")(
+    (recipient: string, message: string, sender: Sender = { type: "user" }, request?: string) =>
+      tx(
+        Effect.gen(function* () {
+          const before = request === undefined ? undefined : yield* queuedFrom(sql, sender, request)
+
+          if (before !== undefined) return { row: (yield* inboxIn(sql, before.session, [before.id]))[0], queued: false }
+
+          if (!(yield* isLiveSession(sql, recipient))) return undefined
+
+          return { row: yield* queueSend(sql, publish, recipient, sender, message, request), queued: true }
+        }),
+      ).pipe(Effect.orDie),
+  )
+
   return {
     insertInbox: Effect.fn("InboxStore.insertInbox")((row: NewInboxRow) =>
       tx(insertInboxRow(sql, publish, row)).pipe(Effect.orDie),
     ),
 
+    sendOnce,
+
     insertSend: Effect.fn("InboxStore.insertSend")(
       (recipient: string, message: string, sender: Sender = { type: "user" }, request?: string) =>
-        tx(
-          Effect.gen(function* () {
-            const before = request === undefined ? undefined : yield* queuedFrom(sql, sender, request)
-
-            if (before !== undefined) return (yield* inboxIn(sql, before.session, [before.id]))[0]
-
-            if (!(yield* isLiveSession(sql, recipient))) return undefined
-
-            return yield* queueSend(sql, publish, recipient, sender, message, request)
-          }),
-        ).pipe(Effect.orDie),
+        sendOnce(recipient, message, sender, request).pipe(Effect.map((sent) => sent?.row)),
     ),
 
     insertNoticeTo: Effect.fn("InboxStore.insertNoticeTo")((recipient: string, message: string) =>

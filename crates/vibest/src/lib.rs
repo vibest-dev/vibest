@@ -731,6 +731,7 @@ mod tests {
             Route::Command(Command::Send {
                 id: "ses_1".to_string(),
                 message: "--help".to_string(),
+                steer: false,
             })
         );
 

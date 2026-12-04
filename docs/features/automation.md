@@ -39,8 +39,8 @@ Transient failures in scheduled CodeMode runs back off by 1 minute and auto-paus
 
 ## AUTO8. Decision models inside a code gate
 
-With `generate.decisions` enabled for CodeMode (CM7), an automation's code gate can call
-`tools.vibest.generate_decisions` with the creating session as caller, and decide from the answer's probabilities
+With `experimental.generate.decisions` enabled for CodeMode (CM7), an automation's code gate can call
+`tools.vibest.experimental_generate_decisions` with the creating session as caller, and decide from the answer's probabilities
 whether to `send` a prompt, still spending no agent tokens when it does not. Working means `run-now` of such a gate
 stores the decision model's probability in the automation's state.
 

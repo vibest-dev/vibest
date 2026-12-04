@@ -119,15 +119,21 @@ export interface Interface {
     | Issue.AmbiguousIssue
   >
   readonly handoff: Handoff
-  readonly send: (id: string, message: string, sender?: Sender, request?: string) => Effect.Effect<void, NoSuchSession>
+  readonly send: (
+    id: string,
+    message: string,
+    sender?: Sender,
+    request?: string,
+  ) => Effect.Effect<boolean, NoSuchSession>
   readonly admit: (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
     message: string,
     request?: string,
-  ) => Effect.Effect<{ readonly id: string }, NoSuchSession | AmbiguousSession | SendRefused>
+  ) => Effect.Effect<{ readonly id: string; readonly queued?: boolean }, NoSuchSession | AmbiguousSession | SendRefused>
   readonly interrupt: (
     id: string,
+    only?: number,
   ) => Effect.Effect<{ message: string }, NoRuntime | NoSuchSession | SessionBusy | RuntimeUnreachable>
   readonly archive: (
     id: string,

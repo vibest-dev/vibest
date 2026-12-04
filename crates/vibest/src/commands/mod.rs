@@ -39,16 +39,35 @@ const PING_TIMEOUT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
-    Ls { all: bool, issue: Option<String> },
-    Result { id: String },
-    Peek { id: String, lines: Option<i64> },
+    Ls {
+        all: bool,
+        issue: Option<String>,
+    },
+    Result {
+        id: String,
+    },
+    Peek {
+        id: String,
+        lines: Option<i64>,
+    },
     Project(project::ProjectCommand),
     Run(Box<run::RunCommand>),
-    Send { id: String, message: String },
-    Interrupt { id: String },
-    Stop { id: String },
+    Send {
+        id: String,
+        message: String,
+        steer: bool,
+    },
+    Interrupt {
+        id: String,
+    },
+    Stop {
+        id: String,
+    },
     Handoff(session_actions::Handoff),
-    Archive { id: String, keep_worktree: bool },
+    Archive {
+        id: String,
+        keep_worktree: bool,
+    },
     SessionLink(session_links::SessionLinkCommand),
     Automation(automation::AutomationCommand),
     Mcp(mcp::McpCommand),
@@ -62,7 +81,9 @@ pub enum Command {
     Skill(skill::SkillCommand),
     Default(default::DefaultCommand),
     Onboard,
-    HarnessSetup { harness: Option<String> },
+    HarnessSetup {
+        harness: Option<String>,
+    },
     Server(server::ServerCommand),
     Status,
     Doctor,
@@ -130,7 +151,7 @@ pub fn run(command: &Command) -> ExitCode {
         Command::Peek { id, lines } => peek::run(id, *lines),
         Command::Project(cmd) => project::run(cmd),
         Command::Run(cmd) => run::run(cmd),
-        Command::Send { id, message } => session_actions::run_send(id, message),
+        Command::Send { id, message, steer } => session_actions::run_send(id, message, *steer),
         Command::Interrupt { id } => session_actions::run_interrupt(id),
         Command::Stop { id } => session_actions::run_stop(id),
         Command::Handoff(handoff) => session_actions::run_handoff(handoff),

@@ -105,6 +105,11 @@ const makeRouting = Effect.gen(function* () {
     senderBy: string,
   ) =>
     Effect.gen(function* () {
+      if (p.steer === true)
+        return yield* new Forbidden({
+          method: "session.send",
+          message: `${p.id} is on another machine; vibest send --steer reaches only sessions on this machine`,
+        })
       const from = yield* senderHere(senderBy)
 
       return yield* remote.forward(targetAt, project, forwardBy, (c, { id }) =>

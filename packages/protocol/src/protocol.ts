@@ -115,4 +115,5 @@ export const CAPABILITIES = {
   automation: true,
   harnessSetup: true,
   spawnIssue: true,
+  steer: true,
 } as const

@@ -55,9 +55,9 @@ runs directly out of the compiled single binary with no asset extraction. `@vibe
 `Host`, `parseProgram`, `toBytes`, `fromBytes`, `SnapshotError`, and `SuspendError` so workflows can suspend a running
 program to bytes (`program.suspend()` -> `toBytes(state)`) and resume it later (`runtime.resume(fromBytes(bytes)).run()`).
 
-## CM7. `tools.vibest.generate_decisions`, off by default
+## CM7. `tools.vibest.experimental_generate_decisions`, off by default
 
-`generate.decisions` (PRV3) is the one `POST` operation besides `mcp.read` that `codemode.vibest` can list. It is not in
-the default allowlist, so a script reaches `tools.vibest.generate_decisions(request)` only after the user adds
-`"generate.decisions"` to `codemode.vibest` in `~/.vibest/vibest.json` (read when vibestd starts). Working means the tool
+`experimental.generate.decisions` (PRV3) is the one `POST` operation besides `mcp.read` that `codemode.vibest` can list. It is not in
+the default allowlist, so a script reaches `tools.vibest.experimental_generate_decisions(request)` only after the user adds
+`"experimental.generate.decisions"` to `codemode.vibest` in `~/.vibest/vibest.json` (read when vibestd starts). Working means the tool
 is absent without that entry and returns the decision result with it.

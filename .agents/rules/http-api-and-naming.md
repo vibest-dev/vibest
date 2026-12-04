@@ -4,7 +4,7 @@
 2. **One-Domain-One-File Decomposition**: `packages/protocol/src/groups/<domain>.ts` pairs 1:1 with `packages/server/src/handlers/<domain>.ts` (`server`, `project`, `session`, `inbox`, `hook`, `worktree`, `agent`, `harness`, `runtime`, `plugin`, `subscription`, `machine`, `remote`, `event`, `watch`).
 3. **Naming Convention**:
    - Group identifier: `"server.<domain>"` (singular lowercase noun).
-   - Endpoint identifier: `"<domain>.<action>"` (lowercase camelCase action when multi-word, e.g. `hook.executionEnd`, matching OpenCode).
+   - Endpoint identifier: `"<domain>.<action>"` (lowercase camelCase action when multi-word, e.g. `hook.executionEnd`, matching OpenCode); an endpoint under `/api/experimental/` is `"experimental.<domain>.<action>"` (e.g. `experimental.generate.decisions`), as OpenCode marks experimental routes.
    - URL path: `/api/<domain>` or `/api/<domain>/<action>` (kebab-case path segments, e.g. `/api/hook/:harness/execution-end`; never versioned `/v1/...`).
    - Streaming: `HttpApiSchema.StreamSse({ data: Schema })` over `text/event-stream` with 15 s `: heartbeat\n\n` keepalive on long-lived fanout streams; volatile stream semantics where slow consumers fail rather than growing unbounded memory.
 4. **Errors and Middleware**:
