@@ -1,6 +1,6 @@
 import { Context, Effect, Layer } from "effect"
 
-import { LayerNode } from "../src/layer-node.ts"
+import { LayerNode } from "./layer-node.ts"
 
 class A extends Context.Service<A, {}>()("test/LayerNodeA") {}
 
