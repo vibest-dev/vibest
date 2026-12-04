@@ -230,6 +230,8 @@ export const layer = Layer.effect(
     const spill = yield* Spill.Service
     const defaultDir = path.join(layout.home, DIRECTORY)
 
+    yield* Effect.forkScoped(spill.cleanup(defaultDir))
+
     const saveMedia = (directory: string, label: string, bytes: Uint8Array, mimeType: string) =>
       spill.save({ directory, label, extension: extensionForMime(mimeType), content: bytes }).pipe(
         Effect.map(({ file, failure }) =>

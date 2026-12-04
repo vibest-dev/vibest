@@ -7,10 +7,11 @@ import { PrivateFile } from "./effect/private-file.ts"
 export * as Spill from "./spill.ts"
 
 export const RETENTION = Duration.days(7)
-export const PREFIX = "spill_"
 const RETENTION_MS = Duration.toMillis(RETENTION)
 const CLEANUP_INTERVAL_MS = Duration.toMillis(Duration.hours(1))
 const CLEANUP_CONCURRENCY = 8
+const LABEL_LIMIT = 64
+const SPILLED = /^spill_[0-9a-f]{11,}_[0-9a-z]{8}_/
 
 export interface Input {
   readonly directory: string
@@ -26,12 +27,19 @@ export interface Saved {
 
 export interface Interface {
   readonly save: (input: Input) => Effect.Effect<Saved>
-  readonly cleanup: () => Effect.Effect<void>
+  readonly cleanup: (directory: string) => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Spill") {}
 
-const sanitize = (value: string): string => value.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "output"
+const sanitize = (value: string): string =>
+  value
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .slice(0, LABEL_LIMIT)
+    .replace(/^-+|-+$/g, "") || "output"
+
+const fileName = (now: number, label: string, extension: string) =>
+  `spill_${now.toString(16)}_${Math.random().toString(36).slice(2, 10).padEnd(8, "0")}_${sanitize(label)}${extension}`
 
 export const layer = Layer.effect(
   Service,
@@ -44,7 +52,7 @@ export const layer = Layer.effect(
 
     const sweep = Effect.fn("Spill.sweep")(function* (directory: string) {
       const entries = yield* fs.readDirectory(directory).pipe(
-        Effect.map((items) => items.filter((entry) => entry.startsWith(PREFIX))),
+        Effect.map((items) => items.filter((entry) => SPILLED.test(entry))),
         Effect.orElseSucceed((): ReadonlyArray<string> => []),
       )
 
@@ -64,14 +72,14 @@ export const layer = Layer.effect(
       )
     })
 
-    const cleanup = Effect.fn("Spill.cleanup")(function* () {
-      yield* Effect.forEach([...directories], sweep, { discard: true })
+    const cleanup = Effect.fn("Spill.cleanup")(function* (directory: string) {
+      directories.add(directory)
+      yield* sweep(directory)
     })
 
     const scheduleCleanup = Effect.fn("Spill.scheduleCleanup")(function* (directory: string) {
       if (!directories.has(directory)) {
-        directories.add(directory)
-        sweeps(sweep(directory))
+        sweeps(cleanup(directory))
 
         return
       }
@@ -80,17 +88,11 @@ export const layer = Layer.effect(
 
       if (now - state.lastCleanupAt < CLEANUP_INTERVAL_MS) return
       state.lastCleanupAt = now
-      sweeps(cleanup())
+      sweeps(Effect.forEach([...directories], sweep, { discard: true }))
     })
 
     const save = Effect.fn("Spill.save")(function* (input: Input): Effect.fn.Return<Saved> {
-      const now = yield* Clock.currentTimeMillis
-      const rand = Math.random().toString(36).slice(2, 10)
-
-      const file = path.join(
-        input.directory,
-        `${PREFIX}${now.toString(16)}_${sanitize(input.label)}_${rand}${input.extension}`,
-      )
+      const file = path.join(input.directory, fileName(yield* Clock.currentTimeMillis, input.label, input.extension))
 
       const failure = yield* PrivateFile.writePrivateAtomic(fs, path, file, input.content).pipe(
         Effect.as(undefined),

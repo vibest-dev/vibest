@@ -267,9 +267,9 @@ describe("ToolOutput unified exit guard", () => {
       const toolOutputDir = path.join(root, ToolOutput.DIRECTORY)
       fs.mkdirSync(toolOutputDir, { recursive: true, mode: 0o700 })
 
-      const oldFile = path.join(toolOutputDir, "spill_old_expired.txt")
-      const recentFile = path.join(toolOutputDir, "spill_recent_keep.txt")
-      const otherFile = path.join(toolOutputDir, "unrelated_keep.txt")
+      const oldFile = path.join(toolOutputDir, "spill_18000000000_old00000_expired.txt")
+      const recentFile = path.join(toolOutputDir, "spill_18000000000_recent00_keep.txt")
+      const otherFile = path.join(toolOutputDir, "spill_notes.md")
       fs.writeFileSync(oldFile, "old", "utf8")
       fs.writeFileSync(recentFile, "recent", "utf8")
       fs.writeFileSync(otherFile, "other", "utf8")
@@ -304,11 +304,22 @@ describe("ToolOutput unified exit guard", () => {
           })
 
           expect(mediaResult.outputFile).toBeDefined()
-          yield* (yield* Spill.Service).cleanup()
+          yield* (yield* Spill.Service).cleanup(toolOutputDir)
           expect(fs.existsSync(oldFile)).toBe(false)
           expect(fs.existsSync(recentFile)).toBe(true)
           expect(fs.existsSync(otherFile)).toBe(true)
           expect(mediaResult.outputFile!.endsWith(".png")).toBe(true)
+
+          const longNamed = yield* toolOutput.truncateCallResult({
+            server: "s".repeat(200),
+            tool: "t".repeat(200),
+            result: {
+              isError: false,
+              content: [{ type: "media", mimeType: "image/png", data: rawBytes.toString("base64") }],
+            },
+          })
+
+          expect(longNamed.outputFile).toBeDefined()
           expect(Buffer.compare(fs.readFileSync(mediaResult.outputFile!), rawBytes)).toBe(0)
 
           if (process.platform !== "win32") {
