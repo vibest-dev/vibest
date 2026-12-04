@@ -19,7 +19,7 @@ function accessTable(): Readonly<Record<string, AccessLevel>> {
   )
 }
 
-export const ACCESS = accessTable()
+export const ACCESS = accessTable() satisfies Record<EndpointId, AccessLevel>
 
 export const CODEMODE: ReadonlyMap<string, CodeModeOffer> = new Map(
   endpoints.flatMap((endpoint) =>
