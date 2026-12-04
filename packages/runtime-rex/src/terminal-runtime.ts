@@ -131,6 +131,10 @@ const Created = Schema.Struct({
   initial_windows: Schema.optional(Schema.NullOr(Schema.Array(Opened))),
 })
 
+const Sessions = Schema.Struct({
+  sessions: Schema.NullOr(Schema.Array(Schema.Struct({ session_id: Schema.String, label: Schema.String }))),
+})
+
 const Resolved = Schema.Struct({
   results: Schema.NullOr(
     Schema.Array(
@@ -433,13 +437,28 @@ export const make = (deps: {
         : Effect.succeed(id)
     }
 
+    const sessionLabelled = (connection: Connection, label: string) =>
+      call(connection, "session.list", {}).pipe(
+        decoded(Sessions),
+        Effect.map((r) => r.sessions?.find((s) => s.label === label)?.session_id),
+      )
+
     const sessionNamed = (connection: Connection, name: string) =>
       call(connection, "target.resolve", { kinds: ["session"], queries: [name] }).pipe(
         decoded(Resolved),
-        Effect.map((r) => {
+        Effect.flatMap((r) => {
           const found = r.results?.[0]
 
-          return found?.status === "resolved" ? found.target?.session_id : undefined
+          if (found?.status === "resolved") return Effect.succeed(found.target?.session_id)
+
+          return found?.status === "ambiguous"
+            ? Effect.fail(
+                new RuntimeApi.RuntimeError({
+                  code: "failed",
+                  message: `${name} names several Rex sessions: name one by its full id`,
+                }),
+              )
+            : Effect.succeed(undefined)
         }),
       )
 
@@ -510,7 +529,7 @@ export const make = (deps: {
 
           const label = projectLabel(input.project)
 
-          const ownSession = sessionNamed(connection, label).pipe(
+          const ownSession = sessionLabelled(connection, label).pipe(
             Effect.flatMap((sessionId) =>
               sessionId !== undefined
                 ? inWindow(sessionId)
