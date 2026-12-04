@@ -43,7 +43,7 @@ describe("vibest completion", () => {
 
           const commands = topLevel[shell](command.stdout)
 
-          for (const name of ["run", "ls", "task", "attention", "skill", "harness", "completion"])
+          for (const name of ["run", "ls", "issue", "attention", "skill", "harness", "completion"])
             assert.include(commands, name)
 
           for (const name of ["models", "subscriptions", "plugins", "events", "connect", "herdr"])

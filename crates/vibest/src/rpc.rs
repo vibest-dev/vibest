@@ -631,13 +631,13 @@ mod tests {
             ),
             (
                 404,
-                r#"{"_tag":"NoSuchTask","ref":"T-9"}"#,
-                "NoSuchTask: no task T-9 in this project",
+                r#"{"_tag":"NoSuchIssue","ref":"I-9"}"#,
+                "NoSuchIssue: no issue I-9 in this project",
             ),
             (
                 409,
-                r#"{"_tag":"AmbiguousTask","prefix":"tsk_a","matches":["tsk_a1","tsk_a2"]}"#,
-                "AmbiguousTask: tsk_a matches tsk_a1, tsk_a2; retry with more characters of the task id",
+                r#"{"_tag":"AmbiguousIssue","prefix":"iss_a","matches":["iss_a1","iss_a2"]}"#,
+                "AmbiguousIssue: iss_a matches iss_a1, iss_a2; retry with more characters of the issue id",
             ),
             (
                 404,

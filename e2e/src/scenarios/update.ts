@@ -22,7 +22,7 @@ import {
   type World,
 } from "../world.ts"
 import { installers, packageRegistry, runnerDir } from "../world/package-managers.ts"
-import { NEWER_VERSION, OLDER_VERSION, releaseBuild } from "../world/release-build.ts"
+import { NEWER_VERSION, OLDER_VERSION, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
 const out = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
@@ -164,7 +164,7 @@ const managerUpdate = (kind: keyof typeof installers) => async (w: World) => {
 
   if (!Bun.which(manager)) throw new Skip(`${manager} not on PATH`)
   const root = await workDir(w, `u18-${kind}`)
-  const newer = path.join(await releaseBuild(NEWER_VERSION), "npm")
+  const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "npm")
   const registry = await packageRegistry([packs, newer], NEWER_VERSION)
 
   try {
@@ -288,7 +288,7 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
   )
   const created = await vibest(["task", "create", "Ship login"])
   expect(created.code === 0, `vibest task create exited ${created.code}: ${out(created)}`)
-  const task = (JSON.parse(created.stdout) as { id: string }).id
+  const issue = (JSON.parse(created.stdout) as { id: string }).id.replace(/^tsk_/, "iss_")
   const before = { entry: entryRow()!, sub: read("s.id = ?", sub)! }
   const panes = { entry: paneOf(w, before.entry.id), sub: paneOf(w, sub) }
   const serverBefore = await w.serverPid()
@@ -336,10 +336,10 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
     const listed = await run(["ls"])
     const ids = (JSON.parse(listed.stdout) as { sessions: Array<{ id: string }> }).sessions.map((s) => s.id)
     expect(ids.includes(before.entry.id) && ids.includes(sub), `vibest ls after the update: ${out(listed)}`)
-    const tasks = await run(["task", "ls"])
+    const issues = await run(["issue", "ls"])
     expect(
-      (JSON.parse(tasks.stdout) as Array<{ id: string }>).some((t) => t.id === task),
-      `vibest task ls after the update: ${out(tasks)}`,
+      (JSON.parse(issues.stdout) as Array<{ id: string }>).some((t) => t.id === issue),
+      `vibest issue ls after the update: ${out(issues)}`,
     )
   }
 
@@ -429,7 +429,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "U11",
     title:
-      "an older release installed with install.sh, running vibestd and Pi agents, updates itself with one vibest update to this build: vibestd answers with this version, the agents restart in their panes on the same sessions and conversations, sessions and tasks are still listed, and a second vibest update keeps vibestd",
+      "an older release installed with install.sh, running vibestd and Pi agents, updates itself with one vibest update to this build: vibestd answers with this version, the agents restart in their panes on the same sessions and conversations, sessions are still listed, the tasks the older release made are listed as issues, and a second vibest update keeps vibestd",
     run: async (w) => {
       for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = holdsSlowMessageModel()
@@ -554,7 +554,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const root = await workDir(w, "u15-install")
       const install = await thisInstall(w, root)
-      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
 
       const routes = new Map([
         ["/version", () => new Response(`${NEWER_VERSION}\n`)],
@@ -608,7 +608,7 @@ const checks: ReadonlyArray<Check> = [
       const install = await thisInstall(w, root)
       const unpacked = path.join(root, "broken-release")
       await fs.mkdir(unpacked)
-      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
       const extracted = await w.run(root, ["tar", "-xzf", newer, "-C", unpacked])
       expect(extracted.code === 0, `tar: ${out(extracted)}`)
       await fs.writeFile(
@@ -673,7 +673,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const root = await workDir(w, "u17-install")
       const install = await thisInstall(w, root)
-      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
       const sum = await sha256(newer)
 
       const release = serve(
@@ -749,7 +749,7 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const root = await workDir(w, "u19-install")
       const install = await thisInstall(w, root)
-      const newer = path.join(await releaseBuild(NEWER_VERSION), "github", archive)
+      const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
       const sum = await sha256(newer)
 
       const release = serve(

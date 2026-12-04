@@ -30,6 +30,7 @@ import {
 import { PlatformNode } from "../effect/platform.ts"
 import { harnessCatalog, harnessOptions, Harness, preflight } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
+import { IssueStore } from "../issue/store.ts"
 import { ALLOCATION_LEAF, ALLOCATION_NAME_ATTEMPTS, safeRepositoryDirectory } from "../paths.ts"
 import { Plugins, type Routing } from "../plugin.ts"
 import { listProjectRepositories, type PinnedFolder } from "../project/create.ts"
@@ -39,7 +40,6 @@ import { RemoteStore } from "../remote/store.ts"
 import { Drain } from "../runtime/drain.ts"
 import { machinesListing as machines, Runtimes } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
-import { TaskStore } from "../task/store.ts"
 import { allocationParentBlocked, mainCheckout, repositoryDirectoryName } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { directoryLock, SessionLocks } from "./locks.ts"
@@ -114,7 +114,7 @@ export interface SpawnInput {
   readonly from?: ReadonlyArray<string> | undefined
   readonly to?: ReadonlyArray<string> | undefined
   readonly with?: ReadonlyArray<string> | undefined
-  readonly task?: string | undefined
+  readonly issue?: string | undefined
 }
 
 export interface Spawned extends Routing {
@@ -142,7 +142,7 @@ export const make = Effect.gen(function* () {
   const locks = yield* SessionLocks.Service
   const { worktreeOf, launch } = yield* Placement.Service
   const starts = yield* Starts.Service
-  const taskStore = yield* TaskStore.Service
+  const issueStore = yield* IssueStore.Service
   const remoteStore = yield* RemoteStore.Service
   const secrets = yield* Secret.Service
   const logged = Reactor.logFailure
@@ -208,17 +208,17 @@ export const make = Effect.gen(function* () {
       return worktree
     })
 
-  const bindTask = (projectId: string, taskId: string, sessionId: string, parentSessionId: string | undefined) =>
-    taskStore
+  const bindIssue = (projectId: string, issueId: string, sessionId: string, parentSessionId: string | undefined) =>
+    issueStore
       .update(
         projectId,
-        taskId,
+        issueId,
         { addSessions: [sessionId] },
         parentSessionId === undefined ? { type: "vibest" } : { type: "agent", session: parentSessionId },
       )
       .pipe(
         Effect.catch((cause) =>
-          Effect.logWarning("cannot link the new session to its task", { "session.id": sessionId, cause }),
+          Effect.logWarning("cannot link the new session to its issue", { "session.id": sessionId, cause }),
         ),
       )
 
@@ -250,7 +250,7 @@ export const make = Effect.gen(function* () {
           ? namedShare
           : undefined
 
-      const boundTask = input.task === undefined ? undefined : yield* taskStore.get(input.projectId, input.task)
+      const boundIssue = input.issue === undefined ? undefined : yield* issueStore.get(input.projectId, input.issue)
       const resolveLink = resolveLiveTarget(sessionStore, input.projectId)
 
       const fromLinks = yield* Effect.forEach(input.from ?? [], resolveLink)
@@ -497,8 +497,8 @@ export const make = Effect.gen(function* () {
                   links: { from: fromLinks, to: toLinks, with: withLinks },
                 })
 
-                if (boundTask !== undefined && (inserted === true || inserted === "waiting"))
-                  yield* bindTask(input.projectId, boundTask.id, id, input.parentSessionId)
+                if (boundIssue !== undefined && (inserted === true || inserted === "waiting"))
+                  yield* bindIssue(input.projectId, boundIssue.id, id, input.parentSessionId)
 
                 if (inserted === "parent-ended")
                   return yield* new NoSuchSession({
@@ -582,7 +582,7 @@ export const deps = [
   Runtimes.node,
   SessionLocks.node,
   Starts.node,
-  TaskStore.node,
+  IssueStore.node,
   RemoteStore.node,
   PlatformNode.secureRandom,
   PlatformNode.fileSystem,

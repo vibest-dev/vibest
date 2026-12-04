@@ -12,6 +12,7 @@ import { HarnessGroup } from "./groups/harness.ts"
 import { HookGroup } from "./groups/hook.ts"
 import { InboxGroup } from "./groups/inbox.ts"
 import { IntegrationGroup } from "./groups/integration.ts"
+import { IssueGroup } from "./groups/issue.ts"
 import { MachineGroup } from "./groups/machine.ts"
 import { McpGroup } from "./groups/mcp.ts"
 import { PluginGroup } from "./groups/plugin.ts"
@@ -22,7 +23,6 @@ import { SecretGroup } from "./groups/secret.ts"
 import { ServerGroup } from "./groups/server.ts"
 import { SessionGroup } from "./groups/session.ts"
 import { SubscriptionGroup } from "./groups/subscription.ts"
-import { TaskGroup } from "./groups/task.ts"
 import { WatchGroup } from "./groups/watch.ts"
 import { WorktreeGroup } from "./groups/worktree.ts"
 import { SchemaErrorMiddleware } from "./middleware.ts"
@@ -45,7 +45,7 @@ export const VibestApi = HttpApi.make("server")
   .add(CredentialGroup)
   .add(SecretGroup)
   .add(GenerateGroup)
-  .add(TaskGroup)
+  .add(IssueGroup)
   .add(AttentionGroup)
   .add(SubscriptionGroup)
   .add(MachineGroup)

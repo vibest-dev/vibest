@@ -32,7 +32,7 @@ fn ping_with_caps(caps: &str) -> String {
 
 fn full_ping() -> String {
     ping_with_caps(
-        r#""requests":true,"events":true,"agents":true,"spawnRuntime":true,"remoteSpawnProject":true,"spawnTask":true,"spawnFiles":true"#,
+        r#""requests":true,"events":true,"agents":true,"spawnRuntime":true,"remoteSpawnProject":true,"spawnIssue":true,"spawnFiles":true"#,
     )
 }
 
@@ -138,13 +138,13 @@ fn run_validation_attachments_capability_gates_and_harness_guard() {
             "LaunchFailed: this vibestd does not take --project on vibest run; run vibest update\n",
         ),
         (
-            &["run", "--task", "T-1", "do work"][..],
+            &["run", "--issue", "I-1", "do work"][..],
             r#""requests":true,"spawnRuntime":true,"remoteSpawnProject":true"#,
-            "LaunchFailed: this vibestd does not take --task on vibest run; run vibest update\n",
+            "LaunchFailed: this vibestd does not take --issue on vibest run; run vibest update\n",
         ),
         (
             &["run", "--file", "doc.txt", "do work"][..],
-            r#""requests":true,"spawnRuntime":true,"remoteSpawnProject":true,"spawnTask":true"#,
+            r#""requests":true,"spawnRuntime":true,"remoteSpawnProject":true,"spawnIssue":true"#,
             "LaunchFailed: this vibestd does not take --file on vibest run; run vibest update\n",
         ),
     ] {
@@ -208,7 +208,7 @@ fn run_spawns_with_full_payload_base64_attachments_uuid_and_drop_retry() {
         ],
     );
 
-    let args: Vec<&str> = "run claude - --title Fix --provider anthropic --model opus --env K=V --share ses_shared --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --from ses_a --to ses_b --with ses_c --task T-43 --session rt_1"
+    let args: Vec<&str> = "run claude - --title Fix --provider anthropic --model opus --env K=V --share ses_shared --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --from ses_a --to ses_b --with ses_c --issue I-43 --session rt_1"
         .split(' ')
         .collect();
     let out = run_with_stdin(
@@ -249,7 +249,7 @@ fn run_spawns_with_full_payload_base64_attachments_uuid_and_drop_retry() {
     assert_eq!(first_body["machine"], "mini");
     assert_eq!(first_body["project"], "prj_remote");
     assert_eq!(first_body["agent"], "reviewer");
-    assert_eq!(first_body["task"], "T-43");
+    assert_eq!(first_body["issue"], "I-43");
     assert_eq!(first_body["runtimeSession"], "rt_1");
     assert_eq!(first_body["files"][0]["name"], "spec.bin");
     assert_eq!(
@@ -313,7 +313,7 @@ srv.bind(sock_path)
 srv.listen(8)
 srv.settimeout(5.0)
 
-ping_body = b'{"protocol":20,"version":"0.0.2-dev","capabilities":{"requests":true}}'
+ping_body = b'{"protocol":21,"version":"0.0.2-dev","capabilities":{"requests":true}}'
 ls_body = b'{"sessions":[],"machines":[]}'
 sub_body = b'[]'
 

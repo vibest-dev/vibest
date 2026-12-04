@@ -29,8 +29,8 @@ const NO_SPAWN_RUNTIME: &str =
     "LaunchFailed: this vibestd does not take --runtime on vibest run; run vibest update";
 const NO_REMOTE_SPAWN_PROJECT: &str =
     "LaunchFailed: this vibestd does not take --project on vibest run; run vibest update";
-const NO_SPAWN_TASK: &str =
-    "LaunchFailed: this vibestd does not take --task on vibest run; run vibest update";
+const NO_SPAWN_ISSUE: &str =
+    "LaunchFailed: this vibestd does not take --issue on vibest run; run vibest update";
 const NO_SPAWN_FILES: &str =
     "LaunchFailed: this vibestd does not take --file on vibest run; run vibest update";
 
@@ -51,7 +51,7 @@ pub struct RunCommand {
     pub from: Vec<String>,
     pub to: Vec<String>,
     pub with: Vec<String>,
-    pub task: Option<String>,
+    pub issue: Option<String>,
     pub session: Option<String>,
 }
 
@@ -95,7 +95,7 @@ pub fn from_values(values: &Values) -> Option<RunCommand> {
         from: values.flag_list("from"),
         to: values.flag_list("to"),
         with: values.flag_list("with"),
-        task: values.flag_string("task"),
+        issue: values.flag_string("issue"),
         session: values.flag_string("session"),
     })
 }
@@ -172,7 +172,7 @@ fn build_spawn_request(
             id,
             machine: None,
         }),
-        task: command.task.clone(),
+        issue: command.issue.clone(),
     }
 }
 
@@ -207,8 +207,8 @@ async fn attempt_spawn(
             NO_REMOTE_SPAWN_PROJECT.to_string(),
         ));
     }
-    if command.task.is_some() && !ping_has_capability(ping, capabilities::SPAWN_TASK) {
-        return Err(RequestedFailure::Validation(NO_SPAWN_TASK.to_string()));
+    if command.issue.is_some() && !ping_has_capability(ping, capabilities::SPAWN_ISSUE) {
+        return Err(RequestedFailure::Validation(NO_SPAWN_ISSUE.to_string()));
     }
     if !attachments.is_empty() && !ping_has_capability(ping, capabilities::SPAWN_FILES) {
         return Err(RequestedFailure::Validation(NO_SPAWN_FILES.to_string()));
@@ -313,7 +313,7 @@ mod tests {
         assert_eq!(single.agent, "general");
         assert_eq!(single.env, None);
 
-        let argv: Vec<&str> = "claude --title Bug --provider anthropic --model opus --env FOO=bar --env=BAZ=a=b --share ses_1 --runtime hc --machine mini --project prj_12345678 --agent reviewer --file a.txt --file=b.txt --from ses_a --to ses_b --with ses_c --task T-1 --session rt_1 -- -prompt"
+        let argv: Vec<&str> = "claude --title Bug --provider anthropic --model opus --env FOO=bar --env=BAZ=a=b --share ses_1 --runtime hc --machine mini --project prj_12345678 --agent reviewer --file a.txt --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-1 --session rt_1 -- -prompt"
             .split(' ')
             .collect();
         let full = parse(&argv).expect("parse full");
@@ -338,7 +338,7 @@ mod tests {
         assert_eq!(full.from, vec!["ses_a"]);
         assert_eq!(full.to, vec!["ses_b"]);
         assert_eq!(full.with, vec!["ses_c"]);
-        assert_eq!(full.task.as_deref(), Some("T-1"));
+        assert_eq!(full.issue.as_deref(), Some("I-1"));
         assert_eq!(full.session.as_deref(), Some("rt_1"));
 
         assert_eq!(parse(&[]), None);

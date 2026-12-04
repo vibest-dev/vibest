@@ -21,6 +21,7 @@ import hcTerminals from "./scenarios/hc-terminals.ts"
 import hc from "./scenarios/hc.ts"
 import inbox from "./scenarios/inbox.ts"
 import integration from "./scenarios/integration.ts"
+import issueAttention from "./scenarios/issue-attention.ts"
 import links from "./scenarios/links.ts"
 import machinesHerdr from "./scenarios/machines-herdr.ts"
 import machinesRepositories from "./scenarios/machines-repositories.ts"
@@ -37,7 +38,6 @@ import secrets from "./scenarios/secrets.ts"
 import server from "./scenarios/server.ts"
 import sessions from "./scenarios/sessions.ts"
 import start from "./scenarios/start.ts"
-import taskAttention from "./scenarios/task-attention.ts"
 import terminalStatus from "./scenarios/terminal-status.ts"
 import update from "./scenarios/update.ts"
 import {
@@ -60,7 +60,7 @@ const areas = {
   agents,
   agy,
   server,
-  project: [...project, ...taskAttention],
+  project: [...project, ...issueAttention],
   plugins,
   harness,
   integration: [...integration, ...cursor],

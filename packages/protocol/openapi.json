@@ -1,5 +1,5 @@
 {
-  "protocol": 20,
+  "protocol": 21,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -21,7 +21,7 @@
     "codemode": true,
     "automation": true,
     "harnessSetup": true,
-    "spawnTask": true
+    "spawnIssue": true
   },
   "access": {
     "daemon.ping": [
@@ -164,10 +164,10 @@
     "automation.remove": "agent",
     "automation.tick": "agent",
     "automation.runNow": "agent",
-    "task.create": "agent",
-    "task.update": "agent",
-    "task.list": "agent",
-    "task.get": "agent",
+    "issue.create": "agent",
+    "issue.update": "agent",
+    "issue.list": "agent",
+    "issue.get": "agent",
     "attention.open": "agent",
     "attention.reply": "user",
     "attention.resolve": "agent",
@@ -177,7 +177,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "20"
+      "version": "21"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -3760,7 +3760,7 @@
               }
             },
             "404": {
-              "description": "UnknownMachine | UnknownAgent | NoSuchSession | NoSuchTask",
+              "description": "UnknownMachine | UnknownAgent | NoSuchSession | NoSuchIssue",
               "content": {
                 "application/json": {
                   "schema": {
@@ -3775,7 +3775,7 @@
                         "$ref": "#/components/schemas/NoSuchSessionEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/NoSuchTaskEncoded"
+                        "$ref": "#/components/schemas/NoSuchIssueEncoded"
                       }
                     ]
                   }
@@ -3783,7 +3783,7 @@
               }
             },
             "409": {
-              "description": "MachineIncompatible | AmbiguousSession | RuntimeIncompatible | AmbiguousTask | ProtocolRejected",
+              "description": "MachineIncompatible | AmbiguousSession | RuntimeIncompatible | AmbiguousIssue | ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
@@ -3798,7 +3798,7 @@
                         "$ref": "#/components/schemas/RuntimeIncompatibleEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/AmbiguousTaskEncoded"
+                        "$ref": "#/components/schemas/AmbiguousIssueEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
@@ -4150,7 +4150,7 @@
                         }
                       ]
                     },
-                    "task": {
+                    "issue": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -12717,21 +12717,21 @@
           }
         }
       },
-      "/api/task": {
+      "/api/issue": {
         "post": {
           "tags": [
-            "task"
+            "issue"
           ],
-          "operationId": "task.create",
+          "operationId": "issue.create",
           "parameters": [],
           "security": [],
           "responses": {
             "200": {
-              "description": "TaskInfo",
+              "description": "IssueInfo",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/TaskInfo"
+                    "$ref": "#/components/schemas/IssueInfo"
                   }
                 }
               }
@@ -12784,7 +12784,7 @@
               }
             },
             "422": {
-              "description": "NotInRepository | InvalidTask",
+              "description": "NotInRepository | InvalidIssue",
               "content": {
                 "application/json": {
                   "schema": {
@@ -12793,7 +12793,7 @@
                         "$ref": "#/components/schemas/NotInRepositoryEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidTaskEncoded"
+                        "$ref": "#/components/schemas/InvalidIssueEncoded"
                       }
                     ]
                   }
@@ -12801,12 +12801,12 @@
               }
             }
           },
-          "summary": "Create a task in the project",
+          "summary": "Create an issue in the project",
           "requestBody": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TaskCreateInput"
+                  "$ref": "#/components/schemas/IssueCreateInput"
                 }
               }
             },
@@ -12815,15 +12815,15 @@
         },
         "get": {
           "tags": [
-            "task"
+            "issue"
           ],
-          "operationId": "task.list",
+          "operationId": "issue.list",
           "parameters": [
             {
               "name": "status",
               "in": "query",
               "schema": {
-                "$ref": "#/components/schemas/TaskStatus"
+                "$ref": "#/components/schemas/IssueStatus"
               },
               "required": false
             }
@@ -12837,7 +12837,7 @@
                   "schema": {
                     "type": "array",
                     "items": {
-                      "$ref": "#/components/schemas/TaskInfo"
+                      "$ref": "#/components/schemas/IssueInfo"
                     }
                   }
                 }
@@ -12901,15 +12901,15 @@
               }
             }
           },
-          "summary": "List the project's tasks"
+          "summary": "List the project's issues"
         }
       },
-      "/api/task/{ref}": {
+      "/api/issue/{ref}": {
         "patch": {
           "tags": [
-            "task"
+            "issue"
           ],
-          "operationId": "task.update",
+          "operationId": "issue.update",
           "parameters": [
             {
               "name": "ref",
@@ -12923,11 +12923,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "TaskInfo",
+              "description": "IssueInfo",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/TaskInfo"
+                    "$ref": "#/components/schemas/IssueInfo"
                   }
                 }
               }
@@ -12960,13 +12960,13 @@
               }
             },
             "404": {
-              "description": "NoSuchTask | NoSuchSession",
+              "description": "NoSuchIssue | NoSuchSession",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchTaskEncoded"
+                        "$ref": "#/components/schemas/NoSuchIssueEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/NoSuchSessionEncoded"
@@ -12977,13 +12977,13 @@
               }
             },
             "409": {
-              "description": "AmbiguousTask | ProtocolRejected",
+              "description": "AmbiguousIssue | ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AmbiguousTaskEncoded"
+                        "$ref": "#/components/schemas/AmbiguousIssueEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
@@ -12994,7 +12994,7 @@
               }
             },
             "422": {
-              "description": "NotInRepository | InvalidTask",
+              "description": "NotInRepository | InvalidIssue",
               "content": {
                 "application/json": {
                   "schema": {
@@ -13003,7 +13003,7 @@
                         "$ref": "#/components/schemas/NotInRepositoryEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidTaskEncoded"
+                        "$ref": "#/components/schemas/InvalidIssueEncoded"
                       }
                     ]
                   }
@@ -13011,12 +13011,12 @@
               }
             }
           },
-          "summary": "Update a task",
+          "summary": "Update an issue",
           "requestBody": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/TaskUpdateInput"
+                  "$ref": "#/components/schemas/IssueUpdateInput"
                 }
               }
             },
@@ -13025,9 +13025,9 @@
         },
         "get": {
           "tags": [
-            "task"
+            "issue"
           ],
-          "operationId": "task.get",
+          "operationId": "issue.get",
           "parameters": [
             {
               "name": "ref",
@@ -13041,11 +13041,11 @@
           "security": [],
           "responses": {
             "200": {
-              "description": "TaskInfo",
+              "description": "IssueInfo",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/TaskInfo"
+                    "$ref": "#/components/schemas/IssueInfo"
                   }
                 }
               }
@@ -13078,13 +13078,13 @@
               }
             },
             "404": {
-              "description": "NoSuchTask | NoSuchSession",
+              "description": "NoSuchIssue | NoSuchSession",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/NoSuchTaskEncoded"
+                        "$ref": "#/components/schemas/NoSuchIssueEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/NoSuchSessionEncoded"
@@ -13095,13 +13095,13 @@
               }
             },
             "409": {
-              "description": "AmbiguousTask | ProtocolRejected",
+              "description": "AmbiguousIssue | ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
-                        "$ref": "#/components/schemas/AmbiguousTaskEncoded"
+                        "$ref": "#/components/schemas/AmbiguousIssueEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/ProtocolRejectedEncoded"
@@ -13112,7 +13112,7 @@
               }
             },
             "422": {
-              "description": "NotInRepository | InvalidTask",
+              "description": "NotInRepository | InvalidIssue",
               "content": {
                 "application/json": {
                   "schema": {
@@ -13121,7 +13121,7 @@
                         "$ref": "#/components/schemas/NotInRepositoryEncoded"
                       },
                       {
-                        "$ref": "#/components/schemas/InvalidTaskEncoded"
+                        "$ref": "#/components/schemas/InvalidIssueEncoded"
                       }
                     ]
                   }
@@ -13129,7 +13129,7 @@
               }
             }
           },
-          "summary": "Get one task"
+          "summary": "Get one issue"
         }
       },
       "/api/attention": {
@@ -18698,10 +18698,10 @@
                 }
               ]
             },
-            "taskId": {
+            "issueId": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/TaskId"
+                  "$ref": "#/components/schemas/IssueId"
                 },
                 {
                   "type": "null"
@@ -18765,7 +18765,7 @@
             "id",
             "projectId",
             "sessionId",
-            "taskId",
+            "issueId",
             "summary",
             "createdAt",
             "updatedAt",
@@ -18773,9 +18773,9 @@
           ],
           "additionalProperties": false
         },
-        "TaskId": {
+        "IssueId": {
           "type": "string",
-          "pattern": "^tsk_"
+          "pattern": "^iss_"
         },
         "AttentionId": {
           "type": "string",
@@ -18863,7 +18863,7 @@
             "summary": {
               "type": "string"
             },
-            "task": {
+            "issue": {
               "type": "string"
             }
           },
@@ -18872,13 +18872,13 @@
           ],
           "additionalProperties": false
         },
-        "AmbiguousTaskEncoded": {
+        "AmbiguousIssueEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "AmbiguousTask"
+                "AmbiguousIssue"
               ]
             },
             "prefix": {
@@ -18898,13 +18898,13 @@
           ],
           "additionalProperties": false
         },
-        "NoSuchTaskEncoded": {
+        "NoSuchIssueEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "NoSuchTask"
+                "NoSuchIssue"
               ]
             },
             "ref": {
@@ -18917,13 +18917,13 @@
           ],
           "additionalProperties": false
         },
-        "InvalidTaskEncoded": {
+        "InvalidIssueEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "InvalidTask"
+                "InvalidIssue"
               ]
             },
             "message": {
@@ -18936,11 +18936,11 @@
           ],
           "additionalProperties": false
         },
-        "TaskInfo": {
+        "IssueInfo": {
           "type": "object",
           "properties": {
             "id": {
-              "$ref": "#/components/schemas/TaskId"
+              "$ref": "#/components/schemas/IssueId"
             },
             "projectId": {
               "type": "string",
@@ -18956,7 +18956,7 @@
               "minLength": 1
             },
             "status": {
-              "$ref": "#/components/schemas/TaskStatus"
+              "$ref": "#/components/schemas/IssueStatus"
             },
             "sessions": {
               "type": "array",
@@ -19016,7 +19016,7 @@
           ],
           "additionalProperties": false
         },
-        "TaskStatus": {
+        "IssueStatus": {
           "type": "string",
           "enum": [
             "backlog",
@@ -19028,14 +19028,14 @@
             "canceled"
           ]
         },
-        "TaskUpdateInput": {
+        "IssueUpdateInput": {
           "type": "object",
           "properties": {
             "title": {
               "type": "string"
             },
             "status": {
-              "$ref": "#/components/schemas/TaskStatus"
+              "$ref": "#/components/schemas/IssueStatus"
             },
             "addSessions": {
               "type": "array",
@@ -19064,14 +19064,14 @@
           },
           "additionalProperties": false
         },
-        "TaskCreateInput": {
+        "IssueCreateInput": {
           "type": "object",
           "properties": {
             "title": {
               "type": "string"
             },
             "status": {
-              "$ref": "#/components/schemas/TaskStatus"
+              "$ref": "#/components/schemas/IssueStatus"
             },
             "sessions": {
               "type": "array",
@@ -23422,7 +23422,7 @@
         "name": "generate"
       },
       {
-        "name": "task"
+        "name": "issue"
       },
       {
         "name": "attention"

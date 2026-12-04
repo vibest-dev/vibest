@@ -7,12 +7,12 @@ use crate::parse::Values;
 use crate::rpc::{execute_get_json_line, execute_mutating_json_line, expect_array, expect_object};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum TaskCommand {
+pub enum IssueCommand {
     Ls {
         status: Option<String>,
     },
     Get {
-        task: String,
+        issue: String,
     },
     Create {
         title: String,
@@ -21,7 +21,7 @@ pub enum TaskCommand {
         artifacts: Vec<String>,
     },
     Update {
-        task: String,
+        issue: String,
         title: Option<String>,
         status: Option<String>,
         add_sessions: Vec<String>,
@@ -31,22 +31,22 @@ pub enum TaskCommand {
     },
 }
 
-pub fn from_values(subcommand: &str, values: &Values) -> Option<TaskCommand> {
+pub fn from_values(subcommand: &str, values: &Values) -> Option<IssueCommand> {
     match subcommand {
-        "ls" => Some(TaskCommand::Ls {
+        "ls" => Some(IssueCommand::Ls {
             status: values.flag_string("status"),
         }),
-        "get" => Some(TaskCommand::Get {
-            task: values.arg_string("task")?,
+        "get" => Some(IssueCommand::Get {
+            issue: values.arg_string("issue")?,
         }),
-        "create" => Some(TaskCommand::Create {
+        "create" => Some(IssueCommand::Create {
             title: values.arg_string("title")?,
             status: values.flag_string("status"),
             sessions: values.flag_list("session"),
             artifacts: values.flag_list("artifact"),
         }),
-        "update" => Some(TaskCommand::Update {
-            task: values.arg_string("task")?,
+        "update" => Some(IssueCommand::Update {
+            issue: values.arg_string("issue")?,
             title: values.flag_string("title"),
             status: values.flag_string("status"),
             add_sessions: values.flag_list("add-session"),
@@ -100,27 +100,27 @@ fn build_update_payload(
     Value::Object(obj)
 }
 
-pub fn run(command: &TaskCommand) -> ExitCode {
+pub fn run(command: &IssueCommand) -> ExitCode {
     match command {
-        TaskCommand::Ls { status } => {
-            let route = build_query("/api/task", &[("status", status.as_deref())]);
+        IssueCommand::Ls { status } => {
+            let route = build_query("/api/issue", &[("status", status.as_deref())]);
             execute_get_json_line(&route, expect_array)
         }
-        TaskCommand::Get { task } => {
-            let route = format!("/api/task/{}", encode_uri_component(task));
+        IssueCommand::Get { issue } => {
+            let route = format!("/api/issue/{}", encode_uri_component(issue));
             execute_get_json_line(&route, expect_object)
         }
-        TaskCommand::Create {
+        IssueCommand::Create {
             title,
             status,
             sessions,
             artifacts,
         } => {
             let payload = build_create_payload(title, status.as_deref(), sessions, artifacts);
-            execute_mutating_json_line(Method::Post, "/api/task", &payload, expect_object)
+            execute_mutating_json_line(Method::Post, "/api/issue", &payload, expect_object)
         }
-        TaskCommand::Update {
-            task,
+        IssueCommand::Update {
+            issue,
             title,
             status,
             add_sessions,
@@ -128,7 +128,7 @@ pub fn run(command: &TaskCommand) -> ExitCode {
             add_artifacts,
             remove_artifacts,
         } => {
-            let route = format!("/api/task/{}", encode_uri_component(task));
+            let route = format!("/api/issue/{}", encode_uri_component(issue));
             let payload = build_update_payload(
                 title.as_deref(),
                 status.as_deref(),
@@ -147,28 +147,28 @@ mod tests {
     use super::*;
     use crate::commands::Command;
 
-    fn parse(tail: &[&str]) -> Option<TaskCommand> {
+    fn parse(tail: &[&str]) -> Option<IssueCommand> {
         let mut argv = Vec::with_capacity(tail.len() + 1);
-        argv.push("task");
+        argv.push("issue");
         argv.extend_from_slice(tail);
         match crate::commands::parse(&argv)? {
-            Command::Task(cmd) => Some(cmd),
+            Command::Issue(cmd) => Some(cmd),
             _ => None,
         }
     }
 
     #[test]
-    fn parse_task_subcommands_and_guardrails() {
-        assert_eq!(parse(&["ls"]), Some(TaskCommand::Ls { status: None }));
+    fn parse_issue_subcommands_and_guardrails() {
+        assert_eq!(parse(&["ls"]), Some(IssueCommand::Ls { status: None }));
         assert_eq!(
             parse(&["ls", "--status", "in_progress"]),
-            Some(TaskCommand::Ls {
+            Some(IssueCommand::Ls {
                 status: Some("in_progress".to_string()),
             })
         );
         assert_eq!(
             parse(&["ls", "--status=done"]),
-            Some(TaskCommand::Ls {
+            Some(IssueCommand::Ls {
                 status: Some("done".to_string()),
             })
         );
@@ -177,15 +177,15 @@ mod tests {
         assert_eq!(parse(&["ls", "extra"]), None);
 
         assert_eq!(
-            parse(&["get", "T-12"]),
-            Some(TaskCommand::Get {
-                task: "T-12".to_string(),
+            parse(&["get", "I-12"]),
+            Some(IssueCommand::Get {
+                issue: "I-12".to_string(),
             })
         );
         assert_eq!(
             parse(&["get", "--", "-ref"]),
-            Some(TaskCommand::Get {
-                task: "-ref".to_string(),
+            Some(IssueCommand::Get {
+                issue: "-ref".to_string(),
             })
         );
         assert_eq!(parse(&["get"]), None);
@@ -204,7 +204,7 @@ mod tests {
                 "--",
                 "-leading title",
             ]),
-            Some(TaskCommand::Create {
+            Some(IssueCommand::Create {
                 title: "-leading title".to_string(),
                 status: Some("in_progress".to_string()),
                 sessions: vec!["ses_1".to_string(), "ses_2".to_string()],
@@ -230,8 +230,8 @@ mod tests {
                 "--remove-artifact",
                 "artifacts/old.md",
             ]),
-            Some(TaskCommand::Update {
-                task: "35".to_string(),
+            Some(IssueCommand::Update {
+                issue: "35".to_string(),
                 title: Some("Renamed".to_string()),
                 status: Some("in_review".to_string()),
                 add_sessions: vec!["ses_1".to_string()],

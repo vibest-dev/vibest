@@ -13,7 +13,7 @@ pub enum AttentionCommand {
     },
     Open {
         summary: String,
-        task: Option<String>,
+        issue: Option<String>,
     },
     Reply {
         id: String,
@@ -32,7 +32,7 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<AttentionCommand
         }),
         "open" => Some(AttentionCommand::Open {
             summary: values.arg_string("summary")?,
-            task: values.flag_string("task"),
+            issue: values.flag_string("issue"),
         }),
         "reply" => Some(AttentionCommand::Reply {
             id: values.arg_string("id")?,
@@ -46,11 +46,11 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<AttentionCommand
     }
 }
 
-fn build_open_payload(summary: &str, task: Option<&str>) -> Value {
+fn build_open_payload(summary: &str, issue: Option<&str>) -> Value {
     let mut obj = Map::with_capacity(2);
     obj.insert("summary".to_string(), Value::String(summary.to_string()));
-    if let Some(task_ref) = task {
-        obj.insert("task".to_string(), Value::String(task_ref.to_string()));
+    if let Some(issue_ref) = issue {
+        obj.insert("issue".to_string(), Value::String(issue_ref.to_string()));
     }
     Value::Object(obj)
 }
@@ -76,8 +76,8 @@ pub fn run(command: &AttentionCommand) -> ExitCode {
             };
             execute_get_json_line(route, expect_array)
         }
-        AttentionCommand::Open { summary, task } => {
-            let payload = build_open_payload(summary, task.as_deref());
+        AttentionCommand::Open { summary, issue } => {
+            let payload = build_open_payload(summary, issue.as_deref());
             execute_mutating_json_line(Method::Post, "/api/attention", &payload, expect_object)
         }
         AttentionCommand::Reply { id, message } => {
@@ -129,21 +129,21 @@ mod tests {
         assert_eq!(parse(&["get", "att_1"]), None);
 
         assert_eq!(
-            parse(&["open", "Need decision", "--task", "35"]),
+            parse(&["open", "Need decision", "--issue", "35"]),
             Some(AttentionCommand::Open {
                 summary: "Need decision".to_string(),
-                task: Some("35".to_string()),
+                issue: Some("35".to_string()),
             })
         );
         assert_eq!(
-            parse(&["open", "--task=T-35", "--", "-lead"]),
+            parse(&["open", "--issue=I-35", "--", "-lead"]),
             Some(AttentionCommand::Open {
                 summary: "-lead".to_string(),
-                task: Some("T-35".to_string()),
+                issue: Some("I-35".to_string()),
             })
         );
         assert_eq!(parse(&["open"]), None);
-        assert_eq!(parse(&["open", "a", "--task", "1", "--task", "2"]), None);
+        assert_eq!(parse(&["open", "a", "--issue", "1", "--issue", "2"]), None);
 
         assert_eq!(
             parse(&["reply", "att_1", "Approved"]),
@@ -216,8 +216,8 @@ mod tests {
             r#"{"summary":"Need help"}"#
         );
         assert_eq!(
-            serde_json::to_string(&build_open_payload("Need help", Some("T-5"))).expect("json"),
-            r#"{"summary":"Need help","task":"T-5"}"#
+            serde_json::to_string(&build_open_payload("Need help", Some("I-5"))).expect("json"),
+            r#"{"summary":"Need help","issue":"I-5"}"#
         );
         assert_eq!(
             serde_json::to_string(&build_resolve_payload(None, false)).expect("json"),

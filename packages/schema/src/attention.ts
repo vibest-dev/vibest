@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 
 import { ProjectId, SessionId } from "./id.ts"
-import { Task } from "./task.ts"
+import { Issue } from "./issue.ts"
 
 export * as Attention from "./attention.ts"
 
@@ -14,7 +14,7 @@ export type ID = typeof ID.Type
 
 export const ResolveReason = Schema.Literals([
   "replied",
-  "task_closed",
+  "issue_closed",
   "session_archived",
   "dismissed",
   "withdrawn",
@@ -26,7 +26,7 @@ export const Info = Schema.Struct({
   id: ID,
   projectId: ProjectId,
   sessionId: Schema.NullOr(SessionId),
-  taskId: Schema.NullOr(Task.ID),
+  issueId: Schema.NullOr(Issue.ID),
   summary: Schema.NonEmptyString,
   createdAt: Schema.Number,
   updatedAt: Schema.Number,
@@ -37,7 +37,7 @@ export type Info = typeof Info.Type
 
 export const OpenInput = Schema.Struct({
   summary: Schema.String,
-  task: Schema.optionalKey(Schema.String),
+  issue: Schema.optionalKey(Schema.String),
 }).annotate({ identifier: "AttentionOpenInput" })
 
 export type OpenInput = typeof OpenInput.Type

@@ -120,8 +120,8 @@ const RUN_PARAMS: &[ParamSpec] = &[
         "Allow bidirectional messages between this session and the new session. Repeat for each session",
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
-        "task",
-        "A project task (1, T-1 or a tsk_ id prefix) the new session works on: it is linked to the task, sees it in its session facts, and gets VIBEST_TASK_ID",
+        "issue",
+        "A project issue (1, I-1 or an iss_ id prefix) the new session works on: it is linked to the issue, sees it in its session facts, and gets VIBEST_ISSUE_ID",
     )),
     ParamSpec::Flag(SESSION_FLAG),
 ];

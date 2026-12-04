@@ -3,21 +3,21 @@ import { creatorIn, entryRun, type Message, piDir, reply, sseHeaders, text, tool
 import { binary, expect, Skip, until } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
-type Task = { id: string; number: number; status: string; sessions: Array<string>; artifacts: Array<string> }
+type Issue = { id: string; number: number; status: string; sessions: Array<string>; artifacts: Array<string> }
 
-type Item = { id: string; sessionId: string | null; taskId: string | null; summary: string; resolvedAt: number | null }
+type Item = { id: string; sessionId: string | null; issueId: string | null; summary: string; resolvedAt: number | null }
 
 const ANSWER = "choose-a-please"
 
 const firstExecution = [
-  `${binary} task update 1 --status in_progress`,
-  `${binary} task update 1 --status blocked`,
-  `${binary} attention open 'pick a or b' --task 1`,
-  `${binary} attention open 'pick a or b for the login form' --task 1`,
+  `${binary} issue update 1 --status in_progress`,
+  `${binary} issue update 1 --status blocked`,
+  `${binary} attention open 'pick a or b' --issue 1`,
+  `${binary} attention open 'pick a or b for the login form' --issue 1`,
   `${binary} attention reply att_ -- self-answer`,
 ]
 
-const answeredExecution = [`${binary} task update 1 --status done`, `${binary} attention open 'one more question'`]
+const answeredExecution = [`${binary} issue update 1 --status done`, `${binary} attention open 'one more question'`]
 
 const workerModel = () => {
   const outputs: Array<string> = []
@@ -60,25 +60,25 @@ const checks: ReadonlyArray<Check> = [
     id: "P10",
     covers: ["P11"],
     title:
-      "tasks and the attention queue: a Pi subagent (fake model) moves T-1 to blocked and asks twice (one item), cannot reply itself; the user's reply reaches it and resolves the item, it marks T-1 done; a closed task and an archive resolve the others",
+      "issues and the attention queue: a Pi subagent (fake model) moves I-1 to blocked and asks twice (one item), cannot reply itself; the user's reply reaches it and resolves the item, it marks I-1 done; a closed issue and an archive resolve the others",
     run: async (w) => {
       for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = workerModel()
-      const session = `${w.herdrSession}-tasks`
+      const session = `${w.herdrSession}-issues`
 
       try {
-        const repo = await newRepository(w, "tasks")
+        const repo = await newRepository(w, "issues")
         const cwd = { cwd: repo }
-        const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-tasks", model.url)}`
+        const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-issues", model.url)}`
         await w.freshServer()
 
-        const t1 = await w.json<Task>(["task", "create", "Ship login"], cwd)
-        const t2 = await w.json<Task>(["task", "create", "Write docs", "--status", "backlog"], cwd)
-        expect(t1.number === 1 && t1.status === "todo", `T-1: ${JSON.stringify(t1)}`)
-        expect(t2.number === 2 && t2.status === "backlog", `T-2: ${JSON.stringify(t2)}`)
-        const planned = await w.json<Task>(["task", "update", "T-1", "--add-artifact", "artifacts/plan.md"], cwd)
-        expect(planned.artifacts.includes("artifacts/plan.md"), `T-1 artifacts: ${planned.artifacts}`)
-        const absolute = await w.vibest(["task", "update", "1", "--add-artifact", "/etc/hosts"], cwd)
+        const t1 = await w.json<Issue>(["issue", "create", "Ship login"], cwd)
+        const t2 = await w.json<Issue>(["issue", "create", "Write docs", "--status", "backlog"], cwd)
+        expect(t1.number === 1 && t1.status === "todo", `I-1: ${JSON.stringify(t1)}`)
+        expect(t2.number === 2 && t2.status === "backlog", `I-2: ${JSON.stringify(t2)}`)
+        const planned = await w.json<Issue>(["issue", "update", "I-1", "--add-artifact", "artifacts/plan.md"], cwd)
+        expect(planned.artifacts.includes("artifacts/plan.md"), `I-1 artifacts: ${planned.artifacts}`)
+        const absolute = await w.vibest(["issue", "update", "1", "--add-artifact", "/etc/hosts"], cwd)
         expect(absolute.code !== 0, `an absolute artifact path was accepted: ${absolute.stdout}`)
 
         await w.startEntry({
@@ -90,26 +90,26 @@ const checks: ReadonlyArray<Check> = [
         })
 
         const { id: worker } = JSON.parse(
-          await w.okViaEntry(["run", "pi", "--env", env, "--session", session, "--", "Work on T-1."], {
+          await w.okViaEntry(["run", "pi", "--env", env, "--session", session, "--", "Work on I-1."], {
             cwd: repo,
             timeoutMs: 60_000,
           }),
         ) as { id: string }
 
-        const linked = await w.json<Task>(["task", "update", "1", "--add-session", worker], cwd)
-        expect(linked.sessions.includes(worker), `T-1 sessions: ${linked.sessions}`)
+        const linked = await w.json<Issue>(["issue", "update", "1", "--add-session", worker], cwd)
+        expect(linked.sessions.includes(worker), `I-1 sessions: ${linked.sessions}`)
 
         const open = () => w.json<Array<Item>>(["attention", "ls"], cwd)
-        const task = (n: string) => w.json<Task>(["task", "get", n], cwd)
+        const issue = (n: string) => w.json<Issue>(["issue", "get", n], cwd)
 
         await until("the worker asked twice and tried to answer itself", () => model.outputs.length >= 5, 180_000)
-        expect((await task("1")).status === "blocked", `T-1 is ${(await task("1")).status}`)
+        expect((await issue("1")).status === "blocked", `I-1 is ${(await issue("1")).status}`)
         const [asked, ...more] = await open()
         expect(
           asked !== undefined &&
             more.length === 0 &&
             asked.sessionId === worker &&
-            asked.taskId === t1.id &&
+            asked.issueId === t1.id &&
             asked.summary === "pick a or b for the login form",
           `the queue after two asks: ${JSON.stringify(await open())}`,
         )
@@ -126,8 +126,8 @@ const checks: ReadonlyArray<Check> = [
         )
 
         await until(
-          "the worker got the answer and closed T-1",
-          async () => (await task("1")).status === "done",
+          "the worker got the answer and closed I-1",
+          async () => (await issue("1")).status === "done",
           180_000,
         )
         expect(
@@ -136,13 +136,13 @@ const checks: ReadonlyArray<Check> = [
         )
         await until("the worker asked one more question", async () => (await open()).length === 1, 60_000)
 
-        const docs = await w.json<Item>(["attention", "open", "review the docs", "--task", "2"], cwd)
-        await w.ok(["task", "update", "2", "--status", "canceled"], cwd)
+        const docs = await w.json<Item>(["attention", "open", "review the docs", "--issue", "2"], cwd)
+        await w.ok(["issue", "update", "2", "--status", "canceled"], cwd)
         const items = await w.json<Array<Item>>(["attention", "ls", "--all"], cwd)
         const closed = items.find((item) => item.id === docs.id)
         expect(
           closed !== undefined && closed.resolvedAt !== null,
-          `a canceled task left its item open: ${JSON.stringify(closed)}`,
+          `a canceled issue left its item open: ${JSON.stringify(closed)}`,
         )
 
         const [last] = await open()
