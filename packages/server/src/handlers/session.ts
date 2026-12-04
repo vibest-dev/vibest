@@ -617,13 +617,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       .handle("session.send", ({ params: { id }, payload }) => {
         const p = { ...payload, message: secrets.redact(payload.message) }
 
-        return routed.send({ id, ...p }, (input) =>
+        const deliver = (input: string) =>
           Effect.gen(function* () {
             const caller = yield* Caller
 
             if (Predicate.isTagged(caller, "Session"))
               return yield* sessions
-                .admit(caller, input, p.message, p.request)
+                .admit(caller, input, p.message, p.request, p.steer)
                 .pipe(
                   Effect.catchTag("SendRefused", (e) =>
                     Effect.fail(new Forbidden({ method: "session.send", message: e.message })),
@@ -647,10 +647,22 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 message: `${target} was not started by the session that called, and it did not start it; a message goes only to the session that started it or to a session it started`,
               })
             const from = Predicate.isTagged(caller, "Remote") ? yield* remoteSender(caller, p.from) : undefined
-            yield* sessions.send(target, p.message, from ?? { type: "user" }, p.request)
+            yield* sessions.send(target, p.message, from ?? { type: "user" }, p.request, p.steer)
 
             return { id: target }
-          }),
+          })
+
+        return routed.send({ id, ...p }, (input) =>
+          p.steer === true
+            ? Effect.gen(function* () {
+                const steered = yield* managed("session.interrupt", input)
+                const sent = yield* deliver(steered)
+
+                if (sent.id === steered) yield* sessions.interrupt(steered)
+
+                return sent
+              })
+            : deliver(input),
         )
       })
       .handle("session.interrupt", ({ params: { id }, query: { machine } }) =>

@@ -44,6 +44,7 @@ pub mod capabilities {
     pub const SPAWN_FILES: &str = "spawnFiles";
     pub const SPAWN_ISSUE: &str = "spawnIssue";
     pub const SPAWN_RUNTIME: &str = "spawnRuntime";
+    pub const STEER: &str = "steer";
     pub const STOP: &str = "stop";
     pub const WATCH: &str = "watch";
     pub const WORKTREES: &str = "worktrees";
@@ -5241,6 +5242,8 @@ pub struct SessionSendRequest {
     pub request: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<SessionSendRequestFrom>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steer: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

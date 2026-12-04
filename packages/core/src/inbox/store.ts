@@ -48,7 +48,7 @@ export const make = Effect.gen(function* () {
     ),
 
     insertSend: Effect.fn("InboxStore.insertSend")(
-      (recipient: string, message: string, sender: Sender = { type: "user" }, request?: string) =>
+      (recipient: string, message: string, sender: Sender = { type: "user" }, request?: string, steer?: boolean) =>
         tx(
           Effect.gen(function* () {
             const before = request === undefined ? undefined : yield* queuedFrom(sql, sender, request)
@@ -57,7 +57,7 @@ export const make = Effect.gen(function* () {
 
             if (!(yield* isLiveSession(sql, recipient))) return undefined
 
-            return yield* queueSend(sql, publish, recipient, sender, message, request)
+            return yield* queueSend(sql, publish, recipient, sender, message, request, steer)
           }),
         ).pipe(Effect.orDie),
     ),

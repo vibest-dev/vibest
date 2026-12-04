@@ -153,11 +153,15 @@ const SEND_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(SESSION_ID),
     ParamSpec::Flag(SESSION_MACHINE),
     ParamSpec::Arg(ArgSpec::required_string("message", TEXT_DESC)),
+    ParamSpec::Flag(FlagSpec::boolean(
+        "steer",
+        "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
+    )),
 ];
 
 pub const SEND: CommandSpec = CommandSpec::new(
     "send",
-    "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
+    "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
 )
 .group("Sessions")
 .summary("Queue a message for a session")

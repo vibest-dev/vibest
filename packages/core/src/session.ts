@@ -116,12 +116,19 @@ export interface Interface {
     | Issue.NoSuchIssue
     | Issue.AmbiguousIssue
   >
-  readonly send: (id: string, message: string, sender?: Sender, request?: string) => Effect.Effect<void, NoSuchSession>
+  readonly send: (
+    id: string,
+    message: string,
+    sender?: Sender,
+    request?: string,
+    steer?: boolean,
+  ) => Effect.Effect<void, NoSuchSession>
   readonly admit: (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
     message: string,
     request?: string,
+    steer?: boolean,
   ) => Effect.Effect<{ readonly id: string }, NoSuchSession | AmbiguousSession | SendRefused>
   readonly interrupt: (
     id: string,

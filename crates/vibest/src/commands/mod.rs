@@ -57,6 +57,7 @@ pub enum Command {
         id: String,
         machine: Option<String>,
         message: String,
+        steer: bool,
     },
     Interrupt {
         id: String,
@@ -156,7 +157,8 @@ pub fn run(command: &Command) -> ExitCode {
             id,
             machine,
             message,
-        } => session_actions::run_send(id, machine.as_deref(), message),
+            steer,
+        } => session_actions::run_send(id, machine.as_deref(), message, *steer),
         Command::Interrupt { id, machine } => {
             session_actions::run_interrupt(id, machine.as_deref())
         }

@@ -182,6 +182,7 @@ export const InboxEnqueued = Event.durable({
     requestId: optional(Text),
     transferId: optional(Text),
     aboutSessionId: optional(Text),
+    steer: optional(Schema.Literal(true)),
   },
 })
 

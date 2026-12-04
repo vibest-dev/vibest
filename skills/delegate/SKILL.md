@@ -54,7 +54,7 @@ Then say what changed, the evidence, and the branch. `<id>` is the session id (`
 ## Follow up
 
 - More work on the same change → `vibest send <id> -- '<message>'`. It waits until the session is idle and does not interrupt the execution.
-- Wrong direction while it is working → `vibest interrupt <id>`, then `vibest send <id> -- '<the corrected task>'`. The session stays. That execution sends nothing.
+- Wrong direction while it is working → `vibest send --steer <id> -- '<the corrected task>'`. It stops the running execution, which sends nothing, and the corrected task is the next thing the session reads, before anything queued earlier. The session stays. To only stop it, `vibest interrupt <id>`.
 - A new set of eyes, or a wrong approach → a new `vibest run`.
 
 ## Finish

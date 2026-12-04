@@ -21,7 +21,8 @@
     "codemode": true,
     "automation": true,
     "harnessSetup": true,
-    "spawnIssue": true
+    "spawnIssue": true,
+    "steer": true
   },
   "access": {
     "daemon.ping": [
@@ -5278,13 +5279,16 @@
               }
             },
             "409": {
-              "description": "AmbiguousSession | MachineIncompatible | ProtocolRejected",
+              "description": "AmbiguousSession | SessionBusy | MachineIncompatible | ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
                         "$ref": "#/components/schemas/AmbiguousSessionEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/SessionBusyEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/MachineIncompatibleEncoded"
@@ -5298,11 +5302,17 @@
               }
             },
             "503": {
-              "description": "MachineUnavailable | DaemonStopping",
+              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | DaemonStopping",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/RuntimeUnreachableEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoRuntimeEncoded"
+                      },
                       {
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
                       },
@@ -5370,6 +5380,16 @@
                             "session"
                           ],
                           "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "steer": {
+                      "anyOf": [
+                        {
+                          "type": "boolean"
                         },
                         {
                           "type": "null"
