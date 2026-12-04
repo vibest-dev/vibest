@@ -3,7 +3,6 @@ import { terminalOf } from "@vibest/core/database/rows"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf } from "@vibest/testkit/directory"
-import { FakeProcesses } from "@vibest/testkit/fake-processes"
 import { FakeRuntime, type HoldMethod } from "@vibest/testkit/fake-runtime"
 import { CLAUDE, CURSOR, PI } from "@vibest/testkit/harnesses"
 import { until, processEnds } from "@vibest/testkit/observe"
@@ -18,6 +17,8 @@ const nextVibestd = (done: Effect.Effect<boolean, never, TestServices>) =>
     const next = yield* restartSessions
     yield* until(done, (yes) => yes)
     yield* until(next.inMemory, (m) => m.locks === 0)
+
+    return next
   })
 
 const heldAt = <A, E, R, R2>(
@@ -66,43 +67,32 @@ describe.concurrent("after a vibestd stop", () => {
     })
 
   test(
-    "a spawn cut off before its terminal ends launch_failed, its worktree removed, with one notice",
-    cutOffSpawn((id) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const sessionStore = yield* SessionStore.Service
-        const worktree = yield* sessionWorktree(id)
-        assert.isTrue(yield* fs.exists(worktree))
-        yield* nextVibestd(Effect.map(sqlNotices(id), (n) => n.length > 0))
-        assert.deepStrictEqual(yield* processEnds(id), ["launch_failed"])
-        assert.isFalse(yield* fs.exists(worktree))
-        const notices = yield* sqlNotices(id)
-        assert.strictEqual(notices.length, 1)
-        assert.include(
-          notices[0],
-          `${id} (task) never finished starting (vibestd stopped while it started); its worktree was removed.`,
-        )
-        const row = (yield* sessionStore.getSession(id))!
-        assert.isNull(row.process?.placedAt ?? null)
-        assert.strictEqual(row.status, "unknown")
-      }),
-    ),
-  )
+    "a spawn cut off before its terminal is a failed start: launch_failed, its execution not_started, one notice to its creator, not archived with its worktree kept, and its next send starts it",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
 
-  test(
-    "a spawn cut off before its terminal keeps its worktree while a process works in it, and names it",
-    cutOffSpawn((id) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        yield* (yield* FakeProcesses).setCwdUsers([4242])
-        yield* nextVibestd(Effect.map(sqlNotices(id), (n) => n.length > 0))
-        assert.deepStrictEqual(yield* processEnds(id), ["launch_failed"])
-        assert.isTrue(yield* fs.exists(yield* sessionWorktree(id)))
-        const [text] = yield* sqlNotices(id)
-        assert.include(text!, "never finished starting (vibestd stopped while it started)")
-        assert.include(text!, "process 4242 has its working directory in it")
-      }),
-    ),
+      const { id, next } = yield* cutOffSpawn((id) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const worktree = yield* sessionWorktree(id)
+          const next = yield* nextVibestd(Effect.map(sqlNotices(id), (n) => n.length > 0))
+          assert.deepStrictEqual(yield* processEnds(id), ["launch_failed"])
+          assert.isTrue(yield* fs.exists(worktree))
+          const notices = yield* sqlNotices(id)
+          assert.deepStrictEqual(notices, [
+            `${id} (task) never finished starting (vibestd stopped while it started); its worktree is kept and its next input starts it.`,
+          ])
+          const row = (yield* sessionStore.getSession(id))!
+          assert.isNull(row.endedAt)
+          assert.strictEqual(row.lastExecution?.outcome, "not_started")
+
+          return { id, next }
+        }),
+      )
+
+      yield* next.send(id, "again")
+      yield* until(sessionStore.getSession(id), (r) => r?.process?.endReason === null && r.process.placedAt !== null)
+    }),
   )
 
   test(
@@ -131,7 +121,7 @@ describe.concurrent("after a vibestd stop", () => {
           assert.isTrue(yield* fs.exists(yield* sessionWorktree(id)))
           assert.match(
             cutOff(yield* sqlNotices(id))!,
-            /never finished starting \(vibestd stopped while it started\)\.$/,
+            /never finished starting \(vibestd stopped while it started\); its worktree is kept and its next input starts it\.$/,
           )
         }),
       )

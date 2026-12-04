@@ -26,7 +26,6 @@ import {
   type Integration,
   type ProcessStart,
   type SessionBrief,
-  type SpawnedBefore,
 } from "../database/rows.ts"
 import { SessionLive } from "./live.ts"
 import { unwrapped } from "./replies.ts"
@@ -374,35 +373,6 @@ export const sessionSql = (
   const hadTerminal = (id: string) =>
     sql`SELECT 1 FROM process WHERE session_id = ${id} AND placed_at IS NOT NULL LIMIT 1`.pipe(
       Effect.map((rows) => rows.length > 0),
-    )
-
-  const spawnedBy = (project: string, request: string) =>
-    sql<{
-      id: string
-      harness: string | null
-      provider: string | null
-      model: string | null
-      runtime: string | null
-      routing: string | null
-    }>`SELECT s.id, s.harness, s.provider, s.model, s.runtime, p.routing FROM session s
-        JOIN inbox i ON i.recipient_session_id = s.id AND i.id = s.message_id
-        LEFT JOIN process p ON p.session_id = s.id AND p.id = (SELECT min(id) FROM process WHERE session_id = s.id)
-      WHERE i.request_id = ${request} AND s.project_id = ${project}
-      ORDER BY s.created_at, s.id LIMIT 1`.pipe(
-      Effect.map((rows): SpawnedBefore | undefined => {
-        const found = rows[0]
-
-        if (found === undefined) return undefined
-
-        return {
-          id: found.id,
-          harness: found.harness ?? "",
-          provider: found.provider ?? undefined,
-          model: found.model ?? undefined,
-          runtime: found.runtime ?? "",
-          routing: found.routing === null ? undefined : decodeRoutingJson(found.routing),
-        }
-      }),
     )
 
   const selectSessions = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment, process?: number) =>
@@ -954,7 +924,6 @@ export const sessionSql = (
   return {
     briefs,
     hadTerminal,
-    spawnedBy,
     afterCommitLive,
     running,
     selectRaw,

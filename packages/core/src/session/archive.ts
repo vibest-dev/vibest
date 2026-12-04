@@ -11,15 +11,7 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import * as Reactor from "../reactor.ts"
 import { Processes } from "../runtime/processes.ts"
-import {
-  agentState,
-  formatTerminal,
-  Runtimes,
-  sessionState,
-  stateOf,
-  type Runtime,
-  type Terminal,
-} from "../runtime/registry.ts"
+import { agentState, formatTerminal, Runtimes, sessionState, stateOf, type Terminal } from "../runtime/registry.ts"
 import { Git } from "../worktree/git.ts"
 import { busy, busyOf, Executions, STOP_WAIT } from "./executions.ts"
 import { Launcher } from "./launcher.ts"
@@ -60,29 +52,6 @@ export const make = Effect.gen(function* () {
           session ? Effect.succeed(session) : Effect.fail(new NoSuchSession({ id, message: `no session ${id}` })),
         ),
       )
-
-  const undoCutOffStart = Effect.fn("Archive.undoCutOffStart")(function* (h: Runtime, session: SessionRow) {
-    const what = `${sessionLabel(session)} never finished starting (vibestd stopped while it started)`
-
-    if (yield* sessionStore.hadTerminal(session.id)) return yield* notice(session, `${what}.`)
-    const ended = yield* getRow(session.id)
-
-    const out = yield* locks.withLock(directoryLock((yield* sessionStore.sessionDirectory(session.id)) ?? ""))(
-      releaser.release({ h, session: ended, terminal: undefined, keepWorktree: false, reasons: [] }),
-    )
-
-    let kept = out.worktree === "kept" ? out.reasons.join("; ") : undefined
-
-    if (
-      kept !== undefined &&
-      (yield* fs.readDirectory(out.path).pipe(Effect.orElseSucceed(() => ["?"]))).length === 0
-    ) {
-      yield* fs.remove(out.path, { recursive: true }).pipe(Effect.ignore)
-      kept = undefined
-    }
-
-    yield* notice(session, kept === undefined ? `${what}; its worktree was removed.` : `${what}; ${kept}.`)
-  })
 
   const otherSessionAt = (session: SessionRow, terminal: Terminal) =>
     sessionStore.processesAt(runtimeOf(session), terminal).pipe(
@@ -280,7 +249,7 @@ export const make = Effect.gen(function* () {
     ).pipe(logged(`archive ${id}`)),
   )
 
-  return { undoCutOffStart, archive, stop, finishArchive }
+  return { archive, stop, finishArchive }
 })
 
 export type Interface = Effect.Success<typeof make>

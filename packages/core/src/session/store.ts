@@ -85,7 +85,6 @@ export const make = Effect.gen(function* () {
   const {
     briefs,
     hadTerminal,
-    spawnedBy,
     afterCommitLive,
     running,
     selectSessions,
@@ -189,7 +188,7 @@ export const make = Effect.gen(function* () {
         tx(
           Effect.gen(function* () {
             if (request !== undefined) {
-              const before = yield* spawnedBy(project, request)
+              const before = yield* queries.spawnedBy(project, request)
 
               if (before !== undefined) return before
             }

@@ -102,6 +102,9 @@ const recordNotStarted = (tx: SqlClient.SqlClient) =>
       FROM session s
       WHERE s.ended_at IS NULL AND (s.parent_session_id IS NOT NULL OR s.origin_remote IS NOT NULL)
         AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id)
+        AND NOT EXISTS (SELECT 1 FROM execution e WHERE e.session_id = s.id AND e.outcome IS NOT NULL)
+        AND NOT EXISTS (SELECT 1 FROM inbox i WHERE i.recipient_session_id = s.id AND i.id = s.message_id
+          AND i.status IN ('failed', 'dropped'))
       ORDER BY s.created_at, s.id`
 
     for (const session of waiting) {

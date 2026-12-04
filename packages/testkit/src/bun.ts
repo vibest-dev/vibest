@@ -56,7 +56,6 @@ export const memoryPluginHost = Layer.mergeAll(
     relay: () => noSessions,
   }),
   Layer.succeed(Archive.Service, {
-    undoCutOffStart: () => noSessions,
     archive: () => noSessions,
     stop: () => noSessions,
     finishArchive: () => noSessions,

@@ -396,7 +396,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S28",
     title:
-      "vibestd killed (kill -9) while a subagent's start has no terminal yet: the next vibestd ends it launch_failed with one notice; its worktree is removed, or kept with the reason when the harness's tab survived",
+      "vibestd killed (kill -9) while a subagent's start has no terminal yet: the next vibestd ends it launch_failed with one notice to its creator; the session is not archived and keeps its worktree",
     run: async (w) => {
       const p = await piProject(w, "s28")
 
@@ -450,10 +450,15 @@ const checks: ReadonlyArray<Check> = [
           () => false,
         )
 
-        expect(
-          kept ? text.includes("has its working directory in it") : text.includes("its worktree was removed"),
-          `worktree ${kept ? "kept" : "removed"}, notice: ${text}`,
+        expect(kept && text.includes("its worktree is kept"), `worktree ${kept ? "kept" : "removed"}, notice: ${text}`)
+
+        const archivedRow = row<{ ended: number }>(
+          w,
+          "SELECT ended_at IS NOT NULL AS ended FROM session WHERE id = ?",
+          sub,
         )
+
+        expect(archivedRow?.ended === 0, `${sub} was archived`)
         await nothingMoreComesWithin(2_000)
         expect(p.notices(sub, "never finished starting") === 1, "more than one notice")
       } finally {

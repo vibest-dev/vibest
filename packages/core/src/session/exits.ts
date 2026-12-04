@@ -14,7 +14,6 @@ import {
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { screenTail, type Runtime } from "../runtime/registry.ts"
-import { Archive } from "./archive.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionStore } from "./store.ts"
 
@@ -24,7 +23,6 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const inbox = yield* Inbox.Service
-  const { undoCutOffStart } = yield* Archive.Service
   const { notice, recount } = yield* Launcher.Service
 
   const lastScreen = (h: Runtime, session: SessionRow, execution: number | undefined) =>
@@ -98,7 +96,14 @@ export const make = Effect.gen(function* () {
     )
       yield* recount(runtimeOf(session), session.projectId).pipe(Effect.ignore)
 
-    if (cutOff) yield* undoCutOffStart(h, session)
+    if (cutOff) {
+      if (execution !== undefined) yield* sessionStore.closeExecution(session.id, execution, "not_started")
+      yield* inboxStore.dropUnsent(session.id, "the session did not start")
+      yield* notice(
+        session,
+        `${sessionLabel(session)} never finished starting (vibestd stopped while it started); its worktree is kept and its next input starts it.`,
+      )
+    }
 
     if (!announce && !root) yield* inbox.dropQueue(session, "it exited; send it again to resume it")
   })
@@ -123,5 +128,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Archive.node, SessionStore.node, InboxStore.node, Inbox.node, Launcher.node],
+  deps: [SessionStore.node, InboxStore.node, Inbox.node, Launcher.node],
 })

@@ -130,4 +130,22 @@ describe("20261204000000_session_choice", () => {
         assert.isUndefined(yield* equalToReplay(sql).pipe(Effect.provide(replaying())))
       }).pipe(Effect.provide(replaying())),
   )
+
+  it.effect("a queued session whose first input already ended is not recorded again and its creator is not told", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* seedBeforeChoice
+      yield* sql`UPDATE inbox SET status = 'dropped' WHERE recipient_session_id = ${QUEUED}`
+      yield* sql`INSERT INTO execution (session_id, id, process_id, typed, booked_at, owner, outcome)
+        VALUES (${QUEUED}, 1, NULL, NULL, 1000, 0, 'not_started')`
+      yield* open()
+
+      assert.deepStrictEqual(yield* sql`SELECT session_id, id, outcome FROM execution`, [
+        { sessionId: QUEUED, id: 1, outcome: "not_started" },
+      ])
+      assert.deepStrictEqual(yield* sql`SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ${RAN}`, [
+        { n: 0 },
+      ])
+    }).pipe(Effect.provide(replaying())),
+  )
 })

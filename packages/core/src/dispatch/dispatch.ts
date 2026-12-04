@@ -642,6 +642,13 @@ export const make = Effect.gen(function* () {
             return yield* lock.withPermits(1)(
               Effect.uninterruptible(
                 Effect.gen(function* () {
+                  const retried =
+                    input.request === undefined
+                      ? undefined
+                      : yield* sessionStore.spawnedBy(input.projectId, input.request)
+
+                  if (retried !== undefined) return { before: retried }
+
                   if (input.env !== undefined && !(yield* roomNow))
                     return yield* new AllocationFailed({
                       message: "no free slot; --env cannot be kept for a later start",

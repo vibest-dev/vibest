@@ -37,8 +37,9 @@ is recorded), and sends still work.
 
 ## S28. vibestd killed before a terminal opened
 
-When vibestd is killed while a session's terminal is not open yet, the next vibestd ends the session as failed to
-launch, with one notice, and removes its worktree, or keeps it and says why.
+When vibestd is killed while a session's terminal is not open yet, the next vibestd records a failed start: the
+process ends as failed to launch, its first execution as not started, and its creator gets one notice. The session is
+not archived and keeps its worktree, so its next input starts it.
 
 ## S29. vibestd killed while a session starts
 
