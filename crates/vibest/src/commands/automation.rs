@@ -1,23 +1,20 @@
 use std::process::ExitCode;
 mod create;
+mod update;
 
 use serde_json::{Value, json};
 use vibest_api::encode_uri_component;
 use vibest_sock::Method;
 
-use std::fs;
-
-use vibest_api_types::AutomationUpdateInput;
-
-use crate::commands::api_bridge::{resolve_from_cwd, run_vibest, write_transformed_json};
+use crate::commands::api_bridge::{run_vibest, write_transformed_json};
 use crate::commands::{build_query, execute_mutating_void, non_empty_id};
 use crate::parse::Values;
 use crate::rpc::{
     execute_get_json_line, execute_post_json_line, expect_array, expect_object, write_json_line,
-    write_stderr_line,
 };
 
 pub use self::create::AutomationCreateOptions;
+pub use self::update::AutomationUpdateOptions;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AutomationCommand {
@@ -36,11 +33,7 @@ pub enum AutomationCommand {
     Resume {
         id: String,
     },
-    Update {
-        id: String,
-        code: Option<String>,
-        code_file: Option<String>,
-    },
+    Update(Box<AutomationUpdateOptions>),
     Remove {
         id: String,
     },
@@ -84,11 +77,20 @@ pub fn from_values(subcommand: &str, values: &Values) -> Option<AutomationComman
         "resume" => Some(AutomationCommand::Resume {
             id: non_empty_id(values)?,
         }),
-        "update" => Some(AutomationCommand::Update {
-            id: non_empty_id(values)?,
-            code: values.flag_string("code"),
-            code_file: values.flag_string("code-file"),
-        }),
+        "update" => Some(AutomationCommand::Update(Box::new(
+            AutomationUpdateOptions {
+                id: non_empty_id(values)?,
+                at: values.flag_string("at"),
+                every: values.flag_string("every"),
+                cron: values.flag_string("cron"),
+                tz: values.flag_string("tz"),
+                prompt: values.flag_string("prompt"),
+                code: values.flag_string("code"),
+                code_file: values.flag_string("code-file"),
+                session: values.flag_string("session"),
+                agent: values.flag_string("agent"),
+            },
+        ))),
         "remove" => Some(AutomationCommand::Remove {
             id: non_empty_id(values)?,
         }),
@@ -103,36 +105,6 @@ fn run_get(id: &str) -> ExitCode {
     let route = format!("/api/automation/{}", encode_uri_component(id));
     run_vibest(|client, _| async move {
         let value: Value = client.get_json(&route).await?;
-        write_transformed_json(value, expect_object)
-    })
-}
-
-fn run_update(id: &str, code: Option<&str>, code_file: Option<&str>) -> ExitCode {
-    let script = match (code, code_file) {
-        (Some(text), None) => text.to_string(),
-        (None, Some(path_arg)) => {
-            let resolved = resolve_from_cwd(path_arg).unwrap_or_else(|| path_arg.to_string());
-            match fs::read_to_string(&resolved) {
-                Ok(text) => text,
-                Err(error) => {
-                    write_stderr_line(&format!(
-                        "AutomationInvalidError: Failed to read {path_arg}: {error}"
-                    ));
-                    return ExitCode::FAILURE;
-                }
-            }
-        }
-        _ => {
-            write_stderr_line(
-                "AutomationInvalidError: Specify the new script with exactly one of --code or --code-file",
-            );
-            return ExitCode::FAILURE;
-        }
-    };
-    let route = format!("/api/automation/{}", encode_uri_component(id));
-    let payload = AutomationUpdateInput { code: script };
-    run_vibest(|client, _| async move {
-        let value: Value = client.patch_json(&route, &payload).await?;
         write_transformed_json(value, expect_object)
     })
 }
@@ -172,11 +144,7 @@ pub fn run(command: &AutomationCommand) -> ExitCode {
             let route = format!("/api/automation/{}/resume", encode_uri_component(id));
             execute_post_json_line(&route, None, expect_object)
         }
-        AutomationCommand::Update {
-            id,
-            code,
-            code_file,
-        } => run_update(id, code.as_deref(), code_file.as_deref()),
+        AutomationCommand::Update(opts) => update::run_update(opts),
         AutomationCommand::Remove { id } => {
             let route = format!("/api/automation/{}", encode_uri_component(id));
             execute_mutating_void(Method::Delete, &route, || {

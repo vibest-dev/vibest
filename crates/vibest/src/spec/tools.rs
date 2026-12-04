@@ -300,12 +300,40 @@ const AUTOMATION_ID_PARAMS: &[ParamSpec] = &[ParamSpec::Arg(AUTOMATION_ID)];
 const AUTOMATION_UPDATE_PARAMS: &[ParamSpec] = &[
     ParamSpec::Arg(AUTOMATION_ID),
     ParamSpec::Flag(FlagSpec::optional_string(
+        "at",
+        "New trigger: run once at an ISO time, zoned wall-clock time, or \"in 10 minutes\"",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "every",
+        "New trigger: run periodically on a duration such as \"5 minutes\"",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "cron",
+        "New trigger: run on a cron schedule such as \"0 9 * * 1-5\"",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "tz",
+        "IANA time zone of the new trigger",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "prompt",
+        "New prompt text of a prompt automation",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
         "code",
-        "The new CodeMode JavaScript gate body",
+        "New CodeMode JavaScript gate body of a code automation",
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
         "code-file",
         "Read the new CodeMode JavaScript gate body from a file",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "session",
+        "New target: deliver to this session",
+    )),
+    ParamSpec::Flag(FlagSpec::optional_string(
+        "agent",
+        "New target: deliver to a new session of this agent",
     )),
 ];
 
@@ -321,7 +349,7 @@ const AUTOMATION_COMMANDS: &[CommandSpec] = &[
     CommandSpec::new("resume", "Resume a paused automation").params(AUTOMATION_ID_PARAMS),
     CommandSpec::new(
         "update",
-        "Replace the script of a code automation; it is checked like create, and once it passes the failure count is cleared and a paused automation resumes",
+        "Change an automation in place: its trigger, script or prompt, or target; only the given fields change. A new script is checked like create, and once it passes the failure count is cleared and a paused automation resumes",
     )
     .params(AUTOMATION_UPDATE_PARAMS),
     CommandSpec::new("remove", "Delete an automation")

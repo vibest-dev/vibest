@@ -67,9 +67,14 @@ trigger), gives the reason (the check errors or the bounded last output), and li
 asking: `vibest mcp ls --types` for the tools a script can call now, `vibest automation get <id>` for the script and its
 output, `vibest automation update <id> --code-file <file>`, or `vibest automation remove <id>`. When no session created the
 automation, or that session is archived or gone, the notice opens an item in the user's attention queue of the
-automation's project instead, so the user can hand it to a session. `vibest automation update <id>` (`PATCH
-/api/automation/:id`) replaces the script of a code automation and keeps its id, trigger, state and run history; the new
-script gets the same check as create and is refused with the errors when it fails; when it passes, the failure count is
-cleared and a paused automation resumes. Working means a script that fails at run pauses the automation, its creating
-session receives the notice, and after `automation update` with a working script the automation is active and its next
-run succeeds.
+automation's project instead, so the user can hand it to a session.
+
+`vibest automation update <id>` (`PATCH /api/automation/:id`) changes an automation in place and keeps its id, name,
+creator, state and run history. It takes the fields of create that can change: a new schedule trigger (`--at`, `--every`
+or `--cron`, with `--tz`), which recomputes the next due time; a new script (`--code` or `--code-file`) of a code
+automation or a new prompt (`--prompt`) of a prompt automation; and a new target (`--session` or `--agent`). Only the
+given fields change. A new script gets the same check as create and is refused with the errors when it fails; when it
+passes, the failure count and backoff are cleared and a paused automation resumes. An event automation keeps its event
+trigger. Working means a script that fails at run pauses the automation, its creating session receives the notice, after
+`automation update` with a working script the automation is active and its next run succeeds, and an update with a new
+trigger keeps the id and run count and moves the next due time.

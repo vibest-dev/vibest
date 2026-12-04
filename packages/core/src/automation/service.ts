@@ -389,36 +389,76 @@ export const make = Effect.gen(function* () {
     return resumed
   })
 
+  const scheduleOf = Effect.fn("Automation.scheduleOf")(function* (trigger: Automation.ScheduleTrigger, now: number) {
+    const zone = yield* resolveZone(trigger.tz)
+    const tz = DateTime.zoneToString(zone)
+    const nextDueAt = yield* computeInitialDue(trigger, zone, tz, now)
+
+    return { trigger: freezeAtTrigger(trigger, nextDueAt), tz, nextDueAt: nextDueAt ?? null }
+  })
+
   const update = Effect.fn("Automation.update")(function* (
     id: string,
     input: Automation.UpdateInput,
   ): Effect.fn.Return<Automation.Info, Automation.NotFoundError | Automation.InvalidError> {
     const row = yield* store.requireRow(id)
     const info = toInfo(row)
+    const refuse = (message: string) => new Automation.InvalidError({ message })
 
-    if (info.action.type !== "code") {
-      return yield* new Automation.InvalidError({ message: `Automation ${id} has no script to replace` })
+    if (info.status === "done") return yield* refuse(`Automation ${id} is already done`)
+
+    if (Object.values(input).every((value) => value === undefined))
+      return yield* refuse("Nothing to change: give a new trigger, script, prompt or target")
+
+    if (input.code !== undefined && info.action.type !== "code")
+      return yield* refuse(`Automation ${id} sends a prompt; it has no script to replace`)
+
+    if (input.prompt !== undefined && info.action.type !== "prompt")
+      return yield* refuse(`Automation ${id} runs a script; it has no prompt to replace`)
+
+    if (input.trigger !== undefined && info.trigger.type === "event")
+      return yield* refuse(`Automation ${id} runs on an MCP event; its trigger cannot become a schedule`)
+
+    if (input.code !== undefined) {
+      const checked = AutomationCode.validateCode(codemode, input.code)
+
+      if (Result.isFailure(checked)) return yield* refuse(misfitReason(checked.failure))
     }
 
-    if (info.status === "done") {
-      return yield* new Automation.InvalidError({ message: `Automation ${id} is already done` })
-    }
-
-    const checked = AutomationCode.validateCode(codemode, input.code)
-
-    if (Result.isFailure(checked)) {
-      return yield* new Automation.InvalidError({ message: misfitReason(checked.failure) })
-    }
-
-    const action = { ...info.action, code: input.code }
     const now = yield* Clock.currentTimeMillis
+    const schedule = input.trigger === undefined ? undefined : yield* scheduleOf(input.trigger, now)
 
-    yield* runLocks.withLock(info.id)(store.replaceAction(info.id, action, now))
-    const resumed = yield* resume(info.id)
+    if (schedule?.nextDueAt != null && row.expiresAt !== null && schedule.nextDueAt > row.expiresAt)
+      return yield* refuse("First trigger time is after expires time")
+
+    const to = input.to === undefined ? {} : { to: input.to }
+
+    const action: Automation.Action =
+      info.action.type === "code"
+        ? { ...info.action, ...to, ...(input.code !== undefined && { code: input.code }) }
+        : { ...info.action, ...to, ...(input.prompt !== undefined && { prompt: secrets.redact(input.prompt) }) }
+
+    const repaired = input.code !== undefined
+
+    yield* runLocks.withLock(info.id)(
+      store.edit(
+        info.id,
+        {
+          trigger: schedule?.trigger ?? info.trigger,
+          tz: schedule?.tz ?? info.tz,
+          action,
+          nextDueAt: schedule === undefined ? row.nextDueAt : schedule.nextDueAt,
+          failures: repaired ? 0 : row.failures,
+          retryAt: repaired ? null : row.retryAt,
+        },
+        now,
+      ),
+    )
+    const updated = repaired ? yield* resume(info.id) : yield* store.get(info.id)
 
     yield* armNext
 
-    return resumed
+    return updated
   })
 
   const remove = Effect.fn("Automation.remove")(function* (id: string) {

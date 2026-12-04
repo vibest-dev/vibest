@@ -1010,6 +1010,29 @@ pub enum AutomationOutcome {
     Expired,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum AutomationScheduleTrigger {
+    #[serde(rename = "at")]
+    At {
+        at: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tz: Option<String>,
+    },
+    #[serde(rename = "every")]
+    Every {
+        every: AutomationDuration,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tz: Option<String>,
+    },
+    #[serde(rename = "cron")]
+    Cron {
+        cron: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tz: Option<String>,
+    },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AutomationStatus {
     #[serde(rename = "active")]
@@ -1107,7 +1130,14 @@ pub struct AutomationTriggerEvery {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AutomationUpdateInput {
-    pub code: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trigger: Option<AutomationScheduleTrigger>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<AutomationTarget>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

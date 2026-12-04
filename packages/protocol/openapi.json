@@ -21553,15 +21553,35 @@
         "AutomationUpdateInput": {
           "type": "object",
           "properties": {
+            "trigger": {
+              "$ref": "#/components/schemas/AutomationScheduleTrigger"
+            },
             "code": {
               "type": "string",
               "minLength": 1
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "to": {
+              "$ref": "#/components/schemas/AutomationTarget"
             }
           },
-          "required": [
-            "code"
-          ],
           "additionalProperties": false
+        },
+        "AutomationScheduleTrigger": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/AutomationTriggerAt"
+            },
+            {
+              "$ref": "#/components/schemas/AutomationTriggerEvery"
+            },
+            {
+              "$ref": "#/components/schemas/AutomationTriggerCron"
+            }
+          ]
         },
         "AutomationCreateInput": {
           "type": "object",

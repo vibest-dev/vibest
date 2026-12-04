@@ -10,6 +10,7 @@ import {
   type ListFilter,
   type ResumePatch,
   type SettleOptions,
+  type Edit,
   type SettlePatch,
   toInfo,
 } from "./sql.ts"
@@ -70,8 +71,8 @@ export const make = Effect.gen(function* () {
       return toInfo(yield* requireRow(existing.id))
     }),
 
-    replaceAction: Effect.fn("AutomationStore.replaceAction")((id: string, action: Automation.Action, now: number) =>
-      queries.replaceAction(id, action, now).pipe(Effect.orDie),
+    edit: Effect.fn("AutomationStore.edit")((id: string, patch: Edit, now: number) =>
+      queries.edit(id, patch, now).pipe(Effect.orDie),
     ),
 
     remove: Effect.fn("AutomationStore.remove")(function* (id: string) {
