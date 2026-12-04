@@ -42,7 +42,7 @@ describe("nextBatch", () => {
   it("takes a steered message alone", () => {
     const pending = [
       { ...row(3, { type: "user" }), steer: true as const },
-      row(1, agent("ses_a")),
+      row(1, { type: "user" }),
       row(2, { type: "user" }),
     ]
 
