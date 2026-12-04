@@ -131,6 +131,7 @@ export function register(on: On) {
   const full = new Map<string, Array<Taken>>()
   const queued: Array<Queued> = []
   let running: string | undefined
+  let entering = 0
   let asking = false
   let draining = false
   let failures = 0
@@ -225,7 +226,7 @@ export function register(on: On) {
     return sent
   }
 
-  const idle = () => running === undefined && queued.length === 0
+  const idle = () => running === undefined && queued.length === 0 && entering === 0
 
   const forgetUnstarted = (host: Host, turnId: string) => {
     if (running !== undefined) return
@@ -446,57 +447,71 @@ export function register(on: On) {
   })
 
   on("prompt.submit", async ($, event, next) => {
-    const host = nativeHost($)
+    const handle = async () => {
+      const host = nativeHost($)
 
-    const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
-    const taken = own ? takeFull(event.text) : event.origin.kind === "composer" ? takeRetyped(event.text) : undefined
+      const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
+      const taken = own ? takeFull(event.text) : event.origin.kind === "composer" ? takeRetyped(event.text) : undefined
 
-    if (own && taken === undefined) return next(event)
+      if (own && taken === undefined) return next(event)
 
-    if (taken !== undefined) {
-      initialBoundRead = true
-      initialPending = undefined
-      bound = taken.execution
-      void inOrder(() =>
-        report(host, hookRoute("claude", "prompt"), {
-          hook_event_name: "PromptSubmit",
-          origin: "vibest",
-          execution: taken.execution,
-          ids: taken.ids,
-        }),
-      )
+      if (taken !== undefined) {
+        initialBoundRead = true
+        initialPending = undefined
+        bound = taken.execution
+        void inOrder(() =>
+          report(host, hookRoute("claude", "prompt"), {
+            hook_event_name: "PromptSubmit",
+            origin: "vibest",
+            execution: taken.execution,
+            ids: taken.ids,
+          }),
+        )
 
-      if (event.text.trimEnd().endsWith(taken.content.trim())) return next(event)
+        if (event.text.trimEnd().endsWith(taken.content.trim())) return next(event)
 
-      return next({ ...event, context: [...(event.context ?? []), taken.content] })
-    }
+        return next({ ...event, context: [...(event.context ?? []), taken.content] })
+      }
 
-    await ensureInitialBound(host)
+      await ensureInitialBound(host)
 
-    if ((event.origin.kind === "composer" || event.origin.kind === "bridge") && event.turnId !== undefined) {
-      const typed = { text: event.text, origin: event.origin.kind, over: event.turnId }
-      queued.push(typed)
-      const entered = await next(event)
+      if ((event.origin.kind === "composer" || event.origin.kind === "bridge") && event.turnId !== undefined) {
+        const typed = { text: event.text, origin: event.origin.kind, over: event.turnId }
+        queued.push(typed)
+        const entered = await next(event)
 
-      if (entered.drop !== undefined) queued.splice(queued.indexOf(typed), 1)
+        if (entered.drop !== undefined) queued.splice(queued.indexOf(typed), 1)
 
-      return entered
-    }
+        return entered
+      }
 
-    if (event.origin.kind === "composer" && initialPending !== undefined) {
-      initialPending = undefined
+      if (event.origin.kind === "composer" && initialPending !== undefined) {
+        initialPending = undefined
+
+        return next(event)
+      }
+
+      if (event.origin.kind === "composer" || event.origin.kind === "bridge") {
+        initialPending = undefined
+        bound = undefined
+      }
+
+      if (await identity(host).catch(() => undefined)) void reportTyped(host, event.text, event.origin.kind)
 
       return next(event)
     }
 
-    if (event.origin.kind === "composer" || event.origin.kind === "bridge") {
-      initialPending = undefined
-      bound = undefined
+    const fresh = (event.origin.kind === "composer" || event.origin.kind === "bridge") && event.turnId === undefined
+
+    if (!fresh) return handle()
+    entering += 1
+
+    try {
+      return await handle()
+    } finally {
+      entering -= 1
+      void ask(nativeHost($))
     }
-
-    if (await identity(host).catch(() => undefined)) void reportTyped(host, event.text, event.origin.kind)
-
-    return next(event)
   })
 
   on("tool.call", async ($, event, next) => {

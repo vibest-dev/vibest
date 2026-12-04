@@ -490,6 +490,48 @@ describe("Claude plugin inbox", () => {
     assert.deepStrictEqual(hooks, ["execution-end", "execution-end", "prompt"])
   })
 
+  it("a prompt typed while idle holds the inbox from its submit until its turn starts", async () => {
+    const h = host()
+    const takes: Array<Answer> = []
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    let release = () => {}
+    const started = new Promise<void>((resolve) => (release = resolve))
+
+    const entering = h.hooks["prompt.submit"]!(
+      {},
+      { text: "typed", origin: { kind: "composer" } },
+      async (e: HookEvent) => {
+        await started
+
+        return e
+      },
+    )
+
+    takes.push(batch(4, [{ sender: { type: "vibest" }, message: "later" }], "later"))
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      0,
+      "no take while the typed prompt enters",
+    )
+    await h.turnStart("typed", "t1")
+    release()
+    await entering
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      0,
+      "no take while its turn runs",
+    )
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      1,
+    )
+  })
+
   it("a submit Claude refuses is reported once for its execution and not submitted again", async () => {
     const h = host()
     const takes = [batch(1, [{ sender: { type: "vibest" }, message: "same" }], "first")]
