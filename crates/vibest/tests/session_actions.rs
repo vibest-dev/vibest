@@ -9,7 +9,7 @@ use common::{
 use serde_json::Value;
 
 #[test]
-fn send_inline_and_machine_match_request_and_output_json() {
+fn send_inline_and_remote_reply_match_request_and_output_json() {
     let dir = TempDir::new("send-inline");
     let sock = dir.0.join("vibest.sock");
     let sentinel = dir.0.join("cli-invoked");
@@ -79,7 +79,7 @@ fn send_inline_and_machine_match_request_and_output_json() {
         ],
     );
     let out = base_command(&dir.0, &stub, &dir.0)
-        .args(["send", "--machine", "mini", "ses_r", "ping"])
+        .args(["send", "ses_r", "ping"])
         .output()
         .expect("run vibest send remote");
     let reqs = server.join().expect("join server");
@@ -87,7 +87,7 @@ fn send_inline_and_machine_match_request_and_output_json() {
     assert!(out.status.success(), "failed: {:?}", out);
     assert!(!sentinel.exists());
     assert_eq!(reqs[1].route, "/api/session/ses_r/send");
-    assert_eq!(reqs[1].body, r#"{"machine":"mini","message":"ping"}"#);
+    assert_eq!(reqs[1].body, r#"{"message":"ping"}"#);
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         "{\"id\":\"ses_remote\",\"machine\":\"mini\",\"queued\":true}\n"
@@ -230,14 +230,14 @@ fn interrupt_stop_and_archive_match_http_contracts_and_stdout() {
     let interrupt_body = r#"{"id":"ses_1","message":"interrupted"}"#;
     let server = spawn_one_shot_server(&sock, "200 OK", interrupt_body);
     let out = base_command(&dir.0, &stub, &dir.0)
-        .args(["interrupt", "ses_1", "--machine", "mini"])
+        .args(["interrupt", "ses_1"])
         .output()
         .expect("run interrupt");
     let req = server.join().expect("join server");
     assert!(out.status.success());
     assert!(!sentinel.exists());
     assert_eq!(req.method, "POST");
-    assert_eq!(req.route, "/api/session/ses_1/interrupt?machine=mini");
+    assert_eq!(req.route, "/api/session/ses_1/interrupt");
     assert!(!req.headers.contains_key("content-type"));
     assert!(req.body.is_empty());
     assert_eq!(
@@ -268,7 +268,7 @@ fn interrupt_stop_and_archive_match_http_contracts_and_stdout() {
     let archive_body = r#"{"id":"ses_3","processes":"exited","pane":"closed","workspace":"none","worktree":"kept","path":"/tmp/wt","branches":[],"reasons":[]}"#;
     let server = spawn_one_shot_server(&sock, "200 OK", archive_body);
     let out = base_command(&dir.0, &stub, &dir.0)
-        .args(["archive", "--keep-worktree", "--machine=box", "ses_3"])
+        .args(["archive", "--keep-worktree", "ses_3"])
         .output()
         .expect("run archive keep");
     let req = server.join().expect("join server");
@@ -280,7 +280,7 @@ fn interrupt_stop_and_archive_match_http_contracts_and_stdout() {
         req.headers.get("content-type").map(String::as_str),
         Some("application/json")
     );
-    assert_eq!(req.body, r#"{"machine":"box","keepWorktree":true}"#);
+    assert_eq!(req.body, r#"{"keepWorktree":true}"#);
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         format!("{archive_body}\n")

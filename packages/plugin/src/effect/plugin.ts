@@ -8,6 +8,8 @@ import type {
   PluginOptions,
   PluginSession,
   SessionFailures,
+  SessionHandoff,
+  SessionHandoffFailed,
   SessionHooks,
   SessionSend,
   SessionSendFailed,
@@ -39,6 +41,7 @@ export interface SessionDomain {
   readonly sentIn: (id: string, execution: number) => Effect.Effect<number>
   readonly send: (input: SessionSend) => Effect.Effect<void, SessionSendFailed>
   readonly stop: (id: string, options?: SessionStop) => Effect.Effect<boolean, SessionStopFailed>
+  readonly handoff: (id: string, choice: SessionHandoff) => Effect.Effect<string, SessionHandoffFailed>
 }
 
 interface SubscriptionDomain {

@@ -315,6 +315,9 @@ importers:
       '@vibest/util':
         specifier: workspace:*
         version: link:../util
+      acorn:
+        specifier: 8.16.0
+        version: 8.16.0
       effect:
         specifier: 4.1.7
         version: 4.1.7

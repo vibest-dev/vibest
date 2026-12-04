@@ -26,12 +26,31 @@ const seed = Effect.gen(function* () {
       yield* bus.publish(ProjectEvent.Created, { projectId: P, directory: "/w/app", repositories: [] }, { at: 100 })
       yield* bus.publish(
         SessionEvent.Created,
-        { sessionId: MAIN, project: P, agent: "main", name: "main", directory: "/w/app" },
+        {
+          sessionId: MAIN,
+          project: P,
+          agent: "main",
+          name: "main",
+          directory: "/w/app",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
+        },
         { at: 110 },
       )
       yield* bus.publish(
         SessionEvent.Created,
-        { sessionId: SUB, project: P, agent: "general", name: "sub", directory: "/w/app", parent: MAIN },
+        {
+          sessionId: SUB,
+          project: P,
+          agent: "general",
+          name: "sub",
+          directory: "/w/app",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
+          parent: MAIN,
+        },
         { at: 120 },
       )
       yield* bus.publish(

@@ -210,6 +210,22 @@ export const CreateInput = Schema.Struct({
 
 export type CreateInput = typeof CreateInput.Type
 
+export const ScheduleTrigger = Schema.Union([AtTrigger, EveryTrigger, CronTrigger]).pipe(
+  Schema.toTaggedUnion("type"),
+  Schema.annotate({ identifier: "AutomationScheduleTrigger" }),
+)
+
+export type ScheduleTrigger = typeof ScheduleTrigger.Type
+
+export const UpdateInput = Schema.Struct({
+  trigger: optional(ScheduleTrigger),
+  code: optional(Schema.NonEmptyString),
+  prompt: optional(Schema.NonEmptyString),
+  to: optional(Target),
+}).annotate({ identifier: "AutomationUpdateInput" })
+
+export type UpdateInput = typeof UpdateInput.Type
+
 export class NotFoundError extends Schema.TaggedError<NotFoundError>()(
   "AutomationNotFoundError",
   {

@@ -8,7 +8,7 @@ import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { PULLING_CLAUDE } from "@vibest/testkit/harnesses"
 import { replyOf, eventsOf, until, writeEnd, yieldToIo } from "@vibest/testkit/observe"
 import { makeRepository } from "@vibest/testkit/session"
-import { idleSession, spawnWorking, test } from "@vibest/testkit/sessions-helpers"
+import { idleSession, runWorking, test } from "@vibest/testkit/sessions-helpers"
 import { Clock, Effect, Fiber, type Schema } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -59,7 +59,7 @@ describe("observed execution end", () => {
   test(
     "a start or end report from an earlier process of the session is dropped",
     Effect.gen(function* () {
-      const { id, sessionStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessionStore } = yield* runWorking(yield* makeRepository)
       const current = (yield* sessionStore.currentProcessId(id))!
       const earlier = current - 1
       assert.isUndefined(
@@ -80,7 +80,7 @@ describe("observed execution end", () => {
     "an interrupted end from a closed terminal is the exit: the execution fails as the harness exited and the queued send fails",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore, inboxStore } = yield* spawnWorking(yield* makeRepository, "claude")
+      const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository, "claude")
       yield* sessions.send(id, "queued")
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* (yield* Integration.Service).executionEnd(
@@ -104,7 +104,7 @@ describe("observed execution end", () => {
       const sql = yield* SqlClient.SqlClient
       const inbox = yield* Inbox.Service
       const integration = yield* Integration.Service
-      const { id, sessionStore, inboxStore, row } = yield* spawnWorking(yield* makeRepository, "pulling-claude")
+      const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
       const first = (yield* sessionStore.openExecution(id))!
       yield* integration.executionEnd(
@@ -161,7 +161,7 @@ describe("observed execution end", () => {
     Effect.gen(function* () {
       const inbox = yield* Inbox.Service
       const integration = yield* Integration.Service
-      const { id, sessionStore, inboxStore, row } = yield* spawnWorking(yield* makeRepository, "pulling-claude")
+      const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
       const first = (yield* sessionStore.openExecution(id))!
       yield* integration.executionEnd(
@@ -203,7 +203,7 @@ describe("observed execution end", () => {
     "a finished execution's report does not change the successor, which its own report can still finish",
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
-      const { id, sessionStore, row } = yield* spawnWorking(yield* makeRepository, "claude")
+      const { id, sessionStore, row } = yield* runWorking(yield* makeRepository, "claude")
       const integration = yield* Integration.Service
       const a = (yield* sessionStore.openExecution(id))!
       const who = { id, harness: "claude" as const, process: row.process?.id }
@@ -250,7 +250,7 @@ describe("observed execution end", () => {
     "a hook end is written while check holds the session lock",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository)
       const held = yield* herdr.hold("state", id)
       const checking = yield* Effect.forkChild(sessions.check(id))
       yield* held.reached
@@ -297,7 +297,7 @@ describe("observed execution end", () => {
     "a forced archive closes the execution the user typed while it waited for the interrupt",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository)
       yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "working" }))
       const held = yield* herdr.hold("send", id)
       const removing = yield* Effect.forkChild(sessions.archive(id))
@@ -319,7 +319,7 @@ describe("observed execution end", () => {
     "an interrupt that loses to the execution end reports the execution finished and keeps its reply",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository)
       const held = yield* herdr.hold("send", id)
       const interrupting = yield* Effect.forkChild(sessions.interrupt(id))
       yield* held.reached
@@ -337,7 +337,7 @@ describe("observed execution end", () => {
   test(
     "an interrupt whose runtime goes idle before the integration's aborted end arrives waits for and confirms the interrupt",
     Effect.gen(function* () {
-      const { id, sessions, sessionStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository)
       const execution = (yield* sessionStore.openExecution(id))!
       const interrupting = yield* Effect.forkChild(sessions.interrupt(id))
       yield* yieldToIo

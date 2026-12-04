@@ -13,8 +13,8 @@ import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo 
 import { makeRepository } from "@vibest/testkit/session"
 import {
   harnessArgv,
-  spawnInput,
-  spawnWorking,
+  runInput,
+  runWorking,
   idleSession,
   test,
   pick,
@@ -45,7 +45,7 @@ describe.concurrent("Session", () => {
           .updateAgent(session, (a) => ({ ...a, status: "blocked", registerPrompt: false }))
           .pipe(Effect.andThen(Deferred.succeed(started, session))),
       )
-      yield* Effect.forkChild(sessions.spawn(yield* spawnInput(yield* makeRepository, TRUST_DIALOG_IN_ARGV.id)))
+      yield* Effect.forkChild(sessions.run(yield* runInput(yield* makeRepository, TRUST_DIALOG_IN_ARGV.id)))
       const id = yield* Deferred.await(started)
       yield* untilVirtual(herdr.callsTo("send"), (calls) => calls.some((c) => c.keys?.includes("enter") === true))
       assert.isDefined(yield* sessionStore.openExecution(id))
@@ -59,7 +59,7 @@ describe.concurrent("Session", () => {
     "send while an execution runs is queued, then delivered merged once the session is idle",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore, inboxStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository)
       yield* sessions.send(id, "one")
       yield* sessions.send(id, "two")
       yield* writeEnd(id, "pi", { text: "status: completed" })
@@ -195,7 +195,7 @@ describe.concurrent("Session", () => {
         },
         { agent: "coordinator" },
       )
-      const { id } = yield* sessions.spawn(yield* spawnInput(repo))
+      const { id } = yield* sessions.run(yield* runInput(repo))
       yield* untilVirtual(
         sessionStore.getSession(id),
         (w) => (w ? executionStateOf(w) : undefined) === "not_started",
@@ -247,7 +247,7 @@ describe.concurrent("Session", () => {
         },
         { agent: "coordinator" },
       )
-      const { id } = yield* sessions.spawn(yield* spawnInput(repo))
+      const { id } = yield* sessions.run(yield* runInput(repo))
       yield* untilVirtual(
         sessionStore.getSession(id),
         (w) => (w ? executionStateOf(w) : undefined) === "not_started",
@@ -269,7 +269,7 @@ describe.concurrent("Session", () => {
       const runtime = yield* FakeRuntime
       const sessionStore = yield* SessionStore.Service
       const sessions = yield* Session.Service
-      const { id } = yield* sessions.spawn(yield* spawnInput(yield* makeRepository))
+      const { id } = yield* sessions.run(yield* runInput(yield* makeRepository))
       yield* until(runtime.callsTo("process"), (calls) => calls.length > 0)
       const terminal = terminalOf((yield* sessionStore.getSession(id))!)!.target["id"]!
       yield* runtime.updateAgent(id, (agent) => ({ ...agent, alive: false }))
@@ -294,7 +294,7 @@ describe.concurrent("Session", () => {
       yield* Ref.set(runtime.onStarted, (session) =>
         runtime.updateAgent(session, (agent) => ({ ...agent, alive: false })),
       )
-      const { id } = yield* sessions.spawn(yield* spawnInput(yield* makeRepository))
+      const { id } = yield* sessions.run(yield* runInput(yield* makeRepository))
       yield* until(runtime.callsTo("process"), (calls) => calls.length > 0)
       yield* yieldToIo
       yield* runtime.updateAgent(id, (agent) => ({ ...agent, alive: true, status: "working" }))
@@ -372,7 +372,7 @@ describe.concurrent("Session", () => {
     "a refused prompt fails only that message and tells the owner; one accepted during it is not failed with it",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository)
       yield* writeEnd(id, "pi", { text: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
@@ -421,7 +421,7 @@ describe.concurrent("Session", () => {
     "the connection breaks after the hand-over: possibly delivered, not sent again, and the execution the session never started closes",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore, inboxStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository)
       yield* writeEnd(id, "pi", { text: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
@@ -465,7 +465,7 @@ describe.concurrent("Session", () => {
     "Cursor: herdr reports no session id, so the execution end's conversation id is kept and the session resumes with it",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore } = yield* spawnWorking(yield* makeRepository, "cursor")
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "cursor")
       assert.isNull((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null)
       yield* writeEnd(id, "cursor", {
         hook_event_name: "afterAgentResponse",
@@ -526,7 +526,7 @@ describe.concurrent("Session", () => {
     "Cursor: a hook from an earlier process does not record its conversation id",
     Effect.gen(function* () {
       const integration = yield* Integration.Service
-      const { id, sessionStore } = yield* spawnWorking(yield* makeRepository, "cursor")
+      const { id, sessionStore } = yield* runWorking(yield* makeRepository, "cursor")
       const current = (yield* sessionStore.currentProcessId(id))!
       const event = JSON.stringify({ hook_event_name: "beforeSubmitPrompt", conversation_id: "c-old", prompt: "x" })
       yield* integration.prompt({ id, harness: "cursor", process: current - 1 }, event)
@@ -566,7 +566,7 @@ describe.concurrent("Session", () => {
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
-      const { id, sessions } = yield* spawnWorking(repo, "cursor")
+      const { id, sessions } = yield* runWorking(repo, "cursor")
       yield* writeEnd(id, "cursor", { text: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
@@ -577,7 +577,7 @@ describe.concurrent("Session", () => {
       const toCursor = (yield* herdr.callsTo("send")).filter((c) => c.terminal === cursorTerminal)
       const typed = toCursor.flatMap((c, i) => (c.text === undefined ? [] : [toCursor[i - 1]?.keys]))
       assert.deepStrictEqual(typed, [["ctrl+u"]])
-      const pi = yield* spawnWorking(repo, "pi")
+      const pi = yield* runWorking(repo, "pi")
       const piTerminal = (yield* herdr.terminalOf(pi.id))?.id
       const toPi = (yield* herdr.callsTo("send")).filter((c) => c.terminal === piTerminal)
       assert.isFalse(toPi.some((c) => c.keys !== undefined))
@@ -599,7 +599,7 @@ describe.concurrent("Session", () => {
           yield* integration.executionEnd(who, JSON.stringify({ hook_event_name: "afterAgentResponse", text: "done" }))
         }),
       )
-      const { id } = yield* sessions.spawn(yield* spawnInput(yield* makeRepository, "first"))
+      const { id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
       yield* until(sessionStore.getSession(id), (row) => row !== undefined && executionStateOf(row) === "completed")
       yield* settled
       const sql = yield* SqlClient.SqlClient
@@ -636,7 +636,7 @@ describe.concurrent("Session", () => {
           yield* integration.executionEnd(who, JSON.stringify({ hook_event_name: "afterAgentResponse", text: "done" }))
         }),
       )
-      const { id } = yield* sessions.spawn(yield* spawnInput(yield* makeRepository, "first"))
+      const { id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
       yield* until(sessionStore.getSession(id), (row) => row !== undefined && executionStateOf(row) === "completed")
       yield* sessionStore.noteConversation(id, "conversation-1")
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
@@ -666,7 +666,7 @@ describe.concurrent("Session", () => {
       yield* Ref.set(herdr.onStarted, (session) =>
         herdr.updateAgent(session, (a) => ({ ...a, status: "unknown", registerPrompt: false })),
       )
-      const { id } = yield* sessions.spawn(yield* spawnInput(repo, "cursor"))
+      const { id } = yield* sessions.run(yield* runInput(repo, "cursor"))
       yield* until(sessionStore.getSession(id), (w) => !!w && (w.process?.placedAt ?? null) !== null)
 
       for (let i = 0; i < 20; i++) yield* untilVirtual(Effect.succeed(0), () => true)
@@ -718,7 +718,7 @@ describe.concurrent("Session", () => {
       const harnesses = yield* Harnesses.Service
       const loaded = yield* Scope.make()
       yield* harnesses.transform((editor) => editor.add({ ...PI, id: "leaving-pi" })).pipe(Scope.provide(loaded))
-      const { id, sessions } = yield* spawnWorking(yield* makeRepository, "leaving-pi")
+      const { id, sessions } = yield* runWorking(yield* makeRepository, "leaving-pi")
       yield* writeEnd(id, "leaving-pi", { text: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
@@ -744,7 +744,7 @@ describe.concurrent("Session", () => {
         const harnesses = yield* Harnesses.Service
         const loaded = yield* Scope.make()
         yield* harnesses.transform((editor) => editor.add({ ...PI, id: "leaving-pi" })).pipe(Scope.provide(loaded))
-        const { id, sessions } = yield* spawnWorking(yield* makeRepository, "leaving-pi")
+        const { id, sessions } = yield* runWorking(yield* makeRepository, "leaving-pi")
         yield* writeEnd(id, "leaving-pi", { text: "status: completed" })
         yield* herdr.endExecution(id)
         yield* sessions.check(id)
@@ -790,7 +790,7 @@ describe.concurrent("Session", () => {
     "a session that cannot be resumed: each accepted message fails on its own, with its own notice",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, inboxStore } = yield* spawnWorking(yield* makeRepository, "cursor")
+      const { id, sessions, inboxStore } = yield* runWorking(yield* makeRepository, "cursor")
       yield* writeEnd(id, "cursor", { text: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
@@ -820,7 +820,7 @@ describe.concurrent("Session", () => {
     "herdr unreachable before the hand-over: the messages stay queued, no notice, and the next check delivers them, also after a failed execution",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore, inboxStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository)
       yield* writeEnd(id, "pi", { text: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
@@ -908,7 +908,7 @@ describe.concurrent("Session", () => {
       const integration = yield* Integration.Service
       const sql = yield* SqlClient.SqlClient
       const repo = yield* makeRepository
-      const { id, sessions, sessionStore, entryId } = yield* spawnWorking(repo, "cursor")
+      const { id, sessions, sessionStore, entryId } = yield* runWorking(repo, "cursor")
       yield* writeEnd(id, "cursor", { text: "status: completed" })
       yield* rt.endExecution(id)
       yield* sessions.check(id)
@@ -946,7 +946,7 @@ describe.concurrent("Session", () => {
     Effect.gen(function* () {
       const rt = yield* FakeRuntime
       const repo = yield* makeRepository
-      const { id, sessions } = yield* spawnWorking(repo, "cursor")
+      const { id, sessions } = yield* runWorking(repo, "cursor")
       yield* writeEnd(id, "cursor", { text: "status: completed" })
       yield* rt.endExecution(id)
       yield* sessions.check(id)

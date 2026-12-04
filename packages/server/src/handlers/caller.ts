@@ -88,7 +88,7 @@ export const make = Effect.gen(function* () {
   const scope = (method: MethodOf<"agent">) => agent(method).pipe(Effect.flatMap((c) => projectOf(c, method)))
 
   const machineFromCaller = (
-    method: "session.launch" | "session.spawn",
+    method: "session.launch" | "session.run",
     input: {
       readonly callerEnv: Readonly<Record<string, string>>
       readonly runtime?: string | undefined

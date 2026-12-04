@@ -11,7 +11,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import * as Server from "@vibest/server/server"
 import { HARNESSES, makeRepository, testLayer } from "@vibest/testkit/fakes"
-import { spawnWorking } from "@vibest/testkit/sessions-helpers"
+import { runWorking } from "@vibest/testkit/sessions-helpers"
 import { ConfigProvider, Effect, Exit, Layer } from "effect"
 
 import * as Platform from "#platform"
@@ -293,7 +293,7 @@ describe("HTTP guard through vibestd", () => {
       Effect.gen(function* () {
         const layout = yield* Layout
         const repo = yield* makeRepository
-        const { id } = yield* spawnWorking(repo, "cursor")
+        const { id } = yield* runWorking(repo, "cursor")
         const identity = (yield* (yield* SessionStore.Service).sessionIdentity(id))!
 
         const guard = (command: string) =>

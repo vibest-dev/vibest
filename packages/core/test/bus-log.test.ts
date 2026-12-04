@@ -33,6 +33,9 @@ describe("log", () => {
     agent: "main",
     name: "n",
     directory: "",
+    harness: "claude",
+    runtime: "herdr",
+    machine: "",
   })
 
   const seqs = (n: number) => Array.from({ length: n }, (_, i) => i + 1)

@@ -16,6 +16,7 @@ import {
 import { alive, expect, row, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 import { piProject } from "./exits.ts"
+import handoff from "./handoff.ts"
 import sessionStop from "./session-stop.ts"
 
 type ListedGit = {
@@ -88,7 +89,7 @@ const git = async (w: World, cwd: string, ...args: Array<string>) => {
 const archive = async (w: World, p: Project, id: string, ...flags: Array<string>) =>
   JSON.parse(await w.ok(["archive", id, ...flags], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })) as Removed
 
-const spawningModel = (child: string, flags: string) => {
+const childRunModel = (child: string, flags: string) => {
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -99,7 +100,7 @@ const spawningModel = (child: string, flags: string) => {
       const last = messages.at(-1)
 
       const answer =
-        vibest !== undefined && last?.role === "user" && text(last).includes("spawn-child")
+        vibest !== undefined && last?.role === "user" && text(last).includes("run-child")
           ? toolCall("call-run", "bash", { command: `${vibest} run pi ${flags} -- '${ask(child)}'` })
           : reply(text(last).includes(`done-${child}`) ? `done-${child}\nstatus: completed` : "ok")
 
@@ -408,23 +409,13 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S9",
     title:
-      "with concurrency [{ max: 2 }] in vibest.json and the entry session running, two subagents given tasks in one entry execution: both vibest run calls return at once, the first starts and the second waits to start with no terminal (vibest ls shows waitingToStart with its harness and runtime) even after the first has replied, and starts once the first is archived; doctor reports the limit and a filtered rule as not supported",
+      "with concurrency [{ max: 2 }] in vibest.json and the entry session running, two subagents given tasks in one entry execution: both vibest run calls return at once, the first starts and the second waits to start with no terminal (vibest ls shows it waiting for a slot with its harness and runtime) even after the first has replied, and starts once the first is archived; doctor reports the limit and a filtered rule as not supported",
     run: async (w) => {
       const p = await piProject(w, "s9")
       const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
 
       const subagent = (task: string) =>
-        [
-          '"$VIBEST_CLI"',
-          "run",
-          "pi",
-          "--session",
-          `${w.herdrSession}-s9`,
-          "--env",
-          `PI_CODING_AGENT_DIR=${w.root}/pi-s9`,
-          "--",
-          ask(task),
-        ]
+        ['"$VIBEST_CLI"', "run", "pi", "--session", `${w.herdrSession}-s9`, "--", ask(task)]
           .map((word, i) => (i === 0 ? word : quote(word)))
           .join(" ")
 
@@ -456,12 +447,12 @@ const checks: ReadonlyArray<Check> = [
         const [one, two] = [...started.matchAll(/"id":\s*"(ses_[0-9A-Za-z]{26})"/g)].map((m) => m[1]!)
         expect(one !== undefined && two !== undefined, `two runs: ${started}`)
 
-        const listed = async () => (await ls(w, p)) as Array<Listed & { waitingToStart?: true; runtime: string }>
+        const listed = async () => (await ls(w, p)) as Array<Listed & { state: string; runtime: string }>
         const rowOf = async (id: string) => (await listed()).find((r) => r.id === id)
         await until("the first subagent to work", () => p.model.asked("one") === 1, 90_000)
         await until(
           "the second subagent to wait to start",
-          async () => (await rowOf(two!))?.waitingToStart === true,
+          async () => (await rowOf(two!))?.state === "waiting for a slot",
           30_000,
         )
         const waiting = (await rowOf(two!))!
@@ -470,17 +461,20 @@ const checks: ReadonlyArray<Check> = [
           waiting.harness === "pi" && waiting.runtime !== "",
           `the waiting subagent does not show its launch choice: ${JSON.stringify(waiting)}`,
         )
-        expect((await rowOf(one!))?.waitingToStart === undefined, "the running subagent is listed as waiting")
+        expect((await rowOf(one!))?.state === "running", "the working subagent is not listed as running")
 
         p.model.releaseOne()
         await answered(w, p, one!, "one")
         await Bun.sleep(3_000)
-        expect((await rowOf(two!))?.waitingToStart === true, "the second subagent started while the first still ran")
+        expect(
+          (await rowOf(two!))?.state === "waiting for a slot",
+          "the second subagent started while the first still ran",
+        )
         expect(p.model.asked("two") === 0, "the second subagent's task reached the model while the first still ran")
 
         await w.ok(["archive", one!], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
         await until("the second subagent to work", () => p.model.asked("two") === 1, 90_000)
-        expect((await rowOf(two!))?.waitingToStart === undefined, "the second subagent is still listed as waiting")
+        expect((await rowOf(two!))?.state === "running", "the second subagent is not listed as running")
         p.model.release()
         await answered(w, p, two!, "two")
       } finally {
@@ -495,11 +489,11 @@ const checks: ReadonlyArray<Check> = [
     run: async (w) => {
       const p = await piProject(w, "s41")
       const subDir = path.join(w.root, "pi-s41-sub")
-      const spawning = spawningModel("s41c", `--env PI_CODING_AGENT_DIR=${subDir}`)
+      const childModel = childRunModel("s41c", `--env PI_CODING_AGENT_DIR=${subDir}`)
 
       try {
         p.model.release()
-        await piShadow(subDir, w.profile, { fake: { baseUrl: spawning.url } })
+        await piShadow(subDir, w.profile, { fake: { baseUrl: childModel.url } })
         const before = await git(w, p.repo, "worktree", "list", "--porcelain")
         const listed = (await ls(w, p)).length
         const refused = await w.vibest(["run", "pi", "--", ask("s41x")], { cwd: p.repo, env: p.env })
@@ -524,7 +518,7 @@ const checks: ReadonlyArray<Check> = [
                 "--env",
                 `PI_CODING_AGENT_DIR=${subDir}`,
                 "--",
-                ask("spawn-child"),
+                ask("run-child"),
               ],
               { cwd: p.repo, env: p.env, timeoutMs: 90_000 },
             ),
@@ -543,7 +537,7 @@ const checks: ReadonlyArray<Check> = [
           `the first session's creator is not the entry session ${entry}`,
         )
       } finally {
-        spawning.stop()
+        childModel.stop()
         await p.close()
       }
     },
@@ -624,4 +618,4 @@ const checks: ReadonlyArray<Check> = [
   },
 ]
 
-export default [...checks, ...sessionStop]
+export default [...checks, ...sessionStop, ...handoff]

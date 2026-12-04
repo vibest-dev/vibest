@@ -41,35 +41,31 @@ const PING_TIMEOUT: Duration = Duration::from_secs(1);
 pub enum Command {
     Ls {
         all: bool,
+        issue: Option<String>,
     },
     Result {
         id: String,
-        machine: Option<String>,
     },
     Peek {
         id: String,
-        machine: Option<String>,
         lines: Option<i64>,
     },
     Project(project::ProjectCommand),
     Run(Box<run::RunCommand>),
     Send {
         id: String,
-        machine: Option<String>,
         message: String,
         steer: bool,
     },
     Interrupt {
         id: String,
-        machine: Option<String>,
     },
     Stop {
         id: String,
-        machine: Option<String>,
     },
+    Handoff(session_actions::Handoff),
     Archive {
         id: String,
-        machine: Option<String>,
         keep_worktree: bool,
     },
     SessionLink(session_links::SessionLinkCommand),
@@ -105,6 +101,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         [] => Some(Command::Default(default::from_values(values))),
         ["ls"] => Some(Command::Ls {
             all: values.flag_bool("all"),
+            issue: values.flag_string("issue"),
         }),
         ["result"] => result::from_values(values),
         ["peek"] => peek::from_values(values),
@@ -113,6 +110,7 @@ pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Co
         ["send"] => session_actions::send_from_values(values),
         ["interrupt"] => session_actions::interrupt_from_values(values),
         ["stop"] => session_actions::stop_from_values(values),
+        ["handoff"] => session_actions::handoff_from_values(values),
         ["archive"] => session_actions::archive_from_values(values),
         ["session", sub] => session_links::from_values(sub, values, args).map(Command::SessionLink),
         ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
@@ -148,26 +146,16 @@ pub fn parse(args: &[&str]) -> Option<Command> {
 
 pub fn run(command: &Command) -> ExitCode {
     match command {
-        Command::Ls { all } => ls::run(*all),
-        Command::Result { id, machine } => result::run(id, machine.as_deref()),
-        Command::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
+        Command::Ls { all, issue } => ls::run(*all, issue.as_deref()),
+        Command::Result { id } => result::run(id),
+        Command::Peek { id, lines } => peek::run(id, *lines),
         Command::Project(cmd) => project::run(cmd),
         Command::Run(cmd) => run::run(cmd),
-        Command::Send {
-            id,
-            machine,
-            message,
-            steer,
-        } => session_actions::run_send(id, machine.as_deref(), message, *steer),
-        Command::Interrupt { id, machine } => {
-            session_actions::run_interrupt(id, machine.as_deref())
-        }
-        Command::Stop { id, machine } => session_actions::run_stop(id, machine.as_deref()),
-        Command::Archive {
-            id,
-            machine,
-            keep_worktree,
-        } => session_actions::run_archive(id, machine.as_deref(), *keep_worktree),
+        Command::Send { id, message, steer } => session_actions::run_send(id, message, *steer),
+        Command::Interrupt { id } => session_actions::run_interrupt(id),
+        Command::Stop { id } => session_actions::run_stop(id),
+        Command::Handoff(handoff) => session_actions::run_handoff(handoff),
+        Command::Archive { id, keep_worktree } => session_actions::run_archive(id, *keep_worktree),
         Command::SessionLink(cmd) => session_links::run(cmd),
         Command::Automation(cmd) => automation::run(cmd),
         Command::Mcp(cmd) => mcp::run(cmd),

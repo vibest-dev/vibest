@@ -38,13 +38,13 @@ appending facts.
   opens. An in-place restart, a resume in the terminal the exit left, or a harness change in the same pane keeps them (the
   pane's shell has them); a new terminal does not (a subagent resumed after its terminal closed starts without them), and the user passes `--env` again.
 - Everything in one database is local: a session, a process and a terminal are on this machine, and no fact names a
-  machine. A session on another machine lives in that machine's vibestd (multi-machine.md). No worktree table: a
-  session records its directory. A directory under the vibest worktrees root is one vibest made; a name is reserved by
+  machine but a session's `machine` choice (`''` for this machine). A session on another machine lives in that
+  machine's vibestd (multi-machine.md). No worktree table: a session records its directory. A directory under the vibest worktrees root is one vibest made; a name is reserved by
   an atomic `mkdir`. It can be removed when no other live session uses the same directory, then after the lsof and git
   checks.
 - Replies and messages reach the database through vibestd, never through files: there is no `results/` or `reports/`.
 - Engine telemetry (lock waits, retries, hook timings) goes to logs and OpenTelemetry, not the event log.
-- Leases, the restarting mark, running work and per-session locks are memory only (see Memory).
+- Leases, running work and per-session locks are memory only (see Memory).
 - An agent's prompt comes from its agent definition in configuration (which may also choose a harness and model, and
   filter the configured MCP servers), not from the database; whom a session may message is its `session_edge` links. A routing decision is not recorded separately: it is the recipient of the notice or send row.
 - Times are epoch milliseconds.
@@ -115,13 +115,19 @@ column name does not say:
   row, `typed` is input typed into the pane (none for a delivery), `outcome` null is unknown or live, `owner` 1 marks
   the session's active execution.
 - `inbox.about_session_id` is the session a notice is about; `transfer_id` the sender's item id of a cross-machine
-  transfer; `sender_execution_id` a local agent send's open execution. The `inbox_status` index is full on purpose: a
+  transfer; `sender_execution_id` a local agent send's open execution; `steer` 1 marks a row `vibest send --steer`
+  queued while an execution was open. The `inbox_status` index is full on purpose: a
   partial `IN (...)` index is not used for `status = 'pending'`.
 - `attention.session_id` is the session that asked (its answer goes there); null is the user's own item.
 
 `machine`, `remote` and `outbox` are in [multi-machine.md](multi-machine.md). The only foreign key is `event.aggregate_id` (to `event_sequence`), and there are no other
 triggers: the projectors keep the read model whole, and one live process and one open execution per session are
 unique indexes, so a fact that would break them fails its transaction.
+
+The session's `harness`, `provider`, `model`, `runtime` and `machine` are its current choice, projected from
+`session.created`: what the session runs, even before its first process. Migration `20261204000000_session_choice`
+added them, filling each `session.created` from the session's latest `process.started` (`harness` and `runtime` stay
+`''` for a session that never started) with `machine` `''`, and rewrote the process end reason `move` to `handoff`.
 
 ## Issues and attention
 
@@ -142,7 +148,9 @@ An inbox row is text for one recipient session (`recipient_session_id`); its id 
 its `session.inbox.enqueued` fact, so a row is named by both. A session's original delegation is the message
 named by `session.message_id`, written in the same transaction as `session.created`; `result` and `vibest ls` follow
 that, not the earliest row. A notice is from `vibest` and may name `about_session_id`. Anything else is an ordinary
-message.
+message. `steer` is 1 only when `vibest send --steer` queued the row while an execution was open (migration
+`20261204000000_inbox_steer`); a pending steered row is delivered alone and before every other pending row except a
+handoff notice (`request_id` `handoff:…`, taken first so the next carrier gets the handoff input), newest steered row first.
 
 - The `session.inbox.enqueued` `sender` is one tagged value: `{type: "agent", session, agent?, title?, machine?}` (`machine` set
   when it was received from another vibestd), `{type: "plugin", plugin}`, `{type: "vibest"}` (every notice) or
@@ -180,15 +188,16 @@ rules as a fact.
 
 What a fact means beyond its fields:
 
-- `session.created.messageId` is the original delegation's message; `process.started.pid` is an entry session's launch.
+- `session.created` carries the session's choice (harness, provider?, model?, runtime, machine, routing?) and, on A for a session on another machine, the write-once `start`; `session.handoff` changes the choice and `by` says who asked. `session.created.messageId` is the original delegation's message; `process.started.pid` is an entry session's launch.
 - `process.updated` patches the terminal placement, pid or harness conversation id; `process.ready` may repeat after a
-  plugin reload; `process.ended` `move` is an entry session moving terminal, and `by` says who stopped it.
+  plugin reload; `process.ended` `handoff` is the carrier being replaced (or an entry session moving terminal), and `by` says who stopped it.
 - `session.execution.allocated` is not a start, and its `typed` is direct input, not an inbox message;
   `session.execution.started` needs attributable start evidence; `session.execution.succeeded` is a normal end, not task
   acceptance and not a message sent; `session.execution.failed` is only a confirmed error; a stop request is not
   `session.execution.interrupted`; `session.execution.unresolved` (timeout or disconnect) is not a confirmed failure, and a
   later terminal event for that id still applies; `session.execution.input` is more direct input while it is open.
-- `session.inbox.enqueued` starts pending and carries no status; `session.inbox.delivering` is a reservation, not
+- `session.inbox.enqueued` starts pending and carries no status; its `steer` (true only when `vibest send --steer`
+  queued it while an execution was open) is absent otherwise; `session.inbox.delivering` is a reservation, not
   delivery, and is not written again for each wait; `session.inbox.delivered` hands the message as that execution's
   input; `session.inbox.failed` is a recorded failure, not an unknown result; `session.inbox.dropped` ends local delivery
   responsibility (the entry session left, a waiting message withdrawn).
@@ -199,12 +208,12 @@ execution and then writes `session.inbox.delivered` with that execution's id, on
 only how the original delegation is carried; it is not delivered until that write. A second message that arrives while
 the delegation is still waiting stays pending and is not part of that execution.
 
-A process started before its terminal opens (a spawn, a move to a new terminal) gets `process.updated` once the terminal
+A process started before its terminal opens (a new or resumed start, a handoff candidate) gets `process.updated` once the terminal
 is there; it stays one process. Any other start while the session still has a live process first ends that one
 `superseded`. One whose terminal never opened ends `launch_failed`, and the session's current process is then the one
 before it, if any. Superseded processes are not exits: no reader counts them as one.
 
-A `session.execution.succeeded` the harness reported carries its reply. A changed conversation id is a `process.updated`,
+A `session.execution.succeeded` the harness reported carries its reply. A changed harness session id is a `process.updated`,
 not an execution field. An execution vibestd gives up (`session.execution.unresolved`: `lost` or `not_started`) is not a
 confirmed result: it frees the one live slot, and a later report that names that execution still lands on it.
 There is no stored send count. `sentIn` counts the `inbox` and `outbox` send rows for that execution, so ending the
@@ -221,7 +230,7 @@ current process runs, and, for a harness whose integration reports ready, only a
 unless the report names the current process: the integration sends its ready report on its own, so under load an
 execution's end can arrive before the ready report is written, and a report naming the current process is already
 known to come from it.
-A conversation id or integration version a report carries is recorded under the same process check. An
+A harness session id or integration version a report carries is recorded under the same process check. An
 end that arrives while the open execution is not yet accepted belongs to earlier activity (a Claude background task's
 end, for example): it neither closes that execution nor opens another, and its reply is not kept. vibestd's own closes write only while the
 execution they decided about is still open, so an end the harness reported first is the one that stands.
@@ -292,9 +301,11 @@ manifest round-trips.
   registers or comes back): inbox `WHERE status = 'pending'` through `inbox_status`; the cost does not grow with history. Nothing scans on an interval.
 - Open execution of a session: `execution_open`. Live process and pid: `session.process_id`, or `process_live`.
 - Session by terminal: `process_terminal`, joined to `session.process_id`.
-- In-place restart after an update: live sessions (`session_live`), their live process, compare the integration.
-  Order: restarting mark in memory, SIGTERM, then `process.ended` (restart); the execution is not given a result by the restart, then the new
-  `process.started`. A refused SIGTERM writes nothing.
+- Stopping for an update: live sessions (`session_live`), their live process, compare the integration. Order:
+  SIGTERM, then one transaction writes an open execution `interrupted`, `process.ended` (restart) and a `CONTINUE`
+  inbox row, which Dispatch resumes as a new `process.started` on the same harness session. A refused SIGTERM writes nothing.
+- Waiting to start: local sessions not archived with pending input and no live process, by `created_at`
+  (`session_waiting`).
 - `ls`: sessions by project, the first `task` row, the latest execution and live process as above. `result`: the
   latest ended execution with its `reply`.
 
@@ -309,8 +320,9 @@ manifest round-trips.
   unknown. `take` and the launch arguments only reserve the batch (`session.inbox.delivering`). Delivery is the
   integration reporting that this execution's input was submitted, or a typed send that both wrote the batch and
   was accepted. A session that never launches does not receive its first message.
-- Restarting mark: the end events are written after SIGTERM, so a crash before it leaves the old process running,
-  and a crash after it leaves an unended process with no harness in the pane, which reconciliation ends.
+- Stopping for an update: the end events are written after SIGTERM, so a crash before it leaves the old process
+  running; `process.ended` and the `CONTINUE` row are written in one transaction, so a crash never leaves the
+  session stopped without the input that resumes it.
 - Skipped options within one harness change, per-session locks, paste and ack waits: lost with the process; an
   open execution stays open, and the harness's execution end or reconciliation (idle, no result: lost) ends it.
 - An execution start an integration reports, or the runtime showing the session working while an execution is open,
@@ -325,12 +337,13 @@ manifest round-trips.
 
 - **This vibestd's identity**: `<home>/identity.json`, a state file beside `vibest.db`
   ([multi-machine.md](multi-machine.md)).
-- **Run**: none. Who spawned a session is `parent_session_id`; a skill that drives several sessions keeps their
+- **Run**: none. Who started a session is `parent_session_id`; a skill that drives several sessions keeps their
   ids itself.
 - **Capabilities**: the agent definition, in configuration.
 - **Workspace**: `session.directory`.
 - **Subscription**: vibestd memory, polled from CLIs and reported by plugins.
-- **Machine of a session**: every session in the file is on this machine.
+- **Machine of a session**: only the `session.machine` choice (`''` for this machine); processes and terminals in the
+  file are always on this machine.
 
 ## Retention
 
