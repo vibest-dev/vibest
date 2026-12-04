@@ -1,6 +1,7 @@
-import { BunServices, BunSocket, BunSocketServer } from "@effect/platform-bun"
+import { BunServices, BunSocketServer } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { hcClient } from "@vibest/herdr-core-sdk"
+import { Hc, SocketConnector } from "@vibest/herdr-core-sdk"
+import * as HcBun from "@vibest/herdr-core-sdk/bun"
 import type * as VibestPlugin from "@vibest/plugin/effect"
 import { TYPED_LAUNCH_MS } from "@vibest/plugin/effect/shell-terminal"
 import {
@@ -9,6 +10,7 @@ import {
   Effect,
   Fiber,
   FileSystem,
+  Layer,
   Option,
   Path,
   Queue,
@@ -123,7 +125,8 @@ const fakeCore = Effect.gen(function* () {
 
   const server = yield* BunSocketServer.make({ path: socketPath })
   yield* Effect.forkScoped(server.run(serve))
-  const connect = (at: string) => Effect.succeed(hcClient(at, (endpoint) => BunSocket.makeNet({ path: endpoint })))
+  const connector = yield* SocketConnector
+  const connect = (at: string) => Hc.make(at).pipe(Effect.provideService(SocketConnector, connector))
   const runtime = yield* make({ connect, socket: socketPath, scope: yield* Effect.scope })
   const terminal = hcTerminal(socketPath, "t1", socketPath)
   const seen = yield* Queue.unbounded<VibestPlugin.Runtime.RuntimeEvent>()
@@ -158,8 +161,11 @@ const fakeCore = Effect.gen(function* () {
 const sentCount = (calls: Ref.Ref<ReadonlyArray<string>>) =>
   Ref.get(calls).pipe(Effect.map((all) => all.filter((m) => m === "terminal.send").length))
 
-const live = <A, E>(name: string, body: Effect.Effect<A, E, Scope.Scope | FileSystem.FileSystem | Path.Path>) =>
-  it.live(name, () => body.pipe(Effect.scoped, Effect.provide(BunServices.layer)), 20_000)
+const live = <A, E>(
+  name: string,
+  body: Effect.Effect<A, E, Scope.Scope | FileSystem.FileSystem | Path.Path | SocketConnector>,
+) =>
+  it.live(name, () => body.pipe(Effect.scoped, Effect.provide(Layer.mergeAll(BunServices.layer, HcBun.layer))), 20_000)
 
 describe("runtime-herdr-core against a fake core", () => {
   live(

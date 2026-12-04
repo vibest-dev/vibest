@@ -19,9 +19,7 @@ pub enum SessionLinkKind {
 pub struct SessionLinkCommand {
     pub kind: SessionLinkKind,
     pub ids: Vec<String>,
-    pub machine: Option<String>,
     pub to: Vec<String>,
-    pub to_machine: Option<String>,
     pub chain: bool,
 }
 
@@ -36,7 +34,7 @@ fn extract_positional_ids(args: &[&str]) -> Vec<String> {
             break;
         }
         match token {
-            "--machine" | "--to" | "--to-machine" => {
+            "--to" => {
                 index += 1;
             }
             "--chain" => {
@@ -48,11 +46,7 @@ fn extract_positional_ids(args: &[&str]) -> Vec<String> {
                 }
             }
             "--no-chain" => {}
-            other
-                if other.starts_with("--machine=")
-                    || other.starts_with("--to=")
-                    || other.starts_with("--to-machine=")
-                    || other.starts_with("--chain=") => {}
+            other if other.starts_with("--to=") || other.starts_with("--chain=") => {}
             value => ids.push(value.to_string()),
         }
     }
@@ -75,30 +69,23 @@ pub fn from_values(subcommand: &str, values: &Values, args: &[&str]) -> Option<S
     Some(SessionLinkCommand {
         kind,
         ids,
-        machine: values.flag_string("machine"),
         to: values.flag_list("to"),
-        to_machine: values.flag_string("to-machine"),
         chain: values.flag_bool("chain"),
     })
 }
 
-fn session_ref_value(id: &str, machine: Option<&str>) -> Option<Value> {
-    if id.is_empty() || matches!(machine, Some("")) {
+fn session_ref_value(id: &str) -> Option<Value> {
+    if id.is_empty() {
         return None;
     }
-    let mut obj = Map::with_capacity(2);
-    obj.insert("id".to_string(), Value::String(id.to_string()));
-    if let Some(name) = machine {
-        obj.insert("machine".to_string(), Value::String(name.to_string()));
-    }
-    Some(Value::Object(obj))
+    Some(serde_json::json!({ "id": id }))
 }
 
 fn build_spec(command: &SessionLinkCommand) -> Option<Value> {
     let ids: Vec<Value> = command
         .ids
         .iter()
-        .map(|id| session_ref_value(id, command.machine.as_deref()))
+        .map(|id| session_ref_value(id))
         .collect::<Option<_>>()?;
 
     let mut spec = Map::with_capacity(3);
@@ -109,7 +96,7 @@ fn build_spec(command: &SessionLinkCommand) -> Option<Value> {
         let to: Vec<Value> = command
             .to
             .iter()
-            .map(|id| session_ref_value(id, command.to_machine.as_deref()))
+            .map(|id| session_ref_value(id))
             .collect::<Option<_>>()?;
         spec.insert("_tag".to_string(), Value::String("Directed".to_string()));
         spec.insert("from".to_string(), Value::Array(ids));
@@ -143,12 +130,8 @@ pub fn run(command: &SessionLinkCommand) -> ExitCode {
         write_stderr_line("EmptyInput: give --chain or --to, not both");
         return ExitCode::FAILURE;
     }
-    if command.to_machine.is_some() && command.to.is_empty() {
-        write_stderr_line("EmptyInput: --to-machine needs --to");
-        return ExitCode::FAILURE;
-    }
     let Some(payload) = build_spec(command) else {
-        write_stderr_line("EmptyInput: session id and machine must not be empty");
+        write_stderr_line("EmptyInput: session id must not be empty");
         return ExitCode::FAILURE;
     };
     let route = match command.kind {
@@ -180,21 +163,16 @@ mod tests {
             Some(SessionLinkCommand {
                 kind: SessionLinkKind::Link,
                 ids: vec!["ses_1".to_string(), "ses_2".to_string()],
-                machine: None,
                 to: Vec::new(),
-                to_machine: None,
                 chain: false,
             })
         );
         assert_eq!(
             parse(&[
                 "unlink",
-                "--machine",
-                "mini",
                 "--to",
                 "ses_3",
                 "--to=ses_4",
-                "--to-machine=box",
                 "--chain=false",
                 "--",
                 "-ses_1",
@@ -203,9 +181,7 @@ mod tests {
             Some(SessionLinkCommand {
                 kind: SessionLinkKind::Unlink,
                 ids: vec!["-ses_1".to_string(), "ses_2".to_string()],
-                machine: Some("mini".to_string()),
                 to: vec!["ses_3".to_string(), "ses_4".to_string()],
-                to_machine: Some("box".to_string()),
                 chain: false,
             })
         );
@@ -214,9 +190,7 @@ mod tests {
             Some(SessionLinkCommand {
                 kind: SessionLinkKind::Link,
                 ids: vec!["ses_1".to_string(), "ses_2".to_string()],
-                machine: None,
                 to: Vec::new(),
-                to_machine: None,
                 chain: true,
             })
         );
@@ -225,15 +199,18 @@ mod tests {
             Some(SessionLinkCommand {
                 kind: SessionLinkKind::Link,
                 ids: vec!["true".to_string(), "ses_2".to_string()],
-                machine: None,
                 to: Vec::new(),
-                to_machine: None,
                 chain: true,
             })
         );
         assert_eq!(parse(&["link"]), None);
         assert_eq!(parse(&["unlink"]), None);
         assert_eq!(parse(&["link", "ses_1", "--unknown"]), None);
+        assert_eq!(parse(&["link", "--machine", "mini", "ses_1"]), None);
+        assert_eq!(
+            parse(&["unlink", "--to", "ses_2", "--to-machine=box", "ses_1"]),
+            None
+        );
     }
 
     #[test]
@@ -241,9 +218,7 @@ mod tests {
         let mutual = build_spec(&SessionLinkCommand {
             kind: SessionLinkKind::Link,
             ids: vec!["ses_1".to_string(), "ses_2".to_string()],
-            machine: None,
             to: Vec::new(),
-            to_machine: None,
             chain: false,
         })
         .expect("mutual");
@@ -255,29 +230,25 @@ mod tests {
         let chain = build_spec(&SessionLinkCommand {
             kind: SessionLinkKind::Link,
             ids: vec!["ses_1".to_string(), "ses_2".to_string()],
-            machine: Some("mini".to_string()),
             to: Vec::new(),
-            to_machine: None,
             chain: true,
         })
         .expect("chain");
         assert_eq!(
             serde_json::to_string(&chain).expect("json"),
-            r#"{"spec":{"_tag":"Chain","ids":[{"id":"ses_1","machine":"mini"},{"id":"ses_2","machine":"mini"}]}}"#
+            r#"{"spec":{"_tag":"Chain","ids":[{"id":"ses_1"},{"id":"ses_2"}]}}"#
         );
 
         let directed = build_spec(&SessionLinkCommand {
             kind: SessionLinkKind::Unlink,
             ids: vec!["ses_1".to_string()],
-            machine: Some("mini".to_string()),
             to: vec!["ses_2".to_string()],
-            to_machine: Some("box".to_string()),
             chain: false,
         })
         .expect("directed");
         assert_eq!(
             serde_json::to_string(&directed).expect("json"),
-            r#"{"spec":{"_tag":"Directed","from":[{"id":"ses_1","machine":"mini"}],"to":[{"id":"ses_2","machine":"box"}]}}"#
+            r#"{"spec":{"_tag":"Directed","from":[{"id":"ses_1"}],"to":[{"id":"ses_2"}]}}"#
         );
 
         let raw: Value = serde_json::from_str(

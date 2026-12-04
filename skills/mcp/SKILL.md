@@ -58,6 +58,7 @@ vibest automation create <name> \
 - `--every` accepts durations such as `"30 seconds"`, `"10 minutes"`, `"2 hours"`, or shorthand like `"30s"`, `"10m"`, `"2h"`.
 
 - Running `vibest automation create` inside an agent session automatically binds your `VIBEST_SESSION_ID` as the default delivery target (override with `--session <id>` or `--agent <id>`).
+- `--agent <id>` starts one new session of that agent per run, as `vibest run` does: it waits in `vibest ls` when no slot is free, and a run never starts it twice. A run whose start is refused pauses the automation, and `vibest automation get <id>` shows the reason in `lastOutput`.
 - **0-token CodeMode gate (`--code` / `--code-file`)**:
   - Receives `input = { state, now, runs, args, event? }` (plus `tools.*`).
   - Return nothing / `null` (or `{ state }` without `send`) to stay silent and spend **0 LLM tokens**.
@@ -67,4 +68,6 @@ vibest automation create <name> \
   - `vibest automation get <id>` — inspect full details, `runCount`, `state`, and schedule.
   - `vibest automation pause <id>` / `vibest automation resume <id>` — pause or resume an automation.
   - `vibest automation run-now <id>` — trigger an immediate run and return its result.
+  - `vibest automation update <id> [--at|--every|--cron <when> [--tz <zone>]] [--code-file <file>|--code <js>|--prompt <text>] [--session <id>|--agent <name>]` — change an automation in place; only the given fields change, and the id and history stay. A new script is checked like at create, and once it passes the failure count is cleared and a paused automation resumes.
   - `vibest automation remove <id>` — delete an automation.
+- Your code automations are yours to keep working. A script is checked against the tools CodeMode offers now when you create it; one that does not fit is refused with the errors. When one of them is paused (its script stopped fitting after an update, it returned an invalid result, or it kept failing), you get a message naming it, why, and the commands to repair it: read the current tools with `vibest mcp ls --types`, fix the script, and run `vibest automation update <id> --code-file <file>` without waiting to be asked.

@@ -9,7 +9,7 @@ import { until, untilVirtual, writeEnd } from "@vibest/testkit/observe"
 import { makeRepository } from "@vibest/testkit/session"
 import {
   claudeEnd,
-  spawnWorking,
+  runWorking,
   idleSession,
   sessionWorktree,
   test,
@@ -66,7 +66,7 @@ describe.concurrent("Session", () => {
     "an execution end that lands after the terminal died, with a send queued: the exit is recorded and fails the send; nothing resumes the session",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore, inboxStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository)
       yield* sessions.send(id, "queued")
       const placed = (yield* herdr.callsTo("open")).length
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
@@ -156,14 +156,14 @@ describe.concurrent("Session", () => {
         const herdr = yield* FakeRuntime
         const repo = yield* makeRepository
         const aborted = harness === "claude" ? claudeEnd("aborted") : { text: "", error: "aborted", aborted: true }
-        const during = yield* spawnWorking(repo, harness)
+        const during = yield* runWorking(repo, harness)
         const held = yield* herdr.hold("send", during.id)
         const removing = yield* Effect.forkChild(during.sessions.archive(during.id))
         yield* held.reached
         yield* writeEnd(during.id, harness, aborted, 60_000)
         yield* held.release()
         yield* Fiber.join(removing)
-        const after = yield* spawnWorking(repo, harness)
+        const after = yield* runWorking(repo, harness)
         yield* after.sessions.archive(after.id)
         yield* writeEnd(after.id, harness, aborted, 60_000)
         yield* TestClock.adjust("2 minutes")
@@ -189,7 +189,7 @@ describe.concurrent("Session", () => {
     "interrupt that does not take: SessionBusy, the execution stays open, so the late aborted turn.complete is delivered as an interrupted result",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore, inboxStore } = yield* spawnWorking(yield* makeRepository, "claude")
+      const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository, "claude")
       const interrupting = yield* Effect.forkChild(sessions.interrupt(id))
       yield* untilVirtual(
         Effect.sync(() => interrupting.pollUnsafe()),

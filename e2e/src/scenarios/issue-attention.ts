@@ -5,6 +5,10 @@ import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 type Issue = { id: string; number: number; status: string; sessions: Array<string>; artifacts: Array<string> }
 
+type Listed = { id: string; issues: Array<string>; state: string }
+
+type IssueDetail = Omit<Issue, "sessions"> & { sessions: Array<Listed> }
+
 type Item = { id: string; sessionId: string | null; issueId: string | null; summary: string; resolvedAt: number | null }
 
 const ANSWER = "choose-a-please"
@@ -60,7 +64,7 @@ const checks: ReadonlyArray<Check> = [
     id: "P10",
     covers: ["P11"],
     title:
-      "issues and the attention queue: a Pi subagent (fake model) moves I-1 to blocked and asks twice (one item), cannot reply itself; the user's reply reaches it and resolves the item, it marks I-1 done; a closed issue and an archive resolve the others",
+      "issues and the attention queue: vibest run --issue 1 puts a Pi subagent (fake model) on I-1, and with the entry session added, vibest issue get 1 and vibest ls --issue 1 list both with their issues and state; the subagent moves I-1 to blocked and asks twice (one item), cannot reply itself; the user's reply reaches it and resolves the item, it marks I-1 done; a closed issue and an archive resolve the others",
     run: async (w) => {
       for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = workerModel()
@@ -90,17 +94,42 @@ const checks: ReadonlyArray<Check> = [
         })
 
         const { id: worker } = JSON.parse(
-          await w.okViaEntry(["run", "pi", "--env", env, "--session", session, "--", "Work on I-1."], {
+          await w.okViaEntry(["run", "pi", "--issue", "1", "--env", env, "--session", session, "--", "Work on I-1."], {
             cwd: repo,
             timeoutMs: 60_000,
           }),
         ) as { id: string }
 
-        const linked = await w.json<Issue>(["issue", "update", "1", "--add-session", worker], cwd)
-        expect(linked.sessions.includes(worker), `I-1 sessions: ${linked.sessions}`)
+        const [listedIssue] = await w.json<Array<Issue>>(["issue", "ls"], cwd)
+        expect(
+          listedIssue?.sessions.join() === worker,
+          `I-1 after vibest run --issue 1: ${JSON.stringify(listedIssue)}`,
+        )
+        const entry = (await w.entryOf(repo))!
+        const linked = await w.json<Issue>(["issue", "update", "1", "--add-session", entry], cwd)
+        expect(linked.sessions.join() === [worker, entry].join(), `I-1 sessions: ${linked.sessions}`)
 
         const open = () => w.json<Array<Item>>(["attention", "ls"], cwd)
-        const issue = (n: string) => w.json<Issue>(["issue", "get", n], cwd)
+        const issue = (n: string) => w.json<IssueDetail>(["issue", "get", n], cwd)
+        const onIssue = (await issue("1")).sessions
+        const lsIssue = (await w.json<{ sessions: Array<Listed> }>(["ls", "--issue", "I-1"], cwd)).sessions
+
+        expect(
+          onIssue
+            .map((s) => s.id)
+            .sort()
+            .join() === [worker, entry].sort().join() &&
+            onIssue.every((s) => s.issues.join() === "I-1" && s.state !== "") &&
+            lsIssue
+              .map((s) => s.id)
+              .sort()
+              .join() ===
+              onIssue
+                .map((s) => s.id)
+                .sort()
+                .join(),
+          `issue get 1: ${JSON.stringify(onIssue)}; ls --issue I-1: ${JSON.stringify(lsIssue)}`,
+        )
 
         await until("the worker asked twice and tried to answer itself", () => model.outputs.length >= 5, 180_000)
         expect((await issue("1")).status === "blocked", `I-1 is ${(await issue("1")).status}`)

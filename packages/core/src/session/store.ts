@@ -2,14 +2,8 @@ import { type ProcessEndReason, type Sender } from "@vibest/schema/event"
 import { entryLabel, SessionPrefix } from "@vibest/schema/id"
 import type { Routing } from "@vibest/schema/plugin"
 import { ProcessEvent } from "@vibest/schema/process-event"
-import {
-  type AgentStatus,
-  AmbiguousSession,
-  type ExecutionState,
-  NoSuchSession,
-  type HarnessId,
-} from "@vibest/schema/session"
-import { SessionEvent } from "@vibest/schema/session-event"
+import { AmbiguousSession, type ExecutionState, NoSuchSession, type HarnessId } from "@vibest/schema/session"
+import { SessionEvent, type SessionStart } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Effect, Layer, Predicate } from "effect"
@@ -26,21 +20,29 @@ import {
   type Integration,
   type NewSession,
   type ProcessStart,
-  type SpawnedBefore,
+  type RunBefore,
 } from "../database/rows.ts"
-import { confirm, confirmTask, dropUnsent, insertInboxRow, linkTask, moveInbox, queueInbox } from "../inbox/sql.ts"
+import {
+  confirm,
+  confirmTask,
+  dropUnsent,
+  HANDOFF_REQUEST,
+  insertInboxRow,
+  linkTask,
+  moveInbox,
+  queueInbox,
+} from "../inbox/sql.ts"
 import { Projectors } from "../reactor.ts"
 import { ofRemote, remoteName, senderOf, type RemoteScope, type RemoteStart } from "../remote/sql.ts"
 import { SessionLive } from "./live.ts"
 import { type ObservedEnd } from "./replies.ts"
-import { sessionEdges, type SpawnLinks } from "./sql-edges.ts"
+import { carrierSql } from "./sql-carrier.ts"
+import { sessionEdges, type RunLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
 import {
   allocateExecution,
-  creatorOf,
   currentProcessId,
   fromOldProcess,
-  nearestAlive,
   observable,
   openExecution,
   sessionSql,
@@ -49,9 +51,10 @@ import {
 
 export * as SessionStore from "./store.ts"
 
-export type { SessionEdge, SpawnLinks } from "./sql-edges.ts"
+export type { SessionEdge, RunLinks } from "./sql-edges.ts"
 
-export const LIVE_PROCESS_COUNT = "SELECT count(*) AS n FROM process WHERE ended_at IS NULL"
+export const LIVE_PROCESS_COUNT =
+  "SELECT count(*) AS n FROM process p JOIN session s ON s.id = p.session_id AND s.process_id = p.id WHERE p.ended_at IS NULL"
 
 export type SessionFilter = {
   readonly projectId?: string
@@ -59,6 +62,7 @@ export type SessionFilter = {
   readonly unarchived?: boolean
   readonly remote?: RemoteScope | undefined
   readonly waiting?: ReadonlyArray<string>
+  readonly ids?: ReadonlyArray<string>
 }
 
 export const make = Effect.gen(function* () {
@@ -73,7 +77,6 @@ export const make = Effect.gen(function* () {
   const {
     briefs,
     hadTerminal,
-    spawnedBy,
     afterCommitLive,
     running,
     selectSessions,
@@ -86,6 +89,10 @@ export const make = Effect.gen(function* () {
     isRoot,
     endProcess,
     startProcess,
+    startCandidate,
+    endOther,
+    strayProcesses,
+    liveCandidate,
     ensureProcess,
     releaseExecution,
     finishExecution,
@@ -109,35 +116,25 @@ export const make = Effect.gen(function* () {
       }
     })
 
+  const startable = sql`s.machine = '' AND s.ended_at IS NULL
+    AND (s.parent_session_id IS NOT NULL OR s.origin_remote IS NOT NULL
+      OR (SELECT p.end_reason FROM process p WHERE p.session_id = s.id ORDER BY p.id DESC LIMIT 1) = 'restart')
+    AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id AND p.ended_at IS NULL)`
+
+  const pendingInput = sql`EXISTS (SELECT 1 FROM inbox m WHERE m.recipient_session_id = s.id AND m.status = 'pending'
+    AND coalesce(m.request_id, '') NOT LIKE ${`${HANDOFF_REQUEST}%`}
+    AND m.enqueued_at > coalesce((SELECT max(p.ended_at) FROM process p
+      WHERE p.session_id = s.id AND p.end_reason = 'stopped'), -1))`
+
   const edges = sessionEdges(sql, bus)
+  const carrier = carrierSql(sql, bus, sessionLive, session)
   const queries = sessionReads(sql)
 
   return {
     ...edges,
     ...queries,
 
-    hadTerminal: Effect.fn("SessionStore.hadTerminal")((id: string) => hadTerminal(id).pipe(Effect.orDie)),
-
-    creatorOf: (id: string) => creatorOf(sql, id),
-
-    nearestAlive: (id: string) => nearestAlive(sql, id),
-
-    creatorLabel: Effect.fn("SessionStore.creatorLabel")((id: string) =>
-      Effect.gen(function* () {
-        const creator = yield* creatorOf(sql, id)
-
-        if (creator === undefined) return undefined
-
-        if ("remote" in creator)
-          return { id: creator.session, label: "the agent that started you", remote: creator.remote }
-
-        const [row] = yield* sql<{ name: string | null }>`SELECT name FROM session WHERE id = ${creator.local}`
-
-        const label = row?.name ? `agent ${row.name}` : "the agent that started you"
-
-        return { id: creator.local, label, remote: undefined }
-      }).pipe(Effect.orDie),
-    ),
+    hadTerminal: Effect.fn("SessionStore.hadTerminal")(hadTerminal, Effect.orDie),
 
     insertSession: Effect.fn("SessionStore.insertSession")(
       (
@@ -149,22 +146,24 @@ export const make = Effect.gen(function* () {
           parentSessionId,
           request,
           origin,
-          max,
           links,
+          away,
         }: {
           readonly cwd?: string
           readonly task?: string
           readonly parentSessionId?: string | undefined
           readonly request?: string | undefined
           readonly origin?: RemoteStart | undefined
-          readonly max?: number | undefined
-          readonly links?: SpawnLinks | undefined
+          readonly links?: RunLinks | undefined
+          readonly away?:
+            | { readonly machine: string; readonly remote: string; readonly start: SessionStart }
+            | undefined
         } = {},
-      ): Effect.Effect<true | "waiting" | SpawnedBefore | "parent-ended"> =>
+      ): Effect.Effect<true | RunBefore | "parent-ended"> =>
         tx(
           Effect.gen(function* () {
             if (request !== undefined) {
-              const before = yield* spawnedBy(project, request)
+              const before = yield* queries.runByRequest(project, request)
 
               if (before !== undefined) return before
             }
@@ -215,6 +214,13 @@ export const make = Effect.gen(function* () {
                   },
                 }),
                 ...(message !== undefined && { messageId: message }),
+                harness: row.harnessId,
+                ...(row.provider && { provider: row.provider }),
+                ...(row.model && { model: row.model }),
+                runtime: row.runtime,
+                machine: away?.machine ?? "",
+                ...(row.routing !== undefined && { routing: row.routing }),
+                ...(away !== undefined && { start: away.start }),
               },
               { at: row.createdAt },
             )
@@ -236,39 +242,37 @@ export const make = Effect.gen(function* () {
             }
 
             if (parentSessionId !== undefined) {
-              yield* link(parentSessionId, row.id)
+              yield* link(parentSessionId, row.id, away?.remote)
               yield* link(row.id, parentSessionId)
             }
 
             if (origin?.reportTo !== undefined) yield* link(row.id, origin.reportTo, origin.remote)
 
-            for (const fromId of links?.from ?? []) yield* link(fromId, row.id)
+            for (const fromId of links?.from ?? []) yield* link(fromId, row.id, away?.remote)
 
             for (const toId of links?.to ?? []) yield* link(row.id, toId)
 
             for (const targetId of links?.with ?? []) {
-              yield* link(targetId, row.id)
+              yield* link(targetId, row.id, away?.remote)
               yield* link(row.id, targetId)
             }
 
-            const processAt = row.startedAt ?? row.createdAt
-            const admitted = yield* roomFor(max)
-
-            const process = !admitted
-              ? undefined
-              : yield* startProcess(
-                  row.id,
-                  {
-                    harness: row.harnessId,
-                    ...(row.provider && { provider: row.provider }),
-                    ...(row.model && { model: row.model }),
-                    ...(row.routing !== undefined && { routing: row.routing }),
-                    runtime: row.runtime,
-                    ...(row.terminal !== null && { terminal: row.terminal }),
-                    ...(row.harnessSessionId && { resume: row.harnessSessionId }),
-                  },
-                  processAt,
-                )
+            const process =
+              row.terminal === null
+                ? undefined
+                : yield* startProcess(
+                    row.id,
+                    {
+                      harness: row.harnessId,
+                      ...(row.provider && { provider: row.provider }),
+                      ...(row.model && { model: row.model }),
+                      ...(row.routing !== undefined && { routing: row.routing }),
+                      runtime: row.runtime,
+                      terminal: row.terminal,
+                      ...(row.harnessSessionId && { resume: row.harnessSessionId }),
+                    },
+                    row.startedAt ?? row.createdAt,
+                  )
 
             if (row.exitedAt !== null && process !== undefined)
               yield* publish(
@@ -287,7 +291,7 @@ export const make = Effect.gen(function* () {
 
             yield* afterCommitLive(sessionLive.setStatus(row.id, row.status))
 
-            return admitted ? (true as const) : ("waiting" as const)
+            return true as const
           }),
         ).pipe(Effect.orDie),
     ),
@@ -320,7 +324,7 @@ export const make = Effect.gen(function* () {
 
     newSessionId: unusedId.pipe(Effect.orDie),
 
-    getSession: Effect.fn("SessionStore.getSession")((id: string) => findSession(id).pipe(Effect.orDie)),
+    getSession: Effect.fn("SessionStore.getSession")(findSession, Effect.orDie),
 
     listSessions: Effect.fn("SessionStore.listSessions")((filter: SessionFilter = {}) =>
       selectSessions(
@@ -328,6 +332,7 @@ export const make = Effect.gen(function* () {
           ...(filter.projectId === undefined ? [] : [sql`s.project_id = ${filter.projectId}`]),
           ...(filter.unarchived === true ? [sql`s.ended_at IS NULL`] : []),
           ...(filter.remote === undefined ? [] : [ofRemote(sql, sql`s.id`, filter.remote)]),
+          ...(filter.ids === undefined ? [] : [filter.ids.length === 0 ? sql`0` : sql.in("s.id", filter.ids)]),
         ],
         filter.stopped || filter.unarchived
           ? undefined
@@ -337,13 +342,11 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
-    sessionBriefs: Effect.fn("SessionStore.sessionBriefs")((ids: ReadonlyArray<string>) =>
-      briefs(ids).pipe(Effect.orDie),
-    ),
+    sessionBriefs: Effect.fn("SessionStore.sessionBriefs")(briefs, Effect.orDie),
 
     allocateSessionId: Effect.fn("SessionStore.allocateSessionId")(() => unusedId),
 
-    isRoot: Effect.fn("SessionStore.isRoot")((id: string) => isRoot(id).pipe(Effect.orDie)),
+    isRoot: Effect.fn("SessionStore.isRoot")(isRoot, Effect.orDie),
 
     latestRoot: Effect.fn("SessionStore.latestRoot")((projectIdValue: string) =>
       latestRoot(projectIdValue).pipe(
@@ -413,6 +416,12 @@ export const make = Effect.gen(function* () {
                     name: entryLabel(start.projectDirectory ?? ""),
                     directory: start.projectDirectory ?? "",
                     ...(message !== undefined && { messageId: message }),
+                    harness,
+                    ...(start.provider && { provider: start.provider }),
+                    ...(start.model && { model: start.model }),
+                    runtime: location.runtime,
+                    machine: "",
+                    ...(start.routing && { routing: start.routing }),
                   },
                   { at },
                 )
@@ -432,7 +441,7 @@ export const make = Effect.gen(function* () {
               const current = yield* currentProcess(targetId)
 
               if (current !== undefined && current.ended === null)
-                yield* endProcess(targetId, movingHere ? "move" : "exited", at)
+                yield* endProcess(targetId, movingHere ? "handoff" : "exited", at)
 
               const harnessSessionId = current?.harnessSessionId ?? null
 
@@ -444,20 +453,19 @@ export const make = Effect.gen(function* () {
                   ? harnessSessionId
                   : undefined
 
-              const process = yield* startProcess(
-                targetId,
-                {
-                  harness,
-                  ...(start.provider && { provider: start.provider }),
-                  ...(start.model && { model: start.model }),
-                  ...(start.routing && { routing: start.routing }),
-                  runtime: location.runtime,
-                  terminal: location.target,
-                  ...(resume !== undefined && { resume }),
-                  ...(start.pid !== undefined && { pid: start.pid }),
-                },
-                at,
-              )
+              const processStart = {
+                harness,
+                ...(start.provider && { provider: start.provider }),
+                ...(start.model && { model: start.model }),
+                ...(start.routing && { routing: start.routing }),
+                runtime: location.runtime,
+                terminal: location.target,
+                ...(resume !== undefined && { resume }),
+                ...(start.pid !== undefined && { pid: start.pid }),
+              }
+
+              if (!creating) yield* carrier.noteEntryChoice(targetId, processStart, at)
+              const process = yield* startProcess(targetId, processStart, at)
 
               let execution: number | undefined
 
@@ -495,20 +503,14 @@ export const make = Effect.gen(function* () {
         }).pipe(Effect.orDie),
     ),
 
-    noteConversation: Effect.fn("SessionStore.noteConversation")((id: string, conversation: string, process?: number) =>
-      tx(session.noteConversation(id, conversation, process)).pipe(Effect.orDie),
-    ),
+    noteConversation: Effect.fn("SessionStore.noteConversation")(session.noteConversation, tx, Effect.orDie),
 
-    rename: Effect.fn("SessionStore.rename")((id: string, name: string) =>
-      tx(session.rename(id, name)).pipe(Effect.orDie),
-    ),
+    rename: Effect.fn("SessionStore.rename")(session.rename, tx, Effect.orDie),
 
-    setStatus: Effect.fn("SessionStore.setStatus")((id: string, status: AgentStatus) =>
-      tx(setStatus(id, status)).pipe(Effect.orDie),
-    ),
+    setStatus: Effect.fn("SessionStore.setStatus")(setStatus, tx, Effect.orDie),
 
-    placeProcess: Effect.fn("SessionStore.placeProcess")((id: string, terminal: TerminalTarget, pid?: number) =>
-      tx(session.placeProcess(id, terminal, pid)).pipe(Effect.orDie),
+    placeProcess: Effect.fn("SessionStore.placeProcess")((id: string, terminal: TerminalTarget, candidate?: number) =>
+      tx(session.placeProcess(id, terminal, undefined, undefined, candidate)).pipe(Effect.orDie),
     ),
 
     noteIntegration: Effect.fn("SessionStore.noteIntegration")(
@@ -552,6 +554,21 @@ export const make = Effect.gen(function* () {
               return current.id
             }
 
+            if (patch.reporter !== undefined && (yield* liveCandidate(id, patch.reporter))) {
+              yield* publish(
+                ProcessEvent.Ready,
+                {
+                  sessionId: id,
+                  processId: patch.reporter,
+                  ...(Predicate.isNumber(pid) && { pid }),
+                  ...(patch.integration !== undefined && { integration: patch.integration }),
+                },
+                { at: ready },
+              )
+
+              return patch.reporter
+            }
+
             const current = yield* currentProcess(id)
 
             if (current === undefined) return undefined
@@ -577,32 +594,26 @@ export const make = Effect.gen(function* () {
         ).pipe(Effect.orDie),
     ),
 
-    readyAt: Effect.fn("SessionStore.readyAt")((id: string) =>
-      currentProcess(id).pipe(
-        Effect.map((current) => current?.readyAt ?? undefined),
-        Effect.orDie,
-      ),
-    ),
-
-    restartProcess: Effect.fn("SessionStore.restartProcess")((id: string, conversation?: string | null) =>
-      tx(
-        Effect.gen(function* () {
-          const current = yield* currentProcess(id)
-
-          if (current === undefined) return undefined
-          yield* endProcess(id, "restart")
-          const { resume: _, pid: __, ...start } = current.start
-
-          const resume = conversation ?? current.harnessSessionId
-
-          return yield* startProcess(id, { ...start, ...(resume && { resume }) })
-        }),
+    readyAt: Effect.fn("SessionStore.readyAt")((id: string, process?: number) =>
+      (process === undefined
+        ? currentProcess(id).pipe(Effect.map((current) => current?.readyAt ?? undefined))
+        : sql<{
+            readyAt: number | null
+          }>`SELECT ready_at FROM process WHERE session_id = ${id} AND id = ${process}`.pipe(
+            Effect.map((rows) => rows[0]?.readyAt ?? undefined),
+          )
       ).pipe(Effect.orDie),
     ),
 
-    startProcess: Effect.fn("SessionStore.startProcess")((id: string, start: ProcessStart) =>
-      tx(ensureProcess(id, start)).pipe(Effect.orDie),
-    ),
+    startCandidate: Effect.fn("SessionStore.startCandidate")(startCandidate, tx, Effect.orDie),
+
+    endOther: Effect.fn("SessionStore.endOther")(endOther, tx, Effect.orDie),
+
+    strayProcesses: strayProcesses.pipe(Effect.orDie),
+
+    switchCarrier: Effect.fn("SessionStore.switchCarrier")(carrier.switchCarrier, tx, Effect.orDie),
+
+    startProcess: Effect.fn("SessionStore.startProcess")(ensureProcess, tx, Effect.orDie),
 
     endProcess: Effect.fn("SessionStore.endProcess")((id: string, reason: ProcessEndReason, process?: number) =>
       tx(endProcess(id, reason, undefined, process)).pipe(Effect.orDie),
@@ -629,19 +640,13 @@ export const make = Effect.gen(function* () {
       }),
     ),
 
-    lastSessionAt: Effect.fn("SessionStore.lastSessionAt")((runtime: string, target: TerminalTarget) =>
-      session.lastSessionAt(runtime, target).pipe(Effect.orDie),
-    ),
+    lastSessionAt: Effect.fn("SessionStore.lastSessionAt")(session.lastSessionAt, Effect.orDie),
 
-    lastTerminal: Effect.fn("SessionStore.lastTerminal")((id: string) => session.lastTerminal(id).pipe(Effect.orDie)),
+    lastTerminal: Effect.fn("SessionStore.lastTerminal")(session.lastTerminal, Effect.orDie),
 
-    lastProjectTerminal: Effect.fn("SessionStore.lastProjectTerminal")((projectId: string, runtime: string) =>
-      session.lastProjectTerminal(projectId, runtime).pipe(Effect.orDie),
-    ),
+    lastProjectTerminal: Effect.fn("SessionStore.lastProjectTerminal")(session.lastProjectTerminal, Effect.orDie),
 
-    processesAt: Effect.fn("SessionStore.processesAt")((runtime: string, target: TerminalTarget) =>
-      session.processesAt(runtime, target).pipe(Effect.orDie),
-    ),
+    processesAt: Effect.fn("SessionStore.processesAt")(session.processesAt, Effect.orDie),
 
     sessionMoving: Effect.fn("SessionStore.sessionMoving")((sessionId: string) =>
       Effect.sync(() => moving.has(sessionId)),
@@ -711,34 +716,54 @@ export const make = Effect.gen(function* () {
     admitProcess: Effect.fn("SessionStore.admitProcess")((id: string, start: ProcessStart, max: number | undefined) =>
       tx(
         Effect.gen(function* () {
-          if (!(yield* roomFor(max))) return false
-          yield* ensureProcess(id, start)
+          if (!(yield* roomFor(max))) return "full" as const
 
-          return true
+          if ((yield* sql`SELECT 1 FROM session s WHERE s.id = ${id} AND ${startable}`).length === 0)
+            return "gone" as const
+
+          return yield* startProcess(id, start)
         }),
       ).pipe(Effect.orDie),
     ),
 
-    unstartedRuns: Effect.fn("SessionStore.unstartedRuns")(() =>
+    hasRoom: Effect.fn("SessionStore.hasRoom")(roomFor, Effect.orDie),
+
+    waitQueue: Effect.fn("SessionStore.waitQueue")((id?: string) =>
       sql<{ id: string }>`SELECT s.id FROM session s
-        WHERE s.ended_at IS NULL
-          AND NOT EXISTS (SELECT 1 FROM process p WHERE p.session_id = s.id)
-          AND (s.parent_session_id IS NOT NULL OR s.origin_remote IS NOT NULL)`.pipe(
+        WHERE ${id === undefined ? sql`1` : sql`s.id = ${id}`} AND ${startable} AND ${pendingInput}
+        ORDER BY s.created_at, s.id`.pipe(
         Effect.map((rows) => rows.map((row) => row.id)),
         Effect.orDie,
       ),
     ),
 
+    conversationOf: Effect.fn("SessionStore.conversationOf")((id: string, harness: string, provider: string | null) =>
+      sql<{ conversation: string; lastExecution: number }>`SELECT harness_session_id AS conversation,
+          (SELECT coalesce(max(e.id), 0) FROM execution e WHERE e.session_id = p.session_id AND e.process_id = p.id)
+            AS last_execution
+        FROM process p WHERE session_id = ${id} AND harness = ${harness} AND provider IS ${provider}
+          AND harness_session_id IS NOT NULL
+        ORDER BY id DESC LIMIT 1`.pipe(
+        Effect.map((rows) => rows[0]),
+        Effect.orDie,
+      ),
+    ),
+
     endUnstarted: Effect.fn("SessionStore.endUnstarted")(
-      (id: string, outcome: "not_started" | "interrupted", notice?: string) =>
+      (id: string, outcome: "not_started" | "interrupted", notice?: string, process?: number) =>
         tx(
           Effect.gen(function* () {
+            const live = process === undefined ? undefined : yield* currentProcess(id)
+
+            if (process !== undefined && (live?.id !== process || live.ended !== null)) return false
             const at = yield* now
             const execution = (yield* openExecution(sql, id)) ?? (yield* allocateExecution(sql, publish, id, at))
             yield* finishExecution(id, execution, { outcome })
             yield* dropUnsent(sql, bus, id, "the session did not start")
 
             if (notice !== undefined) yield* insertInboxRow(sql, publish, { sessionId: id, message: notice })
+
+            return process === undefined || (yield* endProcess(id, "launch_failed", at, process))
           }),
         ).pipe(Effect.orDie),
     ),

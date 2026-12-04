@@ -9,7 +9,7 @@ import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { systemPromptFile, until, writeEnd } from "@vibest/testkit/observe"
 import { makeRepository } from "@vibest/testkit/session"
-import { spawnInput, spawnWorking, test } from "@vibest/testkit/sessions-helpers"
+import { runInput, runWorking, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, FileSystem } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -39,7 +39,7 @@ describe.concurrent("vibest run --issue", () => {
       const issue = yield* issues.create(projectId, { title: "Ship the board" }, USER)
       yield* issues.create(projectId, { title: "Other work", status: "blocked" }, USER)
 
-      const { id } = yield* sessions.spawn({ ...(yield* spawnInput(repo)), issue: "I-1" })
+      const { id } = yield* sessions.run({ ...(yield* runInput(repo)), issue: "I-1" })
 
       assert.deepStrictEqual((yield* issues.get(projectId, "1")).sessions, [id])
       const open = yield* until(herdr.callsTo("open"), (calls) => calls.some((c) => c.env?.VIBEST_SESSION_ID === id))
@@ -48,7 +48,7 @@ describe.concurrent("vibest run --issue", () => {
       assert.include(prompt, "- Issue: I-1 (Ship the board). Keep its status current with `vibest issue update 1")
       assert.include(prompt, "  - I-2 [blocked] Other work")
 
-      const refused = yield* Effect.flip(sessions.spawn({ ...(yield* spawnInput(repo)), issue: "I-9" }))
+      const refused = yield* Effect.flip(sessions.run({ ...(yield* runInput(repo)), issue: "I-9" }))
       assert.strictEqual(refused._tag, "NoSuchIssue")
       assert.deepStrictEqual((yield* issues.get(projectId, "1")).sessions, [id])
     }),
@@ -92,7 +92,7 @@ describe.concurrent("a resumed session whose system prompt changed", () => {
     "a session started before revisions existed gets the notice on its first resume and no second one on the next resume",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
-      const { id } = yield* spawnWorking(yield* makeRepository, "cursor")
+      const { id } = yield* runWorking(yield* makeRepository, "cursor")
       yield* exitAfterReply(id)
       yield* fs.remove(yield* revisionFileOf(id))
       yield* resumeWith(id, "next")
@@ -110,7 +110,7 @@ describe.concurrent("a resumed session whose system prompt changed", () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
-      const { id, sessions } = yield* spawnWorking(yield* makeRepository, "cursor")
+      const { id, sessions } = yield* runWorking(yield* makeRepository, "cursor")
       yield* exitAfterReply(id)
 
       const promptFile = yield* systemPromptFile(id)

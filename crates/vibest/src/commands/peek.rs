@@ -4,23 +4,22 @@ use std::process::ExitCode;
 use serde_json::Value;
 use vibest_sock::encode_uri_component;
 
-use crate::commands::{Command, build_query, non_empty_id, non_empty_machine};
+use crate::commands::{Command, build_query, non_empty_id};
 use crate::parse::Values;
 use crate::rpc::{execute_get_json, write_stderr_line, write_stdout_line};
 
 pub fn from_values(values: &Values) -> Option<Command> {
     Some(Command::Peek {
         id: non_empty_id(values)?,
-        machine: non_empty_machine(values)?,
         lines: values.flag_int("lines"),
     })
 }
 
-fn build_route(id: &str, machine: Option<&str>, lines: Option<i64>) -> String {
+fn build_route(id: &str, lines: Option<i64>) -> String {
     let lines_str = lines.map(|count| count.to_string());
     build_query(
         &format!("/api/session/{}/peek", encode_uri_component(id)),
-        &[("machine", machine), ("lines", lines_str.as_deref())],
+        &[("lines", lines_str.as_deref())],
     )
 }
 
@@ -70,8 +69,8 @@ fn write_peek_output(value: Value) -> Option<()> {
     Some(())
 }
 
-pub fn run(id: &str, machine: Option<&str>, lines: Option<i64>) -> ExitCode {
-    let route = build_route(id, machine, lines);
+pub fn run(id: &str, lines: Option<i64>) -> ExitCode {
+    let route = build_route(id, lines);
     execute_get_json(&route, write_peek_output)
 }
 
@@ -81,28 +80,25 @@ mod tests {
     use crate::commands::parse;
 
     #[test]
-    fn parse_peek_accepts_machine_and_lines_variants() {
+    fn parse_peek_accepts_lines_variants() {
         assert_eq!(
             parse(&["peek", "ses_1"]),
             Some(Command::Peek {
                 id: "ses_1".to_string(),
-                machine: None,
                 lines: None,
             })
         );
         assert_eq!(
-            parse(&["peek", "-n", "50", "--machine", "mini", "ses_1"]),
+            parse(&["peek", "-n", "50", "ses_1"]),
             Some(Command::Peek {
                 id: "ses_1".to_string(),
-                machine: Some("mini".to_string()),
                 lines: Some(50),
             })
         );
         assert_eq!(
-            parse(&["peek", "ses_1", "--lines=12", "--machine=box"]),
+            parse(&["peek", "ses_1", "--lines=12"]),
             Some(Command::Peek {
                 id: "ses_1".to_string(),
-                machine: Some("box".to_string()),
                 lines: Some(12),
             })
         );
@@ -110,7 +106,6 @@ mod tests {
             parse(&["peek", "ses_1", "-n=0"]),
             Some(Command::Peek {
                 id: "ses_1".to_string(),
-                machine: None,
                 lines: Some(0),
             })
         );
@@ -118,7 +113,6 @@ mod tests {
             parse(&["peek", "ses_1", "-n", "-5"]),
             Some(Command::Peek {
                 id: "ses_1".to_string(),
-                machine: None,
                 lines: Some(-5),
             })
         );
@@ -126,27 +120,22 @@ mod tests {
             parse(&["peek", "ses_1", "-n", "9007199254740991"]),
             Some(Command::Peek {
                 id: "ses_1".to_string(),
-                machine: None,
                 lines: Some(9_007_199_254_740_991),
             })
         );
         assert_eq!(parse(&["peek", "ses_1", "-n", "9007199254740992"]), None);
         assert_eq!(parse(&["peek"]), None);
         assert_eq!(parse(&["peek", "ses_1", "-n"]), None);
-        assert_eq!(parse(&["peek", "ses_1", "-m", "mini"]), None);
+        assert_eq!(parse(&["peek", "ses_1", "--machine", "mini"]), None);
         assert_eq!(parse(&["peek", "ses_1", "-n", "abc"]), None);
         assert_eq!(parse(&["peek", "ses_1", "-n", "10", "--lines", "20"]), None);
     }
 
     #[test]
     fn build_route_and_format_terminal_target_match_typescript() {
-        assert_eq!(build_route("ses_1", None, None), "/api/session/ses_1/peek");
+        assert_eq!(build_route("ses_1", None), "/api/session/ses_1/peek");
         assert_eq!(
-            build_route("ses_1", Some("box"), Some(40)),
-            "/api/session/ses_1/peek?machine=box&lines=40"
-        );
-        assert_eq!(
-            build_route("ses_1", None, Some(15)),
+            build_route("ses_1", Some(15)),
             "/api/session/ses_1/peek?lines=15"
         );
 

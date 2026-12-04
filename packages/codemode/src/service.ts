@@ -1,8 +1,9 @@
 import { CodeMode } from "@vibest/schema/codemode"
 import { SchemaType } from "@vibest/util/schema-type"
 import { Context, Effect, Layer, Option, Predicate, Result, type Schema } from "effect"
-import { Host, parseProgram, Runtime, type Diagnostic, type Json } from "psychoscript/effect"
+import { Host, Runtime, type Diagnostic, type Json } from "psychoscript/effect"
 
+import { checkToolCalls } from "./check.ts"
 import { renderDeclarations, type DeclarationTool } from "./declarations.ts"
 
 export * as CodeModeRuntime from "./service.ts"
@@ -67,7 +68,7 @@ export interface ExecuteInput {
 
 export interface Interface {
   readonly execute: (input: ExecuteInput) => Effect.Effect<CodeMode.ExecutionResult>
-  readonly checkSyntax: (code: string) => Result.Result<void, string>
+  readonly checkToolCalls: typeof checkToolCalls
   readonly renderDeclarations: (tools: ReadonlyArray<DeclarationTool>) => string
 }
 
@@ -77,14 +78,6 @@ const clampLimit = (value: number | undefined, fallback: number, max: number): n
   if (value === undefined || !Number.isFinite(value)) return fallback
 
   return Math.min(max, Math.max(1, Math.floor(value)))
-}
-
-export const checkSyntax = (code: string): Result.Result<void, string> => {
-  const parsed = parseProgram(code)
-
-  if (!parsed.ok) return Result.fail(parsed.error.message)
-
-  return Result.succeed(undefined)
 }
 
 const mapErrorKind = (kind: string): CodeMode.ErrorKind => {
@@ -433,7 +426,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 export const make = (): Effect.Effect<Interface> =>
   Effect.succeed({
     execute,
-    checkSyntax,
+    checkToolCalls,
     renderDeclarations,
   })
 

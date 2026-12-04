@@ -42,6 +42,31 @@ fn parse_json_flag(raw: &str, flag_name: &str) -> Result<Value, String> {
     serde_json::from_str::<Value>(raw).map_err(|_| format!("Invalid {flag_name} JSON value"))
 }
 
+pub(super) fn target_of(
+    session: Option<&String>,
+    agent: Option<&String>,
+) -> Result<Option<AutomationTarget>, String> {
+    match (session, agent) {
+        (Some(_), Some(_)) => Err("Specify at most one of --session or --agent".to_string()),
+        (Some(session_id), None) => Ok(Some(AutomationTarget::AutomationTargetSession(
+            AutomationTargetSession {
+                session_id: session_id.clone(),
+            },
+        ))),
+        (None, Some(agent)) => Ok(Some(AutomationTarget::AutomationTargetAgent(
+            AutomationTargetAgent {
+                agent: agent.clone(),
+            },
+        ))),
+        (None, None) => Ok(None),
+    }
+}
+
+pub(super) fn read_code_file(path_arg: &str) -> Result<String, String> {
+    let resolved = resolve_from_cwd(path_arg).unwrap_or_else(|| path_arg.to_string());
+    fs::read_to_string(&resolved).map_err(|error| format!("Failed to read {path_arg}: {error}"))
+}
+
 fn build_create_input(
     opts: &AutomationCreateOptions,
     directory: String,
@@ -95,23 +120,7 @@ fn build_create_input(
         }
     };
 
-    if opts.session.is_some() && opts.agent.is_some() {
-        return Err("Specify at most one of --session or --agent".to_string());
-    }
-
-    let target = if let Some(ref session_id) = opts.session {
-        Some(AutomationTarget::AutomationTargetSession(
-            AutomationTargetSession {
-                session_id: session_id.clone(),
-            },
-        ))
-    } else {
-        opts.agent.as_ref().map(|agent| {
-            AutomationTarget::AutomationTargetAgent(AutomationTargetAgent {
-                agent: agent.clone(),
-            })
-        })
-    };
+    let target = target_of(opts.session.as_ref(), opts.agent.as_ref())?;
 
     let code_text = match resolved_code_file {
         Some(Ok(content)) => Some(content),
@@ -191,10 +200,7 @@ pub fn run_create(opts: &AutomationCreateOptions) -> ExitCode {
         write_stderr_line("IoError: could not determine current directory");
         return ExitCode::FAILURE;
     };
-    let resolved_code_file = opts.code_file.as_deref().map(|path_arg| {
-        let resolved = resolve_from_cwd(path_arg).unwrap_or_else(|| path_arg.to_string());
-        fs::read_to_string(&resolved).map_err(|error| format!("Failed to read {path_arg}: {error}"))
-    });
+    let resolved_code_file = opts.code_file.as_deref().map(read_code_file);
     let payload = match build_create_input(
         opts,
         directory,

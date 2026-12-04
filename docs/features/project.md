@@ -37,7 +37,9 @@ agent may not create one, and a directory that is not empty is kept as it was.
 
 `vibest issue create` numbers a Project's issues I-1, I-2, … with a status (`todo` unless told), the sessions working on
 them and their artifacts; `vibest issue update` changes them, from the user or from an agent, and `vibest issue ls`
-shows them by number. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
+shows them by number. `vibest run --issue <n>` puts the new session on the issue as it is created; without it the new
+session is on no issue. `vibest issue get <n>` lists the issue's sessions the way `vibest ls --issue <n>` does, each with
+the issues it is on and its state. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
 `artifacts/` is refused.
 
 ## P11. Attention queue

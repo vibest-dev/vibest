@@ -14,8 +14,7 @@ import {
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { screenTail, type Runtime } from "../runtime/registry.ts"
-import { Archive } from "./archive.ts"
-import { Placement } from "./placement.ts"
+import { Launcher } from "./launcher.ts"
 import { SessionStore } from "./store.ts"
 
 export * as Exits from "./exits.ts"
@@ -24,8 +23,7 @@ export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
   const inbox = yield* Inbox.Service
-  const { undoCutOffStart } = yield* Archive.Service
-  const { notice, recount } = yield* Placement.Service
+  const { notice, recount } = yield* Launcher.Service
 
   const lastScreen = (h: Runtime, session: SessionRow, execution: number | undefined) =>
     Effect.gen(function* () {
@@ -92,13 +90,18 @@ export const make = Effect.gen(function* () {
       else if (execution !== undefined) yield* sessionStore.closeExecution(session.id, execution, "not_started")
     } else if (announce) yield* announceExit(h, session, execution)
 
-    if (
+    const ended =
       exitedAt(session) === null &&
-      (yield* sessionStore.endProcess(session.id, cutOff ? "launch_failed" : "exited", session.process?.id))
-    )
-      yield* recount(runtimeOf(session), session.projectId).pipe(Effect.ignore)
+      (cutOff
+        ? yield* sessionStore.endUnstarted(
+            session.id,
+            "not_started",
+            `${sessionLabel(session)} never finished starting (vibestd stopped while it started); its worktree is kept and its next input starts it.`,
+            session.process?.id,
+          )
+        : yield* sessionStore.endProcess(session.id, "exited", session.process?.id))
 
-    if (cutOff) yield* undoCutOffStart(h, session)
+    if (ended) yield* recount(runtimeOf(session), session.projectId).pipe(Effect.ignore)
 
     if (!announce && !root) yield* inbox.dropQueue(session, "it exited; send it again to resume it")
   })
@@ -123,5 +126,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Archive.node, SessionStore.node, InboxStore.node, Inbox.node, Placement.node],
+  deps: [SessionStore.node, InboxStore.node, Inbox.node, Launcher.node],
 })

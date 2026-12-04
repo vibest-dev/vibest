@@ -44,7 +44,7 @@ export {
 
 export const TEST_HERDR = "herdr"
 
-const RUNTIME_DEFAULT_ENDPOINTS = new Set(["session.spawn", "session.launch", "session.claim"])
+const RUNTIME_DEFAULT_ENDPOINTS = new Set(["session.run", "session.launch", "session.claim"])
 
 export const authed = <C extends object>(client: C, headers: Record<string, string>): C => {
   const wrapped = { ...client }
@@ -101,7 +101,7 @@ export const withStdin = (input: string, command: string, args: ReadonlyArray<st
 export const PATH_WITHOUT_HARNESS_CLIS = "/usr/bin:/bin"
 
 const mainTs = `${import.meta.dirname}/../../cli/src/main.ts`
-export const vibestBin = `${import.meta.dirname}/../../cli/dist/vibest`
+const vibestBin = `${import.meta.dirname}/../../cli/dist/vibest`
 
 export const noteRecorded = (serverInfo: string) =>
   Effect.gen(function* () {

@@ -1,10 +1,12 @@
-import { Cause, Effect, Option, Random, Schema, Stream } from "effect"
+import { Cause, Config, Context, Effect, Layer, Option, type Path, Random, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 
 import { PROTOCOL } from "./generated/index.js"
 import type { Method, MethodParams, Subscription } from "./generated/params.js"
 import type { METHOD_RESULT, ResponseResult, ResultByTag } from "./generated/results.js"
 import { resultOf } from "./herdr-result.js"
+import { SocketConnector } from "./socket-connector.js"
+import { defaultSocketPath, socketEndpoint, type SocketPathOptions } from "./socket-path.js"
 
 export type ResultOf<M extends Method> = M extends keyof typeof METHOD_RESULT
   ? ResultByTag[(typeof METHOD_RESULT)[M]]
@@ -38,23 +40,35 @@ export interface HerdrClient {
   readonly subscribe: (subscriptions: ReadonlyArray<Subscription>) => Stream.Stream<Frame, HerdrFailure>
 }
 
-export type Connector = (endpoint: string) => Effect.Effect<Socket.Socket>
+export class Herdr extends Context.Service<Herdr, HerdrClient>()("@vibest/herdr-sdk/Herdr") {
+  static readonly verifyProtocol = (herdr: HerdrClient): Effect.Effect<void, HerdrFailure | HerdrProtocolMismatch> =>
+    herdr.call("ping", {}).pipe(
+      Effect.flatMap((pong) =>
+        pong.protocol === PROTOCOL
+          ? Effect.void
+          : Effect.fail(
+              new HerdrProtocolMismatch({
+                socketPath: herdr.socketPath,
+                expected: PROTOCOL,
+                actual: pong.protocol,
+                serverVersion: pong.version,
+              }),
+            ),
+      ),
+    )
 
-export const verifyProtocol = (herdr: HerdrClient): Effect.Effect<void, HerdrFailure | HerdrProtocolMismatch> =>
-  herdr.call("ping", {}).pipe(
-    Effect.flatMap((pong) =>
-      pong.protocol === PROTOCOL
-        ? Effect.void
-        : Effect.fail(
-            new HerdrProtocolMismatch({
-              socketPath: herdr.socketPath,
-              expected: PROTOCOL,
-              actual: pong.protocol,
-              serverVersion: pong.version,
-            }),
-          ),
-    ),
-  )
+  static readonly make = (socketPath: string): Effect.Effect<HerdrClient, never, SocketConnector> =>
+    Effect.map(SocketConnector, (connect) => makeClient(socketPath, connect))
+  static readonly layer = (
+    options: { socketPath?: string } & SocketPathOptions = {},
+  ): Layer.Layer<Herdr, Config.ConfigError, SocketConnector | Path.Path> =>
+    Layer.effect(
+      Herdr,
+      (options.socketPath ? Effect.succeed(options.socketPath) : defaultSocketPath(options)).pipe(
+        Effect.flatMap(Herdr.make),
+      ),
+    )
+}
 
 const Response = Schema.Struct({
   id: Schema.String,
@@ -76,9 +90,7 @@ const isResponse = (m: typeof Response.Type | typeof Push.Type): m is typeof Res
 const requestId = (prefix: string) =>
   Random.nextIntBetween(0, 2 ** 31).pipe(Effect.map((n) => `${prefix}-${n.toString(36)}`))
 
-const socketEndpoint = (path: string): string => (/^[A-Za-z]:|\\/.test(path) ? `\\\\.\\pipe\\${path}` : path)
-
-export const herdrClient = (socketPath: string, connect: Connector): HerdrClient => {
+function makeClient(socketPath: string, connect: SocketConnector["Service"]): HerdrClient {
   const transport = (method: string) => (e: { readonly message: string }) =>
     new HerdrTransportError({ method, message: e.message })
 
