@@ -215,7 +215,6 @@ interface SessionState {
   reported: boolean
 }
 
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- Effect.tryPromise catch boundary
 const toError = (error: unknown): Error => (error instanceof Error ? error : new Error(String(error)))
 
 const describe = (error: Error | string | number | boolean | null | undefined): string => {
