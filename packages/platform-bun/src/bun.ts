@@ -23,7 +23,6 @@ import { Builtins, builtinsNode, PluginLoader, pluginLoaderNode } from "@vibest/
 import { type Liveness, livenessOf, Processes, validPid } from "@vibest/core/runtime/processes"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { UserPlatform } from "@vibest/core/session/system-prompt"
-import * as HerdrBun from "@vibest/herdr-sdk/bun"
 import { Mcp } from "@vibest/mcp/index"
 import * as VibestPlugin from "@vibest/plugin"
 import { pre } from "@vibest/plugin-builtins"
@@ -117,7 +116,6 @@ const platform = Layer.mergeAll(
   FetchHttpClient.layer,
   Layer.succeed(FetchHttpClient.Fetch, globalThis.fetch),
   unrefStdio,
-  HerdrBun.layerSocketConnector,
   Layer.succeed(SocketConnector.Service, (endpoint) => BunSocket.makeNet({ path: endpoint })),
   Layer.succeed(UserUid, process.getuid?.()),
   Layer.succeed(HttpConnector.Service, nodeUnixHttpClient),
@@ -586,5 +584,3 @@ export const selfCommand: ReadonlyArray<string> =
   process.argv[1] === undefined || process.argv[1].startsWith("/$bunfs/")
     ? [resolveCompiledSelf(process.execPath)]
     : [process.execPath, process.argv[1]]
-
-export { ConnectFailed, servePipe, type PipeStdio } from "./pipe-server.ts"

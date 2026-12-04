@@ -101,7 +101,7 @@ export const withStdin = (input: string, command: string, args: ReadonlyArray<st
 export const PATH_WITHOUT_HARNESS_CLIS = "/usr/bin:/bin"
 
 const mainTs = `${import.meta.dirname}/../../cli/src/main.ts`
-const vibestBin = `${import.meta.dirname}/../../cli/dist/vibest`
+export const vibestBin = `${import.meta.dirname}/../../cli/dist/vibest`
 
 export const noteRecorded = (serverInfo: string) =>
   Effect.gen(function* () {
