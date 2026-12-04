@@ -22,7 +22,6 @@
     "@vibest/client": "workspace:*",
     "@vibest/codemode": "workspace:*",
     "@vibest/core": "workspace:*",
-    "@vibest/herdr-sdk": "workspace:*",
     "@vibest/mcp": "workspace:*",
     "@vibest/plugin": "workspace:*",
     "@vibest/plugin-builtins": "workspace:*",

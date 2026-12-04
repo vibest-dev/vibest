@@ -1,11 +1,10 @@
-import { BunServices, BunSocketServer } from "@effect/platform-bun"
+import { BunServices, BunSocket, BunSocketServer } from "@effect/platform-bun"
 import { assert, layer } from "@effect/vitest"
-import { Cause, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from "effect"
+import { Cause, Effect, FileSystem, Option, Path, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 
-import * as HcBun from "../src/bun.js"
 import {
-  Hc,
+  hcClient,
   HcCoreTooOld,
   HcGenerationMismatch,
   HcMethodsMissing,
@@ -72,10 +71,10 @@ const fakeServer = (core: Core = CURRENT) =>
     const server = yield* BunSocketServer.make({ path: socketPath })
     yield* Effect.forkScoped(server.run(fakeCore(core)))
 
-    return { hc: yield* Hc.make(socketPath), dir }
+    return { hc: hcClient(socketPath, (endpoint) => BunSocket.makeNet({ path: endpoint })), dir }
   })
 
-layer(Layer.mergeAll(BunServices.layer, HcBun.layer))("Hc client", (it) => {
+layer(BunServices.layer)("Hc client", (it) => {
   it.effect("a result that does not match the schema is a transport error, not a wrong value", () =>
     Effect.gen(function* () {
       const { hc } = yield* fakeServer()

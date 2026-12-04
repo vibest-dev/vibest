@@ -498,9 +498,6 @@ importers:
       '@vibest/core':
         specifier: workspace:*
         version: link:../core
-      '@vibest/herdr-sdk':
-        specifier: workspace:*
-        version: link:../herdr-sdk
       '@vibest/mcp':
         specifier: workspace:*
         version: link:../mcp

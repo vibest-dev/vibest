@@ -1,4 +1,5 @@
-import { Herdr } from "@vibest/herdr-sdk"
+import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
+import { herdrClient, verifyProtocol } from "@vibest/herdr-sdk"
 import { Effect, Schema } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
@@ -45,8 +46,7 @@ export const readyFrom = (env: Readonly<Record<string, string | undefined>>) =>
     const pane = env.HERDR_PANE_ID
 
     if (socket === undefined || socket === "" || pane === undefined || pane === "") return false
-    const client = yield* Herdr.make(socket)
-    yield* Herdr.verifyProtocol(client)
+    yield* verifyProtocol(herdrClient(socket, (endpoint) => NodeSocket.makeNet({ path: endpoint })))
 
     return true
   })

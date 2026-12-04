@@ -1,10 +1,11 @@
+import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
 import {
-  Herdr,
+  herdrClient,
   HerdrProtocolMismatch,
   type HerdrClient,
   type Frame,
-  SocketConnector,
   type Subscription,
+  verifyProtocol,
 } from "@vibest/herdr-sdk"
 import { Host } from "@vibest/plugin/host"
 import { RuntimeUnreachable as HerdrUnreachable, type RuntimeLocation as HerdrLocation } from "@vibest/schema/session"
@@ -64,8 +65,10 @@ export class HerdrPool extends Context.Service<
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const fs = yield* FileSystem.FileSystem
       const scope = yield* Effect.scope
-      const connector = yield* Effect.context<SocketConnector>()
-      const herdr = (socketPath: string) => Herdr.make(socketPath).pipe(Effect.provideContext(connector))
+
+      const herdr = (socketPath: string) =>
+        Effect.succeed(herdrClient(socketPath, (endpoint) => NodeSocket.makeNet({ path: endpoint })))
+
       const pubsub = yield* PubSub.unbounded<SessionEvent>()
       const restarts = yield* PubSub.unbounded<string>()
 
@@ -84,7 +87,7 @@ export class HerdrPool extends Context.Service<
 
       const verifiedClient = (session: string, socketPath: string) =>
         herdr(socketPath).pipe(
-          Effect.tap(Herdr.verifyProtocol),
+          Effect.tap(verifyProtocol),
           Effect.catchTags({
             HerdrError: (e) => Effect.fail(new HerdrUnreachable({ session, message: `ping: ${e.message}` })),
             HerdrTransportError: (e) => Effect.fail(new HerdrUnreachable({ session, message: `ping: ${e.message}` })),

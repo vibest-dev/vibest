@@ -16,8 +16,7 @@
   ],
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./bun": "./src/bun.ts"
+    ".": "./src/index.ts"
   },
   "scripts": {
     "generate": "bun script/gen/index.ts",
@@ -29,13 +28,5 @@
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:"
-  },
-  "peerDependencies": {
-    "@effect/platform-bun": "4.1.7"
-  },
-  "peerDependenciesMeta": {
-    "@effect/platform-bun": {
-      "optional": true
-    }
   }
 }

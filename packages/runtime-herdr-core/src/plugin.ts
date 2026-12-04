@@ -1,17 +1,12 @@
 import * as NodePath from "@effect/platform-node-shared/NodePath"
 import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
-import { DEFAULT_SESSION, defaultSocketPath, Hc, SocketConnector } from "@vibest/herdr-core-sdk"
+import { DEFAULT_SESSION, defaultSocketPath, hcClient } from "@vibest/herdr-core-sdk"
 import * as VibestPlugin from "@vibest/plugin/effect"
-import { Config, Effect, Layer, Option, Stream } from "effect"
+import { Config, Effect, Option, Stream } from "effect"
 
 import { CALLER_ENV, terminalFrom } from "./caller.ts"
 import * as Machines from "./machines.ts"
 import { type HcTerminal, make } from "./terminal-runtime.ts"
-
-const platform = Layer.mergeAll(
-  Layer.succeed(SocketConnector, (endpoint: string) => NodeSocket.makeNet({ path: endpoint })),
-  NodePath.layer,
-)
 
 const callerFor = (defaultSocket: string): VibestPlugin.Runtime.RuntimeCaller<HcTerminal> => ({
   env: CALLER_ENV,
@@ -30,9 +25,12 @@ export const plugin: VibestPlugin.Plugin.Plugin = VibestPlugin.Plugin.define({
   id: "vibest.runtime-herdr-core",
   effect: (context) =>
     Effect.gen(function* () {
-      const socket = yield* defaultSocketPath().pipe(Effect.provide(platform), Effect.orDie)
+      const socket = yield* defaultSocketPath().pipe(Effect.provide(NodePath.layer), Effect.orDie)
       const session = yield* hcSession.pipe(Effect.orDie)
-      const connect = (socketPath: string) => Hc.make(socketPath).pipe(Effect.provide(platform))
+
+      const connect = (socketPath: string) =>
+        Effect.succeed(hcClient(socketPath, (endpoint) => NodeSocket.makeNet({ path: endpoint })))
+
       const home = yield* connect(socket)
 
       const definition = yield* make({
