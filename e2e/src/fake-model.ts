@@ -264,7 +264,12 @@ export const holdsSlowMessageModel = () => {
       const last = text(messages.at(-1))
       const system = text(messages.find((m) => m.role === "system" || m.role === "developer"))
 
-      if (creatorIn(system) === undefined && last.includes("<vibest-agent-message>") && last.includes("done-slow"))
+      const holds =
+        creatorIn(system) === undefined
+          ? last.includes("<vibest-agent-message>") && last.includes("done-slow")
+          : last.includes("done-held")
+
+      if (holds)
         return new Response(
           new ReadableStream({
             start: (c) =>

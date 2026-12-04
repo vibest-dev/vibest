@@ -12,7 +12,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S68",
     title:
-      "herdr-core runtime: a session keeps one terminal: a harness that exits before it reports ready leaves no terminal, a resume after an exit replaces the old terminal under the same name, and vibest archive closes the terminal of a session whose harness already exited",
+      "herdr-core runtime: a session keeps one terminal: a harness that never reports ready leaves no terminal, a resume after an exit replaces the old terminal under the same name, and vibest archive closes the terminal of a session whose harness already exited",
     run: async (w) => {
       for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
       const model = holdsSlowMessageModel()
@@ -65,10 +65,12 @@ const checks: ReadonlyArray<Check> = [
         const run = (marker: string) =>
           w.okViaEntry(["run", "pi", "--runtime", "hc", "--env", piEnv, ask(marker)], { cwd: repo, timeoutMs: 90_000 })
 
-        const a = (JSON.parse(await run("one")) as { id: string }).id
-        await until("the subagent ready", () => (current(a)?.ready ?? null) !== null, 90_000).catch((e: Error) =>
-          failing("start", e),
-        )
+        const a = (JSON.parse(await run("held")) as { id: string }).id
+        await until(
+          "the subagent ready and working",
+          () => (current(a)?.ready ?? null) !== null && model.held() > 0,
+          90_000,
+        ).catch((e: Error) => failing("start", e))
         const first = terminalOf(a)
         const name = (await core.get(first)).name
         await exitOf(a)
@@ -104,14 +106,14 @@ const checks: ReadonlyArray<Check> = [
           `vibest archive kept the worktree ${worktree}: ${said}`,
         )
 
-        const killedBeforeReady = async (marker: string) => {
+        const hungBeforeReady = async (marker: string) => {
           const known = new Set(rows<{ id: string }>(w, "SELECT id FROM session").map((r) => r.id))
           const starting = run(marker).catch(() => "")
           const deadline = Date.now() + 60_000
           let id: string | undefined
-          let killed = false
+          const stopped: Array<number> = []
 
-          while (!killed && Date.now() < deadline) {
+          while (stopped.length === 0 && Date.now() < deadline) {
             id ??= rows<{ id: string }>(w, "SELECT id FROM session").find((r) => !known.has(r.id))?.id
 
             if (id !== undefined && (current(id)?.ready ?? null) !== null) break
@@ -120,9 +122,11 @@ const checks: ReadonlyArray<Check> = [
               const listed = await w.run(repo, ["ps", "-axo", "pid=,command="], { unlogged: true })
 
               for (const line of listed.stdout.split("\n").filter((l) => l.includes(`vibest/${id}/`))) {
+                const pid = Number(line.trim().split(/\s+/)[0])
+
                 try {
-                  process.kill(Number(line.trim().split(/\s+/)[0]), "SIGKILL")
-                  killed = true
+                  process.kill(pid, "SIGSTOP")
+                  stopped.push(pid)
                 } catch {}
               }
             }
@@ -132,23 +136,30 @@ const checks: ReadonlyArray<Check> = [
 
           await starting
 
-          return killed ? id : undefined
+          if (id !== undefined && stopped.length > 0 && current(id)?.ready === null) return id
+
+          for (const pid of stopped)
+            try {
+              process.kill(pid, "SIGCONT")
+            } catch {}
+
+          return undefined
         }
 
         let b: string | undefined
 
         for (let attempt = 0; b === undefined && attempt < 5; attempt++) {
-          const tried = await killedBeforeReady(`three-${attempt}`)
+          const tried = await hungBeforeReady(`three-${attempt}`)
 
           if (tried === undefined) continue
-          await until(`${tried}'s exit recorded`, () => current(tried)?.ended !== null, 180_000).catch((e: Error) =>
-            failing("unconfirmed exit", e),
+          await until(`${tried}'s start given up`, () => current(tried)?.ended !== null, 180_000).catch((e: Error) =>
+            failing("unconfirmed start", e),
           )
 
           if (current(tried)?.ready === null) b = tried
         }
 
-        if (b === undefined) throw new Error("every new subagent reported ready before its harness could be killed")
+        if (b === undefined) throw new Error("every new subagent reported ready before its harness could be stopped")
         const placed = terminalOf(b)
         await until(
           `the terminal ${placed} of ${b}, whose start was never confirmed, closed`,
