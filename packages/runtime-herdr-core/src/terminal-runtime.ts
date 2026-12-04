@@ -322,11 +322,7 @@ export const make = (deps: {
     const status: Runtime["status"] = () =>
       home.hello.pipe(
         Effect.as({ status: "online" as const }),
-        Effect.catchTags({
-          HcGenerationMismatch: blocked,
-          HcCoreTooOld: blocked,
-          HcMethodsMissing: blocked,
-        }),
+        Effect.catchTag(["HcGenerationMismatch", "HcCoreTooOld", "HcMethodsMissing"], blocked),
         Effect.catch(() =>
           Effect.succeed({
             status: "offline" as const,
@@ -345,11 +341,7 @@ export const make = (deps: {
     const doctor: NonNullable<Runtime["doctor"]> = () =>
       home.hello.pipe(
         Effect.map((hello) => report(`herdr-core ${hello.version.replace(/^hc /, "")}`)),
-        Effect.catchTags({
-          HcGenerationMismatch: incompatible,
-          HcCoreTooOld: incompatible,
-          HcMethodsMissing: incompatible,
-        }),
+        Effect.catchTag(["HcGenerationMismatch", "HcCoreTooOld", "HcMethodsMissing"], incompatible),
         Effect.catch(() =>
           Effect.succeed(
             report("herdr-core", [{ ok: false, text: "herdr-core is not running", fix: "hc server start" }]),

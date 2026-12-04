@@ -2,7 +2,7 @@ import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
 import type { Frame, HerdrFailure, HerdrClient, results } from "@vibest/herdr-sdk"
 import type * as VibestPlugin from "@vibest/plugin/effect"
 import { Runtime as RuntimeApi } from "@vibest/plugin/effect"
-import { typedLine } from "@vibest/plugin/effect/launch"
+import { isInteractiveShell, typedLine } from "@vibest/plugin/effect/launch"
 import type { RuntimeLocation, RuntimeUnreachable } from "@vibest/schema/session"
 import {
   Cause,
@@ -144,7 +144,6 @@ const TICK = Schedule.spaced("500 millis")
 
 const OUTPUT_TIMEOUT = Duration.seconds(30)
 const READY_RETRIES = 60
-const INTERACTIVE_SHELLS = new Set(["sh", "bash", "zsh", "fish", "dash", "ksh", "tcsh", "nu"])
 
 const HERDR_METADATA_MAX_LENGTH = 80
 
@@ -314,17 +313,8 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
         failWith,
       )
 
-    const agentNamed = (h: HerdrClient, name: string) =>
-      h.call("agent.get", { target: name }).pipe(
-        Effect.map((r) => r.agent),
-        Effect.catchTag("HerdrError", (e) =>
-          e.code === "agent_not_found" ? Effect.succeed(undefined) : Effect.fail(e),
-        ),
-        failWith,
-      )
-
-    const agentHoldingPane = (h: HerdrClient, paneId: string) =>
-      h.call("agent.get", { target: paneId }).pipe(
+    const agentAt = (h: HerdrClient, target: string) =>
+      h.call("agent.get", { target }).pipe(
         Effect.map((r) => r.agent),
         Effect.catchTag("HerdrError", (e) =>
           e.code === "agent_not_found" ? Effect.succeed(undefined) : Effect.fail(e),
@@ -335,14 +325,14 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
     const agentOfTerminal = (h: HerdrClient, paneId: string, name: string | undefined) =>
       Effect.gen(function* () {
         if (name !== undefined) {
-          const started = yield* agentNamed(h, name)
+          const started = yield* agentAt(h, name)
 
           return started !== undefined && started.pane_id === paneId
             ? { agent: started, target: name, detected: false }
             : undefined
         }
 
-        const holds = yield* agentHoldingPane(h, paneId)
+        const holds = yield* agentAt(h, paneId)
 
         if (holds !== undefined && (holds.name ?? undefined) === undefined)
           return { agent: holds, target: paneId, detected: true }
@@ -519,9 +509,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
             if (r.type !== "pane_process_info") return false
             const fg = r.process_info.foreground_processes ?? []
 
-            return (
-              fg.length > 0 && fg.every((p) => INTERACTIVE_SHELLS.has(p.name.replace(/^-/, "").replace(/^.*\//, "")))
-            )
+            return fg.length > 0 && fg.every((p) => isInteractiveShell(p.name))
           }),
         )
 
@@ -558,7 +546,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
         const pending =
           place.name === undefined
             ? false
-            : yield* agentNamed(h, place.name).pipe(
+            : yield* agentAt(h, place.name).pipe(
                 Effect.map(
                   (agent) => agent !== undefined && agent.pane_id === place.paneId && agent.launch_pending === true,
                 ),
@@ -569,7 +557,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
 
     const stillOurs = (h: HerdrClient, paneId: string, name: string | undefined) =>
       Effect.gen(function* () {
-        const started = name === undefined ? undefined : yield* agentNamed(h, name)
+        const started = name === undefined ? undefined : yield* agentAt(h, name)
 
         if (started !== undefined && started.pane_id !== paneId)
           return yield* new RuntimeApi.RuntimeError({
@@ -578,7 +566,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
           })
 
         if (started === undefined) {
-          const holds = yield* agentHoldingPane(h, paneId)
+          const holds = yield* agentAt(h, paneId)
 
           if (holds !== undefined && (name !== undefined || (holds.name ?? undefined) !== undefined))
             return yield* new RuntimeApi.RuntimeError({
