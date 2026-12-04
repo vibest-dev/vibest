@@ -13,25 +13,25 @@ vibest runs coding agents (sessions) in terminal panes, one worktree each, and c
 - **Entry session**: the one the user opened with bare `vibest` in a project. The user talks to it.
 - **Subagent**: a session started with `vibest run`. Any session can run `vibest run`, the entry session or a subagent; the new session's creator is its parent, and what it sends with `vibest send` and its notices go to that creator. It has its own worktree (detached, on no branch) and cannot see its creator's conversation: the task must be self-contained.
 - **Messages are pushed**: a message from another session arrives as `<vibest-agent-message>`; a vibest notice as `<vibest-message>`. Never poll, sleep or loop on `vibest result` waiting for one: end your execution and the message wakes you. An execution end sends nothing by itself; a session reports with `vibest send`.
-- **Tasks and attention**: your session facts list your own task (`Task: T-<n>`, also `$VIBEST_TASK_ID` when you were started with `vibest run --task`), the project's active tasks and how many attention items wait on the user, as of when your process started; `vibest task ls` and `vibest attention ls` are current.
+- **Issues and attention**: your session facts list your own issue (`Issue: I-<n>`, also `$VIBEST_ISSUE_ID` when you were started with `vibest run --issue`), the project's active issues and how many attention items wait on the user, as of when your process started; `vibest issue ls` and `vibest attention ls` are current.
 - **Project folder** (`$VIBEST_PROJECT_DIR`, shared by every agent of the project): `preferences.md` (how the user likes work done), `notes.md` (where the project stands), `memories/` (`MEMORY.md` index plus one topic file per lesson), `artifacts/` (human-facing deliverables only). Scratch files and handoffs go in `$VIBEST_SCRATCHPAD_DIR`.
 
 ## Commands
 
-| Need                     | Command                                                             |
-| ------------------------ | ------------------------------------------------------------------- |
-| Start an agent           | `vibest run [<harness>] [--task <n>] --title '<Title>' -- '<task>'` |
-| Sessions and their state | `vibest ls` (`--all` for exited)                                    |
-| Message a session        | `vibest send <id> -- '<text>'`                                      |
-| A session's latest reply | `vibest result <id>`                                                |
-| A session's terminal now | `vibest peek <id>`                                                  |
-| Stop work / end for good | `vibest interrupt <id>`, `vibest stop <id>`, `vibest archive <id>`  |
-| Tasks                    | `vibest task create`, `update`, `ls`, `get`                         |
-| Ask the user             | `vibest attention open '<summary>'`                                 |
-| Harnesses and models     | `vibest harness ls`, `vibest harness models`                        |
-| Agent definitions        | `vibest agent ls`                                                   |
-| MCP and automations      | `vibest mcp …`, `vibest automation …`                               |
-| Skills                   | `vibest skill ls`, `vibest skill get <name>`                        |
+| Need                     | Command                                                              |
+| ------------------------ | -------------------------------------------------------------------- |
+| Start an agent           | `vibest run [<harness>] [--issue <n>] --title '<Title>' -- '<task>'` |
+| Sessions and their state | `vibest ls` (`--all` for exited)                                     |
+| Message a session        | `vibest send <id> -- '<text>'`                                       |
+| A session's latest reply | `vibest result <id>`                                                 |
+| A session's terminal now | `vibest peek <id>`                                                   |
+| Stop work / end for good | `vibest interrupt <id>`, `vibest stop <id>`, `vibest archive <id>`   |
+| Issues                   | `vibest issue create`, `update`, `ls`, `get`                         |
+| Ask the user             | `vibest attention open '<summary>'`                                  |
+| Harnesses and models     | `vibest harness ls`, `vibest harness models`                         |
+| Agent definitions        | `vibest agent ls`                                                    |
+| MCP and automations      | `vibest mcp …`, `vibest automation …`                                |
+| Skills                   | `vibest skill ls`, `vibest skill get <name>`                         |
 
 Every command has `--help` with its full flags.
 

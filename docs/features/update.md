@@ -54,7 +54,7 @@ in place: the same pane and conversation, a new harness process, and the new int
 
 An older release, installed with `install.sh`, with vibestd and Pi agents running, is updated by its own `vibest update`
 to this version: it exits 0, vibestd answers with the new version, the entry session and the subagent restart in their
-own panes with their session and conversation and a new harness process, and sessions and tasks are still listed. A
+own panes with their session and conversation and a new harness process, sessions are still listed, and the tasks the older release made are listed as issues. A
 second `vibest update` says vibest is up to date and keeps vibestd. The older release is a real build of an earlier
 commit, packed and installed the way a release is.
 

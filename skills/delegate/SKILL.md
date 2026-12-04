@@ -12,7 +12,7 @@ You direct subagents. You stay with the user. An agent messages you when it fini
 Split independent pieces. Research and review run in parallel. One writing subagent per set of files. A few shell reads (`git diff`, `rg`) you do yourself.
 
 ```
-vibest run [<harness>] [--agent <id>] [--task <n>] --title '<Title>' -- '<self-contained task>'
+vibest run [<harness>] [--agent <id>] [--issue <n>] --title '<Title>' -- '<self-contained task>'
 ```
 
 `vibest run` prints `{"id":"..."}` (plus `"machine"` when `--machine` was passed). Use `id` (for example `ses_dd76e9ebaffeNVCBHFjryFYsB0`, or a unique prefix of it that starts with `ses_`) as `<id>` for every command (`vibest send`, `result`, `peek`, `interrupt`, `stop`, `archive`, `session link/unlink`, `run --share/--from/--to/--with`). For a session on another machine, pass `--machine <machine>` (never `<machine>/<id>`). If `AmbiguousSession` reports a prefix collision, retry with a longer unique prefix from the full `id` listed in the error, `vibest run`, or `vibest ls`.
@@ -26,12 +26,12 @@ vibest run [<harness>] [--agent <id>] [--task <n>] --title '<Title>' -- '<self-c
 - Long material: write it with your file tool to `$VIBEST_SCRATCHPAD_DIR/<name>.md` (a new file name if that one exists) and attach it with `--file <absolute path>` (repeat the flag for each file): vibest copies each file into the child session's private folder and names each copy in an `<attachment>` tag of the task's envelope, and the agent reads it itself. Keep the prompt short; the material goes in the file. Reserve `$VIBEST_PROJECT_DIR/artifacts/` strictly for human-facing deliverables (agreed `pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports).
 - If the user approved a specific action, quote their exact words.
 
-## Tasks, notes, artifacts, attention
+## Issues, notes, artifacts, attention
 
-- A piece of work is a project task: `vibest task create '<title>'` prints its number; start its agent with `vibest run --task <n> …`, which links the session, names T-<n> in its session facts and sets `VIBEST_TASK_ID` (an already running session is linked with `vibest task update <n> --add-session <id>`). The agent on it keeps `in_progress`, `blocked` and `in_review` current itself; you set `--status done` or `--status canceled` once you have checked or accepted the result. `vibest task ls` is the board.
+- A piece of work is a project issue: `vibest issue create '<title>'` prints its number; start its agent with `vibest run --issue <n> …`, which links the session, names I-<n> in its session facts and sets `VIBEST_ISSUE_ID` (an already running session is linked with `vibest issue update <n> --add-session <id>`). The agent on it keeps `in_progress`, `blocked` and `in_review` current itself; you set `--status done` or `--status canceled` once you have checked or accepted the result. `vibest issue ls` is the board.
 - `$VIBEST_PROJECT_DIR/notes.md` is where the project stands: update it with your file tool when work lands or plans change.
-- A deliverable in `artifacts/` gets linked to its task: `vibest task update <n> --add-artifact artifacts/<file>`.
-- What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --task <n>`. Agents open their own items; the user answers with `vibest attention reply`, and the answer reaches the agent that asked. `vibest attention ls` shows what is open.
+- A deliverable in `artifacts/` gets linked to its issue: `vibest issue update <n> --add-artifact artifacts/<file>`.
+- What waits on the user (a decision, a review, an approval) goes in the attention queue: `vibest attention open '<summary>' --issue <n>`. Agents open their own items; the user answers with `vibest attention reply`, and the answer reaches the agent that asked. `vibest attention ls` shows what is open.
 
 ## After you start
 
