@@ -1,6 +1,6 @@
 # Runtime plugins and machines
 
-The agent runtime is where Agents' terminals live: herdr, rex and tern today, other products later. vibest owns the
+The agent runtime is where Agents' terminals live: herdr, herdr-core (`hc`) and rex today, tern and other products later. vibest owns the
 flow (who runs, where, what came back); a runtime owns the terminals of its own machine. The API is
 [`packages/plugin/src/effect/runtime.ts`](../../packages/plugin/src/effect/runtime.ts); `packages/runtime-herdr` is a runtime plugin
 built on it. This replaces the herdr-shaped `RuntimeClient` (architecture §10) and answers open
@@ -8,13 +8,13 @@ question 3 (§12, §17).
 
 ## 1. Principles
 
-1. **Simple, clear, extensible.** One interface, `RuntimeDefinition`: seven required members, the rest optional. The API
+1. **Simple, clear, extensible.** One interface, `RuntimeDefinition`: eight required members, the rest optional. The API
    ships with vibest and has no version of its own: additions are optional members; a breaking change ships in a
    vibest release and plugins update with it. Core checks whether an optional
    member exists, never which runtime it is. One error type with a `code`.
 2. **Runtimes are plugins, several at once.** A runtime plugin adds a `RuntimeDefinition` with an `id`
    (`context.runtime.transform((editor) => editor.add(definition))`, beside `context.session.hook`); another plugin may
-   `update` or `remove` it the same way, and removing the plugin restores what it changed. It is a provider core calls, not a hook listener. herdr, rex and tern ship as builtin
+   replace it the same way (an `add` with the same `id`), and removing the plugin restores what it changed. It is a provider core calls, not a hook listener. herdr, herdr-core (`hc`) and rex ship as builtin
    runtime plugins; a new product is a new plugin, never a core change.
 3. **Machines are vibest's, terminals are the runtime's.** Every machine runs its own vibestd, and vibestds reach
    each other over vibest's own ssh pipe (§6). A runtime manages only the terminals of its own machine; the
@@ -70,7 +70,7 @@ gets the remote (`{ id: its name, target: its ssh target, link: what it reported
 machine with the link's id, else the local terminal ids of those sessions,
 `as` (its name for the machine) and a `note` when it cannot show them. It is read-only and runs inside `vibest ls`.
 
-herdr behaviour the in-memory fake (`packages/cli/test/fake-runtime.ts`) models: an agent's record outlives its
+herdr behaviour the in-memory fake (`packages/testkit/src/fake-runtime.ts`) models: an agent's record outlives its
 process, so `session` still answers after the harness exited while `state` answers `not_found`; a pane id handed out
 again is a new pane, not the agent that died in it; a resume moves the named agent to the new terminal; closing the
 last pane closes its workspace, and a main checkout's workspace takes its linked worktrees' workspaces with it.

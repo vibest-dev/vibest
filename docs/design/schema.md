@@ -30,7 +30,7 @@ appending facts.
 
 - Record only facts vibest alone knows and cannot read back later: decisions, events it saw, inputs, times. Read
   git, files, the runtime and the configuration when they are needed.
-- Every change is a fact appended to the `event` log; the log is never updated, except by a ledger migration at open,
+- Every change except to the operational `automation` table ([AUTO4](../features/automation.md)) is a fact appended to the `event` log; the log is never updated, except by a ledger migration at open,
   in the transaction that also rebuilds the read model. Only the projectors and the import
   write the read model (oxlint rule `vibest/projector-writes`), and no query reads into a fact's payload
   (oxlint rule `vibest/no-payload-sql`).
@@ -45,8 +45,8 @@ appending facts.
 - Replies and messages reach the database through vibestd, never through files: there is no `results/` or `reports/`.
 - Engine telemetry (lock waits, retries, hook timings) goes to logs and OpenTelemetry, not the event log.
 - Leases, the restarting mark, running work and per-session locks are memory only (see Memory).
-- Agent capabilities (spawn, message, tools) come from the agent definition in configuration, not from the
-  database. A routing decision is not recorded separately: it is the recipient of the notice or send row.
+- An agent's prompt comes from its agent definition in configuration (which may also choose a harness and model, and
+  filter the configured MCP servers), not from the database; whom a session may message is its `session_edge` links. A routing decision is not recorded separately: it is the recipient of the notice or send row.
 - Times are epoch milliseconds.
 - Ids follow OpenCode's `Identifier` (packages/schema/src/identifier.ts): a three-letter prefix, `_`, 12 hex digits of
   `time * 0x1000 + counter` (inverted for descending ids) and 14 random base62 characters. Sessions are `ses_`
@@ -256,7 +256,7 @@ CREATE INDEX attention_session_open ON attention (session_id) WHERE resolved_at 
 CREATE INDEX attention_issue_open ON attention (issue_id) WHERE resolved_at IS NULL AND issue_id IS NOT NULL;
 ```
 
-`machine`, `remote` and `outbox` are in [multi-machine.md](multi-machine.md). There are no foreign keys and no other
+`machine`, `remote` and `outbox` are in [multi-machine.md](multi-machine.md). The only foreign key is `event.aggregate_id` (to `event_sequence`), and there are no other
 triggers: the projectors keep the read model whole, and one live process and one open execution per session are
 unique indexes, so a fact that would break them fails its transaction.
 
@@ -304,10 +304,11 @@ message. `steer` is 1 only when `vibest send --steer` queued the row while an ex
 
 ## Facts
 
-`packages/schema/src/event.ts` provides `Event.durable` and `Event.ephemeral`. The 31 durable event definitions live in
+`packages/schema/src/event.ts` provides `Event.durable` and `Event.ephemeral`. The 38 durable event definitions live in
 domain modules (`project-event.ts`, `session-event.ts`, `process-event.ts`, `machine-event.ts`) and are registered in
-`packages/schema/src/durable-event-manifest.ts` (22 public domain types in `PublicEvents` for plugin subscriptions, plus
-9 internal process/bookkeeping/transport types: `process.started`, `process.updated`, `process.ready`, `process.ended`,
+`packages/schema/src/durable-event-manifest.ts` (24 public domain types in `PublicEvents` for plugin subscriptions, plus
+14 internal issue/attention/process/bookkeeping/transport types: `project.issue.created`, `project.issue.updated`,
+`project.attention.opened`, `project.attention.updated`, `project.attention.resolved`, `process.started`, `process.updated`, `process.ready`, `process.ended`,
 `session.inbox.delivering`, `machine.connected`, `remote.seen`, `remote.outbox.queued`, `remote.outbox.acked`). Each
 durable definition carries `durable: { aggregate: "<field>", version: 1 }` (stored as `versionedType = "<name>.<version>"`)
 and a `schema`. `Bus.publish` reads `aggregate_id` from `data[def.durable.aggregate]` — every entity id
