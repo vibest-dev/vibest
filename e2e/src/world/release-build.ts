@@ -32,14 +32,13 @@ const exists = (file: string) =>
     () => false,
   )
 
-const buildEnv = (commit: string) => ({
-  ...Object.fromEntries(
+const buildEnv = () =>
+  Object.fromEntries(
     Object.entries(process.env).filter(
-      (e): e is [string, string] => e[1] !== undefined && !e[0].startsWith("VIBEST_") && !e[0].startsWith("TURBO_"),
+      (e): e is [string, string] =>
+        e[1] !== undefined && !e[0].startsWith("VIBEST_") && !e[0].startsWith("TURBO_") && e[0] !== "CARGO_TARGET_DIR",
     ),
-  ),
-  CARGO_TARGET_DIR: path.join(os.tmpdir(), `vibest-e2e-cargo-target-${commit}`),
-})
+  )
 
 const setVersion = async (source: string, version: string) => {
   const manifests = (
@@ -69,15 +68,14 @@ const hasTree = (commit: string) =>
     .exitCode === 0
 
 export const ensureCommit = async (commit: string) => {
-  if (!hasTree(commit))
-    await run(checkout, ["git", "fetch", "--no-tags", "--depth=1", "origin", commit], buildEnv(commit))
+  if (!hasTree(commit)) await run(checkout, ["git", "fetch", "--no-tags", "--depth=1", "origin", commit], buildEnv())
 }
 
 const build = async (commit: string, version: string, into: string) => {
   const staging = await fs.mkdtemp(path.join(os.tmpdir(), "vibest-e2e-release-building-"))
   const source = path.join(staging, "source")
   const out = path.join(staging, "out")
-  const env = buildEnv(commit)
+  const env = buildEnv()
 
   try {
     await fs.mkdir(source)
