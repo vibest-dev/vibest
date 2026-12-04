@@ -5,6 +5,7 @@ import { WorktreeList } from "@vibest/schema/worktree"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { ProtocolMiddleware } from "../middleware.ts"
 
@@ -17,7 +18,7 @@ export const WorktreeGroup = HttpApiGroup.make("server.worktree")
       }),
       success: WorktreeList,
       error: [Forbidden, NoSuchProject, UnknownMachine, MachineUnavailable, MachineIncompatible],
-    }).annotateMerge(OpenApi.annotations({ identifier: "worktree.list", summary: "List worktrees" })),
+    }).pipe(described("List worktrees")),
   )
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "worktree" }))

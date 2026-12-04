@@ -2,6 +2,7 @@ import { HarnessUnavailable, NoSuchSession } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, AgentMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
@@ -17,7 +18,7 @@ export const HookGroup = HttpApiGroup.make("server.hook")
     })
       .middleware(AgentMiddleware)
       .middleware(CallerMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "hook.ready", summary: "Report harness session ready" })),
+      .pipe(described("Report harness session ready")),
   )
   .add(
     HttpApiEndpoint.post("hook.prompt", "/api/hook/:harness/prompt", {
@@ -27,7 +28,7 @@ export const HookGroup = HttpApiGroup.make("server.hook")
       error: [Forbidden, HarnessUnavailable],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "hook.prompt", summary: "Report harness prompt hook" })),
+      .pipe(described("Report harness prompt hook")),
   )
   .add(
     HttpApiEndpoint.post("hook.executionEnd", "/api/hook/:harness/execution-end", {
@@ -37,9 +38,7 @@ export const HookGroup = HttpApiGroup.make("server.hook")
       error: [Forbidden, HarnessUnavailable],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(
-        OpenApi.annotations({ identifier: "hook.executionEnd", summary: "Report harness execution-end hook" }),
-      ),
+      .pipe(described("Report harness execution-end hook")),
   )
   .add(
     HttpApiEndpoint.post("hook.guard", "/api/hook/:harness/guard", {
@@ -50,7 +49,7 @@ export const HookGroup = HttpApiGroup.make("server.hook")
     })
       .middleware(AgentMiddleware)
       .middleware(CallerMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "hook.guard", summary: "Check harness tool call guard" })),
+      .pipe(described("Check harness tool call guard")),
   )
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "hook" }))

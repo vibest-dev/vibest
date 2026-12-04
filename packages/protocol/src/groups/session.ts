@@ -32,7 +32,8 @@ import { SessionRef, Terminal } from "@vibest/schema/terminal"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
-import { cli, SESSION_ID_HELP, TEXT_HELP } from "../cli.ts"
+import { command, SESSION_ID_HELP, TEXT_HELP } from "../cli.ts"
+import { described } from "../endpoint.ts"
 import { Forbidden, InvalidCaller } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import {
@@ -72,21 +73,17 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       }),
       success: Schema.Struct({ sessions: Schema.Array(SessionInfo), machines: Schema.Array(ListedMachine) }),
       error: [Forbidden, Issue.NoSuchIssue, Issue.AmbiguousIssue],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "session.list",
-        summary: "List sessions that have not exited, as JSON",
-        override: cli({
-          command: "ls",
-          about:
-            "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, waiting for machine, running, idle, stopped, refused or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
-          fields: {
-            stopped: { name: "all", short: "a", help: "Include sessions that are not running, archived ones too" },
-            issue: "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
-          },
-          hide: ["all"],
-          output: "titled",
-        }),
+    }).pipe(
+      command("List sessions that have not exited, as JSON", {
+        command: "ls",
+        about:
+          "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, waiting for machine, running, idle, stopped, refused or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+        fields: {
+          stopped: { name: "all", short: "a", help: "Include sessions that are not running, archived ones too" },
+          issue: "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
+        },
+        hide: ["all"],
+        output: "titled",
       }),
     ),
   )
@@ -95,18 +92,14 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       params: Schema.Struct({ id: Schema.String }),
       success: SessionStatusInfo,
       error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "session.get",
-        summary: "A session and its latest reply, as JSON",
-        override: cli({
-          command: "result",
-          about:
-            "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
-          args: ["id"],
-          fields: { id: SESSION_ID_HELP },
-          output: "titled",
-        }),
+    }).pipe(
+      command("A session and its latest reply, as JSON", {
+        command: "result",
+        about:
+          "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
+        args: ["id"],
+        fields: { id: SESSION_ID_HELP },
+        output: "titled",
       }),
     ),
   )
@@ -120,21 +113,17 @@ export const SessionGroup = HttpApiGroup.make("server.session")
         view: Schema.optional(Schema.String),
       }),
       error: [Forbidden, NoSuchSession, AmbiguousSession, NoRuntime, RuntimeUnreachable, ...LINE_ERRORS],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "session.peek",
-        summary: "Print the last lines of a session's terminal",
-        override: cli({
-          command: "peek",
-          about:
-            "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
-          args: ["id"],
-          fields: {
-            id: SESSION_ID_HELP,
-            lines: { short: "n", help: "How many of the last lines to print, at most 500. Default 30" },
-          },
-          output: "terminal",
-        }),
+    }).pipe(
+      command("Print the last lines of a session's terminal", {
+        command: "peek",
+        about:
+          "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
+        args: ["id"],
+        fields: {
+          id: SESSION_ID_HELP,
+          lines: { short: "n", help: "How many of the last lines to print, at most 500. Default 30" },
+        },
+        output: "terminal",
       }),
     ),
   )
@@ -170,7 +159,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.run", summary: "Run session" })),
+      .pipe(described("Run session")),
   )
   .add(
     HttpApiEndpoint.post("session.launch", "/api/session/launch", {
@@ -191,7 +180,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.launch", summary: "Launch entry session" })),
+      .pipe(described("Launch entry session")),
   )
   .add(
     HttpApiEndpoint.post("session.attach", "/api/session/attach", {
@@ -209,7 +198,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ],
     })
       .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.attach", summary: "Attach to entry session" })),
+      .pipe(described("Attach to entry session")),
   )
   .add(
     HttpApiEndpoint.post("session.claim", "/api/session/claim", {
@@ -233,7 +222,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
     })
       .middleware(UserMiddleware)
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.claim", summary: "Claim entry session" })),
+      .pipe(described("Claim entry session")),
   )
   .add(
     HttpApiEndpoint.post("session.send", "/api/session/:id/send", {
@@ -243,23 +232,19 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       error: [...PROCESS_ERRORS],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(
-        OpenApi.annotations({
-          identifier: "session.send",
-          summary: "Queue a message for a session",
-          override: cli({
-            command: "send",
-            about:
-              "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
-            args: ["id", "message"],
-            fields: {
-              id: SESSION_ID_HELP,
-              message: { help: TEXT_HELP, stdin: true },
-              steer:
-                "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
-            },
-            hide: ["from"],
-          }),
+      .pipe(
+        command("Queue a message for a session", {
+          command: "send",
+          about:
+            "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
+          args: ["id", "message"],
+          fields: {
+            id: SESSION_ID_HELP,
+            message: { help: TEXT_HELP, stdin: true },
+            steer:
+              "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session",
+          },
+          hide: ["from"],
         }),
       ),
   )
@@ -270,17 +255,13 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       error: [...PROCESS_ERRORS],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(
-        OpenApi.annotations({
-          identifier: "session.interrupt",
-          summary: "Stop a session's running execution",
-          override: cli({
-            command: "interrupt",
-            about:
-              "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
-            args: ["id"],
-            fields: { id: SESSION_ID_HELP },
-          }),
+      .pipe(
+        command("Stop a session's running execution", {
+          command: "interrupt",
+          about:
+            "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
+          args: ["id"],
+          fields: { id: SESSION_ID_HELP },
         }),
       ),
   )
@@ -291,16 +272,12 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       error: [...PROCESS_ERRORS],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(
-        OpenApi.annotations({
-          identifier: "session.stop",
-          summary: "End a session process; the next send resumes it",
-          override: cli({
-            command: "stop",
-            about: "End the session process and keep the session; the next vibest send resumes it",
-            args: ["id"],
-            fields: { id: SESSION_ID_HELP },
-          }),
+      .pipe(
+        command("End a session process; the next send resumes it", {
+          command: "stop",
+          about: "End the session process and keep the session; the next vibest send resumes it",
+          args: ["id"],
+          fields: { id: SESSION_ID_HELP },
         }),
       ),
   )
@@ -321,24 +298,20 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(
-        OpenApi.annotations({
-          identifier: "session.handoff",
-          summary: "Hand a session over to another carrier",
-          override: cli({
-            command: "handoff",
-            about:
-              "hand this session over to another harness, provider or model; the session id and conversation continue",
-            args: ["id"],
-            fields: {
-              id: SESSION_ID_HELP,
-              harness:
-                "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
-              provider: "The provider. With --harness, leave it out for that harness's default",
-              model: "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
-              machine: "The machine the session runs on; a handoff to another machine is refused",
-            },
-          }),
+      .pipe(
+        command("Hand a session over to another carrier", {
+          command: "handoff",
+          about:
+            "hand this session over to another harness, provider or model; the session id and conversation continue",
+          args: ["id"],
+          fields: {
+            id: SESSION_ID_HELP,
+            harness:
+              "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
+            provider: "The provider. With --harness, leave it out for that harness's default",
+            model: "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
+            machine: "The machine the session runs on; a handoff to another machine is refused",
+          },
         }),
       ),
   )
@@ -350,20 +323,16 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       error: [...PROCESS_ERRORS],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(
-        OpenApi.annotations({
-          identifier: "session.archive",
-          summary: "End a session for good and remove its clean worktree",
-          override: cli({
-            command: "archive",
-            about:
-              "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. Not the entry session: end that one in its terminal",
-            args: ["id"],
-            fields: {
-              id: SESSION_ID_HELP,
-              keepWorktree: "End the session and keep its worktree",
-            },
-          }),
+      .pipe(
+        command("End a session for good and remove its clean worktree", {
+          command: "archive",
+          about:
+            "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. Not the entry session: end that one in its terminal",
+          args: ["id"],
+          fields: {
+            id: SESSION_ID_HELP,
+            keepWorktree: "End the session and keep its worktree",
+          },
         }),
       ),
   )
@@ -374,7 +343,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.link", summary: "Link sessions" })),
+      .pipe(described("Link sessions")),
   )
   .add(
     HttpApiEndpoint.post("session.unlink", "/api/session/unlink", {
@@ -383,7 +352,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.unlink", summary: "Unlink sessions" })),
+      .pipe(described("Unlink sessions")),
   )
   .add(
     HttpApiEndpoint.post("session.seen", "/api/session/:id/seen", {
@@ -394,7 +363,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
     })
       .middleware(UserMiddleware)
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.seen", summary: "Mark session seen" })),
+      .pipe(described("Mark session seen")),
   )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)

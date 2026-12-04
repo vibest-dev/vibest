@@ -3,7 +3,7 @@ import { NoSuchSession, NotInRepository } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
-import { cli, TEXT_HELP } from "../cli.ts"
+import { command, TEXT_HELP } from "../cli.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { BooleanFromQuery } from "../schemas.ts"
@@ -20,20 +20,16 @@ export const AttentionGroup = HttpApiGroup.make("server.attention")
       payload: Attention.OpenInput,
       success: Attention.Info,
       error: [Forbidden, NotInRepository, Attention.InvalidAttention],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "attention.open",
-        summary: "Ask the user for a decision, review or unblock",
-        override: cli({
-          command: "attention open",
-          about:
-            "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
-          args: ["summary"],
-          fields: {
-            summary: "What the user needs to decide or do",
-            issue: "The issue it is about: its number (1 or I-1) or id (iss_…)",
-          },
-        }),
+    }).pipe(
+      command("Ask the user for a decision, review or unblock", {
+        command: "attention open",
+        about:
+          "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
+        args: ["summary"],
+        fields: {
+          summary: "What the user needs to decide or do",
+          issue: "The issue it is about: its number (1 or I-1) or id (iss_…)",
+        },
       }),
     ),
   )
@@ -46,18 +42,14 @@ export const AttentionGroup = HttpApiGroup.make("server.attention")
     })
       .middleware(UserMiddleware)
       .middleware(AdmissionMiddleware)
-      .annotateMerge(
-        OpenApi.annotations({
-          identifier: "attention.reply",
-          summary: "Answer an attention item's session",
-          override: cli({
-            command: "attention reply",
-            about:
-              "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
-            args: ["ref", "message"],
-            fields: { ref: ITEM_REF, message: { help: TEXT_HELP, stdin: true } },
-            hide: ["directory"],
-          }),
+      .pipe(
+        command("Answer an attention item's session", {
+          command: "attention reply",
+          about:
+            "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
+          args: ["ref", "message"],
+          fields: { ref: ITEM_REF, message: { help: TEXT_HELP, stdin: true } },
+          hide: ["directory"],
         }),
       ),
   )
@@ -66,17 +58,13 @@ export const AttentionGroup = HttpApiGroup.make("server.attention")
       payload: Attention.ResolveInput,
       success: Schema.Array(Attention.Info),
       error: [...LOOKUP_ERRORS, Attention.InvalidAttention],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "attention.resolve",
-        summary: "Resolve attention items",
-        override: cli({
-          command: "attention resolve",
-          about:
-            "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
-          args: ["id"],
-          fields: { id: ITEM_REF, all: "Every open item of this project (the user only)" },
-        }),
+    }).pipe(
+      command("Resolve attention items", {
+        command: "attention resolve",
+        about:
+          "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
+        args: ["id"],
+        fields: { id: ITEM_REF, all: "Every open item of this project (the user only)" },
       }),
     ),
   )
@@ -85,15 +73,11 @@ export const AttentionGroup = HttpApiGroup.make("server.attention")
       query: { all: Schema.optional(BooleanFromQuery) },
       success: Schema.Array(Attention.Info),
       error: [Forbidden, NotInRepository],
-    }).annotateMerge(
-      OpenApi.annotations({
-        identifier: "attention.list",
-        summary: "List attention items",
-        override: cli({
-          command: "attention ls",
-          about: "This project's open items, the most recently changed first",
-          fields: { all: "Resolved items too" },
-        }),
+    }).pipe(
+      command("List attention items", {
+        command: "attention ls",
+        about: "This project's open items, the most recently changed first",
+        fields: { all: "Resolved items too" },
       }),
     ),
   )

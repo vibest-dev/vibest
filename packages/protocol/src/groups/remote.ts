@@ -3,6 +3,7 @@ import { AmbiguousSession, NoSuchSession } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { RemoteHelloSuccess, RemoteSessionSync, RemoteSessionSyncSuccess } from "../payloads.ts"
@@ -17,7 +18,7 @@ export const RemoteGroup = HttpApiGroup.make("server.remote")
       payload: Schema.Struct({ id: Schema.String, name: Schema.String, callsMe: Schema.String }),
       success: RemoteHelloSuccess,
       error: [Forbidden],
-    }).annotateMerge(OpenApi.annotations({ identifier: "remote.hello", summary: "Handshake remote vibestd" })),
+    }).pipe(described("Handshake remote vibestd")),
   )
   .add(
     HttpApiEndpoint.post("remote.sessionSync", "/api/remote/session/sync", {
@@ -26,12 +27,7 @@ export const RemoteGroup = HttpApiGroup.make("server.remote")
       error: [Forbidden],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(
-        OpenApi.annotations({
-          identifier: "remote.sessionSync",
-          summary: "Create or update a session from its machine",
-        }),
-      ),
+      .pipe(described("Create or update a session from its machine")),
   )
   .add(
     HttpApiEndpoint.post("remote.sessionReconcile", "/api/remote/session/reconcile", {
@@ -40,25 +36,20 @@ export const RemoteGroup = HttpApiGroup.make("server.remote")
       error: [Forbidden],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(
-        OpenApi.annotations({
-          identifier: "remote.sessionReconcile",
-          summary: "Archive sessions from the caller that it no longer runs here",
-        }),
-      ),
+      .pipe(described("Archive sessions from the caller that it no longer runs here")),
   )
   .add(
     HttpApiEndpoint.get("remote.outbox", "/api/remote/outbox", {
       success: HttpApiSchema.StreamSse({ data: OutboxItem, keepAlive: "15 seconds" }),
       error: [Forbidden],
-    }).annotateMerge(OpenApi.annotations({ identifier: "remote.outbox", summary: "Stream remote outbox" })),
+    }).pipe(described("Stream remote outbox")),
   )
   .add(
     HttpApiEndpoint.post("remote.ack", "/api/remote/ack", {
       payload: Schema.Struct({ ids: Schema.Array(Schema.String) }),
       success: HttpApiSchema.NoContent,
       error: [Forbidden],
-    }).annotateMerge(OpenApi.annotations({ identifier: "remote.ack", summary: "Acknowledge remote outbox items" })),
+    }).pipe(described("Acknowledge remote outbox items")),
   )
   .add(
     HttpApiEndpoint.post("remote.link", "/api/remote/link", {
@@ -67,7 +58,7 @@ export const RemoteGroup = HttpApiGroup.make("server.remote")
       error: [Forbidden, NoSuchSession, AmbiguousSession],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "remote.link", summary: "Link remote sessions" })),
+      .pipe(described("Link remote sessions")),
   )
   .add(
     HttpApiEndpoint.post("remote.unlink", "/api/remote/unlink", {
@@ -76,7 +67,7 @@ export const RemoteGroup = HttpApiGroup.make("server.remote")
       error: [Forbidden, NoSuchSession, AmbiguousSession],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "remote.unlink", summary: "Unlink remote sessions" })),
+      .pipe(described("Unlink remote sessions")),
   )
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
