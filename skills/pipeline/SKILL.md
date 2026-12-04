@@ -27,7 +27,7 @@ Save the agreed plan, verbatim, with your file tool as `$VIBEST_PROJECT_DIR/arti
 vibest run [<harness>] --title 'Implement <topic>' --file <absolute plan path> -- 'Implement the attached plan exactly. Run the tests and typecheck, commit on a branch, push, and send me the branch and hash. Do not open a pull request.'
 ```
 
-Its session id is `<implementer id>` (`vibest issue update <n> --add-session <implementer id>`). The absolute plan path is the value of VIBEST_PROJECT_DIR (`echo $VIBEST_PROJECT_DIR`) plus `/artifacts/` and the file name; vibest copies the file for the session and ends its task with a line naming the copy. When it sends its message, check the diff and the tests yourself before review.
+Its session id is `<implementer id>` (`vibest issue update <n> --add-session <implementer id>`). The absolute plan path is the value of VIBEST_PROJECT_DIR (`echo $VIBEST_PROJECT_DIR`) plus `/artifacts/` and the file name; vibest copies the file for the session and names the copy in an `<attachment>` tag of the task's message, outside the task text. When it sends its message, check the diff and the tests yourself before review.
 
 ## 4. Review
 
