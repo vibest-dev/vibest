@@ -319,7 +319,6 @@ export const Public = Event.inventory(
   ExecutionFailed,
   ExecutionInterrupted,
   ExecutionUnresolved,
-  ExecutionCarried,
   ExecutionInput,
   InboxEnqueued,
   InboxDelivered,
@@ -327,4 +326,4 @@ export const Public = Event.inventory(
   InboxDropped,
 )
 
-export const Internal = Event.inventory(InboxDelivering)
+export const Internal = Event.inventory(InboxDelivering, ExecutionCarried)
