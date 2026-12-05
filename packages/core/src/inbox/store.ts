@@ -56,6 +56,16 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
   )
 
+  const takeable = (sessionId: string, process: number | undefined) =>
+    Effect.gen(function* () {
+      if (!(yield* observable(sql, sessionId)) || (yield* fromOldProcess(sql, sessionId, process))) return undefined
+
+      if ((yield* openExecution(sql, sessionId)) !== undefined) return undefined
+      const pending = yield* findSend(sql, sessionId, "pending")
+
+      return pending.length === 0 ? undefined : nextBatch(pending)
+    })
+
   return {
     insertInbox: Effect.fn("InboxStore.insertInbox")((row: NewInboxRow) =>
       tx(insertInboxRow(sql, publish, row)).pipe(Effect.orDie),
@@ -200,16 +210,19 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
+    inboxReady: Effect.fn("InboxStore.inboxReady")((sessionId: string, process: number | undefined) =>
+      takeable(sessionId, process).pipe(
+        Effect.map((batch) => batch !== undefined),
+        Effect.orDie,
+      ),
+    ),
+
     takeInbox: Effect.fn("InboxStore.takeInbox")((sessionId: string, process: number | undefined) =>
       tx(
         Effect.gen(function* () {
-          if (!(yield* observable(sql, sessionId)) || (yield* fromOldProcess(sql, sessionId, process))) return undefined
+          const batch = yield* takeable(sessionId, process)
 
-          if ((yield* openExecution(sql, sessionId)) !== undefined) return undefined
-          const pending = yield* findSend(sql, sessionId, "pending")
-
-          if (pending.length === 0) return undefined
-          const batch = nextBatch(pending)
+          if (batch === undefined) return undefined
           const execution = yield* allocateExecution(sql, publish, sessionId, yield* now)
           yield* moveInbox(
             sql,
