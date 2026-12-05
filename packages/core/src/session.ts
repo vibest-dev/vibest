@@ -35,7 +35,7 @@ import { SessionLive } from "./session/live.ts"
 import { SessionLocks } from "./session/locks.ts"
 import { Reconcile } from "./session/reconcile.ts"
 import type { SendRefused } from "./session/sends.ts"
-import { SessionStore, type SessionFilter } from "./session/store.ts"
+import { SessionStore, type SessionFilter, requireSession } from "./session/store.ts"
 import { type Outdated, Update } from "./session/update.ts"
 import { gitState, mainCheckout } from "./worktree.ts"
 import { Git, type GitState } from "./worktree/git.ts"
@@ -212,7 +212,7 @@ export const make = Effect.gen(function* () {
   })
 
   const peek = Effect.fn("Session.peek")(function* (id: string, lines: number) {
-    const session = yield* sessionStore.requireSession(id)
+    const session = yield* requireSession(sessionStore, id)
     const terminal = terminalOf(session)
 
     if (exitedAt(session) !== null || terminal === null)
@@ -286,7 +286,7 @@ export const make = Effect.gen(function* () {
     git: undefined,
   })
 
-  const get = Effect.fn("Session.get")((id: string) => sessionStore.requireSession(id).pipe(Effect.flatMap(view)))
+  const get = Effect.fn("Session.get")((id: string) => requireSession(sessionStore, id).pipe(Effect.flatMap(view)))
 
   const list = Effect.fn("Session.list")((filter: SessionFilter = {}) =>
     sessionStore

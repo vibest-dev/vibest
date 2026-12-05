@@ -8,7 +8,7 @@ import { PlatformNode } from "../effect/platform.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { RemoteStore } from "../remote/store.ts"
 import { Secret } from "../secret/secret.ts"
-import { SessionStore } from "./store.ts"
+import { SessionStore, requireSession } from "./store.ts"
 
 export * as Sends from "./sends.ts"
 
@@ -30,7 +30,7 @@ export const make = Effect.gen(function* () {
     request?: string,
     steer?: boolean,
   ) {
-    const session = yield* sessionStore.requireSession(id)
+    const session = yield* requireSession(sessionStore, id)
 
     if (request !== undefined && (yield* inboxStore.queuedFrom(sender, request))) return false
     const directory = yield* sessionStore.sessionDirectory(id)

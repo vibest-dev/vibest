@@ -129,8 +129,6 @@ export const make = Effect.gen(function* () {
   const carrier = carrierSql(sql, bus, sessionLive, session)
   const queries = sessionReads(sql)
 
-  const getSession = Effect.fn("SessionStore.getSession")(findSession, Effect.orDie)
-
   return {
     ...edges,
     ...queries,
@@ -323,12 +321,7 @@ export const make = Effect.gen(function* () {
 
     newSessionId: unusedId.pipe(Effect.orDie),
 
-    getSession,
-
-    requireSession: (id: string) =>
-      Effect.flatMap(getSession(id), (session) =>
-        session ? Effect.succeed(session) : Effect.fail(new NoSuchSession({ id, message: `no session ${id}` })),
-      ),
+    getSession: Effect.fn("SessionStore.getSession")(findSession, Effect.orDie),
 
     listSessions: Effect.fn("SessionStore.listSessions")((filter: SessionFilter = {}) =>
       selectSessions(
@@ -939,6 +932,11 @@ export const make = Effect.gen(function* () {
     ),
   }
 })
+
+export const requireSession = (store: Pick<Interface, "getSession">, id: string) =>
+  Effect.flatMap(store.getSession(id), (session) =>
+    session ? Effect.succeed(session) : Effect.fail(new NoSuchSession({ id, message: `no session ${id}` })),
+  )
 
 export type Interface = Effect.Success<typeof make>
 

@@ -37,7 +37,7 @@ import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { Sends } from "./sends.ts"
-import { SessionStore } from "./store.ts"
+import { SessionStore, requireSession } from "./store.ts"
 
 export * as Delivery from "./delivery.ts"
 
@@ -174,7 +174,7 @@ export const make = Effect.gen(function* () {
   })
 
   const deliver = Effect.fn("Delivery.deliver")(function* (id: string) {
-    const session = yield* sessionStore.requireSession(id)
+    const session = yield* requireSession(sessionStore, id)
 
     if (archived(session)) return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
 
@@ -247,11 +247,11 @@ export const make = Effect.gen(function* () {
   })
 
   const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number) {
-    const known = yield* sessionStore.requireSession(id)
+    const known = yield* requireSession(sessionStore, id)
 
     return yield* locked(id)(
       Effect.gen(function* () {
-        const session = yield* sessionStore.requireSession(id)
+        const session = yield* requireSession(sessionStore, id)
         const h = yield* runtimes.route(runtimeOf(session))
         const terminal = terminalOf(session)?.target
         const execution = yield* sessionStore.openExecution(id)
