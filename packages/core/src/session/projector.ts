@@ -178,9 +178,9 @@ export const layer = Layer.effectDiscard(
         Effect.gen(function* () {
           const session = event.data.sessionId
           const id = event.data.executionId
-          yield* sql`UPDATE execution SET started_at = coalesce(started_at, ${event.created}),
-                owner = CASE WHEN EXISTS (SELECT 1 FROM execution WHERE session_id = ${session} AND owner = 1 AND id != ${id})
-                  THEN 0 ELSE 1 END,
+          yield* sql`UPDATE execution SET owner = 0 WHERE session_id = ${session} AND id != ${id}
+              AND EXISTS (SELECT 1 FROM execution WHERE session_id = ${session} AND id = ${id} AND started_at IS NULL)`
+          yield* sql`UPDATE execution SET started_at = coalesce(started_at, ${event.created}), owner = 1,
                 process_id = coalesce(${event.data.processId ?? null}, process_id)
               WHERE session_id = ${session} AND id = ${id} AND started_at IS NULL`
         }),

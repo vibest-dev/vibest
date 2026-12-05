@@ -425,13 +425,9 @@ export const sessionSql = (
         outcome, started_at AS started, booked_at AS booked, process_id AS process FROM execution
       WHERE session_id = ${sessionId} AND id = ${execution}`.pipe(Effect.map((rows) => rows[0]))
 
-  const parkedReservation = (id: string, execution: number) =>
-    sql`SELECT 1 FROM execution WHERE session_id = ${id} AND id = ${execution}
-      AND owner = 0 AND outcome IS NULL AND started_at IS NULL`.pipe(Effect.map((rows) => rows.length > 0))
-
   const accept = (id: string, execution: number) =>
     Effect.gen(function* () {
-      if ((yield* openExecution(sql, id)) !== execution && !(yield* parkedReservation(id, execution))) return false
+      if ((yield* openExecution(sql, id)) !== execution) return false
 
       if ((yield* startedAt(sql, id, execution)) !== null) return true
       const process = yield* currentProcessId(sql, id)
@@ -801,7 +797,8 @@ export const sessionSql = (
       }
 
       const unresolvedEarlier = rows.some(
-        (row) => row.id !== active.id && !confirmedOutcome(row.outcome) && !(row.outcome === null && row.owner === 0),
+        (row) =>
+          row.id !== active.id && !confirmedOutcome(row.outcome) && !(row.outcome === null && row.started === null),
       )
 
       if (unresolvedEarlier) return { kind: "unmatched" as const }

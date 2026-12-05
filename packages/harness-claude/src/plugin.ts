@@ -122,7 +122,7 @@ const parseExecution = (raw: string | undefined) => {
   return Number.isSafeInteger(parsed) ? parsed : undefined
 }
 
-type Queued = { readonly text: string; readonly origin: string; readonly over: string }
+type Queued = { readonly text: string; readonly origin: string; readonly over: string; readonly taken?: Taken }
 
 const LAUNCH_TURN = "launch"
 
@@ -290,6 +290,21 @@ export function register(on: On) {
       }),
     )
 
+  const reportTaken = (host: Host, taken: Taken) => {
+    initialBoundRead = true
+    initialPending = undefined
+    bound = taken.execution
+
+    return inOrder(() =>
+      report(host, hookRoute("claude", "prompt"), {
+        hook_event_name: "PromptSubmit",
+        origin: "vibest",
+        execution: taken.execution,
+        ids: taken.ids,
+      }),
+    )
+  }
+
   const keep = (line: string, taken: Taken) => {
     const list = full.get(line)
 
@@ -363,7 +378,9 @@ export function register(on: On) {
       initialPending = undefined
       bound = undefined
 
-      if (await identity(host).catch(() => undefined)) for (const q of started) void reportTyped(host, q.text, q.origin)
+      if (await identity(host).catch(() => undefined))
+        for (const q of started)
+          void (q.taken === undefined ? reportTyped(host, q.text, q.origin) : reportTaken(host, q.taken))
     }
 
     return next(e)
@@ -456,21 +473,23 @@ export function register(on: On) {
       if (own && taken === undefined) return next(event)
 
       if (taken !== undefined) {
-        initialBoundRead = true
-        initialPending = undefined
-        bound = taken.execution
-        void inOrder(() =>
-          report(host, hookRoute("claude", "prompt"), {
-            hook_event_name: "PromptSubmit",
-            origin: "vibest",
-            execution: taken.execution,
-            ids: taken.ids,
-          }),
-        )
+        const entered = event.text.trimEnd().endsWith(taken.content.trim())
+          ? event
+          : { ...event, context: [...(event.context ?? []), taken.content] }
 
-        if (event.text.trimEnd().endsWith(taken.content.trim())) return next(event)
+        if (event.turnId !== undefined) {
+          const waiting = { text: event.text, origin: event.origin.kind, over: event.turnId, taken }
+          queued.push(waiting)
+          const result = await next(entered)
 
-        return next({ ...event, context: [...(event.context ?? []), taken.content] })
+          if (result.drop !== undefined) queued.splice(queued.indexOf(waiting), 1)
+
+          return result
+        }
+
+        void reportTaken(host, taken)
+
+        return next(entered)
       }
 
       await ensureInitialBound(host)

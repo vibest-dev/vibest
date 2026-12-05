@@ -614,6 +614,53 @@ describe("Claude plugin inbox", () => {
     )
   })
 
+  it("a refused batch retyped over the person's running turn is reported as that batch when its own turn starts", async () => {
+    const h = host()
+    const takes = [batch(5, [{ sender: { type: "vibest" }, message: "BATCH" }], "BATCH")]
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    await h.tick()
+    h.state.submit = async () => ({ drop: "the session was stopped and nobody has sent input since" })
+    await h.draw()
+    await settle()
+    await h.prompt("QUESTION", { kind: "composer" })
+    await h.turnStart("QUESTION", "t1")
+    await h.hooks["prompt.submit"]!(
+      {},
+      { text: "BATCH", origin: { kind: "composer" }, turnId: "t1" },
+      async (e: HookEvent) => e,
+    )
+    await settle()
+    await h.executionComplete({ reason: "answer", answer: "typed-answer", turnId: "t1" })
+    await settle()
+    await h.turnStart("BATCH", "t2")
+    await h.executionComplete({ reason: "answer", answer: "batch-answer", turnId: "t2" })
+    await settle()
+
+    const reports = h.requests.flatMap((r) =>
+      r.url.endsWith("/prompt") || r.url.endsWith("/execution-end") ? [r.body] : [],
+    )
+
+    assert.deepStrictEqual(reports, [
+      { hook_event_name: "PromptSubmit", origin: "vibest", execution: 5, refused: true },
+      { hook_event_name: "PromptSubmit", text: "QUESTION", origin: "composer" },
+      {
+        hook_event_name: "ExecutionComplete",
+        session_id: "c1",
+        reason: "answer",
+        last_assistant_message: "typed-answer",
+      },
+      { hook_event_name: "PromptSubmit", origin: "vibest", execution: 5, ids: [5] },
+      {
+        hook_event_name: "ExecutionComplete",
+        session_id: "c1",
+        reason: "answer",
+        last_assistant_message: "batch-answer",
+        execution: 5,
+      },
+    ])
+  })
+
   it("says so once vibestd stops answering, and clears it when it answers again", async () => {
     const h = host()
     let down = true

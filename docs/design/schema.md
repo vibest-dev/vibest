@@ -239,13 +239,12 @@ execution they decided about is still open, so an end the harness reported first
 A pulled batch vibestd has claimed but the harness has not accepted is a reservation, not the harness's current
 execution. For a harness whose integration reports an end per turn (`reportsEndPerTurn`, architecture.md §3.2), a
 prompt typed while the open execution is such a reservation opens its own execution and takes `owner`; the typed
-turn's unkeyed end settles that execution. The harness's report that it accepted the batch (with the execution id and
-row ids) lands on the reservation even while the typed execution holds `owner`: it is started and its rows delivered,
-and it waits. When the execution holding `owner` ends, `owner` returns to the reservation (the newest execution
-with no outcome) with `booked_at` set to that moment, and Reconcile arms the confirm timeout again from then, so an
-accepted batch runs on and one never accepted ends `not_started` 8 s later, not at once. A batch vibestd typed into
-the pane after the harness refused it is known only by the harness's own report (the Claude plugin keeps the taken
-batch and reports the retyped prompt with its execution and ids); vibestd keeps no record of it.
+turn's unkeyed end settles that execution. When it ends, `owner` returns to the reservation (the newest execution
+with no outcome) with `booked_at` set to that moment, and Reconcile arms the confirm timeout again from then, so the
+harness's later accept lands on it and a batch never accepted ends `not_started` 8 s later, not at once. A batch
+vibestd typed into the pane after the harness refused it is known only by the harness's own report: the Claude plugin
+keeps the taken batch and reports the retyped prompt with its execution and ids when that prompt's own turn starts
+(not when it is queued over another turn), so the turn running before it ends without the batch's execution.
 An execution vibestd gives up (`lost`, `not_started`) gets `ended_at` too.
 
 Changing event definitions or tables: durable events are versioned (`"<name>.<version>"`). Adding an optional field keeps

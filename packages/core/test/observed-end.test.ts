@@ -285,7 +285,7 @@ describe("observed execution end", () => {
   )
 
   test(
-    "a batch the harness accepts while the person's own execution runs waits for it, then is the open execution",
+    "a refused batch retyped behind the person's own prompt is accepted when its own turn starts and keeps its own reply",
     Effect.gen(function* () {
       const inbox = yield* Inbox.Service
       const integration = yield* Integration.Service
@@ -299,11 +299,10 @@ describe("observed execution end", () => {
       yield* integration.prompt(who, report({ origin: "composer", text: "an unrelated question" }))
       const typed = (yield* sessionStore.openExecution(id))!
       assert.notStrictEqual(typed, taken.execution)
-      yield* integration.prompt(who, report({ origin: "vibest", execution: taken.execution, ids: taken.ids }))
-      assert.deepStrictEqual(yield* inboxStatuses(id, "BATCH"), ["delivered"])
-      assert.strictEqual(yield* sessionStore.openExecution(id), typed)
       yield* end(integration, who, "UNRELATED-ANSWER")
       assert.strictEqual(yield* sessionStore.openExecution(id), taken.execution)
+      yield* integration.prompt(who, report({ origin: "vibest", execution: taken.execution, ids: taken.ids }))
+      assert.deepStrictEqual(yield* inboxStatuses(id, "BATCH"), ["delivered"])
       yield* TestClock.adjust("1 second")
       yield* end(integration, who, "BATCH-ANSWER", taken.execution)
       assert.isUndefined(yield* sessionStore.openExecution(id))
