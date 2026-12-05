@@ -815,7 +815,7 @@ export const make = Effect.gen(function* () {
     ),
 
     startObserved: Effect.fn("SessionStore.startObserved")(
-      (id: string, typed: string | undefined, at: number, process?: number) =>
+      (id: string, typed: string | undefined, at: number, process?: number, _anonymous = false) =>
         tx(
           Effect.gen(function* () {
             if (!(yield* isLiveSession(sql, id)) || (yield* fromOldProcess(sql, id, process))) return

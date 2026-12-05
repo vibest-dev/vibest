@@ -4,7 +4,7 @@ import { NoHarnessChosen, NoSuchSession, HandoffRefused, LaunchFailed, SessionBu
 import { Cause, Effect, Predicate, Ref } from "effect"
 
 import { type SessionRow, archived, exitedAt, terminalOf } from "../database/rows.ts"
-import { harnessOptions, preflight } from "../harness.ts"
+import { harnessOptions, Harness, preflight } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { IssueStore } from "../issue/store.ts"
@@ -28,6 +28,7 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
     const sessionStore = yield* SessionStore.Service
     const sessionLive = yield* SessionLive.Service
     const runtimes = yield* Runtimes.Service
+    const harness = yield* Harness.Service
     const harnesses = yield* Harnesses.Service
     const plugins = yield* Plugins.Service
     const locks = yield* SessionLocks.Service
@@ -157,7 +158,10 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
           harness: input.harness ?? from.harness,
           provider,
           model,
-          harnesses: yield* harnessOptions.pipe(),
+          harnesses: yield* harnessOptions.pipe(
+            Effect.provideService(Harness.Service, harness),
+            Effect.provideService(Harnesses.Service, harnesses),
+          ),
           machine: { id: "local" },
           runtime: from.runtime || undefined,
           parentRuntime: undefined,
@@ -184,7 +188,10 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
         const harnessId = decision.harness
 
         if (harnesses.find(harnessId) === undefined) return yield* unprovided(harnessId, harnesses.all)
-        yield* preflight(harnessId, decision.provider ?? null, decision.model ?? null).pipe()
+        yield* preflight(harnessId, decision.provider ?? null, decision.model ?? null).pipe(
+          Effect.provideService(Harness.Service, harness),
+          Effect.provideService(Harnesses.Service, harnesses),
+        )
         const rt = yield* chosenRuntime(decision)
 
         const choice = {

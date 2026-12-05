@@ -1,27 +1,20 @@
-import { LayerNode } from "@vibest/util/layer-node"
-import { Cause, type Duration, Effect, FiberMap, FiberSet, Layer, Stream } from "effect"
+import { Cause, type Duration, Effect, FiberMap, FiberSet, Stream } from "effect"
 
 import * as AttentionProjector from "./attention/projector.ts"
 import { Bus, type BusEvent } from "./bus.ts"
-import { PlatformNode } from "./effect/platform.ts"
+import { projectorsOf } from "./database/ledger.ts"
 import * as IssueProjector from "./issue/projector.ts"
 import * as ProjectProjector from "./project/projector.ts"
 import * as RemoteProjector from "./remote/projector.ts"
 import * as SessionProjector from "./session/projector.ts"
 
-const projectors = Layer.mergeAll(
+export const Projectors = projectorsOf([
   ProjectProjector.layer,
   SessionProjector.layer,
   RemoteProjector.layer,
   IssueProjector.layer,
   AttentionProjector.layer,
-)
-
-export const Projectors = {
-  layer: projectors,
-  node: LayerNode.make({ name: "vibest/Projectors", layer: projectors, deps: [Bus.node, PlatformNode.sqlClient] }),
-  replay: projectors.pipe(Layer.provideMerge(Bus.layer)),
-} as const
+])
 
 type EventOf<T extends BusEvent["type"]> = Extract<BusEvent, { readonly type: T }>
 

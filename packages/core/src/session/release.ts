@@ -1,4 +1,3 @@
-import { removeSystemPrompt } from "@vibest/plugin/effect/launch"
 import { ArchiveOutcome } from "@vibest/schema/archive"
 import { Layout } from "@vibest/schema/layout"
 import { RuntimeUnreachable } from "@vibest/schema/session"
@@ -13,6 +12,7 @@ import { agentState, formatTerminal, type Runtime, type Terminal } from "../runt
 import { gitState, mainCheckout, removeWorktree } from "../worktree.ts"
 import { Git } from "../worktree/git.ts"
 import { SessionStore } from "./store.ts"
+import { removeSystemPrompt } from "./system-prompt.ts"
 
 type ProcessState = ArchiveOutcome["processes"]
 

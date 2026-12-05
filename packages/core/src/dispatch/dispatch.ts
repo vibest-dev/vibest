@@ -132,6 +132,7 @@ export const make = Effect.gen(function* () {
   const inboxStore = yield* InboxStore.Service
   const inbox = yield* Inbox.Service
   const runtimes = yield* Runtimes.Service
+  const harness = yield* Harness.Service
   const harnesses = yield* Harnesses.Service
   const agents = yield* Agents.Service
   const plugins = yield* Plugins.Service
@@ -337,7 +338,10 @@ export const make = Effect.gen(function* () {
           harness: ownLaunch?.choice.harness ?? input.harness ?? (from === undefined ? undefined : harnessIdOf(from)),
           provider: ownLaunch?.choice.provider ?? input.provider ?? from?.process?.provider ?? undefined,
           model: ownLaunch?.choice.model ?? input.model ?? from?.process?.model ?? undefined,
-          harnesses: yield* harnessOptions.pipe(),
+          harnesses: yield* harnessOptions.pipe(
+            Effect.provideService(Harness.Service, harness),
+            Effect.provideService(Harnesses.Service, harnesses),
+          ),
           machine: { id: input.machine.id },
           runtime: followedShare === undefined ? input.runtime : runtimeOf(followedShare),
           parentRuntime,
@@ -350,6 +354,8 @@ export const make = Effect.gen(function* () {
       const { provider, model } = decision
 
       const runnableHere = harnessCatalog.pipe(
+        Effect.provideService(Harness.Service, harness),
+        Effect.provideService(Harnesses.Service, harnesses),
         Effect.map((choices) => choices.filter((choice) => choice.problem === null).map((choice) => choice.harness)),
       )
 
@@ -382,6 +388,8 @@ export const make = Effect.gen(function* () {
 
       if (harnesses.find(harnessId) === undefined) return yield* routed(unprovided(harnessId, harnesses.all))
       yield* preflight(harnessId, provider ?? null, model ?? null, input.env).pipe(
+        Effect.provideService(Harness.Service, harness),
+        Effect.provideService(Harnesses.Service, harnesses),
         Effect.catchTag("HarnessUnavailable", routed),
       )
 

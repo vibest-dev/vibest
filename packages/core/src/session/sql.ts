@@ -255,6 +255,8 @@ export const allocateExecution = (
 export const isLiveSession = (sql: SqlClient.SqlClient, id: string) =>
   sql`SELECT 1 FROM session WHERE id = ${id} AND ended_at IS NULL`.pipe(Effect.map((rows) => rows.length > 0))
 
+export const observable = isLiveSession
+
 export const fromOldProcess = (sql: SqlClient.SqlClient, id: string, process: number | undefined) =>
   Effect.map(currentProcessId(sql, id), (current) => process !== undefined && process !== current)
 

@@ -1,5 +1,24 @@
+import {
+  privateTmp,
+  removeSystemPrompt,
+  systemPromptFile,
+  systemPromptRoot,
+  SystemPromptDirUnsafe,
+  UserPlatform,
+  writeSystemPrompt,
+} from "@vibest/plugin/effect/launch"
 import { Mcp } from "@vibest/schema/mcp"
 import { Effect, FileSystem, Hash, Option, Path, Random, Schema } from "effect"
+
+export {
+  privateTmp,
+  removeSystemPrompt,
+  systemPromptFile,
+  systemPromptRoot,
+  SystemPromptDirUnsafe,
+  UserPlatform,
+  writeSystemPrompt,
+}
 
 export const withTask = (system: string, task: string) => `${system}\n\n# Task\n\n${task}`
 
