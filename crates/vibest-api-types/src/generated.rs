@@ -273,6 +273,12 @@ pub mod endpoints {
         path: "/api/inbox/take",
         sse: false,
     };
+    pub const INBOX_WAIT: Endpoint = Endpoint {
+        id: "inbox.wait",
+        method: HttpMethod::Post,
+        path: "/api/inbox/wait",
+        sse: false,
+    };
     pub const INTEGRATION_LIST: Endpoint = Endpoint {
         id: "integration.list",
         method: HttpMethod::Get,
@@ -722,6 +728,7 @@ pub mod endpoints {
         HOOK_PROMPT,
         INBOX_SUBSCRIBE,
         INBOX_TAKE,
+        INBOX_WAIT,
         INTEGRATION_LIST,
         INTEGRATION_CONNECT_KEY,
         INTEGRATION_OAUTH_CONNECT,
@@ -3631,6 +3638,11 @@ pub struct InboxTakeResponse {
     pub ids: Vec<f64>,
     pub content: String,
     pub detail: Vec<InboxTakeResponseDetailItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InboxWaitResponse {
+    pub ready: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -11,7 +11,7 @@ import { HARNESSES, PULLING_PI } from "@vibest/testkit/harnesses"
 import { until } from "@vibest/testkit/observe"
 import { makeRepository, restartSessions } from "@vibest/testkit/session"
 import { runInput, test as plainTest } from "@vibest/testkit/sessions-helpers"
-import { Effect, FileSystem, Ref } from "effect"
+import { Effect, Fiber, FileSystem, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
@@ -87,6 +87,21 @@ describe.concurrent("an idle session takes its next batch", () => {
       assert.isUndefined(yield* inbox.take(entryId, undefined))
       assert.isTrue(yield* sessionStore.acceptExecution(entryId, taken!.execution))
       assert.deepStrictEqual(yield* statusOf, ["delivering"])
+    }),
+  )
+
+  test(
+    "a wait answers ready at once for a takeable batch, holds while an execution is open, and gives up after 25 s",
+    Effect.gen(function* () {
+      const { sessionStore, inbox, entryId } = yield* entryAsked
+      assert.isTrue(yield* inbox.wait(entryId, undefined))
+      const { execution } = (yield* inbox.take(entryId, undefined))!
+      const held = yield* Effect.forkChild(inbox.wait(entryId, undefined))
+      yield* TestClock.adjust("24 seconds")
+      assert.isUndefined(held.pollUnsafe())
+      yield* TestClock.adjust("2 seconds")
+      assert.isFalse(yield* Fiber.join(held))
+      assert.isTrue(yield* sessionStore.acceptExecution(entryId, execution))
     }),
   )
 
@@ -172,6 +187,21 @@ describe.concurrent("an idle session takes its next batch", () => {
         0,
       )
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
+    }),
+  )
+
+  test(
+    "the fallback types a spilled batch exactly as it was taken, so the harness can match it",
+    Effect.gen(function* () {
+      const { inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      const herdr = yield* FakeRuntime
+      yield* inboxStore.insertSend(entryId, "a second question", { type: "agent", session: sender })
+      yield* inboxStore.insertSend(entryId, "a third question", { type: "agent", session: sender })
+      const taken = (yield* inbox.take(entryId, undefined))!
+      assert.lengthOf(taken.ids, 3)
+      yield* sessions.typeTaken(entryId, taken.execution)
+      const typed = (yield* herdr.callsTo("send")).map((c) => c.text)
+      assert.deepStrictEqual(typed.at(-1), taken.content)
     }),
   )
 

@@ -37,6 +37,7 @@ export const ACCESS = {
   "session.unlink": "agent",
   "session.seen": "user",
   "inbox.take": "session",
+  "inbox.wait": "session",
   "inbox.subscribe": "session",
   "hook.ready": "session",
   "hook.prompt": "session",
