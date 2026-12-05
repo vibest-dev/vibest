@@ -65,9 +65,9 @@ fn completion_renders_supported_shells_and_rejects_invalid_natively() {
     let env = Harness::with_home_and_workdir("completion-native");
 
     for (shell, opening) in [
-        ("bash", "_vibest() {\n"),
+        ("bash", "###-begin-vibest-completions-###\n"),
         ("zsh", "#compdef vibest\n"),
-        ("fish", "# Print an optspec for argparse"),
+        ("fish", "###-begin-vibest-completions-###\n"),
     ] {
         let out = env
             .cmd()

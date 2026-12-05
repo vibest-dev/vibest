@@ -24,6 +24,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
     described("Ask the user for a decision, review or unblock", "agent", {
       cli: {
         command: "attention open",
+        output: "object",
         about:
           "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
         args: ["summary"],
@@ -46,10 +47,11 @@ const endpoints = HttpApiGroup.make("server.attention").add(
       described("Answer an attention item's session", "user", {
         cli: {
           command: "attention reply",
+          output: "object",
           about:
             "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
           args: ["ref", "message"],
-          fields: { ref: ITEM_REF, message: { help: TEXT_HELP, stdin: true } },
+          fields: { ref: { ...ITEM_REF, nonEmpty: false }, message: { help: TEXT_HELP, stdin: true } },
           hide: ["directory"],
         },
       }),
@@ -62,6 +64,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
     described("Resolve attention items", "agent", {
       cli: {
         command: "attention resolve",
+        output: "array",
         about:
           "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
         args: ["id"],
@@ -77,6 +80,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
     described("List attention items", "agent", {
       cli: {
         command: "attention ls",
+        output: "array",
         about: "This project's open items, the most recently changed first",
         fields: { all: { help: "Resolved items too", default: false } },
       },

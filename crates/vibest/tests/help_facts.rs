@@ -119,3 +119,62 @@ fn completion_scripts_carry_no_escape_sequences() {
         assert!(!has_escape(&out), "{shell}");
     }
 }
+
+const BASH_CANDIDATES: &str = r#"
+source "$1"
+while IFS= read -r line; do
+  COMP_LINE="$line"; COMP_POINT=${#line}
+  read -ra COMP_WORDS <<< "$line"
+  [[ "$line" == *" " ]] && COMP_WORDS+=("")
+  COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 ))
+  COMPREPLY=()
+  _vibest vibest "${COMP_WORDS[COMP_CWORD]}" "${COMP_WORDS[COMP_CWORD-1]}" 2>/dev/null
+  printf '%s|%s\n' "$line" "$(printf '%s\n' "${COMPREPLY[@]}" | sort -u | tr '\n' ' ')"
+done
+"#;
+
+#[test]
+fn bash_completion_offers_the_candidates_half_offered() {
+    let home = TempDir::new("completion-bash");
+    let script = home.0.join("vibest.bash");
+    let driver = home.0.join("candidates.sh");
+    std::fs::write(&script, vibest(&["completion", "bash"], &home).stdout).expect("script");
+    std::fs::write(&driver, BASH_CANDIDATES).expect("driver");
+    let expected = [
+        ("vibest ls --all --a", " "),
+        ("vibest ls --", "--all --issue --no-all "),
+        ("vibest ls --all --", "--issue "),
+        ("vibest ls -a --no-", " "),
+        (
+            "vibest issue ls --status ",
+            "backlog blocked canceled done in_progress in_review todo ",
+        ),
+        (
+            "vibest issue update I-1 --add-session x --add-",
+            "--add-artifact --add-session ",
+        ),
+        ("vibest automation r", "remove resume rm run-now "),
+        ("vibest ls ", " "),
+        ("vibest run --title ", " "),
+    ];
+    let lines: String = expected
+        .iter()
+        .map(|(line, _)| format!("{line}\n"))
+        .collect();
+    let mut child = Command::new("bash")
+        .arg(&driver)
+        .arg(&script)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("run bash");
+    std::io::Write::write_all(&mut child.stdin.take().expect("stdin"), lines.as_bytes())
+        .expect("write lines");
+    let out = child.wait_with_output().expect("bash output");
+    let shown = String::from_utf8_lossy(&out.stdout);
+    let got: Vec<(&str, &str)> = shown
+        .lines()
+        .filter_map(|line| line.split_once('|'))
+        .collect();
+    assert_eq!(got, expected);
+}

@@ -66,6 +66,7 @@ pub struct RunCommand {
     pub runtime: Option<String>,
     #[arg(
         long,
+        value_parser = clap::builder::NonEmptyStringValueParser::new(),
         help = "Run it on another machine (vibest machine ls), in that machine's checkout of this repository at this commit. Results come to this project's session, or stay for vibest result <id> when there is none"
     )]
     pub machine: Option<String>,

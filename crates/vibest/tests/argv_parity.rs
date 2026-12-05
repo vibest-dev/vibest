@@ -335,6 +335,30 @@ fn free_text(case: &Value, stream: &str) -> bool {
         || text.contains("invalid command arguments")
 }
 
+fn usage_path(text: &str) -> Option<String> {
+    let line = text.split_once("USAGE\n")?.1.lines().next()?;
+    let words: Vec<&str> = line
+        .split_whitespace()
+        .take_while(|word| !word.starts_with(['[', '<', '-']))
+        .collect();
+    Some(words.join(" "))
+}
+
+fn shows_usage(actual: &Value, path: &str) -> bool {
+    let shown = format!(
+        "{}{}",
+        actual["stdout"].as_str().unwrap_or_default(),
+        actual["stderr"].as_str().unwrap_or_default()
+    );
+    let line = format!("Usage: {path}");
+    shown.match_indices(&line).any(|(at, _)| {
+        matches!(
+            shown[at + line.len()..].chars().next(),
+            None | Some(' ' | '\n')
+        )
+    })
+}
+
 #[test]
 fn removed_unit_test_argv_keep_their_behaviour() {
     let bin = std::env::var("VIBEST_PARITY_BIN").unwrap_or_else(|_| common::BIN.to_string());
@@ -362,7 +386,11 @@ fn removed_unit_test_argv_keep_their_behaviour() {
             }
             for stream in ["stdout", "stderr"] {
                 if free_text(&case, stream) {
-                    case[stream] = json!(!case[stream].as_str().unwrap_or_default().is_empty());
+                    let text = case[stream].as_str().unwrap_or_default();
+                    case[stream] = match usage_path(text) {
+                        Some(path) => json!({ "usage": path }),
+                        None => json!(!text.is_empty()),
+                    };
                 }
             }
             recorded.push(case.to_string());
@@ -378,6 +406,9 @@ fn removed_unit_test_argv_keep_their_behaviour() {
             let got = actual[stream].as_str().unwrap_or_default();
             let same = match &case[stream] {
                 Value::Bool(present) => *present == !got.is_empty(),
+                Value::Object(usage) => {
+                    shows_usage(&actual, usage["usage"].as_str().unwrap_or_default())
+                }
                 want => want.as_str() == Some(got),
             };
             if !same {

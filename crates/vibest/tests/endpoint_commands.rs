@@ -155,9 +155,12 @@ fn generated_commands_send_the_request_their_flags_describe() {
     ];
     for (args, method, route, body) in cases {
         let preflight = args.first() == Some(&"automation") && args.get(1) == Some(&"run-now");
-        let (reply, printed) = match args[0] {
-            "ls" => (r#"{"sessions":[]}"#, r#"{"sessions":[]}"#),
-            "result" => (r#"{"name":"n"}"#, r#"{"title":"n"}"#),
+        let (reply, printed) = match args {
+            ["ls", ..] => (r#"{"sessions":[]}"#, r#"{"sessions":[]}"#),
+            ["result", ..] => (r#"{"name":"n"}"#, r#"{"title":"n"}"#),
+            ["issue" | "automation" | "attention", "ls", ..] | ["attention", "resolve", ..] => {
+                ("[]", "[]")
+            }
             _ => (r#"{"ok":true}"#, r#"{"ok":true}"#),
         };
         let answers = if preflight {

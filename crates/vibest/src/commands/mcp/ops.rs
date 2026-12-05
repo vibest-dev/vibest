@@ -24,7 +24,7 @@ const MAX_CODEMODE_TIMEOUT_MS: i64 = 300_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
 pub struct McpAddOptions {
-    #[arg(help = "Server name")]
+    #[arg(help = "Server name", allow_negative_numbers = true)]
     pub server: String,
     #[arg(
         last = true,

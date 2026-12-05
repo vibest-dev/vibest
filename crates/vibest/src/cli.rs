@@ -23,7 +23,7 @@ use crate::commands::{
     auth, catalog, default, doctor, harness_setup, machine, mcp, onboard, project, resources, run,
     secret, server, session_links, skill, status, update,
 };
-use crate::{endpoint, run_connect, write_stdout};
+use crate::{completions, endpoint, grammar, run_connect, write_stdout};
 
 const ROOT_HELP_FOOTER: &str = "PATHS\n  Home      ~/.vibest (override with VIBEST_HOME)\n  Config    ~/.vibest/vibest.json\n  Logs      ~/.vibest/vibestd.log\n\nFOR AI AGENTS\n  Skills matching this vibest ship inside it. SKIP if the relevant vibest skill is already in your context.\n  Otherwise read a skill instead of guessing flags:\n  vibest skill ls                    List built-in skills\n  vibest skill get core              Core workflow guide (routes to delegate, pipeline, mcp)\n  vibest skill get <name>            Load a skill";
 
@@ -171,7 +171,11 @@ enum HarnessCommand {
         about = "Each harness: its binary, whether vibest can start it, the model it runs by default (null: the harness chooses) and, when it cannot start, why. --machine lists another machine's. This is the whole machine. A repository's own harness settings can change the default model in that project; vibest does not read them"
     )]
     Ls {
-        #[arg(long, help = "List another machine's harnesses. Asked each time")]
+        #[arg(
+            long,
+            value_parser = clap::builder::NonEmptyStringValueParser::new(),
+            help = "List another machine's harnesses. Asked each time"
+        )]
         machine: Option<String>,
     },
     #[command(
@@ -203,6 +207,7 @@ enum AgentCommand {
     Ls {
         #[arg(
             long,
+            value_parser = clap::builder::NonEmptyStringValueParser::new(),
             help = "Ask another machine, whose own definitions its sessions run as"
         )]
         machine: Option<String>,
@@ -382,226 +387,57 @@ fn subcommand_path(matches: &ArgMatches) -> (Vec<&str>, &ArgMatches) {
     (path, current)
 }
 
-fn switch<'a>(command: &'a clap::Command, long: &str) -> Option<&'a Arg> {
-    command
-        .get_arguments()
-        .find(|arg| arg.get_long() == Some(long) && matches!(arg.get_action(), ArgAction::SetTrue))
-}
-
-fn takes_value(command: &clap::Command, long: &str) -> bool {
-    command.get_arguments().any(|arg| {
-        arg.get_long() == Some(long)
-            && matches!(arg.get_action(), ArgAction::Set | ArgAction::Append)
-    })
-}
-
-fn completable(command: &clap::Command) -> clap::Command {
-    let mut base = clap::Command::new(command.get_name().to_string())
-        .about(command.get_about().cloned().unwrap_or_default())
-        .aliases(
-            command
-                .get_all_aliases()
-                .map(str::to_string)
-                .collect::<Vec<_>>(),
-        )
-        .hide(command.is_hide_set())
-        .disable_help_flag(true)
-        .disable_version_flag(true)
-        .disable_help_subcommand(true);
-    if let Some(version) = command.get_version() {
-        base = base.version(version.to_string());
-    }
-    let with_args = command
-        .get_arguments()
-        .filter(|arg| !arg.is_hide_set())
-        .fold(base, |out, arg| {
-            let out = out.arg(arg.clone());
-            match arg.get_long() {
-                Some(long)
-                    if switch(command, long).is_some()
-                        && command
-                            .get_arguments()
-                            .all(|other| other.get_long() != Some(&format!("no-{long}"))) =>
-                {
-                    let negated = format!("no-{long}");
-                    out.arg(
-                        Arg::new(negated.clone())
-                            .long(negated)
-                            .action(ArgAction::SetTrue),
-                    )
-                }
-                _ => out,
-            }
-        });
-    command
-        .get_subcommands()
-        .fold(with_args, |out, sub| out.subcommand(completable(sub)))
-}
-
-fn completion_tree() -> clap::Command {
-    let mut root = visible_command();
-    root.build();
-    completable(&root)
-}
-
-fn bool_word(text: &str) -> Option<bool> {
-    match text {
-        "true" | "yes" | "on" | "1" | "y" => Some(true),
-        "false" | "no" | "off" | "0" | "n" => Some(false),
-        _ => None,
-    }
-}
-
-fn boolean_forms(root: &clap::Command, args: &[OsString]) -> Vec<OsString> {
-    let mut out = Vec::with_capacity(args.len());
-    let mut current = root;
-    let mut tokens = args.iter();
-    while let Some(token) = tokens.next() {
-        let Some(text) = token.to_str() else {
-            out.push(token.clone());
-            continue;
-        };
-        if text == "--" {
-            out.push(token.clone());
-            out.extend(tokens.by_ref().cloned());
-            break;
-        }
-        if let Some(long) = text.strip_prefix("--") {
-            if let Some((name, value)) = long.split_once('=')
-                && switch(current, name).is_some()
-            {
-                match bool_word(value) {
-                    Some(true) => out.push(OsString::from(format!("--{name}"))),
-                    Some(false) => {}
-                    None => out.push(token.clone()),
-                }
-                continue;
-            }
-            if switch(current, long).is_some() {
-                let given = tokens
-                    .clone()
-                    .next()
-                    .and_then(|next| next.to_str())
-                    .and_then(bool_word);
-                if given.is_some() {
-                    tokens.next();
-                }
-                if given != Some(false) {
-                    out.push(token.clone());
-                }
-                continue;
-            }
-            if let Some(name) = long.strip_prefix("no-")
-                && switch(current, name).is_some()
-                && switch(current, long).is_none()
-            {
-                continue;
-            }
-            out.push(token.clone());
-            if !long.contains('=')
-                && takes_value(current, long)
-                && let Some(value) = tokens.next()
-            {
-                out.push(value.clone());
-            }
-            continue;
-        }
-        if let Some(short) = text.strip_prefix('-').and_then(single_char) {
-            let arg = current
-                .get_arguments()
-                .find(|arg| arg.get_short() == Some(short));
-            out.push(token.clone());
-            match arg.map(Arg::get_action) {
-                Some(ArgAction::SetTrue) => {
-                    let given = tokens
-                        .clone()
-                        .next()
-                        .and_then(|next| next.to_str())
-                        .and_then(bool_word);
-                    if given.is_some() {
-                        tokens.next();
-                    }
-                    if given == Some(false) {
-                        out.pop();
-                    }
-                }
-                Some(ArgAction::Set | ArgAction::Append) => {
-                    if let Some(value) = tokens.next() {
-                        out.push(value.clone());
-                    }
-                }
-                _ => {}
-            }
-            continue;
-        }
-        if let Some(sub) = current.find_subcommand(text) {
-            current = sub;
-        }
-        out.push(token.clone());
-    }
-    out
-}
-
-fn single_char(text: &str) -> Option<char> {
-    let mut chars = text.chars();
-    let only = chars.next()?;
-    chars.next().is_none().then_some(only)
-}
-
-fn printable(arg: &OsString) -> OsString {
-    arg.to_string_lossy()
-        .chars()
-        .map(|ch| match ch {
-            '\n' | '\t' => ch.to_string(),
-            _ if ch.is_control() => format!("\\x{:02x}", u32::from(ch)),
-            _ => ch.to_string(),
-        })
-        .collect::<String>()
-        .into()
-}
-
-fn printable_error(root: &clap::Command, args: &[OsString]) -> Option<clap::Error> {
-    let escaped: Vec<OsString> = args.iter().map(printable).collect();
-    if escaped == args {
-        return None;
-    }
-    let argv = std::iter::once(OsString::from("vibest")).chain(boolean_forms(root, &escaped));
-    root.clone().try_get_matches_from(argv).err()
-}
-
-fn empty_value(error: &clap::Error) -> bool {
-    use clap::error::{ContextKind, ContextValue};
-    let positional = matches!(
-        error.get(ContextKind::InvalidArg),
-        Some(ContextValue::String(arg)) if arg.starts_with('<')
-    );
-    positional
-        && matches!(
-            error.get(ContextKind::InvalidValue),
-            Some(ContextValue::String(value)) if value.is_empty()
-        )
-}
-
-fn named_command(root: &clap::Command, args: &[OsString]) -> clap::Command {
+fn named_command(root: &clap::Command, path: &[String]) -> clap::Command {
     let mut current = root.clone();
     current.build();
-    for name in args.iter().filter_map(|arg| arg.to_str()) {
+    for name in path {
         match current.find_subcommand(name) {
             Some(sub) => current = sub.clone(),
-            None if name.starts_with('-') => {}
             None => break,
         }
     }
     current
 }
 
-fn usage_failure(root: &clap::Command, args: &[OsString], error: &clap::Error) -> ExitCode {
-    let mut command = named_command(root, args);
+fn printable(text: &str) -> String {
+    text.chars()
+        .map(|ch| match ch {
+            '\n' | '\t' => ch.to_string(),
+            _ if ch.is_control() => format!("\\x{:02x}", u32::from(ch)),
+            _ => ch.to_string(),
+        })
+        .collect()
+}
+
+fn empty_value(error: &clap::Error) -> bool {
+    use clap::error::{ContextKind, ContextValue};
+    let choices = matches!(
+        error.get(ContextKind::ValidValue),
+        Some(ContextValue::Strings(values)) if !values.is_empty()
+    );
+    error.kind() != clap::error::ErrorKind::ValueValidation
+        && !choices
+        && matches!(
+            error.get(ContextKind::InvalidValue),
+            Some(ContextValue::String(value)) if value.is_empty()
+        )
+}
+
+fn usage_text(command: &mut clap::Command, rendered: &str) -> String {
+    let text = printable(&rendered.replace("\n\nFor more information, try '--help'.\n", "\n"));
+    if text.contains("\nUsage: ") {
+        text
+    } else {
+        format!("{}\n\n{}\n", text.trim_end(), command.render_usage())
+    }
+}
+
+fn usage_failure(mut command: clap::Command, error: &clap::Error, blank: bool) -> ExitCode {
     let missing = error.kind() == clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand;
-    if !missing && !empty_value(error) {
+    if !missing && !blank {
         let _ = command.print_long_help();
     }
-    let text = if missing {
+    let rendered = if missing {
         let name = command
             .get_bin_name()
             .unwrap_or(command.get_name())
@@ -619,16 +455,15 @@ fn usage_failure(root: &clap::Command, args: &[OsString], error: &clap::Error) -
             .render()
             .to_string()
     } else {
-        printable_error(root, args)
-            .map_or_else(|| error.render(), |shown| shown.render())
-            .to_string()
+        error.render().to_string()
     };
-    let text = text.replace("\n\nFor more information, try '--help'.\n", "\n");
-    if text.contains("\nUsage: ") {
-        crate::write_stderr(&text);
-    } else {
-        crate::write_stderr(&format!("{text}\n{}\n", command.render_usage()));
-    }
+    crate::write_stderr(&usage_text(&mut command, &rendered));
+    ExitCode::from(2)
+}
+
+fn shape_failure(mut command: clap::Command, message: &str) -> ExitCode {
+    let _ = command.print_long_help();
+    crate::write_stderr(&usage_text(&mut command, &format!("error: {message}\n")));
     ExitCode::from(2)
 }
 
@@ -638,163 +473,77 @@ enum Builtin {
     Invalid(String),
 }
 
-const BUILTINS: [(&str, &str); 2] = [("help", "h"), ("version", "v")];
-
-enum Token<'a> {
-    Flag {
-        name: &'a str,
-        long: bool,
-        value: Option<&'a str>,
-    },
-    Value(&'a str),
-}
-
-fn negative_number(word: &str) -> bool {
-    word.strip_prefix('-').is_some_and(|unsigned| {
-        !unsigned.starts_with(['+', '-']) && endpoint::decimal(unsigned, true)
-    })
-}
-
-fn tokens(args: &[OsString]) -> Vec<Token<'_>> {
-    let mut out = Vec::new();
-    for word in args
+fn builtin(shaped: &grammar::Shaped) -> Option<Builtin> {
+    let names = grammar::BUILTINS.map(|(name, _)| name);
+    if let Some((name, value)) = names
         .iter()
-        .map_while(|arg| arg.to_str())
-        .take_while(|word| *word != "--")
+        .zip(&shaped.builtins)
+        .find_map(|(name, values)| {
+            values
+                .iter()
+                .find_map(|value| value.as_ref().err())
+                .map(|value| (name, value))
+        })
     {
-        if !word.starts_with('-') || word == "-" || negative_number(word) {
-            out.push(Token::Value(word));
-        } else if let Some(long) = word.strip_prefix("--") {
-            match long.split_once('=') {
-                Some(("", _)) => out.push(Token::Value(word)),
-                Some((name, value)) => out.push(Token::Flag {
-                    name,
-                    long: true,
-                    value: Some(value),
-                }),
-                None => out.push(Token::Flag {
-                    name: long,
-                    long: true,
-                    value: None,
-                }),
-            }
-        } else {
-            let rest = &word[1..];
-            let (flags, value) = rest
-                .split_once('=')
-                .map_or((rest, None), |(flags, value)| (flags, Some(value)));
-            if flags.is_empty() {
-                out.push(Token::Flag {
-                    name: "",
-                    long: false,
-                    value,
-                });
-                continue;
-            }
-            let last = flags.char_indices().last().map(|(at, _)| at);
-            for (at, ch) in flags.char_indices() {
-                out.push(Token::Flag {
-                    name: &flags[at..at + ch.len_utf8()],
-                    long: false,
-                    value: value.filter(|_| Some(at) == last),
-                });
-            }
-        }
-    }
-    out
-}
-
-fn builtin(args: &[OsString]) -> Option<Builtin> {
-    let tokens = tokens(args);
-    let mut given: [Vec<String>; 2] = Default::default();
-    let mut misused = None;
-    let mut index = 0;
-    while let Some(token) = tokens.get(index) {
-        index += 1;
-        let Token::Flag { name, long, value } = token else {
-            continue;
-        };
-        let negated = name.strip_prefix("no-").filter(|_| *long);
-        let Some(slot) = BUILTINS.iter().position(|(full, short)| {
-            name == short || (*long && (name == full || negated == Some(*full)))
-        }) else {
-            continue;
-        };
-        let next = match tokens.get(index) {
-            Some(Token::Value(next)) if bool_word(next).is_some() => Some(*next),
-            _ => None,
-        };
-        let raw = match (negated.is_some(), value, next) {
-            (true, None, None) => Some("false"),
-            (true, ..) => None,
-            (false, Some(inline), _) => Some(*inline),
-            (false, None, Some(next)) => Some(next),
-            (false, None, None) => Some("true"),
-        };
-        if value.is_none() && next.is_some() {
-            index += 1;
-        }
-        match raw {
-            Some(raw) => given[slot].push(raw.to_string()),
-            None => {
-                misused.get_or_insert(BUILTINS[slot].0);
-            }
-        }
-    }
-    if let Some(name) = misused {
         return Some(Builtin::Invalid(format!(
-            "error: --no-{name} takes no value"
+            "--no-{name} takes no value, got '{value}'"
         )));
     }
-    BUILTINS
+    names
         .iter()
-        .zip(given)
+        .zip(&shaped.builtins)
         .find(|(_, values)| !values.is_empty())
-        .map(|((name, _), values)| match values.as_slice() {
-            [value] if bool_word(value).is_some() => {
+        .map(|(name, values)| match values.as_slice() {
+            [Ok(value)] if grammar::bool_word(value).is_some() => {
                 if *name == "help" {
                     Builtin::Help
                 } else {
                     Builtin::Version
                 }
             }
-            [value] => Builtin::Invalid(format!(
-                "error: invalid value '{value}' for '--{name}': expected true or false"
+            [Ok(value)] => Builtin::Invalid(format!(
+                "invalid value '{value}' for '--{name}': expected true or false"
             )),
             _ => Builtin::Invalid(format!(
-                "error: the argument '--{name}' cannot be used multiple times"
+                "the argument '--{name}' cannot be used multiple times"
             )),
         })
 }
 
 pub fn builtin_flag(words: &[&str]) -> bool {
     let args: Vec<OsString> = words.iter().map(OsString::from).collect();
-    builtin(&args).is_some()
+    grammar::shape(&command(), &args)
+        .builtins
+        .iter()
+        .any(|values| !values.is_empty())
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {
     let command = command();
-    match builtin(args) {
+    let shaped = grammar::shape(&command, args);
+    let named = || named_command(&command, &shaped.path);
+    match builtin(&shaped) {
         Some(Builtin::Help) => {
-            let _ = named_command(&command, args).print_long_help();
+            let _ = named().print_long_help();
             return ExitCode::SUCCESS;
         }
         Some(Builtin::Version) => {
             let _ = write_stdout(&command.render_version());
             return ExitCode::SUCCESS;
         }
-        Some(Builtin::Invalid(message)) => {
-            let mut named = named_command(&command, args);
-            let _ = named.print_long_help();
-            crate::write_stderr(&format!("{message}\n\n{}\n", named.render_usage()));
-            return ExitCode::from(2);
-        }
+        Some(Builtin::Invalid(message)) => return shape_failure(named(), &message),
         None => {}
     }
-    let argv = std::iter::once(OsString::from("vibest")).chain(boolean_forms(&command, args));
-    let matches = match command.clone().try_get_matches_from(argv) {
+    if let Some(message) = shaped.errors.first() {
+        let given = std::iter::once(OsString::from("vibest")).chain(args.iter().cloned());
+        return match command.clone().try_get_matches_from(given) {
+            Err(error) if error.use_stderr() => usage_failure(named(), &error, false),
+            _ => shape_failure(named(), message),
+        };
+    }
+    let matches = match command.clone().try_get_matches_from(&shaped.argv) {
         Ok(matches) => matches,
-        Err(error) => return usage_failure(&command, args, &error),
+        Err(error) => return usage_failure(named(), &error, empty_value(&error)),
     };
     let (path, leaf) = subcommand_path(&matches);
     if let Some(endpoint) = endpoint::find(&path) {
@@ -851,14 +600,12 @@ fn dispatch(cli: Cli) -> ExitCode {
         Special::Onboard => onboard::run(),
         Special::Doctor => doctor::run(),
         Special::Completion { shell } => {
-            let mut script = Vec::new();
-            let shell = match shell {
-                Shell::Bash => clap_complete::Shell::Bash,
-                Shell::Zsh => clap_complete::Shell::Zsh,
-                Shell::Fish => clap_complete::Shell::Fish,
+            let render = match shell {
+                Shell::Bash => completions::bash,
+                Shell::Zsh => completions::zsh,
+                Shell::Fish => completions::fish,
             };
-            clap_complete::generate(shell, &mut completion_tree(), "vibest", &mut script);
-            let _ = write_stdout(&String::from_utf8_lossy(&script));
+            let _ = write_stdout(&render(&visible_command()));
             ExitCode::SUCCESS
         }
         Special::Update(command) => update::run(&command),
@@ -882,45 +629,39 @@ mod tests {
 
     #[test]
     fn usage_errors_escape_control_characters() {
-        let root = command();
-        let args = [OsString::from("ls"), OsString::from("bad\u{1b}[31m\u{0}\t")];
-        let shown = printable_error(&root, &args)
-            .expect("escaped error")
-            .to_string();
-        assert!(shown.contains("bad\\x1b[31m\\x00\t"), "{shown}");
-        assert!(!shown.contains('\u{1b}'));
-        assert!(printable_error(&root, &[OsString::from("ls"), OsString::from("bad")]).is_none());
+        assert_eq!(printable("bad\u{1b}[31m\u{0}\t\n"), "bad\\x1b[31m\\x00\t\n");
+        assert_eq!(printable("bad"), "bad");
     }
 
     #[test]
     fn parses_boolean_literals() {
         for truthy in ["true", "yes", "on", "1", "y"] {
-            assert_eq!(bool_word(truthy), Some(true));
+            assert_eq!(grammar::bool_word(truthy), Some(true));
         }
         for falsy in ["false", "no", "off", "0", "n"] {
-            assert_eq!(bool_word(falsy), Some(false));
+            assert_eq!(grammar::bool_word(falsy), Some(false));
         }
         for invalid in ["True", "FALSE", "Yes", "2", "", "true "] {
-            assert_eq!(bool_word(invalid), None);
+            assert_eq!(grammar::bool_word(invalid), None);
         }
     }
 
     #[test]
     fn renders_each_shell_omitting_hidden_commands() {
-        let render = |shell| {
-            let mut script = Vec::new();
-            clap_complete::generate(shell, &mut completion_tree(), "vibest", &mut script);
-            String::from_utf8(script).expect("utf8")
-        };
-        let bash = render(clap_complete::Shell::Bash);
-        let zsh = render(clap_complete::Shell::Zsh);
-        let fish = render(clap_complete::Shell::Fish);
+        let root = visible_command();
+        let bash = completions::bash(&root);
+        let zsh = completions::zsh(&root);
+        let fish = completions::fish(&root);
+
+        assert!(bash.starts_with("###-begin-vibest-completions-###\n"));
         assert!(zsh.starts_with("#compdef vibest\n"));
-        assert!(bash.contains("vibest__subcmd__update"));
-        assert!(!bash.contains("vibest__subcmd__connect"));
+        assert!(fish.starts_with("###-begin-vibest-completions-###\n"));
+
+        assert!(bash.contains("_vibest_update()"));
+        assert!(!bash.contains("_vibest_connect"));
         assert!(zsh.contains("'update:"));
         assert!(!zsh.contains("'connect:"));
-        assert!(fish.contains("-a \"update\""));
-        assert!(!fish.contains("-a \"connect\""));
+        assert!(fish.contains("-a 'update'"));
+        assert!(!fish.contains("-a 'connect'"));
     }
 }

@@ -143,14 +143,19 @@ async fn enrich_machines(
     Ok(Value::Array(out))
 }
 
+const MALFORMED_LIST: &str = "InvalidResponse: malformed machine list";
+
 async fn list_machines(caller: &CallerContext) -> Result<Value, String> {
     let (client, ping) = connect_api_async(caller).await.map_err(|error| error.0)?;
     let listed = client
         .call(Method::GET, "/api/machine", &[], None)
         .await
-        .map_err(api_error_line)?;
+        .map_err(|error| match error {
+            vibest_api::ApiError::Decode { .. } => MALFORMED_LIST.to_string(),
+            other => api_error_line(other),
+        })?;
     let Some(Value::Array(items)) = listed else {
-        return Err("InvalidResponse: malformed machine list".to_string());
+        return Err(MALFORMED_LIST.to_string());
     };
     let machines = items
         .into_iter()

@@ -9,7 +9,6 @@ rust-version.workspace = true
 [dependencies]
 base64 = "0.23"
 clap = { version = "4.5", features = ["derive", "string"] }
-clap_complete = "4.5"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }

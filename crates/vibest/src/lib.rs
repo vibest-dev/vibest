@@ -2,7 +2,9 @@ pub mod ask;
 pub mod caller;
 pub mod cli;
 pub mod commands;
+pub mod completions;
 pub mod endpoint;
+pub mod grammar;
 pub mod rpc;
 
 use std::env;

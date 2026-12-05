@@ -324,6 +324,8 @@ pub fn api_error_line(error: ApiError) -> String {
     incompatible_server_from_body(&socket, body)
 }
 
+pub const MALFORMED_RESPONSE: &str = "InvalidResponse: malformed JSON response";
+
 fn http_status_line(status: u16, body: &str) -> String {
     let message = serde_json::from_str::<Value>(body)
         .ok()
@@ -338,7 +340,7 @@ fn http_status_line(status: u16, body: &str) -> String {
 
 pub fn raw_error_line(error: ApiError) -> String {
     match error {
-        ApiError::Decode { .. } => "InvalidResponse: malformed JSON response".to_string(),
+        ApiError::Decode { .. } => MALFORMED_RESPONSE.to_string(),
         ApiError::Status {
             status, ref body, ..
         } if !error.is_protocol_rejected() => http_status_line(status, body),
@@ -358,6 +360,30 @@ pub async fn call_autostart(
     query: &[(String, String)],
     body: Option<&Value>,
 ) -> Result<Option<Value>, String> {
+    answer_autostart(caller, method, path, query, body)
+        .await?
+        .map_err(raw_error_line)
+}
+
+pub async fn call_ignoring_answer(
+    caller: &CallerContext,
+    method: Method,
+    path: &str,
+    body: Option<&Value>,
+) -> Result<Option<Value>, String> {
+    match answer_autostart(caller, method, path, &[], body).await? {
+        Ok(_) | Err(ApiError::Decode { .. }) => Ok(None),
+        Err(error) => Err(raw_error_line(error)),
+    }
+}
+
+async fn answer_autostart(
+    caller: &CallerContext,
+    method: Method,
+    path: &str,
+    query: &[(String, String)],
+    body: Option<&Value>,
+) -> Result<Result<Option<Value>, ApiError>, String> {
     let socket = socket_path_in(&vibest_home());
     let client = Client::unix_with_headers(&socket, caller.to_api_headers())
         .map_err(|error| error.to_string())?;
@@ -366,29 +392,33 @@ pub async fn call_autostart(
             ensure_server_async(&socket, caller.session_id.is_some())
                 .await
                 .map_err(|error| error.0)?;
-            client
-                .call(method, path, query, body)
-                .await
-                .map_err(raw_error_line)
+            Ok(client.call(method, path, query, body).await)
         }
-        answered => answered.map_err(raw_error_line),
+        answered => Ok(answered),
     }
 }
 
-pub fn request_json(method: Method, route: &str, body: Option<&Value>) -> Result<Value, String> {
+fn request_answer(
+    method: Method,
+    route: &str,
+    body: Option<&Value>,
+) -> Result<Option<Value>, String> {
     let caller = CallerContext::from_env()
         .ok_or_else(|| "IoError: could not determine current directory".to_string())?;
-    block_on(async {
-        let value = call_autostart(&caller, method, route, &[], body).await?;
-        Ok(value.unwrap_or_default())
-    })
+    block_on(call_autostart(&caller, method, route, &[], body))
+}
+
+pub fn request_json(method: Method, route: &str, body: Option<&Value>) -> Result<Value, String> {
+    request_answer(method, route, body).map(Option::unwrap_or_default)
 }
 
 pub fn execute_json<F>(method: Method, route: &str, body: Option<&Value>, handle: F) -> ExitCode
 where
     F: FnOnce(Value) -> Option<()>,
 {
-    match request_json(method, route, body).map(handle) {
+    let answer = request_answer(method, route, body)
+        .and_then(|value| value.ok_or_else(|| MALFORMED_RESPONSE.to_string()));
+    match answer.map(handle) {
         Ok(Some(())) => ExitCode::SUCCESS,
         Ok(None) => {
             write_stderr_line("InvalidResponse: unexpected response payload");

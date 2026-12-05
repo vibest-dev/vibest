@@ -9,8 +9,9 @@ use vibest_api_types::SessionSendResponse;
 use crate::caller::CallerContext;
 use crate::commands::read_text_input;
 use crate::rpc::{
-    RequestedFailure, block_on, call_autostart, connect_api_async, dispatch_connect_error,
-    raw_error_line, with_requested_async, write_json_line,
+    MALFORMED_RESPONSE, RequestedFailure, block_on, call_autostart, call_ignoring_answer,
+    connect_api_async, dispatch_connect_error, raw_error_line, with_requested_async,
+    write_json_line,
 };
 use crate::{write_stderr_line, write_stdout_line};
 
@@ -40,6 +41,7 @@ pub struct Param {
     pub required: bool,
     pub index: Option<usize>,
     pub stdin: bool,
+    pub non_empty: bool,
     pub choices: &'static [&'static str],
     pub default: Option<&'static str>,
 }
@@ -66,6 +68,8 @@ pub enum Output {
     Terminal,
     Queued,
     Removed,
+    Array,
+    Object,
 }
 
 const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
@@ -150,7 +154,7 @@ fn arg(param: &Param) -> Arg {
             .value_name("integer")
     } else if !param.choices.is_empty() {
         arg.value_parser(PossibleValuesParser::new(param.choices))
-    } else if param.place == Place::Path {
+    } else if param.non_empty {
         arg.value_parser(NonEmptyStringValueParser::new())
     } else {
         arg
@@ -205,7 +209,7 @@ fn query_text(value: &Value) -> String {
 struct Request {
     method: Method,
     path: String,
-    query: Vec<(String, String)>,
+    query: String,
     body: Option<Map<String, Value>>,
 }
 
@@ -213,7 +217,7 @@ fn build(endpoint: &Endpoint, matches: &ArgMatches) -> Result<Request, ExitCode>
     let mut request = Request {
         method: Method::from_bytes(endpoint.method.as_bytes()).unwrap_or(Method::GET),
         path: endpoint.path.to_string(),
-        query: Vec::new(),
+        query: String::new(),
         body: endpoint.has_body.then(Map::new),
     };
     for param in endpoint.params {
@@ -227,16 +231,22 @@ fn build(endpoint: &Endpoint, matches: &ArgMatches) -> Result<Request, ExitCode>
                     &encode_uri_component(&query_text(&value)),
                 );
             }
-            Place::Query => match &value {
-                Value::Array(items) => request.query.extend(
-                    items
-                        .iter()
-                        .map(|item| (param.field.to_string(), query_text(item))),
-                ),
-                single => request
-                    .query
-                    .push((param.field.to_string(), query_text(single))),
-            },
+            Place::Query => {
+                let items = match &value {
+                    Value::Array(items) => items.clone(),
+                    single => vec![single.clone()],
+                };
+                for item in items {
+                    request
+                        .query
+                        .push_str(if request.query.is_empty() { "?" } else { "&" });
+                    request.query.push_str(param.field);
+                    request.query.push('=');
+                    request
+                        .query
+                        .push_str(&encode_uri_component(&query_text(&item)));
+                }
+            }
             Place::Body => {
                 if let Some(body) = request.body.as_mut() {
                     body.insert(param.field.to_string(), value);
@@ -271,8 +281,8 @@ async fn send(
     client
         .call(
             request.method.clone(),
-            &request.path,
-            &request.query,
+            &format!("{}{}", request.path, request.query),
+            &[],
             body.as_ref(),
         )
         .await
@@ -288,6 +298,17 @@ fn queued(path: &str, value: &Value) -> Result<Value, String> {
     }
     out.insert("queued".to_string(), Value::Bool(true));
     Ok(Value::Object(out))
+}
+
+fn empty_answer(endpoint: &Endpoint, request: &Request) -> String {
+    if endpoint.preflight || endpoint.output == Output::Queued {
+        let error = serde_json::from_slice::<Value>(b"").expect_err("empty JSON is invalid");
+        return format!(
+            "failed to decode JSON response for {}: {error}",
+            request.path
+        );
+    }
+    MALFORMED_RESPONSE.to_string()
 }
 
 fn print(
@@ -306,10 +327,13 @@ fn print(
         return ExitCode::SUCCESS;
     }
     let Some(value) = value else {
-        return ExitCode::SUCCESS;
+        write_stderr_line(&empty_answer(endpoint, request));
+        return ExitCode::FAILURE;
     };
     let shaped = match endpoint.output {
         Output::Json | Output::Removed => Some(value),
+        Output::Array => value.is_array().then_some(value),
+        Output::Object => value.is_object().then_some(value),
         Output::Titled => title_sessions(value),
         Output::Queued => match queued(&request.path, &value) {
             Ok(shaped) => Some(shaped),
@@ -366,22 +390,42 @@ fn terminal_target(target: &Map<String, Value>) -> String {
 }
 
 fn print_terminal(value: &Value) -> ExitCode {
-    let Some(text) = value["text"].as_str() else {
-        write_stderr_line("InvalidResponse: unexpected response payload");
-        return ExitCode::FAILURE;
-    };
+    match terminal_lines(value) {
+        Some((notes, text)) => {
+            notes.iter().for_each(|note| write_stderr_line(note));
+            write_stdout_line(text);
+            ExitCode::SUCCESS
+        }
+        None => {
+            write_stderr_line("InvalidResponse: unexpected response payload");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn terminal_lines(value: &Value) -> Option<(Vec<String>, &str)> {
+    let text = value.as_object()?.get("text")?.as_str()?;
+    let mut notes = Vec::new();
     let terminal = &value["terminal"];
-    if terminal["machine"].is_null()
-        && let Some(target) = terminal["target"].as_object()
-        && !target.is_empty()
+    if !terminal.is_null()
+        && terminal
+            .as_object()?
+            .get("machine")
+            .is_none_or(Value::is_null)
     {
-        write_stderr_line(&format!("terminal here: {}", terminal_target(target)));
+        let target = terminal.get("target")?.as_object()?;
+        if target.values().any(|value| !value.is_string()) {
+            return None;
+        }
+        if !target.is_empty() {
+            notes.push(format!("terminal here: {}", terminal_target(target)));
+        }
     }
-    if let Some(view) = value["view"].as_str() {
-        write_stderr_line(&format!("not shown here: {view}"));
+    let view = &value["view"];
+    if !view.is_null() {
+        notes.push(format!("not shown here: {}", view.as_str()?));
     }
-    write_stdout_line(text);
-    ExitCode::SUCCESS
+    Some((notes, text))
 }
 
 pub fn run(endpoint: &Endpoint, matches: &ArgMatches) -> ExitCode {
@@ -410,15 +454,26 @@ pub fn run(endpoint: &Endpoint, matches: &ArgMatches) -> ExitCode {
             return send(&client, endpoint, request, None)
                 .await
                 .map_err(|error| {
-                    write_stderr_line(&raw_error_line(error));
+                    write_stderr_line(&match error {
+                        decode @ vibest_api::ApiError::Decode { .. } => decode.to_string(),
+                        other => raw_error_line(other),
+                    });
+                    ExitCode::FAILURE
+                });
+        }
+        if endpoint.output == Output::Removed {
+            return call_ignoring_answer(&caller, request.method.clone(), &request.path, None)
+                .await
+                .map_err(|line| {
+                    write_stderr_line(&line);
                     ExitCode::FAILURE
                 });
         }
         call_autostart(
             &caller,
             request.method.clone(),
-            &request.path,
-            &request.query,
+            &format!("{}{}", request.path, request.query),
+            &[],
             request
                 .body
                 .clone()

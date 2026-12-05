@@ -28,6 +28,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
       codemode: "default",
       cli: {
         command: "automation ls",
+        output: "array",
         about: "List automations as JSON",
         fields: {
           status: "Filter by status: active, paused, or done",
@@ -46,6 +47,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
       codemode: "default",
       cli: {
         command: "automation get",
+        output: "object",
         preflight: true,
         about: "Show one automation as JSON",
         args: ["id"],
@@ -61,6 +63,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     described("Pause an automation", "agent", {
       cli: {
         command: "automation pause",
+        output: "object",
         about: "Pause an active automation",
         args: ["id"],
         fields: { id: AUTOMATION_ID },
@@ -75,6 +78,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     described("Resume a paused automation", "agent", {
       cli: {
         command: "automation resume",
+        output: "object",
         about: "Resume a paused automation",
         args: ["id"],
         fields: { id: AUTOMATION_ID },
@@ -119,6 +123,7 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     described("Run an automation once immediately", "agent", {
       cli: {
         command: "automation run-now",
+        output: "object",
         preflight: true,
         about: "Execute an automation immediately once",
         args: ["id"],

@@ -25,7 +25,8 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 use vibest_api::{Method, encode_uri_component};
 
-use crate::rpc::{execute_json, write_stderr_line};
+use crate::caller::CallerContext;
+use crate::rpc::{block_on, call_ignoring_answer, write_stderr_line};
 
 const PING_TIMEOUT: Duration = Duration::from_secs(1);
 
@@ -129,7 +130,18 @@ pub(crate) fn execute_mutating_void<F>(method: Method, route: &str, on_success: 
 where
     F: FnOnce() -> Option<()>,
 {
-    execute_json(method, route, None, |_| on_success())
+    let answered = match CallerContext::from_env() {
+        Some(caller) => block_on(call_ignoring_answer(&caller, method, route, None)),
+        None => Err("IoError: could not determine current directory".to_string()),
+    };
+    if let Err(line) = answered {
+        write_stderr_line(&line);
+        return ExitCode::FAILURE;
+    }
+    match on_success() {
+        Some(()) => ExitCode::SUCCESS,
+        None => ExitCode::FAILURE,
+    }
 }
 
 pub(crate) fn build_query(base: &str, params: &[(&str, Option<&str>)]) -> String {

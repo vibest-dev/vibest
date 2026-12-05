@@ -228,9 +228,10 @@ fn endpoint_params(root: &Value, operation: &Value, cli: &Value) -> (String, boo
             .and_then(|short| short.chars().next());
         let position = args.iter().position(|arg| arg == field);
         rendered.push(format!(
-            "Param {{ field: {field:?}, name: {name:?}, short: {short:?}, help: {help:?}, place: Place::{place}, kind: Kind::{kind}, list: {list}, required: {required}, index: {position:?}, stdin: {stdin}, choices: &{choices:?}, default: {default} }}",
+            "Param {{ field: {field:?}, name: {name:?}, short: {short:?}, help: {help:?}, place: Place::{place}, kind: Kind::{kind}, list: {list}, required: {required}, index: {position:?}, stdin: {stdin}, non_empty: {non_empty}, choices: &{choices:?}, default: {default} }}",
             help = help.unwrap_or(""),
             stdin = entry["stdin"].as_bool().unwrap_or(false),
+            non_empty = entry["nonEmpty"].as_bool().unwrap_or(*place == "Path"),
             default = match &entry["default"] {
                 Value::Null => "None".to_string(),
                 json => format!("Some({:?})", json.to_string()),
@@ -289,6 +290,8 @@ fn generate_endpoints(out_dir: &Path) {
                 Some("terminal") => "Terminal",
                 Some("queued") => "Queued",
                 Some("removed") => "Removed",
+                Some("array") => "Array",
+                Some("object") => "Object",
                 _ => "Json",
             };
             let _ = writeln!(

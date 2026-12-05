@@ -6047,7 +6047,10 @@
               "harness": "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
               "provider": "The provider. With --harness, leave it out for that harness's default",
               "model": "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
-              "machine": "The machine the session runs on; a handoff to another machine is refused"
+              "machine": {
+                "help": "The machine the session runs on; a handoff to another machine is refused",
+                "nonEmpty": true
+              }
             }
           }
         }
@@ -10948,6 +10951,7 @@
           "summary": "List automations",
           "x-cli": {
             "command": "automation ls",
+            "output": "array",
             "about": "List automations as JSON",
             "fields": {
               "status": "Filter by status: active, paused, or done",
@@ -11049,6 +11053,7 @@
           "summary": "Get one automation by id",
           "x-cli": {
             "command": "automation get",
+            "output": "object",
             "preflight": true,
             "about": "Show one automation as JSON",
             "args": [
@@ -11338,6 +11343,7 @@
           "summary": "Pause an automation",
           "x-cli": {
             "command": "automation pause",
+            "output": "object",
             "about": "Pause an active automation",
             "args": [
               "id"
@@ -11441,6 +11447,7 @@
           "summary": "Resume a paused automation",
           "x-cli": {
             "command": "automation resume",
+            "output": "object",
             "about": "Resume a paused automation",
             "args": [
               "id"
@@ -11607,6 +11614,7 @@
           "summary": "Run an automation once immediately",
           "x-cli": {
             "command": "automation run-now",
+            "output": "object",
             "preflight": true,
             "about": "Execute an automation immediately once",
             "args": [
@@ -13322,6 +13330,7 @@
           },
           "x-cli": {
             "command": "issue create",
+            "output": "object",
             "about": "Create an issue in this project; its status is todo unless --status says otherwise",
             "args": [
               "title"
@@ -13432,6 +13441,7 @@
           "summary": "List the project's issues",
           "x-cli": {
             "command": "issue ls",
+            "output": "array",
             "about": "This project's issues, by number",
             "fields": {
               "status": "Only issues with this status"
@@ -13559,6 +13569,7 @@
           },
           "x-cli": {
             "command": "issue update",
+            "output": "object",
             "about": "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
             "args": [
               "ref"
@@ -13566,7 +13577,8 @@
             "fields": {
               "ref": {
                 "name": "issue",
-                "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id"
+                "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id",
+                "nonEmpty": false
               },
               "title": "Its new title",
               "status": "Its new status",
@@ -13710,7 +13722,8 @@
             "fields": {
               "ref": {
                 "name": "issue",
-                "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id"
+                "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id",
+                "nonEmpty": false
               }
             }
           }
@@ -13813,6 +13826,7 @@
           },
           "x-cli": {
             "command": "attention open",
+            "output": "object",
             "about": "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
             "args": [
               "summary"
@@ -13918,6 +13932,7 @@
           "summary": "List attention items",
           "x-cli": {
             "command": "attention ls",
+            "output": "array",
             "about": "This project's open items, the most recently changed first",
             "fields": {
               "all": {
@@ -14077,6 +14092,7 @@
           },
           "x-cli": {
             "command": "attention reply",
+            "output": "object",
             "about": "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
             "args": [
               "ref",
@@ -14085,7 +14101,8 @@
             "fields": {
               "ref": {
                 "name": "id",
-                "help": "An attention item id (att_…), or a unique prefix of one"
+                "help": "An attention item id (att_…), or a unique prefix of one",
+                "nonEmpty": false
               },
               "message": {
                 "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
@@ -14212,6 +14229,7 @@
           },
           "x-cli": {
             "command": "attention resolve",
+            "output": "array",
             "about": "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
             "args": [
               "id"

@@ -30,6 +30,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     described("Create an issue in the project", "agent", {
       cli: {
         command: "issue create",
+        output: "object",
         about: "Create an issue in this project; its status is todo unless --status says otherwise",
         args: ["title"],
         fields: {
@@ -53,10 +54,11 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     described("Update an issue", "agent", {
       cli: {
         command: "issue update",
+        output: "object",
         about: "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
         args: ["ref"],
         fields: {
-          ref: ISSUE_REF,
+          ref: { ...ISSUE_REF, nonEmpty: false },
           title: "Its new title",
           status: "Its new status",
           addSessions: { name: "add-session", help: "Link a session to it. Repeat for each", default: [] },
@@ -75,6 +77,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     described("List the project's issues", "agent", {
       cli: {
         command: "issue ls",
+        output: "array",
         about: "This project's issues, by number",
         fields: { status: "Only issues with this status" },
       },
@@ -91,7 +94,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
         output: "titled",
         about: "One issue, with its sessions listed as vibest ls --issue lists them",
         args: ["ref"],
-        fields: { ref: ISSUE_REF },
+        fields: { ref: { ...ISSUE_REF, nonEmpty: false } },
       },
     }),
   ),
