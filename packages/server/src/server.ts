@@ -32,7 +32,7 @@ import { Git } from "@vibest/core/worktree/git"
 import { VibestApi } from "@vibest/protocol/api"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Effect, Layer } from "effect"
-import { Etag, HttpPlatform, HttpRouter, HttpServer } from "effect/http"
+import { Etag, HttpMiddleware, HttpPlatform, HttpRouter, HttpServer } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import type { ServeError } from "effect/http/HttpServerError"
 
@@ -72,6 +72,7 @@ import { Remote } from "./machine/remote.ts"
 import { defectResponseLayer } from "./middleware/defect-response.ts"
 import { redactResponseLayer } from "./middleware/redact-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
+import { Requests } from "./requests.ts"
 import { services } from "./services.ts"
 import { UpdateCheck } from "./update-check.ts"
 import { WatchFeed } from "./watch-feed.ts"
@@ -120,7 +121,19 @@ const apiRoutes = HttpApiBuilder.layer(VibestApi, { openapiPath: "/openapi.json"
   Layer.merge(redactResponseLayer),
 )
 
-const unixServerLayer = HttpRouter.serve(apiRoutes).pipe(Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)))
+export const errorResponseLogger = HttpMiddleware.make((app) =>
+  HttpMiddleware.logger(
+    Effect.tap(app, (response) =>
+      response.status < 400 ? HttpMiddleware.withLoggerDisabled(Effect.void) : Effect.void,
+    ),
+  ),
+)
+
+const unixServerLayer = HttpRouter.serve(apiRoutes, {
+  disableLogger: true,
+  disableListenLog: true,
+  middleware: (app) => errorResponseLogger(Requests.counted(app)),
+}).pipe(Layer.provide(Layer.merge(HttpPlatform.layer, Etag.layerWeak)))
 
 export const layer = unixServerLayer.pipe(
   Layer.provide(Layer.merge(WatchFeed.layer.pipe(Layer.provideMerge(Listing.layer)), RemoteWatch.layer)),

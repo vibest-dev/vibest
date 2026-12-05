@@ -20,7 +20,8 @@ import * as Listing from "./listing.ts"
 import { RemoteWatch } from "./machine/remote-watch.ts"
 import { defectResponseLayer } from "./middleware/defect-response.ts"
 import { schemaErrorLayer } from "./middleware/schema-error.ts"
-import { handlerDeps, handlersCore } from "./server.ts"
+import { Requests } from "./requests.ts"
+import { errorResponseLogger, handlerDeps, handlersCore } from "./server.ts"
 import { WatchFeed } from "./watch-feed.ts"
 
 export const UiEndpoint = Schema.Struct({
@@ -265,7 +266,7 @@ const uiLayer = Layer.unwrap(
       Effect.gen(function* () {
         const memoMap = yield* Layer.makeMemoMap
         const app = yield* HttpRouter.toHttpEffect(apiRoutes).pipe(Effect.provideService(Layer.CurrentMemoMap, memoMap))
-        yield* HttpServer.serveEffect(app)
+        yield* HttpServer.serveEffect(errorResponseLogger(Requests.counted(app)))
       }),
     )
 

@@ -218,15 +218,10 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
       const drain = yield* Effect.forkScoped(
         handle.stderr.pipe(
           Stream.decodeText(),
-          Stream.tap((output) =>
+          Stream.runForEach((output) =>
             Effect.sync(() => {
               state.stderr = (state.stderr + output).slice(-STDERR_TAIL)
             }),
-          ),
-          Stream.runForEach((output) =>
-            output.trim() === ""
-              ? Effect.void
-              : Effect.logDebug("mcp server stderr", { server: options.server, output }),
           ),
           Effect.ignore,
         ),

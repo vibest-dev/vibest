@@ -99,16 +99,11 @@ export const make = Effect.gen(function* () {
           Effect.timeoutOrElse({
             duration: READY_TIMEOUT,
             orElse: () =>
-              screen.pipe(
-                Effect.flatMap((tail) => Effect.logInfo(`not ready ${id}: terminal tail\n${tail.trim()}`)),
-                Effect.andThen(
-                  Effect.fail(
-                    new NotReady({
-                      id,
-                      message: `did not become ready in ${Duration.format(READY_TIMEOUT)} (${adapter.binary} may be signed out: sign in with ${adapter.binary}; or a startup dialog vibest could not answer: open ${adapter.binary} once in the repository and accept it)`,
-                    }),
-                  ),
-                ),
+              Effect.fail(
+                new NotReady({
+                  id,
+                  message: `did not become ready in ${Duration.format(READY_TIMEOUT)} (${adapter.binary} may be signed out: sign in with ${adapter.binary}; or a startup dialog vibest could not answer: open ${adapter.binary} once in the repository and accept it)`,
+                }),
               ),
           }),
           Effect.map((now): AgentState => (reports && !settled(now.seen) ? "idle" : (stateOf(now.seen) ?? "unknown"))),
@@ -310,7 +305,6 @@ export const make = Effect.gen(function* () {
 
     if (took !== undefined) return took
     const screen = yield* paneTail(h, terminal)
-    yield* Effect.logInfo(`task_not_started ${session.id}: terminal tail\n${screen}`)
     const shows = terminalShows(session.id, shownTail(screen))
     const notReady = adapter.ready === "integration" && (yield* sessionStore.readyAt(session.id)) === undefined
 

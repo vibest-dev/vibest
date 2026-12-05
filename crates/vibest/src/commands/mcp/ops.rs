@@ -153,7 +153,6 @@ pub fn run_read(server: &str, uri: &str) -> ExitCode {
         uri: uri.to_string(),
         directory: Some(directory),
         max_bytes: None,
-        scratchpad_dir: None,
     };
     run_vibest(|client, _| async move {
         let raw: Value = client.post_json(&route, &payload).await?;
@@ -226,7 +225,6 @@ pub fn run_call(raw_server: &str, raw_tool: Option<&str>, raw_json: Option<&str>
         arguments,
         directory: Some(directory),
         max_bytes: None,
-        scratchpad_dir: None,
     };
     run_vibest(|client, _| async move {
         let raw: Value = client.post_json(&route, &payload).await?;

@@ -56,16 +56,20 @@ confirmation the running vibestd is replaced by the new version.
 
 When vibestd is asked to stop (SIGTERM, SIGINT, SIGHUP on a terminal, or a stop request such as `vibest server restart`),
 it exits within 10 seconds plus a short log flush even if a layer, for example a plugin teardown, never finishes
-releasing. The log and stderr name each layer still releasing and for how long; a second signal during the stop exits at
+releasing. The log names each layer still releasing and for how long; a second signal during the stop exits at
 once. A `vibest server restart` of such a vibestd still brings the new one up: the start and readiness waits are longer
 than the deadline.
 
 ## D12. Log file
 
-vibestd writes `vibestd.log` in the vibest home itself. vibestd prints that path before its output goes there. A start that takes the start lock over a log larger than 10 MiB leaves at most the last 5 MiB, from a line boundary, and later lines follow that tail. A second start, while one is already running, does not trim. It does not trim again until the next start.
+vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entry, and a foreground vibestd prints that path. The file stays bounded while vibestd runs: a vibestd that starts over a log larger than 10 MiB leaves at most the last 5 MiB, from a line boundary, later lines follow that tail, and it trims the same way every hour. A request vibestd answers is not a line in the log; neither is the text of a message, a prompt or a terminal.
 
 ## D13. Stopping the server
 
 `vibest server stop` stops vibestd the way a restart does, without starting another: agents keep running in their
 terminals and queued messages stay for the next vibestd. It may refuse while vibestd's own work is still finishing, and
 names it. With no vibestd running it says so and exits 0. Only the user runs it.
+
+## D14. Request counts
+
+`vibest doctor` shows the requests vibestd answered since it started, most frequent first, each as a count with its method, route as the API declares it (`/api/session/:id`; a path no route matches counts as `(unmatched)`) and status.

@@ -80,6 +80,13 @@
         "eslint/no-restricted-imports": [
           "error",
           {
+            "paths": [
+              {
+                "name": "effect",
+                "importNames": ["Console"],
+                "message": "vibestd writes through Effect.log; only the vibestd entry point prints to its terminal."
+              }
+            ],
             "patterns": [
               {
                 "regex": "^(@effect/(platform|sql-sqlite)-bun(/|$)|bun:)",
@@ -100,6 +107,18 @@
         "tools/verify/src/**/*.bun.ts",
         "tools/verify/src/platform/**"
       ],
+      "rules": {
+        "eslint/no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": ["packages/*/src/**"],
+      "rules": {
+        "eslint/no-console": "error"
+      }
+    },
+    {
+      "files": ["packages/cli/src/vibestd.ts", "packages/server/src/shutdown-deadline.ts"],
       "rules": {
         "eslint/no-restricted-imports": "off"
       }
