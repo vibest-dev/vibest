@@ -145,7 +145,9 @@ fn arg(param: &Param) -> Arg {
         _ => arg.action(ArgAction::Set),
     };
     if param.kind == Kind::Int {
-        arg.value_parser(integer).allow_negative_numbers(true)
+        arg.value_parser(integer)
+            .allow_negative_numbers(true)
+            .value_name("integer")
     } else if !param.choices.is_empty() {
         arg.value_parser(PossibleValuesParser::new(param.choices))
     } else if param.place == Place::Path {

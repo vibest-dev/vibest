@@ -596,18 +596,40 @@ fn named_command(root: &clap::Command, args: &[OsString]) -> clap::Command {
 }
 
 fn usage_failure(root: &clap::Command, args: &[OsString], error: &clap::Error) -> ExitCode {
-    if error.kind() == clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
-        || empty_value(error)
-    {
-        crate::write_stderr_line("vibest: invalid command arguments");
-        return ExitCode::from(2);
+    let mut command = named_command(root, args);
+    let missing = error.kind() == clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand;
+    if !missing && !empty_value(error) {
+        let _ = command.print_long_help();
     }
-    let _ = named_command(root, args).print_long_help();
-    let _ = match printable_error(root, args) {
-        Some(shown) => shown.print(),
-        None => error.print(),
+    let text = if missing {
+        let name = command
+            .get_bin_name()
+            .unwrap_or(command.get_name())
+            .to_string();
+        let choices: Vec<&str> = command
+            .get_subcommands()
+            .filter(|sub| !sub.is_hide_set())
+            .map(clap::Command::get_name)
+            .collect();
+        command
+            .error(
+                clap::error::ErrorKind::MissingSubcommand,
+                format!("'{name}' requires a subcommand: {}", choices.join(", ")),
+            )
+            .render()
+            .to_string()
+    } else {
+        printable_error(root, args)
+            .map_or_else(|| error.render(), |shown| shown.render())
+            .to_string()
     };
-    ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(2))
+    let text = text.replace("\n\nFor more information, try '--help'.\n", "\n");
+    if text.contains("\nUsage: ") {
+        crate::write_stderr(&text);
+    } else {
+        crate::write_stderr(&format!("{text}\n{}\n", command.render_usage()));
+    }
+    ExitCode::from(2)
 }
 
 enum Builtin {
@@ -762,8 +784,9 @@ pub fn run(args: &[OsString]) -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Some(Builtin::Invalid(message)) => {
-            let _ = named_command(&command, args).print_long_help();
-            crate::write_stderr_line(&message);
+            let mut named = named_command(&command, args);
+            let _ = named.print_long_help();
+            crate::write_stderr(&format!("{message}\n\n{}\n", named.render_usage()));
             return ExitCode::from(2);
         }
         None => {}

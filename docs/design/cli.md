@@ -23,8 +23,11 @@ Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `li
 ## Help
 
 `vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. clap parses every command line and
-writes help (`Usage:`, `Arguments:`, `Options:`, `Commands:`), usage errors (`error: …` on stderr after the command's
-help, exit 2) and completions. The root page lists the commands under Sessions, Project, Agents & Tools and System, and ends
+writes help (`Usage:`, `Arguments:`, `Options:`, `Commands:`), usage errors and completions. A usage error exits 2; its
+stderr names what was wrong, keeps clap's suggestion for a misspelled command or flag, and ends with the usage line; the
+command's help goes to stdout before it, except when a subcommand is missing (the error lists them) or a positional is
+empty. Nothing is coloured when the output is not a terminal. `crates/vibest/tests/help_facts.rs` checks that every
+description, flag, type, allowed value and default the earlier help showed is still on each page. The root page lists the commands under Sessions, Project, Agents & Tools and System, and ends
 with PATHS and FOR AI AGENTS. `-h` prints the same full page as `--help`. `-h`/`--help` and `-v`/`--version` work on
 every command and anywhere before `--`, help first; a repeated one, or one given a value that is not a boolean word, is a
 usage error. A command that is one vibestd call is generated: `crates/vibest/build.rs` reads

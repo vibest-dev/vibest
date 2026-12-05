@@ -329,7 +329,10 @@ fn run_case(bin: &str, version: &str, argv: &[String]) -> Value {
 
 fn free_text(case: &Value, stream: &str) -> bool {
     let text = case[stream].as_str().unwrap_or_default();
-    text.contains("USAGE") || text.contains("ERROR") || text.contains("completion")
+    text.contains("USAGE")
+        || text.contains("ERROR")
+        || text.contains("completion")
+        || text.contains("invalid command arguments")
 }
 
 #[test]

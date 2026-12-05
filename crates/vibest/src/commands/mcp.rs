@@ -98,6 +98,7 @@ pub enum McpCommand {
             long,
             value_parser = crate::endpoint::integer,
             allow_negative_numbers = true,
+            value_name = "integer",
             help = "Execution timeout in milliseconds (default 30000)"
         )]
         timeout: Option<i64>,

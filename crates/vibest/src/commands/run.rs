@@ -49,7 +49,7 @@ pub struct RunCommand {
     pub model: Option<String>,
     #[arg(
         long = "env",
-        value_name = "KEY=VALUE",
+        value_name = "key=value",
         value_parser = parse_env,
         help = "KEY=VALUE for the harness, for a start that happens now. Never saved: a run that would wait for a free slot is refused, and a later resume starts without it"
     )]

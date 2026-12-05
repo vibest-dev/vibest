@@ -48,6 +48,7 @@ pub struct McpAddOptions {
         long,
         value_parser = crate::endpoint::integer,
         allow_negative_numbers = true,
+        value_name = "integer",
         help = "Idle timeout in milliseconds before scale-to-zero eviction"
     )]
     pub idle_timeout: Option<i64>,

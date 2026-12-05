@@ -28,9 +28,9 @@
 {"test":"parse_automation_subcommands_and_aliases","argv":["automation","resume","aut_1"],"code":0,"stdout":"{\"id\":\"aut_1\",\"name\":\"nightly\",\"status\":\"active\",\"trigger\":{\"_tag\":\"Every\",\"every\":\"1h\"},\"action\":{\"_tag\":\"Prompt\",\"prompt\":\"p\"},\"sessionId\":\"ses_1\",\"createdAt\":1,\"updatedAt\":2}\n","stderr":"","requests":[["POST","/api/automation/aut_1/resume",""]]}
 {"test":"parse_automation_subcommands_and_aliases","argv":["automation","remove","aut_1"],"code":0,"stdout":"{\"removed\":\"aut_1\"}\n","stderr":"","requests":[["DELETE","/api/automation/aut_1",""]]}
 {"test":"parse_automation_subcommands_and_aliases","argv":["automation","rm","aut_1"],"code":0,"stdout":"{\"removed\":\"aut_1\"}\n","stderr":"","requests":[["DELETE","/api/automation/aut_1",""]]}
-{"test":"parse_automation_subcommands_and_aliases","argv":["automation","pause",""],"code":2,"stdout":"","stderr":"vibest: invalid command arguments\n","requests":[]}
-{"test":"parse_automation_subcommands_and_aliases","argv":["automation","get",""],"code":2,"stdout":"","stderr":"vibest: invalid command arguments\n","requests":[]}
-{"test":"parse_automation_subcommands_and_aliases","argv":["automation","run-now",""],"code":2,"stdout":"","stderr":"vibest: invalid command arguments\n","requests":[]}
+{"test":"parse_automation_subcommands_and_aliases","argv":["automation","pause",""],"code":2,"stdout":"","stderr":true,"requests":[]}
+{"test":"parse_automation_subcommands_and_aliases","argv":["automation","get",""],"code":2,"stdout":"","stderr":true,"requests":[]}
+{"test":"parse_automation_subcommands_and_aliases","argv":["automation","run-now",""],"code":2,"stdout":"","stderr":true,"requests":[]}
 {"test":"parse_automation_subcommands_and_aliases","argv":["automation","rm"],"code":2,"stdout":true,"stderr":true,"requests":[]}
 {"test":"parse_automation_subcommands_and_aliases","argv":["automation","create","job","--every","5m","--prompt","hi"],"code":0,"stdout":"{\"id\":\"aut_1\",\"name\":\"nightly\",\"status\":\"active\",\"trigger\":{\"_tag\":\"Every\",\"every\":\"1h\"},\"action\":{\"_tag\":\"Prompt\",\"prompt\":\"p\"},\"sessionId\":\"ses_1\",\"createdAt\":1,\"updatedAt\":2}\n","stderr":"","requests":[["GET","/api/daemon/ping",""],["POST","/api/automation","{\"name\":\"job\",\"trigger\":{\"type\":\"every\",\"every\":\"5m\"},\"action\":{\"type\":\"prompt\",\"prompt\":\"hi\"},\"directory\":\"$ROOT/repo\"}"]]}
 {"test":"parse_harness_models_variants","argv":["harness","models"],"code":1,"stdout":"","stderr":"failed to decode JSON response for /api/harness: invalid type: map, expected a sequence at line 1 column 0\n","requests":[["GET","/api/daemon/ping",""],["GET","/api/harness",""]]}
@@ -66,7 +66,7 @@
 {"test":"parse_mcp_subcommands","argv":["mcp","read","github","skill://github/guide"],"code":0,"stdout":"{\"ok\":true}\n","stderr":"","requests":[["GET","/api/daemon/ping",""],["POST","/api/mcp/github/resources/read","{\"uri\":\"skill://github/guide\",\"directory\":\"$ROOT/repo\"}"]]}
 {"test":"parse_mcp_subcommands","argv":["mcp","call","github.list_issues","{\"state\":\"open\"}"],"code":0,"stdout":"{\"ok\":true}\n","stderr":"","requests":[["GET","/api/daemon/ping",""],["POST","/api/mcp/github/tools/list_issues/call","{\"arguments\":{\"state\":\"open\"},\"directory\":\"$ROOT/repo\"}"]]}
 {"test":"parse_mcp_subcommands","argv":["mcp","exec","return 1;","--input","{\"a\":1}","--server","fs","--server","gh","--timeout","5000"],"code":0,"stdout":"{\"ok\":true}\n","stderr":"","requests":[["GET","/api/daemon/ping",""],["POST","/api/codemode/execute","{\"code\":\"return 1;\",\"directory\":\"$ROOT/repo\",\"servers\":[\"fs\",\"gh\"],\"bindings\":{\"input\":{\"a\":1}},\"limits\":{\"timeoutMs\":5000}}"]]}
-{"test":"parse_mcp_subcommands","argv":["mcp","rm",""],"code":2,"stdout":"","stderr":"vibest: invalid command arguments\n","requests":[]}
+{"test":"parse_mcp_subcommands","argv":["mcp","rm",""],"code":2,"stdout":"","stderr":true,"requests":[]}
 {"test":"parse_peek_accepts_lines_variants","argv":["peek","ses_1"],"code":0,"stdout":"line one\nline two\n","stderr":"terminal here: pane=p1 runtime=herdr\nnot shown here: tab 2\n","requests":[["GET","/api/session/ses_1/peek",""]]}
 {"test":"parse_peek_accepts_lines_variants","argv":["peek","-n","50","ses_1"],"code":0,"stdout":"line one\nline two\n","stderr":"terminal here: pane=p1 runtime=herdr\nnot shown here: tab 2\n","requests":[["GET","/api/session/ses_1/peek?lines=50",""]]}
 {"test":"parse_peek_accepts_lines_variants","argv":["peek","ses_1","--lines=12"],"code":0,"stdout":"line one\nline two\n","stderr":"terminal here: pane=p1 runtime=herdr\nnot shown here: tab 2\n","requests":[["GET","/api/session/ses_1/peek?lines=12",""]]}
@@ -91,7 +91,7 @@
 {"test":"parse_project_subcommands","argv":["project","archive"],"code":1,"stdout":"","stderr":"failed to decode JSON response for /api/project/archive: missing field `id` at line 1 column 11\n","requests":[["GET","/api/daemon/ping",""],["POST","/api/project/archive","{\"project\":\"$ROOT/repo\",\"force\":false}"]]}
 {"test":"parse_project_subcommands","argv":["project","ls","-a"],"code":2,"stdout":true,"stderr":true,"requests":[]}
 {"test":"parse_project_subcommands","argv":["project","ls","extra"],"code":2,"stdout":true,"stderr":true,"requests":[]}
-{"test":"parse_project_subcommands","argv":["project"],"code":2,"stdout":"","stderr":"vibest: invalid command arguments\n","requests":[]}
+{"test":"parse_project_subcommands","argv":["project"],"code":2,"stdout":"","stderr":true,"requests":[]}
 {"test":"parse_resource_list_commands_and_guardrails","argv":["ls","--machine","mini"],"code":2,"stdout":true,"stderr":true,"requests":[]}
 {"test":"parse_resource_list_commands_and_guardrails","argv":["ls","--machine=box"],"code":2,"stdout":true,"stderr":true,"requests":[]}
 {"test":"parse_resource_list_commands_and_guardrails","argv":["ls","-m","mini"],"code":2,"stdout":true,"stderr":true,"requests":[]}
@@ -114,7 +114,7 @@
 {"test":"parse_send_handles_inline_stdin_and_double_dash","argv":["send","ses_1",""],"code":1,"stdout":"","stderr":"EmptyInput: the message is empty\n","requests":[]}
 {"test":"parse_send_handles_inline_stdin_and_double_dash","argv":["send"],"code":2,"stdout":true,"stderr":true,"requests":[]}
 {"test":"parse_send_handles_inline_stdin_and_double_dash","argv":["send","ses_1"],"code":2,"stdout":true,"stderr":true,"requests":[]}
-{"test":"parse_send_handles_inline_stdin_and_double_dash","argv":["send","","hi"],"code":2,"stdout":"","stderr":"vibest: invalid command arguments\n","requests":[]}
+{"test":"parse_send_handles_inline_stdin_and_double_dash","argv":["send","","hi"],"code":2,"stdout":"","stderr":true,"requests":[]}
 {"test":"parse_send_handles_inline_stdin_and_double_dash","argv":["send","ses_1","a","b"],"code":2,"stdout":true,"stderr":true,"requests":[]}
 {"test":"parse_send_handles_inline_stdin_and_double_dash","argv":["send","ses_1","--file","a.txt","hi"],"code":2,"stdout":true,"stderr":true,"requests":[]}
 {"test":"parse_send_handles_inline_stdin_and_double_dash","argv":["send","--machine","mini","ses_1","hi"],"code":2,"stdout":true,"stderr":true,"requests":[]}
@@ -131,7 +131,7 @@
 {"test":"parse_interrupt_stop_and_archive_match_flags_strictly","argv":["stop","ses_1","extra"],"code":2,"stdout":true,"stderr":true,"requests":[]}
 {"test":"parse_interrupt_stop_and_archive_match_flags_strictly","argv":["archive","ses_1","--keep-worktree=True"],"code":2,"stdout":true,"stderr":true,"requests":[]}
 {"test":"parse_interrupt_stop_and_archive_match_flags_strictly","argv":["archive","ses_1","--keep-worktree","--keep-worktree"],"code":2,"stdout":true,"stderr":true,"requests":[]}
-{"test":"parse_interrupt_stop_and_archive_match_flags_strictly","argv":["archive",""],"code":2,"stdout":"","stderr":"vibest: invalid command arguments\n","requests":[]}
+{"test":"parse_interrupt_stop_and_archive_match_flags_strictly","argv":["archive",""],"code":2,"stdout":"","stderr":true,"requests":[]}
 {"test":"parse_handoff_sends_only_the_flags_given","argv":["handoff","ses_1","--harness","pi"],"code":0,"stdout":"{\"id\":\"ses_1\",\"harness\":\"pi\",\"runtime\":\"herdr\"}\n","stderr":"","requests":[["POST","/api/session/ses_1/handoff","{\"harness\":\"pi\"}"]]}
 {"test":"parse_handoff_sends_only_the_flags_given","argv":["handoff"],"code":2,"stdout":true,"stderr":true,"requests":[]}
 {"test":"parse_handoff_sends_only_the_flags_given","argv":["handoff","ses_1","extra"],"code":2,"stdout":true,"stderr":true,"requests":[]}

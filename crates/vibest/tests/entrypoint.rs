@@ -140,27 +140,27 @@ fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
         (
             &["skill", "list"][..],
             "Usage: vibest skill <COMMAND>",
-            "error: unrecognized subcommand 'list'\n\n  tip: a similar subcommand exists: 'ls'\n\nUsage: vibest skill <COMMAND>\n\nFor more information, try '--help'.\n",
+            "error: unrecognized subcommand 'list'\n\n  tip: a similar subcommand exists: 'ls'\n\nUsage: vibest skill <COMMAND>\n",
         ),
         (
             &["ls", "--al"],
             "Usage: vibest ls [OPTIONS]",
-            "error: unexpected argument '--al' found\n\n  tip: a similar argument exists: '--all'\n\nUsage: vibest ls --all\n\nFor more information, try '--help'.\n",
+            "error: unexpected argument '--al' found\n\n  tip: a similar argument exists: '--all'\n\nUsage: vibest ls --all\n",
         ),
         (
             &["--help", "--help"],
             "Usage: vibest [OPTIONS]",
-            "error: the argument '--help' cannot be used multiple times\n",
+            "error: the argument '--help' cannot be used multiple times\n\nUsage: vibest [OPTIONS]\n       vibest <COMMAND>\n",
         ),
         (
             &["peek", "-n", "abc"],
             "Usage: vibest peek [OPTIONS] <id>",
-            "error: invalid value 'abc' for '--lines <lines>': Expected a string representing a finite number\n\nFor more information, try '--help'.\n",
+            "error: invalid value 'abc' for '--lines <integer>': Expected a string representing a finite number\n\nUsage: vibest peek [OPTIONS] <id>\n",
         ),
         (
             &["peek", "-n", "5"],
             "Usage: vibest peek [OPTIONS] <id>",
-            "error: the following required arguments were not provided:\n  <id>\n\nUsage: vibest peek --lines <lines> <id>\n\nFor more information, try '--help'.\n",
+            "error: the following required arguments were not provided:\n  <id>\n\nUsage: vibest peek --lines <integer> <id>\n",
         ),
     ] {
         let out = Command::new(BIN)
