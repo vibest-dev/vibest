@@ -1,18 +1,13 @@
 import { assert, describe, it } from "@effect/vitest"
-import { runVibest, tempDirectory } from "@vibest/testkit/fakes"
-import { Effect, Path } from "effect"
+import { Effect } from "effect"
 
 import * as Platform from "#platform"
 
+import { vibestInTempHome } from "./fake-vibestd.ts"
+
 const TIMEOUT = 30_000
 
-const vibest = (args: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const path = yield* Path.Path
-    const home = yield* tempDirectory("vibest-completion-")
-
-    return yield* runVibest(home, { HOME: home, VIBEST_HOME: path.join(home, "vibest") }, args)
-  })
+const vibest = (args: ReadonlyArray<string>) => vibestInTempHome("vibest-completion-", args)
 
 const topLevel = {
   zsh: (script: string) =>

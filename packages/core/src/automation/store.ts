@@ -10,7 +10,6 @@ import {
   type ListFilter,
   type ResumePatch,
   type SettleOptions,
-  type Edit,
   type SettlePatch,
   toInfo,
 } from "./sql.ts"
@@ -21,7 +20,7 @@ export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const queries = automationSql(sql)
 
-  const getRow = Effect.fn("AutomationStore.getRow")((id: string) => queries.get(id).pipe(Effect.orDie))
+  const getRow = Effect.fn("AutomationStore.getRow")(queries.get, Effect.orDie)
 
   const requireRow = (id: string): Effect.Effect<AutomationRow, Automation.NotFoundError> =>
     getRow(id).pipe(
@@ -71,9 +70,7 @@ export const make = Effect.gen(function* () {
       return toInfo(yield* requireRow(existing.id))
     }),
 
-    edit: Effect.fn("AutomationStore.edit")((id: string, patch: Edit, now: number) =>
-      queries.edit(id, patch, now).pipe(Effect.orDie),
-    ),
+    edit: Effect.fn("AutomationStore.edit")(queries.edit, Effect.orDie),
 
     remove: Effect.fn("AutomationStore.remove")(function* (id: string) {
       const existing = yield* requireRow(id)
@@ -85,14 +82,15 @@ export const make = Effect.gen(function* () {
         queries.settle(row, patch, options).pipe(Effect.orDie),
     ),
 
-    nextDue: Effect.fn("AutomationStore.nextDue")(() => queries.nextDue().pipe(Effect.orDie)),
+    nextDue: Effect.fn("AutomationStore.nextDue")(queries.nextDue, Effect.orDie),
 
-    dueAt: Effect.fn("AutomationStore.dueAt")((now: number) => queries.dueAt(now).pipe(Effect.orDie)),
+    dueAt: Effect.fn("AutomationStore.dueAt")(queries.dueAt, Effect.orDie),
 
-    activeEvents: Effect.fn("AutomationStore.activeEvents")(() => queries.activeEvents().pipe(Effect.orDie)),
+    activeEvents: Effect.fn("AutomationStore.activeEvents")(queries.activeEvents, Effect.orDie),
 
     hasPendingInboxMessage: Effect.fn("AutomationStore.hasPendingInboxMessage")(
-      (sessionId: string, requestId: string) => queries.hasPendingInboxMessage(sessionId, requestId).pipe(Effect.orDie),
+      queries.hasPendingInboxMessage,
+      Effect.orDie,
     ),
   }
 })

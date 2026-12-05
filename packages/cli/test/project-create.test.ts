@@ -15,19 +15,18 @@ import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
-import * as Server from "@vibest/server/server"
 import {
   authed,
   FakeGit,
   FakeRuntime,
   runVibest,
   stopRecorded,
-  testLayer,
   type TestServices,
   until,
   writeEnd,
   projectOf,
 } from "@vibest/testkit/fakes"
+import { test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Path, type Scope } from "effect"
 import { TestClock } from "effect/testing"
 
@@ -200,14 +199,8 @@ describe("multi-repository project", () => {
   )
 })
 
-const served = Server.layer.pipe(
-  Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-  Layer.provideMerge(Project.layer),
-  Layer.provideMerge(testLayer()),
-)
-
 const sessionTest = <E>(name: string, program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>) =>
-  it.effect(name, () => program.pipe(Effect.provide(served)), 30_000)
+  rpcTest(name, program, undefined, 30_000)
 
 describe("multi-repository isolated workspace", () => {
   sessionTest(

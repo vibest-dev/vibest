@@ -28,6 +28,7 @@ import {
   projectOf,
   entryPending,
 } from "@vibest/testkit/fakes"
+import { test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { ConfigProvider, Effect, Exit, FileSystem, Layer, Path, type Schema, Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -60,19 +61,15 @@ class UserMessageComponent {
   }
 }
 
-const pulling = () => testLayer({ harnesses: [{ ...PI, delivery: "pull" as const }, CLAUDE, CURSOR] })
+const pulled = { harnesses: [{ ...PI, delivery: "pull" as const }, CLAUDE, CURSOR] }
 
-const served = Server.layer.pipe(
-  Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-  Layer.provideMerge(Project.layer),
-  Layer.provideMerge(pulling()),
-)
+const pulling = () => testLayer(pulled)
 
 const test = <E>(
   name: string,
   program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>,
   timeout?: number,
-) => it.effect(name, () => program.pipe(Effect.scoped, Effect.provide(served)), timeout)
+) => rpcTest(name, Effect.scoped(program), pulled, timeout)
 
 const session = (env: Record<string, string>, withPresentation = false) =>
   Effect.gen(function* () {

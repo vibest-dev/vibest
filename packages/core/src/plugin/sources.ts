@@ -134,10 +134,7 @@ type Imported = {
   readonly plugin: Candidate["plugin"]
 }
 
-export const openSources = Effect.fnUntraced(function* (
-  timeout: Duration.Input,
-  options?: { readonly quiet?: boolean },
-) {
+export const openSources = Effect.fnUntraced(function* (timeout: Duration.Input) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const digest = yield* Digest.Digest
@@ -146,8 +143,6 @@ export const openSources = Effect.fnUntraced(function* (
   const imported = new Map<string, Imported>()
   let lastConfig: ConfigFile = { plugins: [] }
   let warnedConfiguredRuntime = false
-  const quiet = options?.quiet === true
-  const warn = (message: string) => (quiet ? Effect.void : Effect.logWarning(message))
 
   const sha = (bytes: Uint8Array) => digest.digestHex(Digest.sha256, bytes)
   const utf8 = (s: string) => new TextEncoder().encode(s)
@@ -267,7 +262,7 @@ export const openSources = Effect.fnUntraced(function* (
       if (file === null) return undefined
 
       if (file === undefined) {
-        yield* warn(`plugin ${target} has no package.json exports, server.* or index.* entry; skipped`)
+        yield* Effect.logWarning(`plugin ${target} has no package.json exports, server.* or index.* entry; skipped`)
 
         return undefined
       }
@@ -303,14 +298,16 @@ export const openSources = Effect.fnUntraced(function* (
 
           if (!configured || warnedConfiguredRuntime) return
           warnedConfiguredRuntime = true
-          yield* warn(
+          yield* Effect.logWarning(
             `${layout.config}: "runtime" is ignored; run vibest in the runtime's terminal, pass --runtime, or set "defaultRuntime" with vibest onboard`,
           )
         }),
       ),
       Effect.flatMap(Schema.decodeUnknownEffect(ConfigFile)),
       Effect.tap((config) => Effect.sync(() => (lastConfig = config))),
-      Effect.tapError((e) => warn(`${layout.config} ignored, keeping its last valid plugins: ${messageOf(e)}`)),
+      Effect.tapError((e) =>
+        Effect.logWarning(`${layout.config} ignored, keeping its last valid plugins: ${messageOf(e)}`),
+      ),
       Effect.orElseSucceed(() => lastConfig),
     )
   })

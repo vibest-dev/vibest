@@ -22,6 +22,7 @@ vibest-sock = { path = "../vibest-sock" }
 vibest-update = { path = "../vibest-update" }
 
 [dev-dependencies]
+vibest-testkit = { path = "../vibest-testkit" }
 flate2 = "1"
 tar = "0.4"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }

@@ -1,28 +1,12 @@
-import http from "node:http"
-
 import { assert, describe, it } from "@effect/vitest"
-import { PROTOCOL } from "@vibest/schema/version"
 import { runVibest as vibest, tempDirectory } from "@vibest/testkit/fakes"
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
 
 import * as Platform from "#platform"
 
-import { VERSION } from "../src/version.ts"
+import { fakeVibestd, readBody, replyJson } from "./fake-vibestd.ts"
 
 const TIMEOUT = 30_000
-
-const readBody = (req: http.IncomingMessage) =>
-  new Promise<string>((resolve) => {
-    const chunks: Array<Buffer> = []
-    req.on("data", (chunk: Buffer) => chunks.push(chunk))
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")))
-  })
-
-const replyJson = (res: http.ServerResponse, body: Schema.Json, status = 200) => {
-  const text = JSON.stringify(body)
-  res.writeHead(status, { "content-type": "application/json", "content-length": String(Buffer.byteLength(text)) })
-  res.end(text)
-}
 
 describe("vibest mcp add positional command arguments", () => {
   it.effect(
@@ -33,12 +17,7 @@ describe("vibest mcp add positional command arguments", () => {
           const home = yield* tempDirectory("vibest-mcp-add-")
           const added: Array<{ server: string; payload: unknown }> = []
 
-          const server = http.createServer(async (req, res) => {
-            const url = new URL(req.url ?? "/", "http://vibest")
-
-            if (req.method === "GET" && url.pathname === "/api/daemon/ping")
-              return replyJson(res, { protocol: PROTOCOL, version: VERSION, runtimes: [], capabilities: {} })
-
+          yield* fakeVibestd(home, {}, async (req, res, url) => {
             const match = /^\/api\/mcp\/([^/]+)$/.exec(url.pathname)
 
             if (req.method === "PUT" && match !== null) {
@@ -58,11 +37,6 @@ describe("vibest mcp add positional command arguments", () => {
 
             return replyJson(res, { error: "NotFound" }, 404)
           })
-
-          yield* Effect.acquireRelease(
-            Effect.callback<void>((resume) => void server.listen(`${home}/vibest.sock`, () => resume(Effect.void))),
-            () => Effect.sync(() => server.close()),
-          )
 
           const env = { HOME: home, VIBEST_HOME: home }
 
@@ -118,26 +92,11 @@ describe("vibest mcp add positional command arguments", () => {
         Effect.gen(function* () {
           const home = yield* tempDirectory("vibest-automation-cli-")
 
-          const server = http.createServer((req, res) => {
-            const url = new URL(req.url ?? "/", "http://vibest")
-
-            if (req.method === "GET" && url.pathname === "/api/daemon/ping")
-              return replyJson(res, {
-                protocol: PROTOCOL,
-                version: VERSION,
-                runtimes: [],
-                capabilities: { automation: true },
-              })
-
+          yield* fakeVibestd(home, { automation: true }, (req, res, url) => {
             if (req.method === "GET" && url.pathname === "/api/automation") return replyJson(res, [])
 
             return replyJson(res, { error: "NotFound" }, 404)
           })
-
-          yield* Effect.acquireRelease(
-            Effect.callback<void>((resume) => void server.listen(`${home}/vibest.sock`, () => resume(Effect.void))),
-            () => Effect.sync(() => server.close()),
-          )
 
           const env = { HOME: home, VIBEST_HOME: home }
           const listed = yield* vibest(home, env, ["automation", "ls"])

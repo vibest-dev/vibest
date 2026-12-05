@@ -1,5 +1,3 @@
-import { withHeaders } from "@vibest/client/client"
-import { Identity } from "@vibest/core/identity"
 import { Project } from "@vibest/core/project"
 import { ProjectArchive } from "@vibest/core/project/archive"
 import { createProject } from "@vibest/core/project/create"
@@ -9,7 +7,6 @@ import { Git } from "@vibest/core/worktree/git"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, UserCaller } from "@vibest/protocol/middleware"
-import { remoteHeaders } from "@vibest/protocol/protocol"
 import { ProjectPrefix } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import { NoSuchProject } from "@vibest/schema/project"
@@ -24,7 +21,6 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
   Effect.gen(function* () {
     const { scope, userOnly, userDirectory, atProject, findAt } = yield* CallerChecks.Service
     const projectStore = yield* ProjectStore.Service
-    const self = yield* Identity.Service
     const machines = yield* Machines.Service
     const project = yield* Project.Service
     const remote = yield* Remote.Service
@@ -86,16 +82,10 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
                 method: "project.open",
                 message: "a remote opens projects only on this machine",
               })
-            const link = yield* machines.link(machine!)
 
-            return yield* link
-              .call(
-                withHeaders(
-                  link.client["server.project"]["project.open"]({
-                    payload: directory === undefined ? {} : { directory },
-                  }),
-                  remoteHeaders(self.id),
-                ),
+            return yield* machines
+              .ask(machine!, (client) =>
+                client["server.project"]["project.open"]({ payload: directory === undefined ? {} : { directory } }),
               )
               .pipe(Effect.catchTag("NoSuchSession", (e) => Effect.die(e)))
           }

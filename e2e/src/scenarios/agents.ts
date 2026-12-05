@@ -2,9 +2,8 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { ask, heldModel } from "../fake-model.ts"
-import { expect, herdr, readDb, replyOf, Skip, until, type World } from "../world.ts"
-import { piShadow } from "../world/shadow.ts"
+import { ask, fakePi } from "../fake-model.ts"
+import { expect, herdr, needs, replyOf, rows, until, type World } from "../world.ts"
 
 type Listed = {
   agents: Array<{
@@ -29,24 +28,6 @@ type Entry = {
 }
 
 const GENERAL_START = "You are an agent executing a task assigned to you."
-
-const needs = (...bins: Array<string>) => {
-  for (const bin of bins) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-}
-
-const fakePi = async (w: World, name: string) => {
-  const model = heldModel()
-  model.release()
-
-  const dir = await piShadow(
-    path.join(w.root, `pi-${name}`),
-    w.profile,
-    { first: { baseUrl: model.url, models: ["m", "m2"] }, second: { baseUrl: model.url, models: ["m", "m2"] } },
-    { provider: "first", model: "m" },
-  )
-
-  return { model, dir }
-}
 
 const withEntry = async (w: World, name: string) => {
   const pi = await fakePi(w, name)
@@ -377,19 +358,12 @@ const checks: ReadonlyArray<Check> = [
           `entry session: ${JSON.stringify(lead)}`,
         )
 
-        const processes = () => {
-          const db = readDb(path.join(w.vibestHome, "vibest.db"))
-
-          try {
-            return db
-              .query<{ readyAt: number | null; endedAt: number | null }, [string]>(
-                "SELECT ready_at AS readyAt, ended_at AS endedAt FROM process WHERE session_id = ? ORDER BY id",
-              )
-              .all(lead!.id)
-          } finally {
-            db.close()
-          }
-        }
+        const processes = () =>
+          rows<{ readyAt: number | null; endedAt: number | null }>(
+            w,
+            "SELECT ready_at AS readyAt, ended_at AS endedAt FROM process WHERE session_id = ? ORDER BY id",
+            lead!.id,
+          )
 
         await until("the entry session ready", () => processes().some((p) => p.readyAt !== null), 60_000)
         const other = await w.vibest(["--detach", "--agent", "general"], { env, timeoutMs: 60_000 })

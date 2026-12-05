@@ -1,18 +1,18 @@
 import type { AuthProvider } from "@modelcontextprotocol/client"
 import { Bus } from "@vibest/core/bus"
-import { PrivateFile } from "@vibest/core/effect/private-file"
 import { Credential } from "@vibest/core/provider/credential"
 import { Secret } from "@vibest/core/secret/secret"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { McpEvent } from "@vibest/schema/mcp-event"
 import type { KeyedMutex } from "@vibest/util/keyed-mutex"
-import { Clock, Effect, type FileSystem, Latch, Option, type Path, type Scope } from "effect"
+import { Clock, Effect, type FileSystem, Latch, type Path, type Scope } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
 import type { McpClient } from "./client.ts"
 import { McpCredential } from "./credential.ts"
-import { decodeConfigFile, toolAllowed, toToolInfo } from "./helpers.ts"
+import * as Helpers from "./helpers.ts"
+import { toolAllowed, toToolInfo } from "./helpers.ts"
 import { McpMetadataCache } from "./metadata-cache.ts"
 import { McpOAuth } from "./oauth.ts"
 import { McpPool } from "./pool.ts"
@@ -53,44 +53,18 @@ export interface EntryContext {
   readonly clientInfo?: { readonly name: string; readonly version: string } | undefined
 }
 
-export const readConfigFile = (
-  fs: FileSystem.FileSystem,
-  filePath: string,
-): Effect.Effect<Record<string, McpSchema.ServerConfig>> =>
-  fs.readFileString(filePath).pipe(
-    Effect.map((raw) => {
-      try {
-        const decoded = decodeConfigFile(JSON.parse(raw))
-
-        return Option.isSome(decoded) ? { ...decoded.value.mcpServers } : {}
-      } catch {
-        return {}
-      }
-    }),
-    Effect.orElseSucceed(() => ({})),
-  )
+export { readConfigFile } from "./helpers.ts"
 
 export const writeGlobalConfig = (
   ctx: Pick<EntryContext, "fs" | "path" | "configPath">,
   configured: Readonly<Record<string, McpSchema.ServerConfig>>,
-): Effect.Effect<void, McpSchema.ConfigError> =>
-  PrivateFile.writeAtomic(ctx.fs, ctx.path, ctx.configPath, JSON.stringify({ mcpServers: configured }, null, 2)).pipe(
-    Effect.mapError((error) => new McpSchema.ConfigError({ message: error.message })),
-  )
+): Effect.Effect<void, McpSchema.ConfigError> => Helpers.writeGlobalConfig(ctx.fs, ctx.path, ctx.configPath, configured)
 
 export const loadConfiguredServers = (
   ctx: Pick<EntryContext, "fs" | "path" | "configPath">,
   directory?: string,
 ): Effect.Effect<Record<string, McpSchema.ServerConfig>> =>
-  Effect.gen(function* () {
-    const globalServers = yield* readConfigFile(ctx.fs, ctx.configPath)
-
-    if (!directory) return globalServers
-    const projectConfigPath = ctx.path.join(directory, ".mcp.json")
-    const projectServers = yield* readConfigFile(ctx.fs, projectConfigPath)
-
-    return { ...globalServers, ...projectServers }
-  })
+  Helpers.loadConfiguredServers(ctx.fs, ctx.path, ctx.configPath, directory)
 
 export const fingerprintFor = (config: McpSchema.ServerConfig, directory: string, credentialId?: string): string =>
   McpMetadataCache.computeFingerprint({

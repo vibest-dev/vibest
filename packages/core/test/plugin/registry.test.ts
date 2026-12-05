@@ -105,28 +105,28 @@ describe("registry", () => {
     }).pipe(Effect.scoped),
   )
 
-  it.effect("a transform may not reload or register on its own registry", () =>
+  it.effect("a transform may not register a transform on its own registry", () =>
     Effect.gen(function* () {
       const { registry } = counted()
 
       const exit = yield* registry
         .transform(() => {
-          Effect.runSync(registry.reload())
+          Effect.runSync(Effect.scoped(registry.transform(() => {})))
         })
         .pipe(Effect.exit)
 
       assert.isTrue(Exit.isFailure(exit))
-      assert.throws(() => registry.get(), /reload inside a transform/)
+      assert.throws(() => registry.get(), /items: transform registered inside a transform of the same registry/)
     }).pipe(Effect.scoped),
   )
 
   it.effect("shutdown closes the registry: later changes neither rebuild nor notify", () =>
     Effect.gen(function* () {
       const { registry, seen } = counted()
-      yield* registry.transform((e) => e.add({ id: "a", value: 1 }))
+      const a = yield* registry.transform((e) => e.add({ id: "a", value: 1 }))
       const count = seen.length
-      yield* Registry.shutdown(registry.reload())
-      yield* registry.reload()
+      yield* Registry.shutdown(a.dispose)
+      yield* registry.transform((e) => e.add({ id: "b", value: 2 }))
       assert.strictEqual(seen.length, count)
     }).pipe(Effect.scoped),
   )

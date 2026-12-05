@@ -23,6 +23,9 @@ const observedEnd = (harness: string, payload: Schema.JsonObject) =>
     return executionEndFrom(adapter, observed, yield* Clock.currentTimeMillis)
   })
 
+const executionComplete = (reply: string, execution?: number, reason = "answer") =>
+  JSON.stringify({ hook_event_name: "ExecutionComplete", reason, last_assistant_message: reply, execution })
+
 const ends = (id: string) =>
   eventsOf(id).pipe(
     Effect.map((rows) =>
@@ -85,7 +88,7 @@ describe("observed execution end", () => {
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* (yield* Integration.Service).executionEnd(
         { id, harness: "claude" },
-        JSON.stringify({ hook_event_name: "ExecutionComplete", reason: "aborted", last_assistant_message: "" }),
+        executionComplete("", undefined, "aborted"),
       )
       const row = (yield* sessionStore.getSession(id))!
       assert.strictEqual(executionStateOf(row), "failed")
@@ -107,26 +110,11 @@ describe("observed execution end", () => {
       const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
       const first = (yield* sessionStore.openExecution(id))!
-      yield* integration.executionEnd(
-        who,
-        JSON.stringify({
-          hook_event_name: "ExecutionComplete",
-          reason: "answer",
-          last_assistant_message: "Turn 1 answer",
-          execution: first,
-        }),
-      )
+      yield* integration.executionEnd(who, executionComplete("Turn 1 answer", first))
       yield* inboxStore.insertSend(id, "Turn 2 question")
       const taken = (yield* inbox.take(id, row.process?.id))!
       assert.strictEqual(taken.execution, first + 1)
-      yield* integration.executionEnd(
-        who,
-        JSON.stringify({
-          hook_event_name: "ExecutionComplete",
-          reason: "answer",
-          last_assistant_message: "Late unkeyed background note",
-        }),
-      )
+      yield* integration.executionEnd(who, executionComplete("Late unkeyed background note"))
       assert.strictEqual(yield* sessionStore.openExecution(id), taken.execution)
       yield* integration.prompt(
         who,
@@ -137,15 +125,7 @@ describe("observed execution end", () => {
           ids: taken.ids,
         }),
       )
-      yield* integration.executionEnd(
-        who,
-        JSON.stringify({
-          hook_event_name: "ExecutionComplete",
-          reason: "answer",
-          last_assistant_message: "Real Turn 2 answer",
-          execution: taken.execution,
-        }),
-      )
+      yield* integration.executionEnd(who, executionComplete("Real Turn 2 answer", taken.execution))
       assert.strictEqual(yield* replyOf(id), "Real Turn 2 answer")
 
       const [delivered] = yield* sql<{ status: string }>`SELECT status FROM inbox
@@ -164,15 +144,7 @@ describe("observed execution end", () => {
       const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
       const first = (yield* sessionStore.openExecution(id))!
-      yield* integration.executionEnd(
-        who,
-        JSON.stringify({
-          hook_event_name: "ExecutionComplete",
-          reason: "answer",
-          last_assistant_message: "Turn 1 answer",
-          execution: first,
-        }),
-      )
+      yield* integration.executionEnd(who, executionComplete("Turn 1 answer", first))
       yield* inboxStore.insertSend(id, "Hold until stopped")
       const taken = (yield* inbox.take(id, row.process?.id))!
       yield* integration.prompt(
@@ -183,14 +155,7 @@ describe("observed execution end", () => {
           text: "Hold until stopped",
         }),
       )
-      yield* integration.executionEnd(
-        who,
-        JSON.stringify({
-          hook_event_name: "ExecutionComplete",
-          reason: "aborted",
-          last_assistant_message: "",
-        }),
-      )
+      yield* integration.executionEnd(who, executionComplete("", undefined, "aborted"))
       assert.isUndefined(yield* sessionStore.openExecution(id))
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "interrupted")
       assert.strictEqual(yield* replyOf(id), "")

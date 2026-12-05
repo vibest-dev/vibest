@@ -182,12 +182,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   }
 })
 
-export const flagValue = (argv: ReadonlyArray<string>, name: string) => {
-  const value = argv[argv.indexOf(name) + 1]
-
-  return argv.includes(name) && value !== undefined && !value.startsWith("-") ? value : undefined
-}
-
 export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(function* (
   h: Runtime,
   target: string | undefined,

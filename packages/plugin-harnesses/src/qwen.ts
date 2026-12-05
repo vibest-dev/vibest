@@ -18,6 +18,7 @@ const LINE_KILLS = 40
 export const qwen: Harness.HarnessDefinition = {
   id: "qwen",
   binary: "qwen",
+  integration: null,
   delivery: "typed",
   ownSessionId: true,
   systemPromptInPrompt: true,

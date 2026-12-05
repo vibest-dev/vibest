@@ -1,17 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Bus } from "@vibest/core/bus"
-import { Database } from "@vibest/core/database/database"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
-import { Projectors } from "@vibest/core/reactor"
 import { RemoteStore } from "@vibest/core/remote/store"
-import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { systemPrompt } from "@vibest/core/session/system-prompt"
 import { entryPending, projectOf } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
-import { place, session } from "@vibest/testkit/unit-helpers"
-import { Effect, Layer } from "effect"
+import { databaseWithSql, place, session } from "@vibest/testkit/unit-helpers"
+import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
 const memory = <A, E>(
@@ -20,18 +15,7 @@ const memory = <A, E>(
     E,
     ProjectStore.Service | SessionStore.Service | InboxStore.Service | RemoteStore.Service | SqlClient.SqlClient
   >,
-) =>
-  program.pipe(
-    Effect.provide(
-      Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
-        Layer.provideMerge(Database.layer),
-        Layer.provide(Projectors.layer),
-        Layer.provide(Bus.layer),
-        Layer.provide(SessionLive.layer),
-        Layer.provideMerge(Platform.sqlite(":memory:")),
-      ),
-    ),
-  )
+) => program.pipe(Effect.provide(databaseWithSql(":memory:")))
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"

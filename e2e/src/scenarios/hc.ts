@@ -7,11 +7,15 @@ import type { Check } from "../check.ts"
 import { ask, delegatingModel, piDir } from "../fake-model.ts"
 import {
   binary,
+  entryIdInLs,
+  entryInLs,
   expect,
+  needs,
   parseTerminalJson,
   row,
+  runId,
+  runtimeOf,
   SESSIONS,
-  Skip,
   until,
   vibestd,
   vibestdWatch,
@@ -112,7 +116,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "herdr-core runtime: a Pi entry session started with --runtime hc runs `vibest run`, the subagent starts in hc as its child (no notes, outlives it), results and a send go both ways; the entry session terminal carries vibest.project=<project> and vibest.session=<entry session id>, with no herdr.space/tab labels, and readable project and task names",
     run: async (w) => {
-      for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "hc")
       const model = delegatingModel("pi", { heldMs: 3_000 })
       w.ownRuntimes.add("hc")
       await w.stopServer()
@@ -133,19 +137,7 @@ const checks: ReadonlyArray<Check> = [
           hc: { run: core.hc },
           timeoutMs: 60_000,
         })
-        let entryId = ""
-        await until(
-          "the entry session in vibest ls",
-          async () => {
-            entryId =
-              (await w.json<{ sessions: Array<Entry> }>(["ls"], { cwd: repo }).then((l) => l.sessions)).find(
-                (e) => e.agent === "coordinator",
-              )?.id ?? ""
-
-            return entryId !== ""
-          },
-          60_000,
-        )
+        const entryId = await entryIdInLs(w, repo, 60_000)
 
         const reached = (what: string, marker: string) =>
           until(
@@ -202,16 +194,8 @@ const checks: ReadonlyArray<Check> = [
         sampling = false
         await sampler
 
-        const runtimeOf = (id: string) =>
-          JSON.parse(
-            row<{ runtime: string }>(w, `SELECT runtime FROM ${SESSIONS} s WHERE id = ?`, id)?.runtime ?? "{}",
-          ) as {
-            kind?: string
-            id?: string
-          }
-
         const projectId = row<{ p: string }>(w, `SELECT project_id AS p FROM ${SESSIONS} s WHERE id = ?`, entryId)?.p
-        const entryAt = runtimeOf(entryId)
+        const entryAt = runtimeOf(w, entryId)
         expect(entryAt.kind === "hc", `the entry session runs in ${JSON.stringify(entryAt)}, not hc`)
         const entryTerminal = await core.get(addressOf(entryAt.id!))
         expect(entryTerminal.name === "hc-main", `the entry session terminal name: ${entryTerminal.name}`)
@@ -228,7 +212,7 @@ const checks: ReadonlyArray<Check> = [
           `the entry session terminal's labels: ${JSON.stringify(entryTerminal.labels)} (project ${projectId}, entryId ${entryId})`,
         )
         const sub = model.sessionId()
-        const subAt = runtimeOf(sub)
+        const subAt = runtimeOf(w, sub)
         expect(subAt.kind === "hc", `the subagent ${sub} runs in ${JSON.stringify(subAt)}, not hc`)
         const subTerminal = await core.get(addressOf(subAt.id!))
 
@@ -301,7 +285,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "herdr-core runtime: `vibest --runtime hc` typed into a terminal of the user's own core starts the entry session in place, in that terminal on that core, and labels it for herdr-app",
     run: async (w) => {
-      for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "hc")
       const model = delegatingModel("pi")
       w.ownRuntimes.add("hc")
       await w.stopServer()
@@ -322,25 +306,12 @@ const checks: ReadonlyArray<Check> = [
           hc: { run: core.hc, terminal: "users-own" },
           timeoutMs: 90_000,
         })
-        let entryId = ""
-        await until(
-          "the entry session in vibest ls",
-          async () => {
-            entryId =
-              (await w.json<{ sessions: Array<Entry> }>(["ls"], { cwd: repo }).then((l) => l.sessions)).find(
-                (e) => e.agent === "coordinator",
-              )?.id ?? ""
 
-            return entryId !== ""
-          },
-          90_000,
-        ).catch(async (e: Error) => {
+        const entryId = await entryIdInLs(w, repo, 90_000).catch(async (e: Error) => {
           throw new Error(`${e.message}\nterminals:\n${await core.screens()}`)
         })
 
-        const at = JSON.parse(
-          row<{ runtime: string }>(w, `SELECT runtime FROM ${SESSIONS} s WHERE id = ?`, entryId)?.runtime ?? "{}",
-        ) as { kind?: string; id?: string }
+        const at = runtimeOf(w, entryId)
 
         expect(
           at.kind === "hc" && onHcSocket(at.id, users.address, w.hcSocket),
@@ -377,7 +348,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "herdr-core runtime: vibest typed into an isolated hc terminal with no --runtime starts the entry session there; the subagent it starts inherits hc; vibest run --runtime herdr places a subagent in this run's herdr",
     run: async (w) => {
-      for (const bin of ["pi", "hc", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "hc", "herdr")
       const model = delegatingModel("pi")
       w.ownRuntimes.add("hc")
       await w.stopServer()
@@ -411,30 +382,11 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 90_000,
         })
 
-        const runtimeOf = (id: string) =>
-          JSON.parse(
-            row<{ runtime: string }>(w, `SELECT runtime FROM ${SESSIONS} s WHERE id = ?`, id)?.runtime ?? "{}",
-          ) as {
-            kind?: string
-            id?: string
-          }
-
-        let entryId = ""
-        await until(
-          "the entry session in vibest ls",
-          async () => {
-            entryId =
-              (await w.json<{ sessions: Array<Entry> }>(["ls"], { cwd: repo }).then((l) => l.sessions)).find(
-                (e) => e.agent === "coordinator",
-              )?.id ?? ""
-
-            return entryId !== ""
-          },
-          90_000,
-        ).catch(async (e: Error) => {
+        const entryId = await entryIdInLs(w, repo, 90_000).catch(async (e: Error) => {
           throw new Error(`${e.message}\nterminals:\n${await core.screens()}`)
         })
-        const entryAt = runtimeOf(entryId)
+
+        const entryAt = runtimeOf(w, entryId)
         expect(
           entryAt.kind === "hc" && onHcSocket(entryAt.id, caller.address, w.hcSocket),
           `the entry session runs in ${JSON.stringify(entryAt)}, not in ${caller.address} on ${w.hcSocket}`,
@@ -454,13 +406,13 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "the inherited subagent's terminal",
           () => {
-            const at = runtimeOf(sub)
+            const at = runtimeOf(w, sub)
 
             return at.kind === "hc" && at.id !== undefined && at.id !== ""
           },
           60_000,
         )
-        const subAt = runtimeOf(sub)
+        const subAt = runtimeOf(w, sub)
         const subTerminal = await core.get(addressOf(subAt.id!))
         expect(
           subAt.kind === "hc" && onHcSocket(subAt.id, subTerminal.address, w.hcSocket),
@@ -483,12 +435,12 @@ const checks: ReadonlyArray<Check> = [
 
         await until(
           "the herdr subagent's terminal",
-          () => runtimeOf(placed.id).id?.startsWith(`${w.herdrSession}/`) === true,
+          () => runtimeOf(w, placed.id).id?.startsWith(`${w.herdrSession}/`) === true,
           60_000,
         ).catch(async (e: Error) => {
-          throw new Error(`${e.message}; runtime ${JSON.stringify(runtimeOf(placed.id))}`)
+          throw new Error(`${e.message}; runtime ${JSON.stringify(runtimeOf(w, placed.id))}`)
         })
-        const herdrAt = runtimeOf(placed.id)
+        const herdrAt = runtimeOf(w, placed.id)
         expect(herdrAt.kind === "herdr", `the herdr subagent runs in ${JSON.stringify(herdrAt)}`)
       } finally {
         model.stop()
@@ -502,7 +454,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "herdr-core runtime: a subagent execution that ended unwatched is done in Watch, for it and its project; Session.Seen raises herdr.seen to that execution and it is idle",
     run: async (w) => {
-      for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "hc")
       const model = delegatingModel("pi")
       w.ownRuntimes.add("hc")
       await w.stopServer()
@@ -523,26 +475,16 @@ const checks: ReadonlyArray<Check> = [
           hc: { run: core.hc },
           timeoutMs: 60_000,
         })
-        await until(
-          "the entry session in vibest ls",
-          async () =>
-            (await w.json<{ sessions: Array<Entry> }>(["ls"], { cwd: repo }).then((l) => l.sessions)).some(
-              (e) => e.agent === "coordinator",
-            ),
-          60_000,
-        )
+        await entryInLs<Entry>(w, repo, 60_000)
 
-        const sub = (
-          JSON.parse(
-            await w.okViaEntry(
-              ["run", "pi", "--runtime", "hc", "--env", env, "--title", "Check seen state", "--", ask("seen")],
-              {
-                cwd: repo,
-                timeoutMs: 60_000,
-              },
-            ),
-          ) as { id: string }
-        ).id
+        const sub = await runId(
+          w,
+          ["pi", "--runtime", "hc", "--env", env, "--title", "Check seen state", "--", ask("seen")],
+          {
+            cwd: repo,
+            timeoutMs: 60_000,
+          },
+        )
 
         let last: Watched | undefined
 
@@ -581,9 +523,7 @@ const checks: ReadonlyArray<Check> = [
           throw new Error(`${e.message}; last Watch: ${JSON.stringify(last)}`)
         })
 
-        const at = JSON.parse(
-          row<{ runtime: string }>(w, `SELECT runtime FROM ${SESSIONS} s WHERE id = ?`, sub)?.runtime ?? "{}",
-        ) as { id?: string }
+        const at = runtimeOf(w, sub)
 
         const labels = (await core.get(addressOf(at.id!))).labels
         expect(labels["herdr.seen"] === String(finished), `herdr.seen ${labels["herdr.seen"]}, finished ${finished}`)
@@ -600,7 +540,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "herdr-core runtime: a subagent's harness starts after the user's shell rc, with the vibest that started it still first on PATH when the rc puts another vibest first; when it exits before it started working, its terminal is back at the login shell and the creator is told at once with the terminal's last lines",
     run: async (w) => {
-      for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "hc")
       const model = delegatingModel("pi")
       w.ownRuntimes.add("hc")
       await w.stopServer()
@@ -630,36 +570,25 @@ const checks: ReadonlyArray<Check> = [
           hc: { run: core.hc },
           timeoutMs: 60_000,
         })
-        await until(
-          "the entry session in vibest ls",
-          async () =>
-            (await w.json<{ sessions: Array<Entry> }>(["ls"], { cwd: repo }).then((l) => l.sessions)).some(
-              (e) => e.agent === "coordinator",
-            ),
-          60_000,
-        )
+        await entryInLs<Entry>(w, repo, 60_000)
 
-        const pinned = (
-          JSON.parse(
-            await w.okViaEntry(
-              [
-                "run",
-                "pi",
-                "--runtime",
-                "hc",
-                "--env",
-                `PI_CODING_AGENT_DIR=${piAgentDir}`,
-                "--env",
-                `ZDOTDIR=${zdotdir}`,
-                "--title",
-                "Pinned",
-                "--",
-                ask("pinned"),
-              ],
-              { cwd: repo, timeoutMs: 60_000 },
-            ),
-          ) as { id: string }
-        ).id
+        const pinned = await runId(
+          w,
+          [
+            "pi",
+            "--runtime",
+            "hc",
+            "--env",
+            `PI_CODING_AGENT_DIR=${piAgentDir}`,
+            "--env",
+            `ZDOTDIR=${zdotdir}`,
+            "--title",
+            "Pinned",
+            "--",
+            ask("pinned"),
+          ],
+          { cwd: repo, timeoutMs: 60_000 },
+        )
 
         await until(
           "the subagent's plain vibest send reached its creator",
@@ -675,27 +604,23 @@ const checks: ReadonlyArray<Check> = [
           `the vibest the rc put first ran: ${await fs.readFile(ran, "utf8").catch(() => "")}`,
         )
 
-        const sub = (
-          JSON.parse(
-            await w.okViaEntry(
-              [
-                "run",
-                "pi",
-                "--runtime",
-                "hc",
-                "--env",
-                `PI_CODING_AGENT_DIR=${broken}`,
-                "--env",
-                `ZDOTDIR=${zdotdir}`,
-                "--title",
-                "Exit at once",
-                "--",
-                ask("never"),
-              ],
-              { cwd: repo, timeoutMs: 60_000 },
-            ),
-          ) as { id: string }
-        ).id
+        const sub = await runId(
+          w,
+          [
+            "pi",
+            "--runtime",
+            "hc",
+            "--env",
+            `PI_CODING_AGENT_DIR=${broken}`,
+            "--env",
+            `ZDOTDIR=${zdotdir}`,
+            "--title",
+            "Exit at once",
+            "--",
+            ask("never"),
+          ],
+          { cwd: repo, timeoutMs: 60_000 },
+        )
 
         const started = Date.now()
 
@@ -714,9 +639,7 @@ const checks: ReadonlyArray<Check> = [
         expect(notice.includes("ENOTDIR"), `the notice does not carry the terminal's last lines: ${notice}`)
         expect(Date.now() - started < 30_000, "the notice came only after the ready timeout")
 
-        const at = JSON.parse(
-          row<{ runtime: string }>(w, `SELECT runtime FROM ${SESSIONS} s WHERE id = ?`, sub)?.runtime ?? "{}",
-        ) as { id?: string }
+        const at = runtimeOf(w, sub)
 
         const terminal = await core.get(addressOf(at.id!))
         expect(terminal.state === "live", `the subagent's terminal is gone: ${JSON.stringify(terminal)}`)
