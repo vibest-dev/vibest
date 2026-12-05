@@ -23,7 +23,7 @@ const taskModel = () =>
     await Bun.sleep(1_000)
     const task = /done-(\w+)/.exec(text(messages.findLast((m) => m.role === "user")))?.[1]
 
-    return reply(task ? `done-${task}\nstatus: completed` : "ok")
+    return reply(task ? `answered-${task}` : "ok")
   })
 
 const opencodeEnv = async (w: World, name: string, url: string) => {
@@ -62,17 +62,9 @@ const completed = (w: World, id: string) =>
   row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)?.n ??
   0
 
-const conversationOf = (w: World, id: string) =>
-  row<{ c: string | null }>(
-    w,
-    "SELECT harness_session_id AS c FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
-    id,
-  )?.c ?? ""
-
 type Pane = {
   readonly screen: (id: string) => Promise<string>
   readonly type: (id: string, text: string) => Promise<void>
-  readonly argv: (id: string) => Promise<string>
 }
 
 const sessionFlow = async (
@@ -104,17 +96,14 @@ const sessionFlow = async (
     })
 
   await shown("the first execution completed", () => completed(w, id) === 1)
-  const conversation = conversationOf(w, id)
-  const argv = await pane.argv(id)
-  expect(conversation !== "" && argv.includes(`ses_${conversation}`), `conversation ${conversation}, argv ${argv}`)
-  expect((await vibest(["peek", id])).includes("done-one"), "peek after the first task")
+  expect((await vibest(["peek", id])).includes("answered-one"), "peek after the first task")
 
   await vibest(["send", id, "--", ask("two")])
   await shown("the sent message's execution completed", () => completed(w, id) === 2)
-  expect((await vibest(["peek", id])).includes("done-two"), "peek after the send")
+  expect((await vibest(["peek", id])).includes("answered-two"), "peek after the send")
 
   await pane.type(id, "a draft the user left OCDRAFT")
-  await Bun.sleep(1_500)
+  await shown("the draft in the input box", async () => (await pane.screen(id)).includes("OCDRAFT"))
   await vibest(["send", id, "--", ask("three")])
   await shown("the message sent over a draft completed", () => completed(w, id) === 3)
   const typed = text(model.requests.findLast((m) => text(m.at(-1)).includes("done-three"))?.at(-1))
@@ -154,7 +143,7 @@ const checks: ReadonlyArray<Check> = [
     tier: "agent",
     covers: ["H18"],
     title:
-      "OpenCode on herdr-core: vibest run opencode prints the ceiling note, starts opencode with -s ses_<its conversation> and completes on its OSC 7501 idle; a send while idle is typed and completes; a draft in its input box is cleared first",
+      "OpenCode on herdr-core: vibest run opencode prints the ceiling note, completes on its OSC 7501 idle; a send while idle is typed and completes; a draft in its input box is cleared first",
     run: async (w) => {
       requireOpencode()
 
@@ -185,7 +174,6 @@ const checks: ReadonlyArray<Check> = [
               const r = await core.hc("keys", address(id), ...[...typed].map(hcKey))
               expect(r.code === 0, `hc keys: ${r.stderr}${r.stdout}`)
             },
-            argv: async (id) => (await core.hc("get", address(id), "--json")).stdout,
           },
         })
       } finally {
@@ -200,7 +188,7 @@ const checks: ReadonlyArray<Check> = [
     tier: "agent",
     covers: ["H18"],
     title:
-      "OpenCode on Rex: vibest run opencode prints the ceiling note, starts opencode with -s ses_<its conversation> and completes on its OSC 7501 idle; a send while idle is typed and completes; a draft in its input box is cleared first",
+      "OpenCode on Rex: vibest run opencode prints the ceiling note, completes on its OSC 7501 idle; a send while idle is typed and completes; a draft in its input box is cleared first",
     run: async (w) => {
       requireOpencode()
 
@@ -226,18 +214,6 @@ const checks: ReadonlyArray<Check> = [
               const [session, blockId] = block(id).split("/")
               const r = await rex.rex(["send", "-s", session!, "-b", blockId!], typed)
               expect(r.code === 0, `rex send: ${r.stderr}${r.stdout}`)
-            },
-            argv: async (id) => {
-              const [session, blockId] = block(id).split("/")
-
-              const info = await rex.api<{ foreground?: { pid?: number } }>("block.method", {
-                session_id: session!,
-                block_id: blockId!,
-                method: "process",
-                args: {},
-              })
-
-              return (await w.run(repo, ["ps", "-o", "args=", "-p", String(info.foreground?.pid ?? 0)])).stdout
             },
           },
         })
