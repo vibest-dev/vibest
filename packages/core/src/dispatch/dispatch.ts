@@ -125,6 +125,7 @@ export interface Accepted extends Routing {
   readonly provider: string | undefined
   readonly model: string | undefined
   readonly runtime: string
+  readonly notes?: ReadonlyArray<{ readonly message: string }>
 }
 
 export const make = Effect.gen(function* () {
@@ -513,10 +514,33 @@ export const make = Effect.gen(function* () {
               }),
             )
 
+      const ceiling = (harness: string, session: string) => {
+        const definition = harnesses.find(harness)
+
+        if (definition === undefined) return {}
+        const noReply = definition.executionEnd === undefined
+
+        const missing = [
+          ...(definition.guardAnswer === undefined ? ["the tool guard"] : []),
+          ...(noReply ? ["reply collection"] : []),
+        ]
+
+        if (missing.length === 0) return {}
+
+        return {
+          notes: [
+            {
+              message: `${missing.join(" and ")} ${missing.length > 1 ? "are" : "is"} not available for ${harness}${noReply ? `; read its answer with vibest peek ${session}` : ""}`,
+            },
+          ],
+        }
+      }
+
       if (accepted.before !== undefined) {
         const { before } = accepted
 
         return {
+          ...ceiling(before.harness || harnessId, before.id),
           id: before.id,
           harness: before.harness || harnessId,
           provider: before.harness === "" ? provider : before.provider,
@@ -527,7 +551,7 @@ export const make = Effect.gen(function* () {
         }
       }
 
-      return { id, harness: harnessId, provider, model, runtime: runtimeKind, ...routing }
+      return { id, harness: harnessId, provider, model, runtime: runtimeKind, ...routing, ...ceiling(harnessId, id) }
     },
     Effect.scoped,
     provided,

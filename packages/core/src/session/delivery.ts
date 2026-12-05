@@ -35,6 +35,7 @@ import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
+import { executionEndFrom } from "./replies.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { Sends } from "./sends.ts"
 import { SessionStore } from "./store.ts"
@@ -283,9 +284,17 @@ export const make = Effect.gen(function* () {
           })
 
         const settled = Effect.map(sessionStore.openExecution(id), (open) => open !== execution)
+        const adapter = harnesses.find(harnessIdOf(session))
+
+        if (adapter !== undefined && adapter.executionEnd === undefined && !(yield* settled))
+          yield* sessionStore.endObserved(
+            id,
+            executionEndFrom(adapter, { reply: "", interrupted: true, execution }, yield* Clock.currentTimeMillis),
+            session.process?.id,
+          )
 
         const confirmed =
-          (yield* settled) || harnesses.find(harnessIdOf(session))?.executionEnd === undefined
+          (yield* settled) || adapter?.executionEnd === undefined
             ? yield* settled
             : yield* awaitEvent(
                 Effect.map(settled, (done) => (done ? Option.some(true) : Option.none())),

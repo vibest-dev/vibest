@@ -37,6 +37,7 @@ import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
+import { executionEndFrom } from "./replies.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { SessionStore } from "./store.ts"
 
@@ -143,7 +144,12 @@ export const make = Effect.gen(function* () {
       return
     }
 
-    const worked = yield* sessionStore.executionTaken(id)
+    const runtimeEnded = adapter.executionEnd === undefined
+
+    if (runtimeEnded && execution !== undefined && state === "working" && !(yield* sessionStore.executionAccepted(id)))
+      yield* sessionStore.acceptExecution(id, execution)
+
+    const worked = runtimeEnded ? yield* sessionStore.executionAccepted(id) : yield* sessionStore.executionTaken(id)
     const idle = s === "idle"
     const ended = idle && worked
     const now = yield* Clock.currentTimeMillis
@@ -190,6 +196,17 @@ export const make = Effect.gen(function* () {
     yield* Ref.set(r.blockedNotified, false)
 
     if (!ended) return yield* Ref.set(r.endedAt, undefined)
+
+    if (runtimeEnded) {
+      if (execution === undefined) return
+
+      return yield* sessionStore.endObserved(
+        id,
+        executionEndFrom(adapter, { reply: "", execution }, now),
+        session.process?.id,
+      )
+    }
+
     const endedAt = yield* Ref.updateAndGet(r.endedAt, (e) => e ?? now)
     const grace = Duration.toMillis(HOOK_GRACE) - (now - endedAt!)
 

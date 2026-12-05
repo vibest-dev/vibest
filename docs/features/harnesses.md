@@ -129,3 +129,12 @@ at `StopFailure` naming the error, and is interrupted at a `StopCancelled` the u
 `Ctrl+C`). A `vibest send` while it is idle is typed as the next execution after `Ctrl+A Ctrl+K` clears the draft (`Esc Esc` would open grok's rewind picker). When its
 pane closes, the next send resumes the same grok harness session with `grok -r <id>`. A tool call vibest's guard refuses does not
 run. Prompts and turn ends of grok's own subagents are not reported as the session's.
+
+## H18. A harness without an end report runs on the runtime's state
+
+A harness whose definition reports no execution end (no hooks) is started like any other, and `vibest run` says in one line that
+the tool guard and reply collection are not available for it and that `vibest peek <id>` shows its answer. Its execution starts when
+the runtime shows it working after its input was typed, and completes, with no reply text, when the runtime then shows it idle; a
+runtime that shows it idle before any working ends nothing, and the execution ends `not_started` after the confirmation timeout.
+`vibest interrupt` ends it `interrupted`. Such an execution never ends `failed` and a usage limit is not seen, because the runtime
+reports no error state.

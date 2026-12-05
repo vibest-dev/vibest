@@ -158,6 +158,20 @@ export const FIRST_IN_ARGV: HarnessDefinition = {
   promptArgs: ["--first"],
 }
 
+export const RUNTIME_ENDED: HarnessDefinition = {
+  delivery: "typed",
+  id: "declared",
+  binary: "declared",
+  ownSessionId: false,
+  systemPromptInPrompt: true,
+  interruptKey: "ctrl+c",
+  ready: "runtime",
+  promptArgs: ["--"],
+  clearKeys: ["ctrl+u"],
+  launchArgs: () => [],
+  models: { args: () => [], answer: () => undefined },
+}
+
 export const HARNESSES: ReadonlyArray<HarnessDefinition> = [PI, CLAUDE, CURSOR]
 
 export const harnessesFrom = (
