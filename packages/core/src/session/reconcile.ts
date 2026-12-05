@@ -59,7 +59,7 @@ export const make = Effect.gen(function* () {
   const { deliverQueued } = yield* Delivery.Service
   const exits = yield* Exits.Service
   const { finishArchive } = yield* Archive.Service
-  const { notice, republish } = yield* Launcher.Service
+  const { notice, republish, inherited } = yield* Launcher.Service
   const scope = yield* Effect.scope
   const reactor = yield* Reactor.make
   const { locked } = locks
@@ -84,6 +84,7 @@ export const make = Effect.gen(function* () {
       !session ||
       archived(session) ||
       session.process === null ||
+      (session.process.placedAt === null && !inherited(id, session.process.id)) ||
       (bound !== undefined && session.process.id !== bound)
     )
       return
@@ -250,6 +251,7 @@ export const make = Effect.gen(function* () {
 
   const endStrays = Effect.gen(function* () {
     for (const stray of yield* sessionStore.strayProcesses) {
+      if (!inherited(stray.sessionId, stray.process)) continue
       const terminal = stray.terminal
 
       const closed =
