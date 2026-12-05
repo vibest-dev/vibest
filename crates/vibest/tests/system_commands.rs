@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use common::{
-    BIN, TempDir, base_command, forbid_cli_script, read_http_request, spawn_one_shot_server,
+    BIN, Harness, TempDir, base_command, read_http_request, spawn_one_shot_server,
     write_executable, write_json_response,
 };
 use flate2::Compression;
@@ -316,63 +316,60 @@ fn server_plan_and_yes_no_parser_match_typescript() {
 
 #[test]
 fn server_start_and_restart_enforce_user_only_and_handle_running_and_stopped_states() {
-    let dir = TempDir::new("server-cmd");
-    let home = dir.0.join("home");
-    let workdir = dir.0.join("workdir");
-    let sentinel = dir.0.join("cli-invoked");
-    let stub = dir.0.join("stub-cli");
-    fs::create_dir_all(&home).expect("mkdir home");
-    fs::create_dir_all(&workdir).expect("mkdir workdir");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    let h = Harness::with_home_and_workdir("server-cmd");
 
-    let agent_server = base_command(&home, &stub, &workdir)
+    let agent_server = h
+        .cmd()
         .args(["server", "start"])
         .env("VIBEST_SESSION_ID", "ses_agent")
         .output()
         .expect("run server as agent");
     assert_eq!(agent_server.status.code(), Some(1));
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert!(
         String::from_utf8_lossy(&agent_server.stderr)
             .contains("Forbidden: an agent may not run vibest server start")
     );
 
-    let agent_restart = base_command(&home, &stub, &workdir)
+    let agent_restart = h
+        .cmd()
         .args(["server", "restart"])
         .env("VIBEST_SESSION_ID", "ses_agent")
         .output()
         .expect("run server restart as agent");
     assert_eq!(agent_restart.status.code(), Some(1));
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert!(
         String::from_utf8_lossy(&agent_restart.stderr)
             .contains("Forbidden: an agent may not run vibest server restart")
     );
 
-    let restart_stopped = base_command(&home, &stub, &workdir)
+    let restart_stopped = h
+        .cmd()
         .args(["server", "restart"])
         .output()
         .expect("run server restart when stopped");
     assert_eq!(restart_stopped.status.code(), Some(1));
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert!(
         String::from_utf8_lossy(&restart_stopped.stderr)
             .contains("ReplaceFailed: no vibestd answers on")
     );
 
-    let sock = home.join("vibest.sock");
+    let sock = h.home.join("vibest.sock");
     let ping_json = format!(
         r#"{{"protocol":{},"version":"{}","pid":4242,"instance":"inst_ok"}}"#,
         PROTOCOL, VERSION
     );
     let server = spawn_one_shot_server(&sock, "200 OK", Box::leak(ping_json.into_boxed_str()));
-    let started = base_command(&home, &stub, &workdir)
+    let started = h
+        .cmd()
         .args(["server", "start"])
         .output()
         .expect("run server when already running");
     let req = server.join().expect("join server");
     assert!(started.status.success(), "server failed: {:?}", started);
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert_eq!(req.route, "/api/daemon/ping");
     assert_eq!(
         String::from_utf8_lossy(&started.stdout),
@@ -430,16 +427,9 @@ fn server_restart_checks_interactive_terminal_before_stopping() {
 
 #[test]
 fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
-    let dir = TempDir::new("doctor-full");
-    let home = dir.0.join("home");
-    let workdir = dir.0.join("workdir");
-    let sentinel = dir.0.join("cli-invoked");
-    let stub = dir.0.join("stub-cli");
-    fs::create_dir_all(&home).expect("mkdir home");
-    fs::create_dir_all(&workdir).expect("mkdir workdir");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    let h = Harness::with_home_and_workdir("doctor-full");
 
-    let sock = home.join("vibest.sock");
+    let sock = h.home.join("vibest.sock");
     let (stop, handle) = spawn_router_server(&sock, |method, route| {
         match (method, route) {
         ("GET", "/api/daemon/ping") => (
@@ -477,7 +467,8 @@ fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
     }
     });
 
-    let out = base_command(&home, &stub, &workdir)
+    let out = h
+        .cmd()
         .arg("doctor")
         .env("PATH", "/usr/bin:/bin")
         .env_remove("VIBEST_NO_UPDATE_CHECK")
@@ -488,7 +479,7 @@ fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
     let _ = handle.join();
 
     assert!(out.status.success(), "doctor failed: {:?}", out);
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
 
@@ -513,16 +504,10 @@ fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
 
 #[test]
 fn update_handles_dev_checkout_flag_conflict_and_pinned_http_install_flows() {
-    let dir = TempDir::new("update-e2e");
-    let home = dir.0.join("home");
-    let workdir = dir.0.join("workdir");
-    let sentinel = dir.0.join("cli-invoked");
-    let stub = dir.0.join("stub-cli");
-    fs::create_dir_all(&home).expect("mkdir home");
-    fs::create_dir_all(&workdir).expect("mkdir workdir");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    let h = Harness::with_home_and_workdir("update-e2e");
 
-    let conflict = base_command(&home, &stub, &workdir)
+    let conflict = h
+        .cmd()
         .args(["update", "--beta", "--stable"])
         .output()
         .expect("run update --beta --stable");
@@ -532,20 +517,21 @@ fn update_handles_dev_checkout_flag_conflict_and_pinned_http_install_flows() {
             .contains("UpdateError: --beta and --stable choose opposite channels; pass one")
     );
 
-    let dev_out = base_command(&home, &stub, &workdir)
+    let dev_out = h
+        .cmd()
         .arg("update")
         .env("PATH", "/usr/bin:/bin")
         .output()
         .expect("run update in dev checkout");
     assert!(dev_out.status.success(), "dev update failed: {:?}", dev_out);
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert!(
         String::from_utf8_lossy(&dev_out.stdout)
             .contains("was not installed by npm or install.sh; nothing to install.")
     );
 
-    let share = dir.0.join("share");
-    let bin_dir = dir.0.join("bin");
+    let share = h.dir.0.join("share");
+    let bin_dir = h.dir.0.join("bin");
     let old_bin = share
         .join("versions")
         .join(VERSION)
@@ -563,12 +549,12 @@ fn update_handles_dev_checkout_flag_conflict_and_pinned_http_install_flows() {
 
     let target = detect_platform_target().expect("detect target");
     let archive_name = target.archive_name();
-    let release_dir = dir.0.join("release-999");
+    let release_dir = h.dir.0.join("release-999");
     write_executable(
         &release_dir.join("bin").join("vibest"),
         "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo 'vibest v999.0.0'; exit 0; fi\nexit 0\n",
     );
-    let archive_path = dir.0.join(&archive_name);
+    let archive_path = h.dir.0.join(&archive_name);
     make_tar_gz(&release_dir, &archive_path);
     let archive_bytes = fs::read(&archive_path).expect("read archive");
     let digest = sha256_file(&archive_path).expect("sha256 archive");
@@ -579,8 +565,8 @@ fn update_handles_dev_checkout_flag_conflict_and_pinned_http_install_flows() {
 
     let same_out = Command::new(&old_bin)
         .arg("update")
-        .current_dir(&workdir)
-        .env("VIBEST_HOME", &home)
+        .current_dir(&h.workdir)
+        .env("VIBEST_HOME", &h.home)
         .env("VIBEST_DOWNLOAD_URL", &url_same)
         .env("PATH", "/usr/bin:/bin")
         .env_remove("VIBEST_SESSION_ID")
@@ -609,8 +595,8 @@ fn update_handles_dev_checkout_flag_conflict_and_pinned_http_install_flows() {
 
     let bad_sha_out = Command::new(&old_bin)
         .arg("update")
-        .current_dir(&workdir)
-        .env("VIBEST_HOME", &home)
+        .current_dir(&h.workdir)
+        .env("VIBEST_HOME", &h.home)
         .env("VIBEST_DOWNLOAD_URL", &url_bad)
         .env("PATH", "/usr/bin:/bin")
         .env_remove("VIBEST_SESSION_ID")
@@ -637,8 +623,8 @@ fn update_handles_dev_checkout_flag_conflict_and_pinned_http_install_flows() {
 
     let ok_out = Command::new(&old_bin)
         .arg("update")
-        .current_dir(&workdir)
-        .env("VIBEST_HOME", &home)
+        .current_dir(&h.workdir)
+        .env("VIBEST_HOME", &h.home)
         .env("VIBEST_DOWNLOAD_URL", &url_ok)
         .env("PATH", "/usr/bin:/bin")
         .env_remove("VIBEST_SESSION_ID")
@@ -794,16 +780,9 @@ fn update_refuses_version_mismatch_without_installing() {
 
 #[test]
 fn update_replaces_running_server_and_checks_outdated_agents() {
-    let dir = TempDir::new("update-replace");
-    let home = dir.0.join("home");
-    let workdir = dir.0.join("workdir");
-    let sentinel = dir.0.join("cli-invoked");
-    let stub = dir.0.join("stub-cli");
-    fs::create_dir_all(&home).expect("mkdir home");
-    fs::create_dir_all(&workdir).expect("mkdir workdir");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    let h = Harness::with_home_and_workdir("update-replace");
 
-    let sock = home.join("vibest.sock");
+    let sock = h.home.join("vibest.sock");
     let stopped = Arc::new(AtomicBool::new(false));
     let stopped_srv = Arc::clone(&stopped);
     let new_command = fs::canonicalize(BIN).expect("canonical vibest bin");
@@ -846,7 +825,8 @@ fn update_replaces_running_server_and_checks_outdated_agents() {
     }
     });
 
-    let out = base_command(&home, &stub, &workdir)
+    let out = h
+        .cmd()
         .args(["update", "--yes"])
         .env("PATH", "/usr/bin:/bin")
         .output()
@@ -855,7 +835,7 @@ fn update_replaces_running_server_and_checks_outdated_agents() {
     let _ = handle.join();
 
     assert!(out.status.success(), "update failed: {:?}", out);
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert!(stopped.load(Ordering::Relaxed));
     assert!(restarted.load(Ordering::Relaxed));
     let stdout = String::from_utf8_lossy(&out.stdout);
