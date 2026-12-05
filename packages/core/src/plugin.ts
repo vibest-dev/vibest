@@ -522,11 +522,8 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     return { service: Service.of({ start, guard, list, settled, machine }), activate, holdNow, importing }
   })
 
-export const makePlugins = (
-  candidates: ReadonlyArray<Candidate>,
-  options: { readonly timeout?: Duration.Input } = {},
-) =>
-  makeHost(options).pipe(
+export const makePlugins = (candidates: ReadonlyArray<Candidate>) =>
+  makeHost().pipe(
     Effect.tap((host) => host.activate(candidates)),
     Effect.map((host) => host.service),
     Effect.provide(Hooks.layer),

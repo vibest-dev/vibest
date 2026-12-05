@@ -153,7 +153,6 @@ export interface TruncateCallInput {
   readonly tool: string
   readonly result: Mcp.CallResult
   readonly maxBytes?: number | undefined
-  readonly maxLines?: number | undefined
   readonly scratchpadDir?: string | undefined
 }
 
@@ -200,15 +199,11 @@ export interface TruncateResourceInput {
   readonly uri: string
   readonly result: Mcp.ReadResourceResult
   readonly maxBytes?: number | undefined
-  readonly maxLines?: number | undefined
   readonly scratchpadDir?: string | undefined
 }
 
 export interface TruncateExecutionOptions {
   readonly redact?: Redaction | undefined
-  readonly maxBytes?: number | undefined
-  readonly maxLines?: number | undefined
-  readonly scratchpadDir?: string | undefined
 }
 
 export interface Interface {
@@ -297,7 +292,6 @@ export const layer = Layer.effect(
     ): Effect.fn.Return<Mcp.CallResult> {
       if (input.result.truncated !== undefined) return input.result
       const maxBytes = input.maxBytes ?? MAX_BYTES
-      const maxLines = input.maxLines ?? MAX_LINES
       const targetDir = input.scratchpadDir ?? defaultDir
 
       const normalizedContent: Array<Mcp.CallContent> = []
@@ -331,10 +325,10 @@ export const layer = Layer.effect(
 
       const structuredFits =
         structuredText === undefined ||
-        (countLines(baseText) + countLines(structuredText) <= maxLines &&
+        (countLines(baseText) + countLines(structuredText) <= MAX_LINES &&
           utf8ByteLength(baseText) + utf8ByteLength(structuredText) <= maxBytes)
 
-      if (countLines(baseText) <= maxLines && utf8ByteLength(baseText) <= maxBytes && structuredFits) {
+      if (countLines(baseText) <= MAX_LINES && utf8ByteLength(baseText) <= maxBytes && structuredFits) {
         return {
           ...input.result,
           content: normalizedContent,
@@ -353,7 +347,7 @@ export const layer = Layer.effect(
       const { shown, file, failure, marker } = yield* spillText({
         text,
         maxBytes,
-        maxLines,
+        maxLines: MAX_LINES,
         targetDir,
         label: `${input.server}_${input.tool}`,
       })
@@ -379,7 +373,6 @@ export const layer = Layer.effect(
     ): Effect.fn.Return<Mcp.ReadResourceResult> {
       if (input.result.truncated !== undefined) return input.result
       const maxBytes = input.maxBytes ?? MAX_BYTES
-      const maxLines = input.maxLines ?? MAX_LINES
       const targetDir = input.scratchpadDir ?? defaultDir
 
       const normalizedContents: Array<Mcp.ResourceContent> = []
@@ -411,7 +404,7 @@ export const layer = Layer.effect(
       const text = joinParts(textParts)
       const totalLines = countLines(text)
 
-      if (totalLines <= maxLines && utf8ByteLength(text) <= maxBytes) {
+      if (totalLines <= MAX_LINES && utf8ByteLength(text) <= maxBytes) {
         return {
           ...input.result,
           contents: normalizedContents,
@@ -423,7 +416,7 @@ export const layer = Layer.effect(
       const { shown, file, failure, marker } = yield* spillText({
         text,
         maxBytes,
-        maxLines,
+        maxLines: MAX_LINES,
         targetDir,
         label: `${input.server}_resource`,
       })
@@ -449,13 +442,10 @@ export const layer = Layer.effect(
       options?: TruncateExecutionOptions,
     ): Effect.fn.Return<CodeMode.ExecutionResult> {
       if (result.truncated !== undefined) return result
-      const maxBytes = options?.maxBytes ?? MAX_BYTES
-      const maxLines = options?.maxLines ?? MAX_LINES
-      const targetDir = options?.scratchpadDir ?? defaultDir
 
       const redact = options?.redact ?? unredacted
       const logsText = redact(result.logs.join("\n"))
-      const logsOver = countLines(logsText) > maxLines || utf8ByteLength(logsText) > maxBytes
+      const logsOver = countLines(logsText) > MAX_LINES || utf8ByteLength(logsText) > MAX_BYTES
       let nextLogs = result.logs
       let truncated = false
       let outputFile: string | undefined
@@ -463,9 +453,9 @@ export const layer = Layer.effect(
       if (logsOver) {
         const { shown, file, failure, marker } = yield* spillText({
           text: logsText,
-          maxBytes,
-          maxLines,
-          targetDir,
+          maxBytes: MAX_BYTES,
+          maxLines: MAX_LINES,
+          targetDir: defaultDir,
           label: "codemode_logs",
         })
 
@@ -489,7 +479,7 @@ export const layer = Layer.effect(
             : JSON.stringify(result.value, null, 2),
       )
 
-      const valueOver = countLines(serializedValue) > maxLines || utf8ByteLength(serializedValue) > maxBytes
+      const valueOver = countLines(serializedValue) > MAX_LINES || utf8ByteLength(serializedValue) > MAX_BYTES
 
       if (!valueOver) {
         return truncated
@@ -499,9 +489,9 @@ export const layer = Layer.effect(
 
       const { shown, file, failure, marker } = yield* spillText({
         text: serializedValue,
-        maxBytes,
-        maxLines,
-        targetDir,
+        maxBytes: MAX_BYTES,
+        maxLines: MAX_LINES,
+        targetDir: defaultDir,
         label: "codemode",
       })
 

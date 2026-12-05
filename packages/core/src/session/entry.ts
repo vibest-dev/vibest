@@ -30,7 +30,7 @@ import { formatTerminal, machinesListing, type Runtime, Runtimes, type Terminal 
 import { KEY_ENV } from "../secret/store.ts"
 import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
-import { HARNESS_EXIT_WAIT, stopAgent } from "./release.ts"
+import { stopAgent } from "./release.ts"
 import { SessionStore } from "./store.ts"
 
 export * as SessionLaunch from "./entry.ts"
@@ -221,7 +221,6 @@ const make = Effect.gen(function* () {
         pid: pidOf(session),
         detach: sessionStore.detachSession(session.id, runtime, place.target),
         reattach: sessionStore.reattachSession(session.id),
-        wait: HARNESS_EXIT_WAIT,
       }).pipe(Effect.provideService(Bus.Service, bus), Effect.provideService(Processes.Service, processes))
     })
 
@@ -340,8 +339,7 @@ const make = Effect.gen(function* () {
               const existing = yield* targetSession(id, input.sessionId, fresh)
               yield* ensureNotRunning(existing, undefined, input.move === true)
 
-              const sessionId =
-                existing === undefined ? yield* sessionStore.allocateSessionId().pipe(Effect.orDie) : existing.id
+              const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
 
               const openCwd = yield* sessionCwd(existing, root)
               const title = existing?.name || entryLabel(root)

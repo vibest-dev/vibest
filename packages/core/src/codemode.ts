@@ -17,7 +17,6 @@ export type ToolPolicy = (path: string) => Result.Result<void, string>
 
 export interface EngineExecuteInput {
   readonly code: string
-  readonly tools?: ReadonlyArray<CodeModeTool> | undefined
   readonly callTool?: ToolDispatcher | undefined
   readonly allowTool?: ToolPolicy | undefined
   readonly bindings?: Schema.JsonObject | undefined

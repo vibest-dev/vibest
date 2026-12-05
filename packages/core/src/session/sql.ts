@@ -370,11 +370,6 @@ export const sessionSql = (
       return found
     })
 
-  const hadTerminal = (id: string) =>
-    sql`SELECT 1 FROM process WHERE session_id = ${id} AND placed_at IS NOT NULL LIMIT 1`.pipe(
-      Effect.map((rows) => rows.length > 0),
-    )
-
   const selectSessions = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment, process?: number) =>
     selectRaw(where, filter, process).pipe(
       Effect.flatMap((rows) =>
@@ -920,10 +915,8 @@ export const sessionSql = (
 
   return {
     briefs,
-    hadTerminal,
     afterCommitLive,
     running,
-    selectRaw,
     selectSessions,
     findSession,
     currentProcess,

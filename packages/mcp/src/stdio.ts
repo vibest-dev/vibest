@@ -23,8 +23,6 @@ export interface Options {
   readonly cwd: string
   readonly environment: Readonly<Record<string, string>>
   readonly vibestHome?: string | undefined
-  readonly npmCacheDir?: string | undefined
-  readonly resolveNpx?: boolean | undefined
 }
 
 interface StdioState {
@@ -118,12 +116,11 @@ export const make = Effect.fn("McpStdio.make")(function* (options: Options) {
       state.startup = Effect.runPromise(
         Effect.gen(function* () {
           const resolved =
-            options.resolveNpx !== false && options.vibestHome !== undefined
+            options.vibestHome !== undefined
               ? yield* NpxResolver.rewriteCommand({
                   command: options.command,
                   args: options.args,
                   vibestHome: options.vibestHome,
-                  npmCacheDir: options.npmCacheDir,
                   spawner,
                 }).pipe(Effect.provideService(FileSystem.FileSystem, fs), Effect.provideService(Path.Path, pathSvc))
               : { command: options.command, args: options.args, resolved: false }

@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Registry from "@vibest/core/plugin/registry"
-import { Effect, Exit } from "effect"
+import { Effect } from "effect"
 
 type Item = { readonly id: string; readonly value: number }
 
@@ -105,28 +105,13 @@ describe("registry", () => {
     }).pipe(Effect.scoped),
   )
 
-  it.effect("a transform may not reload or register on its own registry", () =>
-    Effect.gen(function* () {
-      const { registry } = counted()
-
-      const exit = yield* registry
-        .transform(() => {
-          Effect.runSync(registry.reload())
-        })
-        .pipe(Effect.exit)
-
-      assert.isTrue(Exit.isFailure(exit))
-      assert.throws(() => registry.get(), /reload inside a transform/)
-    }).pipe(Effect.scoped),
-  )
-
   it.effect("shutdown closes the registry: later changes neither rebuild nor notify", () =>
     Effect.gen(function* () {
       const { registry, seen } = counted()
-      yield* registry.transform((e) => e.add({ id: "a", value: 1 }))
+      const a = yield* registry.transform((e) => e.add({ id: "a", value: 1 }))
       const count = seen.length
-      yield* Registry.shutdown(registry.reload())
-      yield* registry.reload()
+      yield* Registry.shutdown(a.dispose)
+      yield* registry.transform((e) => e.add({ id: "b", value: 2 }))
       assert.strictEqual(seen.length, count)
     }).pipe(Effect.scoped),
   )

@@ -19,7 +19,6 @@ import {
 import {
   confirm,
   confirmBatch,
-  confirmTask,
   dropUnsent,
   findSend,
   inboxIn,
@@ -128,24 +127,12 @@ export const make = Effect.gen(function* () {
       ),
     ),
 
-    pendingRecipients: Effect.fn("InboxStore.pendingRecipients")(() =>
-      sql<{ id: string }>`SELECT DISTINCT recipient_session_id AS id FROM inbox WHERE status = 'pending'`.pipe(
-        Effect.map((rows) => rows.map((row) => row.id)),
-        Effect.orDie,
-      ),
-    ),
-
     pendingInbox: Effect.fn("InboxStore.pendingInbox")((sessionId: string) =>
       findSend(sql, sessionId, "pending").pipe(Effect.orDie),
     ),
 
     inboxWithStatus: Effect.fn("InboxStore.inboxWithStatus")((sessionId: string, status: InboxStatus) =>
       findSend(sql, sessionId, status).pipe(Effect.orDie),
-    ),
-
-    deliveringInbox: inboxWhere(sql, sql`m.status = 'delivering'`).pipe(
-      Effect.map((rows) => rows.map((r) => ({ id: r.id, sessionId: r.recipient ?? "" }))),
-      Effect.orDie,
     ),
 
     claim: Effect.fn("InboxStore.claim")((sessionId: string, ids: ReadonlyArray<number>, execution?: number) =>
@@ -171,10 +158,6 @@ export const make = Effect.gen(function* () {
     confirmBatch: Effect.fn("InboxStore.confirmBatch")(
       (sessionId: string, execution: number, ids: ReadonlyArray<number>) =>
         confirmBatch(sql, bus, sessionId, execution, ids).pipe(Effect.asVoid, Effect.orDie),
-    ),
-
-    confirmTask: Effect.fn("InboxStore.confirmTask")((sessionId: string, execution: number) =>
-      confirmTask(sql, bus, sessionId, execution).pipe(Effect.asVoid, Effect.orDie),
     ),
 
     dropUnsent: Effect.fn("InboxStore.dropUnsent")((sessionId: string, reason: string) =>
@@ -215,14 +198,6 @@ export const make = Effect.gen(function* () {
         Effect.map((rows) => rows.length > 0),
         Effect.orDie,
       ),
-    ),
-
-    deliveredIn: Effect.fn("InboxStore.deliveredIn")((sessionId: string, execution: number) =>
-      inboxWhere(
-        sql,
-        sql`m.recipient_session_id = ${sessionId} AND m.status = 'delivered' AND m.recipient_execution_id = ${execution}
-          AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)`,
-      ).pipe(Effect.orDie),
     ),
 
     takeInbox: Effect.fn("InboxStore.takeInbox")((sessionId: string, process: number | undefined) =>

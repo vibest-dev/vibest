@@ -116,12 +116,14 @@ export const make = Effect.gen(function* () {
       }),
   )
 
-  const settleAfterInterrupt = Effect.fn("Executions.settleAfterInterrupt")((
+  const interruptAgent = Effect.fn("Executions.interruptAgent")((
     h: Runtime,
     session: SessionRow,
     terminal: Terminal,
-    stop: Effect.Effect<void> = Effect.void,
   ) => {
+    const key = harnesses.find(harnessIdOf(session))?.interruptKey
+    const stop = key === undefined ? Effect.void : h.send(terminal, { keys: [key] }).pipe(Effect.ignore)
+
     const settledNow = agentState(h, terminal).pipe(
       Effect.map((seen) => {
         const state = stateOf(seen)
@@ -151,21 +153,6 @@ export const make = Effect.gen(function* () {
       STOP_WAIT,
       settledNow,
     ).pipe(Effect.provideService(Bus.Service, bus))
-  })
-
-  const interruptAgent = Effect.fn("Executions.interruptAgent")((
-    h: Runtime,
-    session: SessionRow,
-    terminal: Terminal,
-  ) => {
-    const key = harnesses.find(harnessIdOf(session))?.interruptKey
-
-    return settleAfterInterrupt(
-      h,
-      session,
-      terminal,
-      key === undefined ? Effect.void : h.send(terminal, { keys: [key] }).pipe(Effect.ignore),
-    )
   })
 
   const prompt = Effect.fn("Executions.prompt")(function* (
@@ -375,7 +362,7 @@ export const make = Effect.gen(function* () {
     return yield* awaitReady(h, terminal, adapter, id, process).pipe(Effect.raceFirst(exited))
   }, Effect.scoped)
 
-  return { awaitReady, awaitCandidate, settleAfterInterrupt, interruptAgent, prompt, openFirst, launched }
+  return { awaitReady, awaitCandidate, interruptAgent, prompt, openFirst, launched }
 })
 
 export type Interface = Effect.Success<typeof make>

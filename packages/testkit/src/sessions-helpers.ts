@@ -2,7 +2,7 @@ import { it } from "@effect/vitest"
 import { executionStateOf, exitedAt, type SessionRow } from "@vibest/core/database/rows"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
-import { sessionEnvelope, unwrapped } from "@vibest/core/session/replies"
+import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import type { HarnessId } from "@vibest/schema/session"
@@ -61,9 +61,6 @@ export const entryOfProject = (repo: string) =>
       { agent: "coordinator" },
     )).sessionId
   })
-
-export const taskOf = (repo: string, text = "do it") =>
-  Effect.map(entryOfProject(repo), (id) => sessionEnvelope(id, text))
 
 export const runInput = (repo: string, harness: HarnessId = "pi") =>
   Effect.gen(function* () {
@@ -135,14 +132,6 @@ export const test = <E>(
   program: Effect.Effect<void, E, TestServices | Scope.Scope>,
   options?: TestOptions,
 ) => it.effect(name, () => program.pipe(Effect.provide(sessionFrom(options))))
-
-export const RUN_HEAVY_TEST_TIMEOUT = 90_000
-
-export const slowTest = <E>(
-  name: string,
-  program: Effect.Effect<void, E, TestServices | Scope.Scope>,
-  options?: TestOptions,
-) => it.effect(name, () => program.pipe(Effect.provide(sessionFrom(options))), { timeout: RUN_HEAVY_TEST_TIMEOUT })
 
 export const pick = (w: SessionRow | undefined) => ({
   status: w?.status,

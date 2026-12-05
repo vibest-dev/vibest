@@ -1,4 +1,4 @@
-import { Cause, Config, Context, Effect, Layer, Option, type Path, Random, Schema, Stream } from "effect"
+import { Cause, Context, Effect, Option, Random, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 
 import { PROTOCOL } from "./generated/index.js"
@@ -6,7 +6,7 @@ import type { Method, MethodParams, Subscription } from "./generated/params.js"
 import type { METHOD_RESULT, ResponseResult, ResultByTag } from "./generated/results.js"
 import { resultOf } from "./herdr-result.js"
 import { SocketConnector } from "./socket-connector.js"
-import { defaultSocketPath, socketEndpoint, type SocketPathOptions } from "./socket-path.js"
+import { socketEndpoint } from "./socket-path.js"
 
 export type ResultOf<M extends Method> = M extends keyof typeof METHOD_RESULT
   ? ResultByTag[(typeof METHOD_RESULT)[M]]
@@ -59,15 +59,6 @@ export class Herdr extends Context.Service<Herdr, HerdrClient>()("@vibest/herdr-
 
   static readonly make = (socketPath: string): Effect.Effect<HerdrClient, never, SocketConnector> =>
     Effect.map(SocketConnector, (connect) => makeClient(socketPath, connect))
-  static readonly layer = (
-    options: { socketPath?: string } & SocketPathOptions = {},
-  ): Layer.Layer<Herdr, Config.ConfigError, SocketConnector | Path.Path> =>
-    Layer.effect(
-      Herdr,
-      (options.socketPath ? Effect.succeed(options.socketPath) : defaultSocketPath(options)).pipe(
-        Effect.flatMap(Herdr.make),
-      ),
-    )
 }
 
 const Response = Schema.Struct({

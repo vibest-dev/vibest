@@ -54,7 +54,7 @@ const fakeServer = (protocol: number = PROTOCOL) =>
     return { herdr: yield* Herdr.make(socketPath), dir }
   })
 
-layer(Layer.mergeAll(BunServices.layer, HerdrBun.layer))("Herdr client", (it) => {
+layer(Layer.mergeAll(BunServices.layer, HerdrBun.layerSocketConnector))("Herdr client", (it) => {
   it.effect("verifyProtocol accepts the generated protocol and refuses another", () =>
     Effect.gen(function* () {
       yield* Herdr.verifyProtocol((yield* fakeServer()).herdr)

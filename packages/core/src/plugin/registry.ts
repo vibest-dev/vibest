@@ -83,7 +83,6 @@ export interface Options<State, Editor> {
 export interface Registry<State, Editor> {
   readonly get: () => State
   readonly transform: Transform<Editor>
-  readonly reload: () => Effect.Effect<void>
 }
 
 class RegistryMisuse extends Error {}
@@ -210,12 +209,6 @@ export const make = <State, Editor>(options: Options<State, Editor>): Registry<S
   return {
     get,
     transform,
-    reload: () =>
-      Effect.suspend(() => {
-        refuseWhileBuilding("reload")
-
-        return changed
-      }),
   }
 }
 
