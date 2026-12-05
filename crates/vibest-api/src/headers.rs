@@ -145,11 +145,10 @@ fn insert_header(map: &mut HeaderMap, name: &str, value: &str) -> Result<(), Api
             name: name.to_string(),
             value: value.to_string(),
         })?;
-    let header_value =
-        HeaderValue::from_bytes(value.as_bytes()).map_err(|_| ApiError::InvalidHeader {
-            name: name.to_string(),
-            value: value.to_string(),
-        })?;
+    let header_value = HeaderValue::from_str(value).map_err(|_| ApiError::InvalidHeader {
+        name: name.to_string(),
+        value: value.to_string(),
+    })?;
     map.insert(header_name, header_value);
     Ok(())
 }

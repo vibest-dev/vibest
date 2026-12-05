@@ -8,9 +8,10 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 use uuid::Uuid;
 use vibest_api::{
-    ApiError, CallerHeaders, Client, Method, SERVER_POLL_INTERVAL, SERVER_START_TIMEOUT,
-    ServerOptions, socket_path_in, start_server, vibest_home,
+    ApiError, CallerHeaders, Client, DEFAULT_TIMEOUT, Method, SERVER_POLL_INTERVAL,
+    SERVER_START_TIMEOUT, ServerOptions, socket_path_in, start_server, vibest_home,
 };
+use vibest_sock::{Method as SockMethod, RequestError, Response as SockResponse, set_header};
 use vibest_api_types::{PROTOCOL, PingResult, capabilities};
 
 use crate::VERSION;
@@ -353,49 +354,120 @@ pub fn dispatch_api_error(error: ApiError) -> ExitCode {
     ExitCode::FAILURE
 }
 
-pub async fn call_autostart(
-    caller: &CallerContext,
-    method: Method,
-    path: &str,
-    query: &[(String, String)],
-    body: Option<&Value>,
-) -> Result<Option<Value>, String> {
-    answer_autostart(caller, method, path, query, body)
-        .await?
-        .map_err(raw_error_line)
+fn sock_method(method: &Method) -> SockMethod {
+    match method.as_str() {
+        "POST" => SockMethod::Post,
+        "PUT" => SockMethod::Put,
+        "PATCH" => SockMethod::Patch,
+        "DELETE" => SockMethod::Delete,
+        _ => SockMethod::Get,
+    }
 }
 
-pub async fn call_ignoring_answer(
+fn send_socket_request(
+    socket: &Path,
     caller: &CallerContext,
-    method: Method,
-    path: &str,
-    body: Option<&Value>,
-) -> Result<Option<Value>, String> {
-    match answer_autostart(caller, method, path, &[], body).await? {
-        Ok(_) | Err(ApiError::Decode { .. }) => Ok(None),
-        Err(error) => Err(raw_error_line(error)),
+    method: &Method,
+    route: &str,
+    body: Option<&[u8]>,
+) -> Result<SockResponse, RequestError> {
+    let mut headers = caller.to_headers();
+    if body.is_some() {
+        set_header(
+            &mut headers,
+            "content-type".to_string(),
+            "application/json".to_string(),
+        );
     }
+    vibest_sock::request(
+        socket,
+        sock_method(method),
+        route,
+        &headers,
+        body.unwrap_or_default(),
+        DEFAULT_TIMEOUT,
+    )
+}
+
+fn request_error_line(error: RequestError, socket: &Path) -> String {
+    match error {
+        RequestError::Unreachable { .. } => format!(
+            "ServerUnavailable: vibestd did not answer on {}",
+            socket.display()
+        ),
+        RequestError::Timeout => "Timeout: request timed out".to_string(),
+        RequestError::Io { code, message } => format!("{code}: {message}"),
+        RequestError::InvalidResponse(detail) => format!("InvalidResponse: {detail}"),
+    }
+}
+
+fn answered(sent: Result<SockResponse, RequestError>, socket: &Path) -> Result<Vec<u8>, String> {
+    let response = sent.map_err(|error| request_error_line(error, socket))?;
+    if response.is_success() {
+        return Ok(response.body);
+    }
+    Err(raw_error_line(ApiError::from_error_response(
+        response.status,
+        &response.body,
+    )))
+}
+
+pub fn request_at(caller: &CallerContext, method: Method, route: &str) -> Result<Vec<u8>, String> {
+    let socket = socket_path_in(&vibest_home());
+    answered(
+        send_socket_request(&socket, caller, &method, route, None),
+        &socket,
+    )
 }
 
 async fn answer_autostart(
     caller: &CallerContext,
     method: Method,
-    path: &str,
-    query: &[(String, String)],
+    route: &str,
     body: Option<&Value>,
-) -> Result<Result<Option<Value>, ApiError>, String> {
+) -> Result<Vec<u8>, String> {
+    let payload = body
+        .map(serde_json::to_vec)
+        .transpose()
+        .map_err(|error| format!("InvalidRequest: {error}"))?;
     let socket = socket_path_in(&vibest_home());
-    let client = Client::unix_with_headers(&socket, caller.to_api_headers())
-        .map_err(|error| error.to_string())?;
-    match client.call(method.clone(), path, query, body).await {
-        Err(error) if error.is_connect_error() => {
+    let send = || send_socket_request(&socket, caller, &method, route, payload.as_deref());
+    let sent = match send() {
+        Err(RequestError::Unreachable { .. }) => {
             ensure_server_async(&socket, caller.session_id.is_some())
                 .await
                 .map_err(|error| error.0)?;
-            Ok(client.call(method, path, query, body).await)
+            send()
         }
-        answered => Ok(answered),
+        sent => sent,
+    };
+    answered(sent, &socket)
+}
+
+pub async fn call_autostart(
+    caller: &CallerContext,
+    method: Method,
+    route: &str,
+    body: Option<&Value>,
+) -> Result<Option<Value>, String> {
+    let bytes = answer_autostart(caller, method, route, body).await?;
+    if bytes.is_empty() {
+        return Ok(None);
     }
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|_| MALFORMED_RESPONSE.to_string())
+}
+
+pub async fn call_ignoring_answer(
+    caller: &CallerContext,
+    method: Method,
+    route: &str,
+    body: Option<&Value>,
+) -> Result<(), String> {
+    answer_autostart(caller, method, route, body)
+        .await
+        .map(|_| ())
 }
 
 fn request_answer(
@@ -405,7 +477,7 @@ fn request_answer(
 ) -> Result<Option<Value>, String> {
     let caller = CallerContext::from_env()
         .ok_or_else(|| "IoError: could not determine current directory".to_string())?;
-    block_on(call_autostart(&caller, method, route, &[], body))
+    block_on(call_autostart(&caller, method, route, body))
 }
 
 pub fn request_json(method: Method, route: &str, body: Option<&Value>) -> Result<Value, String> {

@@ -181,7 +181,14 @@ pub fn run_connect() -> ExitCode {
 }
 
 pub fn run(args: &[OsString]) -> ExitCode {
-    let words: Vec<&str> = args.iter().filter_map(|arg| arg.to_str()).collect();
+    let Some(words) = args
+        .iter()
+        .map(|arg| arg.to_str())
+        .collect::<Option<Vec<&str>>>()
+    else {
+        write_stderr_line("vibest: arguments must be valid UTF-8");
+        return ExitCode::from(2);
+    };
     match words.as_slice() {
         ["daemon", "--foreground"] => exec_vibestd(),
         ["connect"] => run_connect(),
@@ -189,7 +196,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
             let tail: Vec<String> = tail.iter().map(|word| (*word).to_string()).collect();
             ExitCode::from(vibest_harness_hook::run_from_stdio(&tail))
         }
-        _ => cli::run(args),
+        _ => cli::run(&words),
     }
 }
 

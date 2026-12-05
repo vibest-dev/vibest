@@ -92,14 +92,16 @@
 {"test":"parse_project_subcommands","argv":["project","ls","-a"],"code":2,"stdout":{"usage":"vibest project ls"},"stderr":true,"requests":[]}
 {"test":"parse_project_subcommands","argv":["project","ls","extra"],"code":2,"stdout":{"usage":"vibest project ls"},"stderr":true,"requests":[]}
 {"test":"parse_project_subcommands","argv":["project"],"code":2,"stdout":"","stderr":true,"requests":[]}
-{"test":"parse_resource_list_commands_and_guardrails","argv":["ls","--machine","mini"],"code":2,"stdout":{"usage":"vibest ls"},"stderr":true,"requests":[]}
-{"test":"parse_resource_list_commands_and_guardrails","argv":["ls","--machine=box"],"code":2,"stdout":{"usage":"vibest ls"},"stderr":true,"requests":[]}
-{"test":"parse_resource_list_commands_and_guardrails","argv":["ls","-m","mini"],"code":2,"stdout":{"usage":"vibest ls"},"stderr":true,"requests":[]}
-{"test":"parse_resource_list_commands_and_guardrails","argv":["agent","models"],"code":2,"stdout":{"usage":"vibest agent"},"stderr":true,"requests":[]}
-{"test":"parse_resource_list_commands_and_guardrails","argv":["ls","--machine","studio"],"code":2,"stdout":{"usage":"vibest ls"},"stderr":true,"requests":[]}
-{"test":"parse_resource_list_commands_and_guardrails","argv":["ls","-m","studio"],"code":2,"stdout":{"usage":"vibest ls"},"stderr":true,"requests":[]}
-{"test":"parse_resource_list_commands_and_guardrails","argv":["harness","get","general"],"code":2,"stdout":{"usage":"vibest harness"},"stderr":true,"requests":[]}
-{"test":"parse_resource_list_commands_and_guardrails","argv":["agent","get","general"],"code":2,"stdout":{"usage":"vibest agent"},"stderr":true,"requests":[]}
+{"test":"parse_resource_list_commands_and_guardrails","argv":["harness","ls"],"code":0,"stdout":false,"stderr":false,"requests":[]}
+{"test":"parse_resource_list_commands_and_guardrails","argv":["harness","ls","--machine","mini"],"code":0,"stdout":false,"stderr":false,"requests":[]}
+{"test":"parse_resource_list_commands_and_guardrails","argv":["harness","ls","--machine=box"],"code":0,"stdout":false,"stderr":false,"requests":[]}
+{"test":"parse_resource_list_commands_and_guardrails","argv":["harness","ls","-m","mini"],"code":0,"stdout":false,"stderr":false,"requests":[]}
+{"test":"parse_resource_list_commands_and_guardrails","argv":["harness","ls","extra"],"code":0,"stdout":false,"stderr":false,"requests":[]}
+{"test":"parse_resource_list_commands_and_guardrails","argv":["harness","models"],"code":0,"stdout":false,"stderr":false,"requests":[]}
+{"test":"parse_resource_list_commands_and_guardrails","argv":["agent","ls"],"code":0,"stdout":false,"stderr":false,"requests":[]}
+{"test":"parse_resource_list_commands_and_guardrails","argv":["agent","ls","--machine","studio"],"code":0,"stdout":false,"stderr":false,"requests":[]}
+{"test":"parse_resource_list_commands_and_guardrails","argv":["agent","ls","-m","studio"],"code":0,"stdout":false,"stderr":false,"requests":[]}
+{"test":"parse_resource_list_commands_and_guardrails","argv":["agent","get","general"],"code":0,"stdout":false,"stderr":false,"requests":[]}
 {"test":"parse_result_handles_positional_and_double_dash","argv":["result","ses_123"],"code":0,"stdout":"{\"title\":\"Build\",\"id\":\"ses_1\",\"agent\":\"general\",\"status\":\"idle\",\"task\":\"do it\",\"reply\":\"done\",\"harness\":\"pi\",\"machine\":null}\n","stderr":"","requests":[["GET","/api/session/ses_123",""]]}
 {"test":"parse_result_handles_positional_and_double_dash","argv":["result","--","-weird"],"code":0,"stdout":"{\"title\":\"Build\",\"id\":\"ses_1\",\"agent\":\"general\",\"status\":\"idle\",\"task\":\"do it\",\"reply\":\"done\",\"harness\":\"pi\",\"machine\":null}\n","stderr":"","requests":[["GET","/api/session/-weird",""]]}
 {"test":"parse_result_handles_positional_and_double_dash","argv":["result"],"code":2,"stdout":{"usage":"vibest result"},"stderr":true,"requests":[]}

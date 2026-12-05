@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use serde_json::{Map, Value};
-use vibest_api::{Client, Method, encode_uri_component, socket_path_in, vibest_home};
+use vibest_api::{Method, encode_uri_component};
 
 use crate::caller::CallerContext;
 use crate::commands::mcp::{
@@ -10,8 +10,8 @@ use crate::commands::mcp::{
 };
 use crate::commands::{build_query, strip_null_fields};
 use crate::rpc::{
-    block_on, call_autostart, execute_get_json_line, execute_json, write_json_line,
-    write_stderr_line, write_stdout_line,
+    execute_get_json_line, execute_json, request_at, write_json_line, write_stderr_line,
+    write_stdout_line,
 };
 
 fn transform_tool_info(mut value: Value) -> Option<Value> {
@@ -123,49 +123,52 @@ pub fn run_ls(
         return execute_get_json_line(&route, transform_skill_list);
     }
 
-    let query = [("directory".to_string(), directory.to_string())];
-    let tools_query = [
-        ("server".to_string(), server_name.to_string()),
-        query[0].clone(),
-    ];
-    let listed = block_on(async {
-        let tools = call_autostart(&caller, Method::GET, "/api/mcp/tools", &tools_query, None)
-            .await?
-            .and_then(transform_tool_list)
-            .ok_or("InvalidResponse: unexpected tool list payload")?;
-        let client =
-            Client::unix_with_headers(socket_path_in(&vibest_home()), caller.to_api_headers())
-                .map_err(|error| error.to_string())?;
-        let optional = |route: String, transform: fn(Value) -> Option<Value>| {
-            let client = client.clone();
-            let query = query.clone();
-            async move {
-                match client.call(Method::GET, &route, &query, None).await {
-                    Ok(value) => value
-                        .and_then(transform)
-                        .ok_or("InvalidResponse: unexpected response payload".to_string()),
-                    Err(_) => Ok(Value::Array(Vec::new())),
-                }
-            }
-        };
-        let skills = optional(
-            format!("/api/mcp/{encoded_server}/skills"),
-            transform_skill_list,
-        )
-        .await?;
-        let events = optional(
+    let directory_query = [("directory", Some(directory))];
+    let tools_route = build_query(
+        "/api/mcp/tools",
+        &[("server", Some(server_name)), directory_query[0]],
+    );
+    let tools = match request_at(&caller, Method::GET, &tools_route) {
+        Ok(body) => {
+            let Some(parsed) = serde_json::from_slice::<Value>(&body)
+                .ok()
+                .and_then(transform_tool_list)
+            else {
+                write_stderr_line("InvalidResponse: unexpected tool list payload");
+                return ExitCode::FAILURE;
+            };
+            parsed
+        }
+        Err(line) => {
+            write_stderr_line(&line);
+            return ExitCode::FAILURE;
+        }
+    };
+    let optional = |route: String, transform: fn(Value) -> Option<Value>| match request_at(
+        &caller,
+        Method::GET,
+        &build_query(&route, &directory_query),
+    ) {
+        Ok(body) => serde_json::from_slice::<Value>(&body)
+            .ok()
+            .and_then(transform)
+            .ok_or(()),
+        Err(_) => Ok(Value::Array(Vec::new())),
+    };
+    let listed = optional(
+        format!("/api/mcp/{encoded_server}/skills"),
+        transform_skill_list,
+    )
+    .and_then(|skills| {
+        optional(
             format!("/api/mcp/{encoded_server}/events"),
             transform_event_list,
         )
-        .await?;
-        Ok::<_, String>((tools, skills, events))
+        .map(|events| (skills, events))
     });
-    let (tools, skill_items, event_items) = match listed {
-        Ok(listed) => listed,
-        Err(message) => {
-            write_stderr_line(&message);
-            return ExitCode::FAILURE;
-        }
+    let Ok((skill_items, event_items)) = listed else {
+        write_stderr_line("InvalidResponse: unexpected response payload");
+        return ExitCode::FAILURE;
     };
 
     let mut out = Map::with_capacity(4);

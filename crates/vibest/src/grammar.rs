@@ -208,24 +208,14 @@ fn subcommand<'c>(command: &'c Command, name: &str) -> Option<&'c Command> {
         .find(|sub| sub.get_name() == name || sub.get_all_aliases().any(|alias| alias == name))
 }
 
-pub fn shape(root: &Command, args: &[OsString]) -> Shaped {
+pub fn shape(root: &Command, words: &[&str]) -> Shaped {
     let mut shaped = Shaped {
         path: Vec::new(),
         builtins: Default::default(),
         errors: Vec::new(),
         argv: Vec::new(),
     };
-    let Some(words) = args
-        .iter()
-        .map(|arg| arg.to_str())
-        .collect::<Option<Vec<&str>>>()
-    else {
-        shaped
-            .errors
-            .push("arguments must be valid UTF-8".to_string());
-        return shaped;
-    };
-    let (tokens, trailing) = lex(&words);
+    let (tokens, trailing) = lex(words);
     let mut command = root;
     let mut given: HashMap<String, Vec<String>> = HashMap::new();
     let mut positional: Vec<String> = Vec::new();
@@ -389,7 +379,7 @@ mod tests {
     }
 
     fn shaped(root: &Command, path: &[String], words: &[String]) -> Shaped {
-        let args: Vec<OsString> = path.iter().chain(words).map(OsString::from).collect();
+        let args: Vec<&str> = path.iter().chain(words).map(String::as_str).collect();
         shape(root, &args)
     }
 

@@ -2,6 +2,7 @@ use std::env;
 use std::process::ExitCode;
 
 use vibest_api::CallerHeaders;
+use vibest_sock::VibestHeaders;
 
 use crate::rpc::write_stderr_line;
 
@@ -35,6 +36,21 @@ impl CallerContext {
             runtime: non_empty_env("VIBEST_RUNTIME"),
             process: non_empty_env("VIBEST_PROCESS"),
         })
+    }
+
+    pub fn to_headers(&self) -> Vec<(String, String)> {
+        let is_session = self.session_id.is_some();
+        VibestHeaders {
+            caller: Some(if is_session { "session" } else { "cli" }.to_string()),
+            session_id: self.session_id.clone(),
+            project_id: is_session.then(|| self.project_id.clone()).flatten(),
+            harness: is_session.then(|| self.harness.clone()).flatten(),
+            runtime: is_session.then(|| self.runtime.clone()).flatten(),
+            process: is_session.then(|| self.process.clone()).flatten(),
+            cwd: is_session.then(|| self.repository_root.clone()),
+            repository: Some(self.repository_root.clone()),
+        }
+        .to_headers()
     }
 
     pub fn to_api_headers(&self) -> CallerHeaders {

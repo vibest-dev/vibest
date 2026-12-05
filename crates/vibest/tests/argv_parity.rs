@@ -336,27 +336,33 @@ fn free_text(case: &Value, stream: &str) -> bool {
 }
 
 fn usage_path(text: &str) -> Option<String> {
-    let line = text.split_once("USAGE\n")?.1.lines().next()?;
-    let words: Vec<&str> = line
-        .split_whitespace()
+    Some(command_path(text.split_once("USAGE\n")?.1.lines().next()?))
+}
+
+fn command_path(line: &str) -> String {
+    line.split_whitespace()
         .take_while(|word| !word.starts_with(['[', '<', '-']))
-        .collect();
-    Some(words.join(" "))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn shows_usage(actual: &Value, path: &str) -> bool {
-    let shown = format!(
-        "{}{}",
-        actual["stdout"].as_str().unwrap_or_default(),
-        actual["stderr"].as_str().unwrap_or_default()
-    );
-    let line = format!("Usage: {path}");
-    shown.match_indices(&line).any(|(at, _)| {
-        matches!(
-            shown[at + line.len()..].chars().next(),
-            None | Some(' ' | '\n')
-        )
-    })
+    ["stdout", "stderr"]
+        .iter()
+        .flat_map(|stream| actual[*stream].as_str().unwrap_or_default().lines())
+        .filter_map(|line| line.strip_prefix("Usage: "))
+        .any(|line| command_path(line) == path)
+}
+
+#[test]
+fn usage_check_needs_the_whole_command_path() {
+    let leaf = json!({ "stdout": "", "stderr": "error: x\n\nUsage: vibest ls [OPTIONS]\n" });
+    let root = json!({ "stdout": "Usage: vibest [OPTIONS]\n       vibest <COMMAND>\n", "stderr": "" });
+    assert!(shows_usage(&leaf, "vibest ls"));
+    assert!(!shows_usage(&leaf, "vibest"));
+    assert!(!shows_usage(&leaf, "vibest l"));
+    assert!(shows_usage(&root, "vibest"));
+    assert!(!shows_usage(&root, "vibest ls"));
 }
 
 #[test]

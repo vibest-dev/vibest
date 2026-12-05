@@ -111,9 +111,13 @@ pub struct RunCommand {
 }
 
 fn parse_env(raw: &str) -> Result<(String, String), String> {
-    raw.split_once('=')
-        .map(|(key, value)| (key.to_string(), value.to_string()))
-        .ok_or_else(|| format!("expected KEY=VALUE, got {raw}"))
+    let (key, value) = raw
+        .split_once('=')
+        .ok_or_else(|| format!("expected KEY=VALUE, got {raw}"))?;
+    if key.is_empty() || value.is_empty() {
+        return Err(format!("both KEY and VALUE must be non-empty, got {raw}"));
+    }
+    Ok((key.to_string(), value.to_string()))
 }
 
 impl RunCommand {

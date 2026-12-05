@@ -287,6 +287,7 @@ fn generate_endpoints(out_dir: &Path) {
                 .collect();
             let output = match cli["output"].as_str() {
                 Some("titled") => "Titled",
+                Some("sessions") => "Sessions",
                 Some("terminal") => "Terminal",
                 Some("queued") => "Queued",
                 Some("removed") => "Removed",

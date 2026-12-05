@@ -2762,7 +2762,7 @@
             "hide": [
               "all"
             ],
-            "output": "titled"
+            "output": "sessions"
           }
         }
       },
@@ -13886,7 +13886,7 @@
           "summary": "Get one issue and its sessions",
           "x-cli": {
             "command": "issue get",
-            "output": "titled",
+            "output": "sessions",
             "about": "One issue, with its sessions listed as vibest ls --issue lists them",
             "args": [
               "ref"

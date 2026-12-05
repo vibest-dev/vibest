@@ -90,7 +90,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
           issue: "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state",
         },
         hide: ["all"],
-        output: "titled",
+        output: "sessions",
       },
     }),
   ),

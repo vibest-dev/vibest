@@ -65,6 +65,7 @@ pub enum Kind {
 pub enum Output {
     Json,
     Titled,
+    Sessions,
     Terminal,
     Queued,
     Removed,
@@ -334,7 +335,8 @@ fn print(
         Output::Json | Output::Removed => Some(value),
         Output::Array => value.is_array().then_some(value),
         Output::Object => value.is_object().then_some(value),
-        Output::Titled => title_sessions(value),
+        Output::Titled => titled(value),
+        Output::Sessions => title_sessions(value),
         Output::Queued => match queued(&request.path, &value) {
             Ok(shaped) => Some(shaped),
             Err(line) => {
@@ -365,9 +367,7 @@ fn titled(value: Value) -> Option<Value> {
 }
 
 fn title_sessions(mut value: Value) -> Option<Value> {
-    let Some(sessions) = value.get_mut("sessions").and_then(Value::as_array_mut) else {
-        return titled(value);
-    };
+    let sessions = value.get_mut("sessions")?.as_array_mut()?;
     let renamed = sessions.drain(..).map(titled).collect::<Option<Vec<_>>>()?;
     *sessions = renamed;
     Some(value)
@@ -464,6 +464,7 @@ pub fn run(endpoint: &Endpoint, matches: &ArgMatches) -> ExitCode {
         if endpoint.output == Output::Removed {
             return call_ignoring_answer(&caller, request.method.clone(), &request.path, None)
                 .await
+                .map(|()| None)
                 .map_err(|line| {
                     write_stderr_line(&line);
                     ExitCode::FAILURE
@@ -473,7 +474,6 @@ pub fn run(endpoint: &Endpoint, matches: &ArgMatches) -> ExitCode {
             &caller,
             request.method.clone(),
             &format!("{}{}", request.path, request.query),
-            &[],
             request
                 .body
                 .clone()

@@ -1,4 +1,3 @@
-use std::ffi::OsString;
 use std::process::ExitCode;
 
 use clap::{Arg, ArgAction, ArgMatches, Args, CommandFactory, FromArgMatches, Parser, Subcommand};
@@ -511,14 +510,13 @@ fn builtin(shaped: &grammar::Shaped) -> Option<Builtin> {
 }
 
 pub fn builtin_flag(words: &[&str]) -> bool {
-    let args: Vec<OsString> = words.iter().map(OsString::from).collect();
-    grammar::shape(&command(), &args)
+    grammar::shape(&command(), words)
         .builtins
         .iter()
         .any(|values| !values.is_empty())
 }
 
-pub fn run(args: &[OsString]) -> ExitCode {
+pub fn run(args: &[&str]) -> ExitCode {
     let command = command();
     let shaped = grammar::shape(&command, args);
     let named = || named_command(&command, &shaped.path);
@@ -535,7 +533,7 @@ pub fn run(args: &[OsString]) -> ExitCode {
         None => {}
     }
     if let Some(message) = shaped.errors.first() {
-        let given = std::iter::once(OsString::from("vibest")).chain(args.iter().cloned());
+        let given = std::iter::once("vibest").chain(args.iter().copied());
         return match command.clone().try_get_matches_from(given) {
             Err(error) if error.use_stderr() => usage_failure(named(), &error, false),
             _ => shape_failure(named(), message),
