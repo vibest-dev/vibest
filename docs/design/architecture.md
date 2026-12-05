@@ -334,6 +334,14 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
   reaches the model; a batch never used is settled by the confirmation timeout like a typed one (`not_started`). A
   process vibest starts, whatever its delivery, takes its first message in its launch argv (a new session's task, or the
   queued messages that resume a session with no process); pull and type are only for a process already running.
+- **`reportsEndPerTurn` is what a pulling harness's integration reports.** True when the integration reports one
+  execution end for every harness turn and submits a taken batch only as a turn of its own between turns (Claude: its
+  plugin's `turn.complete`, and its queue drains only while idle). False when it reports one end when the agent
+  settles idle, so input that arrives while it works joins the running execution (Pi: `agent_settled`, and a batch
+  taken while busy is steered into the run). Core reads it to decide whether a prompt typed over an unaccepted claim
+  is its own execution (schema.md). No existing member says this: `delivery` says how input reaches the harness,
+  `ready` how readiness is reported, `executionEnd` how an end report is parsed; none says how many ends one run of
+  input produces.
 - **Into a subagent** through herdr `agent.prompt`, text unchanged, then confirmed: within 8 s the state
   sequence must move or the agent must be working; otherwise press Enter and wait 8 s; otherwise paste once more
   and wait 8 s; otherwise `not_started` with a notice naming `vibest peek <id>` (CAO #479, #496, #566). No screen text is ever

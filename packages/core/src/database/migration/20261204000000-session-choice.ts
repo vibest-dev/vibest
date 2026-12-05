@@ -121,7 +121,8 @@ const recordNotStarted = (tx: SqlClient.SqlClient) =>
         executionId: execution,
         observation: "not_started",
       })
-      yield* tx`UPDATE execution SET outcome = 'not_started', owner = 0, reply = NULL, failure = NULL, failure_kind = NULL
+      yield* tx`UPDATE execution SET outcome = 'not_started', owner = 0, ended_at = ${at}, reply = NULL, failure = NULL,
+          failure_kind = NULL
         WHERE session_id = ${session.id} AND id = ${execution}`
 
       if (session.task !== null) {

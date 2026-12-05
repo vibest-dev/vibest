@@ -140,6 +140,20 @@ export const layer = Layer.effectDiscard(
       ),
     )
 
+    const resumeReservation = (session: string, at: number) =>
+      sql`UPDATE execution SET owner = 1, booked_at = ${at}
+        WHERE session_id = ${session} AND outcome IS NULL
+          AND id = (SELECT max(id) FROM execution WHERE session_id = ${session} AND outcome IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM execution WHERE session_id = ${session} AND owner = 1)`
+
+    const ended = <D extends Definition>(projector: Projector<D>) =>
+      active<D>((event) =>
+        Effect.andThen(projector(event), resumeReservation(event.durable.aggregateId, event.created)),
+      )
+
+    const endedAt = (session: string, execution: number, at: number) =>
+      sql`max(${at}, coalesce((SELECT max(ended_at) FROM execution WHERE session_id = ${session} AND id != ${execution}), 0))`
+
     const openEnded = (session: string, execution: number) =>
       sql`session_id = ${session} AND id = ${execution} AND (outcome IS NULL OR outcome IN ('lost', 'not_started'))`
 
@@ -148,6 +162,8 @@ export const layer = Layer.effectDiscard(
       active((event) =>
         Effect.gen(function* () {
           const session = event.data.sessionId
+
+          if (event.data.typed !== undefined) yield* sql`UPDATE execution SET owner = 0 WHERE session_id = ${session}`
           yield* sql`INSERT INTO execution (session_id, id, process_id, typed, booked_at, owner)
               VALUES (${session}, ${event.data.executionId}, ${event.data.processId ?? null},
                 ${event.data.typed ?? null}, ${event.created}, 0)`
@@ -172,37 +188,37 @@ export const layer = Layer.effectDiscard(
     )
     yield* bus.project(
       SessionEvent.ExecutionSucceeded,
-      active(
+      ended(
         (event) =>
-          sql`UPDATE execution SET outcome = 'completed', reply = ${event.data.reply ?? null}, ended_at = ${event.created}, owner = 0,
+          sql`UPDATE execution SET outcome = 'completed', reply = ${event.data.reply ?? null}, ended_at = ${endedAt(event.data.sessionId, event.data.executionId, event.created)}, owner = 0,
               failure = null, failure_kind = null
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
       ),
     )
     yield* bus.project(
       SessionEvent.ExecutionFailed,
-      active(
+      ended(
         (event) =>
           sql`UPDATE execution SET outcome = 'failed', reply = ${event.data.reply ?? null},
               failure = ${event.data.failure.message}, failure_kind = ${event.data.failure.kind ?? null},
-              ended_at = ${event.created}, owner = 0
+              ended_at = ${endedAt(event.data.sessionId, event.data.executionId, event.created)}, owner = 0
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
       ),
     )
     yield* bus.project(
       SessionEvent.ExecutionInterrupted,
-      active(
+      ended(
         (event) =>
-          sql`UPDATE execution SET outcome = 'interrupted', reply = ${event.data.reply ?? null}, ended_at = ${event.created},
+          sql`UPDATE execution SET outcome = 'interrupted', reply = ${event.data.reply ?? null}, ended_at = ${endedAt(event.data.sessionId, event.data.executionId, event.created)},
               owner = 0, failure = null, failure_kind = null
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
       ),
     )
     yield* bus.project(
       SessionEvent.ExecutionUnresolved,
-      active(
+      ended(
         (event) =>
-          sql`UPDATE execution SET outcome = ${event.data.observation}, owner = 0,
+          sql`UPDATE execution SET outcome = ${event.data.observation}, owner = 0, ended_at = ${endedAt(event.data.sessionId, event.data.executionId, event.created)},
               reply = ${event.data.reply ?? null},
               failure = ${event.data.failure?.message ?? null}, failure_kind = ${event.data.failure?.kind ?? null}
             WHERE session_id = ${event.data.sessionId} AND id = ${event.data.executionId} AND outcome IS NULL`,

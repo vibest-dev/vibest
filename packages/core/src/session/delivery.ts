@@ -325,13 +325,14 @@ export const make = Effect.gen(function* () {
   ) {
     const now = at ?? (yield* Clock.currentTimeMillis)
     const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
-    const activity = text.trim() === ""
+    const session = yield* sessionStore.getSession(id)
+    const harness = session === undefined ? undefined : harnesses.find(harnessIdOf(session))
     yield* sessionStore.startObserved(
       id,
-      prompting || activity ? undefined : text,
+      prompting || text.trim() === "" ? undefined : text,
       now,
       process,
-      !prompting && activity,
+      harness?.delivery === "pull" && harness.reportsEndPerTurn === true,
     )
   })
 
