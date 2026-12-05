@@ -299,7 +299,9 @@ that is when the execution ends and the next Message is delivered. For a harness
 runs on the runtime's state: its execution is accepted on the runtime's working report after the input was typed (delivery types only into an
 idle terminal, so that report belongs to the new input), and ends `completed` with no reply when the runtime then shows it idle (an idle before any
 working ends nothing, and the confirmation timeout makes it `not_started`); `vibest interrupt` ends it `interrupted`. The runtime gives no error
-state, so such an execution never ends `failed`, and one that works and goes idle entirely while vibestd is down ends `not_started`. A harness whose readiness is the runtime's is ready for a message once the
+state, so such an execution never ends `failed`, and one that works and goes idle entirely while vibestd is down ends `not_started`. A working
+state shorter than the runtime's report interval is missed, so such an execution also ends `not_started` (seen on Rex with a model that answers
+in milliseconds). A harness whose readiness is the runtime's is ready for a message once the
 runtime shows its terminal idle (not blocked on a login or a dialog); until then its definition's startup step answers the dialogs it knows. An entry session whose harness does not pull its own inbox (agy, Cursor) takes
 queued messages by typing, like any other session of that harness.
 
