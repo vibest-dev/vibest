@@ -252,18 +252,21 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
             const toolPath = `${server}.${toolName}`
             const startedAt = performance.now()
 
+            const record = (status: "ok" | "error") =>
+              calls.push({
+                server,
+                tool: toolName,
+                path: toolPath,
+                status,
+                durationMs: Math.max(0, performance.now() - startedAt),
+              })
+
             if (input.allowTool) {
               const decision = input.allowTool(toolPath)
 
               if (Result.isFailure(decision)) {
                 policyViolation = decision.failure
-                calls.push({
-                  server,
-                  tool: toolName,
-                  path: toolPath,
-                  status: "error",
-                  durationMs: Math.max(0, performance.now() - startedAt),
-                })
+                record("error")
 
                 return yield* Effect.fail(Host.fail("ForbiddenTool", decision.failure))
               }
@@ -273,13 +276,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 
             if (toolCallCount > maxToolCalls) {
               toolLimitViolation = `Execution exceeded maximum tool calls limit (${maxToolCalls})`
-              calls.push({
-                server,
-                tool: toolName,
-                path: toolPath,
-                status: "error",
-                durationMs: Math.max(0, performance.now() - startedAt),
-              })
+              record("error")
 
               return yield* Effect.fail(Host.fail("ToolCallLimit", toolLimitViolation))
             }
@@ -287,13 +284,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
             const argsOption = rawArgs === undefined ? Option.some(undefined) : CodeMode.decodeJsonOption(rawArgs)
 
             if (Option.isNone(argsOption)) {
-              calls.push({
-                server,
-                tool: toolName,
-                path: toolPath,
-                status: "error",
-                durationMs: Math.max(0, performance.now() - startedAt),
-              })
+              record("error")
 
               return yield* Effect.fail(Host.fail("TypeError", "Tool arguments are not valid JSON"))
             }
@@ -303,15 +294,14 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
               : input.callTool!(server, toolName, argsOption.value)
 
             const outcome = yield* Effect.result(callEffect)
-            const durationMs = Math.max(0, performance.now() - startedAt)
 
             if (Result.isFailure(outcome)) {
-              calls.push({ server, tool: toolName, path: toolPath, status: "error", durationMs })
+              record("error")
 
               return yield* Effect.fail(Host.fail("ToolError", outcome.failure.message))
             }
 
-            calls.push({ server, tool: toolName, path: toolPath, status: "ok", durationMs })
+            record("ok")
 
             return outcome.success
           }),
