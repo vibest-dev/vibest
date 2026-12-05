@@ -231,13 +231,18 @@ export const make = Effect.gen(function* () {
     merge: (pending, next) => (pending === undefined || next === undefined ? undefined : Math.max(pending, next)),
   })
 
+  const runtimeEnded = (id: string) =>
+    Effect.map(sessionStore.getSession(id), (session) =>
+      session === undefined || session === null
+        ? false
+        : harnesses.find(harnessIdOf(session))?.executionEnd === undefined,
+    )
+
   const acceptWorking = (id: string, bound: number) =>
     Effect.gen(function* () {
       const session = yield* sessionStore.getSession(id)
 
       if (session?.process?.id !== bound || executionStateOf(session) !== "open") return
-
-      if ((yield* harnesses.get(harnessIdOf(session))).executionEnd !== undefined) return
       const execution = yield* sessionStore.openExecution(id)
 
       if (execution !== undefined) yield* sessionStore.acceptExecution(id, execution)
@@ -248,7 +253,8 @@ export const make = Effect.gen(function* () {
       processes,
       ({ sessionId, process }) =>
         Effect.gen(function* () {
-          if (working) yield* locked(sessionId)(acceptWorking(sessionId, process)).pipe(logged(`accept ${sessionId}`))
+          if (working && (yield* runtimeEnded(sessionId)))
+            yield* locked(sessionId)(acceptWorking(sessionId, process)).pipe(logged(`accept ${sessionId}`))
           yield* wakes.wake(sessionId, process)
         }),
       { discard: true },
