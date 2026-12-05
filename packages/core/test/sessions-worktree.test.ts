@@ -11,14 +11,14 @@ import { Deferred, Effect, Fiber, FileSystem, HashMap } from "effect"
 import { TestClock } from "effect/testing"
 
 describe.concurrent("Session", () => {
-  const sharersOfDirectory = (ownerId: string) =>
+  const sessionsInDirectory = (ownerId: string) =>
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
-      const shared = yield* sessionStore.sessionDirectory(ownerId)
+      const directory = yield* sessionStore.sessionDirectory(ownerId)
 
       return yield* Effect.filter(
         (yield* sessionStore.listSessions({ stopped: true })).filter((s) => s.id !== ownerId),
-        (s) => sessionStore.sessionDirectory(s.id).pipe(Effect.map((d) => d === shared)),
+        (s) => sessionStore.sessionDirectory(s.id).pipe(Effect.map((d) => d === directory)),
       )
     })
 
@@ -78,7 +78,7 @@ describe.concurrent("Session", () => {
 
         if (listed) {
           yield* parked.release
-          yield* until(sharersOfDirectory(owner.id), (rows) => rows.length === 1)
+          yield* until(sessionsInDirectory(owner.id), (rows) => rows.length === 1)
           yield* cwd.release()
           const archived = (yield* Fiber.join(archiving))!
           const exists = yield* fs.exists(worktree)
@@ -92,11 +92,11 @@ describe.concurrent("Session", () => {
 
         assert.isUndefined(archiving.pollUnsafe())
         yield* parked.release
-        yield* until(sharersOfDirectory(owner.id), (rows) => rows.length === 1)
+        yield* until(sessionsInDirectory(owner.id), (rows) => rows.length === 1)
         yield* cwd.release()
         const archived = (yield* Fiber.join(archiving))!
         assert.strictEqual(archived.worktree, "kept")
-        assert.include(archived.reasons.join("\n"), (yield* sharersOfDirectory(owner.id))[0]!.id)
+        assert.include(archived.reasons.join("\n"), (yield* sessionsInDirectory(owner.id))[0]!.id)
         assert.isTrue(yield* fs.exists(worktree))
         yield* split.release()
         yield* Fiber.join(starting)
@@ -130,13 +130,13 @@ describe.concurrent("Session", () => {
         assert.isTrue(yield* fs.exists(worktree))
       }).pipe(Effect.ensuring(split.release().pipe(Effect.ignore)))
       yield* until(
-        owner.sessionStore.getSession((yield* sharersOfDirectory(owner.id))[0]!.id),
+        owner.sessionStore.getSession((yield* sessionsInDirectory(owner.id))[0]!.id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
       )
     }),
   )
 
-  const parkedBehindShare = parkedInsert()
+  const parkedAtInsert = parkedInsert()
 
   test(
     "run --worktree of an exited session takes the directory's lock, so another archive cannot delete the tree",
@@ -156,17 +156,17 @@ describe.concurrent("Session", () => {
       yield* herdr.runtime.close({ id: midPane })
       yield* owner.sessionStore.endProcess(mid.id, "exited")
       yield* owner.sessionStore.setStatus(mid.id, "unknown")
-      yield* parkedBehindShare.arm
+      yield* parkedAtInsert.arm
       const cwd = yield* processes.holdCwd()
       const split = yield* herdr.hold("open")
 
-      const reset = Effect.all([cwd.release(), split.release(), parkedBehindShare.release], { discard: true }).pipe(
+      const reset = Effect.all([cwd.release(), split.release(), parkedAtInsert.release], { discard: true }).pipe(
         Effect.ignore,
       )
 
       yield* Effect.gen(function* () {
         const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), worktree: mid.id }))
-        yield* parkedBehindShare.reached
+        yield* parkedAtInsert.reached
         const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
 
         const listed = yield* Effect.race(
@@ -175,8 +175,8 @@ describe.concurrent("Session", () => {
         )
 
         if (listed) {
-          yield* parkedBehindShare.release
-          yield* until(sharersOfDirectory(owner.id), (rows) =>
+          yield* parkedAtInsert.release
+          yield* until(sessionsInDirectory(owner.id), (rows) =>
             rows.some((s) => s.id !== mid.id && exitedAt(s) === null),
           )
           yield* cwd.release()
@@ -184,8 +184,8 @@ describe.concurrent("Session", () => {
           assert.fail("owner archive listed before the join insert and removed the tree: worktree=" + archived.worktree)
         }
 
-        yield* parkedBehindShare.release
-        yield* until(sharersOfDirectory(owner.id), (rows) => rows.some((s) => s.id !== mid.id))
+        yield* parkedAtInsert.release
+        yield* until(sessionsInDirectory(owner.id), (rows) => rows.some((s) => s.id !== mid.id))
         yield* cwd.release()
         const archived = (yield* Fiber.join(archiving))!
         assert.strictEqual(archived.worktree, "kept")
@@ -194,7 +194,7 @@ describe.concurrent("Session", () => {
         yield* Fiber.join(starting)
       }).pipe(Effect.ensuring(reset))
     }),
-    parkedBehindShare.options,
+    parkedAtInsert.options,
   )
 
   test(

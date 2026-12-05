@@ -42,7 +42,10 @@ beside the placement (`project`, `cwd`, `argv`, `env`, `label`) carries `near` (
 `split` (a split beside `near` instead of a tab of its own, `vibest run --split`), `focus` (the user is waiting to
 see it), `target` (where the caller sits in this runtime, the value its own `caller.target` gave; herdr: the
 caller's herdr session or socket) and `remote` (another machine's vibestd started the agent, `remote.sessionSync`; herdr then opens it in its default
-session `default` and ignores `near`); each is the runtime's to honor as it can.
+session `default` and ignores `near`); each is the runtime's to honor as it can. `splits` is the dispatch-time side of
+that `split` input: set, the runtime can open beside another pane; left unset, dispatch refuses `--split <id>: <runtime> has no split`
+before a session row or worktree exists. A refusal from `open` would come after both. herdr and rex set it; hc does not, and
+`open`'s `split` is only reached when it is set.
 
 `name` is optional: the word a place uses for this runtime. A place reads `<name> <address>`, or `<name> (not placed)` when the address is empty, and a remote address keeps its `@machine`. With no `name`, the place uses `id`. herdr leaves `name` unset, so a place says `herdr`. herdr-core sets `herdr-core` and keeps id `hc` (`--runtime hc`, and the id stored on a row, do not change).
 

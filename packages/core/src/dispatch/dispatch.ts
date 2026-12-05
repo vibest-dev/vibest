@@ -308,15 +308,20 @@ export const make = Effect.gen(function* () {
       const parentRuntime = parent === undefined ? undefined : runtimeOf(parent) || undefined
       const from = input.harness !== undefined || ownLaunch !== undefined ? undefined : parent
 
-      const namedSplit =
-        input.runtime === undefined && input.split !== undefined
-          ? yield* sessionStore.getSession(input.split)
-          : undefined
+      const splitId = input.split
 
-      const followedSplit =
-        namedSplit !== undefined && namedSplit.projectId === input.projectId && !archived(namedSplit)
-          ? namedSplit
-          : undefined
+      const refuseSplit = (why: string) =>
+        new NoSuchSession({ id: splitId ?? "", message: `--split ${splitId}: ${why}` })
+
+      const splitFrom = splitId === undefined ? undefined : yield* sessionStore.getSession(splitId)
+
+      if (splitId !== undefined) {
+        if (splitFrom === undefined) return yield* refuseSplit(`no session ${splitId}`)
+
+        if (splitFrom.projectId !== input.projectId) return yield* refuseSplit("it belongs to another project")
+
+        if (archived(splitFrom)) return yield* refuseSplit("it was archived")
+      }
 
       const boundIssue = input.issue === undefined ? undefined : yield* issueStore.get(input.projectId, input.issue)
       const resolveLink = resolveLiveTarget(sessionStore, input.projectId)
@@ -343,7 +348,7 @@ export const make = Effect.gen(function* () {
             Effect.provideService(Harnesses.Service, harnesses),
           ),
           machine: { id: input.machine.id },
-          runtime: followedSplit === undefined ? input.runtime : runtimeOf(followedSplit),
+          runtime: input.runtime ?? (splitFrom === undefined ? undefined : runtimeOf(splitFrom)),
           parentRuntime,
           machines: yield* machinesListing,
           ...(boundIssue !== undefined && { issues: [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }] }),
@@ -364,20 +369,11 @@ export const make = Effect.gen(function* () {
       const target = input.machine.id === decision.machine.id ? input.machine.target : undefined
       const runtimeKind = rt.id
 
-      if (input.split !== undefined) {
-        const named = input.split
-        const refuse = (why: string) => new NoSuchSession({ id: named, message: `--split ${named}: ${why}` })
-        const row = yield* sessionStore.getSession(named)
+      if (splitFrom !== undefined) {
+        if (runtimeOf(splitFrom) !== runtimeKind)
+          return yield* refuseSplit(`it runs in ${runtimeOf(splitFrom)}, not ${runtimeKind}`)
 
-        if (row === undefined) return yield* refuse(`no session ${named}`)
-
-        if (row.projectId !== input.projectId) return yield* refuse("it belongs to another project")
-
-        if (archived(row)) return yield* refuse("it was archived")
-
-        if (runtimeOf(row) !== runtimeKind) return yield* refuse(`it runs in ${runtimeOf(row)}, not ${runtimeKind}`)
-
-        if (rt.splits !== true) return yield* refuse(`${rt.id} has no split`)
+        if (rt.splits !== true) return yield* refuseSplit(`${rt.id} has no split`)
       }
 
       const inheritedFrom =
