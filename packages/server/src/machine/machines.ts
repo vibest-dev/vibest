@@ -916,19 +916,7 @@ const make = Effect.gen(function* () {
     }),
 
     reading: Effect.fn("Machines.reading")(function* (name: string) {
-      const row = yield* remoteStore.machineNamed(name)
-
-      if (row === undefined)
-        return yield* new UnknownMachine({
-          machine: name,
-          machines: (yield* remoteStore.machines).map((known) => known.name),
-        })
-      const entry = entries.get(name)
-      const link = entry?.state === "connected" ? entry.link : undefined
-
-      if (link === undefined) return yield* unavailable(name, entry)
-
-      yield* gate(name, link, {
+      const link = yield* capable(name, {
         capability: "load",
         message: `${name} runs a vibestd that cannot read its load; run vibest update there`,
       })
