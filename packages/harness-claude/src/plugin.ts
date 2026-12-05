@@ -1,11 +1,13 @@
-import { hookRoute, isTaken, READY_ROUTE, sessionHeaders, TAKE_ROUTE } from "@vibest/protocol/protocol"
+import { hookRoute, isTaken, READY_ROUTE, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
 import { formatDelivery, type Taken } from "@vibest/schema/session"
 import type { EngineInterface, On, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
 declare const VIBEST_PLUGIN_VERSION: string
 
-export const POLL_MS = 1000
+export const RETRY_MS = 1000
+export const WAIT_TRY_MS = 28_000
+export const QUEUED_START_MS = 5000
 export const POLL_FAILURES_SHOWN = 5
 export const GUARD_TRY_MS = 2000
 export const GUARD_BACKOFF_MS = [100, 300, 900] as const
@@ -59,7 +61,6 @@ function nativeHost($: EngineInterface) {
       $.http.fetch(`http://vibestd${path}`, { method: "POST", socketPath, headers, body }),
     submit: (text: string) => $.prompt.submit({ text }),
     redraw: () => $.ui.invalidate("ui.render"),
-    every: (ms: number, fn: () => void) => $.clock.every(ms, fn),
     after: (ms: number, fn: () => void) => $.clock.after(ms, fn),
     status: (text: string | undefined) => $.ui.status(text),
     claudeCodePid: async () => {
@@ -121,15 +122,21 @@ const parseExecution = (raw: string | undefined) => {
   return Number.isSafeInteger(parsed) ? parsed : undefined
 }
 
+type Queued = { readonly text: string; readonly origin: string; readonly over: string }
+
+const LAUNCH_TURN = "launch"
+
 export function register(on: On) {
   const queue: Array<Taken> = []
   const full = new Map<string, Array<Taken>>()
-  let idle = false
-  let polling = false
+  const queued: Array<Queued> = []
+  let running: string | undefined
+  let entering = 0
+  let asking = false
   let draining = false
   let failures = 0
   let mismatched = false
-  let timer: { cancel: () => void } | undefined
+  let reports: Promise<void> = Promise.resolve()
   let processId: string | undefined
   let bound: number | undefined
   let retyped: Taken | undefined
@@ -204,39 +211,84 @@ export function register(on: On) {
 
       const pause = REPORT_BACKOFF_MS[n]
 
-      if (retry && pause !== undefined) host.after(pause, () => void attempt(n + 1))
+      if (!retry || pause === undefined) return
+      await new Promise<void>((resolve) => host.after(pause, resolve))
+      await attempt(n + 1)
     }
 
     await attempt(0)
   }
 
-  const tick = async (host: Host) => {
-    if (polling || !idle || draining || queue.length > 0) return
-    polling = true
+  const inOrder = (send: () => Promise<void>) => {
+    const sent = reports.then(send)
+    reports = sent.catch(() => undefined)
+
+    return sent
+  }
+
+  const idle = () => running === undefined && queued.length === 0 && entering === 0
+
+  const forgetUnstarted = (host: Host, turnId: string) => {
+    if (running !== undefined) return
+    queued.splice(0, queued.length, ...queued.filter((q) => q.over !== turnId))
+    void ask(host)
+  }
+
+  const answered = (host: Host, r: Reply, what: string) => {
+    if (r.status !== 200 && r.status !== 204) throw new Error(errorOf(r.body) ?? `${what} answered ${r.status}`)
+
+    if (failures >= POLL_FAILURES_SHOWN) host.status(undefined)
+    failures = 0
+  }
+
+  const take = async (host: Host) => {
+    const waited = await post(host, WAIT_ROUTE, {}, WAIT_TRY_MS)
+
+    if (waited.status === 409) return false
+    answered(host, waited, "wait")
+
+    if (member(waited.body, "ready") !== true || !idle() || draining) return true
+    const r = await post(host, TAKE_ROUTE, {}, REPORT_TRY_MS)
+
+    if (r.status === 409) return false
+    answered(host, r, "take")
+
+    if (r.status === 204) return true
+
+    if (!isTaken(r.body)) throw new Error("take answered an unknown shape")
+    queue.push(r.body)
+    host.redraw()
+
+    return true
+  }
+
+  const ask = async (host: Host) => {
+    if (asking || !idle() || draining || queue.length > 0) return
+    asking = true
+    let pause = 0
 
     try {
-      const r = await post(host, TAKE_ROUTE, {}, REPORT_TRY_MS)
-
-      if (r.status === 409) return
-
-      if (r.status !== 200 && r.status !== 204) throw new Error(errorOf(r.body) ?? `take answered ${r.status}`)
-
-      if (failures >= POLL_FAILURES_SHOWN) host.status(undefined)
-      failures = 0
-
-      if (r.status === 204) return
-
-      if (!isTaken(r.body)) throw new Error("take answered an unknown shape")
-      queue.push(r.body)
-      host.redraw()
+      if (!(await take(host))) pause = RETRY_MS
     } catch {
+      pause = RETRY_MS
       failures += 1
 
       if (failures === POLL_FAILURES_SHOWN) host.status("VIBEST: vibestd does not answer; still trying")
     } finally {
-      polling = false
+      asking = false
     }
+
+    if (idle() && queue.length === 0) host.after(pause, () => void ask(host))
   }
+
+  const reportTyped = (host: Host, text: string, origin: string) =>
+    inOrder(() =>
+      report(host, hookRoute("claude", "prompt"), {
+        hook_event_name: "PromptSubmit",
+        text,
+        origin,
+      }),
+    )
 
   const keep = (line: string, taken: Taken) => {
     const list = full.get(line)
@@ -294,12 +346,24 @@ export function register(on: On) {
         })
     }
 
-    idle = bound === undefined
+    if (bound !== undefined) running = LAUNCH_TURN
 
-    if (timer === undefined && (await identity(host))) {
-      timer = host.every(POLL_MS, () => void tick(host))
+    if (await identity(host)) void ask(host)
 
-      if (idle) void tick(host)
+    return next(e)
+  })
+
+  on("turn.start", async ($, e, next) => {
+    running = e.turnId
+    const started = queued.filter((q) => q.text.trim() !== "" && e.text.includes(q.text.trim()))
+
+    if (started.length > 0) {
+      const host = nativeHost($)
+      queued.splice(0, queued.length, ...queued.filter((q) => !started.includes(q)))
+      initialPending = undefined
+      bound = undefined
+
+      if (await identity(host).catch(() => undefined)) for (const q of started) void reportTyped(host, q.text, q.origin)
     }
 
     return next(e)
@@ -308,7 +372,7 @@ export function register(on: On) {
   on("ui.render", { component: "AbovePrompt" }, async ($, e, next) => {
     const batch = queue[0]
 
-    if (batch !== undefined && !draining) {
+    if (batch !== undefined && !draining && idle()) {
       const host = nativeHost($)
       draining = true
       queue.shift()
@@ -347,75 +411,107 @@ export function register(on: On) {
     if (event.agentId === undefined) {
       const host = nativeHost($)
       const who = await identity(host).catch(() => undefined)
-      idle = true
+      running = undefined
+      queued.splice(
+        0,
+        queued.length,
+        ...(event.reason === "aborted" ? [] : queued.filter((q) => q.over === event.turnId)),
+      )
+
+      if (queued.length > 0) host.after(QUEUED_START_MS, () => forgetUnstarted(host, event.turnId))
       await ensureInitialBound(host)
 
       const execution = bound
       bound = undefined
       initialPending = undefined
 
-      if (who)
-        void report(host, hookRoute("claude", "execution-end"), {
-          hook_event_name: "ExecutionComplete",
-          session_id: await host.conversation().catch(() => ""),
-          reason: event.reason,
-          last_assistant_message: event.answer,
-          ...(execution !== undefined && { execution }),
-          ...(event.reason === "refusal" && { refusal: event.refusal }),
-        })
+      if (who) {
+        const conversation = await host.conversation().catch(() => "")
+        void inOrder(() =>
+          report(host, hookRoute("claude", "execution-end"), {
+            hook_event_name: "ExecutionComplete",
+            session_id: conversation,
+            reason: event.reason,
+            last_assistant_message: event.answer,
+            ...(execution !== undefined && { execution }),
+            ...(event.reason === "refusal" && { refusal: event.refusal }),
+          }),
+        )
+
+        if (queue.length > 0) host.redraw()
+        void ask(host)
+      }
     }
 
     return next(event)
   })
 
   on("prompt.submit", async ($, event, next) => {
-    const host = nativeHost($)
-    idle = false
+    const handle = async () => {
+      const host = nativeHost($)
 
-    const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
-    const taken = own ? takeFull(event.text) : event.origin.kind === "composer" ? takeRetyped(event.text) : undefined
+      const own = event.origin.kind === "plugin" && event.origin.name === host.plugin()
+      const taken = own ? takeFull(event.text) : event.origin.kind === "composer" ? takeRetyped(event.text) : undefined
 
-    if (own && taken === undefined) return next(event)
+      if (own && taken === undefined) return next(event)
 
-    if (taken !== undefined) {
-      initialBoundRead = true
-      initialPending = undefined
-      bound = taken.execution
-      await report(host, hookRoute("claude", "prompt"), {
-        hook_event_name: "PromptSubmit",
-        origin: "vibest",
-        execution: taken.execution,
-        ids: taken.ids,
-      })
+      if (taken !== undefined) {
+        initialBoundRead = true
+        initialPending = undefined
+        bound = taken.execution
+        void inOrder(() =>
+          report(host, hookRoute("claude", "prompt"), {
+            hook_event_name: "PromptSubmit",
+            origin: "vibest",
+            execution: taken.execution,
+            ids: taken.ids,
+          }),
+        )
 
-      if (event.text.trimEnd().endsWith(taken.content.trim())) return next(event)
+        if (event.text.trimEnd().endsWith(taken.content.trim())) return next(event)
 
-      return next({ ...event, context: [...(event.context ?? []), taken.content] })
-    }
+        return next({ ...event, context: [...(event.context ?? []), taken.content] })
+      }
 
-    await ensureInitialBound(host)
+      await ensureInitialBound(host)
 
-    if (event.origin.kind === "composer" && initialPending !== undefined) {
-      initialPending = undefined
+      if ((event.origin.kind === "composer" || event.origin.kind === "bridge") && event.turnId !== undefined) {
+        const typed = { text: event.text, origin: event.origin.kind, over: event.turnId }
+        queued.push(typed)
+        const entered = await next(event)
+
+        if (entered.drop !== undefined) queued.splice(queued.indexOf(typed), 1)
+
+        return entered
+      }
+
+      if (event.origin.kind === "composer" && initialPending !== undefined) {
+        initialPending = undefined
+
+        return next(event)
+      }
+
+      if (event.origin.kind === "composer" || event.origin.kind === "bridge") {
+        initialPending = undefined
+        bound = undefined
+      }
+
+      if (await identity(host).catch(() => undefined)) void reportTyped(host, event.text, event.origin.kind)
 
       return next(event)
     }
 
-    if (event.origin.kind === "composer" || event.origin.kind === "bridge") {
-      initialPending = undefined
-      bound = undefined
+    const fresh = (event.origin.kind === "composer" || event.origin.kind === "bridge") && event.turnId === undefined
+
+    if (!fresh) return handle()
+    entering += 1
+
+    try {
+      return await handle()
+    } finally {
+      entering -= 1
+      void ask(nativeHost($))
     }
-
-    const who = await identity(host).catch(() => undefined)
-
-    if (who)
-      await report(host, hookRoute("claude", "prompt"), {
-        hook_event_name: "PromptSubmit",
-        text: event.text,
-        origin: event.origin.kind,
-      })
-
-    return next(event)
   })
 
   on("tool.call", async ($, event, next) => {

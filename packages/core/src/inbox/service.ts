@@ -5,7 +5,7 @@ import type { Taken, InboxRow } from "@vibest/schema/session"
 import { SessionEvent } from "@vibest/schema/session-event"
 import type { TerminalTarget } from "@vibest/schema/terminal"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Queue, Stream } from "effect"
+import { Context, Duration, Effect, Layer, Option, Queue, Stream } from "effect"
 
 import { Bus } from "../bus.ts"
 import { type NewInboxRow, type SessionRow, harnessIdOf, localSessionOf } from "../database/rows.ts"
@@ -19,6 +19,8 @@ import { SessionStore } from "../session/store.ts"
 import { Spill } from "../spill.ts"
 import { content, spillFile, spillNotice, spills } from "./spill.ts"
 import { InboxStore } from "./store.ts"
+
+export const INBOX_WAIT = Duration.seconds(25)
 
 export type Presence = "idle" | "busy" | "gone" | "unknown"
 
@@ -44,9 +46,10 @@ export interface Interface {
   readonly enqueue: (row: NewInboxRow) => Effect.Effect<InboxRow | undefined>
   readonly pulls: (harnessId: string) => boolean
   readonly take: (sessionId: string, process: number | undefined) => Effect.Effect<Taken | undefined>
+  readonly wait: (sessionId: string, process: number | undefined) => Effect.Effect<boolean>
   readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>) => Effect.Effect<string>
   readonly stream: (sessionId: string) => Stream.Stream<null>
-  readonly claimRetype: (sessionId: string, execution: number) => Effect.Effect<boolean>
+  readonly claimRetype: (sessionId: string, execution: number) => Effect.Effect<string | undefined>
   readonly undelivered: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<void>
   readonly dropQueue: (session: SessionRow, reason: string) => Effect.Effect<void>
 }
@@ -66,7 +69,7 @@ export const layer = Layer.effect(
 
     const pulls = (harnessId: string) => harnesses.find(harnessId)?.delivery === "pull"
 
-    const handedOver = new Set<string>()
+    const handedOver = new Map<string, string>()
     const handedKey = (sessionId: string | undefined, execution: number) => `${sessionId}:${execution}`
     const waiting = new Map<string, Set<Queue.Queue<null>>>()
 
@@ -134,15 +137,36 @@ export const layer = Layer.effect(
       const taken = yield* drain.work(`take inbox of ${sessionId}`, inboxStore.takeInbox(sessionId, process))
 
       if (taken === undefined) return undefined
-      handedOver.add(handedKey(sessionId, taken.execution))
+      const content = yield* render(session, taken.rows)
+      handedOver.set(handedKey(sessionId, taken.execution), content)
 
       return {
         execution: taken.execution,
         ids: taken.rows.map((r) => r.id),
-        content: yield* render(session, taken.rows),
+        content,
         detail: detailOf(taken.rows),
       } satisfies Taken
     })
+
+    const ready = (sessionId: string, process: number | undefined) =>
+      Effect.gen(function* () {
+        if ((yield* drain.phase) !== "open") return false
+        const session = yield* sessionStore.getSession(sessionId)
+
+        return (
+          session !== undefined && pulls(harnessIdOf(session)) && (yield* inboxStore.inboxReady(sessionId, process))
+        )
+      })
+
+    const wait = Effect.fn("Inbox.wait")((sessionId: string, process: number | undefined) =>
+      stream(sessionId).pipe(
+        Stream.mapEffect(() => ready(sessionId, process)),
+        Stream.filter((isReady) => isReady),
+        Stream.runHead,
+        Effect.timeoutOption(INBOX_WAIT),
+        Effect.map(Option.isSome),
+      ),
+    )
 
     const undelivered = Effect.fn("Inbox.undelivered")((session: SessionRow, rows: Undelivered, reason: string) =>
       inboxStore
@@ -192,13 +216,20 @@ export const layer = Layer.effect(
     )
 
     const claimRetype = Effect.fn("Inbox.claimRetype")((sessionId: string, execution: number) =>
-      Effect.sync(() => handedOver.delete(handedKey(sessionId, execution))),
+      Effect.sync(() => {
+        const key = handedKey(sessionId, execution)
+        const content = handedOver.get(key)
+        handedOver.delete(key)
+
+        return content
+      }),
     )
 
     return Service.of({
       enqueue: inboxStore.insertInbox,
       pulls,
       take,
+      wait,
       render,
       stream,
       claimRetype,

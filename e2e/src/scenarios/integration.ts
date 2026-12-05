@@ -3,6 +3,7 @@ import os from "node:os"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
+import { typeAndEnter } from "../drivers/claude.ts"
 import {
   claudeConfigOf,
   claudeSendOrReply,
@@ -534,7 +535,7 @@ const checks: ReadonlyArray<Check> = [
             second?.status === "interrupted" && second.id !== first!.id && second.message === "",
             `Esc result: ${JSON.stringify(second)}`,
           )
-          expect((await aborted()) === 1, `execution ends: ${JSON.stringify(await ends(w, id)).slice(0, 1000)}`)
+          await until("the Esc execution's turn.complete", async () => (await aborted()) === 1, 30_000)
 
           const notices = () =>
             row<{ n: number }>(
@@ -660,6 +661,131 @@ const checks: ReadonlyArray<Check> = [
         })
       } finally {
         release()
+        model.stop()
+      }
+    },
+  },
+  {
+    id: "S53-queued",
+    covers: ["S2"],
+    title:
+      "Claude subagent (fake model) with a typed prompt queued behind its running execution: a message sent while that typed turn runs waits for it, then opens its own execution with its full text once; the typed turn and every execution keep their own reply, and nothing ends not_started or lost",
+    run: async (w) => {
+      for (const bin of ["herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      let releaseFirst: () => void = () => undefined
+      let releaseTyped: () => void = () => undefined
+      const first = new Promise<void>((resolve) => (releaseFirst = resolve))
+      const typedGate = new Promise<void>((resolve) => (releaseTyped = resolve))
+      let firstHeld = false
+      let typedHeld = false
+      const marker = `QUEUED-MARKER-${crypto.randomUUID()}`
+
+      const model = fakeAnthropic((r) => {
+        if (r.tools.length === 0 || subagentFolder(r.system) === undefined) return "ok"
+        const last = text(lastUser(r))
+
+        if (last.includes("FIRST-HOLD")) {
+          firstHeld = true
+
+          return first.then((): Step => "status: completed\nsummary: first-answer")
+        }
+
+        if (last.includes("TYPED-ASK")) {
+          typedHeld = true
+
+          return typedGate.then((): Step => "status: completed\nsummary: typed-answer")
+        }
+
+        if (last.includes("THIRD-ASK")) return "status: completed\nsummary: third-answer"
+
+        if (last.includes("FOURTH-ASK")) return "status: completed\nsummary: fourth-answer"
+
+        return "status: completed\nsummary: e2e answer"
+      })
+
+      try {
+        const flags = await claudeEnv(w, "queued", model.url)
+        await withSession(w, "claude", envArgs(flags), "Answer once.", async ({ id, socket }) => {
+          const settled = (want: string) => async () => (await executionState(w, id)) === want
+          const reply = (want: string) => async () => (await latest(w, id))?.message.includes(want) === true
+          await until("the task's result", settled("completed"), 120_000)
+          await w.ok(["send", id, "FIRST-HOLD"])
+          await until("the first send held at the model", () => firstHeld, 60_000)
+          await until("its execution open", settled("open"), 60_000)
+
+          const pane = paneOf(w, id)!
+          const env = { HERDR_SOCKET_PATH: socket }
+          const screen = async () => (await w.run(w.root, ["herdr", "pane", "read", pane], { env })).stdout
+
+          await typeAndEnter(
+            screen,
+            {
+              text: (typed: string) => w.run(w.root, ["herdr", "pane", "send-text", pane, typed], { env }),
+              enter: () => w.run(w.root, ["herdr", "pane", "send-keys", pane, "enter"], { env }),
+            },
+            "TYPED-ASK",
+          )
+          await Bun.sleep(3_000)
+          releaseFirst()
+          await until("the typed prompt's turn held at the model", () => typedHeld, 60_000)
+          await w.ok(["send", id, `THIRD-ASK\nsecond line\n${marker}`])
+          await Bun.sleep(35_000)
+          releaseTyped()
+          await until("the third send's reply", reply("third-answer"), 120_000)
+          await w.ok(["send", id, "FOURTH-ASK"])
+          await until("the fourth send's reply", reply("fourth-answer"), 120_000)
+
+          const executions = rows<{ id: number; outcome: string; reply: string | null }>(
+            w,
+            "SELECT id, outcome, reply FROM execution WHERE session_id = ? ORDER BY id",
+            id,
+          )
+
+          const replies = ["e2e answer", "first-answer", "typed-answer", "third-answer", "fourth-answer"]
+
+          expect(
+            executions.length === replies.length &&
+              executions.every((e, i) => e.outcome === "completed" && (e.reply ?? "").includes(replies[i]!)),
+            `executions: ${JSON.stringify(executions)}`,
+          )
+
+          const notices = row<{ n: number }>(
+            w,
+            "SELECT count(*) AS n FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
+            id,
+          )
+
+          expect(notices?.n === 0, `notices about the subagent: ${JSON.stringify(notices)}`)
+
+          const third = row<{ status: string; execution: number | null }>(
+            w,
+            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND content LIKE '%THIRD-ASK%'",
+            id,
+          )
+
+          expect(
+            third?.status === "delivered" && third.execution === executions[3]!.id,
+            `the third send: ${JSON.stringify(third)}`,
+          )
+
+          const sinceAnswer = (r: (typeof model.requests)[number]) =>
+            JSON.stringify(r.messages.slice(r.messages.findLastIndex((m) => m.role === "assistant") + 1))
+
+          const thirdTurn = model.requests.find((r) => text(lastUser(r)).includes("THIRD-ASK"))
+          const typedTurns = model.requests.filter((r) => text(lastUser(r)).includes("TYPED-ASK"))
+
+          expect(
+            thirdTurn !== undefined && sinceAnswer(thirdTurn).split(marker).length === 2,
+            `the third send's full text in its own turn: ${thirdTurn === undefined ? "no request" : sinceAnswer(thirdTurn).slice(0, 2000)}`,
+          )
+          expect(
+            typedTurns.every((r) => !sinceAnswer(r).includes(marker)),
+            "the third send's full text reached the typed prompt's turn",
+          )
+        })
+      } finally {
+        releaseFirst()
+        releaseTyped()
         model.stop()
       }
     },

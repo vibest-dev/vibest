@@ -19,6 +19,13 @@ const endpoints = HttpApiGroup.make("server.server").add(
   })
     .middleware(ProtocolMiddleware)
     .pipe(described("Concurrency rules", "open", { codemode: "offered" })),
+  HttpApiEndpoint.get("server.requests", "/api/server/requests", {
+    success: Schema.Array(
+      Schema.Struct({ method: Schema.String, route: Schema.String, status: Schema.Number, count: Schema.Number }),
+    ),
+  })
+    .middleware(ProtocolMiddleware)
+    .pipe(described("Requests answered since vibestd started", "open")),
   HttpApiEndpoint.post("daemon.stop", "/api/daemon/stop", {
     payload: Schema.Struct({ instance: Schema.String }),
     success: Schema.Struct({ instance: Schema.String }),

@@ -13,6 +13,12 @@ const endpoints = HttpApiGroup.make("server.inbox").add(
   })
     .middleware(AgentMiddleware)
     .pipe(described("Take next inbox batch", "session")),
+  HttpApiEndpoint.post("inbox.wait", "/api/inbox/wait", {
+    success: Schema.Struct({ ready: Schema.Boolean }),
+    error: [Forbidden],
+  })
+    .middleware(AgentMiddleware)
+    .pipe(described("Wait until an inbox batch can be taken", "session")),
   HttpApiEndpoint.get("inbox.subscribe", "/api/inbox/subscribe", {
     success: HttpApiSchema.StreamSse({ data: Schema.Null, keepAlive: "15 seconds" }),
     error: [Forbidden],

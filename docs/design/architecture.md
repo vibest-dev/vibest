@@ -294,7 +294,7 @@ is `kept`). An Agent is reused by its id; one that may be needed again should be
 **Idle:** vibest does not model the CLI agent's internal loop. herdr's `idle` is the status. A piece of work ends
 when its integration reports the end of its work (Claude `Stop`, Pi `agent_settled`, …) and its inbox is empty;
 that is when the execution ends and the next Message is delivered. For a harness with an integration, herdr reporting idle with no hook result for
-10 s makes the Message `lost` (a reason and the `vibest peek <id>` command, never screen text; the last 30 lines go to vibestd.log). Every harness
+10 s makes the Message `lost` (a reason and the `vibest peek <id>` command, never screen text). Every harness
 reports its execution end; none is ended by the runtime's idle alone. A harness whose readiness is the runtime's is ready for a message once the
 runtime shows its terminal idle (not blocked on a login or a dialog); until then its definition's startup step answers the dialogs it knows. An entry session whose harness does not pull its own inbox (agy, Cursor) takes
 queued messages by typing, like any other session of that harness.
@@ -326,7 +326,7 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
   reconcile tick, vibestd start. A `blocked` receiver gets nothing.
 - **Pull or type is a property of the harness.** Every harness definition declares `delivery`: `pull` (Claude, Pi) or
   `typed` (Cursor, agy). Core reads only that field. How a pulling adapter fetches is its own business (the Claude
-  plugin polls over HTTP on `vibest.sock`, the Pi extension follows its SSE stream); the integration asks
+  plugin holds an `inbox.wait` over HTTP on `vibest.sock` that vibestd answers when a batch can be taken or after 25 s, the Pi extension follows its SSE stream); the integration asks
   for the next batch with `take` only while its session is idle, and the subscription stream carries only a wake-up.
   Any other harness is typed through herdr `agent.prompt`. Entry sessions and run sessions follow the same rule.
   `take` runs in one transaction: with an execution open it answers empty; otherwise it opens the execution, marks the
@@ -337,7 +337,7 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
 - **Into a subagent** through herdr `agent.prompt`, text unchanged, then confirmed: within 8 s the state
   sequence must move or the agent must be working; otherwise press Enter and wait 8 s; otherwise paste once more
   and wait 8 s; otherwise `not_started` with a notice naming `vibest peek <id>` (CAO #479, #496, #566). No screen text is ever
-  pushed to an agent: a entry session reads a terminal on demand with `vibest peek <id> [--lines N]`; vibestd.log keeps the tail.
+  pushed to an agent: a entry session reads a terminal on demand with `vibest peek <id> [--lines N]`; vibestd.log never holds terminal content (see logging.md).
 - **Failure.** A Message that cannot be delivered is finalized `failed` and its text returned to the sender as a
   notice, once. A Message found `delivering` after a restart is finalized as "may have been delivered": never
   replayed blindly. herdr unreachable before handover leaves it `pending`.
@@ -394,7 +394,7 @@ How these modules keep the rules:
   the session removes the previous one); any other once the runtime's state is idle, working or blocked. While neither (a
   harness starting, or a startup dialog such as Claude's folder trust) the harness's startup step answers it, polled
   every 500 ms because a drawn dialog has no event. A runtime without `state` and a harness without a report are
-  ready when `open` returned. What the terminal showed goes to vibestd.log only.
+  ready when `open` returned. What the terminal showed is not logged; `vibest peek <id>` reads it.
 - Handing over an execution: the execution opens after the wait for ready, right before the text goes, so a session
   that never gets ready leaves no execution and takes no rows; one already open when the lock was taken is reused, and
   one a prompt typed during the wait opened is not, so the text waits for it to end. The execution is open, and the
@@ -689,7 +689,7 @@ Rule state lives in `storage` and decisions are idempotent, because decision hoo
   (`packages/server/src/app.ts`), which adds the RPC and HTTP servers. vibestd compiles `server` and the tests compile `services`, each with its own
   replacements. The platform (`packages/platform-bun/src/bun.ts`) exports `replacements` for everything it supplies
   (platform services, sqlite, the sockets, the machine transport, the plugin loader, the builtin plugins, the host
-  environment, the process platform, the host facts); its `Host` keeps only `lock` and `trimLog`, which run
+  environment, the process platform, the host facts); its `Host` keeps only `lock`, which runs
   before the graph is built. vibestd adds its `Layout`, `Identity` and `Shutdown`. The vibestd identity is the first root, so a malformed identity file stops vibestd before the database is opened. Dependencies of one node build concurrently and a group's roots build in order; a replacement drops
   the replaced node's own dependencies, so a fake is never built beside the real service.
 - Today there is only vibestd scope: plugins and catalogs are the same for every Project. Tags exist in
@@ -1261,6 +1261,7 @@ per Project. See [session requests](server.md#session-requests).
 
 | Route                                   | Answer                                  | What                                                                      |
 | --------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------- |
+| `POST /api/inbox/wait`                  | `{ ready }`                             | held until a batch can be taken or 25 s pass (Inbox.wait); takes nothing  |
 | `POST /api/inbox/take`                  | `{ execution, ids, line, text }` or 204 | the session's next batch when idle and no execution is open (Inbox.take)  |
 | `POST /api/hook/:harness/execution-end` | 204                                     | the adapter's `executionEnd`, kept as the execution's reply; a settlement |
 | `POST /api/hook/:harness/prompt`        | 204                                     | the adapter's `userPrompt`: the execution starts; a settlement            |
@@ -1289,7 +1290,7 @@ npm in its prefix. Its own entries:
   vibest.db                  the ledger and read model (with its -wal and -shm files)
   identity.json              this machine's id, name and machine_id; created or rewritten at every vibestd start
   vibest.sock                vibestd's unified HttpApi Unix socket (0600)
-  vibestd.pid  vibestd.log   vibestd's start lock and record, and its log (trimmed at startup; see server.md)
+  vibestd.pid  vibestd.log   vibestd's start lock and record, and its log (bounded in place; see logging.md)
   projects/<project id>/     the project folder: preferences.md, notes.md, memories/, artifacts/
   worktrees/<repository>/<name>/   isolated Workspaces (omac naming, `.worktreeinclude` copied)
 ```

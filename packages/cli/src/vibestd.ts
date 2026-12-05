@@ -1,8 +1,8 @@
-import * as Logging from "@vibest/client/logging"
+import { Logging } from "@vibest/client/logging"
 import { Forbidden } from "@vibest/protocol/errors"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import * as Serve from "@vibest/server/serve"
-import { Cause, Config, Console, Effect, Exit, FileSystem, Option, Predicate, type Runtime } from "effect"
+import { Cause, Config, Console, Effect, Exit, FileSystem, Layer, Option, Predicate, type Runtime } from "effect"
 
 import * as Platform from "#platform"
 
@@ -70,13 +70,18 @@ const runForeground = () =>
 
         if (!overridden) yield* Effect.sync(() => materializeEmbedded(layout.home))
         yield* Console.log(`vibestd log: ${layout.log}`)
-        yield* Platform.captureServerLog(layout.log)
         yield* Platform.restoreNormalJitPolicy
 
         return yield* Serve.run(Platform.server, replacements)
       }),
     ),
   )
+
+const serverLog = Layer.unwrap(
+  Effect.gen(function* () {
+    return Logging.layer((yield* Layout).log)
+  }),
+)
 
 const startedByAnOlderVibest = (argv: ReadonlyArray<string>) =>
   argv.length === 2 && argv[0] === "daemon" && argv[1] === "--foreground"
@@ -90,11 +95,11 @@ export const runVibestd = (argv: ReadonlyArray<string> = process.argv.slice(2)) 
   }
 
   const program = runForeground().pipe(
-    printFailure,
     Effect.provideService(EmbeddedAssets, materializeEmbedded),
+    Effect.provide(serverLog),
     Effect.provide(Layout.layer),
-    Effect.provide(Logging.layer),
     Effect.provideService(VibestCommand, Platform.selfCommand),
+    printFailure,
     Effect.provide(Platform.services),
   )
 

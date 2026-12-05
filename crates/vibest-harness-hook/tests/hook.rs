@@ -1,13 +1,14 @@
-use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::io::{ErrorKind, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use vibest_testkit::{TempDir, read_http_request};
 
 fn accept_within(listener: &UnixListener, timeout: Duration) -> UnixStream {
     listener.set_nonblocking(true).expect("set nonblocking");
@@ -27,82 +28,6 @@ fn accept_within(listener: &UnixListener, timeout: Duration) -> UnixStream {
             }
             Err(error) => panic!("accept failed: {error}"),
         }
-    }
-}
-
-struct TempHome(PathBuf);
-
-impl TempHome {
-    fn new(name: &str) -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = PathBuf::from(format!("/tmp/vh-it-{}-{name}-{id}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create temp VIBEST_HOME");
-        Self(dir)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-
-    fn socket_path(&self) -> PathBuf {
-        self.0.join("vibest.sock")
-    }
-
-    fn log_path(&self) -> PathBuf {
-        self.0.join("vibestd.log")
-    }
-}
-
-impl Drop for TempHome {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-struct CapturedRequest {
-    request_line: String,
-    headers: HashMap<String, String>,
-    body: String,
-}
-
-fn read_http_request(stream: &mut UnixStream) -> CapturedRequest {
-    let mut reader = BufReader::new(stream);
-    let mut request_line = String::new();
-    reader
-        .read_line(&mut request_line)
-        .expect("read request line");
-    let request_line = request_line.trim_end_matches(['\r', '\n']).to_string();
-
-    let mut headers = HashMap::new();
-    loop {
-        let mut line = String::new();
-        reader.read_line(&mut line).expect("read header line");
-        let trimmed = line.trim_end_matches(['\r', '\n']);
-        if trimmed.is_empty() {
-            break;
-        }
-        if let Some((name, value)) = trimmed.split_once(':') {
-            headers.insert(name.trim().to_ascii_lowercase(), value.trim().to_string());
-        }
-    }
-
-    let content_length = headers
-        .get("content-length")
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(0);
-    let mut body_bytes = vec![0u8; content_length];
-    if content_length > 0 {
-        reader
-            .read_exact(&mut body_bytes)
-            .expect("read request body");
-    }
-
-    CapturedRequest {
-        request_line,
-        headers,
-        body: String::from_utf8(body_bytes).expect("utf8 body"),
     }
 }
 
@@ -132,8 +57,8 @@ fn run_hook_bin(home: &Path, args: &[&str], envs: &[(&str, &str)], stdin_payload
 
 #[test]
 fn posts_headers_and_echoes_200_body() {
-    let home = TempHome::new("ok");
-    let listener = UnixListener::bind(home.socket_path()).expect("bind socket");
+    let home = TempDir::new("ok");
+    let listener = UnixListener::bind(home.join("vibest.sock")).expect("bind socket");
 
     let server = thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("accept");
@@ -172,7 +97,7 @@ fn posts_headers_and_echoes_200_body() {
         r#"{"decision":"allow","echo":{"tool":"bash"}}"#
     );
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert!(!home.log_path().exists());
+    assert!(!home.join("vibestd.log").exists());
 
     assert_eq!(
         captured.request_line,
@@ -224,8 +149,8 @@ fn posts_headers_and_echoes_200_body() {
 
 #[test]
 fn decodes_chunked_200_response() {
-    let home = TempHome::new("chunked");
-    let listener = UnixListener::bind(home.socket_path()).expect("bind socket");
+    let home = TempDir::new("chunked");
+    let listener = UnixListener::bind(home.join("vibest.sock")).expect("bind socket");
 
     let server = thread::spawn(move || {
         let (mut stream, _) = listener.accept().expect("accept");
@@ -254,8 +179,8 @@ fn decodes_chunked_200_response() {
 
 #[test]
 fn retries_503_then_succeeds_on_200() {
-    let home = TempHome::new("retry-503");
-    let listener = UnixListener::bind(home.socket_path()).expect("bind socket");
+    let home = TempDir::new("retry-503");
+    let listener = UnixListener::bind(home.join("vibest.sock")).expect("bind socket");
     let attempts = Arc::new(AtomicUsize::new(0));
     let server_attempts = Arc::clone(&attempts);
 
@@ -283,13 +208,13 @@ fn retries_503_then_succeeds_on_200() {
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(String::from_utf8_lossy(&output.stdout), "recovered");
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
-    assert!(!home.log_path().exists());
+    assert!(!home.join("vibestd.log").exists());
 }
 
 #[test]
 fn fails_after_four_503_attempts_and_logs() {
-    let home = TempHome::new("const-503");
-    let listener = UnixListener::bind(home.socket_path()).expect("bind socket");
+    let home = TempDir::new("const-503");
+    let listener = UnixListener::bind(home.join("vibest.sock")).expect("bind socket");
     let attempts = Arc::new(AtomicUsize::new(0));
     let server_attempts = Arc::clone(&attempts);
 
@@ -320,10 +245,10 @@ fn fails_after_four_503_attempts_and_logs() {
         "vibest harness hook failed (HTTP 503)\n"
     );
 
-    let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
+    let log = fs::read_to_string(home.join("vibestd.log")).expect("read vibestd.log");
     assert!(
         log.contains(
-            "vibest: agy /api/hook/agy/guard of session ses_503 did not reach vibestd (http=503: draining)"
+            "message=\"did not reach vibestd\" harness=agy route=/api/hook/agy/guard session.id=ses_503 detail=\"http=503: draining\""
         ),
         "unexpected log: {log}"
     );
@@ -331,7 +256,7 @@ fn fails_after_four_503_attempts_and_logs() {
 
 #[test]
 fn missing_socket_reports_unreachable_and_logs_enoent() {
-    let home = TempHome::new("enoent");
+    let home = TempDir::new("enoent");
 
     let output = run_hook_bin(
         home.path(),
@@ -347,10 +272,10 @@ fn missing_socket_reports_unreachable_and_logs_enoent() {
         "vibestd unreachable\n"
     );
 
-    let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
+    let log = fs::read_to_string(home.join("vibestd.log")).expect("read vibestd.log");
     assert!(
         log.contains(
-            "vibest: hook /api/hook/ready of session ses_missing did not reach vibestd (ENOENT:"
+            "message=\"did not reach vibestd\" harness=hook route=/api/hook/ready session.id=ses_missing detail=\"ENOENT:"
         ),
         "unexpected log: {log}"
     );
@@ -358,8 +283,8 @@ fn missing_socket_reports_unreachable_and_logs_enoent() {
 
 #[test]
 fn stale_socket_reports_unreachable_and_logs_econnrefused() {
-    let home = TempHome::new("econnrefused");
-    let listener = UnixListener::bind(home.socket_path()).expect("bind socket");
+    let home = TempDir::new("econnrefused");
+    let listener = UnixListener::bind(home.join("vibest.sock")).expect("bind socket");
     drop(listener);
 
     let output = run_hook_bin(
@@ -375,17 +300,17 @@ fn stale_socket_reports_unreachable_and_logs_econnrefused() {
         "vibestd unreachable\n"
     );
 
-    let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
+    let log = fs::read_to_string(home.join("vibestd.log")).expect("read vibestd.log");
     assert!(
-        log.contains("did not reach vibestd (ECONNREFUSED:"),
+        log.contains("did not reach vibestd\" harness=") && log.contains("detail=\"ECONNREFUSED:"),
         "unexpected log: {log}"
     );
 }
 
 #[test]
 fn status_409_does_not_retry() {
-    let home = TempHome::new("409");
-    let listener = UnixListener::bind(home.socket_path()).expect("bind socket");
+    let home = TempDir::new("409");
+    let listener = UnixListener::bind(home.join("vibest.sock")).expect("bind socket");
     let attempts = Arc::new(AtomicUsize::new(0));
     let server_attempts = Arc::clone(&attempts);
 
@@ -414,10 +339,10 @@ fn status_409_does_not_retry() {
         "vibest harness hook failed (HTTP 409)\n"
     );
 
-    let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
+    let log = fs::read_to_string(home.join("vibestd.log")).expect("read vibestd.log");
     assert!(
         log.contains(
-            "vibest: cursor /api/hook/cursor/guard of session ses_409 did not reach vibestd (http=409: protocol mismatch)"
+            "message=\"did not reach vibestd\" harness=cursor route=/api/hook/cursor/guard session.id=ses_409 detail=\"http=409: protocol mismatch\""
         ),
         "unexpected log: {log}"
     );
@@ -425,8 +350,8 @@ fn status_409_does_not_retry() {
 
 #[test]
 fn connection_reset_does_not_retry() {
-    let home = TempHome::new("reset");
-    let listener = UnixListener::bind(home.socket_path()).expect("bind socket");
+    let home = TempDir::new("reset");
+    let listener = UnixListener::bind(home.join("vibest.sock")).expect("bind socket");
     let attempts = Arc::new(AtomicUsize::new(0));
     let server_attempts = Arc::clone(&attempts);
 
@@ -452,16 +377,16 @@ fn connection_reset_does_not_retry() {
         "vibest harness hook failed (ECONNRESET)\n"
     );
 
-    let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
+    let log = fs::read_to_string(home.join("vibestd.log")).expect("read vibestd.log");
     assert!(
-        log.contains("did not reach vibestd (ECONNRESET:"),
+        log.contains("did not reach vibestd\" harness=") && log.contains("detail=\"ECONNRESET:"),
         "unexpected log: {log}"
     );
 }
 
 #[test]
 fn missing_route_and_help_exit_2() {
-    let home = TempHome::new("usage");
+    let home = TempDir::new("usage");
 
     for args in [&[][..], &["--help"][..], &["api/hook/ready"][..]] {
         let output = run_hook_bin(home.path(), args, &[], "");

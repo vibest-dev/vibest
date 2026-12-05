@@ -397,7 +397,7 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
     client.onerror = (error) => {
       if (error.name === "AbortError") return
       errorState.lastError = describe(error)
-      runFork(Effect.logWarning("mcp transport error", { server, error: errorState.lastError }))
+      runFork(Effect.logWarning("mcp transport error", { server, error: error.name }))
     }
 
     if (options.roots !== false) {

@@ -30,7 +30,7 @@ proof it exited, so the new vibestd waits for the lock, boundedly. With `--versi
 replacement ends in about two minutes whatever the other side does, not counting the wait for the yes.
 
 Every start of vibestd (`vibest server start`, the auto-start of a CLI or a harness plugin, the new vibestd of a replacement)
-starts `libexec/vibestd` with no arguments in the background (`start_server` in `crates/vibest-api`; a harness plugin's auto-start runs `vibest server start` through `spawnServer`), appends that process's output to `vibestd.log` until the process captures the file itself, and waits until it answers Ping.
+starts `libexec/vibestd` with no arguments in the background (`start_server` in `crates/vibest-api`; a harness plugin's auto-start runs `vibest server start` through `spawnServer`), appends that process's standard output and error to `vibestd.log`, and waits until it answers Ping.
 vibestd is then adopted by launchd on macOS, and on Linux by the nearest subreaper (such as `systemd --user`) or
 init, so a long-lived caller such as a Pi process never leaves it a zombie. A process is exited for vibest (`liveness`) when `kill(pid, 0)` fails or it is a
 zombie (`sysctl` `KERN_PROC_PID` on macOS, `/proc/<pid>/stat` on Linux); every wait for an old vibestd or harness to
@@ -54,13 +54,11 @@ than vibestd is told to run `vibest update` again, or how to stop vibestd by han
 
 ## Log file
 
-`vibestd.log` in the vibest home is vibestd's own log. A foreground vibestd prints that path, then points its standard output and error at the file. The shell that starts one in the background also appends to the file, so a failure before the process captures it (an import error, an early crash) is kept. A line another process appends, such as a Cursor hook, lands in the same file.
-
-Only the process that holds the start lock and is going to serve trims, once, before it opens the socket: a file larger than 10 MiB is compacted in place to the last 5 MiB, beginning at the next line (a tail with no newline is kept as the raw last 5 MiB). A second start that finds vibestd already running does not trim. It does not trim again until the next start. Bytes appended during that rewrite can be dropped. The same inode stays, so a descriptor already open on the file keeps appending to what remains.
+`vibestd.log` in the vibest home: what is logged, how the file stays bounded and what never goes in it are in [logging.md](logging.md).
 
 ## Metrics and slow spans
 
-vibestd runs under a tracer (`packages/server/src/observability.ts`) that records every ended span (each `Effect.fn` and `Effect.withSpan`) in the `vibest_span_duration` histogram by span name and outcome (success, failure, interrupt), and logs `slow span` with the name, trace id, milliseconds and outcome when one lasts at least `VIBEST_SLOW_SPAN` (an Effect duration such as `10 seconds`; 5 seconds by default; an unreadable value logs a warning and keeps the default). The log never carries span attributes or failure causes, which can hold payloads. Spans that wait by design (a harness becoming ready, a plugin hook timeout) can cross the threshold. Span ends reach the recorder through an in-memory queue, so the span's own fiber does no logging. The Bus counts every committed event by type in `vibest_bus_events` (session executions, inbox deliveries and the rest). Metrics live in memory only; when vibestd stops, the tracer's layer ends the queue, waits for the recorder to drain it, then logs one `vibestd metrics` line with every series that recorded something.
+vibestd runs under a tracer (`packages/server/src/observability.ts`) that records every ended span (each `Effect.fn` and `Effect.withSpan`) in the `vibest_span_duration` histogram by span name and outcome (success, failure, interrupt), and logs `slow span` with the name, trace id, milliseconds and outcome when one lasts at least `VIBEST_SLOW_SPAN` (an Effect duration such as `10 seconds`; 5 seconds by default; an unreadable value logs a warning and keeps the default). The log never carries span attributes or failure causes, which can hold payloads. Spans that wait by design (a harness becoming ready, a plugin hook timeout) can cross the threshold. Span ends reach the recorder through an in-memory queue, so the span's own fiber does no logging. The Bus counts every committed event by type in `vibest_bus_events` (session executions, inbox deliveries and the rest). Metrics live in memory only; when vibestd stops, the tracer's layer ends the queue, waits for the recorder to drain it, then logs one `vibestd metrics` line with every counter that recorded something and the 20 timings with the most total time.
 
 ## Server start
 
