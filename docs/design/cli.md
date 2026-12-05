@@ -24,16 +24,10 @@ Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `li
 
 `vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. `crates/vibest/src/grammar.rs`
 reads the words first (`--no-<flag>`, boolean words after a switch, aliases, `--` and help/version anywhere) and hands
-clap a plain argument list; clap checks it and writes help (`Usage:`, `Arguments:`, `Options:`, `Commands:`) and usage
-errors. `crates/vibest/src/completions` writes the bash, zsh and fish scripts from the same command tree; a flag already
-given is not offered again unless it repeats. A usage error exits 2; its
-stderr names what was wrong, keeps clap's suggestion for a misspelled command or flag, and ends with the usage line; the
-command's help goes to stdout before it, except when a subcommand is missing (the error lists them) or a positional is
-empty. Nothing is coloured when the output is not a terminal. `crates/vibest/tests/help_facts.rs` checks that every
-description, flag, type, allowed value and default the earlier help showed is still on each page. The root page lists the commands under Sessions, Project, Agents & Tools and System, and ends
-with PATHS and FOR AI AGENTS. `-h` prints the same full page as `--help`. `-h`/`--help` and `-v`/`--version` work on
+clap a plain argument list; clap checks it and writes help and usage errors in its own layout. `crates/vibest/src/completions` writes the bash, zsh and fish scripts from the same command tree; a flag already
+given is not offered again unless it repeats. A usage error exits 2. Its stderr is clap's error, which names what was wrong and suggests a misspelled command or flag. When that text has no usage line, the command's usage line is added: clap omits it, and an agent needs it. Nothing is coloured when the output is not a terminal, which is clap's own rule. `crates/vibest/tests/help_facts.rs` checks that every command, flag, alias and description is on its page, not the layout. The root page ends with PATHS and FOR AI AGENTS. `-h` prints the same full page as `--help`, because grammar prints the long help for either. `-h`/`--help` and `-v`/`--version` work on
 every command and anywhere before `--`, help first; a repeated one, or one given a value that is not a boolean word, is a
-usage error. A command that is one vibestd call is generated: `crates/vibest/build.rs` reads
+usage error. There is no `help` subcommand. A command that is one vibestd call is generated: `crates/vibest/build.rs` reads
 `packages/protocol/openapi.json` and turns each operation's `x-cli` extension (written as `described(…, { cli })` next
 to the endpoint in `packages/protocol/src/groups/*.ts`) into a subcommand whose arguments and flags are the request's
 path, query and body fields; `about` is its page and `brief` its line in a listing when the two differ. Query values

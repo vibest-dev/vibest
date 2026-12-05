@@ -58,8 +58,6 @@ struct Cli {
 enum Special {
     #[command(
         about = "Start a session on a task and print its id",
-        override_usage = crate::commands::run::RUN_USAGE,
-        help_template = crate::commands::run::RUN_HELP_TEMPLATE,
         long_about = "Start a session on a task and print its id. Only an agent in a session runs this; a person opens a session with bare vibest. Leave the harness out to use your own harness, provider and model. An execution end sends nothing: the session messages with vibest send, and its latest reply is vibest result. Each session gets its own worktree, detached and on no branch; in a project of several repositories, one worktree of each, side by side. Do not tell the session to make its own worktree, clone or copy. A plugin's harness choice shows on the session in vibest ls"
     )]
     Run(Box<RunCommand>),
@@ -260,122 +258,27 @@ pub fn command() -> clap::Command {
     hidden_commands(visible_command())
 }
 
-const HELP_GROUPS: [(&str, &[&str]); 4] = [
-    (
-        "Sessions",
-        &[
-            "run",
-            "ls",
-            "send",
-            "result",
-            "peek",
-            "interrupt",
-            "stop",
-            "handoff",
-            "archive",
-            "session",
-        ],
-    ),
-    ("Project", &["project", "issue", "attention"]),
-    (
-        "Agents & Tools",
-        &["harness", "agent", "mcp", "automation", "machine", "skill"],
-    ),
-    (
-        "System",
-        &[
-            "status",
-            "onboard",
-            "doctor",
-            "completion",
-            "update",
-            "server",
-            "auth",
-            "secret",
-        ],
-    ),
-];
-
-const SUBCOMMAND_ORDER: [(&str, &[&str]); 3] = [
-    ("issue", &["create", "update", "ls", "get"]),
-    ("attention", &["open", "reply", "resolve", "ls"]),
-    (
-        "automation",
-        &[
-            "create", "ls", "get", "pause", "resume", "update", "remove", "run-now",
-        ],
-    ),
-];
-
-fn ordered(root: clap::Command) -> clap::Command {
-    SUBCOMMAND_ORDER.iter().fold(root, |root, (group, names)| {
-        root.mut_subcommand(group, |group| {
-            names
-                .iter()
-                .enumerate()
-                .fold(group, |group, (order, name)| {
-                    group.mut_subcommand(name, |command| command.display_order(order))
-                })
-        })
-    })
-}
-
-fn grouped_help(root: clap::Command) -> clap::Command {
-    let groups: Vec<String> = HELP_GROUPS
-        .iter()
-        .map(|(title, names)| {
-            let rows: Vec<String> = names
-                .iter()
-                .filter_map(|name| root.find_subcommand(name))
-                .map(|command| {
-                    let about = command.get_about().map(ToString::to_string);
-                    format!("  {:<12}{}", command.get_name(), about.unwrap_or_default())
-                })
-                .collect();
-            format!("{title}:\n{}\n", rows.join("\n"))
-        })
-        .collect();
-    let template = format!(
-        "{{about-with-newline}}\n{{usage-heading}} {{usage}}\n\n{}\nOptions:\n{{options}}{{after-help}}",
-        groups.join("\n")
-    );
-    root.help_template(template)
-}
-
 fn visible_command() -> clap::Command {
-    let root = Cli::command()
-        .disable_help_flag(true)
-        .propagate_version(true)
-        .arg(
-            Arg::new("help")
-                .short('h')
-                .long("help")
-                .action(ArgAction::HelpLong)
-                .global(true)
-                .help("Show help information"),
-        )
-        .arg(
-            Arg::new("version")
-                .short('v')
-                .long("version")
-                .action(ArgAction::Version)
-                .global(true)
-                .help("Show version information"),
-        );
-    grouped_help(ordered(
-        endpoint::ENDPOINTS.iter().fold(
-            root.disable_help_subcommand(true)
-                .version(concat!("v", env!("VIBEST_VERSION"))),
-            |root, endpoint| {
-                let parents = endpoint
-                    .command
-                    .split_last()
-                    .map(|(_, parents)| parents)
-                    .unwrap_or_default();
-                graft(root, parents, endpoint::command(endpoint))
-            },
-        ),
-    ))
+    let root = Cli::command().propagate_version(true).arg(
+        Arg::new("version")
+            .short('v')
+            .long("version")
+            .action(ArgAction::Version)
+            .global(true)
+            .help("Show version information"),
+    );
+    endpoint::ENDPOINTS.iter().fold(
+        root.disable_help_subcommand(true)
+            .version(concat!("v", env!("VIBEST_VERSION"))),
+        |root, endpoint| {
+            let parents = endpoint
+                .command
+                .split_last()
+                .map(|(_, parents)| parents)
+                .unwrap_or_default();
+            graft(root, parents, endpoint::command(endpoint))
+        },
+    )
 }
 
 fn subcommand_path(matches: &ArgMatches) -> (Vec<&str>, &ArgMatches) {
@@ -400,72 +303,23 @@ fn named_command(root: &clap::Command, path: &[String]) -> clap::Command {
     current
 }
 
-fn printable(text: &str) -> String {
-    text.chars()
-        .map(|ch| match ch {
-            '\n' | '\t' => ch.to_string(),
-            _ if ch.is_control() => format!("\\x{:02x}", u32::from(ch)),
-            _ => ch.to_string(),
-        })
-        .collect()
-}
-
-fn empty_value(error: &clap::Error) -> bool {
-    use clap::error::{ContextKind, ContextValue};
-    let choices = matches!(
-        error.get(ContextKind::ValidValue),
-        Some(ContextValue::Strings(values)) if !values.is_empty()
-    );
-    error.kind() != clap::error::ErrorKind::ValueValidation
-        && !choices
-        && matches!(
-            error.get(ContextKind::InvalidValue),
-            Some(ContextValue::String(value)) if value.is_empty()
-        )
-}
-
-fn usage_text(command: &mut clap::Command, rendered: &str) -> String {
-    let text = printable(&rendered.replace("\n\nFor more information, try '--help'.\n", "\n"));
-    if text.contains("\nUsage: ") {
-        text
+fn fail(command: &mut clap::Command, error: &clap::Error) -> ExitCode {
+    let rendered = error.render().to_string();
+    if rendered.contains("\nUsage: ") {
+        let _ = error.print();
     } else {
-        format!("{}\n\n{}\n", text.trim_end(), command.render_usage())
+        crate::write_stderr(&format!(
+            "{}\n{}\n",
+            rendered.trim_end(),
+            command.render_usage()
+        ));
     }
-}
-
-fn usage_failure(mut command: clap::Command, error: &clap::Error, blank: bool) -> ExitCode {
-    let missing = error.kind() == clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand;
-    if !missing && !blank {
-        let _ = command.print_long_help();
-    }
-    let rendered = if missing {
-        let name = command
-            .get_bin_name()
-            .unwrap_or(command.get_name())
-            .to_string();
-        let choices: Vec<&str> = command
-            .get_subcommands()
-            .filter(|sub| !sub.is_hide_set())
-            .map(clap::Command::get_name)
-            .collect();
-        command
-            .error(
-                clap::error::ErrorKind::MissingSubcommand,
-                format!("'{name}' requires a subcommand: {}", choices.join(", ")),
-            )
-            .render()
-            .to_string()
-    } else {
-        error.render().to_string()
-    };
-    crate::write_stderr(&usage_text(&mut command, &rendered));
     ExitCode::from(2)
 }
 
 fn shape_failure(mut command: clap::Command, message: &str) -> ExitCode {
-    let _ = command.print_long_help();
-    crate::write_stderr(&usage_text(&mut command, &format!("error: {message}\n")));
-    ExitCode::from(2)
+    let error = command.error(clap::error::ErrorKind::InvalidValue, message);
+    fail(&mut command, &error)
 }
 
 enum Builtin {
@@ -537,13 +391,13 @@ pub fn run(args: &[&str]) -> ExitCode {
     if let Some(message) = shaped.errors.first() {
         let given = std::iter::once("vibest").chain(args.iter().copied());
         return match command.clone().try_get_matches_from(given) {
-            Err(error) if error.use_stderr() => usage_failure(named(), &error, false),
+            Err(error) if error.use_stderr() => fail(&mut named(), &error),
             _ => shape_failure(named(), message),
         };
     }
     let matches = match command.clone().try_get_matches_from(&shaped.argv) {
         Ok(matches) => matches,
-        Err(error) => return usage_failure(named(), &error, empty_value(&error)),
+        Err(error) => return fail(&mut named(), &error),
     };
     let (path, leaf) = subcommand_path(&matches);
     if let Some(endpoint) = endpoint::find(&path) {
@@ -554,20 +408,14 @@ pub fn run(args: &[&str]) -> ExitCode {
         ["login"] => {
             return match LoginArgs::from_arg_matches(leaf) {
                 Ok(args) => auth::run(&AuthCommand::Login(args)),
-                Err(error) => {
-                    let _ = error.print();
-                    ExitCode::from(2)
-                }
+                Err(error) => fail(&mut named(), &error),
             };
         }
         _ => {}
     }
     match Cli::from_arg_matches(&matches) {
         Ok(cli) => dispatch(cli),
-        Err(error) => {
-            let _ = error.print();
-            ExitCode::from(2)
-        }
+        Err(error) => fail(&mut command.clone(), &error),
     }
 }
 
@@ -625,12 +473,6 @@ mod tests {
             visible_command().render_version(),
             format!("vibest v{}\n", crate::VERSION)
         );
-    }
-
-    #[test]
-    fn usage_errors_escape_control_characters() {
-        assert_eq!(printable("bad\u{1b}[31m\u{0}\t\n"), "bad\\x1b[31m\\x00\t\n");
-        assert_eq!(printable("bad"), "bad");
     }
 
     #[test]
