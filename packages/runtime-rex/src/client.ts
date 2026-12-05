@@ -1,3 +1,4 @@
+import http from "node:http"
 import net from "node:net"
 import os from "node:os"
 
@@ -37,9 +38,9 @@ export const API_REVISION = 31
 const OPEN_TIMEOUT = Duration.seconds(5)
 const CALL_TIMEOUT = Duration.seconds(30)
 
-const PLATFORM = os.platform() === "darwin" ? "macos" : os.platform()
-
 const SUBPROTOCOL = "rex.control.v1"
+
+const PLATFORM = os.platform() === "darwin" ? "macos" : os.platform()
 
 const webSocket = (socketPath: string) =>
   Socket.fromWebSocket(
@@ -48,6 +49,7 @@ const webSocket = (socketPath: string) =>
         () =>
           new WebSocket("ws://localhost/api/control", SUBPROTOCOL, {
             createConnection: () => net.createConnection(socketPath),
+            perMessageDeflate: false,
           }),
       ),
       (ws) => Effect.sync(() => ws.close(1000)),
@@ -60,9 +62,12 @@ const reasonOf = ({ reason, message }: Socket.SocketError) => {
 
   if (Predicate.isTagged(reason, "SocketOpenError") && reason.kind === "Timeout") return "no WebSocket upgrade"
 
-  const cause = "cause" in reason ? reason.cause : undefined
+  const cause = "cause" in reason && Predicate.hasProperty(reason.cause, "message") ? String(reason.cause.message) : ""
 
-  return Predicate.hasProperty(cause, "message") ? String(cause.message) : message
+  if (cause === "Invalid Sec-WebSocket-Accept header") return "the server answered with a wrong Sec-WebSocket-Accept"
+  const status = /^Unexpected server response: (\d+)$/.exec(cause)?.[1]
+
+  return status === undefined ? message : `HTTP/1.1 ${status} ${http.STATUS_CODES[status] ?? ""}`.trimEnd()
 }
 
 export const connect = (socketPath: string): Effect.Effect<Connection, RexError, Scope.Scope> =>
