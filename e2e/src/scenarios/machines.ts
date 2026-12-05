@@ -4,7 +4,7 @@ import path from "node:path"
 import { commandOf } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, type Message, piDir, sendOrReply, text, toolCall } from "../fake-model.ts"
-import { alive, binary, expect, fail, readDb, row, Skip, until, type World } from "../world.ts"
+import { alive, binary, dbAt, expect, fail, needs, row, until, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
 
 type Machine = { name: string; id: string; state: string; reason?: string }
@@ -148,6 +148,43 @@ const hcCore = async (w: World, tag: string, env: Record<string, string | undefi
   return hc
 }
 
+export const cloneB = async (w: World, bRepo: string) => {
+  const cloned = await w.run(w.root, ["git", "clone", "-q", w.origin, bRepo])
+  expect(cloned.code === 0, `git clone: ${cloned.stderr}`)
+
+  for (const [cwd, url] of [
+    [bRepo, "https://example.com/o/shop"],
+    [w.repository, "git@gh-shop:o/shop.git"],
+  ] as const) {
+    const set = await w.run(cwd, ["git", "remote", "set-url", "origin", url])
+    expect(set.code === 0, `git remote set-url: ${set.stderr}`)
+  }
+}
+
+export const vibestOn = (w: World, aEnv: Record<string, string>) => {
+  const onA = (args: ReadonlyArray<string>) => w.run(w.repository, [binary, ...args], { env: aEnv })
+
+  const okA = async (args: ReadonlyArray<string>) => {
+    const r = await onA(args)
+    expect(r.code === 0, `A: vibest ${args.join(" ")} exited ${r.code}: ${r.stderr}${r.stdout}`)
+
+    return r.stdout
+  }
+
+  return { onA, okA }
+}
+
+export const noticesOf =
+  (w: World) =>
+  (id8: string, marker: string, machine = "mb") =>
+    row<{ n: number }>(
+      w,
+      "SELECT count(*) AS n FROM inbox WHERE sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND content LIKE ? AND content LIKE ? AND content LIKE ?",
+      `%<session-id>${id8}</session-id>%`,
+      `%<machine>${machine}</machine>%`,
+      `%done-${marker}%`,
+    )?.n ?? 0
+
 export const setup = async (
   w: World,
   options: {
@@ -158,7 +195,7 @@ export const setup = async (
     readonly aServerBinary?: string
   } = {},
 ) => {
-  for (const bin of ["pi", "hc", "git"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+  needs("pi", "hc", "git")
   w.ownRuntimes.add("hc")
   const bin = path.join(w.root, "bin")
   const b = path.join(w.root, "b")
@@ -192,16 +229,7 @@ export const setup = async (
 
   await fs.writeFile(path.join(bin, "ssh"), fakeSsh(w.root, exports, empty), { mode: 0o755 })
   const bRepo = path.join(b, "shop")
-  const cloned = await w.run(w.root, ["git", "clone", "-q", w.origin, bRepo])
-  expect(cloned.code === 0, `git clone: ${cloned.stderr}`)
-
-  for (const [cwd, url] of [
-    [bRepo, "https://example.com/o/shop"],
-    [w.repository, "git@gh-shop:o/shop.git"],
-  ] as const) {
-    const set = await w.run(cwd, ["git", "remote", "set-url", "origin", url])
-    expect(set.code === 0, `git remote set-url: ${set.stderr}`)
-  }
+  await cloneB(w, bRepo)
 
   const hcB = await hcCore(w, "b", bEnv)
 
@@ -244,36 +272,14 @@ export const setup = async (
     hc: { run: hcA },
     timeoutMs: 60_000,
   })
-  const onA = (args: ReadonlyArray<string>) => w.run(w.repository, [binary, ...args], { env: aEnv })
+  const { onA, okA } = vibestOn(w, aEnv)
 
-  const okA = async (args: ReadonlyArray<string>) => {
-    const r = await onA(args)
-    expect(r.code === 0, `A: vibest ${args.join(" ")} exited ${r.code}: ${r.stderr}${r.stdout}`)
-
-    return r.stdout
-  }
-
-  const bDb = <A>(sql: string, ...args: Array<string>) => {
-    const db = readDb(path.join(bEnv.VIBEST_HOME, "vibest.db"))
-
-    try {
-      return db.query(sql).get(...args) as A | null
-    } finally {
-      db.close()
-    }
-  }
+  const bDb = dbAt(bEnv.VIBEST_HOME)
 
   const identity = async (home: string) =>
     JSON.parse(await fs.readFile(path.join(home, "identity.json"), "utf8")) as { id: string; name: string }
 
-  const notices = (id8: string, marker: string, machine = "mb") =>
-    row<{ n: number }>(
-      w,
-      "SELECT count(*) AS n FROM inbox WHERE sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND content LIKE ? AND content LIKE ? AND content LIKE ?",
-      `%<session-id>${id8}</session-id>%`,
-      `%<machine>${machine}</machine>%`,
-      `%done-${marker}%`,
-    )?.n ?? 0
+  const notices = noticesOf(w)
 
   const run = async (marker: string, machine = "mb") => {
     const printed = JSON.parse(

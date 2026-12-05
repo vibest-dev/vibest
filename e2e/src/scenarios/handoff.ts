@@ -10,8 +10,8 @@ import {
   type AnthropicRequest,
   type Step,
 } from "../fake-model.ts"
-import { alive, expect, row, rows, Skip, until, type World } from "../world.ts"
-import { entryIdOf, lastExecution, needs, recordingModel } from "./delivery.ts"
+import { alive, expect, needs, row, rows, runId, Skip, until, type World } from "../world.ts"
+import { entryIdOf, lastExecution, recordingModel } from "./delivery.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
 type Process = {
@@ -57,7 +57,7 @@ const claudeModel = (answer: (r: AnthropicRequest) => Step | Promise<Step>) =>
   fakeAnthropic((r) => (r.tools.length === 0 || subagentFolder(r.system) === undefined ? "ok" : answer(r)))
 
 const world = async (w: World, name: string, claudeUrl: string, piUrl: string) => {
-  needs()
+  needs("pi", "herdr")
 
   if (!Bun.which("claude")) throw new Skip("claude not on PATH")
   const session = `${w.herdrSession}-${name}`
@@ -71,11 +71,7 @@ const world = async (w: World, name: string, claudeUrl: string, piUrl: string) =
   await w.entry({ cwd: repo, session, processEnv: env })
 
   const run = async (task: string) =>
-    (
-      JSON.parse(
-        await w.okViaEntry(["run", "claude", "--session", session, "--", task], { cwd: repo, timeoutMs: 120_000 }),
-      ) as { id: string }
-    ).id
+    await runId(w, ["claude", "--session", session, "--", task], { cwd: repo, timeoutMs: 120_000 })
 
   const handoff = (id: string, ...flags: Array<string>) =>
     w.vibest(["handoff", id, ...flags], { cwd: repo, timeoutMs: 180_000 })

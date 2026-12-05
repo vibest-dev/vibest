@@ -3,7 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { echoMcpServer } from "../fixtures/echo-mcp.ts"
-import { binary, expect } from "../world.ts"
+import { binary, expect, type World } from "../world.ts"
 import { catalogServer, decisionServer, FAKE_KEY, localProvider, saveKey, start, writeConfig } from "./providers.ts"
 
 const VALUE = "vbe-secret-value-0123456789"
@@ -15,6 +15,22 @@ const holdsQuoted = (text: string) =>
 
 const refusal = (command: string, run: string) =>
   `Forbidden: ${command} is for the user, and agents never handle secret values.\nTell the user to run this in a terminal of their own:\n  ${run}`
+
+const writeEchoMcp = (w: World, url: string) =>
+  fs.writeFile(
+    path.join(w.vibestHome, "mcp.json"),
+    JSON.stringify({
+      mcpServers: {
+        echo: {
+          type: "remote",
+          url,
+          headers: { "x-api-key": "<vibest-secret:echo-token>" },
+          oauth: false,
+          protocol: "legacy",
+        },
+      },
+    }),
+  )
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -208,20 +224,7 @@ const checks: ReadonlyArray<Check> = [
       const echo = echoMcpServer()
 
       try {
-        await fs.writeFile(
-          path.join(w.vibestHome, "mcp.json"),
-          JSON.stringify({
-            mcpServers: {
-              echo: {
-                type: "remote",
-                url: echo.url,
-                headers: { "x-api-key": "<vibest-secret:echo-token>" },
-                oauth: false,
-                protocol: "legacy",
-              },
-            },
-          }),
-        )
+        await writeEchoMcp(w, echo.url)
 
         await w.freshServer()
         await w.ok(["secret", "set", "echo-token"], { stdin: `${VALUE}\n` })
@@ -247,20 +250,7 @@ const checks: ReadonlyArray<Check> = [
       const echo = echoMcpServer()
 
       try {
-        await fs.writeFile(
-          path.join(w.vibestHome, "mcp.json"),
-          JSON.stringify({
-            mcpServers: {
-              echo: {
-                type: "remote",
-                url: echo.url,
-                headers: { "x-api-key": "<vibest-secret:echo-token>" },
-                oauth: false,
-                protocol: "legacy",
-              },
-            },
-          }),
-        )
+        await writeEchoMcp(w, echo.url)
 
         await w.entry()
         await w.ok(["secret", "set", "echo-token"], { stdin: `${QUOTED}\n` })
