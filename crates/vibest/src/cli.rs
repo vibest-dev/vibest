@@ -259,14 +259,25 @@ pub fn command() -> clap::Command {
 }
 
 fn visible_command() -> clap::Command {
-    let root = Cli::command().propagate_version(true).arg(
-        Arg::new("version")
-            .short('v')
-            .long("version")
-            .action(ArgAction::Version)
-            .global(true)
-            .help("Show version information"),
-    );
+    let root = Cli::command()
+        .disable_help_flag(true)
+        .propagate_version(true)
+        .arg(
+            Arg::new("help")
+                .short('h')
+                .long("help")
+                .action(ArgAction::HelpLong)
+                .global(true)
+                .help("Print help"),
+        )
+        .arg(
+            Arg::new("version")
+                .short('v')
+                .long("version")
+                .action(ArgAction::Version)
+                .global(true)
+                .help("Show version information"),
+        );
     endpoint::ENDPOINTS.iter().fold(
         root.disable_help_subcommand(true)
             .version(concat!("v", env!("VIBEST_VERSION"))),

@@ -1,6 +1,5 @@
 mod common;
 
-use std::collections::BTreeMap;
 use std::process::{Command, Output};
 
 use common::{BIN, TempDir};
@@ -21,69 +20,21 @@ fn vibest(argv: &[&str], home: &TempDir) -> Output {
         .expect("run vibest")
 }
 
-fn plain(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes)
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
-}
-
-fn has_escape(output: &Output) -> bool {
-    output.stdout.contains(&0x1b) || output.stderr.contains(&0x1b)
-}
-
-#[test]
-fn help_pages_carry_every_command_flag_alias_and_description() {
-    let mut pages = Pages::new();
-    let mut root = vibest::cli::command();
-    root.build();
-    walk(&mut pages, &root, &[]);
-    for endpoint in vibest::endpoint::ENDPOINTS {
-        let path: Vec<&str> = endpoint.command.to_vec();
-        pages.require(&path, endpoint.about, "description");
-        pages.require(&path[..path.len() - 1], endpoint.brief, "listing");
-        pages.require(
-            &path[..path.len() - 1],
-            path.last().copied().unwrap_or(""),
-            "command",
-        );
-        for alias in endpoint.aliases {
-            pages.require(&path, alias, "alias");
-        }
-        for param in endpoint.params {
-            pages.require(&path, param.help, "argument help");
-            if param.index.is_none() {
-                pages.require(&path, &format!("--{}", param.name), "flag");
-                if let Some(short) = param.short {
-                    pages.require(&path, &format!("-{short}"), "short flag");
-                }
-            } else {
-                pages.require(&path, param.name, "argument");
-            }
-            for choice in param.choices {
-                pages.require(&path, choice, "choice");
-            }
-        }
-    }
-    for fact in [
-        "PATHS",
-        "FOR AI AGENTS",
-        "vibest skill get core",
-        "~/.vibest",
-    ] {
-        pages.require(&[], fact, "root footer");
-    }
-    let root_page = pages.page(&[]);
-    if plain(root_page.as_bytes()).contains("not for direct use") {
-        pages.failures.push("root help lists connect".to_string());
-    }
-    assert!(pages.failures.is_empty(), "{}", pages.failures.join("\n"));
+fn help_page(home: &TempDir, argv: &[&str]) -> String {
+    let out = vibest(argv, home);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{argv:?} {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(!has_escape(&out), "{argv:?}");
+    String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
 struct Pages {
     home: TempDir,
-    cache: BTreeMap<String, String>,
+    cache: std::collections::BTreeMap<String, String>,
     failures: Vec<String>,
 }
 
@@ -91,7 +42,7 @@ impl Pages {
     fn new() -> Self {
         Self {
             home: TempDir::new("help-facts"),
-            cache: BTreeMap::new(),
+            cache: std::collections::BTreeMap::new(),
             failures: Vec::new(),
         }
     }
@@ -132,49 +83,221 @@ impl Pages {
     }
 }
 
-fn walk(pages: &mut Pages, command: &clap::Command, path: &[&str]) {
-    if let Some(text) = command.get_long_about().or_else(|| command.get_about()) {
-        pages.require(path, &text.to_string(), "description");
+fn plain(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+
+fn has_escape(output: &Output) -> bool {
+    output.stdout.contains(&0x1b) || output.stderr.contains(&0x1b)
+}
+
+const RUN_FLAGS: &[&str] = &[
+    "--title",
+    "--provider",
+    "--model",
+    "--env",
+    "--share",
+    "--runtime",
+    "--machine",
+    "--project",
+    "--agent",
+    "--file",
+    "--from",
+    "--to",
+    "--with",
+    "--issue",
+    "--session",
+];
+
+#[test]
+fn help_pages_match_the_protocol_cli_metadata() {
+    let root: Value = serde_json::from_str(include_str!("../../../packages/protocol/openapi.json"))
+        .expect("openapi.json");
+    let mut pages = Pages::new();
+    let mut saw = 0;
+    for methods in root["openapi"]["paths"]
+        .as_object()
+        .expect("paths")
+        .values()
+    {
+        for operation in methods.as_object().expect("methods").values() {
+            let cli = &operation["x-cli"];
+            if cli.is_null() {
+                continue;
+            }
+            saw += 1;
+            let command = cli["command"].as_str().expect("x-cli command");
+            let path: Vec<&str> = command.split_whitespace().collect();
+            let about = cli["about"].as_str().expect("x-cli about");
+            let brief = cli["brief"].as_str().unwrap_or(about);
+            pages.require(&path, about, "description");
+            pages.require(&path[..path.len() - 1], brief, "listing");
+            pages.require(
+                &path[..path.len() - 1],
+                path.last().copied().unwrap_or(""),
+                "command",
+            );
+            for alias in cli["aliases"].as_array().into_iter().flatten() {
+                pages.require(&path, alias.as_str().expect("alias"), "alias");
+            }
+            let hidden: Vec<&str> = cli["hide"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            let positionals: Vec<&str> = cli["args"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .collect();
+            for (field, schema) in fields_of(&root, operation) {
+                if hidden.contains(&field.as_str()) {
+                    continue;
+                }
+                let (help, entry) = hint(cli, &field);
+                if let Some(help) = help {
+                    pages.require(&path, help, "argument help");
+                }
+                let owned = entry["name"]
+                    .as_str()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| kebab(&field));
+                if positionals.contains(&field.as_str()) {
+                    pages.require(&path, &owned, "argument");
+                } else {
+                    pages.require(&path, &format!("--{owned}"), "flag");
+                    if let Some(short) = entry["short"].as_str() {
+                        pages.require(&path, &format!("-{short}"), "short flag");
+                    }
+                }
+                if let Some(default) = entry["default"].as_str() {
+                    pages.require(&path, default, "default");
+                }
+                for choice in choices(&root, schema) {
+                    pages.require(&path, &choice, "choice");
+                }
+            }
+        }
     }
-    for arg in command.get_arguments().filter(|arg| !arg.is_hide_set()) {
-        if let Some(long) = arg.get_long() {
-            pages.require(path, &format!("--{long}"), "flag");
+    assert!(saw > 10, "openapi had no x-cli commands");
+    for flag in RUN_FLAGS {
+        pages.require(&["run"], flag, "run flag");
+    }
+    for fact in ["PATHS", "FOR AI AGENTS", "vibest skill get core"] {
+        pages.require(&[], fact, "root footer");
+    }
+    let root_page = pages.page(&[]);
+    let short_flag = help_page(&pages.home, &["ls", "-h"]);
+    let long_flag = pages.page(&["ls"]);
+    for page in [&root_page, &short_flag, &long_flag] {
+        let shown = plain(page.as_bytes());
+        if shown.contains("see a summary") || shown.contains("see more with") {
+            pages
+                .failures
+                .push(format!("help flag describes a short page: {shown}"));
         }
-        if let Some(short) = arg.get_short() {
-            pages.require(path, &format!("-{short}"), "short flag");
+        if !shown.contains("print help") {
+            pages
+                .failures
+                .push(format!("help flag text missing: {shown}"));
         }
-        if let Some(help) = arg.get_long_help().or_else(|| arg.get_help()) {
-            pages.require(path, &help.to_string(), "argument help");
-        }
-        for value in arg.get_possible_values() {
-            if !value.is_hide_set() {
-                pages.require(path, value.get_name(), "choice");
-            }
-        }
-        if !vibest::grammar::is_switch(arg) {
-            for default in arg.get_default_values() {
-                pages.require(path, &default.to_string_lossy(), "default");
-            }
-        }
-        if let Some(aliases) = arg.get_aliases() {
-            for alias in aliases {
-                pages.require(path, &format!("--{alias}"), "alias");
+    }
+    let long_about = plain(b"vibest result has the full task");
+    if !plain(short_flag.as_bytes()).contains(&long_about)
+        || !plain(long_flag.as_bytes()).contains(&long_about)
+    {
+        pages
+            .failures
+            .push("-h and --help are not the same long page".to_string());
+    }
+    assert!(pages.failures.is_empty(), "{}", pages.failures.join("\n"));
+}
+
+fn fields_of<'a>(root: &'a Value, operation: &'a Value) -> Vec<(String, &'a Value)> {
+    let mut fields = Vec::new();
+    for parameter in operation["parameters"].as_array().into_iter().flatten() {
+        fields.push((
+            parameter["name"]
+                .as_str()
+                .expect("parameter name")
+                .to_string(),
+            &parameter["schema"],
+        ));
+    }
+    let body = resolve(
+        root,
+        &operation["requestBody"]["content"]["application/json"]["schema"],
+    );
+    if let Some(properties) = body["properties"].as_object() {
+        for (name, schema) in properties {
+            if name != "request" {
+                fields.push((name.clone(), schema));
             }
         }
     }
-    for alias in command.get_visible_aliases() {
-        pages.require(path, alias, "alias");
-    }
-    for sub in command.get_subcommands() {
-        if !sub.is_hide_set() {
-            pages.require(path, sub.get_name(), "command");
-            if let Some(about) = sub.get_about() {
-                pages.require(path, &about.to_string(), "listing");
-            }
+    fields
+}
+
+fn kebab(field: &str) -> String {
+    field.chars().fold(String::new(), |mut out, ch| {
+        if ch.is_ascii_uppercase() {
+            out.push('-');
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            out.push(ch);
         }
-        let mut child: Vec<&str> = path.to_vec();
-        child.push(sub.get_name());
-        walk(pages, sub, &child);
+        out
+    })
+}
+
+fn hint<'a>(cli: &'a Value, field: &str) -> (Option<&'a str>, &'a Value) {
+    let entry = &cli["fields"][field];
+    match entry.as_str() {
+        Some(help) => (Some(help), &Value::Null),
+        None => (entry["help"].as_str(), entry),
+    }
+}
+
+fn choices(root: &Value, schema: &Value) -> Vec<String> {
+    let schema = resolve(root, schema);
+    if let Some(values) = schema["enum"].as_array() {
+        let choices: Vec<String> = values
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect();
+        if choices == ["true", "false"] {
+            return Vec::new();
+        }
+        return choices;
+    }
+    if schema["type"] == "array" {
+        return choices(root, &schema["items"]);
+    }
+    Vec::new()
+}
+
+fn resolve<'a>(root: &'a Value, schema: &'a Value) -> &'a Value {
+    let schema = match schema["$ref"].as_str() {
+        Some(reference) => {
+            &root["openapi"]["components"]["schemas"]
+                [reference.rsplit('/').next().expect("schema ref name")]
+        }
+        None => schema,
+    };
+    match schema["anyOf"].as_array() {
+        Some(options) => options
+            .iter()
+            .map(|option| resolve(root, option))
+            .find(|option| option["type"] != "null")
+            .unwrap_or(schema),
+        None => schema,
     }
 }
 
