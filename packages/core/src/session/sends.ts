@@ -23,15 +23,6 @@ export const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const secrets = yield* Secret.Service
 
-  const getRow = (id: string) =>
-    sessionStore
-      .getSession(id)
-      .pipe(
-        Effect.flatMap((session) =>
-          session ? Effect.succeed(session) : Effect.fail(new NoSuchSession({ id, message: `no session ${id}` })),
-        ),
-      )
-
   const send = Effect.fn("Sends.send")(function* (
     id: string,
     message: string,
@@ -39,7 +30,7 @@ export const make = Effect.gen(function* () {
     request?: string,
     steer?: boolean,
   ) {
-    const session = yield* getRow(id)
+    const session = yield* sessionStore.requireSession(id)
 
     if (request !== undefined && (yield* inboxStore.queuedFrom(sender, request))) return false
     const directory = yield* sessionStore.sessionDirectory(id)

@@ -1,4 +1,5 @@
 import { Harness as PluginHarness } from "@vibest/plugin/effect"
+import { writeSystemPrompt } from "@vibest/plugin/effect/launch"
 import { messageOf } from "@vibest/schema/error"
 import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
@@ -48,7 +49,6 @@ import {
   type SystemPromptInput,
   systemPrompt,
   withTask,
-  writeSystemPrompt,
 } from "./system-prompt.ts"
 
 export * as Launcher from "./launcher.ts"

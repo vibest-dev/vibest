@@ -242,7 +242,7 @@ manifest round-trips.
 
 ## Database engine and domain stores
 
-- `packages/core/src/database/` holds the pure domain-agnostic SQLite/ledger engine (`Database.Service` in `database.ts`, `schema.sql.ts`, `rows.ts`, `ledger.ts`, and `migration.ts` + `migration/`). Domain read-model queries and mutations live in independent `Context.Service` stores (`ProjectStore`, `SessionStore`, `InboxStore`, `RemoteStore`) inside `packages/core/src/<domain>/{sql*.ts,store.ts}`, sharing one SQLite connection via `Database.Service` and running writes inside `bus.transaction`. The session row
+- `packages/core/src/database/` holds the pure domain-agnostic SQLite/ledger engine (`Database.Service` in `database.ts`, `schema.sql.ts`, `rows.ts`, and `migration.ts` + `migration/`). Domain read-model queries and mutations live in independent `Context.Service` stores (`ProjectStore`, `SessionStore`, `InboxStore`, `RemoteStore`) inside `packages/core/src/<domain>/{sql*.ts,store.ts}`, sharing one SQLite connection via `Database.Service` and running writes inside `bus.transaction`. The session row
   callers read (`SessionRow`) is built from the read model plus live in-memory state (`SessionLive`). It carries `endedAt`, `parentId`, the current `process`, the `openExecution` (outcome null) and the `lastExecution` (the most recently ended one); a
   session with neither never ran an execution.
 - Writes go through intent methods, one per fact: `startProcess` opens a process, except that it reuses a live process

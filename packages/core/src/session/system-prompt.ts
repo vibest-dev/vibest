@@ -1,24 +1,5 @@
-import {
-  privateTmp,
-  removeSystemPrompt,
-  systemPromptFile,
-  systemPromptRoot,
-  SystemPromptDirUnsafe,
-  UserPlatform,
-  writeSystemPrompt,
-} from "@vibest/plugin/effect/launch"
 import { Mcp } from "@vibest/schema/mcp"
 import { Effect, FileSystem, Hash, Option, Path, Random, Schema } from "effect"
-
-export {
-  privateTmp,
-  removeSystemPrompt,
-  systemPromptFile,
-  systemPromptRoot,
-  SystemPromptDirUnsafe,
-  UserPlatform,
-  writeSystemPrompt,
-}
 
 export const withTask = (system: string, task: string) => `${system}\n\n# Task\n\n${task}`
 
@@ -201,20 +182,13 @@ export const projectText = Effect.fn("projectText")(function* (projectDir: strin
   }
 })
 
-const decodeMcpConfigFile = Schema.decodeUnknownOption(Mcp.ConfigFile)
+const decodeMcpConfigFile = Schema.decodeUnknownOption(Schema.fromJsonString(Mcp.ConfigFile))
 
 const readMcpConfigFile = (fs: FileSystem.FileSystem, filePath: string) =>
   fs.readFileString(filePath).pipe(
-    Effect.map((raw): Record<string, Mcp.ServerConfig> => {
-      try {
-        const parsed: unknown = JSON.parse(raw)
-        const decoded = decodeMcpConfigFile(parsed)
-
-        return Option.isSome(decoded) ? { ...decoded.value.mcpServers } : {}
-      } catch {
-        return {}
-      }
-    }),
+    Effect.map((raw): Record<string, Mcp.ServerConfig> =>
+      Option.match(decodeMcpConfigFile(raw), { onNone: () => ({}), onSome: (file) => ({ ...file.mcpServers }) }),
+    ),
     Effect.orElseSucceed((): Record<string, Mcp.ServerConfig> => ({})),
   )
 

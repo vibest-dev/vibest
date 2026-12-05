@@ -211,17 +211,8 @@ export const make = Effect.gen(function* () {
     }).pipe(seenLocked.withLock(`${terminal.runtime}\n${canonicalTarget(terminal.target)}`))
   })
 
-  const getRow = (id: string) =>
-    sessionStore
-      .getSession(id)
-      .pipe(
-        Effect.flatMap((session) =>
-          session ? Effect.succeed(session) : Effect.fail(new NoSuchSession({ id, message: `no session ${id}` })),
-        ),
-      )
-
   const peek = Effect.fn("Session.peek")(function* (id: string, lines: number) {
-    const session = yield* getRow(id)
+    const session = yield* sessionStore.requireSession(id)
     const terminal = terminalOf(session)
 
     if (exitedAt(session) !== null || terminal === null)
@@ -295,7 +286,7 @@ export const make = Effect.gen(function* () {
     git: undefined,
   })
 
-  const get = Effect.fn("Session.get")((id: string) => getRow(id).pipe(Effect.flatMap(view)))
+  const get = Effect.fn("Session.get")((id: string) => sessionStore.requireSession(id).pipe(Effect.flatMap(view)))
 
   const list = Effect.fn("Session.list")((filter: SessionFilter = {}) =>
     sessionStore

@@ -201,10 +201,7 @@ const currentOf = (row: ProcessColumns): Current => {
     ended: row.endedAt,
     terminal,
     harnessSessionId: row.harnessSessionId,
-    integration:
-      row.integrationVersion === null || row.integrationProtocol === null
-        ? undefined
-        : { version: row.integrationVersion, protocol: row.integrationProtocol },
+    integration: integrationOf(row),
     readyAt: row.readyAt,
   }
 }
@@ -255,11 +252,6 @@ export const allocateExecution = (
     return executionId
   })
 
-export const observable = (sql: SqlClient.SqlClient, id: string) =>
-  sql<{ ok: number }>`SELECT 1 AS ok FROM session s WHERE s.id = ${id} AND s.ended_at IS NULL`.pipe(
-    Effect.map((rows) => rows.length > 0),
-  )
-
 export const isLiveSession = (sql: SqlClient.SqlClient, id: string) =>
   sql`SELECT 1 FROM session WHERE id = ${id} AND ended_at IS NULL`.pipe(Effect.map((rows) => rows.length > 0))
 
@@ -291,8 +283,7 @@ export const nearestAlive = (sql: SqlClient.SqlClient, id: string): Effect.Effec
 
       if (creator === undefined || "remote" in creator) return creator
 
-      if ((yield* sql`SELECT 1 FROM session WHERE id = ${creator.local} AND ended_at IS NULL`).length > 0)
-        return creator
+      if (yield* isLiveSession(sql, creator.local)) return creator
       current = creator.local
     }
   }).pipe(Effect.orDie)

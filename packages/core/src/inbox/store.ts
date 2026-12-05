@@ -8,14 +8,7 @@ import { Database } from "../database/database.ts"
 import { type NewInboxRow } from "../database/rows.ts"
 import { Projectors } from "../reactor.ts"
 import { nextBatch } from "../runtime/batch.ts"
-import {
-  allocateExecution,
-  fromOldProcess,
-  isLiveSession,
-  observable,
-  openExecution,
-  startedAt,
-} from "../session/sql.ts"
+import { allocateExecution, fromOldProcess, isLiveSession, openExecution, startedAt } from "../session/sql.ts"
 import {
   confirm,
   confirmBatch,
@@ -58,7 +51,7 @@ export const make = Effect.gen(function* () {
 
   const takeable = (sessionId: string, process: number | undefined) =>
     Effect.gen(function* () {
-      if (!(yield* observable(sql, sessionId)) || (yield* fromOldProcess(sql, sessionId, process))) return undefined
+      if (!(yield* isLiveSession(sql, sessionId)) || (yield* fromOldProcess(sql, sessionId, process))) return undefined
 
       if ((yield* openExecution(sql, sessionId)) !== undefined) return undefined
       const pending = yield* findSend(sql, sessionId, "pending")

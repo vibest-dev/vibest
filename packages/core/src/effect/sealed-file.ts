@@ -22,18 +22,6 @@ export type Envelope = typeof Envelope.Type
 
 export class SealedFileError extends Data.TaggedError("SealedFileError")<{ readonly message: string }> {}
 
-export interface Options {
-  readonly dataFile: string
-  readonly keyFile: string
-  readonly keyEnv: string
-}
-
-export interface Interface {
-  readonly readPrivate: (target: string) => Effect.Effect<Option.Option<string>, SealedFileError>
-  readonly seal: (plaintext: string, aad: string) => Effect.Effect<Envelope, SealedFileError>
-  readonly open: (envelope: Envelope, aad: string) => Effect.Effect<string, SealedFileError>
-}
-
 const failure = (message: string) => new SealedFileError({ message })
 
 const fromMessage = (error: { readonly message: string }) => failure(error.message)
@@ -57,7 +45,7 @@ export const decodeKey = (text: string, message: string) =>
 
 const crypto = Aead.layerWebCrypto.pipe(Layer.provideMerge(SecureRandom.layerWebCrypto))
 
-export const make = (options: Options) =>
+export const make = (options: { readonly dataFile: string; readonly keyFile: string; readonly keyEnv: string }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -140,5 +128,5 @@ export const make = (options: Options) =>
         return new TextDecoder().decode(plaintext)
       })
 
-    return { readPrivate, seal, open } satisfies Interface
+    return { readPrivate, seal, open }
   }).pipe(Effect.provide(crypto))

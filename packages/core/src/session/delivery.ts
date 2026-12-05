@@ -173,17 +173,8 @@ export const make = Effect.gen(function* () {
     )
   })
 
-  const getRow = (id: string) =>
-    sessionStore
-      .getSession(id)
-      .pipe(
-        Effect.flatMap((session) =>
-          session ? Effect.succeed(session) : Effect.fail(new NoSuchSession({ id, message: `no session ${id}` })),
-        ),
-      )
-
   const deliver = Effect.fn("Delivery.deliver")(function* (id: string) {
-    const session = yield* getRow(id)
+    const session = yield* sessionStore.requireSession(id)
 
     if (archived(session)) return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
 
@@ -256,11 +247,11 @@ export const make = Effect.gen(function* () {
   })
 
   const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number) {
-    const known = yield* getRow(id)
+    const known = yield* sessionStore.requireSession(id)
 
     return yield* locked(id)(
       Effect.gen(function* () {
-        const session = yield* getRow(id)
+        const session = yield* sessionStore.requireSession(id)
         const h = yield* runtimes.route(runtimeOf(session))
         const terminal = terminalOf(session)?.target
         const execution = yield* sessionStore.openExecution(id)
@@ -325,14 +316,7 @@ export const make = Effect.gen(function* () {
   ) {
     const now = at ?? (yield* Clock.currentTimeMillis)
     const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
-    const activity = text.trim() === ""
-    yield* sessionStore.startObserved(
-      id,
-      prompting || activity ? undefined : text,
-      now,
-      process,
-      !prompting && activity,
-    )
+    yield* sessionStore.startObserved(id, prompting || text.trim() === "" ? undefined : text, now, process)
   })
 
   const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: string, execution: number) {

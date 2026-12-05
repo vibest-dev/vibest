@@ -6,6 +6,7 @@ import { SecureRandom } from "effect/crypto"
 import { Hex } from "effect/encoding"
 
 import { type ProcessStart, type SessionRow } from "../database/rows.ts"
+import { Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { ALLOCATION_LEAF, ALLOCATION_NAME_ATTEMPTS, safeRepositoryDirectory } from "../paths.ts"
 import { type Routing } from "../plugin.ts"
@@ -53,6 +54,7 @@ export const attachmentNames = (names: ReadonlyArray<string>) => {
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const runtimes = yield* Runtimes.Service
+  const harness = yield* Harness.Service
   const harnesses = yield* Harnesses.Service
   const layout = yield* Layout
   const fs = yield* FileSystem.FileSystem
@@ -76,11 +78,15 @@ export const make = Effect.gen(function* () {
       } satisfies ProcessStart
     })
 
-  const provided = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service>) =>
+  const provided = <A, E>(
+    effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service | Harness.Service | Harnesses.Service>,
+  ) =>
     effect.pipe(
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
       Effect.provideService(Git.Service, git),
+      Effect.provideService(Harness.Service, harness),
+      Effect.provideService(Harnesses.Service, harnesses),
     )
 
   const machinesListing = machines(

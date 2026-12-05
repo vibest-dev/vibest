@@ -1,5 +1,11 @@
 import { Harness as PluginHarness, type Launch } from "@vibest/plugin/effect"
-import { launchLine, SHELL_HANDOFF } from "@vibest/plugin/effect/launch"
+import {
+  launchLine,
+  SHELL_HANDOFF,
+  SystemPromptDirUnsafe,
+  systemPromptRoot,
+  writeSystemPrompt,
+} from "@vibest/plugin/effect/launch"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import { LaunchFailed, HarnessUnavailable, type HarnessId } from "@vibest/schema/session"
 import { Effect, FileSystem } from "effect"
@@ -10,15 +16,7 @@ import type { AgentDefinition, AgentsDomain } from "../plugin/domains.ts"
 import { type Runtime, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
 import { KEY_ENV } from "../secret/store.ts"
-import {
-  configuredMcpServers,
-  projectText,
-  SystemPromptDirUnsafe,
-  systemPrompt,
-  systemPromptRoot,
-  writeSystemPrompt,
-  withTask,
-} from "../session/system-prompt.ts"
+import { configuredMcpServers, projectText, systemPrompt, withTask } from "../session/system-prompt.ts"
 import { Agents, unknownAgent } from "./registry.ts"
 
 export { launchLine, type Launch }
