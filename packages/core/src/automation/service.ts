@@ -109,7 +109,13 @@ export const make = Effect.gen(function* () {
   const cancel = (key: string): Effect.Effect<void> => FiberMap.remove(timers, key)
 
   const resolveMcpScope = (sessionId: string) => sessionMcpScope(sessionStore, agents, sessionId)
-  const notifyPaused = AutomationNotice.make({ sessions, attention, projectOf: (info) => projectOfAutomation(info) })
+
+  const notifyPaused = AutomationNotice.make({
+    sessions,
+    attention,
+    projectOf: (info) => projectOfAutomation(info),
+    entryOf: (projectId) => sessionStore.latestRoot(projectId).pipe(Effect.map((entry) => entry?.id)),
+  })
 
   const { pauseWith, executeRow } = createExecutor({ store, notifyPaused, codemode, sessions, resolveMcpScope })
 
@@ -124,25 +130,28 @@ export const make = Effect.gen(function* () {
     resolveMcpScope,
   })
 
-  const projectOfDirectory = (directory: string): Effect.Effect<string> =>
+  const projectOfDirectory = (directory: string): Effect.Effect<AutomationNotice.Project> =>
     locateProject(directory).pipe(
       Effect.flatMap((located) => resolveProject(projectStore, located)),
-      Effect.map((project) => project.id),
       Effect.provideService(FileSystem.FileSystem, fs),
       Effect.provideService(Path.Path, path),
       Effect.provideService(Git.Service, git),
-      Effect.orElseSucceed(() => directory),
+      Effect.orElseSucceed(() => ({ id: directory, directory })),
     )
 
   const resolveProjectId = (directory: string, explicitProjectId?: string): Effect.Effect<string> =>
-    explicitProjectId !== undefined ? Effect.succeed(explicitProjectId) : projectOfDirectory(directory)
+    explicitProjectId !== undefined
+      ? Effect.succeed(explicitProjectId)
+      : projectOfDirectory(directory).pipe(Effect.map((project) => project.id))
 
-  const projectOfAutomation = (info: Automation.Info): Effect.Effect<string> =>
+  const projectOfAutomation = (info: Automation.Info): Effect.Effect<AutomationNotice.Project> =>
     projectStore
       .projectDirectory(info.projectId)
       .pipe(
         Effect.flatMap((directory) =>
-          directory === undefined ? projectOfDirectory(info.directory) : Effect.succeed(info.projectId),
+          directory === undefined
+            ? projectOfDirectory(info.directory)
+            : Effect.succeed({ id: info.projectId, directory }),
         ),
       )
 

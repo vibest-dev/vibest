@@ -66,9 +66,14 @@ automation (the startup check of AUTO9, an invalid result, a failed handoff, rep
 stream) goes through one notice: a message from vibest to the creating session that names the automation (id, name,
 trigger), gives the reason (the check errors or the bounded last output), and lists the commands to repair it without
 asking: `vibest mcp ls --types` for the tools a script can call now, `vibest automation get <id>` for the script and its
-output, `vibest automation update <id> --code-file <file>`, or `vibest automation remove <id>`. When no session created the
-automation, or that session is archived or gone, the notice opens an item in the user's attention queue of the
-automation's project instead, so the user can hand it to a session.
+output, `vibest automation update <id> --code-file <file>`, or `vibest automation remove <id>`. Exactly one party is told,
+once, at the moment of the pause, in this order: (1) the creating session, when it is live or resumable (not archived);
+(2) only when the creator cannot be reached, the automation's target: a target session (`--session`) that is not archived
+receives the notice, and a target agent (`--agent`) is started the way a trigger starts it, under the project's entry
+session, with the notice as its task; (3) only when neither can take it (no creator, the target session archived or gone,
+or no entry session to start the agent under), an item in the user's attention queue of the automation's project, so the
+user can hand it to a session. The automation stays paused in every case, so the target is activated once per pause, not
+on every failure, and a manual run of an automation that is already paused tells no one again; transient failures keep their backoff and reach this path only when they pause the automation.
 
 `vibest automation update <id>` (`PATCH /api/automation/:id`) changes an automation in place and keeps its id, name,
 creator, state and run history. It takes the fields of create that can change: a new schedule trigger (`--at`, `--every`
@@ -76,7 +81,9 @@ or `--cron`, with `--tz`), which recomputes the next due time; a new script (`--
 automation or a new prompt (`--prompt`) of a prompt automation; and a new target (`--session` or `--agent`). Only the
 given fields change. A new script gets the same check as create and is refused with the errors when it fails; when it
 passes, the failure count and backoff are cleared and a paused automation resumes. An event automation keeps its event
-trigger. Working means a script that fails at run pauses the automation, its creating session receives the notice, after
+trigger. Working means a script that fails at run pauses the automation, its creating session receives the notice; with the
+creating session archived, a target session receives the notice, an `--agent` target is started with it, and an automation
+whose target session is archived too becomes an attention item; after
 `automation update` with a working script the automation is active and its next run succeeds, and an hourly automation
 updated to a one-second interval keeps its id and fires on the new interval.
 
