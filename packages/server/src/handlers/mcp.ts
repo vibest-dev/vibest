@@ -5,8 +5,8 @@ import { UserCaller } from "@vibest/protocol/middleware"
 import { Effect, Option } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
+import { agentOutput } from "./agent-output.ts"
 import * as CallerChecks from "./caller.ts"
-import { agentRedaction } from "./redaction.ts"
 
 export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handlers) =>
   Effect.gen(function* () {
@@ -71,15 +71,15 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
             }),
           ),
           Effect.flatMap((result) =>
-            agentRedaction.pipe(
-              Effect.flatMap((redact) =>
+            agentOutput.pipe(
+              Effect.flatMap(({ redact, projectId }) =>
                 toolOutput.truncateCallResult({
                   redact,
                   server: params.server,
                   tool: params.tool,
                   result,
                   maxBytes: payload.maxBytes,
-                  scratchpadDir: payload.scratchpadDir,
+                  projectId,
                 }),
               ),
             ),
@@ -106,15 +106,15 @@ export const McpHandler = HttpApiBuilder.group(VibestApi, "server.mcp", (handler
             }),
           ),
           Effect.flatMap((result) =>
-            agentRedaction.pipe(
-              Effect.flatMap((redact) =>
+            agentOutput.pipe(
+              Effect.flatMap(({ redact, projectId }) =>
                 toolOutput.truncateResourceResult({
                   redact,
                   server: params.server,
                   uri: payload.uri,
                   result,
                   maxBytes: payload.maxBytes,
-                  scratchpadDir: payload.scratchpadDir,
+                  projectId,
                 }),
               ),
             ),
