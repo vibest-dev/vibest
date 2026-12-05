@@ -133,7 +133,7 @@ const fakeServer = (revision: number, closeAfterWelcome = false) =>
       }),
   )
 
-describe("runtime-rex against a Rex server older than API revision 18", () => {
+describe("runtime-rex against a Rex server older than API revision 31", () => {
   it.live("reports blocked with a restart hint and refuses to open", () =>
     Effect.gen(function* () {
       const { socket } = yield* fakeServer(11)
@@ -160,17 +160,17 @@ describe("runtime-rex against a Rex server older than API revision 18", () => {
 })
 
 describe("a rex.control.v1 connection", () => {
-  it.live("asks for API revision 18 in its hello, so Rex pages large replies", () =>
+  it.live("asks for API revision 31 in its hello, so Rex pages large replies", () =>
     Effect.gen(function* () {
-      const { socket, hellos } = yield* fakeServer(18)
+      const { socket, hellos } = yield* fakeServer(31)
       yield* connect((endpoint) => NodeSocket.makeNet({ path: endpoint }), socket)
-      assert.strictEqual(JSON.parse(hellos[0] ?? "{}").api_revision, 18)
+      assert.strictEqual(JSON.parse(hellos[0] ?? "{}").api_revision, 31)
     }).pipe(Effect.scoped),
   )
 
   it.live("fails a call at once with unreachable after the server closed the connection", () =>
     Effect.gen(function* () {
-      const { socket } = yield* fakeServer(18, true)
+      const { socket } = yield* fakeServer(31, true)
       const connection = yield* connect((endpoint) => NodeSocket.makeNet({ path: endpoint }), socket)
       yield* Effect.sleep("200 millis")
 

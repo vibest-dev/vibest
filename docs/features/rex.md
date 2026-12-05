@@ -1,6 +1,6 @@
 # Rex runtime
 
-Agents can run in Rex blocks (Superlogical Rex 0.1.0, API revision 18 or newer). Each capability below says what it is and
+Agents can run in Rex blocks (Superlogical Rex 1.0.0, API revision 31 or newer). Each capability below says what it is and
 when it counts as working.
 
 ## RX1. Agents in Rex without naming it
