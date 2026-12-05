@@ -209,14 +209,6 @@ const sessionFlow = (runtime: Runtime) => async (w: World, evidence: string) => 
     await c.vibest(["interrupt", id])
     await c.until(id, "the slow execution interrupted", () => c.outcomes(id).at(-1) === "interrupted", 60_000)
 
-    const conversation = row<{ c: string | null }>(
-      w,
-      `SELECT harness_session_id AS c FROM ${SESSIONS} s WHERE id = ?`,
-      id,
-    )?.c
-
-    await w.writeEvidence(path.join(evidence, `codex-${runtime}-conversation.txt`), `${conversation ?? "(none)"}\n`)
-
     await c.closePane(id)
     await c.until(
       id,
@@ -226,35 +218,26 @@ const sessionFlow = (runtime: Runtime) => async (w: World, evidence: string) => 
     )
     await c.vibest(["send", id, "--", "Reply with CODEX-AFTER-CLOSE"])
 
-    if (conversation) {
-      await c.until(id, "the resumed execution completed", () => c.outcomes(id).at(-1) === "completed")
-      const after = c.asked("CODEX-AFTER-CLOSE").at(-1) ?? []
-      expect(
-        after.some((text) => text.includes("CODEX-ONE")),
-        `the resumed codex lost its conversation: ${JSON.stringify(after)}`,
-      )
-    } else {
-      const status = () =>
-        rows<{ s: string }>(
-          w,
-          "SELECT status AS s FROM inbox WHERE recipient_session_id = ? ORDER BY id DESC LIMIT 1",
-          id,
-        )[0]?.s
+    const status = () =>
+      rows<{ s: string }>(
+        w,
+        "SELECT status AS s FROM inbox WHERE recipient_session_id = ? ORDER BY id DESC LIMIT 1",
+        id,
+      )[0]?.s
 
-      const notices = () =>
-        rows<{ c: string }>(
-          w,
-          "SELECT content AS c FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
-          id,
-        ).map((r) => r.c)
+    const notices = () =>
+      rows<{ c: string }>(
+        w,
+        "SELECT content AS c FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
+        id,
+      ).map((r) => r.c)
 
-      await c.until(id, "the send after the pane closed refused", () => status() === "failed", 60_000)
-      expect(
-        notices().some((n) => n.includes("exited before the runtime reported its session id")),
-        JSON.stringify(notices()),
-      )
-      expect(c.asked("CODEX-AFTER-CLOSE").length === 0, "a new codex took the message")
-    }
+    await c.until(id, "the send after the pane closed refused", () => status() === "failed", 60_000)
+    expect(
+      notices().some((n) => n.includes("exited before the runtime reported its session id")),
+      JSON.stringify(notices()),
+    )
+    expect(c.asked("CODEX-AFTER-CLOSE").length === 0, "a new codex took the message")
   } finally {
     await c.close(ids)
   }
@@ -289,7 +272,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H20",
     covers: ["H18"],
     title:
-      "codex on herdr-core (its OSC 7501 state): vibest run codex completes on the runtime's state and says reply collection is not available; a send while idle is typed after the draft in its input is cleared and completes; vibest interrupt interrupts; after its terminal closes a send resumes the conversation when the runtime reported its id, else is refused naming the reason",
+      "codex on herdr-core (its OSC 7501 state): vibest run codex completes on the runtime's state and says reply collection is not available; a send while idle is typed after the draft in its input is cleared and completes; vibest interrupt interrupts; after its terminal closes a send is refused naming the reason, since no runtime reports its session id",
     run: sessionFlow("hc"),
   },
   {
