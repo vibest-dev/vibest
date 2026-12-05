@@ -2,7 +2,7 @@ import type { CodeMode } from "@vibest/schema/codemode"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp } from "@vibest/schema/mcp"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Option, Path, Predicate, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
 import { Spill } from "./spill.ts"
@@ -154,7 +154,7 @@ export interface TruncateCallInput {
   readonly result: Mcp.CallResult
   readonly maxBytes?: number | undefined
   readonly maxLines?: number | undefined
-  readonly scratchpadDir?: string | undefined
+  readonly projectId?: string | undefined
 }
 
 export type Redaction = (text: string) => string
@@ -201,14 +201,14 @@ export interface TruncateResourceInput {
   readonly result: Mcp.ReadResourceResult
   readonly maxBytes?: number | undefined
   readonly maxLines?: number | undefined
-  readonly scratchpadDir?: string | undefined
+  readonly projectId?: string | undefined
 }
 
 export interface TruncateExecutionOptions {
   readonly redact?: Redaction | undefined
   readonly maxBytes?: number | undefined
   readonly maxLines?: number | undefined
-  readonly scratchpadDir?: string | undefined
+  readonly projectId?: string | undefined
 }
 
 export interface Interface {
@@ -225,12 +225,22 @@ export class Service extends Context.Service<Service, Interface>()("vibest/ToolO
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const layout = yield* Layout
     const spill = yield* Spill.Service
     const defaultDir = path.join(layout.home, DIRECTORY)
 
-    yield* Effect.forkScoped(spill.cleanup(defaultDir))
+    const projects = yield* fs
+      .readDirectory(layout.scratchRoot)
+      .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+
+    yield* Effect.forkScoped(
+      Effect.forEach([defaultDir, ...projects.map(layout.scratchpadDir)], spill.cleanup, { discard: true }),
+    )
+
+    const directoryFor = (projectId: string | undefined) =>
+      projectId === undefined ? defaultDir : layout.scratchpadDir(projectId)
 
     const saveMedia = (directory: string, label: string, bytes: Uint8Array, mimeType: string) =>
       spill.save({ directory, label, extension: extensionForMime(mimeType), content: bytes }).pipe(
@@ -298,7 +308,7 @@ export const layer = Layer.effect(
       if (input.result.truncated !== undefined) return input.result
       const maxBytes = input.maxBytes ?? MAX_BYTES
       const maxLines = input.maxLines ?? MAX_LINES
-      const targetDir = input.scratchpadDir ?? defaultDir
+      const targetDir = directoryFor(input.projectId)
 
       const normalizedContent: Array<Mcp.CallContent> = []
       let savedMediaFile: string | undefined
@@ -380,7 +390,7 @@ export const layer = Layer.effect(
       if (input.result.truncated !== undefined) return input.result
       const maxBytes = input.maxBytes ?? MAX_BYTES
       const maxLines = input.maxLines ?? MAX_LINES
-      const targetDir = input.scratchpadDir ?? defaultDir
+      const targetDir = directoryFor(input.projectId)
 
       const normalizedContents: Array<Mcp.ResourceContent> = []
       let savedBlobFile: string | undefined
@@ -451,7 +461,7 @@ export const layer = Layer.effect(
       if (result.truncated !== undefined) return result
       const maxBytes = options?.maxBytes ?? MAX_BYTES
       const maxLines = options?.maxLines ?? MAX_LINES
-      const targetDir = options?.scratchpadDir ?? defaultDir
+      const targetDir = directoryFor(options?.projectId)
 
       const redact = options?.redact ?? unredacted
       const logsText = redact(result.logs.join("\n"))
@@ -523,5 +533,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Spill.node, PlatformNode.path, PlatformNode.layout],
+  deps: [Spill.node, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.layout],
 })

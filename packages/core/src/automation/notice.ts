@@ -97,7 +97,10 @@ export const make =
       }).pipe(
         Effect.asVoid,
         Effect.tapError((error) =>
-          Effect.logWarning("automation paused notice: the target agent did not start", error),
+          Effect.logWarning("automation paused notice: the target agent did not start", {
+            "automation.id": info.id,
+            cause: error,
+          }),
         ),
         Effect.catch(() => askUser),
       )

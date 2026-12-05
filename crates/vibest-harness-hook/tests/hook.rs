@@ -323,7 +323,7 @@ fn fails_after_four_503_attempts_and_logs() {
     let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
     assert!(
         log.contains(
-            "vibest: agy /api/hook/agy/guard of session ses_503 did not reach vibestd (http=503: draining)"
+            "message=\"did not reach vibestd\" harness=agy route=/api/hook/agy/guard session.id=ses_503 detail=\"http=503: draining\""
         ),
         "unexpected log: {log}"
     );
@@ -350,7 +350,7 @@ fn missing_socket_reports_unreachable_and_logs_enoent() {
     let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
     assert!(
         log.contains(
-            "vibest: hook /api/hook/ready of session ses_missing did not reach vibestd (ENOENT:"
+            "message=\"did not reach vibestd\" harness=hook route=/api/hook/ready session.id=ses_missing detail=\"ENOENT:"
         ),
         "unexpected log: {log}"
     );
@@ -377,7 +377,7 @@ fn stale_socket_reports_unreachable_and_logs_econnrefused() {
 
     let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
     assert!(
-        log.contains("did not reach vibestd (ECONNREFUSED:"),
+        log.contains("did not reach vibestd\" harness=") && log.contains("detail=\"ECONNREFUSED:"),
         "unexpected log: {log}"
     );
 }
@@ -417,7 +417,7 @@ fn status_409_does_not_retry() {
     let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
     assert!(
         log.contains(
-            "vibest: cursor /api/hook/cursor/guard of session ses_409 did not reach vibestd (http=409: protocol mismatch)"
+            "message=\"did not reach vibestd\" harness=cursor route=/api/hook/cursor/guard session.id=ses_409 detail=\"http=409: protocol mismatch\""
         ),
         "unexpected log: {log}"
     );
@@ -454,7 +454,7 @@ fn connection_reset_does_not_retry() {
 
     let log = fs::read_to_string(home.log_path()).expect("read vibestd.log");
     assert!(
-        log.contains("did not reach vibestd (ECONNRESET:"),
+        log.contains("did not reach vibestd\" harness=") && log.contains("detail=\"ECONNRESET:"),
         "unexpected log: {log}"
     );
 }

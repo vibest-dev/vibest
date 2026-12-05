@@ -14,6 +14,7 @@ import { Context, Deferred, Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import { Kind } from "../machine/kind.ts"
+import { Requests } from "../requests.ts"
 import { stopOnce as stopServer } from "../stop.ts"
 import { UpdateCheck } from "../update-check.ts"
 
@@ -67,6 +68,7 @@ export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (h
       .handle("server.concurrency", () =>
         Effect.map(concurrency.rules, (rules) => ({ ...rules, max: rules.max ?? null })),
       )
+      .handle("server.requests", () => Requests.list)
       .handle("daemon.stop", ({ payload: { instance } }) =>
         Effect.gen(function* () {
           const c = yield* Caller

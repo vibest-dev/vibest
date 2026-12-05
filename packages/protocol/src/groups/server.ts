@@ -23,6 +23,17 @@ export const ServerGroup = HttpApiGroup.make("server.server")
       .annotateMerge(OpenApi.annotations({ identifier: "server.concurrency", summary: "Concurrency rules" })),
   )
   .add(
+    HttpApiEndpoint.get("server.requests", "/api/server/requests", {
+      success: Schema.Array(
+        Schema.Struct({ method: Schema.String, route: Schema.String, status: Schema.Number, count: Schema.Number }),
+      ),
+    })
+      .middleware(ProtocolMiddleware)
+      .annotateMerge(
+        OpenApi.annotations({ identifier: "server.requests", summary: "Requests answered since vibestd started" }),
+      ),
+  )
+  .add(
     HttpApiEndpoint.post("daemon.stop", "/api/daemon/stop", {
       payload: Schema.Struct({ instance: Schema.String }),
       success: Schema.Struct({ instance: Schema.String }),
