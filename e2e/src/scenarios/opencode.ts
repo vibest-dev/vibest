@@ -3,12 +3,12 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { ask, piDir, reply, text } from "../fake-model.ts"
-import { expect, row, Skip, until, type World } from "../world.ts"
+import { expect, row, runtimeOf, Skip, until, type World } from "../world.ts"
 import { hcKey } from "./cursor.ts"
 import { recordingModel } from "./delivery.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
-import { rexServer, runtimeOf } from "./rex.ts"
+import { rexServer } from "./rex.ts"
 
 type Listed = { harness: string; available: boolean; version?: string | null; minVersion?: string | null }
 
