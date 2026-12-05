@@ -23,10 +23,15 @@ Every listing command is `ls` (`vibest ls` and `vibest <group> ls`), with no `li
 ## Help
 
 `vibest --help` is the map, not the manual; `vibest <command> --help` is the manual. clap parses every command line and
-writes help, usage errors (exit 2) and completions. A command that is one vibestd call is generated: `crates/vibest/build.rs`
-reads `packages/protocol/openapi.json` and turns each operation's `x-cli` extension (written with `cli()` next to the
-endpoint in `packages/protocol/src/groups/*.ts`) into a subcommand whose arguments and flags are the request's path,
-query and body fields. The other commands are clap types in `crates/vibest/src/cli.rs` and their command modules.
+writes help (`Usage:`, `Arguments:`, `Options:`, `Commands:`), usage errors (`error: …` on stderr after the command's
+help, exit 2) and completions. The root page lists the commands under Sessions, Project, Agents & Tools and System, and ends
+with PATHS and FOR AI AGENTS. `-h` prints the same full page as `--help`. `-h`/`--help` and `-v`/`--version` work on
+every command and anywhere before `--`, help first; a repeated one, or one given a value that is not a boolean word, is a
+usage error. A command that is one vibestd call is generated: `crates/vibest/build.rs` reads
+`packages/protocol/openapi.json` and turns each operation's `x-cli` extension (written as `described(…, { cli })` next
+to the endpoint in `packages/protocol/src/groups/*.ts`) into a subcommand whose arguments and flags are the request's
+path, query and body fields; `about` is its page and `brief` its line in a listing when the two differ. The other
+commands are clap types in `crates/vibest/src/cli.rs` and their command modules.
 `packages/cli/test/help-and-skills.test.ts` checks the root page (`connect` hidden since another machine's vibestd
 runs it, the paths and the agent section last).
 
