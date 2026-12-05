@@ -7,7 +7,7 @@ use std::fmt;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -54,6 +54,10 @@ impl std::error::Error for ConnectError {
             Self::AgentForbidden { .. } | Self::IncompatiblePeerMagic => None,
         }
     }
+}
+
+pub fn resolve_socket_path() -> PathBuf {
+    socket_path_in(&vibest_home())
 }
 
 fn probe_socket(socket_path: &Path) -> Result<(), ConnectError> {
@@ -491,7 +495,7 @@ pub fn run_from_stdio() -> Result<(), ConnectError> {
     if let Some(session_id) = agent_session_from_env() {
         return Err(ConnectError::AgentForbidden { session_id });
     }
-    let socket_path = socket_path_in(&vibest_home());
+    let socket_path = resolve_socket_path();
     serve_pipe(&socket_path, io::stdin(), io::stdout())
 }
 
