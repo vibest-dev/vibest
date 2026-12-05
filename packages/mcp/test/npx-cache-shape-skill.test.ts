@@ -1,9 +1,7 @@
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 
 import { BunServices } from "@effect/platform-bun"
-import { Secret } from "@vibest/core/secret/secret"
 import { Spill } from "@vibest/core/spill"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Layout } from "@vibest/schema/layout"
@@ -14,38 +12,13 @@ import { describe, expect, it } from "vitest"
 
 import { McpMetadataCache } from "../src/metadata-cache.ts"
 import { NpxResolver } from "../src/npx-resolver.ts"
-
-const noSecrets = Layer.succeed(
-  Secret.Service,
-  Secret.Service.of({
-    list: Effect.die("unused"),
-    reveal: () => Effect.die("unused"),
-    set: () => Effect.die("unused"),
-    remove: () => Effect.die("unused"),
-    known: Effect.die("unused"),
-    redact: (text) => text,
-    redactJson: (text) => text,
-    resolve: () => Effect.die("unused"),
-    read: () => Effect.die("unused"),
-    write: () => Effect.die("unused"),
-  }),
-)
+import { noSecrets, withTempDirAsync } from "./support.ts"
 
 const decodeServerName = Schema.decodeUnknownSync(Mcp.ServerName)
 
-const withTempDirAsync = async <A>(fn: (dir: string) => Promise<A>): Promise<A> => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-unit-"))
-
-  try {
-    return await fn(dir)
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-}
-
 describe("NpxResolver", () => {
   it("resolves cached _npx JS binary directly, caches in vibestHome, and invalidates on exact semver mismatch", async () => {
-    await withTempDirAsync(async (root) => {
+    await withTempDirAsync("vibest-mcp-unit-", async (root) => {
       const vibestHome = path.join(root, "vibest-home")
       const npmCache = path.join(root, "npm-cache")
       const pkgDir = path.join(npmCache, "_npx", "hash123", "node_modules", "@acme", "mcp-demo")
@@ -102,7 +75,7 @@ describe("NpxResolver", () => {
 
 describe("McpMetadataCache", () => {
   it("never persists private, ttlMs:0, or unfixed-cwd local servers to disk, while persisting shared entries", async () => {
-    await withTempDirAsync(async (vibestHome) => {
+    await withTempDirAsync("vibest-mcp-unit-", async (vibestHome) => {
       await Effect.runPromise(
         Effect.gen(function* () {
           const store = yield* McpMetadataCache.make(vibestHome)
@@ -205,7 +178,7 @@ describe("SchemaType unified schemaToType", () => {
 
 describe("ToolOutput unified exit guard", () => {
   it("truncates oversized call results and resource reads into scratchpadDir with grapheme-safe UTF-8 boundaries", async () => {
-    await withTempDirAsync(async (root) => {
+    await withTempDirAsync("vibest-mcp-unit-", async (root) => {
       const scratchpadDir = path.join(root, "scratchpad")
       const hugeText = "A".repeat(4096)
       const layoutLayer = Layer.effect(Layout, Layout.make(root)).pipe(Layer.provide(BunServices.layer))
@@ -263,7 +236,7 @@ describe("ToolOutput unified exit guard", () => {
   })
 
   it("saves binary media blocks to 0o600 files and cleans up spill_* files older than 7 days", async () => {
-    await withTempDirAsync(async (root) => {
+    await withTempDirAsync("vibest-mcp-unit-", async (root) => {
       const toolOutputDir = path.join(root, ToolOutput.DIRECTORY)
       fs.mkdirSync(toolOutputDir, { recursive: true, mode: 0o700 })
 

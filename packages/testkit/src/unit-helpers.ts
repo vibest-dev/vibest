@@ -17,9 +17,9 @@ export const database = (filename: string) =>
   Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
     Layer.provideMerge(Database.layer),
     Layer.provide(Projectors.layer),
-    Layer.provide(Bus.layer),
+    Layer.provideMerge(Bus.layer),
     Layer.provide(SessionLive.layer),
-    Layer.provide(Platform.sqlite(filename)),
+    Layer.provideMerge(Platform.sqlite(filename)),
   )
 
 export const session = (

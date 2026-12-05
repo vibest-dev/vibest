@@ -1,9 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Agents } from "@vibest/core/agent/registry"
 import { harnessIdOf } from "@vibest/core/database/rows"
-import { Admission } from "@vibest/core/dispatch/admission"
-import { Builtins, makePlugins, PluginLoader, Plugins } from "@vibest/core/plugin"
-import { Hooks } from "@vibest/core/plugin/hooks"
+import { makePlugins, PluginLoader, Plugins } from "@vibest/core/plugin"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { mainCheckout } from "@vibest/core/worktree"
@@ -17,7 +15,6 @@ import {
   type Registration,
 } from "@vibest/plugin/effect"
 import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
-import { Layout } from "@vibest/schema/layout"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
@@ -25,8 +22,10 @@ import { runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testk
 import { until, yieldToIo } from "@vibest/testkit/observe"
 import * as Platform from "@vibest/testkit/platform"
 import { makeRepository, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
-import { Context, Effect, Fiber, FileSystem, Layer, Option, Path, type Scope, Stream } from "effect"
+import { Effect, Fiber, FileSystem, Layer, Option, Path, type Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
+
+import { event, supervise } from "./plugin-host.ts"
 
 const runInput = (repo: string, extra: { harness?: "pi" | "claude"; model?: string; prompt?: string } = {}) =>
   Effect.map(projectOf(repo), (projectId) => ({
@@ -390,42 +389,10 @@ export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ctx.s
 `
 
 const loaded = (dir: string) =>
-  Plugins.layer.pipe(
-    Layer.provide(Layer.succeed(PluginLoader, { ...Platform.makePluginLoader(), prepare: Effect.void })),
-    Layer.provide(Layer.succeed(Builtins, [])),
-    Layer.provide(subscriptionsLayer),
-    Layer.provide(harnessesLayer()),
-    Layer.provide(Layer.effect(Layout, Layout.make(dir))),
-    Layer.provide(runtimesLayer),
-    Layer.provide(Agents.layer),
-    Layer.provide(memoryPluginHost),
-    Layer.provide(Hooks.layer),
-    Layer.provide(Admission.layer),
-    Layer.build,
-    Effect.map(Context.get(Plugins.Service)),
-  )
+  supervise(dir, Layer.succeed(PluginLoader, { ...Platform.makePluginLoader(), prepare: Effect.void }), [])
 
 const settledAfterLoad = (dir: string) =>
   loaded(dir).pipe(Effect.tap((plugins) => until(plugins.settled, (activated) => activated)))
-
-const event = {
-  project: "/r",
-  agent: "general",
-  parentSessionId: undefined,
-  prompt: "p",
-  harness: undefined,
-  provider: undefined,
-  model: undefined,
-  machine: { id: "local" },
-  runtime: undefined,
-  parentRuntime: undefined,
-  machines: [],
-  harnesses: [
-    { harness: "pi", available: true },
-    { harness: "claude", available: true },
-    { harness: "cursor", available: true },
-  ],
-}
 
 const loadingFixture = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem

@@ -14,7 +14,7 @@ import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { NoSuchSession } from "@vibest/schema/session"
 import { memorySqlite, services as bunServices } from "@vibest/testkit/bun"
 import { FakeGit } from "@vibest/testkit/fake-git"
-import { tempDirectory } from "@vibest/testkit/fakes"
+import { inertSecret, tempDirectory } from "@vibest/testkit/fakes"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Effect, Layer, Queue, Result, Stream } from "effect"
 
@@ -155,23 +155,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
         PlatformNode.path.replace(bunServices),
         PlatformNode.fileSystem.replace(bunServices),
         PlatformNode.layout.replace(tempLayout),
-        Secret.node.replace(
-          Layer.succeed(
-            Secret.Service,
-            Secret.Service.of({
-              list: Effect.die("unused"),
-              reveal: () => Effect.die("unused"),
-              set: () => Effect.die("unused"),
-              remove: () => Effect.die("unused"),
-              known: Effect.die("unused"),
-              redact: (text) => text,
-              redactJson: (text) => text,
-              resolve: Effect.succeed,
-              read: () => Effect.die("unused"),
-              write: () => Effect.die("unused"),
-            }),
-          ),
-        ),
+        Secret.node.replace(Layer.succeed(Secret.Service, inertSecret)),
       ],
     },
   )

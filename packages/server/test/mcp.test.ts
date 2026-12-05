@@ -6,82 +6,42 @@ import path from "node:path"
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders, connect } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
-import * as Server from "@vibest/server/server"
-import { authed, testLayer } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
-import { Effect, Exit, Layer } from "effect"
+import { fakeMcpScript } from "@vibest/testkit/fake-mcp"
+import { authed } from "@vibest/testkit/fakes"
+import { served } from "@vibest/testkit/rpc-helpers"
+import { Effect, Exit } from "effect"
 
 const VALID_SKILL_BODY = "# PDF Processing Skill\nUse this skill to extract text from PDFs."
 const VALID_SKILL_DIGEST = `sha256:${crypto.createHash("sha256").update(VALID_SKILL_BODY, "utf8").digest("hex")}`
 
-const FAKE_STDIO_MCP = `
-import readline from "node:readline"
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
-const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
-const validSkillBody = ${JSON.stringify(VALID_SKILL_BODY)}
-const validSkillDigest = ${JSON.stringify(VALID_SKILL_DIGEST)}
-rl.on("line", (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (msg.method === "initialize") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        protocolVersion: msg.params?.protocolVersion ?? "2025-03-26",
-        capabilities: {
-          tools: {},
-          resources: {},
-          extensions: {
-            "io.modelcontextprotocol/events": {},
-            "io.modelcontextprotocol/skills": { directoryRead: false },
-          },
-        },
-        serverInfo: { name: "test-mcp", version: "1.0.0", title: "Test MCP" },
-        instructions: "Test MCP server instructions.",
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/list") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        tools: [
-          {
-            name: "greet",
-            description: "Greet a user by name",
-            inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
-          },
-          {
-            name: "big_blob",
-            description: "Return a large text payload",
-            inputSchema: { type: "object", properties: {} },
-          },
-        ],
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/call") {
-    if (msg.params?.name === "greet") {
-      send({
-        jsonrpc: "2.0",
-        id: msg.id,
-        result: { content: [{ type: "text", text: "Hello, " + String(msg.params.arguments?.name ?? "world") }] },
-      })
-      return
-    }
-    if (msg.params?.name === "big_blob") {
-      send({
-        jsonrpc: "2.0",
-        id: msg.id,
-        result: { content: [{ type: "text", text: "X".repeat(4096) }] },
-      })
-      return
-    }
-  }
+const FAKE_STDIO_MCP = fakeMcpScript({
+  prelude: `const validSkillBody = ${JSON.stringify(VALID_SKILL_BODY)}
+const validSkillDigest = ${JSON.stringify(VALID_SKILL_DIGEST)}`,
+  capabilities: {
+    tools: {},
+    resources: {},
+    extensions: {
+      "io.modelcontextprotocol/events": {},
+      "io.modelcontextprotocol/skills": { directoryRead: false },
+    },
+  },
+  serverInfo: { name: "test-mcp", version: "1.0.0", title: "Test MCP" },
+  instructions: "Test MCP server instructions.",
+  tools: [
+    {
+      name: "greet",
+      description: "Greet a user by name",
+      inputSchema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+      call: `return "Hello, " + String(msg.params.arguments?.name ?? "world")`,
+    },
+    {
+      name: "big_blob",
+      description: "Return a large text payload",
+      inputSchema: { type: "object", properties: {} },
+      call: `return "X".repeat(4096)`,
+    },
+  ],
+  handlers: `
   if (msg.method === "events/list") {
     send({
       jsonrpc: "2.0",
@@ -128,14 +88,8 @@ rl.on("line", (line) => {
       })
       return
     }
-  }
+  }`,
 })
-`
-
-const served = Server.layer.pipe(
-  Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-  Layer.provideMerge(testLayer()),
-)
 
 describe("vibestd /api/mcp endpoints", () => {
   it.effect(
@@ -252,7 +206,7 @@ describe("vibestd /api/mcp endpoints", () => {
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served)),
+      }).pipe(Effect.provide(served())),
     30_000,
   )
 })

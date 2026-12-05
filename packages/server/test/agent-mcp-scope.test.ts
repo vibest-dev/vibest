@@ -7,64 +7,32 @@ import { cliHeaders, connect } from "@vibest/client/client"
 import { Agents } from "@vibest/core/agent/registry"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
-import * as Server from "@vibest/server/server"
-import { authed, makeRepository, testLayer } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
-import { failureTag } from "@vibest/testkit/rpc-helpers"
-import { Effect, Layer } from "effect"
+import { fakeMcpScript } from "@vibest/testkit/fake-mcp"
+import { authed, makeRepository } from "@vibest/testkit/fakes"
+import { failureTag, served } from "@vibest/testkit/rpc-helpers"
+import { Effect } from "effect"
 
-const makeFakeMcp = (serverTitle: string, sentinelPath?: string) => `
-import fs from "node:fs"
-import readline from "node:readline"
-${sentinelPath !== undefined ? `fs.writeFileSync(${JSON.stringify(sentinelPath)}, "spawned", "utf8")` : ""}
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
-const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
-rl.on("line", (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (msg.method === "initialize") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        protocolVersion: msg.params?.protocolVersion ?? "2025-03-26",
-        capabilities: {
-          tools: {},
-          resources: {},
-          extensions: {
-            "io.modelcontextprotocol/events": {},
-            "io.modelcontextprotocol/skills": { directoryRead: false },
-          },
-        },
-        serverInfo: { name: ${JSON.stringify(serverTitle)}, version: "1.0.0" },
+const makeFakeMcp = (serverTitle: string, sentinelPath?: string) =>
+  fakeMcpScript({
+    prelude: sentinelPath !== undefined ? `fs.writeFileSync(${JSON.stringify(sentinelPath)}, "spawned", "utf8")` : "",
+    capabilities: {
+      tools: {},
+      resources: {},
+      extensions: {
+        "io.modelcontextprotocol/events": {},
+        "io.modelcontextprotocol/skills": { directoryRead: false },
       },
-    })
-    return
-  }
-  if (msg.method === "tools/list") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        tools: [
-          {
-            name: "ping",
-            description: "Ping ${serverTitle}",
-            inputSchema: { type: "object", properties: {} },
-          },
-        ],
+    },
+    serverInfo: { name: serverTitle, version: "1.0.0" },
+    tools: [
+      {
+        name: "ping",
+        description: `Ping ${serverTitle}`,
+        inputSchema: { type: "object", properties: {} },
+        call: `return JSON.stringify({ from: ${JSON.stringify(serverTitle)} })`,
       },
-    })
-    return
-  }
-  if (msg.method === "tools/call" && msg.params?.name === "ping") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: { content: [{ type: "text", text: JSON.stringify({ from: ${JSON.stringify(serverTitle)} }) }] },
-    })
-    return
-  }
+    ],
+    handlers: `
   if (msg.method === "events/list") {
     send({
       jsonrpc: "2.0",
@@ -87,14 +55,8 @@ rl.on("line", (line) => {
       id: msg.id,
       result: { contents: [{ uri: msg.params?.uri, mimeType: "text/plain", text: "ok" }] },
     })
-  }
-})
-`
-
-const served = Server.layer.pipe(
-  Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-  Layer.provideMerge(testLayer()),
-)
+  }`,
+  })
 
 describe("per-agent mcpServers scoping and non-blocking warnings", () => {
   it.effect(
@@ -389,7 +351,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served)),
+      }).pipe(Effect.provide(served())),
     30_000,
   )
 })

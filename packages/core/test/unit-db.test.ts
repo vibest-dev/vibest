@@ -1,31 +1,25 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus } from "@vibest/core/bus"
-import { Database } from "@vibest/core/database/database"
 import { executionStateOf } from "@vibest/core/database/rows"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
-import { Projectors } from "@vibest/core/reactor"
 import { RemoteStore } from "@vibest/core/remote/store"
-import { SessionLive } from "@vibest/core/session/live"
 import { noticeEnvelope } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { EXECUTIONS, projectOf } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
-import { session, place } from "@vibest/testkit/unit-helpers"
-import { Effect, Exit, Layer } from "effect"
+import { database, session, place } from "@vibest/testkit/unit-helpers"
+import { Effect, Exit } from "effect"
 import { SqlClient } from "effect/sql"
 
-const memoryDb = () =>
-  Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
-    Layer.provideMerge(Database.layer),
-    Layer.provide(Projectors.layer),
-    Layer.provideMerge(Bus.layer),
-    Layer.provide(SessionLive.layer),
-    Layer.provideMerge(Platform.sqlite(":memory:")),
-  )
-
 const ENTRY = { agent: "coordinator" } as const
+
+const stores = Effect.all({
+  project: ProjectStore.Service,
+  session: SessionStore.Service,
+  inbox: InboxStore.Service,
+  remote: RemoteStore.Service,
+})
 
 const complete = (
   db: {
@@ -47,12 +41,7 @@ describe("Db", () => {
     "one entry session per project; fresh starts a new one and ends the old one; a harness switch clears the conversation; a conversation report names an existing session",
     () =>
       Effect.gen(function* () {
-        const db = {
-          project: yield* ProjectStore.Service,
-          session: yield* SessionStore.Service,
-          inbox: yield* InboxStore.Service,
-          remote: yield* RemoteStore.Service,
-        }
+        const db = yield* stores
 
         const first = yield* db.session.startRoot(yield* projectOf("r"), "pi", false, place, ENTRY)
         assert.isNull(first.harnessSessionId)
@@ -99,7 +88,7 @@ describe("Db", () => {
 
         assert.strictEqual(ends.at(-1)?.reason, "exited")
         assert.strictEqual((yield* db.session.latestRoot(yield* projectOf("r")))?.id, renewed.sessionId)
-      }).pipe(Effect.provide(memoryDb())),
+      }).pipe(Effect.provide(database(":memory:"))),
   )
 
   const memory = <A, E>(
@@ -113,19 +102,14 @@ describe("Db", () => {
       | RemoteStore.Service
       | SqlClient.SqlClient
     >,
-  ) => program.pipe(Effect.provide(memoryDb()))
+  ) => program.pipe(Effect.provide(database(":memory:")))
 
   it.effect(
     "an execution's input is the rows delivered while it is open, or its task; the next execution with none is empty",
     () =>
       memory(
         Effect.gen(function* () {
-          const db = {
-            project: yield* ProjectStore.Service,
-            session: yield* SessionStore.Service,
-            inbox: yield* InboxStore.Service,
-            remote: yield* RemoteStore.Service,
-          }
+          const db = yield* stores
 
           const sql = yield* SqlClient.SqlClient
 
@@ -192,12 +176,7 @@ describe("Db", () => {
     () =>
       memory(
         Effect.gen(function* () {
-          const db = {
-            project: yield* ProjectStore.Service,
-            session: yield* SessionStore.Service,
-            inbox: yield* InboxStore.Service,
-            remote: yield* RemoteStore.Service,
-          }
+          const db = yield* stores
 
           const [parent, child] = ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"]
           yield* db.session.insertSession(session(parent), yield* projectOf("r"))
@@ -219,12 +198,7 @@ describe("Db", () => {
     () =>
       memory(
         Effect.gen(function* () {
-          const db = {
-            project: yield* ProjectStore.Service,
-            session: yield* SessionStore.Service,
-            inbox: yield* InboxStore.Service,
-            remote: yield* RemoteStore.Service,
-          }
+          const db = yield* stores
 
           const sql = yield* SqlClient.SqlClient
           const [x, y] = ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"]
@@ -253,12 +227,7 @@ describe("Db", () => {
   it.effect("startObserved keeps an execution that is already open and does not record the typed text", () =>
     memory(
       Effect.gen(function* () {
-        const db = {
-          project: yield* ProjectStore.Service,
-          session: yield* SessionStore.Service,
-          inbox: yield* InboxStore.Service,
-          remote: yield* RemoteStore.Service,
-        }
+        const db = yield* stores
 
         const sql = yield* SqlClient.SqlClient
         yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), yield* projectOf("r"))
@@ -279,12 +248,7 @@ describe("Db", () => {
     () =>
       memory(
         Effect.gen(function* () {
-          const db = {
-            project: yield* ProjectStore.Service,
-            session: yield* SessionStore.Service,
-            inbox: yield* InboxStore.Service,
-            remote: yield* RemoteStore.Service,
-          }
+          const db = yield* stores
 
           const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
           yield* db.session.insertSession(session(id), yield* projectOf("r"))
@@ -314,12 +278,7 @@ describe("Db", () => {
   it.effect("a rolled back endObserved leaves the live status working", () =>
     memory(
       Effect.gen(function* () {
-        const db = {
-          project: yield* ProjectStore.Service,
-          session: yield* SessionStore.Service,
-          inbox: yield* InboxStore.Service,
-          remote: yield* RemoteStore.Service,
-        }
+        const db = yield* stores
 
         const sql = yield* SqlClient.SqlClient
         const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -354,12 +313,7 @@ describe("Db", () => {
   it.effect("a rolled back patchLive ready leaves the integration unchanged", () =>
     memory(
       Effect.gen(function* () {
-        const db = {
-          project: yield* ProjectStore.Service,
-          session: yield* SessionStore.Service,
-          inbox: yield* InboxStore.Service,
-          remote: yield* RemoteStore.Service,
-        }
+        const db = yield* stores
 
         const sql = yield* SqlClient.SqlClient
         const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -380,12 +334,7 @@ describe("Db", () => {
     "the task is the first inbox row; the open execution is the message row with no ended_at; status is memory only",
     () =>
       Effect.gen(function* () {
-        const db = {
-          project: yield* ProjectStore.Service,
-          session: yield* SessionStore.Service,
-          inbox: yield* InboxStore.Service,
-          remote: yield* RemoteStore.Service,
-        }
+        const db = yield* stores
 
         const sql = yield* SqlClient.SqlClient
         yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), yield* projectOf("r"), {
@@ -456,19 +405,14 @@ describe("Db", () => {
           (yield* sql`SELECT * FROM session WHERE id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'`)[0],
           "status",
         )
-      }).pipe(Effect.provide(memoryDb())),
+      }).pipe(Effect.provide(database(":memory:"))),
   )
 
   it.effect(
     "an execution-error notice goes to the nearest creator that has not ended; with none left it opens an attention item instead",
     () =>
       Effect.gen(function* () {
-        const db = {
-          project: yield* ProjectStore.Service,
-          session: yield* SessionStore.Service,
-          inbox: yield* InboxStore.Service,
-          remote: yield* RemoteStore.Service,
-        }
+        const db = yield* stores
 
         const sql = yield* SqlClient.SqlClient
         const project = yield* projectOf("r")
@@ -509,19 +453,14 @@ describe("Db", () => {
           yield* sql`SELECT session_id AS session FROM attention WHERE resolved_at IS NULL AND instr(summary, 'three') > 0`,
           [{ session: child }],
         )
-      }).pipe(Effect.provide(memoryDb())),
+      }).pipe(Effect.provide(database(":memory:"))),
   )
 
   it.effect(
     "a remote item for an ended session goes to its nearest living creator, once; with none, nothing is written locally",
     () =>
       Effect.gen(function* () {
-        const db = {
-          project: yield* ProjectStore.Service,
-          session: yield* SessionStore.Service,
-          inbox: yield* InboxStore.Service,
-          remote: yield* RemoteStore.Service,
-        }
+        const db = yield* stores
 
         const sql = yield* SqlClient.SqlClient
         const project = yield* projectOf("r")
@@ -566,17 +505,12 @@ describe("Db", () => {
           yield* sql<{ status: string }>`SELECT status FROM inbox WHERE transfer_id = ${disposed}`,
           [{ status: "dropped" }],
         )
-      }).pipe(Effect.provide(memoryDb())),
+      }).pipe(Effect.provide(database(":memory:"))),
   )
 
   it.effect("sessionBriefs: the task is the session's task row; latest is its newest execution", () =>
     Effect.gen(function* () {
-      const db = {
-        project: yield* ProjectStore.Service,
-        session: yield* SessionStore.Service,
-        inbox: yield* InboxStore.Service,
-        remote: yield* RemoteStore.Service,
-      }
+      const db = yield* stores
 
       const execution = (id: string, at: number, end?: { at: number; outcome: string; reply?: string }) =>
         Effect.gen(function* () {
@@ -687,19 +621,14 @@ describe("Db", () => {
       })
       assert.isUndefined(briefs.get("00000000-0000-4000-8000-000000000000"))
       assert.strictEqual((yield* db.session.sessionBriefs([])).size, 0)
-    }).pipe(Effect.provide(memoryDb())),
+    }).pipe(Effect.provide(database(":memory:"))),
   )
   it.effect(
     "a notice for a session nobody started writes no row; one for a session its entry started is pending, claimed once, and dropped once the entry has no process",
     () =>
       memory(
         Effect.gen(function* () {
-          const db = {
-            project: yield* ProjectStore.Service,
-            session: yield* SessionStore.Service,
-            inbox: yield* InboxStore.Service,
-            remote: yield* RemoteStore.Service,
-          }
+          const db = yield* stores
 
           const sql = yield* SqlClient.SqlClient
 
@@ -746,12 +675,7 @@ describe("Db", () => {
   it.effect("endProcess naming a process that is no longer the session's current one ends nothing", () =>
     memory(
       Effect.gen(function* () {
-        const db = {
-          project: yield* ProjectStore.Service,
-          session: yield* SessionStore.Service,
-          inbox: yield* InboxStore.Service,
-          remote: yield* RemoteStore.Service,
-        }
+        const db = yield* stores
 
         const project = yield* projectOf("r")
         const first = yield* db.session.startRoot(project, "claude", false, place, ENTRY)
@@ -768,12 +692,7 @@ describe("Db", () => {
     () =>
       memory(
         Effect.gen(function* () {
-          const db = {
-            project: yield* ProjectStore.Service,
-            session: yield* SessionStore.Service,
-            inbox: yield* InboxStore.Service,
-            remote: yield* RemoteStore.Service,
-          }
+          const db = yield* stores
 
           const project = yield* projectOf("r")
           const entry = yield* db.session.startRoot(project, "claude", false, place, ENTRY)
@@ -806,12 +725,7 @@ describe("Db", () => {
   it.effect("a reserved launch input on a finished execution is not work still waiting", () =>
     memory(
       Effect.gen(function* () {
-        const db = {
-          project: yield* ProjectStore.Service,
-          session: yield* SessionStore.Service,
-          inbox: yield* InboxStore.Service,
-          remote: yield* RemoteStore.Service,
-        }
+        const db = yield* stores
 
         const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         const project = yield* projectOf("r")
@@ -830,12 +744,7 @@ describe("Db", () => {
   it.effect("a session cancelled before it launches did not receive its first message", () =>
     memory(
       Effect.gen(function* () {
-        const db = {
-          project: yield* ProjectStore.Service,
-          session: yield* SessionStore.Service,
-          inbox: yield* InboxStore.Service,
-          remote: yield* RemoteStore.Service,
-        }
+        const db = yield* stores
 
         const sql = yield* SqlClient.SqlClient
         const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
@@ -857,18 +766,13 @@ describe("Db", () => {
 
   it.effect("moving a project whose path has a non-BMP character carries its child session directories along", () =>
     Effect.gen(function* () {
-      const db = {
-        project: yield* ProjectStore.Service,
-        session: yield* SessionStore.Service,
-        inbox: yield* InboxStore.Service,
-        remote: yield* RemoteStore.Service,
-      }
+      const db = yield* stores
 
       const from = "/tmp/😀repo"
       const project = yield* projectOf(from)
       yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), project, { cwd: `${from}/sub` })
       yield* db.project.moveProject(project, "/tmp/moved", [])
       assert.strictEqual(yield* db.session.sessionDirectory("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), "/tmp/moved/sub")
-    }).pipe(Effect.provide(memoryDb())),
+    }).pipe(Effect.provide(database(":memory:"))),
   )
 })

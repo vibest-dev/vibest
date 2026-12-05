@@ -2,27 +2,15 @@ import fs from "node:fs/promises"
 
 import { SqliteClient } from "@effect/sql-sqlite-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { Bus } from "@vibest/core/bus"
-import { Database, SQL_NAMES } from "@vibest/core/database/database"
+import { SQL_NAMES } from "@vibest/core/database/database"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
-import { Projectors } from "@vibest/core/reactor"
-import { RemoteStore } from "@vibest/core/remote/store"
-import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf, tempDirectory } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
+import { database } from "@vibest/testkit/unit-helpers"
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Option } from "effect"
 import { SqlClient } from "effect/sql"
-
-const database = (filename: string) =>
-  Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
-    Layer.provideMerge(Database.layer),
-    Layer.provide(Projectors.layer),
-    Layer.provide(Bus.layer),
-    Layer.provide(SessionLive.layer),
-    Layer.provideMerge(Platform.sqlite(filename)),
-  )
 
 const modeOf = (path: string) => Effect.promise(async () => (await fs.stat(path)).mode & 0o777)
 

@@ -1,53 +1,9 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Agents } from "@vibest/core/agent/registry"
-import { type Candidate, makeHost } from "@vibest/core/plugin"
-import { Hooks } from "@vibest/core/plugin/hooks"
 import { type SessionStartBefore, Plugin } from "@vibest/plugin/effect"
-import { memoryPluginHost } from "@vibest/testkit/bun"
-import { runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testkit/harnesses"
-import { Duration, Deferred, Effect, Fiber, type Schema } from "effect"
+import { Deferred, Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
 
-const candidate = (
-  source: string,
-  revision: string,
-  plugin: Candidate["plugin"],
-  options: Schema.JsonObject = {},
-): Candidate => ({ source, revision, options, plugin })
-
-const event = {
-  project: "/r",
-  agent: "general",
-  parentSessionId: undefined,
-  prompt: "p",
-  harness: undefined,
-  provider: undefined,
-  model: undefined,
-  machine: { id: "local" },
-  runtime: undefined,
-  parentRuntime: undefined,
-  machines: [],
-  harnesses: [
-    { harness: "pi", available: true },
-    { harness: "claude", available: true },
-    { harness: "cursor", available: true },
-  ],
-}
-
-const host = <A, E>(
-  f: (host: Effect.Success<ReturnType<typeof makeHost>>) => Effect.Effect<A, E>,
-  timeout?: Duration.Input,
-) =>
-  makeHost(timeout === undefined ? {} : { timeout }).pipe(
-    Effect.flatMap(f),
-    Effect.scoped,
-    Effect.provide(subscriptionsLayer),
-    Effect.provide(harnessesLayer()),
-    Effect.provide(runtimesLayer),
-    Effect.provide(Agents.layer),
-    Effect.provide(memoryPluginHost),
-    Effect.provide(Hooks.layer),
-  )
+import { candidate, event, host } from "./plugin-host.ts"
 
 describe("plugins: hook events are detached copies", () => {
   const hooked = (id: string, callback: (e: SessionStartBefore) => Effect.Effect<void>) =>

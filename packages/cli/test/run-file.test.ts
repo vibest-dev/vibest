@@ -3,9 +3,9 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/effect"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
-import * as Server from "@vibest/server/server"
-import { makeRepository, projectOf, runVibest, testLayer } from "@vibest/testkit/fakes"
-import { Effect, FileSystem, Layer, Path } from "effect"
+import { makeRepository, projectOf, runVibest } from "@vibest/testkit/fakes"
+import { served } from "@vibest/testkit/rpc-helpers"
+import { Effect, FileSystem, Path } from "effect"
 
 import * as Platform from "#platform"
 
@@ -28,11 +28,6 @@ const capture = Plugin.define({
       }),
     ),
 })
-
-const served = Server.layer.pipe(
-  Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-  Layer.provideMerge(testLayer({ plugins: [capture] })),
-)
 
 const agentEnv = (home: string, sessionId: string, projectId: string) => ({
   HOME: home,
@@ -93,7 +88,7 @@ describe("vibest run --file", () => {
         assert.strictEqual(yield* fs.readFileString(copies[0]!), "first\n")
         assert.strictEqual(yield* fs.readFileString(copies[1]!), "second\n")
         assert.deepStrictEqual([...(yield* fs.readFile(copies[2]!))], [0x68, 0x00, 0xff])
-      }).pipe(Effect.provide(served)),
+      }).pipe(Effect.provide(served({ plugins: [capture] }))),
     30_000,
   )
 

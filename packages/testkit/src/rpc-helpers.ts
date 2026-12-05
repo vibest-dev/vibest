@@ -57,6 +57,22 @@ export const asEntry = (raw: Effect.Success<typeof client>, repositoryRoot: stri
     return authed(raw, sessionHeaders({ sessionId: entry, repositoryRoot, projectId }))
   })
 
+export const asClaimedEntry = (repositoryRoot: string, paneId: string) =>
+  Effect.gen(function* () {
+    const raw = yield* client
+
+    const launched = yield* asCli(raw, repositoryRoot)["server.session"]["session.claim"]({
+      payload: {
+        agent: "coordinator",
+        harness: "pi",
+        fresh: false,
+        terminal: { id: `test/${paneId}` },
+      },
+    })
+
+    return yield* asSession(raw, launched.sessionId, repositoryRoot)
+  })
+
 export const failureTag = <A, E extends { readonly _tag: string }>(exit: Exit.Exit<A, E>) =>
   Exit.isFailure(exit)
     ? Option.match(Cause.findErrorOption(exit.cause), { onNone: () => "defect", onSome: (e) => e._tag })
