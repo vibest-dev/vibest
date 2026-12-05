@@ -347,6 +347,54 @@ export const usageLimitedModel = (limited: (path: string) => boolean) => {
   return { seen, port: server.port, stop: () => server.stop(true) }
 }
 
+const responseEvent = (o: Schema.JsonObject) => `event: ${String(o.type)}\ndata: ${JSON.stringify(o)}\n\n`
+
+export const responsesReply = (text: string) =>
+  responseEvent({ type: "response.created", response: { id: "resp" } }) +
+  responseEvent({
+    type: "response.output_item.done",
+    item: { type: "message", role: "assistant", id: "msg", content: [{ type: "output_text", text }] },
+  }) +
+  responseEvent({
+    type: "response.completed",
+    response: { id: "resp", usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 } },
+  })
+
+const userTexts = (input: Schema.Json | undefined): ReadonlyArray<string> =>
+  Array.isArray(input)
+    ? input.flatMap((item) => {
+        const m = item as { role?: unknown; content?: unknown }
+
+        return m.role === "user" && Array.isArray(m.content)
+          ? m.content.flatMap((c) =>
+              Predicate.isString((c as { text?: unknown }).text) ? [(c as { text: string }).text] : [],
+            )
+          : []
+      })
+    : []
+
+export const fakeResponses = (
+  respond: (users: ReadonlyArray<string>, signal: AbortSignal) => Promise<string> | string,
+) => {
+  const seen: Array<ReadonlyArray<string>> = []
+
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    fetch: async (req) => {
+      if (req.method !== "POST" || !new URL(req.url).pathname.endsWith("/responses"))
+        return Response.json({ data: [], models: [] })
+      const users = userTexts(((await req.json()) as { input?: Schema.Json }).input)
+      seen.push(users)
+
+      return new Response(responsesReply(await respond(users, req.signal)), { headers: sseHeaders })
+    },
+  })
+
+  return { url: `http://127.0.0.1:${server.port}/v1`, seen, stop: () => server.stop(true) }
+}
+
 export const fakeOpenAI = (
   step: (who: string, dir: string, done: number, last: string | undefined, creator?: string) => Step,
   dirs: Record<string, string>,

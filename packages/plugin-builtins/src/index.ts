@@ -1,4 +1,4 @@
-import { agyPlugin, claudePlugin, cursorPlugin, grokPlugin, piPlugin } from "@vibest/plugin-harnesses"
+import { agyPlugin, claudePlugin, codexPlugin, cursorPlugin, grokPlugin, piPlugin } from "@vibest/plugin-harnesses"
 import idleStop from "@vibest/plugin-idle-stop"
 import reportReminder from "@vibest/plugin-report-reminder"
 import type { Plugin } from "@vibest/plugin/effect"
@@ -53,6 +53,7 @@ export const pre = (home: string, parseJsonc: (text: string) => Schema.Json) =>
     const cursor = yield* cursorPlugin
     const agy = yield* agyPlugin
     const grok = yield* grokPlugin
+    const codex = yield* codexPlugin
     const agentFiles = yield* agentFilesPlugin(home)
     const defaultHarness = yield* savedHarness(home, parseJsonc)
 
@@ -64,6 +65,7 @@ export const pre = (home: string, parseJsonc: (text: string) => Schema.Json) =>
       builtin(cursor),
       builtin(agy),
       builtin(grok),
+      builtin(codex),
       builtin(runtimeHerdrCore),
       builtin(runtimeHerdr),
       builtin(runtimeRex),

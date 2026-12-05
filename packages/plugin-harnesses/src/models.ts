@@ -1,7 +1,7 @@
 import type { Harness } from "@vibest/plugin/effect"
 import { Option, Schema } from "effect"
 
-export const opt = (flag: string, value: string | null) => (value ? [flag, value] : [])
+export const opt = (flag: string, value: string | null | undefined) => (value ? [flag, value] : [])
 
 export const noProvider = (harness: string) => (provider: string | null) =>
   provider ? `${harness} has no provider option` : undefined

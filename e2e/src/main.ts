@@ -12,6 +12,7 @@ import agy from "./scenarios/agy.ts"
 import auth from "./scenarios/auth.ts"
 import automation from "./scenarios/automation.ts"
 import codemode from "./scenarios/codemode.ts"
+import codex from "./scenarios/codex.ts"
 import cursor from "./scenarios/cursor.ts"
 import delivery from "./scenarios/delivery.ts"
 import entrySession from "./scenarios/entry.ts"
@@ -60,6 +61,7 @@ import { capture } from "./world/user-env.ts"
 const areas = {
   agents,
   agy,
+  codex,
   server,
   project: [...project, ...issueAttention],
   plugins,

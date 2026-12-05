@@ -116,9 +116,10 @@ manages it. Items marked planned are not built.
   message falls back to a root session.
 - **Harnesses registered by plugins**: a plugin adds a `HarnessDefinition` with
   `context.harness.transform((editor) => editor.add(definition))`, like a runtime with `context.runtime.transform`.
-  The shipped harnesses are the builtin plugins `vibest.harness-pi`, `vibest.harness-claude`, `vibest.harness-cursor`, `vibest.harness-agy` and `vibest.harness-grok` in
+  The shipped harnesses are the builtin plugins `vibest.harness-pi`, `vibest.harness-claude`, `vibest.harness-cursor`, `vibest.harness-agy`, `vibest.harness-grok` and `vibest.harness-codex` in
   `packages/plugin-harnesses`, loaded first; registering one runs nothing, and whether a machine can start it is
-  checked only when it is asked for. Their integration files stay in `packages/harness-*`. A harness id is
+  checked only when it is asked for. Their integration files stay in `packages/harness-*`; a definition with `integration: null` has
+  none, and its launch gets no plugin folder. A harness id is
   a plain string: a harness the database names but no plugin provides is unavailable ("no plugin provides harness
   X; loaded: …"), never a decode failure.
 - **One neutral integration event contract** (planned): every integration sends the same events over vibestd's
@@ -173,7 +174,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 | `plugin-idle-stop`       | Shipped optional plugin `vibest.idle-stop`.                                                                                                                                                                                                                                                                                                                                                              |
 | `plugin-report-reminder` | Shipped optional plugin `vibest.report-reminder`.                                                                                                                                                                                                                                                                                                                                                        |
 | `cli`                    | The pure Bun server (`libexec/vibestd`): its entrypoint (`src/main.ts`, `src/vibestd.ts`), embedded harness/skill asset archiving (`assets-archive.ts`, `embedded-assets.ts`), the hourly update check (`update-check.ts`), platform target definitions (`platform-target.ts`), and the build/pack scripts (`script/build.ts`, `script/pack.ts`) that pair Rust `bin/vibest` with Bun `libexec/vibestd`. |
-| `plugin-harnesses`       | The builtin harness plugins `pi`, `claude`, `cursor`, `agy` and `grok`: one `HarnessDefinition` per CLI.                                                                                                                                                                                                                                                                                                 |
+| `plugin-harnesses`       | The builtin harness plugins `pi`, `claude`, `cursor`, `agy`, `grok` and `codex`: one `HarnessDefinition` per CLI.                                                                                                                                                                                                                                                                                        |
 | `runtime-herdr`          | The Runtime port on herdr (`terminal-runtime.ts`, `pool.ts`), herdr's saved machines, runtime choice.                                                                                                                                                                                                                                                                                                    |
 | `runtime-herdr-core`     | The Runtime port on herdr-core (hc).                                                                                                                                                                                                                                                                                                                                                                     |
 | `herdr-sdk`              | Effect client for the herdr socket API.                                                                                                                                                                                                                                                                                                                                                                  |
@@ -293,9 +294,14 @@ is `kept`). An Agent is reused by its id; one that may be needed again should be
 
 **Idle:** vibest does not model the CLI agent's internal loop. herdr's `idle` is the status. A piece of work ends
 when its integration reports the end of its work (Claude `Stop`, Pi `agent_settled`, …) and its inbox is empty;
-that is when the execution ends and the next Message is delivered. For a harness with an integration, herdr reporting idle with no hook result for
-10 s makes the Message `lost` (a reason and the `vibest peek <id>` command, never screen text). Every harness
-reports its execution end; none is ended by the runtime's idle alone. A harness whose readiness is the runtime's is ready for a message once the
+that is when the execution ends and the next Message is delivered. For a harness whose definition reports its execution end (`executionEnd`), the runtime reporting idle with no hook result for
+10 s makes the Message `lost` (a reason and the `vibest peek <id>` command, never screen text). A harness whose definition has no `executionEnd`
+runs on the runtime's state: its execution is accepted on the runtime's working report after the input was typed (delivery types only into an
+idle terminal, so that report belongs to the new input), and ends `completed` with no reply when the runtime then shows it idle (an idle before any
+working ends nothing, and the confirmation timeout makes it `not_started`); `vibest interrupt` ends it `interrupted`. The runtime gives no error
+state, so such an execution never ends `failed`, and one that works and goes idle entirely while vibestd is down ends `not_started`. A working
+state shorter than the runtime's report interval is missed, so such an execution also ends `not_started` (seen on Rex with a model that answers
+in milliseconds). A harness whose readiness is the runtime's is ready for a message once the
 runtime shows its terminal idle (not blocked on a login or a dialog); until then its definition's startup step answers the dialogs it knows. An entry session whose harness does not pull its own inbox (agy, Cursor) takes
 queued messages by typing, like any other session of that harness.
 
@@ -868,8 +874,8 @@ See [loading on Bun](plugin-loading.md#loading-on-bun) for resolution and module
 
 ```
 builtin plugins         `@vibest/plugin-builtins` `pre`: vibest.agent, vibest.guard, vibest.harness-pi, vibest.harness-claude,
-                        vibest.harness-cursor, vibest.harness-agy, vibest.harness-grok, vibest.runtime-herdr-core, vibest.runtime-herdr,
-                        vibest.runtime-rex, vibest.runtime-choice, vibest.harness-default, vibest.agent-files
+                        vibest.harness-cursor, vibest.harness-agy, vibest.harness-grok, vibest.harness-codex, vibest.runtime-herdr-core,
+                        vibest.runtime-herdr, vibest.runtime-rex, vibest.runtime-choice, vibest.harness-default, vibest.agent-files
 user plugins            the plugins directory (sorted by name), then `vibest.json` `plugins`, in order
 ```
 
@@ -945,7 +951,7 @@ configure (skills are builtin, §4.2).
 herdr runs the process; the adapter knows how this CLI wants to be started and told things (launch side) and
 loads vibest's plugin into the CLI so its work comes back as events (integration side). The contract is
 `HarnessDefinition` in `@vibest/plugin` (`packages/plugin/src/effect/harness.ts`); `packages/plugin-harnesses` implements
-Claude Code, Pi, Cursor, agy and Grok Build as the builtin plugins `vibest.harness-claude`, `vibest.harness-pi`, `vibest.harness-cursor`, `vibest.harness-agy` and `vibest.harness-grok`, each adding its
+Claude Code, Pi, Cursor, agy, Grok Build and Codex as the builtin plugins `vibest.harness-claude`, `vibest.harness-pi`, `vibest.harness-cursor`, `vibest.harness-agy`, `vibest.harness-grok` and `vibest.harness-codex`, each adding its
 definition with `context.harness.transform`. Core and the CLI hold no adapter: vibestd answers `Harnesses.List` (each
 row with its `binary`) and `Integration.Guard` from the registered definitions. A user plugin may add a harness or
 `update` a builtin one the same way. Each CLI runs as installed on

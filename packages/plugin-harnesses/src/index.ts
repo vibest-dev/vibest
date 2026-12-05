@@ -1,5 +1,6 @@
 import { agy } from "./agy.ts"
 import { claude } from "./claude.ts"
+import { codex } from "./codex.ts"
 import { cursor } from "./cursor.ts"
 import { grok } from "./grok.ts"
 import { harnessPlugin } from "./harness-plugin.ts"
@@ -12,5 +13,6 @@ export const claudePlugin = harnessPlugin(claude, claudeSubscription)
 export const cursorPlugin = harnessPlugin(cursor)
 export const agyPlugin = harnessPlugin(agy)
 export const grokPlugin = harnessPlugin(grok)
+export const codexPlugin = harnessPlugin(codex)
 
-export { agy, claude, cursor, grok, pi }
+export { agy, claude, codex, cursor, grok, pi }
