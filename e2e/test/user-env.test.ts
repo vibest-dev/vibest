@@ -22,6 +22,8 @@ const fakeHome = async () => {
       "setopt INC_APPEND_HISTORY SHARE_HISTORY EXTENDED_HISTORY",
       "export FROM_RC=yes",
       "export ANTHROPIC_BASE_URL=https://real.example",
+      "export SOME_SERVICE_KEY=secret-from-rc",
+      "export HTTPS_PROXY=http://proxy.example",
       "",
     ].join("\n"),
   )
@@ -45,6 +47,8 @@ test.if(zsh !== null)("reading the login environment writes nothing to the shell
   const env = capture(home, zsh!)
   expect(env.FROM_RC).toBe("yes")
   expect(env.ANTHROPIC_BASE_URL).toBeUndefined()
+  expect(env.SOME_SERVICE_KEY).toBeUndefined()
+  expect(env.HTTPS_PROXY).toBe("http://proxy.example")
   expect(env.HISTFILE).toBeUndefined()
   expect(await fs.readFile(history, "utf8")).toBe(before)
 })

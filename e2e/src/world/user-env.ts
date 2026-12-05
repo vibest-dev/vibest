@@ -42,7 +42,7 @@ export const capture = (home = os.homedir(), shell = process.env.SHELL || "/bin/
     if (at <= 0) continue
     const name = pair.slice(0, at)
 
-    if (shellSessionState.test(name) || runnerOnly.test(name) || realModelAccess.test(name)) continue
+    if (shellSessionState.test(name) || runnerOnly.test(name) || !keptForAModel(name)) continue
     env[name] = pair.slice(at + 1)
   }
 
