@@ -10,6 +10,7 @@ export interface CliField {
 export interface Cli {
   readonly command: string
   readonly about: string
+  readonly brief?: string
   readonly args?: ReadonlyArray<string>
   readonly fields?: Readonly<Record<string, string | CliField>>
   readonly hide?: ReadonlyArray<string>

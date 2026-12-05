@@ -51,7 +51,7 @@ pub struct AutomationCreateOptions {
     pub args: Option<String>,
     #[arg(long, help = "Target existing session id")]
     pub session: Option<String>,
-    #[arg(long, help = "Target agent definition to spawn a child session")]
+    #[arg(long, help = "Target agent definition to run a child session")]
     pub agent: Option<String>,
 }
 

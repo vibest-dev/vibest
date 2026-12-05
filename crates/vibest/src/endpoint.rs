@@ -18,7 +18,7 @@ pub struct Endpoint {
     pub command: &'static [&'static str],
     pub method: &'static str,
     pub path: &'static str,
-    pub summary: &'static str,
+    pub brief: &'static str,
     pub about: &'static str,
     pub output: Output,
     pub has_body: bool,
@@ -74,14 +74,18 @@ fn digits(text: &str, allow_empty: bool) -> bool {
     (allow_empty || !text.is_empty()) && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-fn decimal(text: &str) -> bool {
+pub fn decimal(text: &str, trailing_dot: bool) -> bool {
     let unsigned = text.strip_prefix(['+', '-']).unwrap_or(text);
     let (mantissa, exponent) = match unsigned.split_once(['e', 'E']) {
         Some((mantissa, exponent)) => (mantissa, Some(exponent)),
         None => (unsigned, None),
     };
     let mantissa_ok = match mantissa.split_once('.') {
-        Some((whole, fraction)) => digits(whole, true) && digits(fraction, false),
+        Some((whole, fraction)) => {
+            digits(whole, true)
+                && digits(fraction, trailing_dot)
+                && !(whole.is_empty() && fraction.is_empty())
+        }
         None => digits(mantissa, false),
     };
     mantissa_ok
@@ -91,7 +95,7 @@ fn decimal(text: &str) -> bool {
 }
 
 pub fn integer(text: &str) -> Result<i64, String> {
-    if !decimal(text) {
+    if !decimal(text, false) {
         return Err("Expected a string representing a finite number".to_string());
     }
     let number: f64 = text
@@ -114,9 +118,9 @@ pub fn command(endpoint: &Endpoint) -> clap::Command {
     let name = endpoint.command.last().copied().unwrap_or_default();
     endpoint.params.iter().fold(
         clap::Command::new(name)
-            .about(endpoint.summary)
+            .about(endpoint.brief)
             .long_about(endpoint.about)
-            .aliases(endpoint.aliases),
+            .visible_aliases(endpoint.aliases),
         |command, param| command.arg(arg(param)),
     )
 }

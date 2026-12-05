@@ -77,6 +77,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       codemode: "default",
       cli: {
         command: "ls",
+        brief: "List sessions that have not exited, as JSON",
         about:
           "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, waiting for machine, running, idle, stopped, refused or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
         fields: {
@@ -102,6 +103,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       codemode: "default",
       cli: {
         command: "result",
+        brief: "A session and its latest reply, as JSON",
         about:
           "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
         args: ["id"],
@@ -124,6 +126,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       codemode: "default",
       cli: {
         command: "peek",
+        brief: "Print the last lines of a session's terminal",
         about:
           "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
         args: ["id"],
@@ -235,6 +238,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       described("Send message to session", ["owner", "session", "remote"], {
         cli: {
           command: "send",
+          brief: "Queue a message for a session",
           about:
             "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
           args: ["id", "message"],
@@ -259,6 +263,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       described("Interrupt session", ["owner", "remote"], {
         cli: {
           command: "interrupt",
+          brief: "Stop a session's running execution",
           about:
             "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
           args: ["id"],
@@ -276,6 +281,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       described("Stop session process", ["owner", "remote"], {
         cli: {
           command: "stop",
+          brief: "End a session process; the next send resumes it",
           about: "End the session process and keep the session; the next vibest send resumes it",
           args: ["id"],
           fields: { id: SESSION_ID_HELP },
@@ -327,6 +333,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
       described("Archive session", ["owner", "remote"], {
         cli: {
           command: "archive",
+          brief: "End a session for good and remove its clean worktree",
           about:
             "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. Not the entry session: end that one in its terminal",
           args: ["id"],

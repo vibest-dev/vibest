@@ -39,7 +39,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
             help: "A session working on it (ses_… or a unique prefix). Repeat for each",
             default: [],
           },
-          artifacts: { name: "artifact", help: ARTIFACT_HELP, default: [] },
+          artifacts: { name: "artifact", help: "An artifact of it: " + ARTIFACT_HELP, default: [] },
         },
       },
     }),
@@ -89,7 +89,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
       cli: {
         command: "issue get",
         output: "titled",
-        about: "One issue and the sessions on it",
+        about: "One issue, with its sessions listed as vibest ls --issue lists them",
         args: ["ref"],
         fields: { ref: ISSUE_REF },
       },

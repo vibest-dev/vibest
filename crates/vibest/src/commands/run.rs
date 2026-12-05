@@ -51,7 +51,7 @@ pub struct RunCommand {
         long = "env",
         value_name = "KEY=VALUE",
         value_parser = parse_env,
-        help = "KEY=VALUE for the harness. Not saved: pass it again when the session opens a new terminal"
+        help = "KEY=VALUE for the harness, for a start that happens now. Never saved: a run that would wait for a free slot is refused, and a later resume starts without it"
     )]
     pub envs: Vec<(String, String)>,
     #[arg(
@@ -66,7 +66,7 @@ pub struct RunCommand {
     pub runtime: Option<String>,
     #[arg(
         long,
-        help = "Run it on another machine (vibest machine ls), in that machine's checkout of this repository at this commit. Results come to this project's session, or stay for vibest result <id> --machine <machine> when there is none"
+        help = "Run it on another machine (vibest machine ls), in that machine's checkout of this repository at this commit. Results come to this project's session, or stay for vibest result <id> when there is none"
     )]
     pub machine: Option<String>,
     #[arg(
@@ -102,7 +102,7 @@ pub struct RunCommand {
     pub with: Vec<String>,
     #[arg(
         long,
-        help = "A project issue (1, I-1 or an iss_ id prefix) the new session works on: it is linked to the issue, sees it in its session facts, and gets VIBEST_ISSUE_ID"
+        help = "A project issue (1, I-1 or an iss_ id prefix) to put the new session on: it sees the issue in its session facts and gets VIBEST_ISSUE_ID. Without it the new session is on no issue"
     )]
     pub issue: Option<String>,
     #[arg(long, help = crate::commands::default::SESSION_HELP)]

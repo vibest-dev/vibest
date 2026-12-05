@@ -43,7 +43,7 @@ pub enum MachineCommand {
     )]
     Ls,
     #[command(
-        alias = "rm",
+        visible_alias = "rm",
         about = "Forget a machine and stop its connection. Agents there keep running; adding it again delivers their results"
     )]
     Remove { name: String },

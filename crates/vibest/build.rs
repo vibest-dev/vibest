@@ -276,6 +276,7 @@ fn generate_endpoints(out_dir: &Path) {
                 .split(' ')
                 .collect();
             let (params, has_body, request_id, body) = endpoint_params(&root, operation, cli);
+            let about = cli["about"].as_str().expect("x-cli about");
             let preflight = cli["preflight"].as_bool().unwrap_or(false);
             let aliases: Vec<&str> = cli["aliases"]
                 .as_array()
@@ -292,10 +293,9 @@ fn generate_endpoints(out_dir: &Path) {
             };
             let _ = writeln!(
                 generated,
-                "    Endpoint {{ command: &{command:?}, method: {method:?}, path: {path:?}, summary: {summary:?}, about: {about:?}, output: Output::{output}, has_body: {has_body}, request_id: {request_id}, preflight: {preflight}, aliases: &{aliases:?}, body: &{body}, params: &[{params}] }},",
+                "    Endpoint {{ command: &{command:?}, method: {method:?}, path: {path:?}, brief: {brief:?}, about: {about:?}, output: Output::{output}, has_body: {has_body}, request_id: {request_id}, preflight: {preflight}, aliases: &{aliases:?}, body: &{body}, params: &[{params}] }},",
                 method = method.to_ascii_uppercase(),
-                summary = operation["summary"].as_str().unwrap_or(""),
-                about = cli["about"].as_str().expect("x-cli about"),
+                brief = cli["brief"].as_str().unwrap_or(about),
             );
         }
     }

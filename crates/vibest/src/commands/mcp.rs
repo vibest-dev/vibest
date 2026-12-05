@@ -51,7 +51,7 @@ pub enum McpCommand {
     #[command(about = "Add or update a local or remote MCP server in ~/.vibest/mcp.json")]
     Add(Box<McpAddOptions>),
     #[command(
-        alias = "rm",
+        visible_alias = "rm",
         about = "Remove a configured MCP server and stop its connection"
     )]
     Remove {

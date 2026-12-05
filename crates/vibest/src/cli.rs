@@ -62,7 +62,11 @@ enum Special {
         long_about = "Start a session on a task and print its id. Only an agent in a session runs this; a person opens a session with bare vibest. Leave the harness out to use your own harness, provider and model. An execution end sends nothing: the session messages with vibest send, and its latest reply is vibest result. Each session gets its own worktree, detached and on no branch; in a project of several repositories, one worktree of each, side by side. Do not tell the session to make its own worktree, clone or copy. A plugin's harness choice shows on the session in vibest ls"
     )]
     Run(Box<RunCommand>),
-    #[command(about = "Messaging links between sessions in a project", subcommand)]
+    #[command(
+        about = "Messaging links between sessions",
+        long_about = "Manage messaging links between sessions in a project",
+        subcommand
+    )]
     Session(SessionCommand),
     #[command(
         about = "Projects: create, clone, add, move, archive, ls",
@@ -70,7 +74,11 @@ enum Special {
         subcommand
     )]
     Project(ProjectCommand),
-    #[command(about = "Harnesses: list, models and setup", subcommand)]
+    #[command(
+        about = "Harnesses: list, models and setup",
+        long_about = "The harnesses vibest runs",
+        subcommand
+    )]
     Harness(HarnessCommand),
     #[command(
         about = "The agent definitions sessions run as",
@@ -78,9 +86,17 @@ enum Special {
         subcommand
     )]
     Agent(AgentCommand),
-    #[command(about = "MCP servers, tools, resources and CodeMode", subcommand)]
+    #[command(
+        about = "MCP servers, tools, resources and CodeMode",
+        long_about = "Manage MCP servers, tools, SEP-2640 skills, SEP-3415 events, and resources",
+        subcommand
+    )]
     Mcp(McpCommand),
-    #[command(about = "Scheduled and MCP event automations", subcommand)]
+    #[command(
+        about = "Scheduled and MCP event automations",
+        long_about = "Manage scheduled and MCP event automations",
+        subcommand
+    )]
     Automation(AutomationCommand),
     #[command(
         about = "Machines vibestd reaches over ssh",
@@ -128,9 +144,17 @@ enum Special {
         subcommand
     )]
     Server(ServerCommand),
-    #[command(about = "Model provider integrations and saved keys", subcommand)]
+    #[command(
+        about = "Model provider integrations and saved keys",
+        long_about = "manage integrations and credentials",
+        subcommand
+    )]
     Auth(AuthCommand),
-    #[command(about = "Secrets stored by the user and used by name", subcommand)]
+    #[command(
+        about = "Secrets stored by the user and used by name",
+        long_about = "manage secrets agents use by name",
+        subcommand
+    )]
     Secret(SecretCommand),
 }
 
@@ -254,17 +278,41 @@ const HELP_GROUPS: [(&str, &[&str]); 4] = [
     (
         "System",
         &[
+            "status",
             "onboard",
             "doctor",
             "completion",
             "update",
-            "status",
             "server",
             "auth",
             "secret",
         ],
     ),
 ];
+
+const SUBCOMMAND_ORDER: [(&str, &[&str]); 3] = [
+    ("issue", &["create", "update", "ls", "get"]),
+    ("attention", &["open", "reply", "resolve", "ls"]),
+    (
+        "automation",
+        &[
+            "create", "ls", "get", "pause", "resume", "update", "remove", "run-now",
+        ],
+    ),
+];
+
+fn ordered(root: clap::Command) -> clap::Command {
+    SUBCOMMAND_ORDER.iter().fold(root, |root, (group, names)| {
+        root.mut_subcommand(group, |group| {
+            names
+                .iter()
+                .enumerate()
+                .fold(group, |group, (order, name)| {
+                    group.mut_subcommand(name, |command| command.display_order(order))
+                })
+        })
+    })
+}
 
 fn grouped_help(root: clap::Command) -> clap::Command {
     let groups: Vec<String> = HELP_GROUPS
@@ -289,14 +337,26 @@ fn grouped_help(root: clap::Command) -> clap::Command {
 }
 
 fn visible_command() -> clap::Command {
-    let root = Cli::command().arg(
-        Arg::new("version")
-            .short('v')
-            .long("version")
-            .action(ArgAction::Version)
-            .help("Show version information"),
-    );
-    grouped_help(
+    let root = Cli::command()
+        .disable_help_flag(true)
+        .propagate_version(true)
+        .arg(
+            Arg::new("help")
+                .short('h')
+                .long("help")
+                .action(ArgAction::HelpLong)
+                .global(true)
+                .help("Show help information"),
+        )
+        .arg(
+            Arg::new("version")
+                .short('v')
+                .long("version")
+                .action(ArgAction::Version)
+                .global(true)
+                .help("Show version information"),
+        );
+    grouped_help(ordered(
         endpoint::ENDPOINTS.iter().fold(
             root.disable_help_subcommand(true)
                 .version(concat!("v", env!("VIBEST_VERSION"))),
@@ -309,7 +369,7 @@ fn visible_command() -> clap::Command {
                 graft(root, parents, endpoint::command(endpoint))
             },
         ),
-    )
+    ))
 }
 
 fn subcommand_path(matches: &ArgMatches) -> (Vec<&str>, &ArgMatches) {
@@ -345,6 +405,7 @@ fn completable(command: &clap::Command) -> clap::Command {
                 .collect::<Vec<_>>(),
         )
         .hide(command.is_hide_set())
+        .disable_help_flag(true)
         .disable_version_flag(true)
         .disable_help_subcommand(true);
     if let Some(version) = command.get_version() {
@@ -375,6 +436,12 @@ fn completable(command: &clap::Command) -> clap::Command {
     command
         .get_subcommands()
         .fold(with_args, |out, sub| out.subcommand(completable(sub)))
+}
+
+fn completion_tree() -> clap::Command {
+    let mut root = visible_command();
+    root.build();
+    completable(&root)
 }
 
 fn bool_word(text: &str) -> Option<bool> {
@@ -481,27 +548,6 @@ fn single_char(text: &str) -> Option<char> {
     chars.next().is_none().then_some(only)
 }
 
-fn flag_count(args: &[OsString], names: [&str; 2]) -> usize {
-    args.iter()
-        .map_while(|arg| arg.to_str().filter(|text| *text != "--"))
-        .filter(|text| names.contains(text))
-        .count()
-}
-
-fn asks_help(args: &[OsString]) -> bool {
-    args.iter()
-        .map_while(|arg| arg.to_str().filter(|text| *text != "--"))
-        .any(|text| {
-            text == "--help"
-                || text == "--no-help"
-                || text.starts_with("--help=")
-                || (text.starts_with('-')
-                    && !text.starts_with("--")
-                    && text[1..].chars().all(|ch| ch.is_ascii_alphabetic())
-                    && text.contains('h'))
-        })
-}
-
 fn printable(arg: &OsString) -> OsString {
     arg.to_string_lossy()
         .chars()
@@ -523,11 +569,6 @@ fn printable_error(root: &clap::Command, args: &[OsString]) -> Option<clap::Erro
     root.clone().try_get_matches_from(argv).err()
 }
 
-pub fn builtin_flag(words: &[&str]) -> bool {
-    let args: Vec<OsString> = words.iter().map(OsString::from).collect();
-    asks_help(&args) || flag_count(&args, ["--version", "-v"]) > 0
-}
-
 fn empty_value(error: &clap::Error) -> bool {
     use clap::error::{ContextKind, ContextValue};
     let positional = matches!(
@@ -539,13 +580,6 @@ fn empty_value(error: &clap::Error) -> bool {
             error.get(ContextKind::InvalidValue),
             Some(ContextValue::String(value)) if value.is_empty()
         )
-}
-
-fn repeated_builtin(args: &[OsString]) -> Option<&'static str> {
-    [("--help", "-h"), ("--version", "-v")]
-        .into_iter()
-        .find(|(long, short)| flag_count(args, [long, short]) > 1)
-        .map(|(long, _)| long)
 }
 
 fn named_command(root: &clap::Command, args: &[OsString]) -> clap::Command {
@@ -562,24 +596,13 @@ fn named_command(root: &clap::Command, args: &[OsString]) -> clap::Command {
 }
 
 fn usage_failure(root: &clap::Command, args: &[OsString], error: &clap::Error) -> ExitCode {
-    use clap::error::ErrorKind;
-    let reported = matches!(
-        error.kind(),
-        ErrorKind::DisplayHelp
-            | ErrorKind::DisplayVersion
-            | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
-    );
-    let bare_group = error.kind() == ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand;
-    if !asks_help(args) && (bare_group || (!reported && empty_value(error))) {
+    if error.kind() == clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
+        || empty_value(error)
+    {
         crate::write_stderr_line("vibest: invalid command arguments");
         return ExitCode::from(2);
     }
-    if !reported {
-        let _ = named_command(root, args).print_long_help();
-    }
-    if asks_help(args) && !reported {
-        return ExitCode::SUCCESS;
-    }
+    let _ = named_command(root, args).print_long_help();
     let _ = match printable_error(root, args) {
         Some(shown) => shown.print(),
         None => error.print(),
@@ -587,15 +610,164 @@ fn usage_failure(root: &clap::Command, args: &[OsString], error: &clap::Error) -
     ExitCode::from(u8::try_from(error.exit_code()).unwrap_or(2))
 }
 
-pub fn run(args: &[OsString]) -> ExitCode {
-    if let Some(flag) = repeated_builtin(args) {
-        let _ = named_command(&command(), args).print_long_help();
-        crate::write_stderr_line(&format!(
-            "error: the argument '{flag}' cannot be used multiple times"
-        ));
-        return ExitCode::from(2);
+enum Builtin {
+    Help,
+    Version,
+    Invalid(String),
+}
+
+const BUILTINS: [(&str, &str); 2] = [("help", "h"), ("version", "v")];
+
+enum Token<'a> {
+    Flag {
+        name: &'a str,
+        long: bool,
+        value: Option<&'a str>,
+    },
+    Value(&'a str),
+}
+
+fn negative_number(word: &str) -> bool {
+    word.strip_prefix('-').is_some_and(|unsigned| {
+        !unsigned.starts_with(['+', '-']) && endpoint::decimal(unsigned, true)
+    })
+}
+
+fn tokens(args: &[OsString]) -> Vec<Token<'_>> {
+    let mut out = Vec::new();
+    for word in args
+        .iter()
+        .map_while(|arg| arg.to_str())
+        .take_while(|word| *word != "--")
+    {
+        if !word.starts_with('-') || word == "-" || negative_number(word) {
+            out.push(Token::Value(word));
+        } else if let Some(long) = word.strip_prefix("--") {
+            match long.split_once('=') {
+                Some(("", _)) => out.push(Token::Value(word)),
+                Some((name, value)) => out.push(Token::Flag {
+                    name,
+                    long: true,
+                    value: Some(value),
+                }),
+                None => out.push(Token::Flag {
+                    name: long,
+                    long: true,
+                    value: None,
+                }),
+            }
+        } else {
+            let rest = &word[1..];
+            let (flags, value) = rest
+                .split_once('=')
+                .map_or((rest, None), |(flags, value)| (flags, Some(value)));
+            if flags.is_empty() {
+                out.push(Token::Flag {
+                    name: "",
+                    long: false,
+                    value,
+                });
+                continue;
+            }
+            let last = flags.char_indices().last().map(|(at, _)| at);
+            for (at, ch) in flags.char_indices() {
+                out.push(Token::Flag {
+                    name: &flags[at..at + ch.len_utf8()],
+                    long: false,
+                    value: value.filter(|_| Some(at) == last),
+                });
+            }
+        }
     }
+    out
+}
+
+fn builtin(args: &[OsString]) -> Option<Builtin> {
+    let tokens = tokens(args);
+    let mut given: [Vec<String>; 2] = Default::default();
+    let mut misused = None;
+    let mut index = 0;
+    while let Some(token) = tokens.get(index) {
+        index += 1;
+        let Token::Flag { name, long, value } = token else {
+            continue;
+        };
+        let negated = name.strip_prefix("no-").filter(|_| *long);
+        let Some(slot) = BUILTINS.iter().position(|(full, short)| {
+            name == short || (*long && (name == full || negated == Some(*full)))
+        }) else {
+            continue;
+        };
+        let next = match tokens.get(index) {
+            Some(Token::Value(next)) if bool_word(next).is_some() => Some(*next),
+            _ => None,
+        };
+        let raw = match (negated.is_some(), value, next) {
+            (true, None, None) => Some("false"),
+            (true, ..) => None,
+            (false, Some(inline), _) => Some(*inline),
+            (false, None, Some(next)) => Some(next),
+            (false, None, None) => Some("true"),
+        };
+        if value.is_none() && next.is_some() {
+            index += 1;
+        }
+        match raw {
+            Some(raw) => given[slot].push(raw.to_string()),
+            None => {
+                misused.get_or_insert(BUILTINS[slot].0);
+            }
+        }
+    }
+    if let Some(name) = misused {
+        return Some(Builtin::Invalid(format!(
+            "error: --no-{name} takes no value"
+        )));
+    }
+    BUILTINS
+        .iter()
+        .zip(given)
+        .find(|(_, values)| !values.is_empty())
+        .map(|((name, _), values)| match values.as_slice() {
+            [value] if bool_word(value).is_some() => {
+                if *name == "help" {
+                    Builtin::Help
+                } else {
+                    Builtin::Version
+                }
+            }
+            [value] => Builtin::Invalid(format!(
+                "error: invalid value '{value}' for '--{name}': expected true or false"
+            )),
+            _ => Builtin::Invalid(format!(
+                "error: the argument '--{name}' cannot be used multiple times"
+            )),
+        })
+}
+
+pub fn builtin_flag(words: &[&str]) -> bool {
+    let args: Vec<OsString> = words.iter().map(OsString::from).collect();
+    builtin(&args).is_some()
+}
+
+pub fn run(args: &[OsString]) -> ExitCode {
     let command = command();
+    match builtin(args) {
+        Some(Builtin::Help) => {
+            let _ = named_command(&command, args).print_long_help();
+            return ExitCode::SUCCESS;
+        }
+        Some(Builtin::Version) => {
+            let _ = write_stdout(&command.render_version());
+            return ExitCode::SUCCESS;
+        }
+        Some(Builtin::Invalid(message)) => {
+            let _ = named_command(&command, args).print_long_help();
+            crate::write_stderr_line(&message);
+            return ExitCode::from(2);
+        }
+        None => {}
+    }
     let argv = std::iter::once(OsString::from("vibest")).chain(boolean_forms(&command, args));
     let matches = match command.clone().try_get_matches_from(argv) {
         Ok(matches) => matches,
@@ -662,12 +834,7 @@ fn dispatch(cli: Cli) -> ExitCode {
                 Shell::Zsh => clap_complete::Shell::Zsh,
                 Shell::Fish => clap_complete::Shell::Fish,
             };
-            clap_complete::generate(
-                shell,
-                &mut completable(&visible_command()),
-                "vibest",
-                &mut script,
-            );
+            clap_complete::generate(shell, &mut completion_tree(), "vibest", &mut script);
             let _ = write_stdout(&String::from_utf8_lossy(&script));
             ExitCode::SUCCESS
         }
@@ -719,12 +886,7 @@ mod tests {
     fn renders_each_shell_omitting_hidden_commands() {
         let render = |shell| {
             let mut script = Vec::new();
-            clap_complete::generate(
-                shell,
-                &mut completable(&visible_command()),
-                "vibest",
-                &mut script,
-            );
+            clap_complete::generate(shell, &mut completion_tree(), "vibest", &mut script);
             String::from_utf8(script).expect("utf8")
         };
         let bash = render(clap_complete::Shell::Bash);
