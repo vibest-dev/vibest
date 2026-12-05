@@ -350,6 +350,7 @@ const ROOT_COMMANDS: &[CommandSpec] = &[
     sessions::PEEK,
     sessions::INTERRUPT,
     sessions::STOP,
+    sessions::HANDOFF,
     sessions::ARCHIVE,
     sessions::SESSION,
     project::PROJECT,

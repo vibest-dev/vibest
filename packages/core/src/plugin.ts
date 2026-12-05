@@ -8,17 +8,18 @@ import { Clock, Context, Duration, Effect, Exit, Latch, Layer, Option, Predicate
 
 import { Agents } from "./agent/registry.ts"
 import { Bus } from "./bus.ts"
+import { Admission } from "./dispatch/admission.ts"
+import { HandoffPort } from "./dispatch/handoff-port.ts"
 import { PlatformNode } from "./effect/platform.ts"
 import { Harnesses } from "./harness/registry.ts"
 import { Subscriptions } from "./harness/subscriptions.ts"
 import { errorMessage, Hooks } from "./plugin/hooks.ts"
 import * as PluginHost from "./plugin/host.ts"
 import * as Registry from "./plugin/registry.ts"
-import { Service, type StartInput, type MachineHook, type PluginNote, type SpawnDecision } from "./plugin/service.ts"
+import { Service, type StartInput, type MachineHook, type PluginNote, type RunDecision } from "./plugin/service.ts"
 import { type AnyPlugin, type Candidate, keyOf, openSources, PluginLoader, pluginLoaderNode } from "./plugin/sources.ts"
 import { supervise } from "./plugin/supervisor.ts"
 import { logFailure } from "./reactor.ts"
-import { Concurrency } from "./runtime/concurrency.ts"
 import { machinesListing, Runtimes } from "./runtime/registry.ts"
 import { Archive } from "./session/archive.ts"
 import { Sends } from "./session/sends.ts"
@@ -34,7 +35,7 @@ export { DEBOUNCE, RECHECK } from "./plugin/supervisor.ts"
 
 export { errorMessage }
 
-export type { Interface, MachineHook, PluginNote, SpawnDecision, StartInput } from "./plugin/service.ts"
+export type { Interface, MachineHook, PluginNote, RunDecision, StartInput } from "./plugin/service.ts"
 
 export { Service } from "./plugin/service.ts"
 
@@ -447,7 +448,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           runtime: event.runtime,
           decidedBy,
           trace,
-        } satisfies SpawnDecision
+        } satisfies RunDecision
       })
     })
 
@@ -536,7 +537,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     yield* (yield* PluginLoader).prepare
     const host = yield* makeHost()
-    const concurrency = yield* Concurrency.Service
+    const concurrency = yield* Admission.Service
     const opened = yield* openSources(DEFAULT_TIMEOUT)
 
     const sources = {
@@ -558,13 +559,14 @@ export const node = LayerNode.make({
     builtinsNode,
     Agents.node,
     Bus.node,
-    Concurrency.node,
+    Admission.node,
     Harnesses.node,
     Hooks.node,
     pluginLoaderNode,
     Runtimes.node,
     Sends.node,
     Archive.node,
+    HandoffPort.node,
     Subscriptions.node,
     Summaries.node,
     PlatformNode.digest,

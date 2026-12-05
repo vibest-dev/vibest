@@ -2,19 +2,16 @@ import type { CodeMode } from "@vibest/schema/codemode"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp } from "@vibest/schema/mcp"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, FiberSet, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect"
+import { Context, Effect, Layer, Option, Path, Predicate, Schema } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
+import { Spill } from "./spill.ts"
 
 export * as ToolOutput from "./tool-output.ts"
 
 export const MAX_LINES = 2_000
 export const MAX_BYTES = 50 * 1024
-export const RETENTION = Duration.days(7)
 export const DIRECTORY = "tool-output"
-const CLEANUP_INTERVAL_MS = Duration.toMillis(Duration.hours(1))
-const RETENTION_MS = Duration.toMillis(RETENTION)
-const CLEANUP_CONCURRENCY = 8
 
 const encoder = new TextEncoder()
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" })
@@ -144,9 +141,6 @@ const extensionForMime = (mimeType: string): string => {
   }
 }
 
-const sanitizeSegment = (value: string): string =>
-  value.replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "") || "tool"
-
 const stripTrailingLineBreak = (text: string, end: number): string =>
   text.slice(0, text.endsWith("\r\n", end) ? end - 2 : text.endsWith("\n", end) ? end - 1 : end)
 
@@ -224,8 +218,6 @@ export interface Interface {
     result: CodeMode.ExecutionResult,
     options?: TruncateExecutionOptions,
   ) => Effect.Effect<CodeMode.ExecutionResult>
-  readonly save: (bytes: Uint8Array, extension: string, directory?: string) => Effect.Effect<string>
-  readonly cleanup: () => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/ToolOutput") {}
@@ -233,93 +225,24 @@ export class Service extends Context.Service<Service, Interface>()("vibest/ToolO
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const layout = yield* Layout
+    const spill = yield* Spill.Service
     const defaultDir = path.join(layout.home, DIRECTORY)
-    const cleanupFibers = yield* FiberSet.makeRuntime<never, void, never>()
-    const state = { lastCleanupAt: yield* Clock.currentTimeMillis }
 
-    const cleanup = Effect.fn("ToolOutput.cleanup")(function* (): Effect.fn.Return<void> {
-      const entries = yield* fs.readDirectory(defaultDir).pipe(
-        Effect.map((items) => items.filter((entry) => entry.startsWith("tool_"))),
-        Effect.orElseSucceed((): ReadonlyArray<string> => []),
+    yield* Effect.forkScoped(spill.cleanup(defaultDir))
+
+    const saveMedia = (directory: string, label: string, bytes: Uint8Array, mimeType: string) =>
+      spill.save({ directory, label, extension: extensionForMime(mimeType), content: bytes }).pipe(
+        Effect.map(({ file, failure }) =>
+          failure === undefined
+            ? { file, text: `[Binary resource (${mimeType}, ${bytes.byteLength} bytes) saved to ${file}]` }
+            : {
+                file: undefined,
+                text: `[Binary resource (${mimeType}, ${bytes.byteLength} bytes) could not be saved: ${failure}]`,
+              },
+        ),
       )
-
-      if (entries.length === 0) return
-      const cutoff = (yield* Clock.currentTimeMillis) - RETENTION_MS
-
-      yield* Effect.forEach(
-        entries,
-        (entry) =>
-          Effect.gen(function* () {
-            const fullPath = path.join(defaultDir, entry)
-            const info = yield* fs.stat(fullPath)
-
-            if (Option.isSome(info.mtime) && info.mtime.value.getTime() < cutoff) {
-              yield* fs.remove(fullPath, { force: true })
-            }
-          }).pipe(Effect.ignore),
-        { concurrency: CLEANUP_CONCURRENCY, discard: true },
-      )
-    })
-
-    const maybeTriggerCleanup = Effect.fn("ToolOutput.maybeTriggerCleanup")(function* () {
-      const now = yield* Clock.currentTimeMillis
-
-      if (now - state.lastCleanupAt < CLEANUP_INTERVAL_MS) return
-      state.lastCleanupAt = now
-      cleanupFibers(cleanup().pipe(Effect.ignore))
-    })
-
-    yield* Effect.forkScoped(cleanup().pipe(Effect.ignore))
-
-    const ensurePrivateDir = (dir: string) =>
-      fs
-        .makeDirectory(dir, { recursive: true, mode: 0o700 })
-        .pipe(Effect.andThen(fs.chmod(dir, 0o700).pipe(Effect.ignore)))
-
-    const save = Effect.fn("ToolOutput.save")(function* (
-      bytes: Uint8Array,
-      extension: string,
-      directory?: string,
-    ): Effect.fn.Return<string> {
-      const targetDir = directory ?? defaultDir
-      const now = yield* Clock.currentTimeMillis
-      const rand = Math.random().toString(36).slice(2, 10)
-      const normalizedExt = extension.startsWith(".") || extension === "" ? extension : `.${extension}`
-      const file = path.join(targetDir, `tool_${now.toString(16)}_${rand}${normalizedExt}`)
-
-      yield* ensurePrivateDir(targetDir).pipe(
-        Effect.andThen(fs.writeFile(file, bytes, { mode: 0o600 })),
-        Effect.andThen(fs.chmod(file, 0o600).pipe(Effect.ignore)),
-        Effect.orDie,
-      )
-
-      yield* maybeTriggerCleanup()
-
-      return file
-    })
-
-    const saveFullOutput = (dir: string, name: string, text: string) =>
-      Effect.gen(function* () {
-        const file = path.join(dir, name)
-
-        const failure = yield* ensurePrivateDir(dir).pipe(
-          Effect.andThen(fs.writeFileString(file, text, { mode: 0o600 })),
-          Effect.andThen(fs.chmod(file, 0o600).pipe(Effect.ignore)),
-          Effect.as(undefined),
-          Effect.catch((error) =>
-            Effect.logWarning("failed to save full tool output", { file, error: error.message }).pipe(
-              Effect.as(error.message),
-            ),
-          ),
-        )
-
-        yield* maybeTriggerCleanup()
-
-        return { file, failure }
-      })
 
     const formatMarker = (
       text: string,
@@ -356,10 +279,14 @@ export const layer = Layer.effect(
         const totalLines = countLines(input.text)
         const end = Math.min(afterLines(input.text, input.maxLines), byteBoundary(input.text, input.maxBytes))
         const shown = stripTrailingLineBreak(input.text, end)
-        const now = yield* Clock.currentTimeMillis
-        const rand = Math.random().toString(36).slice(2, 10)
-        const name = `tool_${now.toString(16)}_${input.label}_${rand}.txt`
-        const { file, failure } = yield* saveFullOutput(input.targetDir, name, input.text)
+
+        const { file, failure } = yield* spill.save({
+          directory: input.targetDir,
+          label: input.label,
+          extension: ".txt",
+          content: input.text,
+        })
+
         const marker = formatMarker(input.text, end, shown, totalLines, file, failure)
 
         return { shown, file, failure, marker }
@@ -387,12 +314,9 @@ export const layer = Layer.effect(
             continue
           }
 
-          const savedPath = yield* save(bytes, extensionForMime(item.mimeType), targetDir)
-          savedMediaFile ??= savedPath
-          normalizedContent.push({
-            type: "text",
-            text: `[Binary resource (${item.mimeType}, ${bytes.byteLength} bytes) saved to ${savedPath}]`,
-          })
+          const saved = yield* saveMedia(targetDir, `${input.server}_${input.tool}`, bytes, item.mimeType)
+          savedMediaFile ??= saved.file
+          normalizedContent.push({ type: "text", text: saved.text })
           continue
         }
 
@@ -431,7 +355,7 @@ export const layer = Layer.effect(
         maxBytes,
         maxLines,
         targetDir,
-        label: `${sanitizeSegment(input.server)}_${sanitizeSegment(input.tool)}`,
+        label: `${input.server}_${input.tool}`,
       })
 
       const bounded = sliceTextItems({
@@ -474,13 +398,9 @@ export const layer = Layer.effect(
             continue
           }
 
-          const savedPath = yield* save(bytes, extensionForMime(mimeType), targetDir)
-          savedBlobFile ??= savedPath
-          normalizedContents.push({
-            uri: item.uri,
-            mimeType: "text/plain",
-            text: `[Binary resource (${mimeType}, ${bytes.byteLength} bytes) saved to ${savedPath}]`,
-          })
+          const saved = yield* saveMedia(targetDir, `${input.server}_resource`, bytes, mimeType)
+          savedBlobFile ??= saved.file
+          normalizedContents.push({ uri: item.uri, mimeType: "text/plain", text: saved.text })
           continue
         }
 
@@ -505,7 +425,7 @@ export const layer = Layer.effect(
         maxBytes,
         maxLines,
         targetDir,
-        label: `${sanitizeSegment(input.server)}_resource`,
+        label: `${input.server}_resource`,
       })
 
       const bounded = sliceTextItems({
@@ -596,12 +516,12 @@ export const layer = Layer.effect(
       }
     })
 
-    return Service.of({ truncateCallResult, truncateResourceResult, truncateExecutionResult, save, cleanup })
+    return Service.of({ truncateCallResult, truncateResourceResult, truncateExecutionResult })
   }),
 )
 
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [PlatformNode.fileSystem, PlatformNode.path, PlatformNode.layout],
+  deps: [Spill.node, PlatformNode.path, PlatformNode.layout],
 })

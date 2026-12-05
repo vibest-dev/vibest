@@ -1,5 +1,5 @@
 import { assert, describe } from "@effect/vitest"
-import { Placement } from "@vibest/core/session/placement"
+import { Launcher } from "@vibest/core/session/launcher"
 import { SessionStore } from "@vibest/core/session/store"
 import { remoteHeaders } from "@vibest/protocol/protocol"
 import { EdgeChain, EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
@@ -10,7 +10,7 @@ import { Effect } from "effect"
 
 describe("Session graph links RPC", () => {
   test(
-    "Spawn --from/--to/--with and Session.Link / Session.Unlink govern directed messaging and reject invalid edges",
+    "run --from/--to/--with and Session.Link / Session.Unlink govern directed messaging and reject invalid edges",
     Effect.gen(function* () {
       const base = yield* client
       const repo = yield* makeRepository
@@ -22,13 +22,13 @@ describe("Session graph links RPC", () => {
       const fromEntry = yield* asEntry(base, repo)
       const fromOtherEntry = yield* asEntry(base, otherRepo)
 
-      const a = yield* fromEntry["server.session"]["session.spawn"]({
+      const a = yield* fromEntry["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "a" },
       })
 
       const refA = { id: a.id }
 
-      const b = yield* fromEntry["server.session"]["session.spawn"]({
+      const b = yield* fromEntry["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -40,7 +40,7 @@ describe("Session graph links RPC", () => {
 
       const refB = { id: b.id }
 
-      const c = yield* fromEntry["server.session"]["session.spawn"]({
+      const c = yield* fromEntry["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -51,13 +51,13 @@ describe("Session graph links RPC", () => {
         },
       })
 
-      const d = yield* fromEntry["server.session"]["session.spawn"]({
+      const d = yield* fromEntry["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "d" },
       })
 
       const refD = { id: d.id }
 
-      const otherChild = yield* fromOtherEntry["server.session"]["session.spawn"]({
+      const otherChild = yield* fromOtherEntry["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -155,7 +155,7 @@ describe("Session graph links RPC", () => {
       assert.strictEqual(crossProject._tag, "Forbidden")
 
       const remoteLinks = yield* Effect.flip(
-        fromEntry["server.session"]["session.spawn"]({
+        fromEntry["server.session"]["session.run"]({
           payload: {
             agent: "general",
             callerEnv: {},
@@ -167,7 +167,7 @@ describe("Session graph links RPC", () => {
         }),
       )
 
-      assert.strictEqual(remoteLinks._tag, "MachineFailed")
+      assert.strictEqual(remoteLinks._tag, "UnknownMachine")
       assert.notInclude(remoteLinks.message, "not available with --machine")
 
       const remote = authed(base, remoteHeaders("remote-1", opened.projectId))
@@ -196,11 +196,11 @@ describe("Session graph links RPC", () => {
       assert.notInclude(singleUnlink.message, "to link")
 
       const sessionStore = yield* SessionStore.Service
-      const placement = yield* Placement.Service
+      const launcher = yield* Launcher.Service
       const rowA = (yield* sessionStore.getSession(a.id))!
       const entryId = (yield* sessionStore.sessionParents([a.id])).get(a.id)!
 
-      const promptBefore = yield* placement.systemPromptOf(rowA)
+      const promptBefore = yield* launcher.systemPromptOf(rowA)
       assert.include(promptBefore, `vibest send ${entryId.slice(0, 8)}`)
 
       yield* cli["server.session"]["session.unlink"]({
@@ -217,7 +217,7 @@ describe("Session graph links RPC", () => {
       assert.strictEqual(refusedParent._tag, "Forbidden")
       assert.notInclude(refusedParent.message, `you may send to ${entryId}`)
 
-      const promptAfter = yield* placement.systemPromptOf(rowA)
+      const promptAfter = yield* launcher.systemPromptOf(rowA)
       assert.notInclude(promptAfter, `vibest send ${entryId.slice(0, 8)}`)
       assert.include(promptAfter, "not linked to message it directly")
 
@@ -231,12 +231,12 @@ describe("Session graph links RPC", () => {
       })
 
       const remoteRow = (yield* sessionStore.getSession(remoteSessionId))!
-      const remotePrompt = yield* placement.systemPromptOf(remoteRow)
+      const remotePrompt = yield* launcher.systemPromptOf(remoteRow)
       assert.include(remotePrompt, `vibest send ${remoteCreatorId.slice(0, 8)}`)
       assert.notInclude(remotePrompt, "not linked to message it directly")
 
       yield* sessionStore.unlinkSessions([{ from: remoteSessionId, to: remoteCreatorId, remote: "remote-1" }])
-      const remotePromptUnlinked = yield* placement.systemPromptOf(remoteRow)
+      const remotePromptUnlinked = yield* launcher.systemPromptOf(remoteRow)
       assert.notInclude(remotePromptUnlinked, `vibest send ${remoteCreatorId.slice(0, 8)}`)
       assert.include(remotePromptUnlinked, "not linked to message it directly")
     }),

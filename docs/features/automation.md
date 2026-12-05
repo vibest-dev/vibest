@@ -15,12 +15,12 @@ dispatch. A runtime `allowTool` policy guard forbids `shell` and recursive `auto
 `vibest.automation_get`) before
 any invocation, immediately pausing the automation with `ToolDenied` if attempted. Return values are decoded strictly
 (`null` or `{ state?, done?, send?: { prompt, to? } }`, rejecting excess properties). When `send` is omitted, zero LLM
-tokens are spent and no session message or spawn occurs; when `send` is present, state and `done` commit only after
+tokens are spent and no session message or run occurs; when `send` is present, state and `done` commit only after
 session delivery succeeds.
 
 ## AUTO3. Prompt delivery, target routing, and unread coalescing
 
-`prompt` actions and CodeMode `send` handoffs deliver to an existing session (`{ sessionId }` via `Session.send`) or spawn a child agent session (`{ agent }` via `Session.spawn`), defaulting to the creating session when `to` is omitted. Every delivery carries a deterministic `aut:<id>:<run>` (or `aut:<id>:<run>:send` for code handoffs) request id persisted in `last_message_id`. When a scheduled timer `prompt` action targeting a specific session fires while its previous `last_message_id` is still `status = 'pending'` in `inbox`, `vibestd` coalesces the delivery by recording `lastOutcome: "skipped"` and advancing `next_due_at` without queuing a duplicate prompt.
+`prompt` actions and CodeMode `send` handoffs deliver to an existing session (`{ sessionId }` via `Session.send`) or run a new agent session (`{ agent }`, as `vibest run` does, created by the automation's session), defaulting to the creating session when `to` is omitted. Every delivery carries a deterministic `aut:<id>:<run>` (or `aut:<id>:<run>:send` for code handoffs) request id persisted in `last_message_id`. When a scheduled timer `prompt` action targeting a specific session fires while its previous `last_message_id` is still `status = 'pending'` in `inbox`, `vibestd` coalesces the delivery by recording `lastOutcome: "skipped"` and advancing `next_due_at` without queuing a duplicate prompt.
 
 ## AUTO4. Operational single-table SQLite persistence and optimistic CAS `settle`
 
@@ -79,3 +79,12 @@ passes, the failure count and backoff are cleared and a paused automation resume
 trigger. Working means a script that fails at run pauses the automation, its creating session receives the notice, after
 `automation update` with a working script the automation is active and its next run succeeds, and an hourly automation
 updated to a one-second interval keeps its id and fires on the new interval.
+
+## AUTO11. An agent run waits for a slot and starts once
+
+A `{ agent }` delivery runs one new session with the deterministic request id of its run, so it starts the same way
+`vibest run` does: with no free slot the session waits (`vibest ls` shows `waiting for a slot`), and a vibestd restart
+neither loses it nor runs the automation again. A run whose start is refused (an unknown agent, for example) pauses the
+automation with the reason in `lastOutput` and leaves no session. Working means one session waits for a slot after
+`run-now` with the only slot taken, it is still the one session after vibestd restarts, and a refused run pauses the
+automation.

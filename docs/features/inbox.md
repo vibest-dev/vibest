@@ -19,13 +19,16 @@ reply, no message has the session as sender, and the entry session's model gets 
 `vibest interrupt` stops a session's running execution, which sends and notifies nothing, and the next `vibest send` is
 delivered and its execution's reply can be read.
 
-## S71. Steer a working session
+## S74. Steer a working session
 
 `vibest send --steer` speaks to a session now instead of after its execution: the running execution ends interrupted, as
-with `vibest interrupt`, and the message keeps its place in the queue, so the execution that follows takes it together
-with the messages queued before it, batched as in S2 and S70 (a message from the user goes apart from messages from
-sessions, plugins and vibest, which can put it in a later execution). It needs the right to interrupt that session as
-well as to send to it, and reaches only sessions on this machine. On an idle session it is a plain send.
+with `vibest interrupt`, and the message is the next input delivered, alone in an execution of its own, before any
+message queued earlier. Several steered messages waiting together go newest first, each alone. Messages already queued
+stay in the queue and are delivered afterwards, batched as in S2 and S70 (a message from the user goes apart from
+messages from sessions, plugins and vibest, which can put one in a later execution). It needs the right to interrupt
+that session as well as to send to it, and reaches only sessions on this machine. On an idle session it is a plain
+send, a session waiting for a free slot keeps its place, and on a session with no live process it is plain pending
+input, which starts or resumes the session.
 
 ## S53. A Claude session takes its messages when idle
 
@@ -89,9 +92,11 @@ Two sends from the same session that are waiting together reach the entry sessio
 ## S70. A backlog reaches a session once, in one file
 
 Messages from sessions, plugins and vibest that wait together are delivered in one execution, whoever sent them; a
-message the user sent is never in the same execution as them. Three or more of them (or two over 16 KiB) are written to
+message the user sent is never in the same execution as them, and the user's own messages that wait together go in one
+execution of their own. Whoever sent them, three or more messages in one execution (or two over 16 KiB) are written to
 one file in the Project scratchpad, and the session gets one short vibest message naming that file with one line per
-message; every message is in the file in full, and all of them are delivered in that one execution.
+message; every message is in the file in full, and all of them are delivered in that one execution. A single message is
+delivered as it is. When the file cannot be written, the messages are delivered inline instead.
 
 ## S45. A session sends to the entry session
 

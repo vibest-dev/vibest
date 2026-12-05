@@ -2,6 +2,7 @@ use serde_json::Value;
 use std::process::ExitCode;
 
 use crate::caller::titled;
+use crate::commands::build_query;
 use crate::rpc::execute_get_json_line;
 
 pub fn transform_response(mut value: Value) -> Option<Value> {
@@ -14,13 +15,13 @@ pub fn transform_response(mut value: Value) -> Option<Value> {
     Some(value)
 }
 
-pub fn run(all: bool) -> ExitCode {
-    let route = if all {
-        "/api/session?stopped=true"
-    } else {
-        "/api/session?stopped=false"
-    };
-    execute_get_json_line(route, transform_response)
+pub fn run(all: bool, issue: Option<&str>) -> ExitCode {
+    let stopped = if all { "true" } else { "false" };
+    let route = build_query(
+        "/api/session",
+        &[("stopped", Some(stopped)), ("issue", issue)],
+    );
+    execute_get_json_line(&route, transform_response)
 }
 
 #[cfg(test)]
@@ -30,22 +31,59 @@ mod tests {
 
     #[test]
     fn parse_ls_supports_boolean_forms_and_rejects_invalid_args() {
-        assert_eq!(parse(&["ls"]), Some(Command::Ls { all: false }));
-        assert_eq!(parse(&["ls", "-a"]), Some(Command::Ls { all: true }));
-        assert_eq!(parse(&["ls", "--all"]), Some(Command::Ls { all: true }));
+        assert_eq!(
+            parse(&["ls"]),
+            Some(Command::Ls {
+                all: false,
+                issue: None
+            })
+        );
+        assert_eq!(
+            parse(&["ls", "-a"]),
+            Some(Command::Ls {
+                all: true,
+                issue: None
+            })
+        );
+        assert_eq!(
+            parse(&["ls", "--all"]),
+            Some(Command::Ls {
+                all: true,
+                issue: None
+            })
+        );
         assert_eq!(
             parse(&["ls", "--all=true"]),
-            Some(Command::Ls { all: true })
+            Some(Command::Ls {
+                all: true,
+                issue: None
+            })
         );
         assert_eq!(
             parse(&["ls", "--all=false"]),
-            Some(Command::Ls { all: false })
+            Some(Command::Ls {
+                all: false,
+                issue: None
+            })
         );
-        assert_eq!(parse(&["ls", "--no-all"]), Some(Command::Ls { all: false }));
+        assert_eq!(
+            parse(&["ls", "--no-all"]),
+            Some(Command::Ls {
+                all: false,
+                issue: None
+            })
+        );
         assert_eq!(parse(&["ls", "-a", "--all"]), None);
         assert_eq!(parse(&["ls", "--all=True"]), None);
         assert_eq!(parse(&["ls", "extra"]), None);
         assert_eq!(parse(&["ls", "--unknown"]), None);
+        assert_eq!(
+            parse(&["ls", "--issue", "I-12"]),
+            Some(Command::Ls {
+                all: false,
+                issue: Some("I-12".to_string()),
+            })
+        );
     }
 
     #[test]

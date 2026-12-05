@@ -69,6 +69,7 @@ describe("vibest.report-reminder", () => {
             sentIn: (_, execution) => Effect.succeed(stored.get(execution) ?? 0),
             send: (input) => Effect.sync(() => void requests.push(input.request ?? "")),
             stop: () => Effect.succeed(false),
+            handoff: () => Effect.succeed(""),
           },
         }
 

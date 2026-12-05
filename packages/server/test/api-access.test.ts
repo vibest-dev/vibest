@@ -44,7 +44,7 @@ describe("vibest.sock access and endpoint coverage", () => {
 
       const a = yield* asEntryPane(repo, "p1")
 
-      const { id } = yield* a["server.session"]["session.spawn"]({
+      const { id } = yield* a["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -59,8 +59,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         c: Client,
       ): ReadonlyArray<readonly [string, Effect.Effect<unknown, { readonly _tag: string }>]> => [
         [
-          "session.spawn",
-          c["server.session"]["session.spawn"]({
+          "session.run",
+          c["server.session"]["session.run"]({
             payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "more" },
           }),
         ],
@@ -82,7 +82,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           "session.unlink",
           c["server.session"]["session.unlink"]({ payload: { spec: EdgeMutual.make({ ids: [{ id }, { id }] }) } }),
         ],
-        ["session.get", c["server.session"]["session.get"]({ params: { id }, query: {} })],
+        ["session.get", c["server.session"]["session.get"]({ params: { id } })],
         ["inbox.subscribe", c["server.inbox"]["inbox.subscribe"]({}).pipe(Effect.flatMap(Stream.runDrain))],
         ["inbox.take", c["server.inbox"]["inbox.take"]({})],
         ["watch.subscribe", c["server.watch"]["watch.subscribe"]({}).pipe(Effect.flatMap(Stream.runDrain))],
@@ -98,8 +98,9 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["project.info", c["server.project"]["project.info"]({})],
         ["project.search", c["server.project"]["project.search"]({ query: { query: "x" } })],
         ["session.send", c["server.session"]["session.send"]({ params: { id }, payload: { message: "x" } })],
-        ["session.interrupt", c["server.session"]["session.interrupt"]({ params: { id }, query: {} })],
-        ["session.stop", c["server.session"]["session.stop"]({ params: { id }, query: {} })],
+        ["session.interrupt", c["server.session"]["session.interrupt"]({ params: { id } })],
+        ["session.stop", c["server.session"]["session.stop"]({ params: { id } })],
+        ["session.handoff", c["server.session"]["session.handoff"]({ params: { id }, payload: {} })],
         ["session.peek", c["server.session"]["session.peek"]({ params: { id }, query: {} })],
         ["session.archive", c["server.session"]["session.archive"]({ params: { id }, payload: {} })],
         ["daemon.stop", c["server.server"]["daemon.stop"]({ payload: { instance: "x" } })],
@@ -113,11 +114,18 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["machine.list", c["server.machine"]["machine.list"]({})],
         ["machine.remove", c["server.machine"]["machine.remove"]({ params: { name: "m" } })],
         [
-          "remote.spawn",
-          c["server.remote"]["remote.spawn"]({
-            payload: { agent: "general", repository: "r", commit: "abc1234", prompt: "x", request: "q" },
+          "remote.sessionSync",
+          c["server.remote"]["remote.sessionSync"]({
+            payload: {
+              session: id,
+              agent: "general",
+              name: "x",
+              start: { repository: "r", commit: "abc1234" },
+              prompt: "x",
+            },
           }),
         ],
+        ["remote.sessionReconcile", c["server.remote"]["remote.sessionReconcile"]({ payload: { sessions: [] } })],
         ["remote.outbox", c["server.remote"]["remote.outbox"]({}).pipe(Effect.flatMap(Stream.runDrain))],
         ["remote.ack", c["server.remote"]["remote.ack"]({ payload: { ids: [] } })],
         ["remote.link", c["server.remote"]["remote.link"]({ payload: { edges: [] } })],
@@ -254,7 +262,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         entryBefore,
       )
 
-      const child = yield* w["server.session"]["session.spawn"]({
+      const child = yield* w["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "from a session" },
       })
 
@@ -323,7 +331,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       const cli = asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -354,7 +362,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       const [sent, got, stranger] = yield* Effect.all(
         [
           session["server.session"]["session.send"]({ params: { id: entry }, payload: { message: "second" } }),
-          cli["server.session"]["session.get"]({ params: { id }, query: {} }),
+          cli["server.session"]["session.get"]({ params: { id } }),
           Effect.exit(
             Effect.flatMap(asSession(raw, "nope"), (s) =>
               s["server.session"]["session.send"]({ params: { id: entry }, payload: { message: "x" } }),

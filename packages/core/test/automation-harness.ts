@@ -27,7 +27,7 @@ interface FakeSentMessage {
   readonly request?: string | undefined
 }
 
-interface FakeSpawnCall {
+interface FakeRunCall {
   readonly agent: string
   readonly prompt: string
   readonly request?: string | undefined
@@ -46,7 +46,7 @@ interface HarnessOptions {
 
 export const makeHarness = (options: HarnessOptions = {}) => {
   const sent: Array<FakeSentMessage> = []
-  const spawned: Array<FakeSpawnCall> = []
+  const ran: Array<FakeRunCall> = []
   const streamCursors: Array<string | null | undefined> = []
 
   const fakeMcp: Mcp.Interface = {
@@ -96,12 +96,12 @@ export const makeHarness = (options: HarnessOptions = {}) => {
   }
 
   const fakeSession: Session.Interface = {
-    spawn: (input) =>
+    run: (input) =>
       Effect.sync(() => {
-        spawned.push({ agent: input.agent, prompt: input.prompt, request: input.request })
+        ran.push({ agent: input.agent, prompt: input.prompt, request: input.request })
 
         return {
-          id: `child-${spawned.length}`,
+          id: `child-${ran.length}`,
           harness: "claude",
           provider: undefined,
           model: undefined,
@@ -126,6 +126,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     interrupt: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     archive: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     stop: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
+    handoff: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     get: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     peek: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
     seen: (id) => Effect.fail(new NoSuchSession({ id, message: "not implemented" })),
@@ -135,8 +136,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     typeTaken: () => Effect.void,
     inMemory: Effect.succeed({ tracked: 0, locks: 0, reconciles: 0 }),
     outdated: Effect.succeed([]),
-    restart: () => Effect.succeed([]),
-    restartLater: () => Effect.void,
+    restart: () => Effect.void,
   }
 
   const tempLayout = Layer.effect(Layout, tempDirectory("vibest-auto-home-").pipe(Effect.flatMap(Layout.make))).pipe(
@@ -176,5 +176,5 @@ export const makeHarness = (options: HarnessOptions = {}) => {
     },
   )
 
-  return { layer, sent, spawned, streamCursors }
+  return { layer, sent, ran, streamCursors }
 }
