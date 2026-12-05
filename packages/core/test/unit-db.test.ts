@@ -749,7 +749,7 @@ describe("Db", () => {
         const sql = yield* SqlClient.SqlClient
         const id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
         yield* db.session.insertSession(session(id), yield* projectOf("r"), { cwd: "/w", task: "do it" })
-        yield* db.session.endUnstarted(id, "not_started", "did not start")
+        yield* db.session.endUnstarted(id, "did not start")
         assert.deepStrictEqual(
           yield* sql<{ status: string }>`SELECT status FROM inbox WHERE recipient_session_id = ${id}`,
           [{ status: "dropped" }],
