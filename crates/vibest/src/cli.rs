@@ -58,6 +58,8 @@ struct Cli {
 enum Special {
     #[command(
         about = "Start a session on a task and print its id",
+        override_usage = crate::commands::run::RUN_USAGE,
+        help_template = crate::commands::run::RUN_HELP_TEMPLATE,
         long_about = "Start a session on a task and print its id. Only an agent in a session runs this; a person opens a session with bare vibest. Leave the harness out to use your own harness, provider and model. An execution end sends nothing: the session messages with vibest send, and its latest reply is vibest result. Each session gets its own worktree, detached and on no branch; in a project of several repositories, one worktree of each, side by side. Do not tell the session to make its own worktree, clone or copy. A plugin's harness choice shows on the session in vibest ls"
     )]
     Run(Box<RunCommand>),

@@ -272,8 +272,13 @@ fn serve(socket: &Path, version: String, case: &Value) -> Arc<Mutex<Vec<Value>>>
 fn normalize(text: &str, root: &Path, version: &str) -> String {
     let real = fs::canonicalize(root).expect("canonical root");
     let mut out = text.replace(version, "$VERSION");
-    out = out.replace(common::BIN, "$BIN");
-    if let Ok(bin) = std::env::var("VIBEST_PARITY_BIN") {
+    let bins = std::env::var("VIBEST_PARITY_BIN")
+        .into_iter()
+        .chain([common::BIN.to_string()]);
+    for bin in bins {
+        if let Ok(real) = fs::canonicalize(&bin) {
+            out = out.replace(real.to_str().expect("utf8 bin"), "$BIN");
+        }
         out = out.replace(&bin, "$BIN");
     }
     for dir in [real.as_path(), root] {

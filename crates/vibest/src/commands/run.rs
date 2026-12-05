@@ -21,6 +21,22 @@ use crate::rpc::{
 
 pub const FILE_CAP: u64 = 10 * 1024 * 1024;
 
+macro_rules! run_words_help {
+    () => {
+        "The harness, then the prompt. Leave the harness out to use your harness, provider and model. Name a harness to switch; then leave --provider and --model out for that harness's default. The prompt is literal text, or - for stdin. Put -- before a prompt that starts with -"
+    };
+}
+
+pub const RUN_WORDS_HELP: &str = run_words_help!();
+
+pub const RUN_USAGE: &str = "vibest run [OPTIONS] [HARNESS] <PROMPT>";
+
+pub const RUN_HELP_TEMPLATE: &str = concat!(
+    "{about-with-newline}\n{usage-heading} {usage}\n\nArguments:\n  [HARNESS] <PROMPT>\n          ",
+    run_words_help!(),
+    "\n\nOptions:\n{options}{after-help}"
+);
+
 const NO_CALLING_SESSION: &str = "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal";
 
 #[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
@@ -28,8 +44,8 @@ pub struct RunCommand {
     #[arg(
         required = true,
         num_args = 1..=2,
-        value_name = "[<harness>] <prompt>",
-        help = "The harness, then the prompt. Leave the harness out to use your harness, provider and model. Name a harness to switch; then leave --provider and --model out for that harness's default. The prompt is literal text, or - for stdin. Put -- before a prompt that starts with -"
+        value_name = "PROMPT",
+        help = RUN_WORDS_HELP
     )]
     pub words: Vec<String>,
     #[arg(
