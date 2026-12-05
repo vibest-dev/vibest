@@ -22,7 +22,6 @@ const marked: HarnessPlugin.HarnessDefinition = {
   promptArgs: [],
   launchArgs: () => [],
   models: { args: () => [], answer: () => [] },
-  executionEnd: () => undefined,
   setup: {
     description: "Mark the plugin",
     file: ({ home }) => path.join(home, "harness", "config.txt"),

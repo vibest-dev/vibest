@@ -22,7 +22,6 @@ const plain: HarnessPlugin.HarnessDefinition = {
   promptArgs: [],
   launchArgs: () => [],
   models: { args: () => [], answer: () => [] },
-  executionEnd: () => undefined,
 }
 
 const pluginDirWith = (overrideExists: boolean) => {
