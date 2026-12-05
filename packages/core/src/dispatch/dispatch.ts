@@ -517,23 +517,10 @@ export const make = Effect.gen(function* () {
       const ceiling = (harness: string, session: string) => {
         const definition = harnesses.find(harness)
 
-        if (definition === undefined) return {}
-        const noReply = definition.executionEnd === undefined
+        if (definition === undefined || definition.executionEnd !== undefined) return {}
+        const message = `the tool guard and reply collection are not available for ${harness}; read its answer with vibest peek ${session}`
 
-        const missing = [
-          ...(definition.guardAnswer === undefined ? ["the tool guard"] : []),
-          ...(noReply ? ["reply collection"] : []),
-        ]
-
-        if (missing.length === 0) return {}
-
-        return {
-          notes: [
-            {
-              message: `${missing.join(" and ")} ${missing.length > 1 ? "are" : "is"} not available for ${harness}${noReply ? `; read its answer with vibest peek ${session}` : ""}`,
-            },
-          ],
-        }
+        return { notes: [{ message }] }
       }
 
       if (accepted.before !== undefined) {

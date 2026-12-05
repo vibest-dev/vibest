@@ -137,4 +137,4 @@ the tool guard and reply collection are not available for it and that `vibest pe
 the runtime shows it working after its input was typed, and completes, with no reply text, when the runtime then shows it idle; a
 runtime that shows it idle before any working ends nothing, and the execution ends `not_started` after the confirmation timeout.
 `vibest interrupt` ends it `interrupted`. Such an execution never ends `failed` and a usage limit is not seen, because the runtime
-reports no error state.
+reports no error state; one that works and goes idle entirely while vibestd is not running ends `not_started`.

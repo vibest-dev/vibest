@@ -146,7 +146,7 @@ export const make = Effect.gen(function* () {
 
     const runtimeEnded = adapter.executionEnd === undefined
 
-    if (runtimeEnded && execution !== undefined && state === "working" && !(yield* sessionStore.executionAccepted(id)))
+    if (runtimeEnded && execution !== undefined && state === "working")
       yield* sessionStore.acceptExecution(id, execution)
 
     const worked = runtimeEnded ? yield* sessionStore.executionAccepted(id) : yield* sessionStore.executionTaken(id)
@@ -231,11 +231,24 @@ export const make = Effect.gen(function* () {
     merge: (pending, next) => (pending === undefined || next === undefined ? undefined : Math.max(pending, next)),
   })
 
-  const onTerminal = (processes: ReadonlyArray<BoundProcess>, _working: boolean) =>
+  const acceptWorking = (id: string, bound: number) =>
+    Effect.gen(function* () {
+      const session = yield* sessionStore.getSession(id)
+
+      if (session?.process?.id !== bound || executionStateOf(session) !== "open") return
+
+      if ((yield* harnesses.get(harnessIdOf(session))).executionEnd !== undefined) return
+      const execution = yield* sessionStore.openExecution(id)
+
+      if (execution !== undefined) yield* sessionStore.acceptExecution(id, execution)
+    })
+
+  const onTerminal = (processes: ReadonlyArray<BoundProcess>, working: boolean) =>
     Effect.forEach(
       processes,
       ({ sessionId, process }) =>
         Effect.gen(function* () {
+          if (working) yield* locked(sessionId)(acceptWorking(sessionId, process)).pipe(logged(`accept ${sessionId}`))
           yield* wakes.wake(sessionId, process)
         }),
       { discard: true },

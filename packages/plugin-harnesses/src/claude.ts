@@ -128,8 +128,7 @@ export const claude: Harness.HarnessDefinition = {
       JSON.stringify({ permissions: { additionalDirectories: dirs } }),
       "--allowedTools",
       ["Bash", ...dirs.flatMap(projectDirRules)].join(","),
-      "--plugin-dir",
-      i.pluginDir,
+      ...opt("--plugin-dir", i.pluginDir),
       ...opt("--model", i.model),
     ]
   },

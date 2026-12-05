@@ -55,7 +55,7 @@ const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Recor
 export interface Interface {
   readonly available: (id: string) => Effect.Effect<boolean>
   readonly version: (id: string) => Effect.Effect<string | undefined>
-  readonly plugin: (id: string) => Effect.Effect<string, HarnessUnavailable>
+  readonly plugin: (id: string) => Effect.Effect<string | undefined, HarnessUnavailable>
   readonly setup: (id: string) => Effect.Effect<HarnessSetup | undefined, HarnessUnavailable>
   readonly install: (id: string, reviewed: string | null) => Effect.Effect<void, HarnessUnavailable>
   readonly models: (
@@ -145,6 +145,8 @@ export const make = Effect.gen(function* () {
     const definition = harnesses.find(id)
 
     if (definition === undefined) return yield* unprovided(id, harnesses.all)
+
+    if (definition.integration === null) return undefined
     const integration = definition.integration ?? id
 
     if (path.isAbsolute(integration)) return integration
@@ -163,7 +165,9 @@ export const make = Effect.gen(function* () {
 
   const stablePlugin = (id: string) =>
     Effect.map(plugin(id), (dir) =>
-      stablePlugins === undefined || path.dirname(dir) !== plugins ? dir : path.join(stablePlugins, path.basename(dir)),
+      dir === undefined || stablePlugins === undefined || path.dirname(dir) !== plugins
+        ? dir
+        : path.join(stablePlugins, path.basename(dir)),
     )
 
   const setup = Effect.fn("Harness.setup")(function* (id: string) {
@@ -173,7 +177,11 @@ export const make = Effect.gen(function* () {
     const definition = found.setup
 
     if (definition === undefined) return undefined
-    const context = { home: userHome, pluginDir: yield* stablePlugin(id) }
+    const pluginDir = yield* stablePlugin(id)
+
+    if (pluginDir === undefined)
+      return yield* new HarnessUnavailable({ harness: id, message: "its setup needs vibest's integration folder" })
+    const context = { home: userHome, pluginDir }
     const file = definition.file(context)
     const unavailable = (message: string) => new HarnessUnavailable({ harness: id, message: `${file}: ${message}` })
     const present = yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false))

@@ -11,19 +11,12 @@ import { Effect } from "effect"
 
 const declared = { harnesses: [...HARNESSES, RUNTIME_ENDED] }
 
-const working = (id: string) =>
-  Effect.gen(function* () {
-    const herdr = yield* FakeRuntime
-    yield* herdr.updateAgent((yield* herdr.agent(id))!.terminal, (agent) => ({ ...agent, status: "working" }))
-  })
-
 describe("a harness without an execution end report", () => {
   test(
     "its execution completes with no reply when the runtime shows it idle after working",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository, RUNTIME_ENDED.id)
-      yield* working(id)
       yield* sessions.check(id)
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "open")
       yield* herdr.endExecution(id)
@@ -45,7 +38,7 @@ describe("a harness without an execution end report", () => {
       const id = ran.id
       assert.deepStrictEqual(ran.notes, [
         {
-          message: `the tool guard and reply collection are not available for declared; read its answer with vibest peek ${id}`,
+          message: `the tool guard and reply collection are not available for runtime-ended; read its answer with vibest peek ${id}`,
         },
       ])
       yield* untilVirtual(
@@ -58,10 +51,29 @@ describe("a harness without an execution end report", () => {
   )
 
   test(
+    "a second execution that went working and idle before any check completes",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository, RUNTIME_ENDED.id)
+      const state = Effect.map(sessionStore.getSession(id), (row) => executionStateOf(row!))
+      yield* herdr.endExecution(id)
+      yield* sessions.check(id)
+      yield* settled
+      assert.strictEqual(yield* state, "completed")
+      yield* sessions.send(id, "next")
+      yield* settled
+      yield* herdr.endExecution(id)
+      yield* sessions.check(id)
+      yield* untilVirtual(state, (s) => s !== "open", "1 second")
+      assert.strictEqual(yield* state, "completed")
+    }),
+    { ...declared, statusEvents: true },
+  )
+
+  test(
     "vibest interrupt ends it interrupted",
     Effect.gen(function* () {
       const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository, RUNTIME_ENDED.id)
-      yield* working(id)
       yield* sessions.check(id)
       const answer = yield* sessions.interrupt(id)
       assert.include(answer.message, "interrupted")

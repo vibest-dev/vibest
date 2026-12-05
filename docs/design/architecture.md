@@ -118,7 +118,8 @@ manages it. Items marked planned are not built.
   `context.harness.transform((editor) => editor.add(definition))`, like a runtime with `context.runtime.transform`.
   The shipped harnesses are the builtin plugins `vibest.harness-pi`, `vibest.harness-claude`, `vibest.harness-cursor`, `vibest.harness-agy` and `vibest.harness-grok` in
   `packages/plugin-harnesses`, loaded first; registering one runs nothing, and whether a machine can start it is
-  checked only when it is asked for. Their integration files stay in `packages/harness-*`. A harness id is
+  checked only when it is asked for. Their integration files stay in `packages/harness-*`; a definition with `integration: null` has
+  none, and its launch gets no plugin folder. A harness id is
   a plain string: a harness the database names but no plugin provides is unavailable ("no plugin provides harness
   X; loaded: …"), never a decode failure.
 - **One neutral integration event contract** (planned): every integration sends the same events over vibestd's
@@ -295,9 +296,10 @@ is `kept`). An Agent is reused by its id; one that may be needed again should be
 when its integration reports the end of its work (Claude `Stop`, Pi `agent_settled`, …) and its inbox is empty;
 that is when the execution ends and the next Message is delivered. For a harness whose definition reports its execution end (`executionEnd`), the runtime reporting idle with no hook result for
 10 s makes the Message `lost` (a reason and the `vibest peek <id>` command, never screen text). A harness whose definition has no `executionEnd`
-runs on the runtime's state: its execution is accepted when the runtime shows it working after the input was typed, and ends `completed`
-with no reply when the runtime then shows it idle (an idle before any working ends nothing, and the confirmation timeout makes it `not_started`);
-`vibest interrupt` ends it `interrupted`. The runtime gives no error state, so such an execution never ends `failed`. A harness whose readiness is the runtime's is ready for a message once the
+runs on the runtime's state: its execution is accepted on the runtime's working report after the input was typed (delivery types only into an
+idle terminal, so that report belongs to the new input), and ends `completed` with no reply when the runtime then shows it idle (an idle before any
+working ends nothing, and the confirmation timeout makes it `not_started`); `vibest interrupt` ends it `interrupted`. The runtime gives no error
+state, so such an execution never ends `failed`, and one that works and goes idle entirely while vibestd is down ends `not_started`. A harness whose readiness is the runtime's is ready for a message once the
 runtime shows its terminal idle (not blocked on a login or a dialog); until then its definition's startup step answers the dialogs it knows. An entry session whose harness does not pull its own inbox (agy, Cursor) takes
 queued messages by typing, like any other session of that harness.
 
