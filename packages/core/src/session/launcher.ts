@@ -39,7 +39,7 @@ import { Git } from "../worktree/git.ts"
 import { Executions, notStartedMessage, Pickup } from "./executions.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { isUsageLimitError } from "./replies.ts"
-import { SessionStore } from "./store.ts"
+import { processKey, SessionStore } from "./store.ts"
 import {
   boardOf,
   configuredMcpServers,
@@ -71,6 +71,7 @@ export const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
+  const inheritedProcesses = yield* sessionStore.unendedProcesses
   const subscriptions = yield* Subscriptions.Service
   const runtimes = yield* Runtimes.Service
   const harness = yield* Harness.Service
@@ -584,8 +585,11 @@ export const make = Effect.gen(function* () {
     return labelled.reduce((sum, n) => sum + n, 0)
   }, provided)
 
+  const inherited = (sessionId: string, process: number) => inheritedProcesses.has(processKey(sessionId, process))
+
   return {
     notice,
+    inherited,
     worktreeOf,
     systemPromptOf,
     launching,

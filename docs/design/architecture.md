@@ -475,7 +475,10 @@ How these modules keep the rules:
   environment, so a caller's `--env` cannot point that shell at another vibestd.
 - On start: subscribe before writing anything, settle the deliveries a stop cut off, label terminals again (the
   runtime does not keep labels), then check every live session once. The same reconcile runs when a runtime
-  registers or comes back, and finishes archives a stop cut off.
+  registers or comes back, and finishes archives a stop cut off. Only a process an earlier vibestd started (one not
+  ended when this vibestd's launcher was built) is ended as cut off for having no terminal, and only such a process
+  is ended as the stray of a handoff a restart cut off. A process this vibestd started belongs to its start until it is
+  placed or ended: no check ends it, however its start and the startup check interleave.
 
 How an execution ends:
 
