@@ -5,7 +5,7 @@ Implementation notes for the [plugin architecture](architecture.md#7-plugin-arch
 ## Order and boundary
 
 Builtin plugins load first, in the order of `pre` in `packages/plugin-builtins/src/index.ts` (`vibest.agent`, `vibest.guard`, `vibest.harness-pi`, `vibest.harness-claude`,
-`vibest.harness-cursor`, `vibest.harness-agy`, `vibest.harness-grok`, `vibest.runtime-herdr-core`, `vibest.runtime-herdr`,
+`vibest.harness-cursor`, `vibest.harness-agy`, `vibest.harness-grok`, `vibest.harness-qwen`, `vibest.runtime-herdr-core`, `vibest.runtime-herdr`,
 `vibest.runtime-rex`, `vibest.runtime-choice`, `vibest.harness-default`, `vibest.agent-files`, then the optional `vibest.report-reminder` and `vibest.idle-stop` when `vibest.json` names their ids), then the plugins
 directory, then
 `vibest.json` in the order written. Registration order is detection order for runtime callers (herdr-core before

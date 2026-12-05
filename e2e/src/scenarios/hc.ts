@@ -41,7 +41,7 @@ type HcTerminal = {
   foreground?: { name: string; argv: Array<string> } | null
 }
 
-export const isolatedCore = async (w: World, piAgentDir: string, tag: string) => {
+export const isolatedCore = async (w: World, piAgentDir: string, tag: string, extra: Record<string, string> = {}) => {
   const dirs = {
     state: path.join(w.root, `${tag}-state`),
     config: path.join(w.root, `${tag}-config`),
@@ -57,6 +57,7 @@ export const isolatedCore = async (w: World, piAgentDir: string, tag: string) =>
     XDG_CONFIG_HOME: dirs.config,
     PI_CODING_AGENT_DIR: piAgentDir,
     CLAUDE_CONFIG_DIR: undefined,
+    ...extra,
   }
 
   const hc = (...args: Array<string>) => w.run(w.root, ["hc", ...args], { env })

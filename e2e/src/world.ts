@@ -144,7 +144,7 @@ export const expect = (ok: boolean, message: string) => {
 export class World {
   readonly home = os.homedir()
   readonly vibestHome: string
-  readonly config: { readonly pi: string; readonly claude: string; readonly cursor: string }
+  readonly config: { readonly pi: string; readonly claude: string; readonly cursor: string; readonly qwen: string }
   readonly repository: string
   readonly origin: string
   readonly log: Array<{ readonly argv: ReadonlyArray<string>; readonly cwd: string; readonly result: Ran }> = []
@@ -172,6 +172,7 @@ export class World {
       pi: path.join(root, "pi-agent"),
       claude: path.join(root, "claude"),
       cursor: path.join(root, "cursor"),
+      qwen: path.join(root, "qwen"),
     }
     this.repository = path.join(root, "shop")
     this.origin = path.join(root, "shop-origin.git")
@@ -217,6 +218,7 @@ export class World {
         PI_CODING_AGENT_DIR: this.config.pi,
         CLAUDE_CONFIG_DIR: this.config.claude,
         CURSOR_CONFIG_DIR: this.config.cursor,
+        QWEN_HOME: this.config.qwen,
         AGYX_PROFILE: process.env.AGYX_PROFILE,
         GROK_DISABLE_AUTOUPDATER: "1",
         PATH: [path.dirname(binary), this.login.PATH].join(":"),

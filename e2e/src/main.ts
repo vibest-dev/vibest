@@ -30,6 +30,7 @@ import machines from "./scenarios/machines.ts"
 import plugins from "./scenarios/plugins.ts"
 import project from "./scenarios/project.ts"
 import providers from "./scenarios/providers.ts"
+import qwen from "./scenarios/qwen.ts"
 import restartEntry from "./scenarios/restart-entry.ts"
 import restartHc from "./scenarios/restart-hc.ts"
 import restart from "./scenarios/restart.ts"
@@ -64,6 +65,7 @@ const areas = {
   project: [...project, ...issueAttention],
   plugins,
   harness,
+  qwen,
   integration: [...integration, ...cursor],
   update,
   start,
