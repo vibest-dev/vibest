@@ -80,6 +80,7 @@
     "session.unlink": "agent",
     "session.seen": "user",
     "inbox.take": "session",
+    "inbox.wait": "session",
     "inbox.subscribe": "session",
     "hook.ready": "session",
     "hook.prompt": "session",
@@ -7312,6 +7313,85 @@
             }
           },
           "summary": "Take next inbox batch"
+        }
+      },
+      "/api/inbox/wait": {
+        "post": {
+          "tags": [
+            "inbox"
+          ],
+          "operationId": "inbox.wait",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "ready": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "ready"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "Wait until an inbox batch can be taken"
         }
       },
       "/api/inbox/subscribe": {
