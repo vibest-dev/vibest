@@ -309,6 +309,8 @@ describe("HarnessAdapter", () => {
         message,
       ])
     assert.notInclude(opencode.launchArgs({ ...input, sessionId: null }), "-s")
+    assert.isString(opencode.checkProvider!("glm"))
+    assert.isUndefined(opencode.checkProvider!(null))
   })
 
   it("opencode's models are its provider/model lines; an answer without one is no list", () => {

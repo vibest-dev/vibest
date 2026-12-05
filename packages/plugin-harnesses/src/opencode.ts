@@ -26,6 +26,10 @@ export const opencode: Harness.HarnessDefinition = {
   promptArgs: ["--prompt"],
   ready: "runtime",
   version: { min: "2.1.0", update: ["opencode", "upgrade"] },
+  checkProvider: (provider) =>
+    provider
+      ? "opencode takes its provider and model from its own config; pass one for a session with --env OPENCODE_CONFIG_CONTENT=<json>"
+      : undefined,
   launchArgs: (i) => [
     "--standalone",
     "--auto",

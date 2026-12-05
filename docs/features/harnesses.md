@@ -144,8 +144,9 @@ reports no error state; one that works and goes idle entirely while vibestd is n
 `opencode` appears in `vibest harness ls` with its installed version and the minimum 2.1.0 (the first release that reports
 its state as OSC 7501; update with `opencode upgrade`), and its models in `vibest harness models`, read from `opencode models
 --standalone` without a model turn. vibest never reads or writes OpenCode's own config, data or credential files and never signs in.
-OpenCode's interactive interface has no model option, so a session runs on the model OpenCode's own config chooses; settings for
-one session (a provider, a model) go in through `vibest run opencode --env OPENCODE_CONFIG_CONTENT=<json>`.
+OpenCode's interactive interface has no model option, so a session runs on the model OpenCode's own config chooses: `--provider`
+is refused, saying so, and a `--model` given alone is not applied. Settings for one session (a provider, a model) go in through
+`vibest run opencode --env OPENCODE_CONFIG_CONTENT=<json>`.
 
 ## H20. An opencode session runs on herdr-core's state
 

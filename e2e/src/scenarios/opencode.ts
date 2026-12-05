@@ -126,6 +126,7 @@ const sessionFlow = async (
 const checks: ReadonlyArray<Check> = [
   {
     id: "H19",
+    tier: "agent",
     title:
       "OpenCode: loaded by default and listed available with its installed version and minimum 2.1.0; its models come from opencode models without a model turn",
     run: async (w) => {
@@ -150,6 +151,7 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "H20",
+    tier: "agent",
     covers: ["H18"],
     title:
       "OpenCode on herdr-core: vibest run opencode prints the ceiling note, starts opencode with -s ses_<its conversation> and completes on its OSC 7501 idle; a send while idle is typed and completes; a draft in its input box is cleared first",
@@ -195,6 +197,7 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "H21",
+    tier: "agent",
     covers: ["H18"],
     title:
       "OpenCode on Rex: vibest run opencode prints the ceiling note, starts opencode with -s ses_<its conversation> and completes on its OSC 7501 idle; a send while idle is typed and completes; a draft in its input box is cleared first",
