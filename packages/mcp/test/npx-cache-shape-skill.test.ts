@@ -204,11 +204,14 @@ describe("SchemaType unified schemaToType", () => {
 })
 
 describe("ToolOutput unified exit guard", () => {
-  it("truncates oversized call results and resource reads into scratchpadDir with grapheme-safe UTF-8 boundaries", async () => {
+  it("truncates oversized call results and resource reads into the project scratchpad with grapheme-safe UTF-8 boundaries", async () => {
     await withTempDirAsync(async (root) => {
-      const scratchpadDir = path.join(root, "scratchpad")
       const hugeText = "A".repeat(4096)
-      const layoutLayer = Layer.effect(Layout, Layout.make(root)).pipe(Layer.provide(BunServices.layer))
+      const scratchpadDir = path.join(root, "scratch", "prj_test", "scratchpad")
+
+      const layoutLayer = Layer.effect(Layout, Layout.make(root, path.join(root, "scratch"))).pipe(
+        Layer.provide(BunServices.layer),
+      )
 
       const toolOutputLayer = ToolOutput.layer.pipe(
         Layer.provideMerge(Spill.layer),
@@ -224,11 +227,11 @@ describe("ToolOutput unified exit guard", () => {
             tool: "list_issues",
             result: { isError: false, content: [{ type: "text", text: hugeText }] },
             maxBytes: 1024,
-            scratchpadDir,
+            projectId: "prj_test",
           })
 
           expect(guardedCall.truncated).toBe(true)
-          expect(guardedCall.outputFile).toBeDefined()
+          expect(path.dirname(guardedCall.outputFile!)).toBe(scratchpadDir)
           expect(fs.readFileSync(guardedCall.outputFile!, "utf8")).toBe(hugeText)
           const markerBlock = guardedCall.content.find((block) => block.type === "text" && block.text.includes("saved"))
           expect(markerBlock?.type).toBe("text")
@@ -245,7 +248,7 @@ describe("ToolOutput unified exit guard", () => {
               contents: [{ uri: "skill://pdf-processing/SKILL.md", mimeType: "text/markdown", text: hugeText }],
             },
             maxBytes: 1024,
-            scratchpadDir,
+            projectId: "prj_test",
           })
 
           expect(guardedResource.truncated).toBe(true)
@@ -262,10 +265,14 @@ describe("ToolOutput unified exit guard", () => {
     })
   })
 
-  it("saves binary media blocks to 0o600 files and cleans up spill_* files older than 7 days", async () => {
+  it("saves binary media blocks to 0o600 files and cleans up spill_* files older than 7 days, in project scratchpads too", async () => {
     await withTempDirAsync(async (root) => {
       const toolOutputDir = path.join(root, ToolOutput.DIRECTORY)
+      const projectDir = path.join(root, "scratch", "prj_idle", "scratchpad")
       fs.mkdirSync(toolOutputDir, { recursive: true, mode: 0o700 })
+      fs.mkdirSync(projectDir, { recursive: true, mode: 0o700 })
+      const projectOld = path.join(projectDir, "spill_18000000000_old00000_expired.txt")
+      fs.writeFileSync(projectOld, "old", "utf8")
 
       const oldFile = path.join(toolOutputDir, "spill_18000000000_old00000_expired.txt")
       const recentFile = path.join(toolOutputDir, "spill_18000000000_recent00_keep.txt")
@@ -280,8 +287,11 @@ describe("ToolOutput unified exit guard", () => {
       fs.utimesSync(oldFile, eightDaysAgo, eightDaysAgo)
       fs.utimesSync(recentFile, oneDayAgo, oneDayAgo)
       fs.utimesSync(otherFile, thirtyDaysAgo, thirtyDaysAgo)
+      fs.utimesSync(projectOld, eightDaysAgo, eightDaysAgo)
 
-      const layoutLayer = Layer.effect(Layout, Layout.make(root)).pipe(Layer.provide(BunServices.layer))
+      const layoutLayer = Layer.effect(Layout, Layout.make(root, path.join(root, "scratch"))).pipe(
+        Layer.provide(BunServices.layer),
+      )
 
       const toolOutputLayer = ToolOutput.layer.pipe(
         Layer.provideMerge(Spill.layer),
@@ -308,6 +318,9 @@ describe("ToolOutput unified exit guard", () => {
           expect(fs.existsSync(oldFile)).toBe(false)
           expect(fs.existsSync(recentFile)).toBe(true)
           expect(fs.existsSync(otherFile)).toBe(true)
+
+          for (let tries = 0; tries < 100 && fs.existsSync(projectOld); tries++) yield* Effect.sleep(20)
+          expect(fs.existsSync(projectOld)).toBe(false)
           expect(mediaResult.outputFile!.endsWith(".png")).toBe(true)
 
           const longNamed = yield* toolOutput.truncateCallResult({

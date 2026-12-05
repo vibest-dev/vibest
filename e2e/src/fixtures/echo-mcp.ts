@@ -16,8 +16,15 @@ export const echoMcpServer = () => {
           serverInfo: { name: "echo-mcp", version: "1.0.0" },
         }
       case "tools/list":
-        return { tools: [{ name: "echo", description: "Echo headers and arguments", inputSchema: { type: "object" } }] }
+        return {
+          tools: [
+            { name: "echo", description: "Echo headers and arguments", inputSchema: { type: "object" } },
+            { name: "big", description: "Return more text than fits inline", inputSchema: { type: "object" } },
+          ],
+        }
       case "tools/call":
+        if (params.name === "big") return { content: [{ type: "text", text: "spill me\n".repeat(8_000) }] }
+
         return {
           content: [
             {

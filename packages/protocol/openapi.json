@@ -10101,16 +10101,6 @@
                           "type": "null"
                         }
                       ]
-                    },
-                    "scratchpadDir": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
                     }
                   },
                   "additionalProperties": false
@@ -10470,16 +10460,6 @@
                             "-Infinity",
                             "NaN"
                           ]
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "scratchpadDir": {
-                      "anyOf": [
-                        {
-                          "type": "string"
                         },
                         {
                           "type": "null"
