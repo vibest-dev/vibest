@@ -1511,6 +1511,7 @@ dependencies = [
  "vibest-connect",
  "vibest-harness-hook",
  "vibest-sock",
+ "vibest-testkit",
  "vibest-update",
 ]
 
@@ -1528,6 +1529,7 @@ dependencies = [
  "url",
  "vibest-api-types",
  "vibest-sock",
+ "vibest-testkit",
 ]
 
 [[package]]
@@ -1541,17 +1543,31 @@ dependencies = [
 [[package]]
 name = "vibest-connect"
 version = "0.1.0"
+dependencies = [
+ "vibest-testkit",
+]
 
 [[package]]
 name = "vibest-harness-hook"
 version = "0.1.0"
 dependencies = [
  "vibest-sock",
+ "vibest-testkit",
 ]
 
 [[package]]
 name = "vibest-sock"
 version = "0.1.0"
+dependencies = [
+ "vibest-testkit",
+]
+
+[[package]]
+name = "vibest-testkit"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "vibest-update"
@@ -1565,6 +1581,7 @@ dependencies = [
  "sha2",
  "tar",
  "tokio",
+ "vibest-testkit",
 ]
 
 [[package]]

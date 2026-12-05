@@ -1,5 +1,3 @@
-mod common;
-
 use std::collections::HashMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -7,12 +5,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::TempDir;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use tar::{Builder, EntryType, Header};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use vibest_testkit::TempDir;
 use vibest_update::{
     Channel, Checksum, DownloadProgress, InstallMethod, PackageManager, ReleaseConfig, UpdateError,
     build_http_client, download_and_verify, download_file, extract_tar_gz, find_target,

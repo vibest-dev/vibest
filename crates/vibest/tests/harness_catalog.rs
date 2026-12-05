@@ -2,32 +2,22 @@ mod common;
 
 use std::fs;
 
-use common::{TempDir, base_command, forbid_cli_script, spawn_scripted_server, write_executable};
-
-fn full_ping() -> String {
-    format!(
-        r#"{{"protocol":{},"version":"0.0.2-dev","capabilities":{{"requests":true,"events":true,"agents":true}}}}"#,
-        vibest_sock::PROTOCOL
-    )
-}
+use common::{Harness, full_ping, spawn_scripted_server};
 
 #[test]
 fn harness_models_match_http_contract() {
-    let dir = TempDir::new("catalog");
-    let sock = dir.0.join("vibest.sock");
-    let sentinel = dir.0.join("cli-invoked");
-    let stub = dir.0.join("stub-cli");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    let h = Harness::new("catalog", false);
 
     let harnesses_payload = r#"[{"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"opus","name":"Opus","default":true}]},{"harness":"pi","binary":"pi","problem":null,"models":[]}]"#;
     let server = spawn_scripted_server(
-        &sock,
+        &h.sock,
         vec![
             Some(("200 OK", full_ping())),
             Some(("200 OK", harnesses_payload.to_string())),
         ],
     );
-    let models_out = base_command(&dir.0, &stub, &dir.0)
+    let models_out = h
+        .cmd()
         .args(["harness", "models", "--provider", "anthropic"])
         .output()
         .expect("harness models");
@@ -39,15 +29,16 @@ fn harness_models_match_http_contract() {
         "{\"models\":[{\"harness\":\"claude\",\"provider\":null,\"model\":\"opus\",\"name\":\"Opus\",\"default\":true}],\"errors\":[\"pi: pi lists no models for provider \\\"anthropic\\\"\"]}\n"
     );
 
-    let _ = fs::remove_file(&sock);
+    let _ = fs::remove_file(&h.sock);
     let server = spawn_scripted_server(
-        &sock,
+        &h.sock,
         vec![
             Some(("200 OK", full_ping())),
             Some(("200 OK", harnesses_payload.to_string())),
         ],
     );
-    let unknown_harness = base_command(&dir.0, &stub, &dir.0)
+    let unknown_harness = h
+        .cmd()
         .args(["harness", "models", "bogus"])
         .output()
         .expect("harness models unknown");
@@ -59,5 +50,5 @@ fn harness_models_match_http_contract() {
         )
     );
 
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
 }

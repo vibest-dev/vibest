@@ -1,14 +1,12 @@
-mod common;
-
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use common::{TempDir, write_executable};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use tar::{Builder, EntryType, Header};
+use vibest_testkit::{TempDir, write_executable};
 use vibest_update::{
     FindingMark, UpdateError, extra_vibests_in_path, extract_tar_gz, install_versioned_layout,
     probe_binary_version, update_notice_from_env,
