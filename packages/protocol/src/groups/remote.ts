@@ -8,9 +8,15 @@ import { Forbidden } from "../errors.ts"
 import { AdmissionMiddleware, CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 import { RemoteHelloSuccess, RemoteSessionSync, RemoteSessionSyncSuccess } from "../payloads.ts"
 
-const RemoteEdges = Schema.Array(
-  Schema.Struct({ from: Schema.String, to: Schema.String, remote: Schema.optional(Schema.String) }),
-)
+export const RemoteEdge = Schema.Struct({
+  from: Schema.String,
+  to: Schema.String,
+  remote: Schema.optional(Schema.String),
+})
+
+export type RemoteEdge = typeof RemoteEdge.Type
+
+const RemoteEdges = Schema.Array(RemoteEdge)
 
 const endpoints = HttpApiGroup.make("server.remote").add(
   HttpApiEndpoint.post("remote.hello", "/api/remote/hello", {

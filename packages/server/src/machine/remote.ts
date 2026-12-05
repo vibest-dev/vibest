@@ -19,6 +19,7 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { defaultSessionName } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
+import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import type { RemoteSessionSync, RunPayload } from "@vibest/protocol/payloads"
 import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import type { SessionInfo } from "@vibest/protocol/schemas"
@@ -333,6 +334,9 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   )
 
+  const edgesTo = (method: "remote.link" | "remote.unlink") => (machine: string, edges: ReadonlyArray<RemoteEdge>) =>
+    machines.ask(machine, (client) => client["server.remote"][method]({ payload: { edges } }))
+
   return {
     relay,
 
@@ -345,19 +349,9 @@ const make = Effect.gen(function* () {
       ) => Effect.map(relay(at, project, by, f), (row): A => (row === null ? row : { ...row, machine: at.machine })),
     ),
 
-    link: Effect.fn("Remote.link")(
-      (
-        machine: string,
-        edges: ReadonlyArray<{ readonly from: string; readonly to: string; readonly remote?: string | undefined }>,
-      ) => machines.ask(machine, (client) => client["server.remote"]["remote.link"]({ payload: { edges } })),
-    ),
+    link: Effect.fn("Remote.link")(edgesTo("remote.link")),
 
-    unlink: Effect.fn("Remote.unlink")(
-      (
-        machine: string,
-        edges: ReadonlyArray<{ readonly from: string; readonly to: string; readonly remote?: string | undefined }>,
-      ) => machines.ask(machine, (client) => client["server.remote"]["remote.unlink"]({ payload: { edges } })),
-    ),
+    unlink: Effect.fn("Remote.unlink")(edgesTo("remote.unlink")),
 
     harnesses: Effect.fn("Remote.harnesses")((machine: string, provider: string | undefined) =>
       machines.ask(machine, (client) =>
