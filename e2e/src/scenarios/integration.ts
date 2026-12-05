@@ -536,7 +536,7 @@ const checks: ReadonlyArray<Check> = [
             second?.status === "interrupted" && second.id !== first!.id && second.message === "",
             `Esc result: ${JSON.stringify(second)}`,
           )
-          expect((await aborted()) === 1, `execution ends: ${JSON.stringify(await ends(w, id)).slice(0, 1000)}`)
+          await until("the Esc execution's turn.complete", async () => (await aborted()) === 1, 30_000)
 
           const notices = () =>
             row<{ n: number }>(

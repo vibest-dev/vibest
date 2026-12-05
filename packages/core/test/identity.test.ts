@@ -103,7 +103,7 @@ describe("identity.json", () => {
       const run = yield* runVibestd(layout.home, { HOME: layout.home, VIBEST_HOME: layout.home, PATH: "/usr/bin:/bin" })
 
       assert.strictEqual(run.code, 1)
-      assert.include(yield* fs.readFileString(layout.log), "is not a vibest identity file")
+      assert.include(run.stderr, "is not a vibest identity file")
       assert.isFalse(yield* fs.exists(layout.database))
       assert.strictEqual(yield* fs.readFileString(layout.identity), "garbage")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),

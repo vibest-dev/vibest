@@ -463,6 +463,10 @@ fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
             "200 OK",
             r#"[{"id":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}]"#.to_string(),
         ),
+        ("GET", "/api/server/requests") => (
+            "200 OK",
+            r#"[{"method":"POST","route":"/api/inbox/take","status":204,"count":1200},{"method":"GET","route":"/api/session/:id","status":404,"count":3}]"#.to_string(),
+        ),
         _ => ("404 Not Found", "{}".to_string()),
     }
     });
@@ -495,6 +499,7 @@ fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
     assert!(stdout.contains("Agent definitions\n  ✓ general\n  ✗ broken: unknown key color\n      fix: fix or remove /tmp/broken.md"));
     assert!(stdout.contains("Plugins\n  ✓ active: vibest.claude"));
     assert!(stdout.contains("CodeMode (vibest.json)\n  ✗ codemode.vibest lists \"generate.decisions\", which CodeMode does not offer\n"), "{stdout}");
+    assert!(stdout.contains("Requests since vibestd started (most frequent)\n  ·    1200  POST /api/inbox/take 204\n  ·       3  GET /api/session/:id 404"));
     assert!(stdout.ends_with("\n\n3 problems; run the fix lines above.\n"));
     assert_eq!(
         stderr,

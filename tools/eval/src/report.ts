@@ -127,10 +127,10 @@ const renderStoryPanelHtml = (s: StoryRunReport, idx: number): string => {
     })
     .join("")
 
-  const httpHtml = s.httpLogs
+  const httpHtml = s.httpRequests
     .map(
       (h) =>
-        `<tr><td><code>${esc(h.timestamp.slice(11, 23))}</code></td><td><code>${esc(h.method)}</code></td><td><code>${esc(h.url)}</code></td><td><span class="badge ${h.status < 400 ? "b-ok" : "b-fail"}">${h.status}</span></td><td>${h.spanMs}ms</td></tr>`,
+        `<tr><td>${h.count}</td><td><code>${esc(h.method)}</code></td><td><code>${esc(h.route)}</code></td><td><span class="badge ${h.status < 400 ? "b-ok" : "b-fail"}">${h.status}</span></td></tr>`,
     )
     .join("")
 
@@ -175,9 +175,9 @@ const renderStoryPanelHtml = (s: StoryRunReport, idx: number): string => {
       </div>
 
       <div class="box">
-        <h3><code>vibestd</code> HTTP Call Log (${s.httpLogs.length} Requests, ${s.metrics.httpErrorCount} Errors)</h3>
+        <h3><code>vibestd</code> Requests (${s.metrics.httpRequestsTotal} Requests, ${s.metrics.httpErrorCount} Errors)</h3>
         <table class="tbl">
-          <thead><tr><th>Time (UTC)</th><th>Method</th><th>Endpoint</th><th>Status</th><th>Latency</th></tr></thead>
+          <thead><tr><th>Count</th><th>Method</th><th>Route</th><th>Status</th></tr></thead>
           <tbody>${httpHtml}</tbody>
         </table>
       </div>

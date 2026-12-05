@@ -39,8 +39,7 @@ const make = Effect.gen(function* () {
       const event = definition.conversationOf === undefined ? undefined : jsonObject(raw)
       const conversation = event && definition.conversationOf?.(event)
 
-      if (conversation && (yield* sessionStore.noteConversation(who.id, conversation, who.process)))
-        yield* Effect.logInfo(`session ${who.id} is in conversation ${conversation}`)
+      if (conversation) yield* sessionStore.noteConversation(who.id, conversation, who.process)
     })
 
   const terminalClosed = (who: HookCaller) =>

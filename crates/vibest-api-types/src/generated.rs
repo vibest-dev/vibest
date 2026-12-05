@@ -579,6 +579,12 @@ pub mod endpoints {
         path: "/api/server/concurrency",
         sse: false,
     };
+    pub const SERVER_REQUESTS: Endpoint = Endpoint {
+        id: "server.requests",
+        method: HttpMethod::Get,
+        path: "/api/server/requests",
+        sse: false,
+    };
     pub const SESSION_LIST: Endpoint = Endpoint {
         id: "session.list",
         method: HttpMethod::Get,
@@ -773,6 +779,7 @@ pub mod endpoints {
         SECRET_REMOVE,
         SECRET_REVEAL,
         SERVER_CONCURRENCY,
+        SERVER_REQUESTS,
         SESSION_LIST,
         SESSION_ATTACH,
         SESSION_CLAIM,
@@ -4529,6 +4536,16 @@ pub struct ServerConcurrencyResponse {
     pub problems: Vec<String>,
     pub unsupported: Vec<String>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ServerRequestsResponseItem {
+    pub method: String,
+    pub route: String,
+    pub status: f64,
+    pub count: f64,
+}
+
+pub type ServerRequestsResponse = Vec<ServerRequestsResponseItem>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SessionListQueryStopped {
