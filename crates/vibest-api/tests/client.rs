@@ -8,12 +8,12 @@ use futures_util::StreamExt;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
+use vibest_api::types::{
+    DaemonStopRequest, DaemonStopResponse, PROTOCOL, PingResult, StoredEvent, endpoints, headers,
+};
 use vibest_api::{
     ApiError, CallerHeaders, Client, EFFECT_STREAM_FAILURE_EVENT, ServerOptions, ensure_server,
     resolve_vibestd_exec_from, socket_path_in,
-};
-use vibest_api_types::{
-    DaemonStopRequest, DaemonStopResponse, PROTOCOL, PingResult, StoredEvent, endpoints, headers,
 };
 use vibest_testkit::{TempDir, kill_pid, write_executable};
 
@@ -570,5 +570,14 @@ fn resolve_cli_exec_prefers_override_then_libexec_then_sibling() {
     assert_eq!(
         resolve_vibestd_exec_from(&self_exe, None).unwrap(),
         packaged
+    );
+
+    let missing = dir.0.join("missing-server");
+    assert_eq!(
+        resolve_vibestd_exec_from(&self_exe, Some(missing.as_os_str())),
+        Err(format!(
+            "could not find vibestd (searched: {})",
+            missing.display()
+        ))
     );
 }

@@ -16,7 +16,7 @@ use vibest::commands::default::{
     caller_env_from_os, resolve_running, run_default_with,
 };
 use vibest::commands::onboard::saved_setting_in;
-use vibest_api_types::{
+use vibest_api::types::{
     DaemonPingResponseUpdate, PROTOCOL, PingResult, SessionAttachResponseRunning,
 };
 

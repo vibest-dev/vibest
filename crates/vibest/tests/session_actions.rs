@@ -402,8 +402,8 @@ fn protocol_mismatch_and_invalid_flags_are_handled_natively_before_mutation() {
             .output()
             .expect("run native usage error");
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {:?}", out);
-        assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE\n  vibest"));
-        assert!(String::from_utf8_lossy(&out.stderr).starts_with("\nERROR\n"));
+        assert!(String::from_utf8_lossy(&out.stdout).contains("Usage: vibest"));
+        assert!(String::from_utf8_lossy(&out.stderr).starts_with("error: "));
         assert!(!h.sentinel.exists());
     }
 

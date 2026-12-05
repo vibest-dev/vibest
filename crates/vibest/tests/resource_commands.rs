@@ -363,8 +363,8 @@ fn usage_errors_and_unreachable_agent_are_handled_natively() {
             .output()
             .expect("run native usage error");
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {out:?}");
-        assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE\n  vibest"));
-        assert!(String::from_utf8_lossy(&out.stderr).starts_with("\nERROR\n"));
+        assert!(String::from_utf8_lossy(&out.stdout).contains("Usage: vibest"));
+        assert!(String::from_utf8_lossy(&out.stderr).starts_with("error: "));
         assert!(!h.sentinel.exists());
     }
 

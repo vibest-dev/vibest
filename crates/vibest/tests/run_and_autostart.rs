@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use vibest::commands::run::{FILE_CAP, read_attachments};
 use vibest::rpc::{RequestedFailure, block_on, with_requested_on_client_async};
 use vibest_api::Client;
-use vibest_api_types::{PROTOCOL, PingResult, capabilities, endpoints};
+use vibest_api::types::{PROTOCOL, PingResult, capabilities, endpoints};
 use vibest_testkit::kill_pid;
 
 #[test]
@@ -137,6 +137,7 @@ fn run_posts_full_payload_base64_attachments_uuid_and_drop_retry() {
 
     let note_path = h.dir.0.join("spec.bin");
     fs::write(&note_path, b"\x00abc\xff").expect("write spec");
+    fs::write(h.dir.0.join("b.txt"), b"second").expect("write second file");
 
     let run_resp =
         r#"{"id":"ses_child","machine":"mini","harness":"claude","decidedBy":{},"trace":[]}"#;
@@ -150,7 +151,7 @@ fn run_posts_full_payload_base64_attachments_uuid_and_drop_retry() {
         ],
     );
 
-    let args: Vec<&str> = "run claude - --title Fix --provider anthropic --model opus --env K=V --share ses_shared --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --from ses_a --to ses_b --with ses_c --issue I-43 --session rt_1"
+    let args: Vec<&str> = "run claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --share ses_shared --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --session rt_1"
         .split(' ')
         .collect();
     let out = run_with_stdin(
@@ -186,6 +187,10 @@ fn run_posts_full_payload_base64_attachments_uuid_and_drop_retry() {
     assert_eq!(first_body["provider"], "anthropic");
     assert_eq!(first_body["model"], "opus");
     assert_eq!(first_body["env"]["K"], "V");
+    assert_eq!(
+        first_body["env"],
+        serde_json::json!({ "BAZ": "a=b", "K": "V" })
+    );
     assert_eq!(first_body["share"], "ses_shared");
     assert_eq!(first_body["runtime"], "hc");
     assert_eq!(first_body["machine"], "mini");
@@ -198,6 +203,12 @@ fn run_posts_full_payload_base64_attachments_uuid_and_drop_retry() {
         first_body["files"][0]["content"],
         STANDARD.encode(b"\x00abc\xff")
     );
+    assert_eq!(first_body["files"][1]["name"], "b.txt");
+    assert_eq!(
+        first_body["files"][1]["content"],
+        STANDARD.encode(b"second")
+    );
+    assert_eq!(first_body["files"].as_array().map(Vec::len), Some(2));
     assert_eq!(first_body["from"][0]["id"], "ses_a");
     assert_eq!(first_body["to"][0]["id"], "ses_b");
     assert_eq!(first_body["with"][0]["id"], "ses_c");

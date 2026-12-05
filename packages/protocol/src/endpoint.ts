@@ -1,6 +1,8 @@
 import { Context } from "effect"
 import { OpenApi } from "effect/http-api"
 
+import type { Cli } from "./cli.ts"
+
 export type Access = "open" | "session" | "agent" | "owner" | "user" | "cli" | "self" | "remote"
 
 export type AccessLevel = Access | readonly Access[]
@@ -25,6 +27,7 @@ interface Annotatable<E> {
 interface Details {
   readonly description?: string
   readonly codemode?: CodeModeOffer
+  readonly cli?: Cli
 }
 
 export function described<const A extends AccessLevel>(
@@ -36,7 +39,12 @@ export function described(summary: string, access: AccessLevel, details: Details
   return <E extends Annotatable<E>>(endpoint: E): E =>
     endpoint.annotateMerge(
       Context.merge(
-        OpenApi.annotations({ identifier: endpoint.identifier, summary, description: details.description }),
+        OpenApi.annotations({
+          identifier: endpoint.identifier,
+          summary,
+          description: details.description,
+          override: details.cli && { "x-cli": details.cli },
+        }),
         details.codemode === undefined
           ? Context.make(AccessAnnotation, access)
           : Context.make(AccessAnnotation, access).pipe(Context.add(CodeModeAnnotation, details.codemode)),

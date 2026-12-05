@@ -1,8 +1,7 @@
 use super::{
-    Descriptor, escape_choice, flag_forms_without_negation, is_repeatable, negation,
-    takes_separate_value,
+    Descriptor, FlagSpec, ValueKind, escape_choice, flag_forms_without_negation, is_repeatable,
+    negation, takes_separate_value,
 };
-use crate::spec::{FlagSpec, ValueKind};
 
 fn escape_fish(text: &str) -> String {
     text.replace('\\', "\\\\").replace('\'', "\\'")

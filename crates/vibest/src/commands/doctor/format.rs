@@ -1,4 +1,4 @@
-use vibest_api_types::{AgentListResponse, RuntimeDoctorResponseItem};
+use vibest_api::types::{AgentListResponse, RuntimeDoctorResponseItem};
 use vibest_update::{Finding, FindingMark};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

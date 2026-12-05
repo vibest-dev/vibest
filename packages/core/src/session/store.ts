@@ -56,6 +56,8 @@ export type { SessionEdge, RunLinks } from "./sql-edges.ts"
 export const LIVE_PROCESS_COUNT =
   "SELECT count(*) AS n FROM process p JOIN session s ON s.id = p.session_id AND s.process_id = p.id WHERE p.ended_at IS NULL"
 
+export const processKey = (sessionId: string, process: number) => `${sessionId}:${process}`
+
 export type SessionFilter = {
   readonly projectId?: string
   readonly stopped?: boolean
@@ -605,6 +607,14 @@ export const make = Effect.gen(function* () {
     endOther: Effect.fn("SessionStore.endOther")(endOther, tx, Effect.orDie),
 
     strayProcesses: strayProcesses.pipe(Effect.orDie),
+
+    unendedProcesses: sql<{
+      sessionId: string
+      id: number
+    }>`SELECT session_id, id FROM process WHERE ended_at IS NULL`.pipe(
+      Effect.map((rows) => new Set(rows.map((row) => processKey(row.sessionId, row.id)))),
+      Effect.orDie,
+    ),
 
     switchCarrier: Effect.fn("SessionStore.switchCarrier")(carrier.switchCarrier, tx, Effect.orDie),
 

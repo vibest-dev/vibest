@@ -128,6 +128,46 @@ describe.concurrent("after a vibestd stop", () => {
     { hooked: ["pi"] },
   )
 
+  const admittedAfterRestart = (beforeReconcileLists: boolean) =>
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const { id, sessions, sessionStore } = yield* idleSession(yield* makeRepository)
+      yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
+      yield* sessions.check(id)
+      assert.deepStrictEqual(yield* processEnds(id), ["exited"])
+      const { harness, runtime } = (yield* sessionStore.getSession(id))!.choice
+      const admit = sessionStore.admitProcess(id, { harness, runtime }, undefined)
+      const reconciled = (next: Session.Interface) => until(next.inMemory, (m) => m.reconciles >= 1)
+      const restarted = yield* Deferred.make<Session.Interface>()
+      const restart = Effect.flatMap(restartSessions, (next) => Deferred.succeed(restarted, next)).pipe(Effect.orDie)
+
+      if (beforeReconcileLists) yield* heldAt("present", undefined, restart, admit)
+      else
+        yield* Effect.andThen(
+          restart,
+          Effect.flatMap(Deferred.await(restarted), (next) => Effect.andThen(reconciled(next), admit)),
+        )
+
+      const next = yield* Deferred.await(restarted)
+      yield* reconciled(next)
+      yield* next.check(id)
+      const process = (yield* sessionStore.getSession(id))!.process
+      assert.deepStrictEqual([process?.id, process?.placedAt ?? null, process?.endReason ?? null], [2, null, null])
+      assert.deepStrictEqual(yield* processEnds(id), ["exited"])
+    })
+
+  test(
+    "a process this vibestd admitted before its startup reconcile lists the sessions is left to its start",
+    admittedAfterRestart(true),
+    { hooked: ["pi"] },
+  )
+
+  test(
+    "a process this vibestd admitted after its startup reconcile is left to its start by any later check",
+    admittedAfterRestart(false),
+    { hooked: ["pi"] },
+  )
+
   test(
     "a resume cut off before its terminal falls back to its previous start and keeps its worktree",
     Effect.gen(function* () {

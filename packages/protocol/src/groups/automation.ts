@@ -8,6 +8,8 @@ import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const idParam = { id: Schema.String }
 
+const AUTOMATION_ID = "Automation id (aut_...)"
+
 const endpoints = HttpApiGroup.make("server.automation").add(
   HttpApiEndpoint.post("automation.create", "/api/automation", {
     payload: Automation.CreateInput,
@@ -16,27 +18,73 @@ const endpoints = HttpApiGroup.make("server.automation").add(
   }).pipe(described("Create a scheduled or MCP event automation", "agent")),
   HttpApiEndpoint.get("automation.list", "/api/automation", {
     query: {
-      projectId: Schema.optional(Schema.String),
-      sessionId: Schema.optional(Schema.String),
       status: Schema.optional(Automation.Status),
+      sessionId: Schema.optional(Schema.String),
+      projectId: Schema.optional(Schema.String),
     },
     success: Schema.Array(Automation.Info),
-  }).pipe(described("List automations", "agent", { codemode: "default" })),
+  }).pipe(
+    described("List automations", "agent", {
+      codemode: "default",
+      cli: {
+        command: "automation ls",
+        output: "array",
+        about: "List automations as JSON",
+        fields: {
+          status: "Filter by status: active, paused, or done",
+          sessionId: { name: "session", help: "Filter by creating session id" },
+          projectId: { name: "project", help: "Filter by project id" },
+        },
+      },
+    }),
+  ),
   HttpApiEndpoint.get("automation.get", "/api/automation/:id", {
     params: idParam,
     success: Automation.Info,
     error: [Automation.NotFoundError],
-  }).pipe(described("Get one automation by id", "agent", { codemode: "default" })),
+  }).pipe(
+    described("Get one automation by id", "agent", {
+      codemode: "default",
+      cli: {
+        command: "automation get",
+        output: "object",
+        preflight: true,
+        about: "Show one automation as JSON",
+        args: ["id"],
+        fields: { id: AUTOMATION_ID },
+      },
+    }),
+  ),
   HttpApiEndpoint.post("automation.pause", "/api/automation/:id/pause", {
     params: idParam,
     success: Automation.Info,
     error: [Automation.NotFoundError],
-  }).pipe(described("Pause an automation", "agent")),
+  }).pipe(
+    described("Pause an automation", "agent", {
+      cli: {
+        command: "automation pause",
+        output: "object",
+        about: "Pause an active automation",
+        args: ["id"],
+        fields: { id: AUTOMATION_ID },
+      },
+    }),
+  ),
   HttpApiEndpoint.post("automation.resume", "/api/automation/:id/resume", {
     params: idParam,
     success: Automation.Info,
     error: [Automation.NotFoundError, Automation.InvalidError],
-  }).pipe(described("Resume a paused automation", "agent")),
+  }).pipe(
+    described("Resume a paused automation", "agent", {
+      cli: {
+        command: "automation resume",
+        output: "object",
+        about: "Resume a paused automation",
+        args: ["id"],
+        fields: { id: AUTOMATION_ID },
+      },
+    }),
+  ),
   HttpApiEndpoint.patch("automation.update", "/api/automation/:id", {
     params: idParam,
     payload: Automation.UpdateInput,
@@ -52,7 +100,18 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     params: idParam,
     success: Schema.Void,
     error: [Automation.NotFoundError],
-  }).pipe(described("Remove an automation", "agent")),
+  }).pipe(
+    described("Remove an automation", "agent", {
+      cli: {
+        command: "automation remove",
+        aliases: ["rm"],
+        output: "removed",
+        about: "Delete an automation",
+        args: ["id"],
+        fields: { id: AUTOMATION_ID },
+      },
+    }),
+  ),
   HttpApiEndpoint.post("automation.tick", "/api/automation/tick", {
     success: Schema.Void,
   }).pipe(described("Trigger all due automations immediately", "agent")),
@@ -60,7 +119,18 @@ const endpoints = HttpApiGroup.make("server.automation").add(
     params: idParam,
     success: Automation.Info,
     error: [Automation.NotFoundError, Automation.InvalidError],
-  }).pipe(described("Run an automation once immediately", "agent")),
+  }).pipe(
+    described("Run an automation once immediately", "agent", {
+      cli: {
+        command: "automation run-now",
+        output: "object",
+        preflight: true,
+        about: "Execute an automation immediately once",
+        args: ["id"],
+        fields: { id: AUTOMATION_ID },
+      },
+    }),
+  ),
 )
 
 export type AutomationEndpoint = HttpApiGroup.Endpoints<typeof endpoints>

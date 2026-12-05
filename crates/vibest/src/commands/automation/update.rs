@@ -2,23 +2,41 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 use vibest_api::encode_uri_component;
-use vibest_api_types::{AutomationScheduleTrigger, AutomationUpdateInput};
+use vibest_api::types::{AutomationScheduleTrigger, AutomationUpdateInput};
 
 use super::create::{read_code_file, target_of};
-use crate::commands::api_bridge::{run_vibest, write_transformed_json};
-use crate::rpc::{expect_object, write_stderr_line};
+use crate::rpc::{expect_object, run_vibest, write_stderr_line, write_transformed_json};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
 pub struct AutomationUpdateOptions {
+    #[arg(help = "Automation id (aut_...)", value_parser = clap::builder::NonEmptyStringValueParser::new())]
     pub id: String,
+    #[arg(
+        long,
+        help = "New trigger: run once at an ISO time, zoned wall-clock time, or \"in 10 minutes\""
+    )]
     pub at: Option<String>,
+    #[arg(
+        long,
+        help = "New trigger: run periodically on a duration such as \"5 minutes\""
+    )]
     pub every: Option<String>,
+    #[arg(
+        long,
+        help = "New trigger: run on a cron schedule such as \"0 9 * * 1-5\""
+    )]
     pub cron: Option<String>,
+    #[arg(long, help = "IANA time zone of the new trigger")]
     pub tz: Option<String>,
+    #[arg(long, help = "New prompt text of a prompt automation")]
     pub prompt: Option<String>,
+    #[arg(long, help = "New CodeMode JavaScript gate body of a code automation")]
     pub code: Option<String>,
+    #[arg(long, help = "Read the new CodeMode JavaScript gate body from a file")]
     pub code_file: Option<String>,
+    #[arg(long, help = "New target: deliver to this session")]
     pub session: Option<String>,
+    #[arg(long, help = "New target: deliver to a new session of this agent")]
     pub agent: Option<String>,
 }
 

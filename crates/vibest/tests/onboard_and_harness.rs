@@ -15,8 +15,8 @@ use vibest::commands::onboard::{
     ChooseRuntimeOptions, attach_command, choose_runtime, connect_server_at, run_onboard_with,
     save_setting_in, saved_setting_in, strip_jsonc,
 };
+use vibest_api::types::{HarnessListResponse, PROTOCOL, endpoints};
 use vibest_api::{CallerHeaders, Client};
-use vibest_api_types::{HarnessListResponse, PROTOCOL, endpoints};
 
 use self::fixture::{BIN, MockServer, MockUi, TempDir, env_in};
 

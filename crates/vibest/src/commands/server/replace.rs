@@ -2,16 +2,17 @@ use std::cmp::Ordering;
 use std::env;
 use std::time::{Duration, Instant};
 
+use vibest_api::types::{DaemonStopRequest, DaemonStopResponse, PingResult, endpoints};
 use vibest_api::{
     ApiError, CallerHeaders, Client, SERVER_START_TIMEOUT, ensure_server, socket_path_in,
     vibest_home,
 };
-use vibest_api_types::{DaemonStopRequest, DaemonStopResponse, PingResult, endpoints};
 use vibest_update::compare_versions;
 
+use crate::ask::{ask_yes_no, is_interactive};
 use crate::commands::server::{
-    ask_yes_no, described, is_interactive, ping_pid, probe_version_display, quoted_argv,
-    server_options_for_target, stop_by_hand,
+    described, ping_pid, probe_version_display, quoted_argv, server_options_for_target,
+    stop_by_hand,
 };
 use crate::rpc::write_stdout_line;
 
@@ -282,7 +283,7 @@ async fn confirm_replace(
         )
     };
 
-    if !ask_yes_no(&question, PROMPT_TIMEOUT, false).await {
+    if !ask_yes_no(&question, PROMPT_TIMEOUT, false) {
         return Err(ReplaceFailed {
             outcome: ReplaceOutcome::Declined,
             message: "not confirmed; nothing was stopped".to_string(),

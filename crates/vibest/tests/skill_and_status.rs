@@ -90,7 +90,7 @@ fn completion_renders_supported_shells_and_rejects_invalid_natively() {
             .output()
             .expect("run invalid completion");
         assert_eq!(out.status.code(), Some(2), "{invalid:?}: {:?}", out);
-        assert!(String::from_utf8_lossy(&out.stderr).contains("ERROR"));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("error: "));
     }
     assert!(!env.sentinel.exists());
 }

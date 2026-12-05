@@ -3,73 +3,67 @@ use std::os::fd::AsRawFd;
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
-use vibest_sock::{Method, encode_uri_component};
+use vibest_api::{Method, encode_uri_component};
 
 use crate::ask::{ask_choice, is_interactive};
 use crate::caller::{command_line, refuse_to_agent};
-use crate::parse::Values;
-use crate::rpc::{RpcOutcome, request_json, write_stderr_line, write_stdout_line};
+use crate::commands::Format;
+use crate::rpc::{request_json, write_stderr_line, write_stdout_line};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Subcommand)]
 pub enum AuthCommand {
+    #[command(about = "list integrations and credentials")]
     List {
-        json: bool,
+        #[arg(long, value_enum, default_value_t, help = "Output format")]
+        format: Format,
     },
-    Login {
-        target: Option<String>,
-        method: Option<String>,
-        answers: Vec<String>,
-    },
-    Logout {
-        target: Option<String>,
-        credential: Option<String>,
-    },
-    Switch {
-        target: Option<String>,
-        credential: Option<String>,
-    },
+    #[command(about = "connect an integration")]
+    Login(LoginArgs),
+    #[command(about = "log out of a saved account")]
+    Logout(AccountArgs),
+    #[command(about = "switch the active account for an integration")]
+    Switch(AccountArgs),
 }
 
-pub fn from_values(sub: &str, values: &Values) -> Option<AuthCommand> {
-    match sub {
-        "list" => Some(AuthCommand::List {
-            json: values.flag_string("format").as_deref() == Some("json"),
-        }),
-        "login" => Some(login_from_values(values)),
-        "logout" => Some(AuthCommand::Logout {
-            target: values.arg_string("target"),
-            credential: values.arg_string("credential"),
-        }),
-        "switch" => Some(AuthCommand::Switch {
-            target: values.arg_string("target"),
-            credential: values.arg_string("credential"),
-        }),
-        _ => None,
-    }
+#[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
+pub struct LoginArgs {
+    #[arg(help = "Integration ID or name")]
+    pub target: Option<String>,
+    #[arg(long, help = "Authentication method ID")]
+    pub method: Option<String>,
+    #[arg(
+        long = "answer",
+        help = "Provider form answer (key=value; repeat for multiple fields)"
+    )]
+    pub answers: Vec<String>,
 }
 
-pub fn login_from_values(values: &Values) -> AuthCommand {
-    AuthCommand::Login {
-        target: values.arg_string("target"),
-        method: values.flag_string("method"),
-        answers: values.flag_list("answer"),
-    }
+#[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
+pub struct AccountArgs {
+    #[arg(help = "Integration ID or name")]
+    pub target: Option<String>,
+    #[arg(help = "Credential ID or label (opens an account picker when omitted)")]
+    pub credential: Option<String>,
 }
 
 pub fn run(command: &AuthCommand) -> ExitCode {
     let outcome = match command {
-        AuthCommand::List { json } => list(*json),
-        AuthCommand::Login {
-            target,
-            method,
-            answers,
-        } => login(target.as_deref(), method.as_deref(), answers),
-        AuthCommand::Logout { target, credential } => {
-            account(Account::Logout, target.as_deref(), credential.as_deref())
-        }
-        AuthCommand::Switch { target, credential } => {
-            account(Account::Switch, target.as_deref(), credential.as_deref())
-        }
+        AuthCommand::List { format } => list(format.is_json()),
+        AuthCommand::Login(args) => login(
+            args.target.as_deref(),
+            args.method.as_deref(),
+            &args.answers,
+        ),
+        AuthCommand::Logout(args) => account(
+            Account::Logout,
+            args.target.as_deref(),
+            args.credential.as_deref(),
+        ),
+        AuthCommand::Switch(args) => account(
+            Account::Switch,
+            args.target.as_deref(),
+            args.credential.as_deref(),
+        ),
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,
@@ -77,15 +71,6 @@ pub fn run(command: &AuthCommand) -> ExitCode {
             write_stderr_line(&message);
             ExitCode::FAILURE
         }
-    }
-}
-
-fn call(method: Method, route: &str, body: Option<&Value>) -> Result<Value, String> {
-    match request_json(method, route, body) {
-        RpcOutcome::Success(response) if response.body.is_empty() => Ok(Value::Null),
-        RpcOutcome::Success(response) => serde_json::from_slice(&response.body)
-            .map_err(|_| "InvalidResponse: malformed JSON response".to_string()),
-        RpcOutcome::ApiFailure { stderr_line } => Err(stderr_line),
     }
 }
 
@@ -115,7 +100,7 @@ fn credentials_of(integration: &Value) -> Vec<Value> {
 }
 
 fn load_integrations() -> Result<Vec<Value>, String> {
-    call(Method::Get, "/api/integration", None).map(data)
+    request_json(Method::GET, "/api/integration", None).map(data)
 }
 
 fn require_interactive(message: &str) -> Result<(), String> {
@@ -249,7 +234,7 @@ fn login(target: Option<&str>, method: Option<&str>, answers: &[String]) -> Resu
         "/api/integration/{}/connect/key",
         encode_uri_component(text(&integration, "id"))
     );
-    call(Method::Post, &route, Some(&json!({ "key": key }))).inspect_err(|_| {
+    request_json(Method::POST, &route, Some(&json!({ "key": key }))).inspect_err(|_| {
         write_stderr_line("Authentication failed");
     })?;
     write_stdout_line(&format!("Connected to {name}"));
@@ -334,7 +319,7 @@ fn login_oauth(integration: &Value, name: &str) -> Result<(), String> {
         "/api/integration/{}/connect/oauth",
         encode_uri_component(text(integration, "id"))
     );
-    let attempt = call(Method::Post, &route, None)?;
+    let attempt = request_json(Method::POST, &route, None)?;
     let url = text(&attempt, "url");
     write_stdout_line(&format!("Go to: {url}"));
     write_stdout_line(text(&attempt, "instructions"));
@@ -348,15 +333,15 @@ fn login_oauth(integration: &Value, name: &str) -> Result<(), String> {
     let pasted = pasted_lines();
     loop {
         if let Ok(code) = pasted.try_recv()
-            && let Err(message) = call(
-                Method::Post,
+            && let Err(message) = request_json(
+                Method::POST,
                 &format!("{attempt_route}/complete"),
                 Some(&json!({ "code": code })),
             )
         {
             write_stderr_line(&message);
         }
-        let status = call(Method::Get, &attempt_route, None)?;
+        let status = request_json(Method::GET, &attempt_route, None)?;
         match text(&status, "status") {
             "complete" => {
                 write_stdout_line(&format!("Connected to {name}"));
@@ -473,9 +458,11 @@ fn account(kind: Account, target: Option<&str>, credential: Option<&str>) -> Res
     write_stdout_line(working);
     let encoded = encode_uri_component(&credential_id);
     let result = match kind {
-        Account::Logout => call(Method::Delete, &format!("/api/credential/{encoded}"), None),
-        Account::Switch => call(
-            Method::Post,
+        Account::Logout => {
+            request_json(Method::DELETE, &format!("/api/credential/{encoded}"), None)
+        }
+        Account::Switch => request_json(
+            Method::POST,
             &format!("/api/credential/{encoded}/activate"),
             None,
         ),

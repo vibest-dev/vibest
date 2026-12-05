@@ -307,7 +307,7 @@ fn help_and_usage_errors_render_natively_without_touching_socket() {
         let out = h.cmd().args(*argv).output().expect("run native help");
         assert!(out.status.success(), "{argv:?} failed: {:?}", out);
         let stdout = String::from_utf8_lossy(&out.stdout);
-        assert!(stdout.contains("USAGE\n  vibest"), "{argv:?}: {stdout}");
+        assert!(stdout.contains("Usage: vibest"), "{argv:?}: {stdout}");
         assert!(out.stderr.is_empty());
     }
 
@@ -327,7 +327,7 @@ fn help_and_usage_errors_render_natively_without_touching_socket() {
             .output()
             .expect("run native usage error");
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {:?}", out);
-        assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE\n  vibest"));
-        assert!(String::from_utf8_lossy(&out.stderr).starts_with("\nERROR\n"));
+        assert!(String::from_utf8_lossy(&out.stdout).contains("Usage: vibest"));
+        assert!(String::from_utf8_lossy(&out.stderr).starts_with("error: "));
     }
 }

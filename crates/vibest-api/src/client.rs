@@ -1,13 +1,13 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::types::{PingResult, endpoints};
 use reqwest::Method;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use url::Url;
-use vibest_api_types::{PingResult, endpoints};
 
 use crate::error::ApiError;
 use crate::headers::CallerHeaders;
@@ -244,6 +244,35 @@ impl Client {
         self.send_raw(Method::DELETE, url, None, self.timeout, None)
             .await?;
         Ok(())
+    }
+
+    pub async fn call(
+        &self,
+        method: Method,
+        path: &str,
+        query: &[(String, String)],
+        body: Option<&Value>,
+    ) -> Result<Option<Value>, ApiError> {
+        let mut url = self.base_url.join(path)?;
+        if !query.is_empty() {
+            url.query_pairs_mut().extend_pairs(query);
+        }
+        let payload = body
+            .map(|value| encode_json_body(path, value))
+            .transpose()?;
+        let response = self
+            .send_raw(method, url, payload, self.timeout, None)
+            .await?;
+        let bytes = response.bytes().await?;
+        if bytes.is_empty() {
+            return Ok(None);
+        }
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|source| ApiError::Decode {
+                context: format!("JSON response for {path}"),
+                source,
+            })
     }
 
     pub async fn get_sse<T: DeserializeOwned>(&self, path: &str) -> Result<SseStream<T>, ApiError> {

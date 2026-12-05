@@ -2,8 +2,7 @@ use std::process::ExitCode;
 
 use serde_json::{Map, Value};
 
-use crate::commands::{build_query, non_empty_machine, strip_null_fields};
-use crate::parse::Values;
+use crate::commands::{build_query, strip_null_fields};
 use crate::rpc::execute_get_json_line;
 
 const AGENT_OPTIONAL_FIELDS: [&str; 5] = ["harness", "provider", "model", "mcpServers", "warnings"];
@@ -13,18 +12,6 @@ const INVALID_AGENT_OPTIONAL_FIELDS: [&str; 1] = ["id"];
 pub enum ResourceCommand {
     HarnessLs { machine: Option<String> },
     AgentLs { machine: Option<String> },
-}
-
-pub fn from_values(group: &str, values: &Values) -> Option<ResourceCommand> {
-    match group {
-        "harness" => Some(ResourceCommand::HarnessLs {
-            machine: non_empty_machine(values)?,
-        }),
-        "agent" => Some(ResourceCommand::AgentLs {
-            machine: non_empty_machine(values)?,
-        }),
-        _ => None,
-    }
 }
 
 fn take_optional_str(obj: &mut Map<String, Value>, key: &str) -> Option<Value> {
@@ -136,53 +123,6 @@ pub fn run(command: &ResourceCommand) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::Command;
-
-    fn parse(group: &str, tail: &[&str]) -> Option<ResourceCommand> {
-        let mut argv = Vec::with_capacity(tail.len() + 1);
-        argv.push(group);
-        argv.extend_from_slice(tail);
-        match crate::commands::parse(&argv)? {
-            Command::Resource(cmd) => Some(cmd),
-            _ => None,
-        }
-    }
-
-    #[test]
-    fn parse_resource_list_commands_and_guardrails() {
-        assert_eq!(
-            parse("harness", &["ls"]),
-            Some(ResourceCommand::HarnessLs { machine: None })
-        );
-        assert_eq!(
-            parse("harness", &["ls", "--machine", "mini"]),
-            Some(ResourceCommand::HarnessLs {
-                machine: Some("mini".to_string()),
-            })
-        );
-        assert_eq!(
-            parse("harness", &["ls", "--machine=box"]),
-            Some(ResourceCommand::HarnessLs {
-                machine: Some("box".to_string()),
-            })
-        );
-        assert_eq!(parse("harness", &["ls", "-m", "mini"]), None);
-        assert_eq!(parse("harness", &["ls", "extra"]), None);
-        assert_eq!(parse("harness", &["models"]), None);
-
-        assert_eq!(
-            parse("agent", &["ls"]),
-            Some(ResourceCommand::AgentLs { machine: None })
-        );
-        assert_eq!(
-            parse("agent", &["ls", "--machine", "studio"]),
-            Some(ResourceCommand::AgentLs {
-                machine: Some("studio".to_string()),
-            })
-        );
-        assert_eq!(parse("agent", &["ls", "-m", "studio"]), None);
-        assert_eq!(parse("agent", &["get", "general"]), None);
-    }
 
     #[test]
     fn transform_harness_and_agent_lists_match_typescript_json() {

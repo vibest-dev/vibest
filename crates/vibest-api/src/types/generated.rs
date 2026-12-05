@@ -3411,14 +3411,14 @@ pub type AttentionReplyResponse = AttentionInfo;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AutomationListQuery {
-    #[serde(rename = "projectId")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub project_id: Option<String>,
+    pub status: Option<AutomationStatus>,
     #[serde(rename = "sessionId")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
+    #[serde(rename = "projectId")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<AutomationStatus>,
+    pub project_id: Option<String>,
 }
 
 pub type AutomationListResponse = Vec<AutomationInfo>;
