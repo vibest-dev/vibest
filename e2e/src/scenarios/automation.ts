@@ -2,6 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
+import { entryRunMessage, nextEntryRun } from "../fake-model.ts"
 import { expect, row, until } from "../world.ts"
 import { piProject } from "./exits.ts"
 import { decisionCall, decisionServer, localProvider, start, UNREACHABLE, writeConfig, saveKey } from "./providers.ts"
@@ -276,6 +277,124 @@ const checks: ReadonlyArray<Check> = [
           `the refused automation: ${JSON.stringify(paused)}`,
         )
         expect((await others(entry)).length === 1, "the refused run left a session")
+      } finally {
+        await p.close()
+      }
+    },
+  },
+  {
+    id: "AUTO10-target",
+    title:
+      "when the creating session is archived, a paused automation's target session gets the notice, an --agent target is started with it, and with no one reachable it is an attention item",
+    run: async (w) => {
+      const p = await piProject(w, "auto10")
+      const opts = { cwd: p.repo, env: p.env }
+      const quote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`
+      const broken = path.join(w.root, "auto10-broken.js")
+
+      type Row = { id: string }
+
+      try {
+        p.model.release()
+        await fs.writeFile(broken, "return 42")
+        const entry = (await w.entryOf(p.repo))!
+        const creator = await p.runSub("creator")
+        const out = path.join(w.root, `creator-run-${nextEntryRun()}`)
+
+        const create = (name: string, ...target: Array<string>) =>
+          ['"$VIBEST_CLI"', "automation", "create", name, "--every", "1 hour", "--code-file", broken, ...target]
+            .map((word, i) => (i === 0 ? word : quote(word)))
+            .join(" ")
+
+        const commands = [
+          create("to-session", "--session", entry),
+          create("to-agent", "--agent", "general"),
+          create("to-archived", "--session", creator),
+        ].join(" && ")
+
+        const command = `{ ${commands}; } > ${quote(out)} 2>&1; echo $? > ${quote(`${out}.tmp`)} && mv ${quote(`${out}.tmp`)} ${quote(`${out}.exit`)}`
+
+        await p.vibestSend(creator, entryRunMessage(nextEntryRun(), command))
+        await until("the creating session to create the automations", () => Bun.file(`${out}.exit`).exists(), 90_000)
+
+        const created = (await fs.readFile(out, "utf8"))
+          .split("\n")
+          .filter((line) => line.startsWith("{"))
+          .map((line) => (JSON.parse(line) as Row).id)
+
+        expect(created.length === 3, `automations created by the creating session: ${await fs.readFile(out, "utf8")}`)
+
+        const [toSession, toAgent, toArchived] = created as [string, string, string]
+
+        await w.ok(["archive", creator], { ...opts, timeoutMs: 60_000 })
+
+        await fs.writeFile(path.join(w.vibestHome, "vibest.json"), JSON.stringify({ concurrency: [{ max: 1 }] }))
+        await until(
+          "vibest doctor to report the limit",
+          async () =>
+            (await w.vibest(["doctor"], opts)).stdout.includes("at most 1 live harness processes on this machine"),
+          30_000,
+        )
+
+        for (const id of created) await w.ok(["automation", "run-now", id], opts)
+
+        const inbox = (id: string) =>
+          row<{ recipient: string; content: string }>(
+            w,
+            "SELECT recipient_session_id AS recipient, content FROM inbox WHERE content LIKE ?",
+            `%automation update ${id}%`,
+          )
+
+        await until("the target session to receive the notice", () => inbox(toSession) !== undefined, 30_000)
+        expect(inbox(toSession)!.recipient === entry, `notice of ${toSession}: ${JSON.stringify(inbox(toSession))}`)
+
+        const started = async () =>
+          (await w.json<{ sessions: Array<{ id: string; name?: string }> }>(["ls"], opts)).sessions.filter(
+            (s) => s.id !== entry && s.id !== creator,
+          )
+
+        await until("the target agent to be started", async () => (await started()).length === 1, 30_000)
+        const agent = (await started())[0]!
+        await until("the started agent's task to be the notice", () => inbox(toAgent) !== undefined, 30_000)
+        expect(
+          inbox(toAgent)!.recipient === agent.id,
+          `task of ${toAgent}: ${JSON.stringify(inbox(toAgent))}, started ${JSON.stringify(agent)}`,
+        )
+
+        const attention = await w.ok(["attention", "ls"], opts)
+        expect(
+          attention.includes(toArchived) && !attention.includes(toSession) && !attention.includes(toAgent),
+          `attention items: ${attention}`,
+        )
+
+        for (const id of created)
+          expect(
+            (await w.json<{ status: string }>(["automation", "get", id], opts)).status === "paused",
+            `${id} is not paused`,
+          )
+
+        const told = () =>
+          row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE content LIKE '%vibest automation update aut_%'")!
+            .n
+
+        const before = {
+          told: told(),
+          sessions: (await started()).length,
+          attention: await w.ok(["attention", "ls"], opts),
+        }
+
+        for (const id of created) await w.ok(["automation", "run-now", id], opts)
+
+        const after = {
+          told: told(),
+          sessions: (await started()).length,
+          attention: await w.ok(["attention", "ls"], opts),
+        }
+
+        expect(
+          JSON.stringify(after) === JSON.stringify(before),
+          `a run of an already paused automation told someone again: ${JSON.stringify({ before, after })}`,
+        )
       } finally {
         await p.close()
       }

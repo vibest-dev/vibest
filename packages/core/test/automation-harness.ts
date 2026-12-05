@@ -41,6 +41,7 @@ interface HarnessOptions {
   readonly eventTypes?: ReadonlyArray<McpSchema.EventType>
   readonly eventQueue?: Queue.Queue<McpSchema.EventMessage>
   readonly failSend?: boolean
+  readonly missing?: ReadonlyArray<string>
   readonly onSend?: (sent: FakeSentMessage) => Effect.Effect<void>
 }
 
@@ -112,7 +113,7 @@ export const makeHarness = (options: HarnessOptions = {}) => {
         }
       }),
     send: (id, message, _sender, request) =>
-      options.failSend
+      options.failSend || options.missing?.includes(id)
         ? Effect.fail(new NoSuchSession({ id, message: `missing session ${id}` }))
         : Effect.gen(function* () {
             const record: FakeSentMessage = { id, message, request }

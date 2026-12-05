@@ -845,4 +845,55 @@ describe("Automation core", () => {
     const excess = AutomationSchema.decodeCodeResult({ state: 1, unexpected: true })
     assert.isTrue(Result.isFailure(excess))
   })
+
+  it.effect(
+    "a paused code automation tells its live creator only, and its target session when the creator is gone",
+    () =>
+      Effect.gen(function* () {
+        const OTHER = "ses_000000000002SessionOtherAA"
+
+        const pauseOnce = (missing: ReadonlyArray<string>, to: AutomationSchema.Target) =>
+          Effect.gen(function* () {
+            const harness = makeHarness({
+              missing,
+              executeCode: () =>
+                Effect.succeed({ ok: true, value: 42, logs: [], calls: [], storeWrites: { set: {}, delete: [] } }),
+            })
+
+            return yield* Effect.gen(function* () {
+              const automation = yield* Automation.Service
+
+              const created = yield* automation.create({
+                name: "gate",
+                directory: "/tmp/app",
+                projectId: PROJECT_ID,
+                sessionId: SESSION_ID,
+                trigger: { type: "every", every: "1 hour" },
+                action: { type: "code", code: "return 42", to },
+              })
+
+              const paused = yield* automation.runNow(created.id)
+
+              assert.strictEqual(paused.status, "paused")
+
+              return { id: created.id, sent: harness.sent, ran: harness.ran }
+            }).pipe(Effect.provide(harness.layer))
+          })
+
+        const creatorLive = yield* pauseOnce([], { agent: "general" })
+        assert.deepStrictEqual(
+          creatorLive.sent.map((s) => s.id),
+          [SESSION_ID],
+        )
+        assert.strictEqual(creatorLive.ran.length, 0)
+        assert.include(creatorLive.sent[0]!.message, `vibest automation update ${creatorLive.id}`)
+
+        const toSession = yield* pauseOnce([SESSION_ID], { sessionId: OTHER })
+        assert.deepStrictEqual(
+          toSession.sent.map((s) => s.id),
+          [OTHER],
+        )
+        assert.include(toSession.sent[0]!.message, "its target repairs it")
+      }),
+  )
 })

@@ -40,21 +40,27 @@ export const pausedText = (info: Automation.Info, reason: string): string =>
 export interface Deps {
   readonly sessions: Session.Interface
   readonly attention: AttentionStore.Interface
-  readonly projectOf: (info: Automation.Info) => Effect.Effect<string>
+  readonly projectOf: (info: Automation.Info) => Effect.Effect<Project>
+  readonly entryOf: (projectId: string) => Effect.Effect<string | undefined>
+}
+
+export interface Project {
+  readonly id: string
+  readonly directory: string
 }
 
 export const make =
-  ({ sessions, attention, projectOf }: Deps) =>
+  ({ sessions, attention, projectOf, entryOf }: Deps) =>
   (info: Automation.Info, reason: string, at: number): Effect.Effect<void> => {
     const text = pausedText(info, reason)
 
     const askUser = projectOf(info).pipe(
-      Effect.flatMap((projectId) =>
+      Effect.flatMap((project) =>
         attention.open(
-          projectId,
+          project.id,
           undefined,
           {
-            summary: `No session that created this automation can take this; hand it to a session to repair it.\n${text}`,
+            summary: `Neither the session that created this automation nor its target can take this; hand it to a session to repair it.\n${text}`,
           },
           { type: "vibest" },
         ),
@@ -62,13 +68,53 @@ export const make =
       Effect.asVoid,
     )
 
-    const tellCreator =
-      info.sessionId === undefined
-        ? askUser
-        : sessions.send(info.sessionId, text, { type: "vibest" }, `aut:${info.id}:paused:${at}`).pipe(
-            Effect.asVoid,
-            Effect.catchTag("NoSuchSession", () => askUser),
-          )
+    const request = `aut:${info.id}:paused:${at}`
+    const forTarget = `The session that created this automation can no longer be reached, so its target repairs it.\n${text}`
 
-    return tellCreator.pipe(logFailure("automation paused notice"))
+    const tellSession = <E>(id: string, message: string, otherwise: Effect.Effect<void, E>) =>
+      sessions.send(id, message, { type: "vibest" }, request).pipe(
+        Effect.asVoid,
+        Effect.catchTag("NoSuchSession", () => otherwise),
+      )
+
+    const startAgent = (agent: string) =>
+      Effect.gen(function* () {
+        const project = yield* projectOf(info)
+        const entry = yield* entryOf(project.id)
+
+        if (entry === undefined) return yield* askUser
+
+        yield* sessions.run({
+          machine: { id: "local" },
+          root: project.directory,
+          projectId: project.id,
+          name: info.name,
+          prompt: forTarget,
+          agent,
+          parentSessionId: entry,
+          request,
+        })
+      }).pipe(
+        Effect.asVoid,
+        Effect.tapError((error) =>
+          Effect.logWarning("automation paused notice: the target agent did not start", {
+            "automation.id": info.id,
+            cause: error,
+          }),
+        ),
+        Effect.catch(() => askUser),
+      )
+
+    const target = info.action.to
+
+    const activateTarget =
+      target === undefined
+        ? askUser
+        : "sessionId" in target
+          ? tellSession(target.sessionId, forTarget, askUser)
+          : startAgent(target.agent)
+
+    const tell = info.sessionId === undefined ? activateTarget : tellSession(info.sessionId, text, activateTarget)
+
+    return tell.pipe(logFailure("automation paused notice"))
   }
