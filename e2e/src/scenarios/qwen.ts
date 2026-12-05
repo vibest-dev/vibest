@@ -1,11 +1,13 @@
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { reply, sseHeaders, text, type Message } from "../fake-model.ts"
-import { expect, herdr, row, SESSIONS, Skip, until, type World } from "../world.ts"
-import { isolatedCore } from "./hc.ts"
-import { dropHerdrSession, project } from "./inbox.ts"
+import { entryModel, piDir, reply, sseHeaders, text, type Message } from "../fake-model.ts"
+import { expect, row, runtimeOf, SESSIONS, Skip, until, type World } from "../world.ts"
+import { hcKey } from "./cursor.ts"
+import { addressOf, isolatedCore } from "./hc.ts"
+import { project } from "./inbox.ts"
 import { latest } from "./integration.ts"
+import { entryInRex, rexServer } from "./rex.ts"
 
 const WORD = "COBALT-PINE"
 
@@ -14,8 +16,6 @@ const PONG = (n: number) => `Reply with exactly: PONG-QWEN-${n}. Remember the wo
 const ASK_WORD = "What word did I ask you to remember? Reply with exactly: WORD-<the word>."
 
 const HOLD = "QWEN-HOLD: think until you are interrupted."
-
-const SEEN_WORKING_MS = 6_000
 
 const userText = (messages: ReadonlyArray<Message>) => text(messages.findLast((m) => m.role === "user"))
 
@@ -34,8 +34,6 @@ const qwenModel = () => {
 
       if (last.includes(HOLD) && !last.includes(ASK_WORD))
         return new Response(new ReadableStream({ start: () => {} }), { headers: sseHeaders })
-
-      if (asked !== undefined || last.includes(ASK_WORD)) await Bun.sleep(SEEN_WORKING_MS)
 
       if (last.includes(ASK_WORD) && !last.includes(WORD))
         return new Response(reply(JSON.stringify(messages).includes(WORD) ? `WORD-${WORD}` : "WORD-UNKNOWN"), {
@@ -86,17 +84,59 @@ const shown = async (w: World, id: string, cwd: string, evidence: string, what: 
   }
 }
 
-const runQwen = async (w: World, cwd: string, extra: ReadonlyArray<string>) => {
-  const printed = await w.okViaEntry(["run", "qwen", ...extra, "--", PONG(1)], { cwd, timeoutMs: 120_000 })
-  const run = JSON.parse(printed) as { id: string; notes?: Array<string> }
+type Draft = (id: string, text: string) => Promise<void>
+
+const running = (w: World, id: string) =>
+  row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome IS NULL", id)?.n === 1
+
+const sessionFlow = async (
+  w: World,
+  evidence: string,
+  model: ReturnType<typeof qwenModel>,
+  repo: string,
+  extra: ReadonlyArray<string>,
+  typeDraft: Draft,
+) => {
+  const printed = await w.okViaEntry(["run", "qwen", ...extra, "--", PONG(1)], { cwd: repo, timeoutMs: 120_000 })
+  const { id, notes = [] } = JSON.parse(printed) as { id: string; notes?: Array<string> }
 
   expect(
-    (run.notes ?? []).some((n) => n.includes("not available") && n.includes(`vibest peek ${run.id}`)),
+    notes.some((n) => n.includes("not available") && n.includes(`vibest peek ${id}`)),
     `vibest run printed no ceiling note: ${printed}`,
   )
+  await shown(w, id, repo, evidence, "the first execution completed", () => completed(w, id) === 1)
+  expect(conversation(w, id) !== "", "no qwen session id recorded")
+  const first = await w.ok(["peek", id], { cwd: repo })
+  expect(first.includes("PONG-QWEN-1"), `qwen's screen: ${first.slice(-800)}`)
+  const result = await latest(w, id, repo)
+  expect(result?.status === "completed" && result.message === "", `vibest result: ${JSON.stringify(result)}`)
 
-  return run.id
+  await typeDraft(id, "a draft the user left H19-DRAFT")
+  await Bun.sleep(1_000)
+  await w.ok(["send", id, "--", PONG(2)], { cwd: repo })
+  await shown(w, id, repo, evidence, "the sent execution completed", () => completed(w, id) === 2)
+  const typed = model.prompts.find((p) => p.includes("PONG-QWEN-2")) ?? ""
+  expect(!typed.includes("H19-DRAFT"), `the draft was not cleared: ${typed}`)
+
+  await w.ok(["send", id, "--", HOLD], { cwd: repo })
+  await until("qwen asked the model to hold", () => model.prompts.some((p) => p.includes(HOLD)), 60_000)
+  await until("the held execution is open", () => running(w, id), 60_000)
+  await Bun.sleep(2_000)
+  await w.ok(["interrupt", id], { cwd: repo })
+  await shown(w, id, repo, evidence, "the held execution interrupted", () => outcome(w, id) === "interrupted")
+
+  const before = conversation(w, id)
+  await w.ok(["stop", id], { cwd: repo })
+  await until("the session exited", () => exited(w, id), 60_000)
+  await w.ok(["send", id, "--", ASK_WORD], { cwd: repo })
+  await shown(w, id, repo, evidence, "the resumed execution completed", () => completed(w, id) === 3)
+  expect(conversation(w, id) === before, `the qwen session changed: ${before} -> ${conversation(w, id)}`)
+  const resumed = await w.ok(["peek", id], { cwd: repo })
+  expect(resumed.includes(`WORD-${WORD}`), `the resumed qwen lost the word: ${resumed.slice(-800)}`)
 }
+
+const FLOW =
+  "vibest run qwen notes the ceiling and its execution completes with no reply when qwen is idle again; a send while idle clears a draft, is typed and completes; vibest interrupt ends a working execution interrupted; after vibest stop a send resumes the same qwen session"
 
 const checks: ReadonlyArray<Check> = [
   {
@@ -142,88 +182,18 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "H19",
     covers: ["H18"],
-    title:
-      "qwen (real, fake model) on herdr, which reads its screen: vibest run qwen notes the ceiling and its execution completes with no reply when qwen is idle again; a send while idle clears a draft, is typed and completes; vibest interrupt ends a working execution interrupted; after its pane closes a send resumes the same qwen session",
-    run: async (w, evidence) => {
-      needQwen(w)
-      const model = qwenModel()
-      const name = "qwen-h19"
-      const session = `${w.herdrSession}-${name}`
-      const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
-      const env = model.env(path.join(w.root, "qwen-h19"))
-
-      try {
-        const repo = await project(w, name)
-        await w.stopServer()
-        await w.ok(["server", "start"], { cwd: repo, env })
-        await w.entry({ cwd: repo, session, processEnv: env })
-        const id = await runQwen(w, repo, ["--session", session])
-
-        await shown(w, id, repo, evidence, "the first execution completed", () => completed(w, id) === 1)
-        expect(conversation(w, id) !== "", "no qwen session id recorded")
-        const first = await w.ok(["peek", id], { cwd: repo })
-        expect(first.includes("PONG-QWEN-1"), `qwen's screen: ${first.slice(-800)}`)
-        const result = await latest(w, id, repo)
-        expect(result?.status === "completed" && result.message === "", `vibest result: ${JSON.stringify(result)}`)
-
-        const pane = (
-          await w.json<{ sessions: Array<{ id: string; terminal?: { target: { pane?: string } } | null }> }>(["ls"], {
-            cwd: repo,
-          })
-        ).sessions.find((s) => s.id === id)?.terminal?.target.pane
-
-        await herdr(socket, "pane.send_text", { pane_id: pane ?? "", text: "a draft the user left H19-DRAFT" })
-        await Bun.sleep(1_000)
-        await w.ok(["send", id, "--", PONG(2)], { cwd: repo })
-        await shown(w, id, repo, evidence, "the sent execution completed", () => completed(w, id) === 2)
-        const typed = model.prompts.find((p) => p.includes("PONG-QWEN-2")) ?? ""
-        expect(!typed.includes("H19-DRAFT"), `the draft was not cleared: ${typed}`)
-
-        await w.ok(["send", id, "--", HOLD], { cwd: repo })
-        await until("qwen asked the model to hold", () => model.prompts.some((p) => p.includes(HOLD)), 60_000)
-        await until(
-          "the held execution is open",
-          () =>
-            row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome IS NULL", id)
-              ?.n === 1,
-          60_000,
-        )
-        await Bun.sleep(2_000)
-        await w.ok(["interrupt", id], { cwd: repo })
-        await shown(w, id, repo, evidence, "the held execution interrupted", () => outcome(w, id) === "interrupted")
-
-        const before = conversation(w, id)
-        await herdr(socket, "pane.close", { pane_id: pane ?? "" })
-        await until("the session exited", () => exited(w, id), 60_000)
-        await w.ok(["send", id, "--", ASK_WORD], { cwd: repo })
-        await shown(w, id, repo, evidence, "the resumed execution completed", () => completed(w, id) === 3)
-        expect(conversation(w, id) === before, `the qwen session changed: ${before} -> ${conversation(w, id)}`)
-        const resumed = await w.ok(["peek", id], { cwd: repo })
-        expect(resumed.includes(`WORD-${WORD}`), `the resumed qwen lost the word: ${resumed.slice(-800)}`)
-      } finally {
-        await w.stopServer()
-        await dropHerdrSession(w, session)
-        model.stop()
-      }
-    },
-  },
-  {
-    id: "H19-hc",
-    covers: ["H18"],
-    title:
-      "qwen (real, fake model) on herdr-core, which reads its OSC 7501 reports: vibest run qwen completes when qwen is idle again, and a send while idle is typed and completes",
+    title: `qwen (real, fake model) on herdr-core, which reads its OSC 7501 reports: ${FLOW}`,
     run: async (w, evidence) => {
       needQwen(w)
       const model = qwenModel()
       const name = "qwen-hc"
-      const env = model.env(path.join(w.root, "qwen-hc"))
       const repo = await project(w, name)
-      const core = await isolatedCore(w, w.config.pi, name, env)
+      const core = await isolatedCore(w, w.config.pi, name, model.env(path.join(w.root, name)))
       w.ownRuntimes.add("hc")
 
       try {
         await w.stopServer()
-        await w.ok(["server", "start"], { cwd: repo, env })
+        await w.ok(["server", "start"], { cwd: repo, env: model.env(path.join(w.root, name)) })
         await w.entry({
           cwd: repo,
           runtime: "hc",
@@ -231,15 +201,45 @@ const checks: ReadonlyArray<Check> = [
           hc: { run: core.hc },
           name: `${name}-entry`,
         })
-        const id = await runQwen(w, repo, ["--runtime", "hc"])
-        await shown(w, id, repo, evidence, "the first execution completed", () => completed(w, id) === 1)
-        await w.ok(["send", id, "--", PONG(2)], { cwd: repo })
-        await shown(w, id, repo, evidence, "the sent execution completed", () => completed(w, id) === 2)
-        expect((await w.ok(["peek", id], { cwd: repo })).includes("PONG-QWEN-2"), "qwen's screen after the send")
+        await sessionFlow(w, evidence, model, repo, ["--runtime", "hc"], async (id, text) => {
+          await core.hc("keys", addressOf(runtimeOf(w, id).id ?? ""), ...[...text].map(hcKey))
+        })
       } finally {
         await w.stopServer()
         await core.stop()
         model.stop()
+      }
+    },
+  },
+  {
+    id: "H19-rex",
+    covers: ["H18"],
+    title: `qwen (real, fake model) on Rex, which reads its OSC 7501 reports: ${FLOW}`,
+    run: async (w, evidence) => {
+      needQwen(w)
+      const model = qwenModel()
+      const entry = entryModel()
+      const name = "qwen-rex"
+
+      const rex = await rexServer(w, {
+        ...model.env(path.join(w.root, name)),
+        PI_CODING_AGENT_DIR: await piDir(w, `pi-${name}`, entry.url),
+      })
+
+      try {
+        await w.freshServer({ env: rex.env })
+        const repo = await project(w, name)
+        await entryInRex(w, rex, repo, [])
+        await sessionFlow(w, evidence, model, repo, ["--runtime", "rex"], async (id, text) => {
+          const [session, block] = (runtimeOf(w, id).id ?? "").split("/")
+
+          await rex.rex(["send", "-s", session!, "-b", block!], text)
+        })
+      } finally {
+        await w.stopServer()
+        await rex.stop()
+        model.stop()
+        entry.stop()
       }
     },
   },

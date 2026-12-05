@@ -141,17 +141,28 @@ reports no error state; one that works and goes idle entirely while vibestd is n
 
 ## H19. Qwen Code (qwen)
 
-`qwen` appears in `vibest harness ls` and in `vibest harness models` with one model, the one qwen is configured to use, read
-from `qwen --no-chat-recording --output-format json --prompt /model` without a model turn (qwen has no command that lists every
-model it could use, so `vibest run qwen --model` accepts only that one). A qwen with no sign-in or API key configured lists no
-model and says so. vibest never reads qwen's own config or credential files and never signs in.
+`qwen` appears in `vibest harness ls`. `vibest harness models` lists one model for it: the model qwen is configured to use. vibest
+reads it from `qwen --no-chat-recording --output-format json --prompt /model`, which runs no model turn. qwen has no command that lists
+every model it could use, so `vibest run qwen --model` accepts only that one. A qwen with no sign-in or API key lists no model and says
+so. vibest never reads qwen's own config or credential files and never signs in.
 
-`vibest run qwen -- <task>` starts `qwen --session-id <id> --yolo --add-dir <project folder> --add-dir <scratchpad>
---prompt-interactive <system prompt and task>`, so qwen asks no tool approval and reaches the project folder and scratchpad. qwen
-has no hooks vibest loads, so the session runs on the runtime's state (H18): herdr reads qwen's screen and herdr-core reads its
-OSC 7501 reports (qwen 0.26.9 and later). The execution completes, with no reply text, when qwen is idle again after working
-(`vibest peek <id>` shows the answer). A `vibest send` while it is idle is typed as the next execution after `Ctrl+E` and
-`Ctrl+U` clear the draft (`Ctrl+C` would clear it too, but a second one quits qwen). `vibest interrupt` sends `Esc`. When its
-pane closes, the next send resumes the same qwen session with `qwen --resume <id>`. Ceiling: no tool guard, no reply text, no
-failure or usage limit, a prompt the user types in the pane is not an execution, and on herdr an answer that comes before herdr has
-seen qwen working ends `not_started`.
+`vibest run qwen -- <task>` starts qwen with these arguments:
+
+```
+qwen --session-id <id> --yolo --add-dir <project folder> --add-dir <scratchpad> --prompt-interactive <system prompt and task>
+```
+
+So qwen asks no tool approval and can reach the project folder and the scratchpad. vibest loads no hooks into qwen, so the session runs
+on the runtime's state (H18). herdr-core and Rex read the OSC 7501 reports that qwen 0.26.9 and later write.
+
+- The execution completes, with no reply text, when qwen is idle again after working. `vibest peek <id>` shows the answer.
+- A `vibest send` while qwen is idle is typed as the next execution, after `Ctrl+E` and `Ctrl+U` clear the draft. `Ctrl+C` would clear
+  it too, but a second `Ctrl+C` quits qwen.
+- `vibest interrupt` sends `Esc`.
+- When the qwen process has ended (`vibest stop` or a closed terminal), the next send resumes the same qwen session with
+  `qwen --resume <id>`.
+
+Not supported on herdr: herdr reads qwen's screen and misses an answer that ends before it sees qwen working, so that execution ends
+`not_started`.
+
+Ceiling: no tool guard, no reply text, and no failure or usage limit. A prompt the user types in the pane is not an execution.
