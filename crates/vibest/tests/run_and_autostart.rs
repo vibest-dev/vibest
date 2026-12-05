@@ -187,7 +187,10 @@ fn run_posts_full_payload_base64_attachments_uuid_and_drop_retry() {
     assert_eq!(first_body["provider"], "anthropic");
     assert_eq!(first_body["model"], "opus");
     assert_eq!(first_body["env"]["K"], "V");
-    assert_eq!(first_body["env"], serde_json::json!({ "BAZ": "a=b", "K": "V" }));
+    assert_eq!(
+        first_body["env"],
+        serde_json::json!({ "BAZ": "a=b", "K": "V" })
+    );
     assert_eq!(first_body["share"], "ses_shared");
     assert_eq!(first_body["runtime"], "hc");
     assert_eq!(first_body["machine"], "mini");
@@ -201,7 +204,10 @@ fn run_posts_full_payload_base64_attachments_uuid_and_drop_retry() {
         STANDARD.encode(b"\x00abc\xff")
     );
     assert_eq!(first_body["files"][1]["name"], "b.txt");
-    assert_eq!(first_body["files"][1]["content"], STANDARD.encode(b"second"));
+    assert_eq!(
+        first_body["files"][1]["content"],
+        STANDARD.encode(b"second")
+    );
     assert_eq!(first_body["files"].as_array().map(Vec::len), Some(2));
     assert_eq!(first_body["from"][0]["id"], "ses_a");
     assert_eq!(first_body["to"][0]["id"], "ses_b");

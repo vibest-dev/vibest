@@ -584,3 +584,38 @@ fn wave_5_1b_commands_handle_local_checks_natively_without_execing_cli() {
         );
     }
 }
+
+#[test]
+fn an_argument_that_is_not_utf8_exits_2_before_any_fast_path() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let home = TempDir::new("non-utf8");
+    let bad = OsStr::from_bytes(b"\xff");
+    let cases: [&[&OsStr]; 7] = [
+        &[OsStr::new("daemon"), OsStr::new("--foreground"), bad],
+        &[OsStr::new("connect"), bad],
+        &[OsStr::new("harness"), OsStr::new("hook"), bad],
+        &[OsStr::new("-v"), bad],
+        &[OsStr::new("ls"), bad],
+        &[bad, OsStr::new("--help")],
+        &[OsStr::new("send"), OsStr::new("ses_1"), bad],
+    ];
+    for argv in cases {
+        let out = run_output(
+            Command::new(BIN)
+                .args(argv)
+                .env("VIBEST_HOME", home.path())
+                .env("VIBEST_SERVER_EXEC", "/usr/bin/true")
+                .env_remove("VIBEST_SESSION_ID")
+                .stdin(Stdio::null()),
+        );
+        assert_eq!(out.status.code(), Some(2), "{argv:?}: {out:?}");
+        assert!(out.stdout.is_empty(), "{argv:?}: {out:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            "vibest: arguments must be valid UTF-8\n",
+            "{argv:?}"
+        );
+    }
+}

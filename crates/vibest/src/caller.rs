@@ -114,15 +114,7 @@ pub fn command_line(command: &str, args: &[Option<&str>]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vibest_api_types::PROTOCOL;
-
-    fn header_value(ctx: &CallerContext, name: &str) -> Option<String> {
-        ctx.to_api_headers()
-            .to_header_map()
-            .expect("headers")
-            .get(name)
-            .map(|value| String::from_utf8(value.as_bytes().to_vec()).expect("utf8 header"))
-    }
+    use vibest_sock::{PROTOCOL, header_value};
 
     #[test]
     fn cli_caller_emits_protocol_caller_and_repository_only() {
@@ -134,25 +126,22 @@ mod tests {
             runtime: Some("herdr".to_string()),
             process: Some("42".to_string()),
         };
+        let headers = ctx.to_headers();
         assert_eq!(
-            header_value(&ctx, "vibest-protocol"),
-            Some(PROTOCOL.to_string())
+            header_value(&headers, "vibest-protocol"),
+            Some(PROTOCOL.to_string().as_str())
         );
-        assert_eq!(header_value(&ctx, "vibest-caller").as_deref(), Some("cli"));
+        assert_eq!(header_value(&headers, "vibest-caller"), Some("cli"));
         assert_eq!(
-            header_value(&ctx, "vibest-repository").as_deref(),
+            header_value(&headers, "vibest-repository"),
             Some("/tmp/my repo")
         );
-        for absent in [
-            "vibest-session-id",
-            "vibest-project-id",
-            "vibest-cwd",
-            "vibest-harness",
-            "vibest-runtime",
-            "vibest-process",
-        ] {
-            assert_eq!(header_value(&ctx, absent), None, "{absent}");
-        }
+        assert_eq!(header_value(&headers, "vibest-session-id"), None);
+        assert_eq!(header_value(&headers, "vibest-project-id"), None);
+        assert_eq!(header_value(&headers, "vibest-cwd"), None);
+        assert_eq!(header_value(&headers, "vibest-harness"), None);
+        assert_eq!(header_value(&headers, "vibest-runtime"), None);
+        assert_eq!(header_value(&headers, "vibest-process"), None);
     }
 
     #[test]
@@ -165,27 +154,19 @@ mod tests {
             runtime: Some("hc".to_string()),
             process: Some("99".to_string()),
         };
+        let headers = ctx.to_headers();
+        assert_eq!(header_value(&headers, "vibest-caller"), Some("session"));
+        assert_eq!(header_value(&headers, "vibest-session-id"), Some("ses_abc"));
+        assert_eq!(header_value(&headers, "vibest-project-id"), Some("prj_123"));
+        assert_eq!(header_value(&headers, "vibest-harness"), Some("pi"));
+        assert_eq!(header_value(&headers, "vibest-runtime"), Some("hc"));
+        assert_eq!(header_value(&headers, "vibest-process"), Some("99"));
         assert_eq!(
-            header_value(&ctx, "vibest-caller").as_deref(),
-            Some("session")
-        );
-        assert_eq!(
-            header_value(&ctx, "vibest-session-id").as_deref(),
-            Some("ses_abc")
-        );
-        assert_eq!(
-            header_value(&ctx, "vibest-project-id").as_deref(),
-            Some("prj_123")
-        );
-        assert_eq!(header_value(&ctx, "vibest-harness").as_deref(), Some("pi"));
-        assert_eq!(header_value(&ctx, "vibest-runtime").as_deref(), Some("hc"));
-        assert_eq!(header_value(&ctx, "vibest-process").as_deref(), Some("99"));
-        assert_eq!(
-            header_value(&ctx, "vibest-cwd").as_deref(),
+            header_value(&headers, "vibest-cwd"),
             Some("%2Ftmp%2Fmy%20repo%2F%E4%B8%AD%E6%96%87")
         );
         assert_eq!(
-            header_value(&ctx, "vibest-repository").as_deref(),
+            header_value(&headers, "vibest-repository"),
             Some("/tmp/my repo/中文")
         );
     }

@@ -213,19 +213,22 @@ fn matches(pattern: &str, path: &str) -> bool {
     want.len() == got.len() && want.iter().zip(&got).all(|(w, g)| *w == "*" || w == g)
 }
 
-fn answer(method: &str, route: &str, version: &str) -> String {
+fn answer(method: &str, route: &str, version: &str, reply: Option<&str>) -> String {
     let path = route.split('?').next().unwrap_or(route);
     let body = ROUTES
         .iter()
         .find(|(m, pattern, _)| (*m == "*" || *m == method) && matches(pattern, path))
         .map_or("{}", |(_, _, body)| body);
+    if let Some(reply) = reply.filter(|_| body != "PING") {
+        return reply.to_string();
+    }
     if body == "PING" {
         return json!({"protocol": vibest_api_types::PROTOCOL, "version": version, "pid": 4242, "instance": "inst_1", "capabilities": {"http": true, "requests": true, "watch": true, "remoteWatch": true, "events": true, "projects": true, "projectClone": true, "load": true, "agents": true, "worktrees": true, "stop": true, "mcp": true, "codemode": true, "automation": true, "harnessSetup": true}, "command": ["/bin/vibestd"]}).to_string();
     }
     body.to_string()
 }
 
-fn serve(socket: &Path, version: String) -> Arc<Mutex<Vec<Value>>> {
+fn serve(socket: &Path, version: String, reply: Option<String>) -> Arc<Mutex<Vec<Value>>> {
     let listener = UnixListener::bind(socket).expect("bind");
     listener.set_nonblocking(true).expect("nonblocking");
     let seen = Arc::new(Mutex::new(Vec::new()));
@@ -237,7 +240,7 @@ fn serve(socket: &Path, version: String) -> Arc<Mutex<Vec<Value>>> {
                 Ok((mut stream, _)) => {
                     stream.set_nonblocking(false).expect("blocking");
                     let request = read_http_request(&mut stream);
-                    let reply = answer(&request.method, &request.route, &version);
+                    let reply = answer(&request.method, &request.route, &version, reply.as_deref());
                     log.lock().expect("log").push(json!([
                         request.method,
                         request.route,
@@ -271,14 +274,14 @@ fn normalize(text: &str, root: &Path, version: &str) -> String {
     out
 }
 
-fn run_case(bin: &str, version: &str, argv: &[String]) -> Value {
+fn run_case(bin: &str, version: &str, argv: &[String], reply: Option<String>) -> Value {
     let root = TempDir::new("parity");
     let home = root.0.join("home");
     let repo = root.0.join("repo");
     fs::create_dir_all(&home).expect("home");
     fs::create_dir_all(&repo).expect("repo");
     let socket = home.join("vibest.sock");
-    let seen = serve(&socket, version.to_string());
+    let seen = serve(&socket, version.to_string(), reply);
     let output = Command::new(bin)
         .args(argv)
         .current_dir(&repo)
@@ -357,7 +360,8 @@ fn shows_usage(actual: &Value, path: &str) -> bool {
 #[test]
 fn usage_check_needs_the_whole_command_path() {
     let leaf = json!({ "stdout": "", "stderr": "error: x\n\nUsage: vibest ls [OPTIONS]\n" });
-    let root = json!({ "stdout": "Usage: vibest [OPTIONS]\n       vibest <COMMAND>\n", "stderr": "" });
+    let root =
+        json!({ "stdout": "Usage: vibest [OPTIONS]\n       vibest <COMMAND>\n", "stderr": "" });
     assert!(shows_usage(&leaf, "vibest ls"));
     assert!(!shows_usage(&leaf, "vibest"));
     assert!(!shows_usage(&leaf, "vibest l"));
@@ -385,7 +389,8 @@ fn removed_unit_test_argv_keep_their_behaviour() {
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let mut case: Value = serde_json::from_str(line).expect("fixture line");
         let argv: Vec<String> = serde_json::from_value(case["argv"].clone()).expect("argv");
-        let actual = run_case(&bin, &version, &argv);
+        let reply = case["reply"].as_str().map(str::to_string);
+        let actual = run_case(&bin, &version, &argv, reply);
         if std::env::var_os("VIBEST_PARITY_RECORD").is_some() {
             for key in ["code", "stdout", "stderr", "requests"] {
                 case[key] = actual[key].clone();

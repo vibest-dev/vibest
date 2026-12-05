@@ -1,7 +1,6 @@
 use std::future::Future;
 use std::path::Path;
 use std::process::ExitCode;
-use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -11,8 +10,8 @@ use vibest_api::{
     ApiError, CallerHeaders, Client, DEFAULT_TIMEOUT, Method, SERVER_POLL_INTERVAL,
     SERVER_START_TIMEOUT, ServerOptions, socket_path_in, start_server, vibest_home,
 };
-use vibest_sock::{Method as SockMethod, RequestError, Response as SockResponse, set_header};
 use vibest_api_types::{PROTOCOL, PingResult, capabilities};
+use vibest_sock::{Method as SockMethod, RequestError, Response as SockResponse, set_header};
 
 use crate::VERSION;
 use crate::caller::CallerContext;
@@ -412,6 +411,14 @@ fn answered(sent: Result<SockResponse, RequestError>, socket: &Path) -> Result<V
     )))
 }
 
+pub fn socket_request(
+    caller: &CallerContext,
+    method: &Method,
+    route: &str,
+) -> Result<SockResponse, RequestError> {
+    send_socket_request(&socket_path_in(&vibest_home()), caller, method, route, None)
+}
+
 pub fn request_at(caller: &CallerContext, method: Method, route: &str) -> Result<Vec<u8>, String> {
     let socket = socket_path_in(&vibest_home());
     answered(
@@ -510,28 +517,6 @@ where
     execute_json(Method::GET, route, None, |value| {
         write_json_line(&transform(value)?)
     })
-}
-
-pub fn probe(
-    socket: &Path,
-    route: &str,
-    headers: CallerHeaders,
-    timeout: Duration,
-) -> Option<Value> {
-    let socket = socket.to_path_buf();
-    let route = route.to_string();
-    thread::spawn(move || {
-        block_on(async move {
-            Client::unix_with_headers(&socket, headers)
-                .ok()?
-                .with_timeout(timeout)
-                .call(Method::GET, &route, &[], None)
-                .await
-                .ok()?
-        })
-    })
-    .join()
-    .ok()?
 }
 
 #[derive(Debug)]

@@ -1,18 +1,18 @@
 use std::process::ExitCode;
-
-use futures_util::future::join_all;
+use std::thread;
 
 use serde_json::{Map, Value};
-use vibest_api::{ApiError, Client, Method, encode_uri_component};
+use vibest_api::{ApiError, Method, encode_uri_component, socket_path_in, vibest_home};
 use vibest_api_types::{
     MachineAddRequest, MachineAddResponse, MachineAddResponseNotesItem, capabilities, endpoints,
 };
+use vibest_sock::Response as SockResponse;
 
 use crate::caller::{CallerContext, require_user};
-use crate::commands::strip_null_fields;
+use crate::commands::{build_query, strip_null_fields};
 use crate::rpc::{
-    api_error_line, block_on, connect_api_async, execute_json, ping_has_capability, run_vibest,
-    write_json_line, write_serialized_json, write_stderr_line, write_stdout_line,
+    api_error_line, block_on, ensure_server_async, execute_json, ping_has_capability, request_at,
+    run_vibest, socket_request, write_json_line, write_stderr_line, write_stdout_line,
 };
 
 const NO_LOAD_HERE: &str = "this vibestd cannot read machine load; run vibest server restart";
@@ -81,23 +81,30 @@ enum LoadResult {
     Fatal(String),
 }
 
-async fn fetch_machine_load(client: &Client, name: &str) -> LoadResult {
-    let query = [("machine".to_string(), name.to_string())];
-    match client
-        .call(Method::GET, "/api/machine/load", &query, None)
-        .await
-    {
-        Ok(Some(value)) if value.is_object() => LoadResult::Load(value),
-        Ok(_) => LoadResult::LoadError("malformed load response".to_string()),
-        Err(error) if error.is_protocol_rejected() => LoadResult::Fatal(api_error_line(error)),
-        Err(ApiError::Tagged(tagged)) => LoadResult::LoadError(tagged.message),
-        Err(ApiError::Status { status, .. }) => LoadResult::LoadError(format!("HTTP {status}")),
+fn classify_load_response(response: SockResponse) -> LoadResult {
+    if response.is_success() {
+        return match serde_json::from_slice::<Value>(&response.body) {
+            Ok(value) if value.is_object() => LoadResult::Load(value),
+            _ => LoadResult::LoadError("malformed load response".to_string()),
+        };
+    }
+    match ApiError::from_error_response(response.status, &response.body) {
+        error if error.is_protocol_rejected() => LoadResult::Fatal(api_error_line(error)),
+        ApiError::Tagged(tagged) => LoadResult::LoadError(tagged.message),
+        _ => LoadResult::LoadError(format!("HTTP {}", response.status)),
+    }
+}
+
+fn fetch_machine_load(caller: &CallerContext, name: &str) -> LoadResult {
+    let route = build_query("/api/machine/load", &[("machine", Some(name))]);
+    match socket_request(caller, &Method::GET, &route) {
+        Ok(response) => classify_load_response(response),
         Err(error) => LoadResult::LoadError(error.to_string()),
     }
 }
 
-async fn enrich_machines(
-    client: &Client,
+fn enrich_machines(
+    caller: &CallerContext,
     reads_load: bool,
     machines: Vec<Map<String, Value>>,
 ) -> Result<Value, String> {
@@ -121,12 +128,20 @@ async fn enrich_machines(
     else {
         return Err("InvalidResponse: machine entry missing name".to_string());
     };
-    let loads = join_all(
-        names
+    let loads: Vec<LoadResult> = thread::scope(|scope| {
+        let handles: Vec<_> = names
             .into_iter()
-            .map(|name| fetch_machine_load(client, name)),
-    )
-    .await;
+            .map(|name| scope.spawn(move || fetch_machine_load(caller, name)))
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| {
+                handle
+                    .join()
+                    .unwrap_or_else(|_| LoadResult::LoadError("load worker failed".to_string()))
+            })
+            .collect()
+    });
     let mut out = Vec::with_capacity(machines.len());
     for (mut machine, result) in machines.into_iter().zip(loads) {
         match result {
@@ -143,19 +158,12 @@ async fn enrich_machines(
     Ok(Value::Array(out))
 }
 
-const MALFORMED_LIST: &str = "InvalidResponse: malformed machine list";
-
-async fn list_machines(caller: &CallerContext) -> Result<Value, String> {
-    let (client, ping) = connect_api_async(caller).await.map_err(|error| error.0)?;
-    let listed = client
-        .call(Method::GET, "/api/machine", &[], None)
-        .await
-        .map_err(|error| match error {
-            vibest_api::ApiError::Decode { .. } => MALFORMED_LIST.to_string(),
-            other => api_error_line(other),
-        })?;
-    let Some(Value::Array(items)) = listed else {
-        return Err(MALFORMED_LIST.to_string());
+fn list_machines(caller: &CallerContext) -> Result<Value, String> {
+    let socket = socket_path_in(&vibest_home());
+    let ping = block_on(ensure_server_async(&socket, false)).map_err(|error| error.0)?;
+    let body = request_at(caller, Method::GET, "/api/machine")?;
+    let Ok(Value::Array(items)) = serde_json::from_slice::<Value>(&body) else {
+        return Err("InvalidResponse: malformed machine list".to_string());
     };
     let machines = items
         .into_iter()
@@ -163,11 +171,10 @@ async fn list_machines(caller: &CallerContext) -> Result<Value, String> {
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| "InvalidResponse: unexpected machine payload".to_string())?;
     enrich_machines(
-        &client,
+        caller,
         ping_has_capability(&ping, capabilities::LOAD),
         machines,
     )
-    .await
 }
 
 fn run_ls() -> ExitCode {
@@ -178,8 +185,12 @@ fn run_ls() -> ExitCode {
         write_stderr_line("IoError: could not determine current directory");
         return ExitCode::FAILURE;
     };
-    match block_on(list_machines(&caller)) {
-        Ok(machines) => write_serialized_json(&machines),
+    let listed = list_machines(&caller).and_then(|machines| {
+        write_json_line(&machines)
+            .ok_or_else(|| "InvalidResponse: failed to encode output".to_string())
+    });
+    match listed {
+        Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
             write_stderr_line(&message);
             ExitCode::FAILURE
