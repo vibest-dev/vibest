@@ -222,7 +222,7 @@ pub async fn run_onboard_with(
         format!(
             "Coding agent: {}",
             harness.as_deref().unwrap_or(
-                "none is ready; install Claude Code, Pi, Cursor, agy or Grok Build, then run vibest onboard again"
+                "none is ready; install Claude Code, Pi, Cursor, agy, Grok Build or goose, then run vibest onboard again"
             )
         ),
     ];

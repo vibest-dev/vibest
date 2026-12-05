@@ -7,6 +7,7 @@ import type { Schema } from "effect"
 import { agy, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { cursor, cursorModels } from "../src/cursor.ts"
+import { goose, gooseModels } from "../src/goose.ts"
 import { grok, grokModels } from "../src/grok.ts"
 import { pi, piModels } from "../src/pi.ts"
 
@@ -294,6 +295,54 @@ describe("HarnessAdapter", () => {
       tool_input: { path: "/w/a.txt" },
     })
     assert.isUndefined(call("web_fetch", {}))
+  })
+
+  it("goose runs its interactive session named with the id vibest gives, resumes it by that name, the message after -t", () => {
+    assert.deepStrictEqual(Harness.harnessArgv(goose, { ...input, provider: "anthropic", model: "m" }, message), [
+      "goose",
+      "run",
+      "-s",
+      "-n",
+      "uuid-1",
+      "--provider",
+      "anthropic",
+      "--model",
+      "m",
+      "-t",
+      message,
+    ])
+    assert.deepStrictEqual(goose.launchArgs({ ...input, resume: true }), ["run", "-s", "-r", "-n", "uuid-1"])
+    assert.deepStrictEqual(goose.launchArgs({ ...input, sessionId: null }), ["run", "-s"])
+  })
+
+  it("goose's models are the model choices of a new ACP session on its configured provider; a refused session lists none", () => {
+    const session = (result: Schema.Json) => [
+      JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} }),
+      JSON.stringify({ jsonrpc: "2.0", id: 2, result }),
+    ]
+
+    const options = (model: Schema.JsonObject) => ({
+      configOptions: [
+        { id: "provider", currentValue: "openai", options: [{ value: "anthropic" }, { value: "openai" }] },
+        { id: "model", ...model },
+      ],
+    })
+
+    assert.isUndefined(gooseModels(session({}).slice(0, 1)))
+    assert.deepStrictEqual(
+      gooseModels(session(options({ currentValue: "b", options: [{ value: "a", name: "A" }, { value: "b" }] }))),
+      [
+        { model: "a", provider: "openai", name: "A", default: false },
+        { model: "b", provider: "openai", default: true },
+      ],
+    )
+    assert.deepStrictEqual(gooseModels(session(options({ currentValue: "m", options: [] }))), [
+      { model: "m", provider: "openai", default: true },
+    ])
+    assert.deepStrictEqual(
+      gooseModels([JSON.stringify({ jsonrpc: "2.0", id: 2, error: { message: "no GOOSE_PROVIDER" } })]),
+      [],
+    )
   })
 
   it("grok's guard answer allows, or denies with the reason", () => {
