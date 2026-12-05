@@ -1,25 +1,15 @@
+import net from "node:net"
 import os from "node:os"
 
-import { Deferred, Duration, Effect, Queue, Schema, type Scope, Stream } from "effect"
+import { Deferred, Duration, Effect, Predicate, Queue, Schema, type Scope, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
-
-import {
-  encodeFrame,
-  encodeText,
-  handshakeKey,
-  messageReader,
-  OPCODE,
-  readUpgrade,
-  upgradeRequest,
-} from "./protocol.ts"
+import { WebSocket } from "ws"
 
 export class RexError extends Schema.TaggedError<RexError>()("RexError", {
   method: Schema.String,
   code: Schema.String,
   message: Schema.String,
 }) {}
-
-export type Connector = (socketPath: string) => Effect.Effect<Socket.Socket>
 
 export interface Pushed {
   readonly type: string
@@ -47,62 +37,51 @@ export const API_REVISION = 31
 const OPEN_TIMEOUT = Duration.seconds(5)
 const CALL_TIMEOUT = Duration.seconds(30)
 
-const concat = (head: Uint8Array, chunks: ReadonlyArray<Uint8Array>) => {
-  const parts = [head, ...chunks]
-  const out = new Uint8Array(parts.reduce((n, c) => n + c.length, 0))
-  let at = 0
-
-  for (const part of parts) {
-    out.set(part, at)
-    at += part.length
-  }
-
-  return out
-}
-
 const PLATFORM = os.platform() === "darwin" ? "macos" : os.platform()
 
-export const connect = (connector: Connector, socketPath: string): Effect.Effect<Connection, RexError, Scope.Scope> =>
+const SUBPROTOCOL = "rex.control.v1"
+
+const webSocket = (socketPath: string) =>
+  Socket.fromWebSocket(
+    Effect.acquireRelease(
+      Effect.sync(
+        () =>
+          new WebSocket("ws://localhost/api/control", SUBPROTOCOL, {
+            createConnection: () => net.createConnection(socketPath),
+          }),
+      ),
+      (ws) => Effect.sync(() => ws.close(1000)),
+    ),
+    { openTimeout: OPEN_TIMEOUT },
+  )
+
+const reasonOf = ({ reason, message }: Socket.SocketError) => {
+  if (Predicate.isTagged(reason, "SocketCloseError")) return "the server closed the connection"
+
+  if (Predicate.isTagged(reason, "SocketOpenError") && reason.kind === "Timeout") return "no WebSocket upgrade"
+
+  const cause = "cause" in reason ? reason.cause : undefined
+
+  return Predicate.hasProperty(cause, "message") ? String(cause.message) : message
+}
+
+export const connect = (socketPath: string): Effect.Effect<Connection, RexError, Scope.Scope> =>
   Effect.gen(function* () {
     const unreachable = (method: string) => (e: { readonly message: string }) =>
       new RexError({ method, code: "unreachable", message: `${socketPath}: ${e.message}` })
 
-    const socket = yield* connector(socketPath)
-    const pull = yield* Socket.readerBytes(socket).pipe(Effect.mapError(unreachable("connect")))
+    const lostSocket = (method: string) => (e: Socket.SocketError) => unreachable(method)({ message: reasonOf(e) })
+
+    const socket = yield* webSocket(socketPath)
+    const { pull } = yield* socket.reader.pipe(Effect.mapError(lostSocket("connect")))
     const writer = yield* socket.writer
-    const write = (frame: Uint8Array) => writer.write(frame).pipe(Effect.mapError(unreachable("write")))
-    const key = handshakeKey()
-    yield* write(new TextEncoder().encode(upgradeRequest(key)))
 
-    const upgraded = Effect.gen(function* () {
-      let head: Uint8Array = new Uint8Array(0)
-
-      for (;;) {
-        head = concat(head, yield* pull.pipe(Effect.mapError(unreachable("connect"))))
-        const upgrade = readUpgrade(head, key)
-
-        if (upgrade.status === "accepted") return upgrade.rest
-
-        if (upgrade.status === "refused")
-          return yield* new RexError({
-            method: "connect",
-            code: "unreachable",
-            message: `${socketPath}: ${upgrade.reason}`,
-          })
-      }
-    })
-
-    const rest = yield* upgraded.pipe(
-      Effect.timeoutOrElse({
-        duration: OPEN_TIMEOUT,
-        orElse: () => Effect.fail(unreachable("connect")({ message: "no WebSocket upgrade" })),
-      }),
-    )
+    const send = (message: Schema.JsonObject) =>
+      writer.write(JSON.stringify(message)).pipe(Effect.mapError(lostSocket("write")))
 
     const pending = new Map<string, Deferred.Deferred<unknown, RexError>>()
     const pushed = yield* Queue.unbounded<Pushed, RexError>()
     const welcome = yield* Deferred.make<number, RexError>()
-    const read = messageReader()
     let nextId = 0
     let closed: RexError | undefined
     let welcomed = false
@@ -143,17 +122,7 @@ export const connect = (connector: Connector, socketPath: string): Effect.Effect
         Effect.ignore,
       )
 
-    const handle = (chunk: Uint8Array) =>
-      Effect.forEach(read(chunk), (message) => {
-        if (message.opcode === OPCODE.text) return route(new TextDecoder().decode(message.data))
-
-        if (message.opcode === OPCODE.ping) return write(encodeFrame(OPCODE.pong, message.data))
-
-        if (message.opcode === OPCODE.close)
-          return Effect.fail(unreachable("read")({ message: "the server closed the connection" }))
-
-        return Effect.void
-      })
+    const handle = (frame: Uint8Array | string) => (Predicate.isString(frame) ? route(frame) : Effect.void)
 
     const lost = (error: RexError) =>
       Effect.gen(function* () {
@@ -164,27 +133,19 @@ export const connect = (connector: Connector, socketPath: string): Effect.Effect
         yield* Queue.fail(pushed, error)
       })
 
-    yield* handle(rest).pipe(
-      Effect.andThen(
-        pull.pipe(
-          Effect.mapError(unreachable("read")),
-          Effect.flatMap((chunks) => Effect.forEach(chunks, handle)),
-          Effect.forever,
-        ),
-      ),
+    yield* pull.pipe(
+      Effect.mapError(lostSocket("read")),
+      Effect.flatMap((frames) => Effect.forEach(frames, handle)),
+      Effect.forever,
       Effect.catch(lost),
       Effect.forkScoped,
     )
 
-    yield* write(
-      encodeText(
-        JSON.stringify({
-          type: "hello",
-          api_revision: API_REVISION,
-          client: { kind: "cli", name: "vibest", version: "0", platform: PLATFORM },
-        }),
-      ),
-    )
+    yield* send({
+      type: "hello",
+      api_revision: API_REVISION,
+      client: { kind: "cli", name: "vibest", version: "0", platform: PLATFORM },
+    })
 
     const revision = yield* Deferred.await(welcome).pipe(
       Effect.timeoutOrElse({
@@ -205,7 +166,7 @@ export const connect = (connector: Connector, socketPath: string): Effect.Effect
         if (closed !== undefined) return yield* new RexError({ method, code: closed.code, message: closed.message })
         const waiter = yield* Deferred.make<unknown, RexError>()
         pending.set(id, waiter)
-        yield* write(encodeText(JSON.stringify({ type: "request", id, method, payload })))
+        yield* send({ type: "request", id, method, payload })
 
         return yield* Deferred.await(waiter).pipe(
           Effect.mapError((e) => (e.method === id ? new RexError({ method, code: e.code, message: e.message }) : e)),
