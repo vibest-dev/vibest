@@ -116,6 +116,39 @@
     "mcp.read": "agent",
     "codemode.execute": "agent",
     "codemode.declarations": "agent",
+    "automation.create": "agent",
+    "automation.list": "agent",
+    "automation.get": "agent",
+    "automation.pause": "agent",
+    "automation.resume": "agent",
+    "automation.update": "agent",
+    "automation.remove": "agent",
+    "automation.tick": "agent",
+    "automation.runNow": "agent",
+    "integration.list": "agent",
+    "integration.connectKey": "user",
+    "integration.oauthConnect": "user",
+    "integration.oauthStatus": "user",
+    "integration.oauthComplete": "user",
+    "integration.oauthCancel": "user",
+    "credential.list": "agent",
+    "credential.activate": "user",
+    "credential.remove": "user",
+    "secret.list": "agent",
+    "secret.set": "user",
+    "secret.remove": "user",
+    "secret.reveal": "user",
+    "secret.read": "agent",
+    "secret.write": "agent",
+    "experimental.generate.decisions": "agent",
+    "issue.create": "agent",
+    "issue.update": "agent",
+    "issue.list": "agent",
+    "issue.get": "agent",
+    "attention.open": "agent",
+    "attention.reply": "user",
+    "attention.resolve": "agent",
+    "attention.list": "agent",
     "subscription.list": "open",
     "machine.list": "user",
     "machine.add": "user",
@@ -135,40 +168,7 @@
     "watch.subscribe": [
       "user",
       "remote"
-    ],
-    "integration.list": "agent",
-    "integration.connectKey": "user",
-    "integration.oauthConnect": "user",
-    "integration.oauthStatus": "user",
-    "integration.oauthComplete": "user",
-    "integration.oauthCancel": "user",
-    "experimental.generate.decisions": "agent",
-    "credential.list": "agent",
-    "credential.activate": "user",
-    "credential.remove": "user",
-    "secret.list": "agent",
-    "secret.set": "user",
-    "secret.remove": "user",
-    "secret.reveal": "user",
-    "secret.read": "agent",
-    "secret.write": "agent",
-    "automation.create": "agent",
-    "automation.list": "agent",
-    "automation.get": "agent",
-    "automation.pause": "agent",
-    "automation.resume": "agent",
-    "automation.update": "agent",
-    "automation.remove": "agent",
-    "automation.tick": "agent",
-    "automation.runNow": "agent",
-    "issue.create": "agent",
-    "issue.update": "agent",
-    "issue.list": "agent",
-    "issue.get": "agent",
-    "attention.open": "agent",
-    "attention.reply": "user",
-    "attention.resolve": "agent",
-    "attention.list": "agent"
+    ]
   },
   "openapi": {
     "openapi": "3.1.0",
@@ -2652,7 +2652,7 @@
               }
             }
           },
-          "summary": "List sessions that have not exited, as JSON",
+          "summary": "List sessions",
           "x-cli": {
             "command": "ls",
             "about": "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, waiting for machine, running, idle, stopped, refused or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
@@ -3333,7 +3333,7 @@
               }
             }
           },
-          "summary": "A session and its latest reply, as JSON",
+          "summary": "Get session",
           "x-cli": {
             "command": "result",
             "about": "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
@@ -3530,7 +3530,7 @@
               }
             }
           },
-          "summary": "Print the last lines of a session's terminal",
+          "summary": "Peek session terminal",
           "x-cli": {
             "command": "peek",
             "about": "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
@@ -5365,7 +5365,7 @@
               }
             }
           },
-          "summary": "Queue a message for a session",
+          "summary": "Send message to session",
           "requestBody": {
             "content": {
               "application/json": {
@@ -5601,7 +5601,7 @@
               }
             }
           },
-          "summary": "Stop a session's running execution",
+          "summary": "Interrupt session",
           "x-cli": {
             "command": "interrupt",
             "about": "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
@@ -5758,7 +5758,7 @@
               }
             }
           },
-          "summary": "End a session process; the next send resumes it",
+          "summary": "Stop session process",
           "x-cli": {
             "command": "stop",
             "about": "End the session process and keep the session; the next vibest send resumes it",
@@ -6262,7 +6262,7 @@
               }
             }
           },
-          "summary": "End a session for good and remove its clean worktree",
+          "summary": "Archive session",
           "requestBody": {
             "content": {
               "application/json": {

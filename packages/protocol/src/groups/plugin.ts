@@ -5,11 +5,14 @@ import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 import { described } from "../endpoint.ts"
 import { ProtocolMiddleware } from "../middleware.ts"
 
-export const PluginGroup = HttpApiGroup.make("server.plugin")
-  .add(
-    HttpApiEndpoint.get("plugin.list", "/api/plugin", {
-      success: Schema.Array(PluginInfo),
-    }).pipe(described("List loaded plugins")),
-  )
+const endpoints = HttpApiGroup.make("server.plugin").add(
+  HttpApiEndpoint.get("plugin.list", "/api/plugin", {
+    success: Schema.Array(PluginInfo),
+  }).pipe(described("List loaded plugins", "open", { codemode: "offered" })),
+)
+
+export type PluginEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
+
+export const PluginGroup = endpoints
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "plugin" }))

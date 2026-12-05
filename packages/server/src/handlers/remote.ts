@@ -15,7 +15,7 @@ import { HttpApiBuilder } from "effect/http-api"
 
 import { Inbound } from "../machine/inbound.ts"
 import { Kind } from "../machine/kind.ts"
-import { type At, ListScope, Remote } from "../machine/remote.ts"
+import { type At, type Links, ListScope, Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 
 type Routed =
@@ -232,17 +232,8 @@ const makeRouting = Effect.gen(function* () {
         ),
     },
 
-    runOn: (
-      machine: string,
-      input: RunPayload,
-      session: string,
-      project: string,
-      links: {
-        readonly from: ReadonlyArray<string>
-        readonly to: ReadonlyArray<string>
-        readonly with: ReadonlyArray<string>
-      },
-    ) => remote.run(machine, input, { project, session }, links),
+    runOn: (machine: string, input: RunPayload, session: string, project: string, links: Links) =>
+      remote.run(machine, input, { project, session }, links),
   }
 })
 

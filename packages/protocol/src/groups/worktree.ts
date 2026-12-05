@@ -9,16 +9,19 @@ import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { ProtocolMiddleware } from "../middleware.ts"
 
-export const WorktreeGroup = HttpApiGroup.make("server.worktree")
-  .add(
-    HttpApiEndpoint.get("worktree.list", "/api/worktree", {
-      query: Schema.Struct({
-        project: Schema.optional(Schema.String),
-        machine: Schema.optional(MachineName),
-      }),
-      success: WorktreeList,
-      error: [Forbidden, NoSuchProject, UnknownMachine, MachineUnavailable, MachineIncompatible],
-    }).pipe(described("List worktrees")),
-  )
+const endpoints = HttpApiGroup.make("server.worktree").add(
+  HttpApiEndpoint.get("worktree.list", "/api/worktree", {
+    query: Schema.Struct({
+      project: Schema.optional(Schema.String),
+      machine: Schema.optional(MachineName),
+    }),
+    success: WorktreeList,
+    error: [Forbidden, NoSuchProject, UnknownMachine, MachineUnavailable, MachineIncompatible],
+  }).pipe(described("List worktrees", ["open", "remote"], { codemode: "offered" })),
+)
+
+export type WorktreeEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
+
+export const WorktreeGroup = endpoints
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "worktree" }))

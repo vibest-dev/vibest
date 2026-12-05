@@ -306,6 +306,13 @@ export const CallerMiddlewareLive = Layer.effect(
 
 export const userRefused = (method: string) => `only the user runs ${method}`
 
+export const askedHere = (method: string, things: string) =>
+  Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+    reader(request.headers)(CALLER_HEADER) === "remote"
+      ? Effect.fail(new Forbidden({ method, message: `a remote asks for this machine's ${things} only` }))
+      : Effect.void,
+  )
+
 export const CallerGuardsLive = Layer.mergeAll(
   Layer.succeed(
     UserMiddleware,
