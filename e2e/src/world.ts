@@ -839,20 +839,31 @@ export const until = async (what: string, ok: () => Promise<boolean> | boolean, 
     if (Date.now() > deadline) fail(`timed out waiting for ${what}`)
 }
 
-export const entryInLs = async <A extends { agent: string }>(w: World, cwd: string, timeoutMs: number) => {
+const waitForEntryInLs = async <A extends { agent: string }>(
+  w: World,
+  cwd: string,
+  timeoutMs: number,
+  found: (entry: A) => boolean,
+) => {
   let entry: A | undefined
   await until(
     "the entry session in vibest ls",
     async () => {
       entry = (await w.json<{ sessions: Array<A> }>(["ls"], { cwd })).sessions.find((e) => e.agent === "coordinator")
 
-      return entry !== undefined
+      return entry !== undefined && found(entry)
     },
     timeoutMs,
   )
 
   return entry!
 }
+
+export const entryInLs = <A extends { agent: string }>(w: World, cwd: string, timeoutMs: number) =>
+  waitForEntryInLs<A>(w, cwd, timeoutMs, () => true)
+
+export const entryIdInLs = async (w: World, cwd: string, timeoutMs: number) =>
+  (await waitForEntryInLs<{ agent: string; id: string }>(w, cwd, timeoutMs, (entry) => entry.id !== "")).id
 
 export const paneOf = (w: World, id: string) =>
   herdrPane(

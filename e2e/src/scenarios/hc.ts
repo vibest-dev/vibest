@@ -7,6 +7,7 @@ import type { Check } from "../check.ts"
 import { ask, delegatingModel, piDir } from "../fake-model.ts"
 import {
   binary,
+  entryIdInLs,
   entryInLs,
   expect,
   needs,
@@ -135,7 +136,7 @@ const checks: ReadonlyArray<Check> = [
           hc: { run: core.hc },
           timeoutMs: 60_000,
         })
-        const entryId = (await entryInLs<Entry>(w, repo, 60_000)).id
+        const entryId = await entryIdInLs(w, repo, 60_000)
 
         const reached = (what: string, marker: string) =>
           until(
@@ -305,11 +306,9 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 90_000,
         })
 
-        const entryId = (
-          await entryInLs<Entry>(w, repo, 90_000).catch(async (e: Error) => {
-            throw new Error(`${e.message}\nterminals:\n${await core.screens()}`)
-          })
-        ).id
+        const entryId = await entryIdInLs(w, repo, 90_000).catch(async (e: Error) => {
+          throw new Error(`${e.message}\nterminals:\n${await core.screens()}`)
+        })
 
         const at = runtimeOf(w, entryId)
 
@@ -382,11 +381,9 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 90_000,
         })
 
-        const entryId = (
-          await entryInLs<Entry>(w, repo, 90_000).catch(async (e: Error) => {
-            throw new Error(`${e.message}\nterminals:\n${await core.screens()}`)
-          })
-        ).id
+        const entryId = await entryIdInLs(w, repo, 90_000).catch(async (e: Error) => {
+          throw new Error(`${e.message}\nterminals:\n${await core.screens()}`)
+        })
 
         const entryAt = runtimeOf(w, entryId)
         expect(

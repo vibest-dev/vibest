@@ -26,7 +26,7 @@ import {
 } from "../fake-model.ts"
 import {
   alive,
-  entryInLs,
+  entryIdInLs,
   needs,
   replyOf,
   expect,
@@ -106,7 +106,7 @@ export const claudeEntry = async (
     timeoutMs: 120_000,
     ...(install !== undefined && { bin: install.wrapper, processEnv: install.env }),
   })
-  const entryId = (await entryInLs<Entry>(w, repo, 60_000)).id
+  const entryId = await entryIdInLs(w, repo, 60_000)
   const projectId = row<{ p: number }>(w, "SELECT project_id AS p FROM session WHERE id = ?", entryId)!.p
 
   const conversation = () =>
