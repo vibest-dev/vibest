@@ -159,6 +159,7 @@
     "automation.get": "agent",
     "automation.pause": "agent",
     "automation.resume": "agent",
+    "automation.update": "agent",
     "automation.remove": "agent",
     "automation.tick": "agent",
     "automation.runNow": "agent",
@@ -11084,6 +11085,107 @@
             }
           },
           "summary": "Get one automation by id"
+        },
+        "patch": {
+          "tags": [
+            "automation"
+          ],
+          "operationId": "automation.update",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "AutomationInfo",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AutomationInfo"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "AutomationInvalidError | InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AutomationInvalidErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "InvalidCaller | Forbidden",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "AutomationNotFoundError | NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AutomationNotFoundErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "Change an automation in place: its schedule trigger, script or prompt, and target; only the given fields change. A new script is checked, and once it passes a paused automation resumes",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationUpdateInput"
+                }
+              }
+            },
+            "required": true
+          }
         },
         "delete": {
           "tags": [
@@ -22177,6 +22279,39 @@
           "type": "string",
           "pattern": "^aut_"
         },
+        "AutomationUpdateInput": {
+          "type": "object",
+          "properties": {
+            "trigger": {
+              "$ref": "#/components/schemas/AutomationScheduleTrigger"
+            },
+            "code": {
+              "type": "string",
+              "minLength": 1
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "to": {
+              "$ref": "#/components/schemas/AutomationTarget"
+            }
+          },
+          "additionalProperties": false
+        },
+        "AutomationScheduleTrigger": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/AutomationTriggerAt"
+            },
+            {
+              "$ref": "#/components/schemas/AutomationTriggerEvery"
+            },
+            {
+              "$ref": "#/components/schemas/AutomationTriggerCron"
+            }
+          ]
+        },
         "AutomationCreateInput": {
           "type": "object",
           "properties": {
@@ -22237,12 +22372,19 @@
                   ]
                 }
               ]
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
             "declarations",
             "servers",
-            "toolCount"
+            "toolCount",
+            "problems"
           ],
           "additionalProperties": false
         },

@@ -40,7 +40,7 @@ export const allowTool = (path: string): Result.Result<void, string> =>
 export const validateCode = (codemode: CodeMode.Interface, code: string): Result.Result<void, string> => {
   if (code.trim().length === 0) return Result.fail("Automation code must not be empty")
 
-  return codemode.checkSyntax(code)
+  return codemode.check(code)
 }
 
 export const boundedOutput = (text: string): string => ToolOutput.truncateInline(text, MAX_OUTPUT_BYTES)

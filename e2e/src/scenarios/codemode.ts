@@ -82,6 +82,20 @@ const checks: ReadonlyArray<Check> = [
       }
     },
   },
+  {
+    id: "CM8",
+    title: "vibest doctor reports a codemode.vibest key CodeMode does not offer, with the valid keys",
+    run: async (w) => {
+      await writeConfig(w, { codemode: { vibest: ["project.info", "generate.decisions"] } })
+      await w.ok(["server", "start"])
+      const report = await w.ok(["doctor"])
+
+      expect(
+        report.includes('"generate.decisions"') && report.includes("experimental.generate.decisions"),
+        `doctor: ${report}`,
+      )
+    },
+  },
 ]
 
 export default checks

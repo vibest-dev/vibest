@@ -101,6 +101,7 @@ export const ACCESS = {
   "automation.get": "agent",
   "automation.pause": "agent",
   "automation.resume": "agent",
+  "automation.update": "agent",
   "automation.remove": "agent",
   "automation.tick": "agent",
   "automation.runNow": "agent",

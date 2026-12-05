@@ -465,6 +465,10 @@ fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
             "200 OK",
             r#"{"agents":[{"id":"general","description":"work","plugin":"builtin","system":""}],"invalid":[{"id":"broken","source":"/tmp/broken.md","error":"unknown key color","plugin":"user"}]}"#.to_string(),
         ),
+        ("GET", "/api/codemode/declarations?server=vibest") => (
+            "200 OK",
+            r#"{"declarations":"","servers":["vibest"],"toolCount":0,"problems":["codemode.vibest lists \"generate.decisions\", which CodeMode does not offer"]}"#.to_string(),
+        ),
         ("GET", "/api/plugin") => (
             "200 OK",
             r#"[{"id":"vibest.claude","source":"builtin","revision":"1","loadedAt":1,"status":"active","calls":0,"changed":0,"crashed":0,"timedOut":0,"refused":0}]"#.to_string(),
@@ -503,8 +507,9 @@ fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
     assert!(stdout.contains("Concurrency (vibest.json)\n  ✓ at most 3 live harness processes on this machine\n  · rules with harness or agent are not supported yet"));
     assert!(stdout.contains("Agent definitions\n  ✓ general\n  ✗ broken: unknown key color\n      fix: fix or remove /tmp/broken.md"));
     assert!(stdout.contains("Plugins\n  ✓ active: vibest.claude"));
+    assert!(stdout.contains("CodeMode (vibest.json)\n  ✗ codemode.vibest lists \"generate.decisions\", which CodeMode does not offer\n"), "{stdout}");
     assert!(stdout.contains("Requests since vibestd started (most frequent)\n  ·    1200  POST /api/inbox/take 204\n  ·       3  GET /api/session/:id 404"));
-    assert!(stdout.ends_with("\n\n2 problems; run the fix lines above.\n"));
+    assert!(stdout.ends_with("\n\n3 problems; run the fix lines above.\n"));
     assert_eq!(
         stderr,
         format!("vibest 99.0.0 is available (current: {VERSION}); update with: vibest update\n")
