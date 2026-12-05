@@ -2,7 +2,7 @@ import type { CodeMode } from "@vibest/schema/codemode"
 import { Layout } from "@vibest/schema/layout"
 import type { Mcp } from "@vibest/schema/mcp"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, Option, Path, Predicate, Schema } from "effect"
+import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, Schema } from "effect"
 
 import { PlatformNode } from "./effect/platform.ts"
 import { Spill } from "./spill.ts"
@@ -225,12 +225,19 @@ export class Service extends Context.Service<Service, Interface>()("vibest/ToolO
 export const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const layout = yield* Layout
     const spill = yield* Spill.Service
     const defaultDir = path.join(layout.home, DIRECTORY)
 
-    yield* Effect.forkScoped(spill.cleanup(defaultDir))
+    const projects = yield* fs
+      .readDirectory(layout.scratchRoot)
+      .pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+
+    yield* Effect.forkScoped(
+      Effect.forEach([defaultDir, ...projects.map(layout.scratchpadDir)], spill.cleanup, { discard: true }),
+    )
 
     const directoryFor = (projectId: string | undefined) =>
       projectId === undefined ? defaultDir : layout.scratchpadDir(projectId)
@@ -526,5 +533,5 @@ export const layer = Layer.effect(
 export const node = LayerNode.make({
   service: Service,
   layer,
-  deps: [Spill.node, PlatformNode.path, PlatformNode.layout],
+  deps: [Spill.node, PlatformNode.fileSystem, PlatformNode.path, PlatformNode.layout],
 })
