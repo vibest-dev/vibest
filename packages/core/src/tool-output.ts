@@ -112,34 +112,20 @@ const sliceTextItems = <Item>(input: {
 
 const baseMime = (mimeType: string) => mimeType.split(";")[0]?.trim().toLowerCase() ?? ""
 
-const extensionForMime = (mimeType: string): string => {
-  const normalized = baseMime(mimeType)
+const MIME_EXTENSIONS = new Map([
+  ["image/png", ".png"],
+  ["image/jpeg", ".jpg"],
+  ["image/gif", ".gif"],
+  ["image/webp", ".webp"],
+  ["image/svg+xml", ".svg"],
+  ["application/pdf", ".pdf"],
+  ["application/json", ".json"],
+  ["text/plain", ".txt"],
+  ["text/markdown", ".md"],
+  ["text/html", ".html"],
+])
 
-  switch (normalized) {
-    case "image/png":
-      return ".png"
-    case "image/jpeg":
-      return ".jpg"
-    case "image/gif":
-      return ".gif"
-    case "image/webp":
-      return ".webp"
-    case "image/svg+xml":
-      return ".svg"
-    case "application/pdf":
-      return ".pdf"
-    case "application/json":
-      return ".json"
-    case "text/plain":
-      return ".txt"
-    case "text/markdown":
-      return ".md"
-    case "text/html":
-      return ".html"
-    default:
-      return ".bin"
-  }
-}
+const extensionForMime = (mimeType: string): string => MIME_EXTENSIONS.get(baseMime(mimeType)) ?? ".bin"
 
 const stripTrailingLineBreak = (text: string, end: number): string =>
   text.slice(0, text.endsWith("\r\n", end) ? end - 2 : text.endsWith("\n", end) ? end - 1 : end)
@@ -473,11 +459,11 @@ export const layer = Layer.effect(
         if (failure === undefined) outputFile = file
       }
 
-      if (!result.ok) {
-        return truncated
-          ? { ...result, logs: nextLogs, truncated: true, ...(outputFile !== undefined && { outputFile }) }
-          : result
-      }
+      const logsOnly = truncated
+        ? { ...result, logs: nextLogs, truncated: true, ...(outputFile !== undefined && { outputFile }) }
+        : result
+
+      if (!result.ok) return logsOnly
 
       const serializedValue = redact(
         result.value === undefined
@@ -489,11 +475,7 @@ export const layer = Layer.effect(
 
       const valueOver = countLines(serializedValue) > MAX_LINES || utf8ByteLength(serializedValue) > MAX_BYTES
 
-      if (!valueOver) {
-        return truncated
-          ? { ...result, logs: nextLogs, truncated: true, ...(outputFile !== undefined && { outputFile }) }
-          : result
-      }
+      if (!valueOver) return logsOnly
 
       const { shown, file, failure, marker } = yield* spillText({
         text: serializedValue,
