@@ -42,7 +42,7 @@ const Incoming = Schema.Struct({
 
 const decodeIncoming = Schema.decodeUnknownEffect(Schema.fromJsonString(Incoming))
 
-export const API_REVISION = 18
+export const API_REVISION = 31
 
 const OPEN_TIMEOUT = Duration.seconds(5)
 const CALL_TIMEOUT = Duration.seconds(30)
