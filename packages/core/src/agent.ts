@@ -7,7 +7,6 @@ export {
   type LaunchChoice,
   definitionIn,
   definitionOf,
-  flagValue,
   launchLine,
   openInParentWorkspace,
   sessionCommand,

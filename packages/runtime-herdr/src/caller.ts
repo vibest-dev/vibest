@@ -2,6 +2,7 @@ import { Herdr } from "@vibest/herdr-sdk"
 import { Effect, Schema } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
+import { SessionList } from "./pool.ts"
 import { encodeTarget, type HerdrTerminal, terminalOf } from "./terminal-runtime.ts"
 
 export const targetFrom = (env: Readonly<Record<string, string | undefined>>, named?: string): string | undefined => {
@@ -15,15 +16,7 @@ export const targetFrom = (env: Readonly<Record<string, string | undefined>>, na
 
 export const CALLER_ENV = ["HERDR_PANE_ID", "HERDR_SOCKET_PATH"] as const
 
-const SessionList = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(
-    Schema.Struct({
-      sessions: Schema.Array(
-        Schema.Struct({ name: Schema.String, socket_path: Schema.String, running: Schema.Boolean }),
-      ),
-    }),
-  ),
-)
+const decodeSessionList = Schema.decodeUnknownEffect(SessionList)
 
 export const terminalFrom = (env: Readonly<Record<string, string | undefined>>) =>
   Effect.gen(function* () {
@@ -33,7 +26,7 @@ export const terminalFrom = (env: Readonly<Record<string, string | undefined>>) 
     if (paneId === undefined || paneId === "" || socketPath === undefined || socketPath === "") return undefined
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const out = yield* spawner.string(ChildProcess.make("herdr", ["session", "list", "--json"]))
-    const list = yield* SessionList(out)
+    const list = yield* decodeSessionList(out)
     const session = list.sessions.find((s) => s.socket_path === socketPath)
 
     return session === undefined ? undefined : (terminalOf(session.name, paneId) satisfies HerdrTerminal)

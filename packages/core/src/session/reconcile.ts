@@ -231,7 +231,7 @@ export const make = Effect.gen(function* () {
     merge: (pending, next) => (pending === undefined || next === undefined ? undefined : Math.max(pending, next)),
   })
 
-  const runtimeEnded = (id: string) =>
+  const endsOnRuntime = (id: string) =>
     Effect.map(sessionStore.getSession(id), (session) =>
       session === undefined || session === null
         ? false
@@ -253,7 +253,7 @@ export const make = Effect.gen(function* () {
       processes,
       ({ sessionId, process }) =>
         Effect.gen(function* () {
-          if (working && (yield* runtimeEnded(sessionId)))
+          if (working && (yield* endsOnRuntime(sessionId)))
             yield* locked(sessionId)(acceptWorking(sessionId, process)).pipe(logged(`accept ${sessionId}`))
           yield* wakes.wake(sessionId, process)
         }),

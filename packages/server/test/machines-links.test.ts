@@ -12,6 +12,39 @@ const asSession =
   <A, E>(effect: Effect.Effect<A, E>) =>
     withHeaders(effect, sessionHeaders({ sessionId, projectId, repositoryRoot }))
 
+const threeMachinesLinked = Effect.gen(function* () {
+  const { net, a, b, asEntry } = yield* twoMachines()
+  const c = yield* repoStack(net)
+  net.route("c-host", c.layout.socket)
+  yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
+  yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows.every((r) => r.state === "connected"))
+
+  const onMb = yield* asEntry(
+    a.raw["server.session"]["session.run"]({
+      payload: { agent: "general", machine: "mb", prompt: "on b", callerEnv: {} },
+    }),
+  )
+
+  const onMc = yield* asEntry(
+    a.raw["server.session"]["session.run"]({
+      payload: { agent: "general", machine: "mc", prompt: "on c", callerEnv: {} },
+    }),
+  )
+
+  const rbId = onMb.id
+  const rcId = onMc.id
+
+  yield* asEntry(
+    a.raw["server.session"]["session.link"]({
+      payload: {
+        spec: EdgeDirected.make({ from: [{ id: rbId, machine: "mb" }], to: [{ id: rcId, machine: "mc" }] }),
+      },
+    }),
+  )
+
+  return { net, a, b, c, rbId, rcId }
+})
+
 describe("cross-machine directed session graph", () => {
   it.effect("Session.Link/Unlink across local<->remote enforces directed sends and updates WatchSession.to", () =>
     Effect.gen(function* () {
@@ -186,36 +219,7 @@ describe("cross-machine directed session graph", () => {
 
   it.effect("remote A -> remote B linked send relays through the initiator machine", () =>
     Effect.gen(function* () {
-      const { net, a, b, asEntry } = yield* twoMachines()
-      const c = yield* repoStack(net)
-      net.route("c-host", c.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) =>
-        rows.every((r) => r.state === "connected"),
-      )
-
-      const onMb = yield* asEntry(
-        a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mb", prompt: "on b", callerEnv: {} },
-        }),
-      )
-
-      const onMc = yield* asEntry(
-        a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mc", prompt: "on c", callerEnv: {} },
-        }),
-      )
-
-      const rbId = onMb.id
-      const rcId = onMc.id
-
-      yield* asEntry(
-        a.raw["server.session"]["session.link"]({
-          payload: {
-            spec: EdgeDirected.make({ from: [{ id: rbId, machine: "mb" }], to: [{ id: rcId, machine: "mc" }] }),
-          },
-        }),
-      )
+      const { b, c, rbId, rcId } = yield* threeMachinesLinked
 
       const asRb = asSession(rbId, b.project, b.directory)
       yield* asRb(
@@ -345,36 +349,7 @@ describe("cross-machine directed session graph", () => {
 
   it.effect("initiator relay leaves outbox item unacked when target machine is unreachable", () =>
     Effect.gen(function* () {
-      const { net, a, b, asEntry } = yield* twoMachines()
-      const c = yield* repoStack(net)
-      net.route("c-host", c.layout.socket)
-      yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mc", target: "c-host" } }))
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) =>
-        rows.every((r) => r.state === "connected"),
-      )
-
-      const onMb = yield* asEntry(
-        a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mb", prompt: "on b", callerEnv: {} },
-        }),
-      )
-
-      const onMc = yield* asEntry(
-        a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mc", prompt: "on c", callerEnv: {} },
-        }),
-      )
-
-      const rbId = onMb.id
-      const rcId = onMc.id
-
-      yield* asEntry(
-        a.raw["server.session"]["session.link"]({
-          payload: {
-            spec: EdgeDirected.make({ from: [{ id: rbId, machine: "mb" }], to: [{ id: rcId, machine: "mc" }] }),
-          },
-        }),
-      )
+      const { net, a, b, rbId, rcId } = yield* threeMachinesLinked
 
       net.fail("c-host", 255, "connection refused")
       yield* net.cutAll("c-host")

@@ -1,15 +1,12 @@
 import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect } from "@vibest/client/client"
+import { cliHeaders } from "@vibest/client/client"
 import { Bus, TerminalExited } from "@vibest/core/bus"
 import { harnessIdOf, placedTerminal, runtimeOf, terminalOf } from "@vibest/core/database/rows"
 import { InboxStore } from "@vibest/core/inbox/store"
-import { Project } from "@vibest/core/project"
 import { Processes } from "@vibest/core/runtime/processes"
 import { HARNESS_EXIT_WAIT } from "@vibest/core/session/release"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
-import { Layout } from "@vibest/schema/layout"
-import * as Server from "@vibest/server/server"
 import {
   authed,
   entryPending,
@@ -19,13 +16,11 @@ import {
   processesOn,
   projectOf,
   TEST_HERDR,
-  testLayer,
-  type TestOptions,
-  type TestServices,
   until,
   untilVirtual,
 } from "@vibest/testkit/fakes"
-import { Cause, Effect, Exit, Fiber, HashMap, Layer, type Scope } from "effect"
+import { client, test } from "@vibest/testkit/rpc-helpers"
+import { Cause, Effect, Exit, Fiber, HashMap } from "effect"
 import { TestClock } from "effect/testing"
 
 import * as Platform from "#platform"
@@ -44,21 +39,6 @@ const refuseRealKills = Effect.gen(function* () {
       }),
   )
 })
-
-const served = (options?: TestOptions) =>
-  Server.layer.pipe(
-    Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-    Layer.provideMerge(Project.layer),
-    Layer.provideMerge(testLayer(options)),
-  )
-
-const test = <E>(
-  name: string,
-  program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>,
-  options?: TestOptions,
-) => it.effect(name, () => program.pipe(Effect.provide(served(options))))
-
-const client = Effect.flatMap(Layout, (layout) => connect(layout.socket))
 
 const HARNESS = 4242
 

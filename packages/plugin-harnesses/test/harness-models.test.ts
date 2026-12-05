@@ -2,9 +2,10 @@ import { assert, describe, it } from "@effect/vitest"
 import { Harness } from "@vibest/core/harness"
 import { pi } from "@vibest/plugin-harnesses"
 import { VibestCommand } from "@vibest/schema/layout"
+import { fakeHandle } from "@vibest/testkit/fake-handle"
 import { harnessesLayer } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { ConfigProvider, Duration, Effect, Fiber, FileSystem, Layer, Path, Sink, Stream } from "effect"
+import { ConfigProvider, Duration, Effect, Fiber, FileSystem, Layer, Path, Stream } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 
@@ -15,21 +16,7 @@ const lister = (delay: (spawn: number) => Duration.Input) => {
     const n = spawned.push(spawned.length)
     const lines = Stream.fromEffect(Effect.as(Effect.sleep(delay(n)), new TextEncoder().encode(`model-${n}\n`)))
 
-    return Effect.succeed(
-      ChildProcessSpawner.makeHandle({
-        pid: ChildProcessSpawner.ProcessId(n),
-        exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
-        isRunning: Effect.succeed(false),
-        kill: () => Effect.void,
-        unref: Effect.succeed(Effect.void),
-        stdin: Sink.drain,
-        stdout: lines,
-        stderr: Stream.empty,
-        all: lines,
-        getInputFd: () => Sink.drain,
-        getOutputFd: () => Stream.empty,
-      }),
-    )
+    return Effect.succeed(fakeHandle(lines, { pid: n }))
   })
 
   const definition = {

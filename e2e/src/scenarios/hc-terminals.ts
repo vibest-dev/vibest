@@ -2,7 +2,7 @@ import fs from "node:fs/promises"
 
 import type { Check } from "../check.ts"
 import { ask, holdsSlowMessageModel, piDir } from "../fake-model.ts"
-import { expect, row, rows, SESSIONS, Skip, until } from "../world.ts"
+import { expect, needs, row, rows, SESSIONS, until } from "../world.ts"
 import { addressOf, isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 
@@ -14,7 +14,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "herdr-core runtime: a session keeps one terminal: a harness still running unready at its ready timeout leaves no terminal, a resume after an exit starts again in the terminal the exit left at its shell, opening no second one, and vibest archive closes the terminal of a session whose harness already exited",
     run: async (w) => {
-      for (const bin of ["pi", "hc"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "hc")
       const model = holdsSlowMessageModel()
       w.ownRuntimes.add("hc")
       await w.stopServer()

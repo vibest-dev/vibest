@@ -2,97 +2,18 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::Write;
 use std::os::unix::net::UnixListener;
-use std::path::PathBuf;
-use std::process::Output;
 use std::thread;
 
-use common::{
-    CapturedRequest, TempDir, base_command, forbid_cli_script, read_http_request,
-    spawn_one_shot_server, spawn_scripted_server, stub_cli_script, write_executable,
-};
+use common::{Harness, ping, read_http_request, write_http};
 use serde_json::Value;
-
-struct RpcHarness {
-    dir: TempDir,
-    stub: PathBuf,
-    sentinel: PathBuf,
-}
-
-impl RpcHarness {
-    fn new(label: &str, passthrough: bool) -> Self {
-        let dir = TempDir::new(label);
-        let stub = dir.0.join("stub-cli");
-        let sentinel = dir.0.join("cli-invoked");
-        if passthrough {
-            write_executable(&stub, stub_cli_script());
-        } else {
-            write_executable(&stub, &forbid_cli_script(&sentinel));
-        }
-        Self {
-            dir,
-            stub,
-            sentinel,
-        }
-    }
-
-    fn run_args(&self, args: &[&str], extra_env: &[(&str, &str)]) -> Output {
-        let mut cmd = base_command(&self.dir.0, &self.stub, &self.dir.0);
-        for (k, v) in extra_env {
-            cmd.env(k, v);
-        }
-        cmd.args(args).output().expect("run vibest")
-    }
-
-    fn mock_one(
-        &self,
-        cmd: &str,
-        status: &'static str,
-        body: &'static str,
-    ) -> (Output, CapturedRequest) {
-        let args: Vec<&str> = cmd.split(' ').collect();
-        let sock = self.dir.0.join("vibest.sock");
-        let _ = fs::remove_file(&sock);
-        let server = spawn_one_shot_server(&sock, status, body);
-        let out = self.run_args(&args, &[]);
-        (out, server.join().expect("join server"))
-    }
-
-    fn mock_script(
-        &self,
-        args: &[&str],
-        steps: Vec<Option<(&'static str, String)>>,
-    ) -> (Output, Vec<CapturedRequest>) {
-        let sock = self.dir.0.join("vibest.sock");
-        let _ = fs::remove_file(&sock);
-        let server = spawn_scripted_server(&sock, steps);
-        let out = self.run_args(args, &[]);
-        (out, server.join().expect("join scripted server"))
-    }
-}
-
-fn ping_caps(events: bool, load: bool) -> String {
-    format!(
-        r#"{{"protocol":{},"version":"0.0.1","capabilities":{{"events":{events},"load":{load}}}}}"#,
-        vibest_sock::PROTOCOL
-    )
-}
-
-fn write_http(stream: &mut impl Write, status: &str, content_type: &str, body: &str) {
-    let resp = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    stream.write_all(resp.as_bytes()).expect("write http");
-}
 
 #[test]
 fn session_link_unlink_payloads_null_stripping_validation_and_mutating_policy() {
-    let h = RpcHarness::new("session-links", false);
+    let h = Harness::new("session-links", false);
     let edges_resp = r#"{"edges":[{"from":{"id":"ses_1","machine":null},"to":{"id":"ses_2","machine":"mini"}}]}"#;
 
-    let (out, req) = h.mock_one("session link ses_1 ses_2", "200 OK", edges_resp);
+    let (out, req) = h.mock_one(&["session", "link", "ses_1", "ses_2"], "200 OK", edges_resp);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         (req.method.as_str(), req.route.as_str()),
@@ -109,7 +30,7 @@ fn session_link_unlink_payloads_null_stripping_validation_and_mutating_policy() 
     assert!(!h.sentinel.exists());
 
     let (out, req) = h.mock_one(
-        "session unlink --to ses_2 ses_1",
+        &["session", "unlink", "--to", "ses_2", "ses_1"],
         "200 OK",
         r#"{"edges":[]}"#,
     );
@@ -124,7 +45,7 @@ fn session_link_unlink_payloads_null_stripping_validation_and_mutating_policy() 
     );
 
     let (out, req) = h.mock_one(
-        "session link --chain ses_1 ses_2 ses_3",
+        &["session", "link", "--chain", "ses_1", "ses_2", "ses_3"],
         "200 OK",
         r#"{"edges":[]}"#,
     );
@@ -153,11 +74,20 @@ fn session_link_unlink_payloads_null_stripping_validation_and_mutating_policy() 
 
 #[test]
 fn automation_ls_pause_resume_and_remove_match_contract_and_mutating_policy() {
-    let h = RpcHarness::new("automation", false);
+    let h = Harness::new("automation", false);
     let item = r#"{"id":"aut_1","name":"job","projectId":"prj_1","directory":"/tmp","trigger":{"type":"every","every":"5m"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"paused","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}"#;
 
     let (out, req) = h.mock_one(
-        "automation ls --status active --session ses_1 --project prj_1",
+        &[
+            "automation",
+            "ls",
+            "--status",
+            "active",
+            "--session",
+            "ses_1",
+            "--project",
+            "prj_1",
+        ],
         "200 OK",
         "[]",
     );
@@ -171,7 +101,7 @@ fn automation_ls_pause_resume_and_remove_match_contract_and_mutating_policy() {
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), "[]\n");
 
-    let (out, req) = h.mock_one("automation pause aut_1", "200 OK", item);
+    let (out, req) = h.mock_one(&["automation", "pause", "aut_1"], "200 OK", item);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         (req.method.as_str(), req.route.as_str()),
@@ -179,14 +109,14 @@ fn automation_ls_pause_resume_and_remove_match_contract_and_mutating_policy() {
     );
     assert_eq!(String::from_utf8_lossy(&out.stdout), format!("{item}\n"));
 
-    let (out, req) = h.mock_one("automation resume aut_1", "200 OK", item);
+    let (out, req) = h.mock_one(&["automation", "resume", "aut_1"], "200 OK", item);
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         (req.method.as_str(), req.route.as_str()),
         ("POST", "/api/automation/aut_1/resume")
     );
 
-    let (out, req) = h.mock_one("automation rm aut_1", "204 No Content", "");
+    let (out, req) = h.mock_one(&["automation", "rm", "aut_1"], "204 No Content", "");
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
         (req.method.as_str(), req.route.as_str()),
@@ -197,8 +127,7 @@ fn automation_ls_pause_resume_and_remove_match_contract_and_mutating_policy() {
         "{\"removed\":\"aut_1\"}\n"
     );
 
-    let (err_out, _) = h.mock_one(
-        "automation rm aut_missing",
+    let (err_out, _) = h.mock_one(&["automation", "rm", "aut_missing"],
         "404 Not Found",
         r#"{"_tag":"AutomationNotFoundError","automationId":"aut_missing","message":"no automation aut_missing"}"#,
     );
@@ -209,7 +138,7 @@ fn automation_ls_pause_resume_and_remove_match_contract_and_mutating_policy() {
     );
 
     let (mut_fail, _) = h.mock_one(
-        "automation pause aut_1",
+        &["automation", "pause", "aut_1"],
         "500 Internal Server Error",
         r#"{"message":"boom"}"#,
     );
@@ -223,7 +152,7 @@ fn automation_ls_pause_resume_and_remove_match_contract_and_mutating_policy() {
 
 #[test]
 fn mcp_ls_modes_config_errors_and_remove_match_contract() {
-    let h = RpcHarness::new("mcp", false);
+    let h = Harness::new("mcp", false);
 
     for (args, expected) in [
         (
@@ -246,7 +175,7 @@ fn mcp_ls_modes_config_errors_and_remove_match_contract() {
     }
 
     let (types_out, req) = h.mock_one(
-        "mcp ls --types",
+        &["mcp", "ls", "--types"],
         "200 OK",
         r#"{"declarations":"declare const x: number;","servers":[],"toolCount":0}"#,
     );
@@ -291,7 +220,7 @@ fn mcp_ls_modes_config_errors_and_remove_match_contract() {
         "{\"server\":\"fs\",\"tools\":[{\"server\":\"fs\",\"name\":\"read\",\"description\":\"Read file\",\"signature\":\"read()\",\"inputSchema\":{}}],\"skills\":[],\"events\":[{\"name\":\"changed\",\"delivery\":[\"sse\"]}]}\n"
     );
 
-    let (rm_out, rm_req) = h.mock_one("mcp rm fs", "204 No Content", "");
+    let (rm_out, rm_req) = h.mock_one(&["mcp", "rm", "fs"], "204 No Content", "");
     assert!(rm_out.status.success(), "{rm_out:?}");
     assert_eq!(
         (rm_req.method.as_str(), rm_req.route.as_str()),
@@ -306,7 +235,7 @@ fn mcp_ls_modes_config_errors_and_remove_match_contract() {
 
 #[test]
 fn machine_ls_enriches_load_concurrently_and_handles_no_load_and_remove() {
-    let h = RpcHarness::new("machine", false);
+    let h = Harness::new("machine", false);
 
     let forbidden_ls = h.run_args(&["machine", "ls"], &[("VIBEST_SESSION_ID", "ses_agent1")]);
     assert_eq!(forbidden_ls.status.code(), Some(1));
@@ -331,7 +260,7 @@ fn machine_ls_enriches_load_concurrently_and_handles_no_load_and_remove() {
     let (no_load_out, reqs) = h.mock_script(
         &["machine", "ls"],
         vec![
-            Some(("200 OK", ping_caps(true, false))),
+            Some(("200 OK", ping("0.0.1", r#""events":true,"load":false"#))),
             Some(("200 OK", machines_json.to_string())),
         ],
     );
@@ -358,7 +287,7 @@ fn machine_ls_enriches_load_concurrently_and_handles_no_load_and_remove() {
             let (mut stream, _) = listener.accept().expect("accept");
             let req = read_http_request(&mut stream);
             let (status, body) = match req.route.as_str() {
-                "/api/daemon/ping" => ("200 OK", ping_caps(true, true)),
+                "/api/daemon/ping" => ("200 OK", ping("0.0.1", r#""events":true,"load":true"#)),
                 "/api/machine" => ("200 OK", machines_json.to_string()),
                 "/api/machine/load?machine=mini" => (
                     "200 OK",
@@ -388,7 +317,7 @@ fn machine_ls_enriches_load_concurrently_and_handles_no_load_and_remove() {
     assert_eq!(enriched[1]["loadError"], "studio is offline");
 
     let (rm_out, rm_req) = h.mock_one(
-        "machine rm mini",
+        &["machine", "rm", "mini"],
         "200 OK",
         r#"{"notes":[{"plugin":null,"message":"disconnected","fix":null}]}"#,
     );

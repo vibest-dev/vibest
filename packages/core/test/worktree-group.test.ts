@@ -14,9 +14,8 @@ import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { interruptOnceReady } from "@vibest/testkit/interrupt-at"
 import { until } from "@vibest/testkit/observe"
 import { makeRepository, scriptedLeaves, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
+import { session } from "@vibest/testkit/unit-helpers"
 import { Deferred, Effect, Exit, Fiber, FileSystem, Path, Scheduler, type Scope } from "effect"
-
-import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
 
 const runInput = (repo: string, harness: HarnessId = "pi") =>
   Effect.map(
@@ -44,25 +43,8 @@ const test = <E>(
 const storedRow = (
   id: string,
   patch: Partial<Omit<NewSession, "projectId" | "id">> = {},
-): Omit<NewSession, "projectId"> => ({
-  id,
-  agent: "general",
-  name: "stored",
-  harnessId: "pi",
-  provider: null,
-  model: null,
-  harnessSessionId: null,
-  runtime: RUNTIME,
-  terminal: { id: "test/" },
-  status: "idle",
-  startedAt: 1,
-  exitedAt: null,
-  executionState: "none",
-  executionPromptedAt: 0,
-  createdAt: 1,
-  lastActive: 1,
-  ...patch,
-})
+): Omit<NewSession, "projectId"> =>
+  session(id, { name: "stored", terminal: { id: "test/" }, status: "idle", startedAt: 1, ...patch })
 
 const marker = (dir: string) =>
   Effect.gen(function* () {

@@ -9,8 +9,8 @@ import { Git } from "@vibest/core/worktree/git"
 import type { ACCESS } from "@vibest/protocol/access"
 import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity, UserCaller } from "@vibest/protocol/middleware"
-import { NotInRepository } from "@vibest/schema/session"
-import { Context, Effect, FileSystem, Layer, Option, Path, Predicate } from "effect"
+import { AmbiguousSession, NotInRepository } from "@vibest/schema/session"
+import { Context, Effect, FileSystem, Layer, Option, Path, Predicate, type Result } from "effect"
 
 import { userRefused } from "../gates.ts"
 
@@ -23,6 +23,23 @@ export type MethodOf<A> = {
 }[keyof Access]
 
 export type Agent = Extract<CallerIdentity, { _tag: "Cli" | "Ui" | "Session" }>
+
+export const localMatches = <E>(lookup: Result.Result<string, E | AmbiguousSession>): ReadonlyArray<string> =>
+  Predicate.isTagged(lookup, "Success")
+    ? [lookup.success]
+    : Predicate.isTagged(lookup.failure, "AmbiguousSession")
+      ? lookup.failure.matches
+      : []
+
+export const oneRemoteMatch = <M>(
+  prefix: string,
+  local: ReadonlyArray<string>,
+  remote: ReadonlyArray<M>,
+  idOf: (match: M) => string,
+) =>
+  local.length > 0 || remote.length > 1
+    ? Effect.fail(new AmbiguousSession({ prefix, matches: [...local, ...remote.map(idOf)] }))
+    : Effect.succeed(remote[0]!)
 
 export const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
