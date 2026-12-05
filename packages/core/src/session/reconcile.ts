@@ -37,6 +37,7 @@ import { Exits } from "./exits.ts"
 import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
+import { executionEndFrom } from "./replies.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { SessionStore } from "./store.ts"
 
@@ -144,7 +145,12 @@ export const make = Effect.gen(function* () {
       return
     }
 
-    const worked = yield* sessionStore.executionTaken(id)
+    const runtimeEnded = adapter.executionEnd === undefined
+
+    if (runtimeEnded && execution !== undefined && state === "working")
+      yield* sessionStore.acceptExecution(id, execution)
+
+    const worked = runtimeEnded ? yield* sessionStore.executionAccepted(id) : yield* sessionStore.executionTaken(id)
     const idle = s === "idle"
     const ended = idle && worked
     const now = yield* Clock.currentTimeMillis
@@ -191,6 +197,17 @@ export const make = Effect.gen(function* () {
     yield* Ref.set(r.blockedNotified, false)
 
     if (!ended) return yield* Ref.set(r.endedAt, undefined)
+
+    if (runtimeEnded) {
+      if (execution === undefined) return
+
+      return yield* sessionStore.endObserved(
+        id,
+        executionEndFrom(adapter, { reply: "", execution }, now),
+        session.process?.id,
+      )
+    }
+
     const endedAt = yield* Ref.updateAndGet(r.endedAt, (e) => e ?? now)
     const grace = Duration.toMillis(HOOK_GRACE) - (now - endedAt!)
 
@@ -215,8 +232,34 @@ export const make = Effect.gen(function* () {
     merge: (pending, next) => (pending === undefined || next === undefined ? undefined : Math.max(pending, next)),
   })
 
-  const onTerminal = (processes: ReadonlyArray<BoundProcess>) =>
-    Effect.forEach(processes, ({ sessionId, process }) => wakes.wake(sessionId, process), { discard: true })
+  const endsOnRuntime = (id: string) =>
+    Effect.map(sessionStore.getSession(id), (session) =>
+      session === undefined || session === null
+        ? false
+        : harnesses.find(harnessIdOf(session))?.executionEnd === undefined,
+    )
+
+  const acceptWorking = (id: string, bound: number) =>
+    Effect.gen(function* () {
+      const session = yield* sessionStore.getSession(id)
+
+      if (session?.process?.id !== bound || executionStateOf(session) !== "open") return
+      const execution = yield* sessionStore.openExecution(id)
+
+      if (execution !== undefined) yield* sessionStore.acceptExecution(id, execution)
+    })
+
+  const onTerminal = (processes: ReadonlyArray<BoundProcess>, working: boolean) =>
+    Effect.forEach(
+      processes,
+      ({ sessionId, process }) =>
+        Effect.gen(function* () {
+          if (working && (yield* endsOnRuntime(sessionId)))
+            yield* locked(sessionId)(acceptWorking(sessionId, process)).pipe(logged(`accept ${sessionId}`))
+          yield* wakes.wake(sessionId, process)
+        }),
+      { discard: true },
+    )
 
   let reconciles = 0
 
@@ -286,8 +329,8 @@ export const make = Effect.gen(function* () {
       yield* reactor.arm(`miss:${id}`, Duration.millis(Math.max(left, 0)), checkSession(id))
     }),
   )
-  yield* reactor.on([TerminalState], (event) => onTerminal(event.data.processes))
-  yield* reactor.on([TerminalExited], (event) => onTerminal(event.data.processes))
+  yield* reactor.on([TerminalState], (event) => onTerminal(event.data.processes, event.data.state === "working"))
+  yield* reactor.on([TerminalExited], (event) => onTerminal(event.data.processes, false))
   yield* reactor.on([ProcessEvent.Ended], (event) => forgetIfDone(event.data.sessionId))
   yield* reactor.on([RuntimeReset], (event) =>
     republish().pipe(Effect.andThen(reconcile({ runtime: event.data.runtime }))),

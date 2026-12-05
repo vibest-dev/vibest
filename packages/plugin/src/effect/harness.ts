@@ -12,7 +12,7 @@ export interface LaunchInput {
   readonly model: string | null
   readonly sessionId: string | null
   readonly resume: boolean
-  readonly pluginDir: string
+  readonly pluginDir: string | undefined
   readonly vibest: ReadonlyArray<string>
   readonly env: Readonly<Record<string, string>>
 }
@@ -66,7 +66,7 @@ export interface HarnessVersion {
 export interface HarnessDefinition {
   readonly id: string
   readonly binary: string
-  readonly integration?: string
+  readonly integration?: string | null
   readonly ownSessionId: boolean
   readonly systemPromptInPrompt: boolean
   readonly interruptKey: string
