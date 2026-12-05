@@ -686,6 +686,9 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
 
   packages/schema:
     dependencies:
