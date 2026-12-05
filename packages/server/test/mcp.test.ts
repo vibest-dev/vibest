@@ -156,7 +156,6 @@ describe("vibestd /api/mcp endpoints", () => {
               arguments: {},
               directory: workDir,
               maxBytes: 1024,
-              scratchpadDir: path.join(workDir, "scratchpad"),
             },
           })
 

@@ -3960,9 +3960,6 @@ pub struct McpReadRequest {
     #[serde(rename = "maxBytes")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_bytes: Option<f64>,
-    #[serde(rename = "scratchpadDir")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scratchpad_dir: Option<String>,
 }
 
 pub type McpReadResponse = McpReadResourceResult;
@@ -3992,9 +3989,6 @@ pub struct McpCallRequest {
     #[serde(rename = "maxBytes")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_bytes: Option<f64>,
-    #[serde(rename = "scratchpadDir")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scratchpad_dir: Option<String>,
 }
 
 pub type McpCallResponse = McpCallResult;
