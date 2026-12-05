@@ -154,7 +154,7 @@ export interface TruncateCallInput {
   readonly result: Mcp.CallResult
   readonly maxBytes?: number | undefined
   readonly maxLines?: number | undefined
-  readonly scratchpadDir?: string | undefined
+  readonly projectId?: string | undefined
 }
 
 export type Redaction = (text: string) => string
@@ -201,14 +201,14 @@ export interface TruncateResourceInput {
   readonly result: Mcp.ReadResourceResult
   readonly maxBytes?: number | undefined
   readonly maxLines?: number | undefined
-  readonly scratchpadDir?: string | undefined
+  readonly projectId?: string | undefined
 }
 
 export interface TruncateExecutionOptions {
   readonly redact?: Redaction | undefined
   readonly maxBytes?: number | undefined
   readonly maxLines?: number | undefined
-  readonly scratchpadDir?: string | undefined
+  readonly projectId?: string | undefined
 }
 
 export interface Interface {
@@ -231,6 +231,9 @@ export const layer = Layer.effect(
     const defaultDir = path.join(layout.home, DIRECTORY)
 
     yield* Effect.forkScoped(spill.cleanup(defaultDir))
+
+    const directoryFor = (projectId: string | undefined) =>
+      projectId === undefined ? defaultDir : layout.scratchpadDir(projectId)
 
     const saveMedia = (directory: string, label: string, bytes: Uint8Array, mimeType: string) =>
       spill.save({ directory, label, extension: extensionForMime(mimeType), content: bytes }).pipe(
@@ -298,7 +301,7 @@ export const layer = Layer.effect(
       if (input.result.truncated !== undefined) return input.result
       const maxBytes = input.maxBytes ?? MAX_BYTES
       const maxLines = input.maxLines ?? MAX_LINES
-      const targetDir = input.scratchpadDir ?? defaultDir
+      const targetDir = directoryFor(input.projectId)
 
       const normalizedContent: Array<Mcp.CallContent> = []
       let savedMediaFile: string | undefined
@@ -380,7 +383,7 @@ export const layer = Layer.effect(
       if (input.result.truncated !== undefined) return input.result
       const maxBytes = input.maxBytes ?? MAX_BYTES
       const maxLines = input.maxLines ?? MAX_LINES
-      const targetDir = input.scratchpadDir ?? defaultDir
+      const targetDir = directoryFor(input.projectId)
 
       const normalizedContents: Array<Mcp.ResourceContent> = []
       let savedBlobFile: string | undefined
@@ -451,7 +454,7 @@ export const layer = Layer.effect(
       if (result.truncated !== undefined) return result
       const maxBytes = options?.maxBytes ?? MAX_BYTES
       const maxLines = options?.maxLines ?? MAX_LINES
-      const targetDir = options?.scratchpadDir ?? defaultDir
+      const targetDir = directoryFor(options?.projectId)
 
       const redact = options?.redact ?? unredacted
       const logsText = redact(result.logs.join("\n"))

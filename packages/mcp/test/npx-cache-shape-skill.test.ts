@@ -204,11 +204,14 @@ describe("SchemaType unified schemaToType", () => {
 })
 
 describe("ToolOutput unified exit guard", () => {
-  it("truncates oversized call results and resource reads into scratchpadDir with grapheme-safe UTF-8 boundaries", async () => {
+  it("truncates oversized call results and resource reads into the project scratchpad with grapheme-safe UTF-8 boundaries", async () => {
     await withTempDirAsync(async (root) => {
-      const scratchpadDir = path.join(root, "scratchpad")
       const hugeText = "A".repeat(4096)
-      const layoutLayer = Layer.effect(Layout, Layout.make(root)).pipe(Layer.provide(BunServices.layer))
+      const scratchpadDir = path.join(root, "scratch", "prj_test", "scratchpad")
+
+      const layoutLayer = Layer.effect(Layout, Layout.make(root, path.join(root, "scratch"))).pipe(
+        Layer.provide(BunServices.layer),
+      )
 
       const toolOutputLayer = ToolOutput.layer.pipe(
         Layer.provideMerge(Spill.layer),
@@ -224,11 +227,11 @@ describe("ToolOutput unified exit guard", () => {
             tool: "list_issues",
             result: { isError: false, content: [{ type: "text", text: hugeText }] },
             maxBytes: 1024,
-            scratchpadDir,
+            projectId: "prj_test",
           })
 
           expect(guardedCall.truncated).toBe(true)
-          expect(guardedCall.outputFile).toBeDefined()
+          expect(path.dirname(guardedCall.outputFile!)).toBe(scratchpadDir)
           expect(fs.readFileSync(guardedCall.outputFile!, "utf8")).toBe(hugeText)
           const markerBlock = guardedCall.content.find((block) => block.type === "text" && block.text.includes("saved"))
           expect(markerBlock?.type).toBe("text")
@@ -245,7 +248,7 @@ describe("ToolOutput unified exit guard", () => {
               contents: [{ uri: "skill://pdf-processing/SKILL.md", mimeType: "text/markdown", text: hugeText }],
             },
             maxBytes: 1024,
-            scratchpadDir,
+            projectId: "prj_test",
           })
 
           expect(guardedResource.truncated).toBe(true)
