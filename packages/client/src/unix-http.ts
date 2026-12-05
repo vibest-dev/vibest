@@ -39,6 +39,19 @@ export const applyRequestHeaders = (client: HttpClient.HttpClient): HttpClient.H
     }),
   )
 
+const concatBytes = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
+  const total = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0)
+  const merged = new Uint8Array(total)
+  let offset = 0
+
+  for (const chunk of chunks) {
+    merged.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+
+  return merged
+}
+
 export const encodeBody = (
   request: HttpClientRequest.HttpClientRequest,
 ): Effect.Effect<Uint8Array | undefined, HttpClientError.HttpClientError> => {
@@ -50,19 +63,7 @@ export const encodeBody = (
 
   if (Predicate.isTagged(body, "Stream"))
     return Stream.runCollect(body.stream).pipe(
-      Effect.map((chunks) => {
-        const list = [...chunks]
-        const total = list.reduce((sum, chunk) => sum + chunk.byteLength, 0)
-        const merged = new Uint8Array(total)
-        let offset = 0
-
-        for (const chunk of list) {
-          merged.set(chunk, offset)
-          offset += chunk.byteLength
-        }
-
-        return merged
-      }),
+      Effect.map((chunks) => concatBytes([...chunks])),
       Effect.mapError(
         (cause) =>
           new HttpClientError.HttpClientError({
@@ -98,19 +99,6 @@ export const requestHeadersRecord = (request: HttpClientRequest.HttpClientReques
     out["content-type"] = body.contentType
 
   return out
-}
-
-const concatBytes = (chunks: ReadonlyArray<Uint8Array>): Uint8Array => {
-  const total = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0)
-  const merged = new Uint8Array(total)
-  let offset = 0
-
-  for (const chunk of chunks) {
-    merged.set(chunk, offset)
-    offset += chunk.byteLength
-  }
-
-  return merged
 }
 
 declare const TextDecoder: new () => { readonly decode: (input: Uint8Array) => string }

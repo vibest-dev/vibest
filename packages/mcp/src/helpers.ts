@@ -7,7 +7,7 @@ import { Effect, Option, Schema, type FileSystem, type Path } from "effect"
 
 import type { McpClient } from "./client.ts"
 
-export const decodeConfigFile = Schema.decodeUnknownOption(McpSchema.ConfigFile)
+export const decodeConfigFile = Schema.decodeUnknownOption(Schema.fromJsonString(McpSchema.ConfigFile))
 export const decodeServerName = Schema.decodeUnknownOption(McpSchema.ServerName)
 
 export const readConfigFile = (
@@ -15,15 +15,9 @@ export const readConfigFile = (
   filePath: string,
 ): Effect.Effect<Record<string, McpSchema.ServerConfig>> =>
   fs.readFileString(filePath).pipe(
-    Effect.map((raw) => {
-      try {
-        const decoded = decodeConfigFile(JSON.parse(raw))
-
-        return Option.isSome(decoded) ? { ...decoded.value.mcpServers } : {}
-      } catch {
-        return {}
-      }
-    }),
+    Effect.map((raw) =>
+      Option.match(decodeConfigFile(raw), { onNone: () => ({}), onSome: (file) => ({ ...file.mcpServers }) }),
+    ),
     Effect.orElseSucceed(() => ({})),
   )
 
