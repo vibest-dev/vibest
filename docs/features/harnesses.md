@@ -1,11 +1,11 @@
 # Harnesses and models
 
-The coding agents (harnesses) vibest runs: Claude, Pi, Cursor, Antigravity (agy) and Grok Build (grok) all come with vibest. Each capability below says what it is and when it
+The coding agents (harnesses) vibest runs: Claude, Pi, Cursor, Antigravity (agy), Grok Build (grok) and OpenCode (opencode) all come with vibest. Each capability below says what it is and when it
 counts as working.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Pi, Cursor, agy and grok) with its binary, whether it can start, and its
+`vibest harness ls` shows one entry per loaded harness (Claude, Pi, Cursor, agy, grok and opencode) with its binary, whether it can start, and its
 default model. A harness whose CLI is missing says so. `--machine <name>` lists another machine's harnesses (see
 [machines.md](machines.md) M9). The list is the whole machine's; the default model is the harness's global default, which a repository's
 own harness settings may change in its project, and vibest does not read them.
@@ -55,7 +55,7 @@ harness to inherit.
 
 ## H8. Every shipped harness is loaded
 
-Claude, Pi, Cursor, agy and grok are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
+Claude, Pi, Cursor, agy, grok and opencode are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
 each. Whether this machine can start one is checked only when it is asked for: a harness whose binary is not on
 `PATH` is listed as unavailable saying so, and vibestd starts as usual. `"-vibest.harness-cursor"` (or another
 `-vibest.harness-<id>`) in `plugins` removes one.
@@ -105,7 +105,7 @@ changed, the hooks act only inside vibest sessions (vibest's skills are listed i
 
 ## H15. A harness older than its minimum version cannot start
 
-A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20). vibestd reads the
+A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20, opencode 2.1.0). vibestd reads the
 installed version from the harness's `--version` output (at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
 harness below its minimum shows unavailable in `vibest harness ls` and `vibest doctor` as
 `<id> <installed> is too old (requires >= <min>). Run <update command>` (or `Update <id> yourself` when the harness
@@ -138,3 +138,28 @@ the runtime shows it working after its input was typed, and completes, with no r
 runtime that shows it idle before any working ends nothing, and the execution ends `not_started` after the confirmation timeout.
 `vibest interrupt` ends it `interrupted`. Such an execution never ends `failed` and a usage limit is not seen, because the runtime
 reports no error state; one that works and goes idle entirely while vibestd is not running ends `not_started`.
+
+## H19. OpenCode (opencode)
+
+`opencode` appears in `vibest harness ls` with its installed version and the minimum 2.1.0 (the first release that reports
+its state as OSC 7501; update with `opencode upgrade`), and its models in `vibest harness models`, read from `opencode models
+--standalone` without a model turn. vibest never reads or writes OpenCode's own config, data or credential files and never signs in.
+OpenCode's interactive interface has no model option, so a session runs on the model OpenCode's own config chooses; settings for
+one session (a provider, a model) go in through `vibest run opencode --env OPENCODE_CONFIG_CONTENT=<json>`.
+
+## H20. An opencode session runs on herdr-core's state
+
+`vibest run opencode -- <task>` starts `opencode --standalone --auto -s ses_<id> --prompt <system prompt and task>`: its own
+server process, so the session's environment reaches it, tool permissions approved, and a conversation id vibest gives (OpenCode
+requires the `ses` prefix). It runs on the runtime's state (H18): the execution completes, with no reply text, when OpenCode's
+OSC 7501 report turns idle after working; `vibest peek <id>` shows the answer. A `vibest send` while it is idle is typed as the
+next execution after `Ctrl+J Ctrl+C` clears the draft (`Ctrl+C` clears a non-empty input box, `Ctrl+J` first makes it non-empty,
+because `Ctrl+C` on an empty box quits OpenCode). Ceiling, besides H18's: `vibest interrupt` sends one `Esc`, which OpenCode
+takes only as "esc again to interrupt", so it does not stop a working opencode; after its pane closes the next send reopens the same
+conversation with the message in its input box but OpenCode 2.4.5 does not submit a `--prompt` for an existing session, so that
+execution ends `not_started` and the message waits unsent in the box. Not supported on herdr, which reads no OSC 7501.
+
+## H21. An opencode session runs on Rex's state
+
+On Rex, an opencode session works as on herdr-core (H20): the run completes on OpenCode's OSC 7501 idle, a send while idle is
+typed and completes, and a draft is cleared first.

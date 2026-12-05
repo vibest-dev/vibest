@@ -8,6 +8,7 @@ import { agy, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { cursor, cursorModels } from "../src/cursor.ts"
 import { grok, grokModels } from "../src/grok.ts"
+import { opencode, opencodeModels } from "../src/opencode.ts"
 import { pi, piModels } from "../src/pi.ts"
 
 const ADAPTERS = { pi, claude, cursor }
@@ -294,6 +295,28 @@ describe("HarnessAdapter", () => {
       tool_input: { path: "/w/a.txt" },
     })
     assert.isUndefined(call("web_fetch", {}))
+  })
+
+  it("opencode starts and resumes the id vibest gives with the ses_ prefix opencode requires, on a private server that auto-approves, the message after --prompt", () => {
+    for (const resume of [false, true])
+      assert.deepStrictEqual(Harness.harnessArgv(opencode, { ...input, resume }, message), [
+        "opencode",
+        "--standalone",
+        "--auto",
+        "-s",
+        "ses_uuid-1",
+        "--prompt",
+        message,
+      ])
+    assert.notInclude(opencode.launchArgs({ ...input, sessionId: null }), "-s")
+  })
+
+  it("opencode's models are its provider/model lines; an answer without one is no list", () => {
+    assert.deepStrictEqual(opencodeModels(["fake/m", "opencode/big-pickle", ""]), [
+      { provider: "fake", model: "m", default: false },
+      { provider: "opencode", model: "big-pickle", default: false },
+    ])
+    assert.isUndefined(opencodeModels(["Error: no providers"]))
   })
 
   it("grok's guard answer allows, or denies with the reason", () => {
