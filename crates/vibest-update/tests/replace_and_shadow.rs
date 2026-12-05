@@ -46,7 +46,7 @@ impl Drop for EnvGuard {
 
 #[test]
 fn extract_tar_gz_accepts_dot_root_dir_and_rejects_symlinks_hardlinks_and_traversal() {
-    let temp = TempDir::new("archive-security");
+    let temp = TempDir::new_in(&std::env::temp_dir(), "archive-security");
 
     let dot_root_archive = temp.path().join("dot-root.tar.gz");
     {
@@ -142,7 +142,7 @@ fn extract_tar_gz_accepts_dot_root_dir_and_rejects_symlinks_hardlinks_and_traver
 
 #[tokio::test]
 async fn versioned_install_probes_before_move_and_rolls_back_non_symlink_bin_and_metadata() {
-    let temp = TempDir::new("versioned-rollback");
+    let temp = TempDir::new_in(&std::env::temp_dir(), "versioned-rollback");
     let share_dir = temp.path().join("share");
     let bin_dir = temp.path().join("bin");
     fs::create_dir_all(&share_dir).unwrap();
@@ -250,7 +250,7 @@ async fn versioned_install_probes_before_move_and_rolls_back_non_symlink_bin_and
 
 #[tokio::test]
 async fn probe_binary_version_rejects_nonzero_exit_even_with_semver_stdout() {
-    let temp = TempDir::new("probe-nonzero");
+    let temp = TempDir::new_in(&std::env::temp_dir(), "probe-nonzero");
     let failing_bin = temp.path().join("vibest");
     write_executable(
         &failing_bin,
@@ -284,7 +284,7 @@ fn update_notice_from_env_treats_empty_env_vars_as_unset() {
 
 #[tokio::test]
 async fn detects_shadowed_and_unreadable_vibest_binaries_on_path() {
-    let temp = TempDir::new("shadow");
+    let temp = TempDir::new_in(&std::env::temp_dir(), "shadow");
     let first_dir = temp.path().join("first");
     let alias_dir = temp.path().join("alias");
     let second_dir = temp.path().join("second");

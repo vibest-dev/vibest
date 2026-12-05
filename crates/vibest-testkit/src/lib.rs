@@ -9,9 +9,13 @@ pub struct TempDir(pub PathBuf);
 
 impl TempDir {
     pub fn new(label: &str) -> Self {
+        Self::new_in(Path::new("/tmp"), label)
+    }
+
+    pub fn new_in(root: &Path, label: &str) -> Self {
         static COUNTER: AtomicUsize = AtomicUsize::new(0);
         let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = PathBuf::from(format!("/tmp/vbt-{}-{label}-{id}", std::process::id()));
+        let dir = root.join(format!("vbt-{}-{label}-{id}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).expect("create temp dir");
         Self(dir)

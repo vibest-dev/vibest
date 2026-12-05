@@ -145,7 +145,7 @@ async fn end_to_end_download_verify_extract_and_install() {
     assert_eq!(release.version, "0.2.0");
     assert_eq!(release.tag, "v0.2.0");
 
-    let temp = TempDir::new("e2e");
+    let temp = TempDir::new_in(&std::env::temp_dir(), "e2e");
     let archive_path = temp.path().join(&release.archive_name);
     let mut progress_events: Vec<DownloadProgress> = Vec::new();
     let (downloaded, checksum) = download_and_verify(
@@ -229,7 +229,7 @@ async fn rejects_corrupted_checksum_and_removes_partial_files_on_error() {
 
     let base_url = spawn_mock_server(routes).await;
     let client = build_http_client(Duration::from_secs(10)).unwrap();
-    let temp = TempDir::new("bad-sha");
+    let temp = TempDir::new_in(&std::env::temp_dir(), "bad-sha");
     let dest = temp.path().join(target.archive_name());
 
     let err = download_and_verify(
