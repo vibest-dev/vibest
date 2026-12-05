@@ -5,7 +5,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { SessionStore } from "@vibest/core/session/store"
 import { systemPrompt } from "@vibest/core/session/system-prompt"
 import { entryPending, projectOf } from "@vibest/testkit/fakes"
-import { database, place, session } from "@vibest/testkit/unit-helpers"
+import { databaseWithSql, place, session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
@@ -15,7 +15,7 @@ const memory = <A, E>(
     E,
     ProjectStore.Service | SessionStore.Service | InboxStore.Service | RemoteStore.Service | SqlClient.SqlClient
   >,
-) => program.pipe(Effect.provide(database(":memory:")))
+) => program.pipe(Effect.provide(databaseWithSql(":memory:")))
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"

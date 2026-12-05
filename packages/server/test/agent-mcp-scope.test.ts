@@ -9,7 +9,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import { fakeMcpScript } from "@vibest/testkit/fake-mcp"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
-import { failureTag, served } from "@vibest/testkit/rpc-helpers"
+import { failureTag, servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { Effect } from "effect"
 
 const makeFakeMcp = (serverTitle: string, sentinelPath?: string) =>
@@ -351,7 +351,7 @@ describe("per-agent mcpServers scoping and non-blocking warnings", () => {
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served())),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 })

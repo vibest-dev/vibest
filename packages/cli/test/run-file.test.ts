@@ -4,7 +4,7 @@ import { Plugin } from "@vibest/plugin/effect"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { makeRepository, projectOf, runVibest } from "@vibest/testkit/fakes"
-import { served } from "@vibest/testkit/rpc-helpers"
+import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { Effect, FileSystem, Path } from "effect"
 
 import * as Platform from "#platform"
@@ -88,7 +88,7 @@ describe("vibest run --file", () => {
         assert.strictEqual(yield* fs.readFileString(copies[0]!), "first\n")
         assert.strictEqual(yield* fs.readFileString(copies[1]!), "second\n")
         assert.deepStrictEqual([...(yield* fs.readFile(copies[2]!))], [0x68, 0x00, 0xff])
-      }).pipe(Effect.provide(served({ plugins: [capture] }))),
+      }).pipe(Effect.provide(servedOnTestLayer({ plugins: [capture] }))),
     30_000,
   )
 

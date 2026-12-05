@@ -9,7 +9,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import { fakeMcpScript } from "@vibest/testkit/fake-mcp"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
-import { served } from "@vibest/testkit/rpc-helpers"
+import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { Effect, Exit } from "effect"
 
 const makeFakeCounterMcp = (countFile: string) =>
@@ -124,7 +124,7 @@ describe("vibestd /api/automation endpoints", () => {
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served())),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 
@@ -271,7 +271,7 @@ describe("vibestd /api/automation endpoints", () => {
         assert.strictEqual(afterQuery.runCount, 1, afterQuery.lastOutput ?? "no output")
         assert.strictEqual(afterQuery.lastOutcome, "fired")
         assert.include(afterQuery.lastOutput ?? "", claimed.sessionId)
-      }).pipe(Effect.provide(served())),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 })

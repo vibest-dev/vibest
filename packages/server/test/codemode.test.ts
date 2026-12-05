@@ -8,7 +8,7 @@ import { cliHeaders, connect, HttpConnector } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
 import { fakeMcpScript } from "@vibest/testkit/fake-mcp"
 import { authed, makeRepository } from "@vibest/testkit/fakes"
-import { served } from "@vibest/testkit/rpc-helpers"
+import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { Effect } from "effect"
 import { HttpClient } from "effect/http"
 
@@ -146,7 +146,7 @@ describe("vibestd /api/codemode endpoints", () => {
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served())),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 
@@ -207,7 +207,7 @@ describe("vibestd /api/codemode endpoints", () => {
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served())),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 
@@ -328,7 +328,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
             skillText: skillBody,
           })
         }
-      }).pipe(Effect.provide(served())),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 
@@ -423,7 +423,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served())),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 
@@ -513,7 +513,7 @@ const digest = ${JSON.stringify(skillDigest)}`,
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served())),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 })

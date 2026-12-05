@@ -13,10 +13,24 @@ import { Layer } from "effect"
 
 export const memoryBus = Bus.layer.pipe(Layer.provide(Platform.sqlite(":memory:")))
 
-export const database = (filename: string) =>
+const stores = () =>
   Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
     Layer.provideMerge(Database.layer),
     Layer.provide(Projectors.layer),
+  )
+
+export const database = (filename: string) =>
+  stores().pipe(Layer.provide(Bus.layer), Layer.provide(SessionLive.layer), Layer.provide(Platform.sqlite(filename)))
+
+export const databaseWithSql = (filename: string) =>
+  stores().pipe(
+    Layer.provide(Bus.layer),
+    Layer.provide(SessionLive.layer),
+    Layer.provideMerge(Platform.sqlite(filename)),
+  )
+
+export const databaseWithBusAndSql = (filename: string) =>
+  stores().pipe(
     Layer.provideMerge(Bus.layer),
     Layer.provide(SessionLive.layer),
     Layer.provideMerge(Platform.sqlite(filename)),

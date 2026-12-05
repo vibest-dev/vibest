@@ -8,7 +8,7 @@ import { cliHeaders, connect } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
 import { fakeMcpScript } from "@vibest/testkit/fake-mcp"
 import { authed } from "@vibest/testkit/fakes"
-import { served } from "@vibest/testkit/rpc-helpers"
+import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
 import { Effect, Exit } from "effect"
 
 const VALID_SKILL_BODY = "# PDF Processing Skill\nUse this skill to extract text from PDFs."
@@ -205,7 +205,7 @@ describe("vibestd /api/mcp endpoints", () => {
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served())),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 })
