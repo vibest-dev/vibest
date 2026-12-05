@@ -669,7 +669,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S76",
     covers: ["S77", "S78", "S79"],
     title:
-      "hc: neither flag opens a new worktree and a new terminal; --split alone opens a new worktree and a new terminal (hc has no pane split); --worktree alone uses that session's directory and a new terminal; both use that directory and a new terminal",
+      "hc: neither flag opens a new worktree and a new terminal; --split is refused because hc has no split; --worktree alone uses that session's directory and a new terminal; both is refused the same way",
     run: async (w) => {
       needs("pi", "hc")
       const model = delegatingModel("pi")
@@ -703,7 +703,7 @@ const checks: ReadonlyArray<Check> = [
             () => {
               const at = runtimeOf(w, id)
 
-              return at.kind === "hc" && at.id !== undefined && directoryOf(id) !== undefined
+              return at.kind === "hc" && (at.id ?? "") !== "" && directoryOf(id) !== undefined
             },
             90_000,
           )
