@@ -34,11 +34,10 @@ import { Archive } from "./archive.ts"
 import { Delivery } from "./delivery.ts"
 import { CONFIRM_TIMEOUT, HOOK_GRACE } from "./executions.ts"
 import { Exits } from "./exits.ts"
+import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
-import { Placement } from "./placement.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
-import { Starts } from "./starts.ts"
 import { SessionStore } from "./store.ts"
 
 export * as Reconcile from "./reconcile.ts"
@@ -55,13 +54,12 @@ export const make = Effect.gen(function* () {
   const inbox = yield* Inbox.Service
   const processes = yield* Processes.Service
   const sessionLive = yield* SessionLive.Service
-  const { restarting, track } = sessionLive
+  const { track } = sessionLive
   const locks = yield* SessionLocks.Service
   const { deliverQueued } = yield* Delivery.Service
   const exits = yield* Exits.Service
   const { finishArchive } = yield* Archive.Service
-  const { notice, republish } = yield* Placement.Service
-  const starts = yield* Starts.Service
+  const { notice, republish } = yield* Launcher.Service
   const scope = yield* Effect.scope
   const reactor = yield* Reactor.make
   const { locked } = locks
@@ -82,14 +80,18 @@ export const make = Effect.gen(function* () {
   const check = Effect.fn("Reconcile.check")(function* (id: string, bound?: number) {
     const session = yield* sessionStore.getSession(id)
 
-    if (!session || archived(session) || (bound !== undefined && session.process?.id !== bound)) return
+    if (
+      !session ||
+      archived(session) ||
+      session.process === null ||
+      (bound !== undefined && session.process.id !== bound)
+    )
+      return
 
     if (yield* sessionStore.sessionMoving(session.id)) return
     const open = executionStateOf(session) === "open"
 
     if (!open && exitedAt(session) !== null) return
-
-    if (yield* restarting.has(id)) return
     const routed = yield* live(session).pipe(Effect.option)
 
     if (Option.isNone(routed)) return yield* live(session)
@@ -204,9 +206,7 @@ export const make = Effect.gen(function* () {
   const checkSession = (id: string, bound?: number): Effect.Effect<unknown, unknown> => locked(id)(check(id, bound))
 
   const checkLocked = Effect.fn("Reconcile.check")((id: string, bound?: number): Effect.Effect<void> =>
-    Effect.flatMap(starts.isWaiting(id), (waiting) =>
-      waiting ? Effect.void : logged(`check ${id}`)(checkSession(id, bound)),
-    ),
+    logged(`check ${id}`)(checkSession(id, bound)),
   )
 
   const wakes = yield* RunCoordinator.make<string, number | undefined>({
@@ -248,6 +248,28 @@ export const make = Effect.gen(function* () {
       reconciles++
     })
 
+  const endStrays = Effect.gen(function* () {
+    for (const stray of yield* sessionStore.strayProcesses) {
+      const terminal = stray.terminal
+
+      const closed =
+        terminal === null ||
+        (yield* runtimes.route(stray.runtime).pipe(
+          Effect.flatMap((h) => h.close(terminal)),
+          Effect.as(true),
+          Effect.catch((e) => Effect.succeed(Predicate.isTagged(e, "RuntimeError") && e.code === "not_found")),
+        ))
+
+      if (!closed) continue
+      yield* sessionStore.endOther(
+        stray.sessionId,
+        stray.process,
+        stray.candidate ? "launch_failed" : "handoff",
+        stray.candidate ? "vibestd restarted before the handoff finished" : undefined,
+      )
+    }
+  })
+
   const checkFailed = (id: string) =>
     Effect.forkIn(locked(id, true)(check(id)).pipe(logged(`check ${id}`)), scope).pipe(Effect.asVoid)
 
@@ -276,7 +298,10 @@ export const make = Effect.gen(function* () {
     republish().pipe(Effect.andThen(reconcile({ runtime: event.data.runtime }))),
   )
 
-  yield* Effect.forkIn(republish().pipe(Effect.andThen(reconcile("all")), logged("reconcile")), scope)
+  yield* Effect.forkIn(
+    endStrays.pipe(Effect.andThen(republish()), Effect.andThen(reconcile("all")), logged("reconcile")),
+    scope,
+  )
 
   return { check: checkLocked, reconciles: Effect.sync(() => reconciles) }
 })
@@ -299,11 +324,10 @@ export const node = LayerNode.make({
     Exits.node,
     Harnesses.node,
     Inbox.node,
-    Placement.node,
+    Launcher.node,
     Processes.node,
     Runtimes.node,
     SessionLive.node,
     SessionLocks.node,
-    Starts.node,
   ],
 })

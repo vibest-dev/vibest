@@ -46,7 +46,7 @@ After `vibest update` installs another version and vibestd answers Ping with tha
 offer the agent restarts itself: across a protocol change vibestd refuses it (`IncompatibleServer`). It runs the
 installed binary as `<installed vibest> update --restart-agents-after <pid> [--yes]` on the same terminal and exits
 with its status. The child runs only the restart offer, with `--yes` deciding as for `vibest update`, and passes
-`<pid>` (the parent's) to `Agents.Restart` as `after`, so an entry session whose terminal the user ran it in is restarted only once
+`<pid>` (the parent's) to `agent.restart` as `after`, so an entry session whose terminal the user ran it in is restarted only once
 the outer command has exited. This hidden flag is a contract between versions: the old binary writes the call, the
 new one reads it, so every later version keeps accepting `--restart-agents-after <pid>` and `--yes` with this meaning.
 When vibestd still runs another version (a declined restart), the old process offers the restarts itself. A CLI older
@@ -84,7 +84,7 @@ same graph. The RPC and HTTP servers list the whole services group (`packages/se
 Changes are counted at the RPC and HTTP entry until they end, failed or interrupted ones too, and refused once a
 `daemon.stop` drains (`DaemonStopping` over RPC, 503 over HTTP), except settlements of work already handed out: a
 hook's execution start (`Prompt`) or execution end (`ExecutionEnd`) and an inbox ack. While it drains these are still admitted;
-after the Stop is accepted they are refused too. Refused while draining, a spawn's first execution would never show its
+after the Stop is accepted they are refused too. Refused while draining, a run's first execution would never show its
 pickup proof (its launch then holds the drain open) and an execution end would lose its result. An execution end is one
 transaction that writes the execution's `session.execution.succeeded` with its reply, without the session lock; a write that fails fails the request, so the caller sees a
 failure, not a silent retry. An execution start is written once, when the hook arrives, without the session's lock (held through a send's whole
@@ -97,7 +97,7 @@ Middleware checks caller and protocol headers before a handler runs and never ca
 project (`VIBEST_PROJECT_ID`); one naming another or none is refused, over RPC as over HTTP. The integration version
 and protocol a session's request carries are recorded on its row when they changed, whether or not the protocol
 matches and before the protocol check, so an agent left on an old integration is known and `vibest update` restarts
-it; the `vibest` CLI an agent runs sends no plugin version and records nothing. The harness conversation id is taken
+it (it stops the process and queues a continue input, and Dispatch resumes the same harness session with it); the `vibest` CLI an agent runs sends no plugin version and records nothing. The harness session id (`harness_session_id`) is taken
 from the session's own harness only, latest wins (a `/clear` changes it): a process of another harness under the same
 session id (an old entry session after a switch) changes nothing. ACCESS roles: `open` (protocol only), `session` (a
 session with an inbox), `agent` (a session or the command line), `owner` (the session that started the target, or the command

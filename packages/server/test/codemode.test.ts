@@ -552,7 +552,7 @@ rl.on("line", (line) => {
             path.join(layout.home, "vibest.json"),
             JSON.stringify({
               codemode: {
-                vibest: ["session.list", "session.spawn", "session.send", "daemon.stop", "automation.remove"],
+                vibest: ["session.list", "session.run", "session.send", "daemon.stop", "automation.remove"],
               },
             }),
             "utf8",

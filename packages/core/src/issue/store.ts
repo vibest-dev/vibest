@@ -133,6 +133,15 @@ export const make = Effect.gen(function* () {
     create,
     update,
     get: Effect.fn("IssueStore.get")((projectId: string, ref: string) => issues.resolve(projectId, ref)),
+    refsOf: Effect.fn("IssueStore.refsOf")((sessionIds: ReadonlyArray<string>) =>
+      Effect.map(issues.numbersOf(sessionIds), (rows) => {
+        const refs = new Map<string, Array<string>>()
+
+        for (const row of rows) refs.set(row.session, [...(refs.get(row.session) ?? []), `I-${row.number}`])
+
+        return refs
+      }),
+    ),
     list: Effect.fn("IssueStore.list")((projectId: string, status?: Issue.Status) => issues.list(projectId, status)),
   }
 })

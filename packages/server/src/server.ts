@@ -5,6 +5,7 @@ import { Automation, AutomationStore } from "@vibest/core/automation"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
+import { Admission } from "@vibest/core/dispatch/admission"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Harness } from "@vibest/core/harness"
 import { Integration } from "@vibest/core/harness/integration"
@@ -21,13 +22,11 @@ import { ProjectArchive } from "@vibest/core/project/archive"
 import { RepositoryUrl } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
-import { Concurrency } from "@vibest/core/runtime/concurrency"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Session } from "@vibest/core/session"
 import { SessionLaunch } from "@vibest/core/session/entry"
-import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
 import { VibestApi } from "@vibest/protocol/api"
@@ -150,8 +149,7 @@ export const handlerDeps = [
   services,
   Agents.node,
   Bus.node,
-  Concurrency.node,
-  Starts.node,
+  Admission.node,
   Database.node,
   ProjectStore.node,
   SessionStore.node,

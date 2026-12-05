@@ -31,9 +31,9 @@ mod tests {
 
     #[test]
     fn ping_result_deserializes_server_ping_payload() {
-        let raw = r#"{"protocol":21,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"events":true,"mcp":true}}"#;
+        let raw = r#"{"protocol":22,"version":"0.0.2-dev","pid":1234,"instance":"inst_1","capabilities":{"events":true,"mcp":true}}"#;
         let ping: PingResult = serde_json::from_str(raw).expect("deserialize PingResult");
-        assert_eq!(ping.protocol, Some(21.0));
+        assert_eq!(ping.protocol, Some(22.0));
         assert_eq!(ping.version, "0.0.2-dev");
         assert_eq!(ping.pid, Some(1234.0));
         assert_eq!(ping.instance.as_deref(), Some("inst_1"));

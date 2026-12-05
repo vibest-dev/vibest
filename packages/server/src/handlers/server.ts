@@ -1,6 +1,6 @@
 import { App } from "@vibest/core/app"
 import { Bus } from "@vibest/core/bus"
-import { Concurrency } from "@vibest/core/runtime/concurrency"
+import { Admission } from "@vibest/core/dispatch/admission"
 import { Drain } from "@vibest/core/runtime/drain"
 import { machinesListing, Runtimes } from "@vibest/core/runtime/registry"
 import { VibestApi } from "@vibest/protocol/api"
@@ -31,7 +31,7 @@ export const shutdownNode = LayerNode.unbound(Shutdown)
 export const ServerHandler = HttpApiBuilder.group(VibestApi, "server.server", (handlers) =>
   Effect.gen(function* () {
     const runtimes = yield* Runtimes.Service
-    const concurrency = yield* Concurrency.Service
+    const concurrency = yield* Admission.Service
     const identity = yield* Identity
     const updateStatus = yield* UpdateCheck.Service
     const { version } = yield* App.Service

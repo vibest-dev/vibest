@@ -92,6 +92,7 @@ export const fromPromise =
           sentIn: (id, execution) => run(host.session.sentIn(id, execution)),
           send: (input) => run(host.session.send(input)),
           stop: (id, options) => run(host.session.stop(id, options)),
+          handoff: (id, choice) => run(host.session.handoff(id, choice)),
         },
       }
 

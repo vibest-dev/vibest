@@ -1,5 +1,4 @@
 import { ArchiveOutcome } from "@vibest/schema/archive"
-import { MachineName } from "@vibest/schema/id"
 import { Issue } from "@vibest/schema/issue"
 import {
   ListedMachine,
@@ -16,6 +15,7 @@ import { NoSuchProject } from "@vibest/schema/project"
 import {
   AllocationFailed,
   AmbiguousSession,
+  HandoffRefused,
   HarnessUnavailable,
   LaunchFailed,
   NoCallingSession,
@@ -39,11 +39,13 @@ import {
   AttachSuccess,
   ClaimPayload,
   ClaimSuccess,
+  HandoffPayload,
+  HandoffSuccess,
   LaunchPayload,
   LaunchSuccess,
   SendBody,
-  SpawnPayload,
-  SpawnSuccess,
+  RunPayload,
+  RunSuccess,
 } from "../payloads.ts"
 import { BooleanFromQuery, EdgeSpec, IntFromQuery, SessionEdge, SessionInfo, SessionStatusInfo } from "../schemas.ts"
 
@@ -65,15 +67,15 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       query: Schema.Struct({
         stopped: Schema.optional(BooleanFromQuery),
         all: Schema.optional(BooleanFromQuery),
+        issue: Schema.optional(Schema.String),
       }),
       success: Schema.Struct({ sessions: Schema.Array(SessionInfo), machines: Schema.Array(ListedMachine) }),
-      error: [Forbidden],
+      error: [Forbidden, Issue.NoSuchIssue, Issue.AmbiguousIssue],
     }).annotateMerge(OpenApi.annotations({ identifier: "session.list", summary: "List sessions" })),
   )
   .add(
     HttpApiEndpoint.get("session.get", "/api/session/:id", {
       params: Schema.Struct({ id: Schema.String }),
-      query: Schema.Struct({ machine: Schema.optional(MachineName) }),
       success: SessionStatusInfo,
       error: [Forbidden, NoSuchSession, AmbiguousSession, ...LINE_ERRORS],
     }).annotateMerge(OpenApi.annotations({ identifier: "session.get", summary: "Get session" })),
@@ -81,10 +83,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.get("session.peek", "/api/session/:id/peek", {
       params: Schema.Struct({ id: Schema.String }),
-      query: Schema.Struct({
-        machine: Schema.optional(MachineName),
-        lines: Schema.optional(IntFromQuery),
-      }),
+      query: Schema.Struct({ lines: Schema.optional(IntFromQuery) }),
       success: Schema.Struct({
         text: Schema.String,
         terminal: Schema.optional(Terminal),
@@ -94,9 +93,9 @@ export const SessionGroup = HttpApiGroup.make("server.session")
     }).annotateMerge(OpenApi.annotations({ identifier: "session.peek", summary: "Peek session terminal" })),
   )
   .add(
-    HttpApiEndpoint.post("session.spawn", "/api/session/spawn", {
-      payload: SpawnPayload,
-      success: SpawnSuccess,
+    HttpApiEndpoint.post("session.run", "/api/session/run", {
+      payload: RunPayload,
+      success: RunSuccess,
       error: [
         InvalidCaller,
         Forbidden,
@@ -125,7 +124,7 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       ],
     })
       .middleware(AdmissionMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "session.spawn", summary: "Spawn session" })),
+      .annotateMerge(OpenApi.annotations({ identifier: "session.run", summary: "Run session" })),
   )
   .add(
     HttpApiEndpoint.post("session.launch", "/api/session/launch", {
@@ -203,7 +202,6 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.post("session.interrupt", "/api/session/:id/interrupt", {
       params: Schema.Struct({ id: Schema.String }),
-      query: Schema.Struct({ machine: Schema.optional(MachineName) }),
       success: Schema.Struct({ ...SessionRef.fields, message: Schema.String }),
       error: [...PROCESS_ERRORS],
     })
@@ -213,7 +211,6 @@ export const SessionGroup = HttpApiGroup.make("server.session")
   .add(
     HttpApiEndpoint.post("session.stop", "/api/session/:id/stop", {
       params: Schema.Struct({ id: Schema.String }),
-      query: Schema.Struct({ machine: Schema.optional(MachineName) }),
       success: Schema.Struct({ ...SessionRef.fields, message: Schema.String }),
       error: [...PROCESS_ERRORS],
     })
@@ -221,12 +218,30 @@ export const SessionGroup = HttpApiGroup.make("server.session")
       .annotateMerge(OpenApi.annotations({ identifier: "session.stop", summary: "Stop session process" })),
   )
   .add(
+    HttpApiEndpoint.post("session.handoff", "/api/session/:id/handoff", {
+      params: Schema.Struct({ id: Schema.String }),
+      payload: HandoffPayload,
+      success: HandoffSuccess,
+      error: [
+        ...PROCESS_ERRORS,
+        AllocationFailed,
+        HandoffRefused,
+        HarnessUnavailable,
+        NoHarnessChosen,
+        SessionRefused,
+        PluginsNotActive,
+        LaunchFailed,
+      ],
+    })
+      .middleware(AdmissionMiddleware)
+      .annotateMerge(
+        OpenApi.annotations({ identifier: "session.handoff", summary: "Hand a session over to another carrier" }),
+      ),
+  )
+  .add(
     HttpApiEndpoint.post("session.archive", "/api/session/:id/archive", {
       params: Schema.Struct({ id: Schema.String }),
-      payload: Schema.Struct({
-        machine: Schema.optional(MachineName),
-        keepWorktree: Schema.optional(Schema.Boolean),
-      }),
+      payload: Schema.Struct({ keepWorktree: Schema.optional(Schema.Boolean) }),
       success: Schema.NullOr(ArchiveOutcome),
       error: [...PROCESS_ERRORS],
     })

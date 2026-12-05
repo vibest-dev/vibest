@@ -5,6 +5,7 @@ import type {
   MachineNote,
   PluginOptions,
   PluginSession,
+  SessionHandoff,
   SessionHooks,
   SessionSend,
   SessionStop,
@@ -43,6 +44,7 @@ export interface Context {
     readonly sentIn: (id: string, execution: number) => Promise<number>
     readonly send: (input: SessionSend) => Promise<void>
     readonly stop: (id: string, options?: SessionStop) => Promise<boolean>
+    readonly handoff: (id: string, choice: SessionHandoff) => Promise<string>
   }
 }
 

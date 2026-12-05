@@ -19,8 +19,8 @@ const CODE_FAILED_RETRY = MINUTE
 export const MAX_CODE_FAILURES = 3
 const MAX_EVENT_PROMPT_BYTES = 32_768
 
-const deliverySummary = (sessionId: string, spawned: boolean): string =>
-  `${spawned ? "Started agent session" : "Sent prompt to"} ${sessionId}`
+const deliverySummary = (sessionId: string, created: boolean): string =>
+  `${created ? "Ran agent session" : "Sent prompt to"} ${sessionId}`
 
 export interface ExecuteDeps {
   readonly store: AutomationStore.Interface
@@ -89,8 +89,8 @@ export const createExecutor = ({ store, codemode, sessions, resolveMcpScope }: E
       return { summary: deliverySummary(resolved.sessionId, false), messageId }
     }
 
-    const spawned = yield* sessions
-      .spawn({
+    const ran = yield* sessions
+      .run({
         machine: { id: "local" },
         root: info.directory,
         projectId: info.projectId,
@@ -102,7 +102,7 @@ export const createExecutor = ({ store, codemode, sessions, resolveMcpScope }: E
       })
       .pipe(Effect.mapError((error) => new Automation.InvalidError({ message: messageOf(error) })))
 
-    return { summary: deliverySummary(spawned.id, true), messageId }
+    return { summary: deliverySummary(ran.id, true), messageId }
   })
 
   const advancePatch = (

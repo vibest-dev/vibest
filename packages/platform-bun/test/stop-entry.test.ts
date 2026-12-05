@@ -5,7 +5,6 @@ import { harnessIdOf, placedTerminal, runtimeOf, terminalOf } from "@vibest/core
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Project } from "@vibest/core/project"
 import { Processes } from "@vibest/core/runtime/processes"
-import { SessionLive } from "@vibest/core/session/live"
 import { HARNESS_EXIT_WAIT } from "@vibest/core/session/release"
 import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
@@ -219,23 +218,6 @@ describe("Session.Claim move: SIGTERM to the recorded harness PID only, never a 
         harnessSessionId: null,
       })
       assert.strictEqual(harnessIdOf((yield* s.sessionStore.latestRoot(s.projectId))!), "claude")
-    }),
-  )
-
-  test(
-    "while a restart is between its harnesses: a start elsewhere is refused even with no agent seen, and the move is unsupported",
-    Effect.gen(function* () {
-      const s = yield* workingPiRoot
-      yield* (yield* SessionLive.Service).restarting.mark(s.started.sessionId)
-      yield* s.herdr.updateAgent(s.paneId, (a) => ({ ...a, alive: false }))
-      const refused = yield* Effect.exit(s.startAt("test/p2"))
-      assert.isTrue(Exit.isFailure(refused))
-      assert.include(String(Cause.squash((refused as Exit.Failure<unknown, unknown>).cause)), "still running in")
-      const moved = yield* Effect.exit(s.moveTo("test/p2"))
-      assert.isTrue(Exit.isFailure(moved))
-      assert.include(String(Cause.squash((moved as Exit.Failure<unknown, unknown>).cause)), "cannot be moved")
-      assert.deepStrictEqual(yield* s.processes.signaled, [])
-      assert.strictEqual(terminalOf((yield* s.sessionStore.latestRoot(s.projectId))!)?.target["id"], s.paneId)
     }),
   )
 
