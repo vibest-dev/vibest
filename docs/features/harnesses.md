@@ -146,7 +146,9 @@ milliseconds).
 `codex` appears in `vibest harness ls` and its models in `vibest harness models`, read from `codex debug models` (the models
 codex lists, not its hidden ones) without a model turn or a sign-in. Its minimum version is 0.163.0, the first that reports
 its state with OSC 7501; an older codex is refused with `Run codex update` (H15). The subscription list has no codex data.
-vibest never reads codex's own config or credential files and never signs in.
+vibest never reads codex's own config or credential files and never signs in. Codex's stable default feature
+`shell_snapshot` writes its shell environment to `CODEX_HOME/shell_snapshots/*.sh` (by default `~/.codex`); codex removes
+the snapshot only on a normal exit, so one may remain when vibest closes the pane.
 
 ## H20. A codex session runs on the runtime's state
 

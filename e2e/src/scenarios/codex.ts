@@ -44,9 +44,6 @@ const useFakeModel = (w: World, url: string) =>
       `base_url = "${url}"`,
       'wire_api = "responses"',
       "",
-      "[features]",
-      "shell_snapshot = false",
-      "",
     ].join("\n"),
   )
 
