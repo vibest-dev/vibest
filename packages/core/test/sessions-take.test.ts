@@ -191,6 +191,21 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
+    "the fallback types a spilled batch exactly as it was taken, so the harness can match it",
+    Effect.gen(function* () {
+      const { inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      const herdr = yield* FakeRuntime
+      yield* inboxStore.insertSend(entryId, "a second question", { type: "agent", session: sender })
+      yield* inboxStore.insertSend(entryId, "a third question", { type: "agent", session: sender })
+      const taken = (yield* inbox.take(entryId, undefined))!
+      assert.lengthOf(taken.ids, 3)
+      yield* sessions.typeTaken(entryId, taken.execution)
+      const typed = (yield* herdr.callsTo("send")).map((c) => c.text)
+      assert.deepStrictEqual(typed.at(-1), taken.content)
+    }),
+  )
+
+  test(
     "typing the refused batch leaves the execution unaccepted until the harness reports it",
     Effect.gen(function* () {
       const { sessionStore, sessions, inbox, entryId } = yield* entryAsked

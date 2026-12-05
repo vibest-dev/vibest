@@ -49,7 +49,7 @@ export interface Interface {
   readonly wait: (sessionId: string, process: number | undefined) => Effect.Effect<boolean>
   readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>) => Effect.Effect<string>
   readonly stream: (sessionId: string) => Stream.Stream<null>
-  readonly claimRetype: (sessionId: string, execution: number) => Effect.Effect<boolean>
+  readonly claimRetype: (sessionId: string, execution: number) => Effect.Effect<string | undefined>
   readonly undelivered: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<void>
   readonly dropQueue: (session: SessionRow, reason: string) => Effect.Effect<void>
 }
@@ -69,7 +69,7 @@ export const layer = Layer.effect(
 
     const pulls = (harnessId: string) => harnesses.find(harnessId)?.delivery === "pull"
 
-    const handedOver = new Set<string>()
+    const handedOver = new Map<string, string>()
     const handedKey = (sessionId: string | undefined, execution: number) => `${sessionId}:${execution}`
     const waiting = new Map<string, Set<Queue.Queue<null>>>()
 
@@ -137,12 +137,13 @@ export const layer = Layer.effect(
       const taken = yield* drain.work(`take inbox of ${sessionId}`, inboxStore.takeInbox(sessionId, process))
 
       if (taken === undefined) return undefined
-      handedOver.add(handedKey(sessionId, taken.execution))
+      const content = yield* render(session, taken.rows)
+      handedOver.set(handedKey(sessionId, taken.execution), content)
 
       return {
         execution: taken.execution,
         ids: taken.rows.map((r) => r.id),
-        content: yield* render(session, taken.rows),
+        content,
         detail: detailOf(taken.rows),
       } satisfies Taken
     })
@@ -215,7 +216,13 @@ export const layer = Layer.effect(
     )
 
     const claimRetype = Effect.fn("Inbox.claimRetype")((sessionId: string, execution: number) =>
-      Effect.sync(() => handedOver.delete(handedKey(sessionId, execution))),
+      Effect.sync(() => {
+        const key = handedKey(sessionId, execution)
+        const content = handedOver.get(key)
+        handedOver.delete(key)
+
+        return content
+      }),
     )
 
     return Service.of({
