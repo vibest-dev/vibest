@@ -30,7 +30,7 @@ const DiskCacheSchema = Schema.Struct({
   servers: Schema.Record(Schema.String, CachedServerEntry),
 })
 
-const decodeDiskCache = Schema.decodeUnknownOption(DiskCacheSchema)
+const decodeDiskCache = Schema.decodeUnknownOption(Schema.fromJsonString(DiskCacheSchema))
 
 export interface FingerprintInput {
   readonly config: Mcp.ServerConfig
@@ -103,15 +103,9 @@ export const make = Effect.fn("McpMetadataCache.make")(function* (
 
   const readDisk = (): Effect.Effect<Record<string, CachedServerEntry>> =>
     fs.readFileString(cachePath).pipe(
-      Effect.map((raw) => {
-        try {
-          const parsed = decodeDiskCache(JSON.parse(raw))
-
-          return Option.isSome(parsed) ? { ...parsed.value.servers } : {}
-        } catch {
-          return {}
-        }
-      }),
+      Effect.map((raw) =>
+        Option.match(decodeDiskCache(raw), { onNone: () => ({}), onSome: (cache) => ({ ...cache.servers }) }),
+      ),
       Effect.orElseSucceed(() => ({})),
     )
 
