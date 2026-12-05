@@ -40,10 +40,10 @@ import { carrierSql } from "./sql-carrier.ts"
 import { sessionEdges, type RunLinks } from "./sql-edges.ts"
 import { sessionReads } from "./sql-reads.ts"
 import {
+  isLiveSession,
   allocateExecution,
   currentProcessId,
   fromOldProcess,
-  observable,
   openExecution,
   sessionSql,
   startedAt,
@@ -811,7 +811,7 @@ export const make = Effect.gen(function* () {
       (id: string, typed: string | undefined, at: number, process?: number, _anonymous = false) =>
         tx(
           Effect.gen(function* () {
-            if (!(yield* observable(sql, id)) || (yield* fromOldProcess(sql, id, process))) return
+            if (!(yield* isLiveSession(sql, id)) || (yield* fromOldProcess(sql, id, process))) return
 
             if (typed === undefined || typed === "") return
             const open = yield* openExecution(sql, id)
@@ -829,7 +829,7 @@ export const make = Effect.gen(function* () {
     endObserved: Effect.fn("SessionStore.endObserved")((id: string, end: ObservedEnd, process?: number) =>
       tx(
         Effect.gen(function* () {
-          if (!(yield* observable(sql, id))) return undefined
+          if (!(yield* isLiveSession(sql, id))) return undefined
           const current = yield* currentProcess(id)
 
           if (current === undefined || current.start.harness !== end.harness) return undefined
@@ -932,6 +932,11 @@ export const make = Effect.gen(function* () {
     ),
   }
 })
+
+export const requireSession = (store: Pick<Interface, "getSession">, id: string) =>
+  Effect.flatMap(store.getSession(id), (session) =>
+    session ? Effect.succeed(session) : Effect.fail(new NoSuchSession({ id, message: `no session ${id}` })),
+  )
 
 export type Interface = Effect.Success<typeof make>
 

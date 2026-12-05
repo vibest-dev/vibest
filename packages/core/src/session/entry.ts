@@ -37,6 +37,20 @@ export * as SessionLaunch from "./entry.ts"
 
 export const PRESENT_TIMEOUT = Duration.seconds(5)
 
+const present = (
+  rt: Pick<Runtime, "present">,
+  terminal: Parameters<NonNullable<Runtime["present"]>>[0],
+  info: Readonly<Record<string, string>>,
+) =>
+  rt.present === undefined
+    ? Effect.void
+    : rt.present(terminal, info).pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
+
+const routingOf = (decision: Omit<Parameters<typeof describeRun>[0], "harness">, harness: string) =>
+  Object.keys(decision.decidedBy).length === 0
+    ? undefined
+    : describeRun({ harness, provider: decision.provider, model: decision.model, decidedBy: decision.decidedBy })
+
 export class SessionRunning extends Schema.TaggedError<SessionRunning>()("SessionRunning", {
   sessionId: Schema.String,
   harness: Schema.String,
@@ -391,10 +405,7 @@ const make = Effect.gen(function* () {
                   Effect.uninterruptible,
                 )
 
-              if (rt.present !== undefined)
-                yield* rt
-                  .present(pane, { session: claimed.sessionId, projectId: id, title })
-                  .pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
+              yield* present(rt, pane, { session: claimed.sessionId, projectId: id, title })
 
               return { ...claimed, runtime: runtimeEnv(rt.id, pane) }
             }),
@@ -410,15 +421,7 @@ const make = Effect.gen(function* () {
       const sessionId = claimedId
       yield* run(pane, command).pipe(Effect.mapError((error) => new LaunchFailed({ message: error.message })))
 
-      const routing =
-        Object.keys(decision.decidedBy).length === 0
-          ? undefined
-          : describeRun({
-              harness: chosen,
-              provider: decision.provider,
-              model: decision.model,
-              decidedBy: decision.decidedBy,
-            })
+      const routing = routingOf(decision, chosen)
 
       return {
         sessionId,
@@ -477,15 +480,7 @@ const make = Effect.gen(function* () {
     const chosenHarness = decision.harness
     const agent = chosenAgent.id
 
-    const routing =
-      Object.keys(decision.decidedBy).length === 0
-        ? undefined
-        : describeRun({
-            harness: chosenHarness,
-            provider: decision.provider,
-            model: decision.model,
-            decidedBy: decision.decidedBy,
-          })
+    const routing = routingOf(decision, chosenHarness)
 
     return yield* projectLocked.withLock(projectId)(
       Effect.gen(function* () {
@@ -549,10 +544,7 @@ const make = Effect.gen(function* () {
 
         if (claimed === undefined) return yield* Effect.die("launch command returned without a session")
 
-        if (rt.present !== undefined)
-          yield* rt
-            .present(terminal, { session: claimed.sessionId, projectId, title })
-            .pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
+        yield* present(rt, terminal, { session: claimed.sessionId, projectId, title })
 
         const [file, ...args] = yield* Launch.launchLine(command).pipe(
           Effect.mapError((e) => new LaunchFailed({ message: e.message })),

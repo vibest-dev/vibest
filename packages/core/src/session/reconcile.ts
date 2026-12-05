@@ -214,15 +214,8 @@ export const make = Effect.gen(function* () {
     merge: (pending, next) => (pending === undefined || next === undefined ? undefined : Math.max(pending, next)),
   })
 
-  const onTerminal = (processes: ReadonlyArray<BoundProcess>, _working: boolean) =>
-    Effect.forEach(
-      processes,
-      ({ sessionId, process }) =>
-        Effect.gen(function* () {
-          yield* wakes.wake(sessionId, process)
-        }),
-      { discard: true },
-    )
+  const onTerminal = (processes: ReadonlyArray<BoundProcess>) =>
+    Effect.forEach(processes, ({ sessionId, process }) => wakes.wake(sessionId, process), { discard: true })
 
   let reconciles = 0
 
@@ -291,8 +284,8 @@ export const make = Effect.gen(function* () {
       yield* reactor.arm(`miss:${id}`, Duration.millis(Math.max(left, 0)), checkSession(id))
     }),
   )
-  yield* reactor.on([TerminalState], (event) => onTerminal(event.data.processes, event.data.state === "working"))
-  yield* reactor.on([TerminalExited], (event) => onTerminal(event.data.processes, false))
+  yield* reactor.on([TerminalState], (event) => onTerminal(event.data.processes))
+  yield* reactor.on([TerminalExited], (event) => onTerminal(event.data.processes))
   yield* reactor.on([ProcessEvent.Ended], (event) => forgetIfDone(event.data.sessionId))
   yield* reactor.on([RuntimeReset], (event) =>
     republish().pipe(Effect.andThen(reconcile({ runtime: event.data.runtime }))),
