@@ -3,8 +3,8 @@ use std::process::ExitCode;
 use clap::builder::{NonEmptyStringValueParser, PossibleValuesParser};
 use clap::{Arg, ArgAction, ArgMatches};
 use serde_json::{Map, Value};
+use vibest_api::types::SessionSendResponse;
 use vibest_api::{Client, Method, encode_uri_component};
-use vibest_api_types::SessionSendResponse;
 
 use crate::caller::CallerContext;
 use crate::commands::read_text_input;

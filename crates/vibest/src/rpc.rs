@@ -6,11 +6,11 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use uuid::Uuid;
+use vibest_api::types::{PROTOCOL, PingResult, capabilities};
 use vibest_api::{
     ApiError, CallerHeaders, Client, DEFAULT_TIMEOUT, Method, SERVER_POLL_INTERVAL,
     SERVER_START_TIMEOUT, ServerOptions, socket_path_in, start_server, vibest_home,
 };
-use vibest_api_types::{PROTOCOL, PingResult, capabilities};
 use vibest_sock::{Method as SockMethod, RequestError, Response as SockResponse, set_header};
 
 use crate::VERSION;

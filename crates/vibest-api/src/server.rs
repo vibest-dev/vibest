@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use vibest_api_types::PingResult;
+use crate::types::PingResult;
 use vibest_sock::{log_path_in, socket_path_in, vibest_home};
 
 use crate::client::Client;

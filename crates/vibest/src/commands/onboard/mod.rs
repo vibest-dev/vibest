@@ -5,8 +5,8 @@ mod server;
 
 use std::path::PathBuf;
 
+use vibest_api::types::{HarnessListResponse, endpoints};
 use vibest_api::{Client, vibest_home};
-use vibest_api_types::{HarnessListResponse, endpoints};
 
 use crate::ask::{TerminalUi, Ui};
 use crate::caller::non_empty_env;

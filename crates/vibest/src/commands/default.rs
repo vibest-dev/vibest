@@ -6,12 +6,12 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, ExitCode};
 
-use vibest_api::{ApiError, Client};
-use vibest_api_types::{
+use vibest_api::types::{
     PingResult, SessionAttachRequest, SessionAttachResponse, SessionAttachResponsePlace,
     SessionAttachResponseRunning, SessionClaimRequest, SessionClaimResponse, SessionLaunchRequest,
     SessionLaunchResponse, capabilities, endpoints,
 };
+use vibest_api::{ApiError, Client};
 use vibest_update::update_notice_message;
 
 use crate::ask::{TerminalUi, Ui};

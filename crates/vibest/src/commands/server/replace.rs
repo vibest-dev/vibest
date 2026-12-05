@@ -2,11 +2,11 @@ use std::cmp::Ordering;
 use std::env;
 use std::time::{Duration, Instant};
 
+use vibest_api::types::{DaemonStopRequest, DaemonStopResponse, PingResult, endpoints};
 use vibest_api::{
     ApiError, CallerHeaders, Client, SERVER_START_TIMEOUT, ensure_server, socket_path_in,
     vibest_home,
 };
-use vibest_api_types::{DaemonStopRequest, DaemonStopResponse, PingResult, endpoints};
 use vibest_update::compare_versions;
 
 use crate::ask::{ask_yes_no, is_interactive};

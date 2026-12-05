@@ -2,7 +2,7 @@ use std::env;
 use std::process::ExitCode;
 
 use vibest_api::CallerHeaders;
-use vibest_sock::VibestHeaders;
+pub use vibest_sock::{VibestHeaders, agent_session_from_env, non_empty_env};
 
 use crate::rpc::write_stderr_line;
 
@@ -14,14 +14,6 @@ pub struct CallerContext {
     pub harness: Option<String>,
     pub runtime: Option<String>,
     pub process: Option<String>,
-}
-
-pub(crate) fn non_empty_env(name: &str) -> Option<String> {
-    env::var(name).ok().filter(|value| !value.is_empty())
-}
-
-pub fn agent_session_from_env() -> Option<String> {
-    non_empty_env("VIBEST_SESSION_ID")
 }
 
 impl CallerContext {

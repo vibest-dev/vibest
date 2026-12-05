@@ -5,8 +5,8 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use vibest_api::types::{PROTOCOL, PingResult};
 use vibest_api::{Client, ensure_server, socket_path_in, vibest_home};
-use vibest_api_types::{PROTOCOL, PingResult};
 use vibest_update::{
     Channel, Checksum, DownloadProgress, FindingMark, GlobalBin, InstallMethod, PackageInstall,
     PlatformTarget, ReleaseConfig, ResolvedRelease, build_http_client, channel_of,

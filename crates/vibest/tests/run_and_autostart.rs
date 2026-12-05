@@ -21,7 +21,7 @@ use serde_json::{Value, json};
 use vibest::commands::run::{FILE_CAP, read_attachments};
 use vibest::rpc::{RequestedFailure, block_on, with_requested_on_client_async};
 use vibest_api::Client;
-use vibest_api_types::{PROTOCOL, PingResult, capabilities, endpoints};
+use vibest_api::types::{PROTOCOL, PingResult, capabilities, endpoints};
 use vibest_testkit::kill_pid;
 
 #[test]

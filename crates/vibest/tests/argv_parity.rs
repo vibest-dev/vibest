@@ -223,7 +223,7 @@ fn answer(method: &str, route: &str, version: &str, reply: Option<&str>) -> Stri
         return reply.to_string();
     }
     if body == "PING" {
-        return json!({"protocol": vibest_api_types::PROTOCOL, "version": version, "pid": 4242, "instance": "inst_1", "capabilities": {"http": true, "requests": true, "watch": true, "remoteWatch": true, "events": true, "projects": true, "projectClone": true, "load": true, "agents": true, "worktrees": true, "stop": true, "mcp": true, "codemode": true, "automation": true, "harnessSetup": true}, "command": ["/bin/vibestd"]}).to_string();
+        return json!({"protocol": vibest_api::types::PROTOCOL, "version": version, "pid": 4242, "instance": "inst_1", "capabilities": {"http": true, "requests": true, "watch": true, "remoteWatch": true, "events": true, "projects": true, "projectClone": true, "load": true, "agents": true, "worktrees": true, "stop": true, "mcp": true, "codemode": true, "automation": true, "harnessSetup": true}, "command": ["/bin/vibestd"]}).to_string();
     }
     body.to_string()
 }

@@ -3,12 +3,11 @@ mod http;
 mod json;
 
 use std::collections::HashMap;
-use std::env;
 use std::fmt;
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
@@ -18,6 +17,8 @@ use frame::{
     FRAME_RES_END, FRAME_RES_HEAD, FRAME_RST, Frame, FrameParser, MagicStatus, PIPE_MAGIC,
     encode_frame,
 };
+use vibest_sock::{agent_session_from_env, socket_path_in, vibest_home};
+
 use http::{RequestWriter, SharedStream, ValidatedRequestHead, stream_response};
 use json::{decode_req_head, encode_res_head};
 
@@ -53,23 +54,6 @@ impl std::error::Error for ConnectError {
             Self::AgentForbidden { .. } | Self::IncompatiblePeerMagic => None,
         }
     }
-}
-
-pub fn resolve_socket_path() -> PathBuf {
-    let vibest_home = match env::var_os("VIBEST_HOME") {
-        Some(value) if !value.is_empty() => PathBuf::from(value),
-        _ => {
-            let user_home = env::var_os("HOME").unwrap_or_default();
-            PathBuf::from(user_home).join(".vibest")
-        }
-    };
-    vibest_home.join("vibest.sock")
-}
-
-fn agent_session_from_env() -> Option<String> {
-    env::var("VIBEST_SESSION_ID")
-        .ok()
-        .filter(|value| !value.is_empty())
 }
 
 fn probe_socket(socket_path: &Path) -> Result<(), ConnectError> {
@@ -507,7 +491,7 @@ pub fn run_from_stdio() -> Result<(), ConnectError> {
     if let Some(session_id) = agent_session_from_env() {
         return Err(ConnectError::AgentForbidden { session_id });
     }
-    let socket_path = resolve_socket_path();
+    let socket_path = socket_path_in(&vibest_home());
     serve_pipe(&socket_path, io::stdin(), io::stdout())
 }
 

@@ -4,11 +4,11 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use serde_json::Value;
-use vibest_api::{DEFAULT_TIMEOUT, encode_uri_component};
-use vibest_api_types::{
+use vibest_api::types::{
     CodeModeExecuteRequest, CodeModeExecutionLimits, McpCallRequest, McpExposureMode,
     McpReadRequest, McpSearchQuery, McpServerConfig, endpoints,
 };
+use vibest_api::{DEFAULT_TIMEOUT, encode_uri_component};
 
 use crate::commands::mcp::{transform_server_info, transform_tool_list};
 use crate::commands::{current_directory, resolve_from_cwd, strip_null_fields};

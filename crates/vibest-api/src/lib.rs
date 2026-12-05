@@ -3,6 +3,7 @@ pub mod error;
 pub mod headers;
 pub mod server;
 pub mod sse;
+pub mod types;
 
 pub use client::{Client, DEFAULT_CONNECT_TIMEOUT, DEFAULT_TIMEOUT, PING_TIMEOUT};
 pub use error::{ApiError, TaggedError, format_tagged_error_message};
@@ -14,5 +15,4 @@ pub use server::{
     vibestd_exec_override,
 };
 pub use sse::{EFFECT_STREAM_FAILURE_EVENT, SseStream};
-pub use vibest_api_types as types;
 pub use vibest_sock::{encode_uri_component, log_path_in, socket_path_in, vibest_home};

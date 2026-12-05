@@ -3,10 +3,10 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use vibest_api::types::{PROTOCOL, PingResult};
 use vibest_api::{
     CallerHeaders, Client, ServerOptions, ensure_server, socket_path_in, vibest_home,
 };
-use vibest_api_types::{PROTOCOL, PingResult};
 
 use crate::caller::check_user_only;
 use crate::rpc::{format_incompatible_server, write_stderr_line};
