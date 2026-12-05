@@ -1,15 +1,16 @@
 import { assert, describe } from "@effect/vitest"
 import { terminalOf } from "@vibest/core/database/rows"
+import { Admission } from "@vibest/core/dispatch/admission"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf } from "@vibest/testkit/directory"
-import { FakeProcesses } from "@vibest/testkit/fake-processes"
 import { FakeRuntime, type HoldMethod } from "@vibest/testkit/fake-runtime"
 import { CLAUDE, CURSOR, PI } from "@vibest/testkit/harnesses"
-import { until, processEnds } from "@vibest/testkit/observe"
+import { until, processEnds, settled } from "@vibest/testkit/observe"
 import { makeRepository, restartSessions, type TestServices } from "@vibest/testkit/session"
-import { idleSession, sessionWorktree, spawnInput, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
+import { idleSession, sessionWorktree, runInput, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
 import { Deferred, Effect, FileSystem } from "effect"
+import { SqlClient } from "effect/sql"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
 
@@ -18,6 +19,8 @@ const nextVibestd = (done: Effect.Effect<boolean, never, TestServices>) =>
     const next = yield* restartSessions
     yield* until(done, (yes) => yes)
     yield* until(next.inMemory, (m) => m.locks === 0)
+
+    return next
   })
 
 const heldAt = <A, E, R, R2>(
@@ -35,7 +38,7 @@ const heldAt = <A, E, R, R2>(
   })
 
 describe.concurrent("after a vibestd stop", () => {
-  const cutOffSpawn = <A, E, R>(body: (id: string) => Effect.Effect<A, E, R>) =>
+  const cutOffRun = <A, E, R>(body: (id: string) => Effect.Effect<A, E, R>) =>
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
@@ -49,60 +52,80 @@ describe.concurrent("after a vibestd stop", () => {
         },
         { agent: "coordinator" },
       )
-      const spawned = yield* Deferred.make<string>()
+      const ran = yield* Deferred.make<string>()
 
       return yield* heldAt(
         "open",
         undefined,
         Effect.flatMap(Session.Service, (sessions) =>
-          spawnInput(repo).pipe(
-            Effect.flatMap(sessions.spawn),
-            Effect.flatMap(({ id }) => Deferred.succeed(spawned, id)),
+          runInput(repo).pipe(
+            Effect.flatMap(sessions.run),
+            Effect.flatMap(({ id }) => Deferred.succeed(ran, id)),
             Effect.orDie,
           ),
         ),
-        Effect.flatMap(Deferred.await(spawned), body),
+        Effect.flatMap(Deferred.await(ran), body),
       )
     })
 
   test(
-    "a spawn cut off before its terminal ends launch_failed, its worktree removed, with one notice",
-    cutOffSpawn((id) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        const sessionStore = yield* SessionStore.Service
-        const worktree = yield* sessionWorktree(id)
-        assert.isTrue(yield* fs.exists(worktree))
-        yield* nextVibestd(Effect.map(sqlNotices(id), (n) => n.length > 0))
-        assert.deepStrictEqual(yield* processEnds(id), ["launch_failed"])
-        assert.isFalse(yield* fs.exists(worktree))
-        const notices = yield* sqlNotices(id)
-        assert.strictEqual(notices.length, 1)
-        assert.include(
-          notices[0],
-          `${id} (task) never finished starting (vibestd stopped while it started); its worktree was removed.`,
-        )
-        const row = (yield* sessionStore.getSession(id))!
-        assert.isNull(row.process?.placedAt ?? null)
-        assert.strictEqual(row.status, "unknown")
-      }),
-    ),
+    "a run cut off before its terminal is a failed start: launch_failed, its execution not_started, one notice to its creator, not archived with its worktree kept, and its next send starts it",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const sql = yield* SqlClient.SqlClient
+
+      const { id, next } = yield* cutOffRun((id) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const worktree = yield* sessionWorktree(id)
+          const next = yield* nextVibestd(Effect.map(sqlNotices(id), (n) => n.length > 0))
+          assert.deepStrictEqual(yield* processEnds(id), ["launch_failed"])
+          assert.isTrue(yield* fs.exists(worktree))
+          const notices = yield* sqlNotices(id)
+          assert.deepStrictEqual(notices, [
+            `${id} (task) never finished starting (vibestd stopped while it started); its worktree is kept and its next input starts it.`,
+          ])
+          const row = (yield* sessionStore.getSession(id))!
+          assert.isNull(row.endedAt)
+          assert.strictEqual(row.lastExecution?.outcome, "not_started")
+
+          return { id, next }
+        }),
+      )
+
+      yield* settled
+      yield* until(next.inMemory, (m) => m.locks === 0)
+      assert.deepStrictEqual(yield* processEnds(id), ["launch_failed"])
+      assert.deepStrictEqual(yield* sql`SELECT outcome FROM execution WHERE session_id = ${id}`, [
+        { outcome: "not_started" },
+      ])
+
+      yield* next.send(id, "again")
+      yield* until(sessionStore.getSession(id), (r) => r?.process?.endReason === null && r.process.placedAt !== null)
+    }),
   )
 
   test(
-    "a spawn cut off before its terminal keeps its worktree while a process works in it, and names it",
-    cutOffSpawn((id) =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem
-        yield* (yield* FakeProcesses).setCwdUsers([4242])
-        yield* nextVibestd(Effect.map(sqlNotices(id), (n) => n.length > 0))
-        assert.deepStrictEqual(yield* processEnds(id), ["launch_failed"])
-        assert.isTrue(yield* fs.exists(yield* sessionWorktree(id)))
-        const [text] = yield* sqlNotices(id)
-        assert.include(text!, "never finished starting (vibestd stopped while it started)")
-        assert.include(text!, "process 4242 has its working directory in it")
-      }),
-    ),
+    "a start cut off right after its admission committed is settled once: one launch_failed process, one not_started execution, its first input dropped and one notice",
+    Effect.gen(function* () {
+      const sessionStore = yield* SessionStore.Service
+      const sql = yield* SqlClient.SqlClient
+      yield* (yield* FakeRuntime).seedAgent("test/coord")
+      yield* (yield* Admission.Service).configure([{ max: 1 }])
+      const { id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
+      yield* until(sessionStore.waitQueue(id), (ids) => ids.length === 1)
+      const { harness, runtime } = (yield* sessionStore.getSession(id))!.choice
+      yield* sessionStore.admitProcess(id, { harness, runtime }, undefined)
+      yield* nextVibestd(Effect.map(sqlNotices(id), (n) => n.length > 0))
+
+      assert.deepStrictEqual(yield* processEnds(id), ["launch_failed"])
+      assert.deepStrictEqual(yield* sql`SELECT outcome FROM execution WHERE session_id = ${id}`, [
+        { outcome: "not_started" },
+      ])
+      assert.lengthOf(yield* sqlNotices(id), 1)
+      assert.deepStrictEqual(yield* sessionStore.waitQueue(id), [])
+    }),
+    { hooked: ["pi"] },
   )
 
   test(
@@ -131,7 +154,7 @@ describe.concurrent("after a vibestd stop", () => {
           assert.isTrue(yield* fs.exists(yield* sessionWorktree(id)))
           assert.match(
             cutOff(yield* sqlNotices(id))!,
-            /never finished starting \(vibestd stopped while it started\)\.$/,
+            /never finished starting \(vibestd stopped while it started\); its worktree is kept and its next input starts it\.$/,
           )
         }),
       )

@@ -23,8 +23,9 @@ left by an earlier attempt is replaced by the copy just downloaded.
 ## U2. Updating with a Pi entry session mid-execution
 
 `vibest update` replaces vibestd with the new version and restarts an old Pi entry session that is mid-execution, in its own
-terminal: the same session, conversation and terminal, a new harness process, the interrupted execution continues, and
-messages still arrive.
+terminal: its harness process ends, the open execution ends interrupted, and vibest queues a message telling it to
+continue (`vibest update is done and restarted this agent; …`), which resumes the same session and conversation in the same terminal with a new harness process; the next
+execution takes that message and continues the work, and messages still arrive.
 
 ## U3. A refused stop leaves the old vibestd serving
 
@@ -48,7 +49,9 @@ the same harness. Moving the work to another harness or login is the creator's d
 ## U6. Restarting agents on an old integration
 
 `vibest server restart` onto another vibest offers to restart the agents still on an old integration, and restarts them
-in place: the same pane and conversation, a new harness process, and the new integration version.
+in place: each harness process ends, vibest queues the same continue message as in
+U2, and the session resumes on it in the same
+pane and conversation, with a new harness process and the new integration version.
 
 ## U11. An older release updates itself
 

@@ -12,7 +12,7 @@ export type SessionEdge = {
   readonly remote?: string | undefined
 }
 
-export interface SpawnLinks {
+export interface RunLinks {
   readonly from?: ReadonlyArray<string> | undefined
   readonly to?: ReadonlyArray<string> | undefined
   readonly with?: ReadonlyArray<string> | undefined

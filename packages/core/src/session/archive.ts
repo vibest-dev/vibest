@@ -6,27 +6,19 @@ import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Duration, Effect, FileSystem, Layer } from "effect"
 
 import { type SessionRow, sessionEnded, runtimeOf, terminalOf, exitedAt, archived } from "../database/rows.ts"
+import { RemotePort } from "../dispatch/remote-port.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import * as Reactor from "../reactor.ts"
 import { Processes } from "../runtime/processes.ts"
-import {
-  agentState,
-  formatTerminal,
-  Runtimes,
-  sessionState,
-  stateOf,
-  type Runtime,
-  type Terminal,
-} from "../runtime/registry.ts"
+import { agentState, formatTerminal, Runtimes, sessionState, stateOf, type Terminal } from "../runtime/registry.ts"
 import { Git } from "../worktree/git.ts"
 import { busy, busyOf, Executions, STOP_WAIT } from "./executions.ts"
+import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { directoryLock, SessionLocks } from "./locks.ts"
-import { Placement } from "./placement.ts"
 import * as Release from "./release.ts"
-import { Starts } from "./starts.ts"
 import { SessionStore } from "./store.ts"
 
 export * as Archive from "./archive.ts"
@@ -43,11 +35,11 @@ export const make = Effect.gen(function* () {
   const layout = yield* Layout
   const runtimes = yield* Runtimes.Service
   const inbox = yield* Inbox.Service
+  const remotePort = yield* RemotePort.Service
   const releaser = yield* Release.make
   const locks = yield* SessionLocks.Service
   const sessionLive = yield* SessionLive.Service
-  const { notice, recount, ownTerminal, terminalLocked } = yield* Placement.Service
-  const starts = yield* Starts.Service
+  const { notice, recount, ownTerminal, terminalLocked } = yield* Launcher.Service
   const { interruptAgent } = yield* Executions.Service
   const { locked } = locks
   const logged = Reactor.logFailure
@@ -62,29 +54,6 @@ export const make = Effect.gen(function* () {
           session ? Effect.succeed(session) : Effect.fail(new NoSuchSession({ id, message: `no session ${id}` })),
         ),
       )
-
-  const undoCutOffStart = Effect.fn("Archive.undoCutOffStart")(function* (h: Runtime, session: SessionRow) {
-    const what = `${sessionLabel(session)} never finished starting (vibestd stopped while it started)`
-
-    if (yield* sessionStore.hadTerminal(session.id)) return yield* notice(session, `${what}.`)
-    const ended = yield* getRow(session.id)
-
-    const out = yield* locks.withLock(directoryLock((yield* sessionStore.sessionDirectory(session.id)) ?? ""))(
-      releaser.release({ h, session: ended, terminal: undefined, keepWorktree: false, reasons: [] }),
-    )
-
-    let kept = out.worktree === "kept" ? out.reasons.join("; ") : undefined
-
-    if (
-      kept !== undefined &&
-      (yield* fs.readDirectory(out.path).pipe(Effect.orElseSucceed(() => ["?"]))).length === 0
-    ) {
-      yield* fs.remove(out.path, { recursive: true }).pipe(Effect.ignore)
-      kept = undefined
-    }
-
-    yield* notice(session, kept === undefined ? `${what}; its worktree was removed.` : `${what}; ${kept}.`)
-  })
 
   const otherSessionAt = (session: SessionRow, terminal: Terminal) =>
     sessionStore.processesAt(runtimeOf(session), terminal).pipe(
@@ -170,14 +139,20 @@ export const make = Effect.gen(function* () {
 
   const archive = Effect.fn("Archive.archive")(
     function* (id: string, options: { readonly keepWorktree?: boolean | undefined } = {}) {
-      yield* getRow(id)
+      const row = yield* getRow(id)
+
+      if (row.choice.machine !== "") {
+        if (!archived(row)) yield* sessionStore.archive(id)
+        yield* remotePort.push(row.choice.machine, id, { archived: true }).pipe(Effect.ignore)
+
+        return undefined
+      }
 
       return yield* Effect.acquireUseRelease(
         sessionLive.stop(id),
         ({ already }) =>
           Effect.gen(function* () {
             if (already) return yield* new SessionBusy({ id, message: `${id} is already being archived` })
-            yield* starts.remove(id)
 
             return (yield* locked(id)(archiveLocked(id, options)))!
           }),
@@ -196,10 +171,14 @@ export const make = Effect.gen(function* () {
 
         if (archived(session)) return yield* new NoSuchSession({ id, message: `${id} was archived` })
 
-        if ((session.process === null || session.process.endedAt !== null) && (yield* starts.isWaiting(id)))
-          return { stopped: false, message: `${id} has no process to stop because it is waiting to start` }
-
-        if (exitedAt(session) !== null) return { stopped: false, message: `${id} is not running; a message resumes it` }
+        if (session.process === null || exitedAt(session) !== null)
+          return {
+            stopped: false,
+            message:
+              (yield* sessionStore.waitQueue(id)).length > 0
+                ? `${id} is not running; archive it to cancel the queued start`
+                : `${id} is not running; a message resumes it`,
+          }
         const h = yield* live(session)
         const terminal = terminalOf(session)?.target
 
@@ -279,7 +258,7 @@ export const make = Effect.gen(function* () {
     ).pipe(logged(`archive ${id}`)),
   )
 
-  return { undoCutOffStart, archive, stop, finishArchive }
+  return { archive, stop, finishArchive }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -296,12 +275,12 @@ export const node = LayerNode.make({
     InboxStore.node,
     Executions.node,
     Inbox.node,
-    Placement.node,
-    Starts.node,
+    Launcher.node,
     Processes.node,
     Runtimes.node,
     SessionLive.node,
     SessionLocks.node,
+    RemotePort.node,
     Git.node,
     PlatformNode.fileSystem,
     PlatformNode.layout,

@@ -182,7 +182,11 @@ const ISSUE_COMMANDS: &[CommandSpec] = &[
     )
     .params(ISSUE_UPDATE_PARAMS),
     CommandSpec::new("ls", "This project's issues, by number").params(ISSUE_LS_PARAMS),
-    CommandSpec::new("get", "One issue").params(ISSUE_REF_PARAMS),
+    CommandSpec::new(
+        "get",
+        "One issue, with its sessions listed as vibest ls --issue lists them",
+    )
+    .params(ISSUE_REF_PARAMS),
 ];
 
 pub const ISSUE: CommandSpec = CommandSpec::new(

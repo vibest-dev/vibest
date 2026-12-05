@@ -24,6 +24,7 @@ import {
   projectOf,
 } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
+import { nextProcess } from "@vibest/testkit/sessions-helpers"
 import { Effect, Layer, Predicate, type Schema, type Scope } from "effect"
 
 const AGY = {
@@ -118,7 +119,7 @@ const project = Effect.gen(function* () {
   yield* herdr.seedAgent("test/coord")
   const sessions = yield* Session.Service
 
-  const { id: worker } = yield* sessions.spawn({
+  const { id: worker } = yield* sessions.run({
     agent: "general",
     machine: { id: "local" },
     root: repo,
@@ -161,7 +162,7 @@ describe("vibestd's unified HTTP API", () => {
         call("/api/hook/ready", { sessionId: worker, process: String(process), pluginVersion }, JSON.stringify({ pid }))
 
       assert.deepStrictEqual((yield* ready(first, 111)).body, { process: first })
-      yield* sessionStore.restartProcess(worker)
+      yield* nextProcess(worker)
       const second = (yield* sessionStore.currentProcessId(worker))!
       assert.notStrictEqual(second, first)
       const late = yield* ready(first, 111)
@@ -216,7 +217,7 @@ describe("vibestd's unified HTTP API", () => {
     Effect.gen(function* () {
       const { call, key, repo, sessions, worker } = yield* project
 
-      const { id: cursorId } = yield* sessions.spawn({
+      const { id: cursorId } = yield* sessions.run({
         agent: "general",
         machine: { id: "local" },
         root: repo,
@@ -228,7 +229,7 @@ describe("vibestd's unified HTTP API", () => {
         harness: "cursor",
       })
 
-      const { id: agyId } = yield* sessions.spawn({
+      const { id: agyId } = yield* sessions.run({
         agent: "general",
         machine: { id: "local" },
         root: repo,

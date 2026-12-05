@@ -55,10 +55,10 @@ describe("event primitives and manifest", () => {
     assert.deepStrictEqual(SessionEvent.Created.durable, { aggregate: "sessionId", version: 1 })
   })
 
-  it("PublicEvents has 24 public events and zero process.*, automation.*, or internal events; DurableEvents has 38 versioned entries", () => {
-    assert.strictEqual(PublicEvents.length, 24)
-    assert.strictEqual(AllDurableDefinitions.length, 38)
-    assert.strictEqual(DurableEvents.size, 38)
+  it("PublicEvents has 25 public events and zero process.*, automation.*, or internal events; DurableEvents has 39 versioned entries", () => {
+    assert.strictEqual(PublicEvents.length, 25)
+    assert.strictEqual(AllDurableDefinitions.length, 39)
+    assert.strictEqual(DurableEvents.size, 39)
 
     const publicTypes = PublicEvents.map((definition) => definition.type)
     assert.isFalse(publicTypes.some((type) => type.startsWith("process.")))

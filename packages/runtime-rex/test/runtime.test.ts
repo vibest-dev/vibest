@@ -55,7 +55,7 @@ describe("runtime-rex against a fake Rex connection", () => {
       const pushed = yield* Queue.unbounded<Pushed>()
 
       const connection: Connection = {
-        revision: 18,
+        revision: 31,
         pushed: Stream.fromQueue(pushed),
         call: (method, payload) => {
           if (method === "session.attach_all") return Effect.succeed({ sessions: [] })
@@ -101,7 +101,7 @@ describe("runtime-rex against a fake Rex connection", () => {
         let foreground: { name: string } | null = null
 
         const connection: Connection = {
-          revision: 18,
+          revision: 31,
           pushed: Stream.fromQueue(pushed),
           call: (method) => {
             if (method === "session.attach_all") return Effect.succeed({ sessions: [] })

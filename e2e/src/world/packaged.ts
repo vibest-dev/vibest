@@ -38,9 +38,9 @@ const buildServer = async (
   }
 }
 
-const buildCli = async (bin: string) => {
+const buildCli = async (bin: string, from: string) => {
   await fs.mkdir(path.dirname(bin), { recursive: true })
-  await fs.copyFile(compiled, bin)
+  await fs.copyFile(from, bin)
   await fs.chmod(bin, 0o755)
 }
 
@@ -57,7 +57,7 @@ export const buildPackagedVibest = async (
 
   await Promise.all([
     buildServer(w, dir, vibestd, options.harnessesDir ?? harnesses, options.patchServer),
-    buildCli(bin),
+    buildCli(bin, compiled),
   ])
 
   return bin

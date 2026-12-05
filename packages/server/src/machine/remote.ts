@@ -1,28 +1,40 @@
 import { withHeaders } from "@vibest/client/client"
 import type { PipeClient } from "@vibest/client/pipe"
 import { callerKind } from "@vibest/core/caller"
+import { Dispatch } from "@vibest/core/dispatch/dispatch"
+import { RemotePort } from "@vibest/core/dispatch/remote-port"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity } from "@vibest/core/identity"
+import { Inbox } from "@vibest/core/inbox"
+import { InboxStore } from "@vibest/core/inbox/store"
 import { PluginLoader, pluginLoaderNode } from "@vibest/core/plugin/sources"
 import { cloneDestination } from "@vibest/core/project/clone"
 import { listProjectRepositories } from "@vibest/core/project/create"
 import { locateProject, resolveProject } from "@vibest/core/project/identity"
-import { repositoryIdentity } from "@vibest/core/project/repository-url"
+import { RepositoryUrl, repositoryIdentity } from "@vibest/core/project/repository-url"
 import { ProjectStore } from "@vibest/core/project/store"
 import type { RemoteScope } from "@vibest/core/remote/sql"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Runtimes } from "@vibest/core/runtime/registry"
+import { defaultSessionName } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
-import type { SpawnPayload } from "@vibest/protocol/payloads"
+import type { RemoteSessionSync, RunPayload } from "@vibest/protocol/payloads"
 import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import type { SessionInfo } from "@vibest/protocol/schemas"
-import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
-import { type ListedMachine, MachineFailed, MachineIncompatible } from "@vibest/schema/machine"
+import {
+  type ListedMachine,
+  MachineFailed,
+  MachineIncompatible,
+  PROMPT_MAX,
+  PromptTooLarge,
+} from "@vibest/schema/machine"
 import { ProjectCloneFailed } from "@vibest/schema/project"
+import type { SessionStart } from "@vibest/schema/session-event"
+import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Data, Effect, FileSystem, Layer, Path, Predicate, Stream } from "effect"
+import { Cause, Context, Data, Effect, FileSystem, Layer, Path, Predicate, Result, Stream } from "effect"
 
 import { Machines } from "./machines.ts"
 
@@ -63,6 +75,11 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path
   const layout = yield* Layout
   const loader = yield* PluginLoader
+  const dispatch = yield* Dispatch.Service
+  const sshHosts = yield* RepositoryUrl.Service
+  const remotePort = yield* RemotePort.Service
+  const inboxStore = yield* InboxStore.Service
+  const inbox = yield* Inbox.Service
 
   const provided = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Git.Service>) =>
     effect.pipe(
@@ -80,6 +97,250 @@ const make = Effect.gen(function* () {
 
   const relay = Effect.fn("Remote.relay")(<A, E>(at: At, project: string, by: string, f: Forwarded<A, E>) =>
     call(at.machine, project, by, (client) => f(client, at)),
+  )
+
+  const pin = Effect.fn("Remote.pin")(
+    function* (projectId: string) {
+      const repositories = yield* projectStore.projectRemote(projectId)
+      const directory = yield* projectStore.projectDirectory(projectId)
+
+      const folders =
+        directory !== undefined
+          ? yield* listProjectRepositories(directory).pipe(
+              provided,
+              Effect.mapError((e) => new MachineFailed({ message: `cannot read ${directory}: ${e.message}` })),
+            )
+          : undefined
+
+      const pinned = Effect.fn("Remote.pinned")(function* (path: string, remote: string | undefined) {
+        if (remote === undefined)
+          return yield* new MachineFailed({
+            message: `${path} has no remote with a network URL; another machine finds its checkout by the remote URL`,
+          })
+
+        const commit = yield* git
+          .head(path)
+          .pipe(Effect.mapError((e) => new MachineFailed({ message: `cannot read HEAD of ${path}: ${e.message}` })))
+
+        const identity = yield* repositoryIdentity(remote)
+
+        return { repository: remote, ...(identity !== undefined && { identity }), commit }
+      })
+
+      const only = repositories[0]
+      const child = folders?.length === 1 ? folders[0] : undefined
+
+      const sent =
+        folders !== undefined && folders.length > 1
+          ? {
+              repositories: yield* Effect.forEach(folders, (folder) =>
+                git.remoteUrl(folder.path).pipe(
+                  Effect.flatMap((remote) => pinned(folder.path, remote)),
+                  Effect.map((entry) => ({ folder: folder.name, ...entry })),
+                ),
+              ),
+            }
+          : child !== undefined
+            ? yield* pinned(child.path, yield* git.remoteUrl(child.path))
+            : folders === undefined && repositories.length === 1 && only !== undefined
+              ? yield* pinned(only.path, yield* git.remoteUrl(only.path))
+              : yield* new MachineFailed({ message: "the project has no repository another machine can run in" })
+
+      return sent satisfies SessionStart
+    },
+    Effect.provideService(RepositoryUrl.Service, sshHosts),
+  )
+
+  const filesOf = (projectId: string, id: string) =>
+    Effect.gen(function* () {
+      const folder = path.join(layout.sessionFolder(projectId, id), "files")
+      const names = yield* fs.readDirectory(folder).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+
+      return yield* Effect.forEach(names, (name) =>
+        Effect.map(fs.readFile(path.join(folder, name)), (content) => ({ name, content })),
+      ).pipe(Effect.orElseSucceed(() => []))
+    })
+
+  const pushNow = (machine: string, id: string, extra: RemotePort.SyncExtra = {}) =>
+    Effect.gen(function* () {
+      const row = yield* sessionStore.away(id)
+
+      if (row === undefined) return yield* new MachineFailed({ message: `no session ${id}` })
+      const files = extra.archived === true ? [] : yield* filesOf(row.projectId, id)
+
+      const links =
+        extra.archived === true
+          ? []
+          : (yield* sessionStore.linksFrom(id)).map((link) => ({
+              session: link.session,
+              remote: link.remote === "" ? self.id : link.remote,
+            }))
+
+      const payload: RemoteSessionSync = {
+        session: id,
+        agent: row.agent,
+        name: row.name,
+        ...(row.harness !== "" && { harness: row.harness }),
+        ...(row.provider !== null && { provider: row.provider }),
+        ...(row.model !== null && { model: row.model }),
+        ...(row.runtime !== "" && { runtime: row.runtime }),
+        start: row.start,
+        prompt: row.prompt ?? "",
+        ...(files.length > 0 && { files }),
+        ...(links.length > 0 && { links }),
+        ...(extra.handoff !== undefined && { handoff: extra.handoff }),
+        ...(extra.archived === true && { archived: true }),
+      }
+
+      return yield* call(machine, row.projectId, row.parentId ?? REMOTE_BY_USER, (client) =>
+        client["server.remote"]["remote.sessionSync"]({ payload }),
+      ).pipe(
+        Effect.catchTags({
+          Forbidden: (e) => Effect.fail(new MachineFailed({ message: e.message })),
+          NoSuchSession: (e) => Effect.fail(new MachineFailed({ message: e.message })),
+        }),
+      )
+    })
+
+  const refuse = (machine: string, id: string, reason: string) =>
+    Effect.gen(function* () {
+      const session = yield* sessionStore.getSession(id)
+      const rows = [...(yield* inboxStore.unsentDelegation(id)), ...(yield* inboxStore.pendingInbox(id))]
+
+      if (session !== undefined && rows.length > 0)
+        yield* inbox.undelivered(session, rows, `${machine} refused it: ${reason}`)
+    })
+
+  const sending = yield* KeyedMutex.make<string>()
+
+  const confirmed = (machine: string, id: string, choice: NonNullable<RemotePort.SyncAnswer["choice"]>) =>
+    Effect.gen(function* () {
+      const row = yield* sessionStore.getSession(id)
+
+      if (
+        row === undefined ||
+        row.choice.machine !== machine ||
+        (row.choice.harness === choice.harness &&
+          row.choice.provider === (choice.provider ?? null) &&
+          row.choice.model === (choice.model ?? null))
+      )
+        return
+
+      yield* sessionStore.switchCarrier(
+        id,
+        {
+          harness: choice.harness,
+          ...(choice.provider !== undefined && { provider: choice.provider }),
+          ...(choice.model !== undefined && { model: choice.model }),
+          runtime: row.choice.runtime,
+          machine,
+          by: { type: "vibest" },
+        },
+        undefined,
+        `runs on ${machine}`,
+      )
+    })
+
+  const settle = (machine: string, id: string, answer: RemotePort.SyncAnswer) =>
+    answer.archived === true
+      ? sessionStore.archive(id)
+      : answer.refused !== undefined
+        ? refuse(machine, id, answer.refused)
+        : answer.choice === undefined
+          ? Effect.void
+          : confirmed(machine, id, answer.choice)
+
+  const push = (machine: string, id: string, extra?: RemotePort.SyncExtra) =>
+    sending.withLock(machine)(
+      pushNow(machine, id, extra).pipe(
+        Effect.tap((answer) =>
+          extra?.handoff === undefined && extra?.archived !== true ? settle(machine, id, answer) : Effect.void,
+        ),
+      ),
+    )
+
+  const reconcile = (machine: string) =>
+    sending.withLock(machine)(
+      Effect.gen(function* () {
+        const ids = yield* sessionStore.awayOn(machine)
+
+        for (const id of ids) {
+          const row = yield* sessionStore.away(id)
+
+          if (row === undefined || row.refused) continue
+          yield* settle(machine, id, yield* pushNow(machine, id))
+        }
+
+        const link = yield* machines.link(machine)
+        yield* link.call(
+          withHeaders(
+            link.client["server.remote"]["remote.sessionReconcile"]({ payload: { sessions: ids } }),
+            remoteHeaders(self.id),
+          ),
+        )
+      }),
+    )
+
+  const place = Effect.fn("Remote.place")(function* (
+    machine: string,
+    input: RunPayload,
+    from: { readonly project: string; readonly session: string },
+    links: {
+      readonly from: ReadonlyArray<string>
+      readonly to: ReadonlyArray<string>
+      readonly with: ReadonlyArray<string>
+    },
+  ) {
+    yield* machines.link(machine)
+    const start = { ...(yield* pin(from.project)), ...(input.project !== undefined && { project: input.project }) }
+    const runtime = input.runtime ?? callerKind(yield* runtimes.callers, input.callerEnv)
+    const viewer = runtime === undefined ? undefined : (yield* runtimes.all).find((r) => r.id === runtime)
+
+    const ready =
+      viewer?.locate === undefined || runtime === undefined
+        ? undefined
+        : yield* machines.ensure(machine, runtime, new Map(), true)
+
+    const machineRow = yield* remoteStore.machineNamed(machine)
+
+    if (machineRow === undefined)
+      return yield* new MachineFailed({ message: `${machine} was removed while the session was being placed` })
+
+    const id = yield* dispatch.runAway({
+      machine,
+      remote: machineRow.remoteId,
+      start,
+      projectId: from.project,
+      name: input.name ?? defaultSessionName(input.prompt),
+      prompt: input.prompt,
+      agent: input.agent,
+      harness: input.harness,
+      provider: input.provider,
+      model: input.model,
+      runtime: runtime ?? "",
+      parentSessionId: from.session,
+      request: input.request,
+      files: input.files,
+      ...links,
+      issue: input.issue,
+    })
+
+    return { id, ready }
+  })
+
+  yield* remotePort.bind({ push })
+
+  const watching = yield* machines.watchStates
+
+  yield* Stream.concat(Stream.fromIterable(watching.initial), watching.changes).pipe(
+    Stream.runForEach((change) =>
+      "link" in change && change.link !== undefined
+        ? reconcile(change.machine.name).pipe(
+            Effect.catchCause((cause) => Effect.logWarning(`sync with ${change.machine.name}: ${Cause.pretty(cause)}`)),
+          )
+        : Effect.void,
+    ),
+    Effect.forkScoped,
   )
 
   return {
@@ -215,7 +476,7 @@ const make = Effect.gen(function* () {
       }),
     ),
 
-    list: Effect.fn("Remote.list")(function* (scope: ListScope, by: string, stopped: boolean | undefined) {
+    list: Effect.fn("Remote.list")(function* (scope: ListScope, stopped: boolean | undefined) {
       if (Predicate.isTagged(scope, "Remote")) return { sessions: [], machines: [] }
 
       const each = yield* Effect.forEach(
@@ -229,7 +490,7 @@ const make = Effect.gen(function* () {
                     link.client["server.session"]["session.list"]({
                       query: stopped === undefined ? {} : { stopped },
                     }),
-                    remoteHeaders(self.id, scope.id, by),
+                    remoteHeaders(self.id, scope.id, REMOTE_BY_USER),
                   ),
                 )
                 .pipe(
@@ -252,16 +513,18 @@ const make = Effect.gen(function* () {
     liveSessions: Effect.fn("Remote.liveSessions")(function* (machine: string, project: string) {
       const link = yield* machines.link(machine)
 
-      return (yield* link.call(
-        withHeaders(
-          link.client["server.session"]["session.list"]({ query: {} }),
-          remoteHeaders(self.id, project, REMOTE_BY_USER),
-        ),
-      )).sessions
+      return (yield* link
+        .call(
+          withHeaders(
+            link.client["server.session"]["session.list"]({ query: {} }),
+            remoteHeaders(self.id, project, REMOTE_BY_USER),
+          ),
+        )
+        .pipe(Effect.catchTags({ NoSuchIssue: Effect.die, AmbiguousIssue: Effect.die }))).sessions
     }),
 
     get: Effect.fn("Remote.get")((at: At, project: string, by: string) =>
-      relay(at, project, by, (c, { id }) => c["server.session"]["session.get"]({ params: { id }, query: {} })).pipe(
+      relay(at, project, by, (c, { id }) => c["server.session"]["session.get"]({ params: { id } })).pipe(
         Effect.flatMap((row) => Effect.map(view(at.machine, [row]), (rows) => rows[0]!)),
       ),
     ),
@@ -280,7 +543,7 @@ const make = Effect.gen(function* () {
       )
 
       const row = yield* relay(at, project, by, (c, { id }) =>
-        c["server.session"]["session.get"]({ params: { id }, query: {} }),
+        c["server.session"]["session.get"]({ params: { id } }),
       ).pipe(
         Effect.flatMap((row) => view(at.machine, [row])),
         Effect.map((rows) => rows[0]),
@@ -294,122 +557,71 @@ const make = Effect.gen(function* () {
       }
     }),
 
-    spawn: Effect.fn("Remote.spawn")(function* (
+    push,
+
+    run: Effect.fn("Remote.run")(function* (
       machine: string,
-      input: SpawnPayload,
+      input: RunPayload,
       from: { readonly project: string; readonly session: string },
+      links: {
+        readonly from: ReadonlyArray<string>
+        readonly to: ReadonlyArray<string>
+        readonly with: ReadonlyArray<string>
+      },
     ) {
       const refused = REFUSED.flatMap(([key, flag]) => (input[key] !== undefined ? [flag] : []))
 
       if (refused.length > 0)
         return yield* new MachineFailed({ message: `${refused.join(", ")} is not sent to another machine` })
+      const bytes = new TextEncoder().encode(input.prompt).length
 
-      if (input.files !== undefined && input.files.length > 0) {
-        const link = yield* machines.link(machine)
+      if (bytes > PROMPT_MAX) return yield* new PromptTooLarge({ bytes })
 
-        if (link.capabilities.remoteSpawnFiles !== true)
-          return yield* new MachineFailed({
-            message: `${machine} runs a vibest that does not take --file; run vibest update there`,
-          })
+      const retried =
+        input.request === undefined ? undefined : yield* sessionStore.runByRequest(from.project, input.request)
+
+      const now = retried === undefined ? undefined : yield* sessionStore.getSession(retried.id)
+
+      if (retried !== undefined && now !== undefined) {
+        const { choice } = now
+
+        return {
+          id: retried.id,
+          ...(choice.machine !== "" && { machine: choice.machine }),
+          harness: choice.harness,
+          ...(choice.provider !== null && { provider: choice.provider }),
+          ...(choice.model !== null && { model: choice.model }),
+          decidedBy: retried.routing?.decidedBy ?? {},
+          trace: retried.routing?.trace ?? [],
+        }
       }
 
-      const repositories = yield* projectStore.projectRemote(from.project)
-      const directory = yield* projectStore.projectDirectory(from.project)
+      const { id, ready } = yield* place(machine, input, from, links)
 
-      const folders =
-        directory !== undefined
-          ? yield* listProjectRepositories(directory).pipe(
-              provided,
-              Effect.mapError((e) => new MachineFailed({ message: `cannot read ${directory}: ${e.message}` })),
-            )
+      const answer = yield* Effect.result(push(machine, id))
+
+      const note = Result.isFailure(answer)
+        ? `${machine} did not take it yet (${answer.failure.message}); vibest sends it when ${machine} is connected`
+        : answer.success.refused !== undefined
+          ? `${machine} refused it: ${answer.success.refused}`
           : undefined
 
-      const pin = Effect.fn("Remote.pin")(function* (path: string, remote: string | undefined) {
-        if (remote === undefined)
-          return yield* new MachineFailed({
-            message: `${path} has no remote with a network URL; another machine finds its checkout by the remote URL`,
-          })
-
-        const commit = yield* git
-          .head(path)
-          .pipe(Effect.mapError((e) => new MachineFailed({ message: `cannot read HEAD of ${path}: ${e.message}` })))
-
-        const identity = yield* repositoryIdentity(remote)
-
-        return { repository: remote, ...(identity !== undefined && { identity }), commit }
-      })
-
-      const only = repositories[0]
-      const child = folders?.length === 1 ? folders[0] : undefined
-
-      const sent =
-        folders !== undefined && folders.length > 1
-          ? {
-              repositories: yield* Effect.forEach(folders, (folder) =>
-                git.remoteUrl(folder.path).pipe(
-                  Effect.flatMap((remote) => pin(folder.path, remote)),
-                  Effect.map((entry) => ({ folder: folder.name, ...entry })),
-                ),
-              ),
-            }
-          : child !== undefined
-            ? yield* pin(child.path, yield* git.remoteUrl(child.path))
-            : folders === undefined && repositories.length === 1 && only !== undefined
-              ? yield* pin(only.path, yield* git.remoteUrl(only.path))
-              : yield* new MachineFailed({ message: "the project has no repository another machine can run in" })
-
-      const capabilities = (yield* machines.link(machine)).capabilities
-
-      if (input.project !== undefined && capabilities.remoteSpawnProject !== true)
-        return yield* new MachineFailed({
-          message: `${machine} runs a vibest that does not take --project; run vibest update on ${machine}`,
-        })
-
-      if ("repositories" in sent && capabilities.remoteSpawnRepositories !== true)
-        return yield* new MachineFailed({
-          message: `${machine} runs a vibest that does not take a project of several repositories; run vibest update on ${machine}`,
-        })
-
-      const runtime = input.runtime ?? callerKind(yield* runtimes.callers, input.callerEnv)
-      const viewer = runtime === undefined ? undefined : (yield* runtimes.all).find((r) => r.id === runtime)
-
-      const ready =
-        viewer?.locate === undefined || runtime === undefined
-          ? undefined
-          : yield* machines.ensure(machine, runtime, new Map(), true)
-
-      const spawned = yield* call(machine, from.project, from.session, (client) =>
-        client["server.remote"]["remote.spawn"]({
-          payload: {
-            ...sent,
-            ...(input.project !== undefined && { project: input.project }),
-            agent: input.agent,
-            prompt: input.prompt,
-            ...(input.harness !== undefined && { harness: input.harness }),
-            ...(input.provider !== undefined && { provider: input.provider }),
-            ...(input.model !== undefined && { model: input.model }),
-            ...(input.name !== undefined && { title: input.name }),
-            ...(runtime !== undefined && { runtime }),
-            request: input.request ?? randomId(),
-            ...(input.files !== undefined && { files: input.files }),
-          },
-        }),
-      )
-
-      const machineRow = yield* remoteStore.machineNamed(machine)
-
-      if (machineRow !== undefined)
-        yield* sessionStore.linkSessions([{ from: from.session, to: spawned.session, remote: machineRow.remoteId }])
+      const choice = Result.isSuccess(answer) ? answer.success.choice : undefined
 
       return {
-        id: spawned.session,
+        id,
         machine,
-        harness: spawned.harness,
-        ...(spawned.provider !== undefined && { provider: spawned.provider }),
-        ...(spawned.model !== undefined && { model: spawned.model }),
-        decidedBy: spawned.decidedBy,
-        trace: spawned.trace,
-        ...(ready?.note !== undefined && { notes: [{ message: ready.note }] }),
+        harness: choice?.harness ?? input.harness ?? "",
+        ...((choice?.provider ?? input.provider) !== undefined && { provider: choice?.provider ?? input.provider }),
+        ...((choice?.model ?? input.model) !== undefined && { model: choice?.model ?? input.model }),
+        decidedBy: choice?.decidedBy ?? {},
+        trace: choice?.trace ?? [],
+        ...((ready?.note !== undefined || note !== undefined) && {
+          notes: [
+            ...(note === undefined ? [] : [{ message: note }]),
+            ...(ready?.note === undefined ? [] : [{ message: ready.note }]),
+          ],
+        }),
       }
     }),
   }
@@ -432,6 +644,11 @@ export const node = LayerNode.make({
     Machines.node,
     Runtimes.node,
     Identity.node,
+    Dispatch.node,
+    RemotePort.node,
+    RepositoryUrl.node,
+    InboxStore.node,
+    Inbox.node,
     PlatformNode.fileSystem,
     PlatformNode.path,
     PlatformNode.layout,

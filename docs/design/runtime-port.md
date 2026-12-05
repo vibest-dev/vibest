@@ -41,7 +41,7 @@ runtime only when one arrives, and once at start and on a reset), and on termina
 beside the placement (`project`, `cwd`, `argv`, `env`, `label`) carries `near` (beside that terminal when possible),
 `split` (a split beside `near` instead of a tab of its own, `vibest run --share`), `focus` (the user is waiting to
 see it), `target` (where the caller sits in this runtime, the value its own `caller.target` gave; herdr: the
-caller's herdr session or socket) and `remote` (another machine's vibestd started the agent, `Remote.Spawn`; herdr then opens it in its default
+caller's herdr session or socket) and `remote` (another machine's vibestd started the agent, `remote.sessionSync`; herdr then opens it in its default
 session `default` and ignores `near`); each is the runtime's to honor as it can.
 
 `name` is optional: the word a place uses for this runtime. A place reads `<name> <address>`, or `<name> (not placed)` when the address is empty, and a remote address keeps its `@machine`. With no `name`, the place uses `id`. herdr leaves `name` unset, so a place says `herdr`. herdr-core sets `herdr-core` and keeps id `hc` (`--runtime hc`, and the id stored on a row, do not change).
@@ -122,7 +122,7 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   the caller's terminal, `defaultRuntime`, the interactive choice. The prompts and the install run in the CLI only;
   vibestd never asks or installs. A terminal vibestd opened is marked `--in-parent` and already names `--runtime`; that name wins over
   another runtime's variables the shell inherited.
-- A subagent (`vibest run`) takes `--runtime <id>` on `Spawn`. Without it, it runs in its parent's runtime. With
+- A subagent (`vibest run`) takes `--runtime <id>` on `session.run`. Without it, it runs in its parent's runtime. With
   `--share` and no `--runtime`, it runs in the shared session's runtime on its machine instead: it shares that session's
   worktree and splits a pane off it, so the default choice must not replace the shared session's. An explicit `--runtime` is kept,
   and a shared session on another runtime or machine is still refused. The parent lookup includes the entry session, because
@@ -153,19 +153,19 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
 - First input in the launch: a harness definition's `promptArgs` are the arguments after which the first message always comes last. `Harness.harnessArgv` (`@vibest/plugin`) is the only
   place that joins a definition's arguments and a message: always `[binary, ...launchArgs, ...promptArgs, message]`,
   so no option that takes several values can swallow the message. `open` and `run` receive `launch: { harness, argv, prompt?, system?, env }` instead of a wrapped argv: `argv` is that harness argv with the message text last (when `env` has `VIBEST_CLI`, it is run as `sh -c 'PATH=${VIBEST_CLI%/*}:$PATH exec "$@"' sh <harness argv>`, so whichever way a runtime starts it, after any login shell, the harness finds the vibest that started it first on `PATH`), `prompt` is the first message, `system` is the system prompt text. The system prompt file a harness reads is written when the launch is built, so `argv` can be run as it is. A runtime that types a line calls `launchLine(launch)` (`@vibest/plugin`, re-exported from core), which writes `first-input.md` and returns `env VIBEST_PROCESS=<n> <identity pairs> sh -c 'm=$(cat -- "$0") || exit 1; exec "$@" "$m"' <first-input.md> <binary> <args...> <promptArgs...>`: run through sh, that line yields exactly `launch.argv`. A runtime that types into a shell calls `typedLine(launch)` instead: it writes that line to `launch.sh` beside `first-input.md` and returns the short line `sh <launch.sh>`, because a tty in canonical mode, before the shell has entered its line editor, keeps only the first 1024 bytes of a line and drops the rest with the newline (a Claude launch with its `--allowedTools` is longer). A runtime that can exec an argv may use `launch.argv` directly; herdr-core runs the `launchLine` argv in the user's login shell through `terminal.run` for a new terminal ([runtime-herdr-core.md](runtime-herdr-core.md#terminals)), so the `PATH` pin runs after the login rc, and types `typedLine` only for `run`. Every start goes through one function
-  (`Placement.launching`): it builds the argv and, for a first input, opens the execution and hands the message to it
+  (`Launcher.launching`): it builds the argv and, for a first input, opens the execution and hands the message to it
   after the process is recorded and before it starts, so a report the harness sends at once finds it. If that start fails (the terminal does not open, or the in-place start fails), the execution it opened is closed
   `not_started` unless the harness already ended it, so a later message resumes the session again. vibestd then
   waits for the harness's report to accept it, answering the definition's startup dialogs meanwhile; no report within
   the ready timeout ends it `not_started`. Every harness has one: Claude, Pi and Cursor take `--` (Claude's
   `--allowedTools` would otherwise swallow the message), agy `--prompt-interactive`. A start never waits for a ready
-  report first, and messages to a running process keep their own delivery (typed or pulled). An in-place restart
-  (`vibest server restart`, an outdated integration) of a session whose execution was interrupted carries the continue
-  notice as its message, and the process continues the open execution; no restart types anything. The entry session's first input (`ENTRY_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes
+  report first, and messages to a running process keep their own delivery (typed or pulled). When `vibest update`
+  stops a process on an outdated integration, it queues the continue notice as an input; Dispatch resumes the same
+  harness session with it as the launch's first message, and the process continues the interrupted work. The entry session's first input (`ENTRY_FIRST_INPUT` in `session/entry.ts`, given to a harness that takes
   the system prompt in a prompt) is in its launch argv the same way: `startEntry` opens its execution with the
   process, and `entryCommand` builds the line with `Harness.harnessArgv`.
 - Every start names its process: every launch line is `env VIBEST_PROCESS=<n> <identity pairs> <command>`
-  (`Launch.launchLine`), in a new terminal or typed into one it reuses (a restart, or a resume into the terminal its exited harness left), entry
+  (`Launch.launchLine`), in a new terminal or typed into one it reuses (a resume into the terminal its exited harness left), entry
   sessions included. A plugin that keeps state per process (agy's root conversation) needs no special case.
 - Ready for input: the harness definition's `ready` says whose signal counts: `integration`, the plugin's ready report;
   `runtime`, the ready report or the runtime showing the terminal idle (a terminal blocked on a dialog is not ready; the definition's `startup` step answers the dialogs it knows). A process that exits before its execution ends
@@ -173,7 +173,7 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   after subscribing to terminal exits it asks the runtime whether the terminal still runs the session's current
   process, on every poll and on each exit of that terminal. Only the shell counts as gone once the start was
   confirmed (the harness reported ready or the runtime was seen running it); before that it means a typed command has
-  not started yet. A stale exit of the harness a restart in place replaced does not count either. The wait then signals
+  not started yet. A stale exit of the harness a resume in the same terminal replaced does not count either. The wait then signals
   the exit with the process bound, so it is recorded
   once the start releases the session lock instead of after the ready timeout. When a harness exits with an execution it never started working on, the exit notice to
   its creator says so and carries the last 10 lines of its terminal.
@@ -263,19 +263,22 @@ machine, and vibest never installs, prepares or reaches another machine through 
   runtime on A needs to reach B's terminals, sent in `Remote.Hello`), `locate(remote, sessions)` (§3), and the machine hooks
   `connect` and `remove`, with which a runtime plugin keeps its own record of B (an hc machine, a saved herdr
   machine) in step with vibest's machine list. Without them B's rows read "cannot be shown here", and
-  `vibest peek <id> --machine <name>` reads B's terminal through B's vibestd.
+  `vibest peek <id>` reads B's terminal through B's vibestd.
 
 ## 7. Running an Agent on another machine
 
-- `vibest run --machine <name>` (the user or the entry session) sends `Remote.Spawn` to B's vibestd with the project's
-  repository identity, its `HEAD`, and a runtime kind: `--runtime`, else the runtime of the caller's terminal, else
-  that of A's entry session. The caller's environment is not sent; it names a terminal on A. A stores nothing for the
-  session.
-- B starts the agent as a local start in its own runtime of that kind (`NoRuntime` when it has none), with its own
-  `session.start.before` hooks. B finds its checkout of the project by repository identity, needs the `HEAD` commit
-  there ("push first"), and makes the worktree as for a local agent; work comes back by the agent pushing its branch.
-  herdr opens an agent another machine started in its default session `default` (`open`'s `remote`).
-- B reports the agent's results to A's session through B's outbox; `vibest result|send|interrupt|stop|archive|peek <id> --machine <name>` are forwarded to B. A call to a machine that is not connected fails at once; nothing is queued.
+- `vibest run --machine <name>` (a session, the entry session included) writes the session on A with B as its
+  machine, then pushes `remote.sessionSync` to B's vibestd: the same session id, the project's repository identity, its
+  `HEAD`, and a runtime kind: `--runtime`, else the runtime of the caller's terminal, else that of A's entry session.
+  The caller's environment is not sent; it names a terminal on A.
+- B creates a replica with that id and starts it as a local start in its own runtime of that kind (`NoRuntime` when it
+  has none), with its own `session.start.before` hooks. B finds its checkout of the project by repository identity,
+  needs the `HEAD` commit there ("push first"), and makes the worktree as for a local agent; work comes back by the
+  agent pushing its branch. herdr opens an agent another machine started in its default session `default` (`open`'s
+  `remote`). A refusal from B is recorded on A as the first input failing.
+- B reports the agent's results to A's session through B's outbox; `vibest result|send|interrupt|stop|peek <id>` are
+  forwarded to B by the session id, which A knows runs there. A call to a machine that is not connected fails at once;
+  nothing is queued.
 - `session.start.before` on A lists only this machine in `machines[]`, with its runtimes and their `status()`; a hook
   that returns another `machine` does not move the start there. Core checks after the chain that the chosen runtime is
   online here, else refuses with the runtime's reason.

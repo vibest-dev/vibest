@@ -12,7 +12,7 @@ import { piShadow } from "../world/shadow.ts"
 import { recordingModel } from "./delivery.ts"
 import { project } from "./inbox.ts"
 
-const MIN_API_REVISION = 18
+const MIN_API_REVISION = 31
 
 const FLAVOR = "com.superlogical.terminal.shell"
 

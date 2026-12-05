@@ -5,6 +5,7 @@ import { AttentionStore } from "@vibest/core/attention/store"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
+import { HandoffPort } from "@vibest/core/dispatch/handoff-port"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -171,6 +172,7 @@ export const pluginsHost = (
       RemoteStore.node,
       Harnesses.node,
       Hooks.node,
+      HandoffPort.node,
       Runtimes.node,
       Sends.node,
       SessionLive.node,
@@ -247,7 +249,11 @@ const defaultSsh = Layer.succeed(RepositoryUrl.Service, { hostName: (alias) => E
 const defaultTransport = Layer.succeed(Machines.MachineTransport, noTransport)
 
 const sessionsDecorated = (
-  decorate: (sessions: Session.Interface, sessionStore: SessionStore.Interface) => Session.Interface,
+  decorate: (
+    sessions: Session.Interface,
+    sessionStore: SessionStore.Interface,
+    bus: Bus.Interface,
+  ) => Session.Interface,
 ) =>
   Session.node.replace(
     LayerNode.make({
@@ -255,10 +261,10 @@ const sessionsDecorated = (
       layer: Layer.effect(
         Session.Service,
         Effect.gen(function* () {
-          return decorate(yield* Session.make, yield* SessionStore.Service)
+          return decorate(yield* Session.make, yield* SessionStore.Service, yield* Bus.Service)
         }),
       ),
-      deps: Session.deps,
+      deps: [...Session.deps, Bus.node],
     }),
   )
 
@@ -410,7 +416,11 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly harnesses?: ReadonlyArray<HarnessDefinition>
   readonly sshHosts?: Readonly<Record<string, string>>
   readonly transport?: Machines.MachineTransport["Service"]
-  readonly sessions?: (sessions: Session.Interface, sessionStore: SessionStore.Interface) => Session.Interface
+  readonly sessions?: (
+    sessions: Session.Interface,
+    sessionStore: SessionStore.Interface,
+    bus: Bus.Interface,
+  ) => Session.Interface
   readonly identity?: ServerIdentity
   readonly version?: string
   readonly machineKind?: MachineKind
@@ -495,6 +505,7 @@ export const restartSessions = Effect.gen(function* () {
     SessionStore.node.replace(Layer.succeed(SessionStore.Service, yield* SessionStore.Service)),
     InboxStore.node.replace(Layer.succeed(InboxStore.Service, yield* InboxStore.Service)),
     RemoteStore.node.replace(Layer.succeed(RemoteStore.Service, yield* RemoteStore.Service)),
+    Identity.node.replace(Layer.succeed(Identity.Service, yield* Identity.Service)),
     IssueStore.node.replace(Layer.succeed(IssueStore.Service, yield* IssueStore.Service)),
     AttentionStore.node.replace(Layer.succeed(AttentionStore.Service, yield* AttentionStore.Service)),
     Drain.node.replace(Layer.succeed(Drain.Service, yield* Drain.Service)),

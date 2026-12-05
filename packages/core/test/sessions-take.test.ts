@@ -10,7 +10,7 @@ import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { HARNESSES, PULLING_PI } from "@vibest/testkit/harnesses"
 import { until } from "@vibest/testkit/observe"
 import { makeRepository, restartSessions } from "@vibest/testkit/session"
-import { spawnInput, test as plainTest } from "@vibest/testkit/sessions-helpers"
+import { runInput, test as plainTest } from "@vibest/testkit/sessions-helpers"
 import { Effect, Fiber, FileSystem, Ref } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -39,7 +39,7 @@ const entryAsked = Effect.gen(function* () {
   )
 
   yield* herdr.seedAgent("test/coord")
-  const { id } = yield* sessions.spawn(yield* spawnInput(repo))
+  const { id } = yield* sessions.run(yield* runInput(repo))
   yield* until(sessionStore.getSession(id), (row) => !!row && (row.process?.placedAt ?? null) !== null)
   yield* inboxStore.insertSend(entry.sessionId, "a question", { type: "agent", session: id })
 
@@ -301,7 +301,7 @@ describe.concurrent("an idle session takes its next batch", () => {
       const repo = yield* makeRepository
       yield* processes.set(60_000, "alive")
       yield* Ref.set(herdr.onStarted, (session) => sessionStore.patchLive(session, { ready: 1, pid: 60_000 }))
-      const { id } = yield* sessions.spawn(yield* spawnInput(repo, "pulling-pi"))
+      const { id } = yield* sessions.run(yield* runInput(repo, "pulling-pi"))
       yield* until(sessionStore.getSession(id), (row) => !!row && (row.process?.placedAt ?? null) !== null)
       const first = yield* sessionStore.openExecution(id)
       assert.isDefined(first)

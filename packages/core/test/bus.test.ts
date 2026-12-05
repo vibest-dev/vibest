@@ -55,7 +55,16 @@ const story = Effect.gen(function* () {
       )
       yield* emit(
         SessionEvent.Created,
-        { sessionId: MAIN, project: P, agent: "main", name: "main", directory: "" },
+        {
+          sessionId: MAIN,
+          project: P,
+          agent: "main",
+          name: "main",
+          directory: "",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
+        },
         { at: 210 },
       )
       yield* emit(SessionEvent.DirectoryChanged, { sessionId: MAIN, directory: "/w/app" }, { at: 212 })
@@ -86,7 +95,17 @@ const story = Effect.gen(function* () {
 
       yield* emit(
         SessionEvent.Created,
-        { sessionId: SUB, project: P, agent: "subagent", name: "tests", directory: "/w/app/wt", parent: MAIN },
+        {
+          sessionId: SUB,
+          project: P,
+          agent: "subagent",
+          name: "tests",
+          directory: "/w/app/wt",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
+          parent: MAIN,
+        },
         { at: 300 },
       )
 
@@ -185,6 +204,9 @@ const story = Effect.gen(function* () {
           agent: "subagent",
           name: "remote",
           directory: "/src/app",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
           origin: { remote: PEER, project: OTHER_PROJECT, session: MAIN },
         },
         { at: 500 },
@@ -462,6 +484,9 @@ describe("projectors", () => {
             agent: "subagent",
             name: "s",
             directory: "",
+            harness: "claude",
+            runtime: "herdr",
+            machine: "",
           })
 
           const id = 1
@@ -769,6 +794,9 @@ describe("bus", () => {
             agent: "main",
             name: "main",
             directory: "",
+            harness: "claude",
+            runtime: "herdr",
+            machine: "",
           })
           yield* bus.publish(SessionEvent.Renamed, { sessionId: MAIN, name: "again" })
         }),
@@ -792,6 +820,9 @@ describe("bus", () => {
             agent: "main",
             name: "main",
             directory: "",
+            harness: "claude",
+            runtime: "herdr",
+            machine: "",
           })
           yield* bus.publish(SessionEvent.InboxEnqueued, {
             sessionId: MAIN,
@@ -839,6 +870,9 @@ describe("bus", () => {
             agent: "main",
             name: "main",
             directory: "",
+            harness: "claude",
+            runtime: "herdr",
+            machine: "",
           })
           yield* bus.publish(ProcessEvent.Started, {
             sessionId: MAIN,

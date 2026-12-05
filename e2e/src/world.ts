@@ -624,7 +624,7 @@ export class World {
       expect(typed.code === 0, `hc send: ${typed.stderr}${typed.stdout}`)
     } else {
       const session = input.session ?? this.herdrSession
-      const socket = input.socket ?? (await this.ensureHerdr(session, this.env()))
+      const socket = input.socket ?? (await this.ensureHerdr(session, this.env(input.processEnv)))
       const workspace = await herdr(socket, "workspace.create", { cwd, focus: false, label: "project" })
       const workspaceId = (workspace.workspace as { workspace_id: string }).workspace_id
 

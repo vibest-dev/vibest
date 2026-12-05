@@ -104,11 +104,6 @@ export const CAPABILITIES = {
   remoteWatch: true,
   events: true,
   projects: true,
-  spawnRuntime: true,
-  spawnFiles: true,
-  remoteSpawnFiles: true,
-  remoteSpawnRepositories: true,
-  remoteSpawnProject: true,
   projectClone: true,
   load: true,
   agents: true,
@@ -118,6 +113,4 @@ export const CAPABILITIES = {
   codemode: true,
   automation: true,
   harnessSetup: true,
-  spawnIssue: true,
-  steer: true,
 } as const

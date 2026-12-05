@@ -36,7 +36,7 @@ fn ls_default_and_all_flags_transform_titled_and_send_cli_headers() {
         assert_eq!(req.route, expected_route);
         assert_eq!(
             req.headers.get("vibest-protocol").map(String::as_str),
-            Some("21")
+            Some("22")
         );
         assert_eq!(
             req.headers.get("vibest-caller").map(String::as_str),
@@ -111,7 +111,7 @@ fn ls_from_agent_session_sends_full_session_headers() {
 }
 
 #[test]
-fn result_supports_optional_machine_and_formats_titled_and_errors() {
+fn result_formats_titled_and_errors() {
     let dir = TempDir::new("result");
     let sock = dir.0.join("vibest.sock");
     let sentinel = dir.0.join("cli-invoked");
@@ -122,14 +122,14 @@ fn result_supports_optional_machine_and_formats_titled_and_errors() {
     let server = spawn_one_shot_server(&sock, "200 OK", body);
 
     let out = base_command(&dir.0, &stub, &dir.0)
-        .args(["result", "--machine", "mini", "ses_abc"])
+        .args(["result", "ses_abc"])
         .output()
         .expect("run vibest result");
     let req = server.join().expect("join server");
 
     assert!(out.status.success(), "failed: {:?}", out);
     assert!(!sentinel.exists());
-    assert_eq!(req.route, "/api/session/ses_abc?machine=mini");
+    assert_eq!(req.route, "/api/session/ses_abc");
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         "{\"title\":\"Check tests\",\"id\":\"ses_abc\",\"agent\":\"general\",\"reply\":null}\n"
@@ -166,14 +166,14 @@ fn peek_handles_query_params_and_stderr_terminal_and_view_notices() {
     let server = spawn_one_shot_server(&sock, "200 OK", body);
 
     let out = base_command(&dir.0, &stub, &dir.0)
-        .args(["peek", "ses_9", "-n", "40", "--machine=box"])
+        .args(["peek", "ses_9", "-n", "40"])
         .output()
         .expect("run vibest peek");
     let req = server.join().expect("join server");
 
     assert!(out.status.success(), "failed: {:?}", out);
     assert!(!sentinel.exists());
-    assert_eq!(req.route, "/api/session/ses_9/peek?machine=box&lines=40");
+    assert_eq!(req.route, "/api/session/ses_9/peek?lines=40");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "line 1\nline 2\n");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
