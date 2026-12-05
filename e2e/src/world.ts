@@ -863,7 +863,8 @@ export const entryInLs = <A extends { agent: string }>(w: World, cwd: string, ti
   waitForEntryInLs<A>(w, cwd, timeoutMs, () => true)
 
 export const entryIdInLs = async (w: World, cwd: string, timeoutMs: number) =>
-  (await waitForEntryInLs<{ agent: string; id: string }>(w, cwd, timeoutMs, (entry) => entry.id !== "")).id
+  (await waitForEntryInLs<{ agent: string; id?: string | null }>(w, cwd, timeoutMs, (entry) => (entry.id ?? "") !== ""))
+    .id!
 
 export const paneOf = (w: World, id: string) =>
   herdrPane(
