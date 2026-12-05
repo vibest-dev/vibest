@@ -2,14 +2,13 @@ import { Agents } from "@vibest/core/agent/registry"
 import { Mcp } from "@vibest/core/mcp"
 import { Session } from "@vibest/core/session"
 import { VibestApi } from "@vibest/protocol/api"
-import { Forbidden } from "@vibest/protocol/errors"
 import { UserCaller } from "@vibest/protocol/middleware"
-import { CALLER_HEADER, CWD_HEADER, REPOSITORY_HEADER } from "@vibest/protocol/protocol"
+import { CWD_HEADER, REPOSITORY_HEADER } from "@vibest/protocol/protocol"
 import { Effect } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 
-import { reader } from "../gates.ts"
+import { askedHere, reader } from "../gates.ts"
 import { Remote } from "../machine/remote.ts"
 
 export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (handlers) =>
@@ -26,11 +25,7 @@ export const AgentHandler = HttpApiBuilder.group(VibestApi, "server.agent", (han
           const header = reader(request.headers)
 
           if (machine !== undefined) {
-            if (header(CALLER_HEADER) === "remote")
-              return yield* new Forbidden({
-                method: "agent.list",
-                message: "a remote asks for this machine's agents only",
-              })
+            yield* askedHere("agent.list", "agents")
 
             return yield* remote.agents(machine)
           }

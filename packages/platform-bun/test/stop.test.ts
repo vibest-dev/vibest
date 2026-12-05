@@ -1,5 +1,5 @@
-import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect, protocolHeaders } from "@vibest/client/client"
+import { assert, describe } from "@effect/vitest"
+import { cliHeaders, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { executionStateOf } from "@vibest/core/database/rows"
 import { Inbox } from "@vibest/core/inbox"
@@ -9,9 +9,7 @@ import { Drain } from "@vibest/core/runtime/drain"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import { Layout } from "@vibest/schema/layout"
 import { ServerHandlers } from "@vibest/server/handlers/server"
-import * as Server from "@vibest/server/server"
 import {
   authed,
   CLAUDE,
@@ -20,34 +18,23 @@ import {
   PI,
   FakeProcesses,
   makeRepository,
-  testLayer,
   type TestOptions,
   type TestServices,
   until,
   untilVirtual,
   writeEnd,
 } from "@vibest/testkit/fakes"
-import { asEntry } from "@vibest/testkit/rpc-helpers"
-import { Cause, Deferred, Effect, Exit, Fiber, Layer, Option, type Schema, type Scope, Stream } from "effect"
-
-import * as Platform from "#platform"
+import { asEntry, client, test as rpcTest } from "@vibest/testkit/rpc-helpers"
+import { Cause, Deferred, Effect, Exit, Fiber, Option, type Schema, type Scope, Stream } from "effect"
 
 const INSTANCE = "00000000-0000-4000-8000-000000000001"
-
-const serve = (options: TestOptions = {}) =>
-  Server.layer.pipe(
-    Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-    Layer.provideMerge(Project.layer),
-    Layer.provideMerge(testLayer({ ...options, identity: { instance: INSTANCE } })),
-  )
 
 const test = <E>(
   name: string,
   program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>,
-  options?: TestOptions,
-) => it.effect(name, () => program.pipe(Effect.provide(serve(options))))
+  options: TestOptions = {},
+) => rpcTest(name, program, { ...options, identity: { instance: INSTANCE } })
 
-const client = Effect.flatMap(Layout, (layout) => connect(layout.socket))
 const cli = (repo: string) => Effect.map(client, (c) => authed(c, cliHeaders(repo)))
 
 const errorOf = <A, E>(exit: Exit.Exit<A, E>) =>

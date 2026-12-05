@@ -19,7 +19,7 @@ import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { directoryLock, SessionLocks } from "./locks.ts"
 import * as Release from "./release.ts"
-import { SessionStore } from "./store.ts"
+import { SessionStore, requireSession } from "./store.ts"
 
 export * as Archive from "./archive.ts"
 
@@ -46,15 +46,6 @@ export const make = Effect.gen(function* () {
   const live = (session: SessionRow) => runtimes.route(runtimeOf(session))
   const dropQueue = inbox.dropQueue
 
-  const getRow = (id: string) =>
-    sessionStore
-      .getSession(id)
-      .pipe(
-        Effect.flatMap((session) =>
-          session ? Effect.succeed(session) : Effect.fail(new NoSuchSession({ id, message: `no session ${id}` })),
-        ),
-      )
-
   const otherSessionAt = (session: SessionRow, terminal: Terminal) =>
     sessionStore.processesAt(runtimeOf(session), terminal).pipe(
       Effect.map((processes) => {
@@ -69,7 +60,7 @@ export const make = Effect.gen(function* () {
 
   const archiveOwned = (id: string, options: { readonly keepWorktree?: boolean | undefined }) =>
     Effect.gen(function* () {
-      let session = yield* getRow(id)
+      let session = yield* requireSession(sessionStore, id)
       const h = session.process === null ? undefined : yield* live(session)
       const recorded = terminalOf(session)
       const owned = yield* ownTerminal(session)
@@ -93,14 +84,14 @@ export const make = Effect.gen(function* () {
           )
         }
 
-        session = yield* getRow(id)
+        session = yield* requireSession(sessionStore, id)
       }
 
       if (!archived(session)) {
         yield* sessionStore.archive(id)
         yield* dropQueue(session, "it was archived")
 
-        session = yield* getRow(id)
+        session = yield* requireSession(sessionStore, id)
       }
 
       yield* fs
@@ -135,11 +126,11 @@ export const make = Effect.gen(function* () {
     })
 
   const archiveLocked = (id: string, options: { readonly keepWorktree?: boolean | undefined }) =>
-    Effect.flatMap(getRow(id), (session) => terminalLocked(session)(archiveOwned(id, options)))
+    Effect.flatMap(requireSession(sessionStore, id), (session) => terminalLocked(session)(archiveOwned(id, options)))
 
   const archive = Effect.fn("Archive.archive")(
     function* (id: string, options: { readonly keepWorktree?: boolean | undefined } = {}) {
-      const row = yield* getRow(id)
+      const row = yield* requireSession(sessionStore, id)
 
       if (row.choice.machine !== "") {
         if (!archived(row)) yield* sessionStore.archive(id)
@@ -163,11 +154,11 @@ export const make = Effect.gen(function* () {
   )
 
   const stop = Effect.fn("Archive.stop")(function* (id: string, by: Sender, idleSince?: number) {
-    const known = yield* getRow(id)
+    const known = yield* requireSession(sessionStore, id)
 
     return yield* locked(id)(
       Effect.gen(function* () {
-        const session = yield* getRow(id)
+        const session = yield* requireSession(sessionStore, id)
 
         if (archived(session)) return yield* new NoSuchSession({ id, message: `${id} was archived` })
 
@@ -238,7 +229,7 @@ export const make = Effect.gen(function* () {
   const finishArchive = Effect.fn("Archive.finishArchive")((id: string) =>
     locked(id)(
       Effect.gen(function* () {
-        const session = yield* getRow(id)
+        const session = yield* requireSession(sessionStore, id)
 
         if (!archived(session) || exitedAt(session) !== null) return
         const h = yield* live(session)

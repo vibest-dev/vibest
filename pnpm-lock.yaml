@@ -374,6 +374,9 @@ importers:
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema
+      '@vibest/testkit':
+        specifier: workspace:*
+        version: link:../testkit
 
   packages/harness-claude:
     devDependencies:
@@ -392,12 +395,18 @@ importers:
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema
+      '@vibest/testkit':
+        specifier: workspace:*
+        version: link:../testkit
 
   packages/harness-grok:
     devDependencies:
       '@vibest/schema':
         specifier: workspace:*
         version: link:../schema
+      '@vibest/testkit':
+        specifier: workspace:*
+        version: link:../testkit
 
   packages/harness-pi:
     dependencies:
@@ -677,6 +686,9 @@ importers:
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
 
   packages/schema:
     dependencies:

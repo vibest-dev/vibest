@@ -10,12 +10,17 @@ import { Cause, Effect, Exit, Layer, Option, type Scope } from "effect"
 
 import { authed, projectOf, testLayer, type TestOptions, type TestServices } from "./fakes.ts"
 
+const socketServer = Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))
+
 export const served = (options?: TestOptions) =>
   Server.layer.pipe(
-    Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
+    Layer.provide(socketServer),
     Layer.provideMerge(Project.layer),
     Layer.provideMerge(testLayer(options)),
   )
+
+export const servedOnTestLayer = (options?: TestOptions) =>
+  Server.layer.pipe(Layer.provide(socketServer), Layer.provideMerge(testLayer(options)))
 
 export const test = <E>(
   name: string,
@@ -55,6 +60,22 @@ export const asEntry = (raw: Effect.Success<typeof client>, repositoryRoot: stri
       )).sessionId
 
     return authed(raw, sessionHeaders({ sessionId: entry, repositoryRoot, projectId }))
+  })
+
+export const asClaimedEntry = (repositoryRoot: string, paneId: string) =>
+  Effect.gen(function* () {
+    const raw = yield* client
+
+    const launched = yield* asCli(raw, repositoryRoot)["server.session"]["session.claim"]({
+      payload: {
+        agent: "coordinator",
+        harness: "pi",
+        fresh: false,
+        terminal: { id: `test/${paneId}` },
+      },
+    })
+
+    return yield* asSession(raw, launched.sessionId, repositoryRoot)
   })
 
 export const failureTag = <A, E extends { readonly _tag: string }>(exit: Exit.Exit<A, E>) =>
