@@ -31,7 +31,7 @@ const inboxFrom = (w: World, sender: string) =>
 const S67: Check = {
   id: "S67",
   title:
-    "vibest run --with links sessions at spawn and names the linked target in the system prompt; vibest session link and unlink control directed messaging between siblings; unlinked and archived targets are refused",
+    "vibest run --with links sessions at run and names the linked target in the system prompt; vibest session link and unlink control directed messaging between siblings; unlinked and archived targets are refused",
   run: async (w) => {
     needs()
     const entryModel = recordingModel(() => reply("ok"))

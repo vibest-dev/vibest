@@ -277,7 +277,7 @@ const AUTOMATION_CREATE_PARAMS: &[ParamSpec] = &[
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
         "agent",
-        "Target agent definition to spawn a child session",
+        "Target agent definition to run a child session",
     )),
 ];
 

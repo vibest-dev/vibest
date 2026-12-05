@@ -23,7 +23,7 @@ describe("vibest.sock legacy and edge cases", () => {
       const cli = asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -32,7 +32,7 @@ describe("vibest.sock legacy and edge cases", () => {
         (row) => (row?.process?.placedAt ?? null) !== null && row?.openExecution !== null,
       )
       yield* sessionStore.endExecution(id, { outcome: "lost" }, undefined)
-      const got = yield* cli["server.session"]["session.get"]({ params: { id }, query: {} })
+      const got = yield* cli["server.session"]["session.get"]({ params: { id } })
       assert.strictEqual(got.reply?.status, "lost")
       assert.strictEqual(got.reply?.endedAt, null)
     }),

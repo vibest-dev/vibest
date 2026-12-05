@@ -177,9 +177,9 @@ fn renders_exact_usage_errors_and_suggestions() {
         )
     );
     assert_eq!(
-        usage_messages(&["send", "ses_1", "--machine", "a", "--machine", "b"]),
+        usage_messages(&["handoff", "ses_1", "--machine", "a", "--machine", "b"]),
         (
-            vec!["vibest", "send"],
+            vec!["vibest", "handoff"],
             vec![
                 "Invalid value for flag --machine: \"2 occurrences\". Expected: at most 1 value"
                     .to_string()

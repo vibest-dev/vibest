@@ -68,6 +68,15 @@ export const issueSql = (sql: SqlClient.SqlClient) => {
         Effect.flatMap((rows) => toInfo(rows[0]!)),
       ),
 
+    numbersOf: (sessionIds: ReadonlyArray<string>) =>
+      sessionIds.length === 0
+        ? Effect.succeed([])
+        : sql<{
+            session: string
+            number: number
+          }>`SELECT j.value AS session, i.number FROM issue i, json_each(i.sessions) j
+            WHERE ${sql.in("j.value", sessionIds)} ORDER BY i.number`.pipe(Effect.orDie),
+
     list: (projectId: string, status?: Issue.Status) =>
       sql<IssueRow>`${select} WHERE project_id = ${projectId}
         ${status === undefined ? sql`` : sql`AND status = ${status}`} ORDER BY number`.pipe(

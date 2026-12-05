@@ -6,10 +6,12 @@ import {
   PublicEvents,
   type PublicEventType,
 } from "@vibest/schema/durable-event-manifest"
+import { messageOf } from "@vibest/schema/error"
 import { Effect, Predicate, type Scope, Stream } from "effect"
 
 import { Agents } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
+import { HandoffPort } from "../dispatch/handoff-port.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Subscriptions } from "../harness/subscriptions.ts"
 import { Runtimes } from "../runtime/registry.ts"
@@ -60,6 +62,7 @@ const sessionsFor = (
   summaries: Summaries.Interface,
   sends: Sends.Interface,
   archive: Archive.Interface,
+  handoffPort: HandoffPort.Interface,
   hook: VibestPlugin.SessionDomain["hook"],
   plugin: string,
 ): VibestPlugin.SessionDomain => ({
@@ -76,6 +79,11 @@ const sessionsFor = (
     archive.stop(id, { type: "plugin", plugin }, options?.idleSince).pipe(
       Effect.map((out) => out.stopped),
       Effect.mapError((e) => new VibestPlugin.SessionStopFailed({ message: e.message })),
+    ),
+  handoff: (id, choice) =>
+    handoffPort.handoff(id, choice, { type: "plugin", plugin }).pipe(
+      Effect.map((out) => out.message),
+      Effect.mapError((e) => new VibestPlugin.SessionHandoffFailed({ message: messageOf(e) })),
     ),
 })
 
@@ -96,6 +104,7 @@ export const make = Effect.gen(function* () {
   const summaries = yield* Summaries.Service
   const sends = yield* Sends.Service
   const archive = yield* Archive.Service
+  const handoffPort = yield* HandoffPort.Service
 
   return ({ plugin, activation, options, stats }: Input): VibestPlugin.Context => {
     const register = <N extends Hooks.Name>(
@@ -144,7 +153,7 @@ export const make = Effect.gen(function* () {
       harness: { transform: harnesses.transform },
       subscription: { report: (input) => subscriptions.report(input) },
       event: { subscribe: factsFor(bus, plugin) },
-      session: sessionsFor(summaries, sends, archive, hook, plugin),
+      session: sessionsFor(summaries, sends, archive, handoffPort, hook, plugin),
     }
   }
 })

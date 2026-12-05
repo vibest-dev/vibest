@@ -8,7 +8,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { until, writeEnd } from "@vibest/testkit/observe"
 import { makeRepository } from "@vibest/testkit/session"
-import { harnessOf, spawnInput, spawnWorking, sqlNotices, test, limited } from "@vibest/testkit/sessions-helpers"
+import { harnessOf, runInput, runWorking, sqlNotices, test, limited } from "@vibest/testkit/sessions-helpers"
 import { Effect, HashMap } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -21,7 +21,7 @@ describe.concurrent("Session", () => {
       const sessionStore = yield* SessionStore.Service
       const inboxStore = yield* InboxStore.Service
       const opening = yield* herdr.hold("open")
-      const { id } = yield* (yield* Session.Service).spawn(yield* spawnInput(yield* makeRepository))
+      const { id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
       yield* opening.reached
       yield* opening.release("rate_limit: usage limit reached")
       yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
@@ -47,7 +47,7 @@ describe.concurrent("Session", () => {
       const herdr = yield* FakeRuntime
       const sql = yield* SqlClient.SqlClient
       const resetTime = Date.parse("2099-01-01T00:00:00.000Z")
-      const { id, row: started, sessions, sessionStore } = yield* spawnWorking(yield* makeRepository, "cursor")
+      const { id, row: started, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "cursor")
       const pane = (yield* herdr.agent(id))!.terminal
       yield* (yield* Subscriptions.Service).report({
         harness: "cursor",
@@ -92,9 +92,9 @@ describe.concurrent("Session", () => {
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
-      const aborted = yield* spawnWorking(repo)
-      const missing = yield* spawnWorking(repo)
-      const lost = yield* spawnWorking(repo)
+      const aborted = yield* runWorking(repo)
+      const missing = yield* runWorking(repo)
+      const lost = yield* runWorking(repo)
       yield* (yield* Subscriptions.Service).report({ harness: "pi", limits: [limited] })
 
       const fail = (

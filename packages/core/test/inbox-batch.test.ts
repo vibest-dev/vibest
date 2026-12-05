@@ -38,4 +38,30 @@ describe("nextBatch", () => {
       [1, 2],
     )
   })
+
+  it("takes a steered message alone", () => {
+    const pending = [
+      { ...row(3, { type: "user" }), steer: true as const },
+      row(1, { type: "user" }),
+      row(2, { type: "user" }),
+    ]
+
+    assert.deepStrictEqual(
+      nextBatch(pending).map((r) => r.id),
+      [3],
+    )
+  })
+
+  it("ends a batch before a steered message, so a handoff notice taken first never carries it", () => {
+    const pending = [
+      row(1, { type: "vibest" }),
+      { ...row(3, { type: "vibest" }), steer: true as const },
+      row(2, agent("ses_a")),
+    ]
+
+    assert.deepStrictEqual(
+      nextBatch(pending).map((r) => r.id),
+      [1],
+    )
+  })
 })
