@@ -56,11 +56,15 @@ export type Links = {
 
 type Forwarded<A, E> = (client: PipeClient, at: At) => Effect.Effect<A, E>
 
-const REFUSED = [
-  ["env", "--env"],
-  ["share", "--share"],
-  ["runtimeSession", "--session"],
-] as const
+const refusedOnAnotherMachine = (input: RunPayload) =>
+  [
+    input.env !== undefined ? "--env is not sent to another machine" : undefined,
+    input.worktree !== undefined
+      ? "--worktree does not go with --machine: the directory is on this machine"
+      : undefined,
+    input.split !== undefined ? "--split does not go with --machine: its pane is on this machine" : undefined,
+    input.runtimeSession !== undefined ? "--session is not sent to another machine" : undefined,
+  ].filter((line) => line !== undefined)
 
 type Away = { readonly machine: ListedMachine; readonly sessions: ReadonlyArray<SessionInfo> }
 
@@ -515,10 +519,9 @@ const make = Effect.gen(function* () {
       from: { readonly project: string; readonly session: string },
       links: Links,
     ) {
-      const refused = REFUSED.flatMap(([key, flag]) => (input[key] !== undefined ? [flag] : []))
+      const refused = refusedOnAnotherMachine(input)
 
-      if (refused.length > 0)
-        return yield* new MachineFailed({ message: `${refused.join(", ")} is not sent to another machine` })
+      if (refused.length > 0) return yield* new MachineFailed({ message: refused.join("; ") })
       const bytes = new TextEncoder().encode(input.prompt).length
 
       if (bytes > PROMPT_MAX) return yield* new PromptTooLarge({ bytes })

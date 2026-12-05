@@ -11,14 +11,14 @@ import { Deferred, Effect, Fiber, FileSystem, HashMap } from "effect"
 import { TestClock } from "effect/testing"
 
 describe.concurrent("Session", () => {
-  const sharersOfDirectory = (ownerId: string) =>
+  const sessionsInDirectory = (ownerId: string) =>
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
-      const shared = yield* sessionStore.sessionDirectory(ownerId)
+      const directory = yield* sessionStore.sessionDirectory(ownerId)
 
       return yield* Effect.filter(
         (yield* sessionStore.listSessions({ stopped: true })).filter((s) => s.id !== ownerId),
-        (s) => sessionStore.sessionDirectory(s.id).pipe(Effect.map((d) => d === shared)),
+        (s) => sessionStore.sessionDirectory(s.id).pipe(Effect.map((d) => d === directory)),
       )
     })
 
@@ -53,7 +53,7 @@ describe.concurrent("Session", () => {
   const parked = parkedInsert()
 
   test(
-    "owner archive cannot delete a clean worktree while run --share is admitted",
+    "owner archive cannot delete a clean worktree while run --worktree is admitted",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
@@ -66,7 +66,7 @@ describe.concurrent("Session", () => {
       const split = yield* herdr.hold("open")
       const reset = Effect.all([cwd.release(), split.release(), parked.release], { discard: true }).pipe(Effect.ignore)
       yield* Effect.gen(function* () {
-        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), share: owner.id }))
+        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id }))
 
         yield* parked.reached
         const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
@@ -78,7 +78,7 @@ describe.concurrent("Session", () => {
 
         if (listed) {
           yield* parked.release
-          yield* until(sharersOfDirectory(owner.id), (rows) => rows.length === 1)
+          yield* until(sessionsInDirectory(owner.id), (rows) => rows.length === 1)
           yield* cwd.release()
           const archived = (yield* Fiber.join(archiving))!
           const exists = yield* fs.exists(worktree)
@@ -92,11 +92,11 @@ describe.concurrent("Session", () => {
 
         assert.isUndefined(archiving.pollUnsafe())
         yield* parked.release
-        yield* until(sharersOfDirectory(owner.id), (rows) => rows.length === 1)
+        yield* until(sessionsInDirectory(owner.id), (rows) => rows.length === 1)
         yield* cwd.release()
         const archived = (yield* Fiber.join(archiving))!
         assert.strictEqual(archived.worktree, "kept")
-        assert.include(archived.reasons.join("\n"), (yield* sharersOfDirectory(owner.id))[0]!.id)
+        assert.include(archived.reasons.join("\n"), (yield* sessionsInDirectory(owner.id))[0]!.id)
         assert.isTrue(yield* fs.exists(worktree))
         yield* split.release()
         yield* Fiber.join(starting)
@@ -115,7 +115,7 @@ describe.concurrent("Session", () => {
       const worktree = yield* sessionWorktree(owner.id)
       const split = yield* herdr.hold("open")
       yield* Effect.gen(function* () {
-        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), share: owner.id }))
+        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id }))
 
         yield* split.reached
         const admitted = yield* Fiber.join(starting)
@@ -130,16 +130,16 @@ describe.concurrent("Session", () => {
         assert.isTrue(yield* fs.exists(worktree))
       }).pipe(Effect.ensuring(split.release().pipe(Effect.ignore)))
       yield* until(
-        owner.sessionStore.getSession((yield* sharersOfDirectory(owner.id))[0]!.id),
+        owner.sessionStore.getSession((yield* sessionsInDirectory(owner.id))[0]!.id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
       )
     }),
   )
 
-  const parkedBehindShare = parkedInsert()
+  const parkedAtInsert = parkedInsert()
 
   test(
-    "run --share of an exited session takes the directory's lock, so another archive cannot delete the shared tree",
+    "run --worktree of an exited session takes the directory's lock, so another archive cannot delete the tree",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
@@ -147,7 +147,7 @@ describe.concurrent("Session", () => {
       const repo = yield* makeRepository
       const owner = yield* idleSession(repo)
       const worktree = yield* sessionWorktree(owner.id)
-      const mid = yield* owner.sessions.run({ ...(yield* runInput(repo)), share: owner.id })
+      const mid = yield* owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id })
       yield* until(
         owner.sessionStore.getSession(mid.id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
@@ -156,17 +156,17 @@ describe.concurrent("Session", () => {
       yield* herdr.runtime.close({ id: midPane })
       yield* owner.sessionStore.endProcess(mid.id, "exited")
       yield* owner.sessionStore.setStatus(mid.id, "unknown")
-      yield* parkedBehindShare.arm
+      yield* parkedAtInsert.arm
       const cwd = yield* processes.holdCwd()
       const split = yield* herdr.hold("open")
 
-      const reset = Effect.all([cwd.release(), split.release(), parkedBehindShare.release], { discard: true }).pipe(
+      const reset = Effect.all([cwd.release(), split.release(), parkedAtInsert.release], { discard: true }).pipe(
         Effect.ignore,
       )
 
       yield* Effect.gen(function* () {
-        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), share: mid.id }))
-        yield* parkedBehindShare.reached
+        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), worktree: mid.id }))
+        yield* parkedAtInsert.reached
         const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
 
         const listed = yield* Effect.race(
@@ -175,19 +175,17 @@ describe.concurrent("Session", () => {
         )
 
         if (listed) {
-          yield* parkedBehindShare.release
-          yield* until(sharersOfDirectory(owner.id), (rows) =>
+          yield* parkedAtInsert.release
+          yield* until(sessionsInDirectory(owner.id), (rows) =>
             rows.some((s) => s.id !== mid.id && exitedAt(s) === null),
           )
           yield* cwd.release()
           const archived = (yield* Fiber.join(archiving))!
-          assert.fail(
-            "owner archive listed before share-of-share insert and removed the tree: worktree=" + archived.worktree,
-          )
+          assert.fail("owner archive listed before the join insert and removed the tree: worktree=" + archived.worktree)
         }
 
-        yield* parkedBehindShare.release
-        yield* until(sharersOfDirectory(owner.id), (rows) => rows.some((s) => s.id !== mid.id))
+        yield* parkedAtInsert.release
+        yield* until(sessionsInDirectory(owner.id), (rows) => rows.some((s) => s.id !== mid.id))
         yield* cwd.release()
         const archived = (yield* Fiber.join(archiving))!
         assert.strictEqual(archived.worktree, "kept")
@@ -196,11 +194,11 @@ describe.concurrent("Session", () => {
         yield* Fiber.join(starting)
       }).pipe(Effect.ensuring(reset))
     }),
-    parkedBehindShare.options,
+    parkedAtInsert.options,
   )
 
   test(
-    "a failed share launch closes only the new split pane and leaves the owner's pane and worktree",
+    "a failed --worktree --split launch closes only the new pane and leaves the owner's pane and worktree",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
@@ -210,8 +208,15 @@ describe.concurrent("Session", () => {
       const ownerPane = (yield* herdr.agent(owner.id))!.terminal
       const closesBefore = (yield* herdr.callsTo("close")).map((c) => c.terminal)
       const created = (yield* herdr.callsTo("open")).length
+
       const held = yield* herdr.hold("open")
-      const { id } = yield* owner.sessions.run({ ...(yield* runInput(repo, "claude")), share: owner.id })
+
+      const { id } = yield* owner.sessions.run({
+        ...(yield* runInput(repo, "claude")),
+        worktree: owner.id,
+        split: owner.id,
+      })
+
       yield* held.reached
       yield* held.release("failed")
       yield* until(owner.sessionStore.getSession(id), (w) => !!w && exitedAt(w) !== null)
@@ -238,5 +243,34 @@ describe.concurrent("Session", () => {
       assert.strictEqual(yield* owner.sessionStore.currentProcessId(id), reporter)
       assert.strictEqual(yield* (yield* Integration.Service).ready(id, 4242, undefined, reporter), reporter)
     }),
+  )
+
+  test(
+    "run --worktree and --split refuse a session that is not there or was archived",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const owner = yield* idleSession(repo)
+      const input = yield* runInput(repo)
+      const missing = yield* Effect.flip(owner.sessions.run({ ...input, worktree: "ses_missing" }))
+      assert.include(missing.message, "--worktree ses_missing: no session ses_missing")
+      const missingSplit = yield* Effect.flip(owner.sessions.run({ ...input, split: "ses_missing" }))
+      assert.include(missingSplit.message, "--split ses_missing: no session ses_missing")
+      yield* owner.sessions.archive(owner.id)
+      const archived = yield* Effect.flip(owner.sessions.run({ ...input, worktree: owner.id }))
+      assert.include(archived.message, `--worktree ${owner.id}: it was archived`)
+      const archivedSplit = yield* Effect.flip(owner.sessions.run({ ...input, split: owner.id }))
+      assert.include(archivedSplit.message, `--split ${owner.id}: it was archived`)
+    }),
+  )
+
+  test(
+    "run --split is refused when the runtime has no split",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const owner = yield* idleSession(repo)
+      const refused = yield* Effect.flip(owner.sessions.run({ ...(yield* runInput(repo)), split: owner.id }))
+      assert.include(refused.message, `--split ${owner.id}: herdr has no split`)
+    }),
+    { splits: false },
   )
 })

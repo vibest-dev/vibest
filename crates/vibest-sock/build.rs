@@ -2,7 +2,7 @@ use std::env;
 use std::fs;
 use std::path::PathBuf;
 
-const DEFAULT_PROTOCOL: u32 = 22;
+const DEFAULT_PROTOCOL: u32 = 23;
 
 fn main() {
     println!("cargo:rerun-if-env-changed=VIBEST_PROTOCOL");
