@@ -3,27 +3,23 @@ mod common;
 use std::fs;
 
 use common::{
-    TempDir, base_command, forbid_cli_script, is_uuid_v4, ping_body, run_with_stdin,
-    spawn_one_shot_server, spawn_scripted_server, write_executable,
+    Harness, is_uuid_v4, ping_body, run_with_stdin, spawn_one_shot_server, spawn_scripted_server,
 };
 use serde_json::Value;
 
 #[test]
 fn send_inline_and_remote_reply_match_request_and_output_json() {
-    let dir = TempDir::new("send-inline");
-    let sock = dir.0.join("vibest.sock");
-    let sentinel = dir.0.join("cli-invoked");
-    let stub = dir.0.join("stub-cli");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    let h = Harness::new("send-inline", false);
 
     let server = spawn_scripted_server(
-        &sock,
+        &h.sock,
         vec![
             Some(("200 OK", ping_body(true))),
             Some(("200 OK", r#"{"id":"ses_full"}"#.to_string())),
         ],
     );
-    let out = base_command(&dir.0, &stub, &dir.0)
+    let out = h
+        .cmd()
         .args(["send", "ses_1", "--", "-hello world"])
         .env("VIBEST_SESSION_ID", "ses_caller")
         .env("VIBEST_PROJECT_ID", "prj_1")
@@ -32,7 +28,7 @@ fn send_inline_and_remote_reply_match_request_and_output_json() {
     let reqs = server.join().expect("join server");
 
     assert!(out.status.success(), "failed: {:?}", out);
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert!(out.stderr.is_empty());
     assert_eq!(reqs.len(), 2);
     assert_eq!(reqs[0].method, "GET");
@@ -67,9 +63,9 @@ fn send_inline_and_remote_reply_match_request_and_output_json() {
         "{\"id\":\"ses_full\",\"queued\":true}\n"
     );
 
-    let _ = fs::remove_file(&sock);
+    let _ = fs::remove_file(&h.sock);
     let server = spawn_scripted_server(
-        &sock,
+        &h.sock,
         vec![
             Some(("200 OK", ping_body(false))),
             Some((
@@ -78,14 +74,15 @@ fn send_inline_and_remote_reply_match_request_and_output_json() {
             )),
         ],
     );
-    let out = base_command(&dir.0, &stub, &dir.0)
+    let out = h
+        .cmd()
         .args(["send", "ses_r", "ping"])
         .output()
         .expect("run vibest send remote");
     let reqs = server.join().expect("join server");
 
     assert!(out.status.success(), "failed: {:?}", out);
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert_eq!(reqs[1].route, "/api/session/ses_r/send");
     assert_eq!(reqs[1].body, r#"{"message":"ping"}"#);
     assert_eq!(
@@ -96,14 +93,10 @@ fn send_inline_and_remote_reply_match_request_and_output_json() {
 
 #[test]
 fn send_recovers_on_drop_with_same_uuid_when_requests_supported_and_never_retries_otherwise() {
-    let dir = TempDir::new("send-retry");
-    let sock = dir.0.join("vibest.sock");
-    let sentinel = dir.0.join("cli-invoked");
-    let stub = dir.0.join("stub-cli");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    let h = Harness::new("send-retry", false);
 
     let server = spawn_scripted_server(
-        &sock,
+        &h.sock,
         vec![
             Some(("200 OK", ping_body(true))),
             None,
@@ -111,14 +104,15 @@ fn send_recovers_on_drop_with_same_uuid_when_requests_supported_and_never_retrie
             Some(("200 OK", r#"{"id":"ses_1"}"#.to_string())),
         ],
     );
-    let out = base_command(&dir.0, &stub, &dir.0)
+    let out = h
+        .cmd()
         .args(["send", "ses_1", "hi"])
         .output()
         .expect("run send retry");
     let reqs = server.join().expect("join retry server");
 
     assert!(out.status.success(), "failed: {:?}", out);
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert_eq!(reqs.len(), 4);
     assert_eq!(reqs[0].route, "/api/daemon/ping");
     assert_eq!(reqs[1].route, "/api/session/ses_1/send");
@@ -141,16 +135,17 @@ fn send_recovers_on_drop_with_same_uuid_when_requests_supported_and_never_retrie
         "{\"id\":\"ses_1\",\"queued\":true}\n"
     );
 
-    let _ = fs::remove_file(&sock);
-    let server = spawn_scripted_server(&sock, vec![Some(("200 OK", ping_body(false))), None]);
-    let out = base_command(&dir.0, &stub, &dir.0)
+    let _ = fs::remove_file(&h.sock);
+    let server = spawn_scripted_server(&h.sock, vec![Some(("200 OK", ping_body(false))), None]);
+    let out = h
+        .cmd()
         .args(["send", "ses_1", "hi"])
         .output()
         .expect("run send no retry");
     let reqs = server.join().expect("join no-retry server");
 
     assert_eq!(out.status.code(), Some(1));
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert!(out.stdout.is_empty());
     assert!(!out.stderr.is_empty());
     assert_eq!(reqs.len(), 2);
@@ -159,54 +154,45 @@ fn send_recovers_on_drop_with_same_uuid_when_requests_supported_and_never_retrie
 
 #[test]
 fn send_stdin_reads_message_rejects_empty_and_handles_large_and_early_exit_fallbacks() {
-    let dir = TempDir::new("send-stdin");
-    let sock = dir.0.join("vibest.sock");
-    let sentinel = dir.0.join("cli-invoked");
-    let stub = dir.0.join("stub-cli");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    let h = Harness::new("send-stdin", false);
 
     let server = spawn_scripted_server(
-        &sock,
+        &h.sock,
         vec![
             Some(("200 OK", ping_body(false))),
             Some(("200 OK", r#"{"id":"ses_1"}"#.to_string())),
         ],
     );
-    let out = run_with_stdin(
-        base_command(&dir.0, &stub, &dir.0).args(["send", "ses_1", "-"]),
-        b"line 1\nline 2\n",
-    );
+    let out = run_with_stdin(h.cmd().args(["send", "ses_1", "-"]), b"line 1\nline 2\n");
     let reqs = server.join().expect("join server");
 
     assert!(out.status.success(), "failed: {:?}", out);
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert_eq!(reqs[1].body, r#"{"message":"line 1\nline 2\n"}"#);
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         "{\"id\":\"ses_1\",\"queued\":true}\n"
     );
 
-    let empty = base_command(&dir.0, &stub, &dir.0)
+    let empty = h
+        .cmd()
         .args(["send", "ses_1", "   "])
         .output()
         .expect("run empty send");
     assert_eq!(empty.status.code(), Some(1));
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert!(empty.stdout.is_empty());
     assert_eq!(
         String::from_utf8_lossy(&empty.stderr),
         "EmptyInput: the message is empty\n"
     );
 
-    let _ = fs::remove_file(&sock);
+    let _ = fs::remove_file(&h.sock);
     let large_payload = vec![b'x'; 192 * 1024];
     let mismatch_ping =
         r#"{"protocol":999,"version":"9.0.0","capabilities":{"requests":true}}"#.to_string();
-    let server = spawn_scripted_server(&sock, vec![Some(("200 OK", mismatch_ping))]);
-    let mismatch_out = run_with_stdin(
-        base_command(&dir.0, &stub, &dir.0).args(["send", "ses_1", "-"]),
-        &large_payload,
-    );
+    let server = spawn_scripted_server(&h.sock, vec![Some(("200 OK", mismatch_ping))]);
+    let mismatch_out = run_with_stdin(h.cmd().args(["send", "ses_1", "-"]), &large_payload);
     let _ = server.join().expect("join mismatch server");
     assert_eq!(mismatch_out.status.code(), Some(1), "{mismatch_out:?}");
     assert!(mismatch_out.stdout.is_empty());
@@ -216,26 +202,23 @@ fn send_stdin_reads_message_rejects_empty_and_handles_large_and_early_exit_fallb
         "stderr={stderr}"
     );
     assert!(stderr.contains("protocol 999"), "stderr={stderr}");
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
 }
 
 #[test]
 fn interrupt_stop_and_archive_match_http_contracts_and_stdout() {
-    let dir = TempDir::new("actions");
-    let sock = dir.0.join("vibest.sock");
-    let sentinel = dir.0.join("cli-invoked");
-    let stub = dir.0.join("stub-cli");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    let h = Harness::new("actions", false);
 
     let interrupt_body = r#"{"id":"ses_1","message":"interrupted"}"#;
-    let server = spawn_one_shot_server(&sock, "200 OK", interrupt_body);
-    let out = base_command(&dir.0, &stub, &dir.0)
+    let server = spawn_one_shot_server(&h.sock, "200 OK", interrupt_body);
+    let out = h
+        .cmd()
         .args(["interrupt", "ses_1"])
         .output()
         .expect("run interrupt");
     let req = server.join().expect("join server");
     assert!(out.status.success());
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert_eq!(req.method, "POST");
     assert_eq!(req.route, "/api/session/ses_1/interrupt");
     assert!(!req.headers.contains_key("content-type"));
@@ -245,16 +228,13 @@ fn interrupt_stop_and_archive_match_http_contracts_and_stdout() {
         format!("{interrupt_body}\n")
     );
 
-    let _ = fs::remove_file(&sock);
+    let _ = fs::remove_file(&h.sock);
     let stop_body = r#"{"id":"ses_2","message":"stopped"}"#;
-    let server = spawn_one_shot_server(&sock, "200 OK", stop_body);
-    let out = base_command(&dir.0, &stub, &dir.0)
-        .args(["stop", "ses_2"])
-        .output()
-        .expect("run stop");
+    let server = spawn_one_shot_server(&h.sock, "200 OK", stop_body);
+    let out = h.cmd().args(["stop", "ses_2"]).output().expect("run stop");
     let req = server.join().expect("join server");
     assert!(out.status.success());
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert_eq!(req.method, "POST");
     assert_eq!(req.route, "/api/session/ses_2/stop");
     assert!(!req.headers.contains_key("content-type"));
@@ -264,16 +244,17 @@ fn interrupt_stop_and_archive_match_http_contracts_and_stdout() {
         format!("{stop_body}\n")
     );
 
-    let _ = fs::remove_file(&sock);
+    let _ = fs::remove_file(&h.sock);
     let archive_body = r#"{"id":"ses_3","processes":"exited","pane":"closed","workspace":"none","worktree":"kept","path":"/tmp/wt","branches":[],"reasons":[]}"#;
-    let server = spawn_one_shot_server(&sock, "200 OK", archive_body);
-    let out = base_command(&dir.0, &stub, &dir.0)
+    let server = spawn_one_shot_server(&h.sock, "200 OK", archive_body);
+    let out = h
+        .cmd()
         .args(["archive", "--keep-worktree", "ses_3"])
         .output()
         .expect("run archive keep");
     let req = server.join().expect("join server");
     assert!(out.status.success());
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert_eq!(req.method, "POST");
     assert_eq!(req.route, "/api/session/ses_3/archive");
     assert_eq!(
@@ -286,15 +267,16 @@ fn interrupt_stop_and_archive_match_http_contracts_and_stdout() {
         format!("{archive_body}\n")
     );
 
-    let _ = fs::remove_file(&sock);
-    let server = spawn_one_shot_server(&sock, "200 OK", "null");
-    let out = base_command(&dir.0, &stub, &dir.0)
+    let _ = fs::remove_file(&h.sock);
+    let server = spawn_one_shot_server(&h.sock, "200 OK", "null");
+    let out = h
+        .cmd()
         .args(["archive", "ses_4"])
         .output()
         .expect("run archive null");
     let req = server.join().expect("join server");
     assert!(out.status.success());
-    assert!(!sentinel.exists());
+    assert!(!h.sentinel.exists());
     assert_eq!(req.body, r#"{"keepWorktree":false}"#);
     assert_eq!(String::from_utf8_lossy(&out.stdout), "null\n");
 }
@@ -361,26 +343,22 @@ fn mutating_errors_and_action_drops_never_retry_or_fallback_to_bun() {
     ];
 
     for &(args, needs_ping, status_line, body, expected_stderr) in cases {
-        let dir = TempDir::new("no-retry");
-        let sock = dir.0.join("vibest.sock");
-        let sentinel = dir.0.join("cli-invoked");
-        let stub = dir.0.join("stub-cli");
-        write_executable(&stub, &forbid_cli_script(&sentinel));
+        let h = Harness::new("no-retry", false);
 
         let mut steps = Vec::new();
         if needs_ping {
             steps.push(Some(("200 OK", ping_body(true))));
         }
         steps.push(Some((status_line, body.to_string())));
-        let server = spawn_scripted_server(&sock, steps);
-        let out = base_command(&dir.0, &stub, &dir.0)
-            .args(args)
-            .output()
-            .expect("run mutating error");
+        let server = spawn_scripted_server(&h.sock, steps);
+        let out = h.cmd().args(args).output().expect("run mutating error");
         let _ = server.join().expect("join server");
 
         assert_eq!(out.status.code(), Some(1), "case {args:?} {status_line}");
-        assert!(!sentinel.exists(), "must never fall back for {status_line}");
+        assert!(
+            !h.sentinel.exists(),
+            "must never fall back for {status_line}"
+        );
         assert!(out.stdout.is_empty());
         assert_eq!(String::from_utf8_lossy(&out.stderr), expected_stderr);
     }
@@ -390,22 +368,18 @@ fn mutating_errors_and_action_drops_never_retry_or_fallback_to_bun() {
         &["stop", "ses_1"][..],
         &["archive", "ses_1"][..],
     ] {
-        let dir = TempDir::new("action-drop");
-        let sock = dir.0.join("vibest.sock");
-        let sentinel = dir.0.join("cli-invoked");
-        let stub = dir.0.join("stub-cli");
-        write_executable(&stub, &forbid_cli_script(&sentinel));
+        let h = Harness::new("action-drop", false);
 
-        let server = spawn_scripted_server(&sock, vec![None]);
-        let out = base_command(&dir.0, &stub, &dir.0)
-            .args(args)
-            .output()
-            .expect("run dropped action");
+        let server = spawn_scripted_server(&h.sock, vec![None]);
+        let out = h.cmd().args(args).output().expect("run dropped action");
         let reqs = server.join().expect("join drop server");
 
         assert_eq!(reqs.len(), 1);
         assert_eq!(out.status.code(), Some(1), "drop {args:?}");
-        assert!(!sentinel.exists(), "must never fall back on drop {args:?}");
+        assert!(
+            !h.sentinel.exists(),
+            "must never fall back on drop {args:?}"
+        );
         assert!(out.stdout.is_empty());
         assert!(String::from_utf8_lossy(&out.stderr).starts_with("ECONNRESET:"));
     }
@@ -413,10 +387,7 @@ fn mutating_errors_and_action_drops_never_retry_or_fallback_to_bun() {
 
 #[test]
 fn protocol_mismatch_and_invalid_flags_are_handled_natively_before_mutation() {
-    let dir = TempDir::new("pre-mutation-errors");
-    let sentinel = dir.0.join("cli-invoked");
-    let stub = dir.0.join("stub-cli");
-    write_executable(&stub, &forbid_cli_script(&sentinel));
+    let h = Harness::new("pre-mutation-errors", false);
 
     let usage_cases: &[&[&str]] = &[
         &["send", "ses_1"],
@@ -425,14 +396,15 @@ fn protocol_mismatch_and_invalid_flags_are_handled_natively_before_mutation() {
     ];
 
     for argv in usage_cases {
-        let out = base_command(&dir.0, &stub, &dir.0)
+        let out = h
+            .cmd()
             .args(*argv)
             .output()
             .expect("run native usage error");
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {:?}", out);
         assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE\n  vibest"));
         assert!(String::from_utf8_lossy(&out.stderr).starts_with("\nERROR\n"));
-        assert!(!sentinel.exists());
+        assert!(!h.sentinel.exists());
     }
 
     for (args, steps) in [
@@ -458,14 +430,10 @@ fn protocol_mismatch_and_invalid_flags_are_handled_natively_before_mutation() {
             ))],
         ),
     ] {
-        let mismatch_dir = TempDir::new("protocol-mismatch");
-        let sock = mismatch_dir.0.join("vibest.sock");
-        let mismatch_sentinel = mismatch_dir.0.join("cli-invoked");
-        let mismatch_stub = mismatch_dir.0.join("stub-cli");
-        write_executable(&mismatch_stub, &forbid_cli_script(&mismatch_sentinel));
+        let mismatch = Harness::new("protocol-mismatch", false);
 
-        let server = spawn_scripted_server(&sock, steps);
-        let out = base_command(&mismatch_dir.0, &mismatch_stub, &mismatch_dir.0)
+        let server = spawn_scripted_server(&mismatch.sock, steps);
+        let out = mismatch.cmd()
             .args(args)
             .output()
             .expect("run mismatch");
@@ -475,6 +443,6 @@ fn protocol_mismatch_and_invalid_flags_are_handled_natively_before_mutation() {
         assert!(out.stdout.is_empty());
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(stderr.starts_with("IncompatibleServer: "), "stderr={stderr}");
-        assert!(!mismatch_sentinel.exists());
+        assert!(!mismatch.sentinel.exists());
     }
 }

@@ -24,7 +24,6 @@ import { Processes } from "../runtime/processes.ts"
 import {
   agentState,
   alive,
-  paneTail,
   reportedWhenUnknown,
   Runtimes,
   screenTail,
@@ -197,7 +196,6 @@ export const make = Effect.gen(function* () {
     if (grace > 0) return yield* reactor.arm(`grace:${id}`, Duration.millis(grace), checkSession(id))
 
     if (execution === undefined) return
-    yield* Effect.logInfo(`lost ${id}: terminal tail\n${yield* paneTail(h, terminal)}`)
     const failure = `the harness stopped without its end hook (a usage limit?)`
     yield* sessionStore.closeExecution(id, execution, "lost", {
       failure: { message: failure },

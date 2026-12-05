@@ -52,12 +52,11 @@ export interface TurnTrace {
   readonly totalTokens: number
 }
 
-export interface HttpLogEntry {
-  readonly timestamp: string
+export interface HttpRequestCount {
   readonly method: string
-  readonly url: string
+  readonly route: string
   readonly status: number
-  readonly spanMs: number
+  readonly count: number
 }
 
 export interface TranscriptMetrics {
@@ -94,7 +93,7 @@ export interface StoryEvalContext {
   readonly replyText: string
   readonly metrics: TranscriptMetrics
   readonly turns: ReadonlyArray<TurnTrace>
-  readonly httpLogs: ReadonlyArray<HttpLogEntry>
+  readonly httpRequests: ReadonlyArray<HttpRequestCount>
   readonly runVibest: (args: ReadonlyArray<string>) => Promise<CommandResult>
   readonly runShell: (cwd: string, argv: ReadonlyArray<string>) => Promise<CommandResult>
 }
@@ -128,7 +127,7 @@ export interface StoryRunReport {
   readonly metrics: TranscriptMetrics
   readonly replyText: string
   readonly turns: ReadonlyArray<TurnTrace>
-  readonly httpLogs: ReadonlyArray<HttpLogEntry>
+  readonly httpRequests: ReadonlyArray<HttpRequestCount>
 }
 
 export interface SuiteReport {

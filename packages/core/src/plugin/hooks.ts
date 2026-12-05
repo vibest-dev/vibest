@@ -209,12 +209,6 @@ export const dispatch = Effect.fnUntraced(function* <N extends SessionName>(
 
     if (changes.length > 0) hook.stats.changed++
     trace.push({ ...entry, outcome: "ok", changes })
-
-    const summary =
-      changes.map((c) => `${c.field} ${JSON.stringify(c.from) ?? "-"} → ${JSON.stringify(c.to) ?? "-"}`).join(", ") ||
-      "no change"
-
-    yield* Effect.log(`plugin ${hook.plugin} ${name}: ${summary} (${ran.ms} ms)`)
   }
 
   return undefined

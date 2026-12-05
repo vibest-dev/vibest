@@ -15,7 +15,8 @@ type Plugin = {
   register: (
     on: (event: string, a: HookFilter | Function, b?: Function) => { catch: (handler: Function) => void },
   ) => void
-  POLL_MS: number
+  RETRY_MS: number
+  QUEUED_START_MS: number
   POLL_FAILURES_SHOWN: number
   GUARD_BACKOFF_MS: ReadonlyArray<number>
   UNREACHABLE: string
@@ -63,7 +64,6 @@ const host = (env: Record<string, string> = SESSION) => {
   const requests: Request[] = []
   const submitted: string[] = []
   const statuses: Array<string | undefined> = []
-  const every: Array<{ ms: number; fn: () => void }> = []
   const after: Array<{ ms: number; fn: () => void; cancelled: boolean }> = []
 
   const state = {
@@ -103,11 +103,6 @@ const host = (env: Record<string, string> = SESSION) => {
     ui: { invalidate: () => void (state.redraws += 1), status: (t: string | undefined) => void statuses.push(t) },
     process: { run: async () => ({ exitCode: 0, stdout: "4242\n", stderr: "" }) },
     clock: {
-      every: (ms: number, fn: () => void) => {
-        every.push({ ms, fn })
-
-        return { cancel: () => undefined }
-      },
       after: (ms: number, fn: () => void) => {
         const t = { ms, fn, cancelled: false }
         after.push(t)
@@ -126,15 +121,29 @@ const host = (env: Record<string, string> = SESSION) => {
     requests,
     submitted,
     statuses,
-    every,
     state,
-    paths: () => requests.map((r) => r.url.replace("http://vibestd", "")),
+    paths: () =>
+      requests.flatMap((r) => {
+        const p = r.url.replace("http://vibestd", "")
+
+        return p === "/api/inbox/wait" ? [] : [p]
+      }),
     start: async () => {
       await hooks["session.start"]!($, { cwd: "/work" }, pass)
       await settle()
     },
-    tick: async () => {
-      for (const t of every) t.fn()
+    tick: async (ms?: number) => {
+      const due = (t: { ms: number }) => (ms === undefined ? t.ms === 0 || t.ms === plugin.RETRY_MS : t.ms === ms)
+
+      for (const t of after.filter((t) => due(t) && !t.cancelled)) {
+        t.cancelled = true
+        t.fn()
+      }
+
+      await settle()
+    },
+    turnStart: async (text: string, turnId: string) => {
+      await hooks["turn.start"]!($, { text, turnId }, pass)
       await settle()
     },
     draw: async () => {
@@ -168,6 +177,13 @@ const batch = (
 
 const ownSubmit = { kind: "plugin", name: "vibest" }
 
+const inbox = (r: Request, takes: Array<Answer>): Answer =>
+  r.url.endsWith("/wait")
+    ? { status: 200, body: { ready: takes.length > 0 } }
+    : r.url.endsWith("/take")
+      ? (takes.shift() ?? { status: 204 })
+      : { status: 204 }
+
 describe("Claude plugin requests", () => {
   it("does nothing outside VIBEST: no take, no report, tool calls pass", async () => {
     const h = host({})
@@ -175,7 +191,7 @@ describe("Claude plugin requests", () => {
     await h.executionComplete({ reason: "answer", answer: "x" })
     await h.prompt("hi", { kind: "composer" })
     assert.deepStrictEqual(await h.preTool({ tool: "Bash", command: "ls" }), { tool: "Bash", command: "ls" })
-    assert.deepStrictEqual([h.requests, h.every], [[], []])
+    assert.deepStrictEqual(h.requests, [])
   })
 
   it("a session reports its execution end and the person's prompt", async () => {
@@ -185,19 +201,15 @@ describe("Claude plugin requests", () => {
     await h.executionComplete({ reason: "answer", answer: "sub", agentId: "a1" })
     await h.prompt("next", { kind: "composer" })
     await settle()
-    assert.deepStrictEqual(h.paths(), [
-      "/api/hook/ready",
-      "/api/inbox/take",
-      "/api/hook/claude/execution-end",
-      "/api/hook/claude/prompt",
-    ])
-    assert.deepStrictEqual(h.requests[2]!.body, {
+    assert.deepStrictEqual(h.paths(), ["/api/hook/ready", "/api/hook/claude/execution-end", "/api/hook/claude/prompt"])
+    const reported = h.requests.filter((r) => !r.url.endsWith("/wait"))
+    assert.deepStrictEqual(reported[1]!.body, {
       hook_event_name: "ExecutionComplete",
       session_id: "c1",
       reason: "answer",
       last_assistant_message: "done",
     })
-    assert.deepStrictEqual(h.requests[3]!.body, { hook_event_name: "PromptSubmit", text: "next", origin: "composer" })
+    assert.deepStrictEqual(reported[2]!.body, { hook_event_name: "PromptSubmit", text: "next", origin: "composer" })
   })
 
   it("a report vibestd did not take is tried again later", async () => {
@@ -210,13 +222,13 @@ describe("Claude plugin requests", () => {
     await h.fire(1000)
     assert.deepStrictEqual(h.paths(), ["/api/hook/claude/execution-end", "/api/hook/claude/execution-end"])
     await h.fire(2000)
-    assert.lengthOf(h.requests, 2, "taken: no more tries")
+    assert.lengthOf(h.paths(), 2, "taken: no more tries")
   })
 
   it("VIBEST_EXECUTION starts busy, accepts Turn 1, blocks mid-turn take, clears on settle or composer input, and lets inbox take bind Turn 2", async () => {
     const h = host({ ...WORKER, VIBEST_EXECUTION: "7" })
     const takes = [batch(12, [{ sender: { type: "vibest" }, message: "pulled" }], "pulled")]
-    h.state.answer = (r) => (r.url.endsWith("/take") ? (takes.shift() ?? { status: 204 }) : { status: 204 })
+    h.state.answer = (r) => inbox(r, takes)
     await h.start()
     await h.tick()
     assert.deepStrictEqual(
@@ -324,7 +336,7 @@ describe("Claude plugin inbox", () => {
       batch(3, [{ sender: { type: "vibest" }, message: "w1 exited." }], "w1 exited."),
     ]
 
-    h.state.answer = (r) => (r.url.endsWith("/take") ? (takes.shift() ?? { status: 204 }) : { status: 204 })
+    h.state.answer = (r) => inbox(r, takes)
     await h.start()
     await h.tick()
     assert.deepStrictEqual(h.submitted, [], "the take does not submit")
@@ -346,6 +358,7 @@ describe("Claude plugin inbox", () => {
 
     assert.deepStrictEqual(h.submitted, [first])
     const own = await h.prompt(first, ownSubmit)
+    await settle()
     assert.deepStrictEqual((own as { context: string[] }).context, ["full A"])
     assert.deepStrictEqual(h.requests.at(-1)!.body, {
       hook_event_name: "PromptSubmit",
@@ -386,10 +399,143 @@ describe("Claude plugin inbox", () => {
     )
   })
 
+  it("a prompt typed over a running turn holds the inbox until its own turn has ended, and is reported when that turn starts", async () => {
+    const h = host()
+    const takes: Array<Answer> = []
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    await h.prompt("typed now", { kind: "composer" })
+    await h.turnStart("typed now", "t1")
+    takes.push(batch(4, [{ sender: { type: "vibest" }, message: "later" }], "later"))
+    const prompts = () => h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body)
+    assert.deepStrictEqual(prompts(), [{ hook_event_name: "PromptSubmit", text: "typed now", origin: "composer" }])
+    await h.hooks["prompt.submit"]!(
+      {},
+      { text: "queued over", origin: { kind: "composer" }, turnId: "t1" },
+      async (e: HookEvent) => e,
+    )
+    await h.executionComplete({ reason: "answer", answer: "first", turnId: "t1" })
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      0,
+      "no take while the typed prompt waits its turn",
+    )
+    await h.turnStart("queued over", "t2")
+    assert.deepStrictEqual(prompts().at(-1), {
+      hook_event_name: "PromptSubmit",
+      text: "queued over",
+      origin: "composer",
+    })
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      0,
+      "no take while the typed turn runs",
+    )
+    await h.executionComplete({ reason: "answer", answer: "second", turnId: "t2" })
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      1,
+    )
+  })
+
+  it("a prompt Claude never starts after the turn it was typed over stops holding the inbox", async () => {
+    const h = host()
+    const takes: Array<Answer> = []
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    await h.turnStart("first", "t1")
+    await h.hooks["prompt.submit"]!(
+      {},
+      { text: "withdrawn", origin: { kind: "composer" }, turnId: "t1" },
+      async (e: HookEvent) => e,
+    )
+    await h.executionComplete({ reason: "answer", answer: "first", turnId: "t1" })
+    takes.push(batch(4, [{ sender: { type: "vibest" }, message: "later" }], "later"))
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      0,
+    )
+    await h.tick(plugin.QUEUED_START_MS)
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      1,
+    )
+  })
+
+  it("a turn's end report that has to be retried still reaches vibestd before the next typed prompt", async () => {
+    const h = host()
+    let failed = false
+    h.state.answer = (r) => {
+      if (r.url.endsWith("/execution-end") && !failed) {
+        failed = true
+
+        return { status: 503, body: {} }
+      }
+
+      return inbox(r, [])
+    }
+
+    await h.start()
+    await h.turnStart("first", "t1")
+    await h.executionComplete({ reason: "answer", answer: "first", turnId: "t1" })
+    await h.prompt("next", { kind: "composer" })
+    await h.tick()
+    await h.tick()
+    const hooks = h.requests.filter((r) => r.url.includes("/api/hook/claude/")).map((r) => r.url.split("/").at(-1))
+    assert.deepStrictEqual(hooks, ["execution-end", "execution-end", "prompt"])
+  })
+
+  it("a prompt typed while idle holds the inbox from its submit until its turn starts", async () => {
+    const h = host()
+    const takes: Array<Answer> = []
+    h.state.answer = (r) => inbox(r, takes)
+    await h.start()
+    let release = () => {}
+    const started = new Promise<void>((resolve) => (release = resolve))
+
+    const entering = h.hooks["prompt.submit"]!(
+      {},
+      { text: "typed", origin: { kind: "composer" } },
+      async (e: HookEvent) => {
+        await started
+
+        return e
+      },
+    )
+
+    takes.push(batch(4, [{ sender: { type: "vibest" }, message: "later" }], "later"))
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      0,
+      "no take while the typed prompt enters",
+    )
+    await h.turnStart("typed", "t1")
+    release()
+    await entering
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      0,
+      "no take while its turn runs",
+    )
+    await h.executionComplete({ reason: "answer", answer: "done", turnId: "t1" })
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      1,
+    )
+  })
+
   it("a submit Claude refuses is reported once for its execution and not submitted again", async () => {
     const h = host()
     const takes = [batch(1, [{ sender: { type: "vibest" }, message: "same" }], "first")]
-    h.state.answer = (r) => (r.url.endsWith("/take") ? (takes.shift() ?? { status: 204 }) : { status: 204 })
+    h.state.answer = (r) => inbox(r, takes)
     await h.start()
     await h.tick()
     h.state.submit = async () => ({ drop: "the session was stopped and nobody has sent input since" })
@@ -407,7 +553,7 @@ describe("Claude plugin inbox", () => {
   it("the refused batch vibestd types into the pane is reported as that batch, after the draft Claude put back", async () => {
     const h = host()
     const takes = [batch(1, [{ sender: { type: "vibest" }, message: "same" }], "first")]
-    h.state.answer = (r) => (r.url.endsWith("/take") ? (takes.shift() ?? { status: 204 }) : { status: 204 })
+    h.state.answer = (r) => inbox(r, takes)
     await h.start()
     await h.tick()
     h.state.submit = async () => ({ drop: "the session was stopped and nobody has sent input since" })

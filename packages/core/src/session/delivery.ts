@@ -343,12 +343,14 @@ export const make = Effect.gen(function* () {
         if (session === undefined) return
         const rows = yield* inboxStore.unacceptedBatch(id, execution)
 
-        if (rows === undefined || rows.length === 0 || !(yield* inbox.claimRetype(id, execution))) return
+        if (rows === undefined || rows.length === 0) return
+        const text = yield* inbox.claimRetype(id, execution)
+
+        if (text === undefined) return
         const h = yield* runtimes.route(runtimeOf(session))
         const terminal = terminalOf(session)?.target
 
-        if (terminal !== undefined)
-          yield* h.send(terminal, { text: yield* inbox.render(session, rows) }).pipe(Effect.ignore)
+        if (terminal !== undefined) yield* h.send(terminal, { text }).pipe(Effect.ignore)
       }).pipe(Effect.catchTag("NoRuntime", () => Effect.void)),
     )
   })

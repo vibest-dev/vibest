@@ -146,10 +146,38 @@ fn append_failure_log(home: &Path, headers: &[(String, String)], route: &str, de
     let harness = header_value(headers, "vibest-harness").unwrap_or("hook");
     let session_id = header_value(headers, "vibest-session-id").unwrap_or("");
     let line = format!(
-        "{} vibest: {harness} {route} of session {session_id} did not reach vibestd ({detail})",
+        "timestamp={} level=WARN run=hook message=\"did not reach vibestd\" harness={} route={} session.id={} detail={}",
         utc_now_iso(),
+        logfmt_value(harness),
+        logfmt_value(route),
+        logfmt_value(session_id),
+        logfmt_value(detail),
     );
     append_server_log(home, &line);
+}
+
+fn logfmt_value(value: &str) -> String {
+    let bare = !value.is_empty()
+        && !value
+            .chars()
+            .any(|c| c.is_whitespace() || c == '=' || c == '"' || c == '\\');
+    if bare {
+        return value.to_string();
+    }
+    let mut quoted = String::with_capacity(value.len() + 2);
+    quoted.push('"');
+    for c in value.chars() {
+        match c {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            c => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    quoted
 }
 
 fn parse_args(args: &[String]) -> Option<(&str, &[String])> {
@@ -213,29 +241,10 @@ pub fn run_from_stdio(args: &[String]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     use std::os::unix::net::UnixListener;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new(label: &str) -> Self {
-            static COUNTER: AtomicUsize = AtomicUsize::new(0);
-            let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-            let dir = PathBuf::from(format!("/tmp/vh-unit-{}-{label}-{id}", std::process::id()));
-            let _ = fs::remove_dir_all(&dir);
-            fs::create_dir_all(&dir).expect("create temp dir");
-            Self(dir)
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
+    use vibest_testkit::TempDir;
 
     #[test]
     fn builds_identity_headers_and_applies_overrides() {

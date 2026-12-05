@@ -11,7 +11,7 @@ use vibest_api_types::{
     AgentListResponse, CodemodeDeclarationsQuery, CodemodeDeclarationsResponse,
     HarnessListResponse, PROTOCOL, PingResult, PluginListResponseItem,
     PluginListResponseItemStatus, RuntimeDoctorRequest, RuntimeDoctorResponse,
-    ServerConcurrencyResponse, capabilities, endpoints,
+    ServerConcurrencyResponse, ServerRequestsResponse, capabilities, endpoints,
 };
 use vibest_update::{Finding, FindingMark, extra_vibests, is_outdated, update_notice_from_env};
 
@@ -116,6 +116,25 @@ async fn check_server(home: &Path, client: &Client) -> (Vec<Finding>, Option<Pin
     }
 
     (findings, ping)
+}
+
+const REQUEST_ROWS: usize = 10;
+
+fn request_findings(rows: &ServerRequestsResponse) -> Vec<Finding> {
+    rows.iter()
+        .take(REQUEST_ROWS)
+        .map(|row| Finding {
+            mark: FindingMark::Note,
+            text: format!(
+                "{:>7}  {} {} {}",
+                format_number(row.count),
+                row.method,
+                row.route,
+                format_number(row.status)
+            ),
+            fix: None,
+        })
+        .collect()
 }
 
 fn plugin_findings(loaded: Option<&[PluginListResponseItem]>) -> Vec<Finding> {
@@ -277,7 +296,7 @@ async fn run_async() -> ExitCode {
             .copied()
             == Some(true);
 
-        let (runtimes, concurrency, agents_listing, loaded, codemode) = tokio::join!(
+        let (runtimes, concurrency, agents_listing, loaded, codemode, requests) = tokio::join!(
             async {
                 client
                     .post_json::<RuntimeDoctorRequest, RuntimeDoctorResponse>(
@@ -322,6 +341,12 @@ async fn run_async() -> ExitCode {
                             server: Some("vibest".to_string()),
                         },
                     )
+                    .await
+                    .ok()
+            },
+            async {
+                client
+                    .get_json::<ServerRequestsResponse>(endpoints::SERVER_REQUESTS.path)
                     .await
                     .ok()
             },
@@ -407,6 +432,13 @@ async fn run_async() -> ExitCode {
             title: "Plugins".to_string(),
             findings: plugin_findings(loaded.as_deref()),
         });
+
+        if let Some(rows) = requests.filter(|rows| !rows.is_empty()) {
+            sections.push(DoctorSection {
+                title: "Requests since vibestd started (most frequent)".to_string(),
+                findings: request_findings(&rows),
+            });
+        }
     }
 
     write_stdout_line(&render_report(VERSION, &sections));
