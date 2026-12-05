@@ -39,6 +39,7 @@ const LINE_KILLS = 30
 export const codex: Harness.HarnessDefinition = {
   id: "codex",
   binary: "codex",
+  integration: null,
   delivery: "typed",
   ownSessionId: false,
   systemPromptInPrompt: true,
