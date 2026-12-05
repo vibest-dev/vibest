@@ -297,7 +297,7 @@ that is when the execution ends and the next Message is delivered. For a harness
 10 s makes the Message `lost` (a reason and the `vibest peek <id>` command, never screen text). A harness whose definition has no `executionEnd`
 runs on the runtime's state: its execution is accepted when the runtime shows it working after the input was typed, and ends `completed`
 with no reply when the runtime then shows it idle (an idle before any working ends nothing, and the confirmation timeout makes it `not_started`);
-`vibest interrupt` ends it `interrupted`. The runtime gives no error state, so such an execution never ends `failed`. Such a definition (with no `integration`) loads no vibest plugin, so its `harnesses/<id>` folder need not exist; `pluginDir` names where it would be. A harness whose readiness is the runtime's is ready for a message once the
+`vibest interrupt` ends it `interrupted`. The runtime gives no error state, so such an execution never ends `failed`. A harness whose readiness is the runtime's is ready for a message once the
 runtime shows its terminal idle (not blocked on a login or a dialog); until then its definition's startup step answers the dialogs it knows. An entry session whose harness does not pull its own inbox (agy, Cursor) takes
 queued messages by typing, like any other session of that harness.
 

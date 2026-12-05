@@ -155,9 +155,7 @@ export const make = Effect.gen(function* () {
       )
     const dir = path.join(plugins, integration)
 
-    const loadsNoPlugin = definition.integration === undefined && definition.executionEnd === undefined
-
-    if (!loadsNoPlugin && !(yield* fs.exists(dir).pipe(Effect.orElseSucceed(() => false))))
+    if (!(yield* fs.exists(dir).pipe(Effect.orElseSucceed(() => false))))
       return yield* unavailable(`vibest's ${id} plugin is missing: ${dir}`)
 
     return dir
