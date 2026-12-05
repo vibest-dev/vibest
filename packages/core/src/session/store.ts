@@ -852,13 +852,7 @@ export const make = Effect.gen(function* () {
     ),
 
     startObserved: Effect.fn("SessionStore.startObserved")(
-      (
-        id: string,
-        typed: string | undefined,
-        at: number,
-        process?: number,
-        reservations?: { readonly retyped: number | undefined },
-      ) =>
+      (id: string, typed: string | undefined, at: number, process?: number, claimsAreReservations = false) =>
         tx(
           Effect.gen(function* () {
             if (!(yield* observable(sql, id)) || (yield* fromOldProcess(sql, id, process))) return
@@ -866,10 +860,7 @@ export const make = Effect.gen(function* () {
             if (typed === undefined || typed === "") return
             const open = yield* openExecution(sql, id)
 
-            if (
-              open === undefined ||
-              (reservations !== undefined && open !== reservations.retyped && (yield* isReservation(id, open)))
-            ) {
+            if (open === undefined || (claimsAreReservations && (yield* isReservation(id, open)))) {
               yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
               yield* allocateExecution(sql, publish, id, at, typed)
             } else yield* noteInput(id, open, typed)

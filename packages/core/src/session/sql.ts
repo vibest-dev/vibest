@@ -325,7 +325,7 @@ export const sessionSql = (
           AND p.id = ${process === undefined ? sql`s.process_id` : process}
         LEFT JOIN execution o ON o.session_id = s.id AND o.owner = 1
         LEFT JOIN execution l ON l.session_id = s.id AND l.id = (SELECT id FROM execution
-          WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)
+          WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY coalesce(ended_at, booked_at) DESC, id DESC LIMIT 1)
       ${where.length === 0 ? sql`` : sql`WHERE ${sql.and(where)}`})
     ${filter === undefined ? sql`` : sql`WHERE ${filter}`} ORDER BY created_at, id`
 
@@ -344,7 +344,8 @@ export const sessionSql = (
       }>`SELECT s.id,
           (SELECT i.content FROM inbox i WHERE i.recipient_session_id = s.id AND i.id = s.message_id) AS task,
           t.id AS execution_id, t.outcome, t.ended_at, t.reply, t.owner AS owner
-        FROM session s LEFT JOIN execution t ON t.session_id = s.id AND t.id = (SELECT max(id) FROM execution WHERE session_id = s.id)
+        FROM session s LEFT JOIN execution t ON t.session_id = s.id AND t.id = (SELECT id FROM execution WHERE session_id = s.id
+          ORDER BY owner DESC, outcome IS NOT NULL DESC, coalesce(ended_at, booked_at) DESC, id DESC LIMIT 1)
         WHERE ${sql.in("s.id", ids)}`
 
       const found = new Map<string, SessionBrief>()
@@ -424,9 +425,13 @@ export const sessionSql = (
         outcome, started_at AS started, booked_at AS booked, process_id AS process FROM execution
       WHERE session_id = ${sessionId} AND id = ${execution}`.pipe(Effect.map((rows) => rows[0]))
 
+  const parkedReservation = (id: string, execution: number) =>
+    sql`SELECT 1 FROM execution WHERE session_id = ${id} AND id = ${execution}
+      AND owner = 0 AND outcome IS NULL AND started_at IS NULL`.pipe(Effect.map((rows) => rows.length > 0))
+
   const accept = (id: string, execution: number) =>
     Effect.gen(function* () {
-      if ((yield* openExecution(sql, id)) !== execution) return false
+      if ((yield* openExecution(sql, id)) !== execution && !(yield* parkedReservation(id, execution))) return false
 
       if ((yield* startedAt(sql, id, execution)) !== null) return true
       const process = yield* currentProcessId(sql, id)
@@ -796,8 +801,7 @@ export const sessionSql = (
       }
 
       const unresolvedEarlier = rows.some(
-        (row) =>
-          row.id !== active.id && !confirmedOutcome(row.outcome) && !(row.outcome === null && row.started === null),
+        (row) => row.id !== active.id && !confirmedOutcome(row.outcome) && !(row.outcome === null && row.owner === 0),
       )
 
       if (unresolvedEarlier) return { kind: "unmatched" as const }
@@ -919,7 +923,7 @@ export const sessionSql = (
       failure: string | null
       endedAt: number | null
     }>`SELECT id AS execution, outcome AS status, reply AS text, failure, ended_at FROM execution
-      WHERE session_id = ${sessionId} AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1`.pipe(
+      WHERE session_id = ${sessionId} AND outcome IS NOT NULL ORDER BY coalesce(ended_at, booked_at) DESC, id DESC LIMIT 1`.pipe(
       Effect.map((rows) => rows[0]),
       Effect.orDie,
     )

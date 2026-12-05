@@ -569,125 +569,127 @@ describe("Db", () => {
       }).pipe(Effect.provide(memoryDb())),
   )
 
-  it.effect("sessionBriefs: the task is the session's task row; latest is its newest execution", () =>
-    Effect.gen(function* () {
-      const db = {
-        project: yield* ProjectStore.Service,
-        session: yield* SessionStore.Service,
-        inbox: yield* InboxStore.Service,
-        remote: yield* RemoteStore.Service,
-      }
+  it.effect(
+    "sessionBriefs: the task is the session's task row; latest is its open execution, else the one that ended last",
+    () =>
+      Effect.gen(function* () {
+        const db = {
+          project: yield* ProjectStore.Service,
+          session: yield* SessionStore.Service,
+          inbox: yield* InboxStore.Service,
+          remote: yield* RemoteStore.Service,
+        }
 
-      const execution = (id: string, at: number, end?: { at: number; outcome: string; reply?: string }) =>
-        Effect.gen(function* () {
-          const [row] = yield* (yield* SqlClient.SqlClient)<{ id: number }>`SELECT coalesce(max(id), 0) + 1 AS id
+        const execution = (id: string, at: number, end?: { at: number; outcome: string; reply?: string }) =>
+          Effect.gen(function* () {
+            const [row] = yield* (yield* SqlClient.SqlClient)<{ id: number }>`SELECT coalesce(max(id), 0) + 1 AS id
             FROM execution WHERE session_id = ${id}`
 
-          const executionId = row?.id ?? 1
-          const bus = yield* Bus.Service
-          yield* bus.publish(SessionEvent.ExecutionAllocated, { sessionId: id, executionId }, { at })
+            const executionId = row?.id ?? 1
+            const bus = yield* Bus.Service
+            yield* bus.publish(SessionEvent.ExecutionAllocated, { sessionId: id, executionId }, { at })
 
-          if (end === undefined) return
-          const reply = end.reply === undefined ? {} : { reply: end.reply }
+            if (end === undefined) return
+            const reply = end.reply === undefined ? {} : { reply: end.reply }
 
-          if (end.outcome === "completed") {
+            if (end.outcome === "completed") {
+              yield* bus.publish(
+                SessionEvent.ExecutionSucceeded,
+                { sessionId: id, executionId, ...reply },
+                { at: end.at },
+              )
+
+              return
+            }
+
+            if (end.outcome === "failed") {
+              yield* bus.publish(
+                SessionEvent.ExecutionFailed,
+                { sessionId: id, executionId, failure: { message: "failed" }, ...reply },
+                { at: end.at },
+              )
+
+              return
+            }
+
+            if (end.outcome === "interrupted") {
+              yield* bus.publish(
+                SessionEvent.ExecutionInterrupted,
+                { sessionId: id, executionId, ...reply },
+                { at: end.at },
+              )
+
+              return
+            }
+
             yield* bus.publish(
-              SessionEvent.ExecutionSucceeded,
-              { sessionId: id, executionId, ...reply },
+              SessionEvent.ExecutionUnresolved,
+              { sessionId: id, executionId, observation: end.outcome as "lost" | "not_started", ...reply },
               { at: end.at },
             )
+          })
 
-            return
-          }
-
-          if (end.outcome === "failed") {
-            yield* bus.publish(
-              SessionEvent.ExecutionFailed,
-              { sessionId: id, executionId, failure: { message: "failed" }, ...reply },
-              { at: end.at },
-            )
-
-            return
-          }
-
-          if (end.outcome === "interrupted") {
-            yield* bus.publish(
-              SessionEvent.ExecutionInterrupted,
-              { sessionId: id, executionId, ...reply },
-              { at: end.at },
-            )
-
-            return
-          }
-
-          yield* bus.publish(
-            SessionEvent.ExecutionUnresolved,
-            { sessionId: id, executionId, observation: end.outcome as "lost" | "not_started", ...reply },
-            { at: end.at },
-          )
+        yield* db.session.insertSession(session("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), yield* projectOf("r"))
+        yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), yield* projectOf("r"), {
+          cwd: "/w",
+          task: "from parent",
+          parentSessionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
         })
+        yield* db.inbox.insertSend("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "later send")
+        yield* execution("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", 1, {
+          at: 10,
+          outcome: "completed",
+          reply: "old summary",
+        })
+        yield* execution("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", 2, {
+          at: 20,
+          outcome: "failed",
+          reply: "new line\nmore",
+        })
+        yield* db.session.insertSession(session("dddddddd-dddd-4ddd-8ddd-dddddddddddd"), yield* projectOf("r"), {
+          cwd: "/w",
+          task: "do it",
+        })
+        yield* db.session.insertSession(session("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"), yield* projectOf("r"))
+        yield* db.session.startExecution("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", 5)
+        yield* db.session.insertSession(session("ffffffff-ffff-4fff-8fff-ffffffffffff"), yield* projectOf("r"))
+        yield* execution("ffffffff-ffff-4fff-8fff-ffffffffffff", 3, {
+          at: 7,
+          outcome: "interrupted",
+          reply: "fallback\nrest",
+        })
+        yield* db.session.insertSession(session("11111111-1111-4111-8111-111111111111"), yield* projectOf("r"))
+        yield* execution("11111111-1111-4111-8111-111111111111", 4, { at: 8, outcome: "lost", reply: "hidden" })
 
-      yield* db.session.insertSession(session("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"), yield* projectOf("r"))
-      yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), yield* projectOf("r"), {
-        cwd: "/w",
-        task: "from parent",
-        parentSessionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-      })
-      yield* db.inbox.insertSend("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "later send")
-      yield* execution("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", 1, {
-        at: 10,
-        outcome: "completed",
-        reply: "old summary",
-      })
-      yield* execution("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", 2, {
-        at: 20,
-        outcome: "failed",
-        reply: "new line\nmore",
-      })
-      yield* db.session.insertSession(session("dddddddd-dddd-4ddd-8ddd-dddddddddddd"), yield* projectOf("r"), {
-        cwd: "/w",
-        task: "do it",
-      })
-      yield* db.session.insertSession(session("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"), yield* projectOf("r"))
-      yield* db.session.startExecution("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", 5)
-      yield* db.session.insertSession(session("ffffffff-ffff-4fff-8fff-ffffffffffff"), yield* projectOf("r"))
-      yield* execution("ffffffff-ffff-4fff-8fff-ffffffffffff", 3, {
-        at: 7,
-        outcome: "interrupted",
-        reply: "fallback\nrest",
-      })
-      yield* db.session.insertSession(session("11111111-1111-4111-8111-111111111111"), yield* projectOf("r"))
-      yield* execution("11111111-1111-4111-8111-111111111111", 4, { at: 8, outcome: "lost", reply: "hidden" })
+        const briefs = yield* db.session.sessionBriefs([
+          "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+          "ffffffff-ffff-4fff-8fff-ffffffffffff",
+          "11111111-1111-4111-8111-111111111111",
+          "00000000-0000-4000-8000-000000000000",
+        ])
 
-      const briefs = yield* db.session.sessionBriefs([
-        "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
-        "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-        "ffffffff-ffff-4fff-8fff-ffffffffffff",
-        "11111111-1111-4111-8111-111111111111",
-        "00000000-0000-4000-8000-000000000000",
-      ])
-
-      assert.deepStrictEqual(briefs.get("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), {
-        task: "from parent",
-        latest: { status: "failed", summary: "new line", endedAt: 20 },
-      })
-      assert.deepStrictEqual(briefs.get("dddddddd-dddd-4ddd-8ddd-dddddddddddd"), { task: "do it", latest: null })
-      assert.deepStrictEqual(briefs.get("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"), {
-        task: null,
-        latest: { status: "working", summary: "", endedAt: null },
-      })
-      assert.deepStrictEqual(briefs.get("ffffffff-ffff-4fff-8fff-ffffffffffff"), {
-        task: null,
-        latest: { status: "interrupted", summary: "fallback", endedAt: 7 },
-      })
-      assert.deepStrictEqual(briefs.get("11111111-1111-4111-8111-111111111111"), {
-        task: null,
-        latest: { status: "lost", summary: "hidden", endedAt: null },
-      })
-      assert.isUndefined(briefs.get("00000000-0000-4000-8000-000000000000"))
-      assert.strictEqual((yield* db.session.sessionBriefs([])).size, 0)
-    }).pipe(Effect.provide(memoryDb())),
+        assert.deepStrictEqual(briefs.get("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), {
+          task: "from parent",
+          latest: { status: "failed", summary: "new line", endedAt: 20 },
+        })
+        assert.deepStrictEqual(briefs.get("dddddddd-dddd-4ddd-8ddd-dddddddddddd"), { task: "do it", latest: null })
+        assert.deepStrictEqual(briefs.get("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"), {
+          task: null,
+          latest: { status: "working", summary: "", endedAt: null },
+        })
+        assert.deepStrictEqual(briefs.get("ffffffff-ffff-4fff-8fff-ffffffffffff"), {
+          task: null,
+          latest: { status: "interrupted", summary: "fallback", endedAt: 7 },
+        })
+        assert.deepStrictEqual(briefs.get("11111111-1111-4111-8111-111111111111"), {
+          task: null,
+          latest: { status: "lost", summary: "hidden", endedAt: 8 },
+        })
+        assert.isUndefined(briefs.get("00000000-0000-4000-8000-000000000000"))
+        assert.strictEqual((yield* db.session.sessionBriefs([])).size, 0)
+      }).pipe(Effect.provide(memoryDb())),
   )
   it.effect(
     "a notice for a session nobody started writes no row; one for a session its entry started is pending, claimed once, and dropped once the entry has no process",

@@ -154,7 +154,7 @@ export const PULLING_CLAUDE: HarnessDefinition = {
   ...CLAUDE,
   id: "pulling-claude",
   delivery: "pull",
-  endsEachTurn: true,
+  reportsEndPerTurn: true,
 }
 
 export const FIRST_IN_ARGV: HarnessDefinition = {

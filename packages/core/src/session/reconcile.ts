@@ -277,19 +277,29 @@ export const make = Effect.gen(function* () {
   yield* reactor.on([SessionEvent.InboxDelivered], (event) =>
     reactor.arm(`miss:${event.data.sessionId}`, CONFIRM_TIMEOUT, checkSession(event.data.sessionId)),
   )
-  yield* reactor.on([SessionEvent.InboxEnqueued], (event) =>
+
+  const armUnconfirmed = (id: string, when: Effect.Effect<boolean> = Effect.succeed(true)) =>
     Effect.gen(function* () {
-      const id = event.data.sessionId
       const session = yield* sessionStore.getSession(id)
 
       if (session === undefined || executionStateOf(session) !== "open" || (yield* sessionStore.executionTaken(id)))
         return
 
-      if ((yield* inboxStore.pendingInbox(id)).length === 0) return
+      if (!(yield* when)) return
 
       const left = Duration.toMillis(CONFIRM_TIMEOUT) - ((yield* Clock.currentTimeMillis) - executionStartedAt(session))
       yield* reactor.arm(`miss:${id}`, Duration.millis(Math.max(left, 0)), checkSession(id))
-    }),
+    })
+
+  yield* reactor.on([SessionEvent.InboxEnqueued], (event) =>
+    armUnconfirmed(
+      event.data.sessionId,
+      Effect.map(inboxStore.pendingInbox(event.data.sessionId), (pending) => pending.length > 0),
+    ),
+  )
+  yield* reactor.on(
+    [SessionEvent.ExecutionSucceeded, SessionEvent.ExecutionInterrupted, SessionEvent.ExecutionUnresolved],
+    (event) => armUnconfirmed(event.data.sessionId),
   )
   yield* reactor.on([TerminalState], (event) => onTerminal(event.data.processes, event.data.state === "working"))
   yield* reactor.on([TerminalExited], (event) => onTerminal(event.data.processes, false))

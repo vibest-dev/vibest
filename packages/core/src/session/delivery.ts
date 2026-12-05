@@ -332,7 +332,7 @@ export const make = Effect.gen(function* () {
       prompting || text.trim() === "" ? undefined : text,
       now,
       process,
-      harness?.delivery === "pull" && harness.endsEachTurn === true ? { retyped: yield* inbox.retyped(id) } : undefined,
+      harness?.delivery === "pull" && harness.reportsEndPerTurn === true,
     )
   })
 

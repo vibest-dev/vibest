@@ -151,6 +151,9 @@ export const layer = Layer.effectDiscard(
         Effect.andThen(projector(event), resumeReservation(event.durable.aggregateId, event.created)),
       )
 
+    const endedAt = (session: string, execution: number, at: number) =>
+      sql`max(${at}, coalesce((SELECT max(ended_at) FROM execution WHERE session_id = ${session} AND id != ${execution}), 0))`
+
     const openEnded = (session: string, execution: number) =>
       sql`session_id = ${session} AND id = ${execution} AND (outcome IS NULL OR outcome IN ('lost', 'not_started'))`
 
@@ -175,9 +178,9 @@ export const layer = Layer.effectDiscard(
         Effect.gen(function* () {
           const session = event.data.sessionId
           const id = event.data.executionId
-          yield* sql`UPDATE execution SET owner = 0 WHERE session_id = ${session} AND id != ${id}
-              AND EXISTS (SELECT 1 FROM execution WHERE session_id = ${session} AND id = ${id} AND started_at IS NULL)`
-          yield* sql`UPDATE execution SET started_at = coalesce(started_at, ${event.created}), owner = 1,
+          yield* sql`UPDATE execution SET started_at = coalesce(started_at, ${event.created}),
+                owner = CASE WHEN EXISTS (SELECT 1 FROM execution WHERE session_id = ${session} AND owner = 1 AND id != ${id})
+                  THEN 0 ELSE 1 END,
                 process_id = coalesce(${event.data.processId ?? null}, process_id)
               WHERE session_id = ${session} AND id = ${id} AND started_at IS NULL`
         }),
@@ -187,7 +190,7 @@ export const layer = Layer.effectDiscard(
       SessionEvent.ExecutionSucceeded,
       ended(
         (event) =>
-          sql`UPDATE execution SET outcome = 'completed', reply = ${event.data.reply ?? null}, ended_at = ${event.created}, owner = 0,
+          sql`UPDATE execution SET outcome = 'completed', reply = ${event.data.reply ?? null}, ended_at = ${endedAt(event.data.sessionId, event.data.executionId, event.created)}, owner = 0,
               failure = null, failure_kind = null
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
       ),
@@ -198,7 +201,7 @@ export const layer = Layer.effectDiscard(
         (event) =>
           sql`UPDATE execution SET outcome = 'failed', reply = ${event.data.reply ?? null},
               failure = ${event.data.failure.message}, failure_kind = ${event.data.failure.kind ?? null},
-              ended_at = ${event.created}, owner = 0
+              ended_at = ${endedAt(event.data.sessionId, event.data.executionId, event.created)}, owner = 0
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
       ),
     )
@@ -206,7 +209,7 @@ export const layer = Layer.effectDiscard(
       SessionEvent.ExecutionInterrupted,
       ended(
         (event) =>
-          sql`UPDATE execution SET outcome = 'interrupted', reply = ${event.data.reply ?? null}, ended_at = ${event.created},
+          sql`UPDATE execution SET outcome = 'interrupted', reply = ${event.data.reply ?? null}, ended_at = ${endedAt(event.data.sessionId, event.data.executionId, event.created)},
               owner = 0, failure = null, failure_kind = null
             WHERE ${openEnded(event.data.sessionId, event.data.executionId)}`,
       ),
@@ -215,7 +218,7 @@ export const layer = Layer.effectDiscard(
       SessionEvent.ExecutionUnresolved,
       ended(
         (event) =>
-          sql`UPDATE execution SET outcome = ${event.data.observation}, owner = 0,
+          sql`UPDATE execution SET outcome = ${event.data.observation}, owner = 0, ended_at = ${endedAt(event.data.sessionId, event.data.executionId, event.created)},
               reply = ${event.data.reply ?? null},
               failure = ${event.data.failure?.message ?? null}, failure_kind = ${event.data.failure?.kind ?? null}
             WHERE session_id = ${event.data.sessionId} AND id = ${event.data.executionId} AND outcome IS NULL`,
