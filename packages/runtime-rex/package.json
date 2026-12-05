@@ -17,6 +17,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/platform-bun": "catalog:"
+    "@effect/platform-bun": "catalog:",
+    "@types/ws": "^8.18.2"
   }
 }

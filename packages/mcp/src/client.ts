@@ -195,13 +195,11 @@ export interface ConnectOptions {
   readonly config: Mcp.ServerConfig | Attached
   readonly directory: string
   readonly vibestHome?: string | undefined
-  readonly npmCacheDir?: string | undefined
   readonly authProvider?: AuthProvider | undefined
   readonly baseFetch?: FetchLike | undefined
   readonly clientInfo?: Implementation | undefined
   readonly roots?: boolean | undefined
   readonly events?: boolean | undefined
-  readonly eventStreamIdleTimeout?: Duration.Input | undefined
 }
 
 interface ClientErrorState {
@@ -514,7 +512,6 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
         cwd: McpStdio.resolveCwd(options.directory, resolvedConfig.cwd),
         environment: resolvedConfig.environment ?? {},
         vibestHome: options.vibestHome,
-        npmCacheDir: options.npmCacheDir,
       })
 
       return yield* initialize(transport)
@@ -602,7 +599,6 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
 
     const catalog = { timeout: timeout?.catalog ?? DEFAULT_CATALOG_TIMEOUT }
     const execution = timeout?.execution ?? DEFAULT_EXECUTION_TIMEOUT
-    const idleTimeout = options.eventStreamIdleTimeout ?? EVENT_STREAM_IDLE
     const listed = new Map<string, SdkTool>()
 
     const request = <A>(what: string, run: (signal: AbortSignal) => Promise<A>) =>
@@ -730,7 +726,7 @@ export const connect = Effect.fn("McpClient.connect")(function* (options: Connec
                 }),
               ).pipe(
                 Stream.timeoutOrElse({
-                  duration: idleTimeout,
+                  duration: EVENT_STREAM_IDLE,
                   orElse: () => Stream.fail(new Error(`MCP server ${server} sent nothing on the event stream`)),
                 }),
               ),

@@ -5,15 +5,25 @@ import type { Schema } from "effect"
 
 import type { Check } from "../check.ts"
 import { ask, entryRun, heldModel, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
-import { binary, replyOf, expect, fail, herdr, paneOf, row, SESSIONS, Skip, until, type World } from "../world.ts"
+import {
+  binary,
+  entryInLs,
+  needs,
+  replyOf,
+  expect,
+  fail,
+  herdr,
+  paneOf,
+  row,
+  runId,
+  SESSIONS,
+  until,
+  type World,
+} from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
 type EntryRow = { id: string; directory: string; conversation: string | null; runtime: string | null }
-
-const needs = (...bins: Array<string>) => {
-  for (const bin of bins) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-}
 
 const socketOf = (w: World, session: string) => path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
 
@@ -382,23 +392,11 @@ const checks: ReadonlyArray<Check> = [
 
         type Listed = { agent: string; harness: string; routing?: { decidedBy: Record<string, string> } }
 
-        let entry: Listed | undefined
-
-        await until(
-          "the entry session in vibest ls",
-          async () => {
-            entry = (await w.json<{ sessions: Array<Listed> }>(["ls"], { cwd: repo })).sessions.find(
-              (s) => s.agent === "coordinator",
-            )
-
-            return entry !== undefined
-          },
-          60_000,
-        )
-        expect(entry!.harness === "pi", `entry session harness ${entry!.harness}`)
+        const entry = await entryInLs<Listed>(w, repo, 60_000)
+        expect(entry.harness === "pi", `entry session harness ${entry.harness}`)
         expect(
-          entry!.routing?.decidedBy["harness"] === "vibest.harness-default",
-          `harness decided by ${JSON.stringify(entry!.routing)}`,
+          entry.routing?.decidedBy["harness"] === "vibest.harness-default",
+          `harness decided by ${JSON.stringify(entry.routing)}`,
         )
         expect((await core.terminals()).length > 0, "no terminal in the isolated herdr-core")
       } finally {
@@ -430,7 +428,7 @@ const checks: ReadonlyArray<Check> = [
           `unknown agent: ${refused.code} ${refused.stderr}`,
         )
         expect((await worktrees()) === before, "a worktree was made for the unknown agent")
-        const { id } = JSON.parse(await w.okViaEntry(["run", "pi", "--env", env, "--", ask("yes")])) as { id: string }
+        const id = await runId(w, ["pi", "--env", env, "--", ask("yes")])
         expect(row<{ agent: string }>(w, "SELECT agent FROM session WHERE id = ?", id)?.agent === "general", "agent")
         expect(liveEntry(w)?.id !== undefined, "the entry session is not the coordinator")
       } finally {

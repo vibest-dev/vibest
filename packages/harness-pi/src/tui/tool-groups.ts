@@ -130,15 +130,15 @@ export default function (pi: ToolGroupsApi) {
     return ""
   }
 
+  function textsOf(result: Host): string[] {
+    if (!Array.isArray(result?.content)) return []
+
+    return result.content.flatMap((part: Host) => (part?.type === "text" && part.text ? [part.text] : []))
+  }
+
   function resultText(result: Host) {
-    const texts: string[] = []
-
-    if (Array.isArray(result?.content)) {
-      for (const part of result.content) if (part?.type === "text" && part.text) texts.push(part.text)
-    }
-
     const line =
-      texts
+      textsOf(result)
         .join("\n")
         .split("\n")
         .find((item) => item.trim()) ?? ""
@@ -197,16 +197,10 @@ export default function (pi: ToolGroupsApi) {
   }
 
   function plainResult(result: Host, isError: boolean | undefined, width: number) {
-    const texts: string[] = []
-
-    if (Array.isArray(result?.content)) {
-      for (const part of result.content) if (part?.type === "text" && part.text) texts.push(part.text)
-    }
-
     const lines: string[] = []
 
     if (isError) lines.push(...wrapText("Error", width))
-    lines.push(...wrapText(texts.join("\n"), width))
+    lines.push(...wrapText(textsOf(result).join("\n"), width))
 
     return lines.filter((line) => line !== "")
   }
@@ -350,9 +344,9 @@ export default function (pi: ToolGroupsApi) {
     const paths: string[] = []
 
     for (const op of ops) {
-      const path = isFields(op.args) ? (op.args.path ?? op.args.file_path) : undefined
+      const path = callPath(op.args)
 
-      if (!Predicate.isString(path) || !path) return verb + " " + ops.length
+      if (path === undefined) return verb + " " + ops.length
       paths.push(path)
     }
 

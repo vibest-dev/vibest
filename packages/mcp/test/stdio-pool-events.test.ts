@@ -1,88 +1,14 @@
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 
-import { BunServices } from "@effect/platform-bun"
-import { Bus } from "@vibest/core/bus"
-import { Integrations } from "@vibest/core/integration/integration"
-import { Credential } from "@vibest/core/provider/credential"
-import { HostEnv } from "@vibest/core/runtime/registry"
-import { Secret } from "@vibest/core/secret/secret"
-import { SecretStore } from "@vibest/core/secret/store"
-import { Layout } from "@vibest/schema/layout"
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
-import { Deferred, Effect, Exit, Fiber, FiberSet, Layer, Scope, Stream } from "effect"
-import { Digest } from "effect/crypto"
+import { Deferred, Effect, Exit, Fiber, FiberSet, Scope, Stream } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { McpClient } from "../src/client.ts"
 import { Mcp } from "../src/index.ts"
-import { McpMetadataCache } from "../src/metadata-cache.ts"
 import { McpPool } from "../src/pool.ts"
-
-const noopBusLayer = Layer.succeed(
-  Bus.Service,
-  Bus.Service.of({
-    subscribe: () => Effect.die("unused"),
-    publish: () => Effect.succeed(undefined as never),
-    transaction: (effect) => effect,
-    afterCommit: () => Effect.undefined,
-    log: () => Stream.empty,
-    project: () => Effect.undefined,
-    rebuild: Effect.void,
-  }),
-)
-
-const noIntegrationsLayer = Layer.succeed(
-  Integrations.Service,
-  Integrations.Service.of({
-    register: () => Effect.void,
-    list: Effect.die("unused"),
-    connectKey: () => Effect.die("unused"),
-    oauth: {
-      connect: () => Effect.die("unused"),
-      status: () => Effect.die("unused"),
-      complete: () => Effect.die("unused"),
-      cancel: () => Effect.die("unused"),
-    },
-  }),
-)
-
-const withoutSecrets = Layer.merge(
-  BunServices.layer,
-  Layer.succeed(
-    Secret.Service,
-    Secret.Service.of({
-      list: Effect.die("unused"),
-      reveal: () => Effect.die("unused"),
-      set: () => Effect.die("unused"),
-      remove: () => Effect.die("unused"),
-      known: Effect.die("unused"),
-      redact: (text) => text,
-      redactJson: (text) => text,
-      resolve: () => Effect.die("unused"),
-      read: () => Effect.die("unused"),
-      write: () => Effect.die("unused"),
-    }),
-  ),
-)
-
-const testMcpEnv = (vibestHome: string) => {
-  const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(BunServices.layer))
-  const base = Layer.mergeAll(BunServices.layer, layoutLayer, noopBusLayer)
-
-  const secrets = Secret.layer.pipe(
-    Layer.provideMerge(Credential.layer),
-    Layer.provideMerge(SecretStore.layer),
-    Layer.provideMerge(Layer.succeed(HostEnv, { drop: () => {} })),
-    Layer.provideMerge(Digest.layerWebCrypto),
-  )
-
-  return Layer.mergeAll(McpPool.layer(), noIntegrationsLayer, McpMetadataCache.layer(vibestHome)).pipe(
-    Layer.provideMerge(secrets),
-    Layer.provideMerge(base),
-  )
-}
+import { testMcpEnv, withoutSecrets, withTempDirAsync } from "./support.ts"
 
 const FAKE_STDIO_SERVER = `
 import readline from "node:readline"
@@ -210,11 +136,10 @@ const isPidAlive = (pid: number): boolean => {
 
 describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
   it("streams SEP-3415 events/list and events/stream with truncated cursor detection", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-events-"))
-    const script = path.join(dir, "server.mjs")
-    fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
+    await withTempDirAsync("vibest-mcp-events-", async (dir) => {
+      const script = path.join(dir, "server.mjs")
+      fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
 
-    try {
       const config: McpSchema.LocalServerConfig = {
         type: "local",
         command: [process.execPath, script],
@@ -251,17 +176,14 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
         cursor: "cur-2",
       })
       expect(result.messages[2]).toEqual({ type: "heartbeat", cursor: "cur-2" })
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it("evicts idle pooled slots after idleTimeoutMs, pins active streams, and kills child process group", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-pool-"))
-    const script = path.join(dir, "server.mjs")
-    fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
+    await withTempDirAsync("vibest-mcp-pool-", async (dir) => {
+      const script = path.join(dir, "server.mjs")
+      fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
 
-    try {
       const config: McpSchema.LocalServerConfig = {
         type: "local",
         command: [process.execPath, script],
@@ -354,17 +276,14 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       expect(outcome.aliveWhilePinned).toBe(true)
       expect(outcome.slotsAfterEviction).toBe(0)
       expect(outcome.aliveAfterEviction).toBe(false)
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it("a slot abandoned while connecting does not evict the next slot opened for the same key", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-pool-retired-"))
-    const script = path.join(dir, "server.mjs")
-    fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
+    await withTempDirAsync("vibest-mcp-pool-retired-", async (dir) => {
+      const script = path.join(dir, "server.mjs")
+      fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
 
-    try {
       const config: McpSchema.LocalServerConfig = {
         type: "local",
         command: [process.execPath, script],
@@ -439,17 +358,14 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
       expect(outcome.slotsAfterB).toBe(1)
       expect(outcome.pidB).toBeGreaterThan(0)
       expect(outcome.pidC).toBe(outcome.pidB)
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it("respects pool:false with distinct private PIDs and evicts McpRuntime ephemeral calls after idleTimeoutMs", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-b3-"))
-    const script = path.join(dir, "server.mjs")
-    fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
+    await withTempDirAsync("vibest-mcp-b3-", async (dir) => {
+      const script = path.join(dir, "server.mjs")
+      fs.writeFileSync(script, FAKE_STDIO_SERVER, "utf8")
 
-    try {
       const unpooledConfig: McpSchema.LocalServerConfig = {
         type: "local",
         command: [process.execPath, script],
@@ -548,18 +464,16 @@ describe("McpStdio, McpPool scale-to-zero, and SEP-3415 events", () => {
 
       expect(ephemeral.pid).toBeGreaterThan(0)
       expect(ephemeral.aliveAfterIdle).toBe(false)
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it("never persists private/ttlMs:0 tools/list to disk and refreshes tools on HEADER_MISMATCH (-32020) without retrying -32602", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-b2b4-"))
-    const script = path.join(dir, "priv-server.mjs")
+    await withTempDirAsync("vibest-mcp-b2b4-", async (dir) => {
+      const script = path.join(dir, "priv-server.mjs")
 
-    fs.writeFileSync(
-      script,
-      `
+      fs.writeFileSync(
+        script,
+        `
 import readline from "node:readline"
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
 const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
@@ -623,10 +537,9 @@ rl.on("line", (line) => {
   }
 })
 `,
-      "utf8",
-    )
+        "utf8",
+      )
 
-    try {
       const vibestHome = path.join(dir, "vibest-home")
 
       const result = await Effect.runPromise(
@@ -666,18 +579,16 @@ rl.on("line", (line) => {
       expect(result.callText).toBe("ok-after-refresh")
       expect(result.badFailed).toBe(true)
       expect(result.invalidParamCalls).toBe("1")
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 
   it("Mcp.Service.eventStream keeps an unpooled ephemeral server open across events and pins a pooled server past idleTimeoutMs", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-evstream-"))
-    const script = path.join(dir, "event-stream-server.mjs")
+    await withTempDirAsync("vibest-mcp-evstream-", async (dir) => {
+      const script = path.join(dir, "event-stream-server.mjs")
 
-    fs.writeFileSync(
-      script,
-      `
+      fs.writeFileSync(
+        script,
+        `
 import readline from "node:readline"
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
 const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
@@ -751,10 +662,9 @@ rl.on("line", (line) => {
   }
 })
 `,
-      "utf8",
-    )
+        "utf8",
+      )
 
-    try {
       const vibestHome = path.join(dir, "vibest-home")
 
       const result = await Effect.runPromise(
@@ -797,8 +707,6 @@ rl.on("line", (line) => {
 
       expect(result.ephemeralTypes).toEqual(["active", "event", "event"])
       expect(result.pooledTypes).toEqual(["active", "event", "event"])
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true })
-    }
+    })
   })
 })
