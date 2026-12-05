@@ -9,6 +9,7 @@ import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { cursor, cursorModels } from "../src/cursor.ts"
 import { grok, grokModels } from "../src/grok.ts"
 import { pi, piModels } from "../src/pi.ts"
+import { qwenModels } from "../src/qwen.ts"
 
 const ADAPTERS = { pi, claude, cursor }
 
@@ -520,5 +521,15 @@ describe("harness output", () => {
       { model: "grok-4.7-build", default: false },
     ])
     assert.isUndefined(grokModels(["Error: Not signed in"]))
+
+    const qwenAnswer = JSON.stringify([
+      { type: "system", subtype: "init", session_id: "s", model: "qwen3-coder-plus" },
+      { type: "result", subtype: "success", result: "Current model: qwen3-coder-plus" },
+    ])
+
+    assert.deepStrictEqual(qwenModels(["Warning: Node.js 24 can cause high memory usage", qwenAnswer]), [
+      { model: "qwen3-coder-plus", default: true },
+    ])
+    assert.isUndefined(qwenModels(["No auth type is selected. Please configure an auth type."]))
   })
 })

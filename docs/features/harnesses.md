@@ -1,11 +1,11 @@
 # Harnesses and models
 
-The coding agents (harnesses) vibest runs: Claude, Pi, Cursor, Antigravity (agy) and Grok Build (grok) all come with vibest. Each capability below says what it is and when it
+The coding agents (harnesses) vibest runs: Claude, Pi, Cursor, Antigravity (agy), Grok Build (grok) and Qwen Code (qwen) all come with vibest. Each capability below says what it is and when it
 counts as working.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Pi, Cursor, agy and grok) with its binary, whether it can start, and its
+`vibest harness ls` shows one entry per loaded harness (Claude, Pi, Cursor, agy, grok and qwen) with its binary, whether it can start, and its
 default model. A harness whose CLI is missing says so. `--machine <name>` lists another machine's harnesses (see
 [machines.md](machines.md) M9). The list is the whole machine's; the default model is the harness's global default, which a repository's
 own harness settings may change in its project, and vibest does not read them.
@@ -55,7 +55,7 @@ harness to inherit.
 
 ## H8. Every shipped harness is loaded
 
-Claude, Pi, Cursor, agy and grok are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
+Claude, Pi, Cursor, agy, grok and qwen are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
 each. Whether this machine can start one is checked only when it is asked for: a harness whose binary is not on
 `PATH` is listed as unavailable saying so, and vibestd starts as usual. `"-vibest.harness-cursor"` (or another
 `-vibest.harness-<id>`) in `plugins` removes one.
@@ -105,7 +105,7 @@ changed, the hooks act only inside vibest sessions (vibest's skills are listed i
 
 ## H15. A harness older than its minimum version cannot start
 
-A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20). vibestd reads the
+A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20, qwen 0.26.9, the first that reports its state with OSC 7501). vibestd reads the
 installed version from the harness's `--version` output (at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
 harness below its minimum shows unavailable in `vibest harness ls` and `vibest doctor` as
 `<id> <installed> is too old (requires >= <min>). Run <update command>` (or `Update <id> yourself` when the harness
@@ -129,3 +129,40 @@ at `StopFailure` naming the error, and is interrupted at a `StopCancelled` the u
 `Ctrl+C`). A `vibest send` while it is idle is typed as the next execution after `Ctrl+A Ctrl+K` clears the draft (`Esc Esc` would open grok's rewind picker). When its
 pane closes, the next send resumes the same grok harness session with `grok -r <id>`. A tool call vibest's guard refuses does not
 run. Prompts and turn ends of grok's own subagents are not reported as the session's.
+
+## H18. A harness without an end report runs on the runtime's state
+
+A harness whose definition reports no execution end (no hooks) is started like any other, and `vibest run` says in one line that
+the tool guard and reply collection are not available for it and that `vibest peek <id>` shows its answer. Its execution starts when
+the runtime shows it working after its input was typed, and completes, with no reply text, when the runtime then shows it idle; a
+runtime that shows it idle before any working ends nothing, and the execution ends `not_started` after the confirmation timeout.
+`vibest interrupt` ends it `interrupted`. Such an execution never ends `failed` and a usage limit is not seen, because the runtime
+reports no error state; one that works and goes idle entirely while vibestd is not running ends `not_started`.
+
+## H19. Qwen Code (qwen)
+
+`qwen` appears in `vibest harness ls`. `vibest harness models` lists one model for it: the model qwen is configured to use. vibest
+reads it from `qwen --no-chat-recording --output-format json --prompt /model`, which runs no model turn. qwen has no command that lists
+every model it could use, so `vibest run qwen --model` accepts only that one. A qwen with no sign-in or API key lists no model and says
+so. vibest never reads qwen's own config or credential files and never signs in.
+
+`vibest run qwen -- <task>` starts qwen with these arguments:
+
+```
+qwen --session-id <id> --yolo --add-dir <project folder> --add-dir <scratchpad> --prompt-interactive <system prompt and task>
+```
+
+So qwen asks no tool approval and can reach the project folder and the scratchpad. vibest loads no hooks into qwen, so the session runs
+on the runtime's state (H18). herdr-core and Rex read the OSC 7501 reports that qwen 0.26.9 and later write.
+
+- The execution completes, with no reply text, when qwen is idle again after working. `vibest peek <id>` shows the answer.
+- A `vibest send` while qwen is idle is typed as the next execution, after `Ctrl+E` and `Ctrl+U` clear the draft. `Ctrl+C` would clear
+  it too, but a second `Ctrl+C` quits qwen.
+- `vibest interrupt` sends `Esc`.
+- When the qwen process has ended (`vibest stop` or a closed terminal), the next send resumes the same qwen session with
+  `qwen --resume <id>`.
+
+Not supported on herdr: herdr reads qwen's screen and misses an answer that ends before it sees qwen working, so that execution ends
+`not_started`.
+
+Ceiling: no tool guard, no reply text, and no failure or usage limit. A prompt the user types in the pane is not an execution.
