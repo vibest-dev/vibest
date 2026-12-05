@@ -7,30 +7,23 @@ import type { Bus } from "@vibest/core/bus"
 import { senderOfRow, type SenderSql } from "@vibest/core/database/rows"
 import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
-import { Project } from "@vibest/core/project"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import type { RunInput, Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import * as Platform from "@vibest/platform-bun/bun"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Sender } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
 import type { Machines } from "@vibest/server/machine/machines"
-import * as Server from "@vibest/server/server"
 import { Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
 
-import { FakeGit, newSessionId, tempDirectory, testLayer, type TestOptions, until } from "./fakes.ts"
+import { FakeGit, newSessionId, tempDirectory, type TestOptions, until } from "./fakes.ts"
+import { served } from "./rpc-helpers.ts"
 
-export const served = (options?: TestOptions) =>
-  Server.layer.pipe(
-    Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-    Layer.provideMerge(Project.layer),
-    Layer.provideMerge(testLayer(options)),
-  )
+export { served }
 
 type Pipes = {
   readonly cut: Effect.Effect<void>

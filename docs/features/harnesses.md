@@ -137,7 +137,9 @@ the tool guard and reply collection are not available for it and that `vibest pe
 the runtime shows it working after its input was typed, and completes, with no reply text, when the runtime then shows it idle; a
 runtime that shows it idle before any working ends nothing, and the execution ends `not_started` after the confirmation timeout.
 `vibest interrupt` ends it `interrupted`. Such an execution never ends `failed` and a usage limit is not seen, because the runtime
-reports no error state.
+reports no error state; one that works and goes idle entirely while vibestd is not running ends `not_started`. A working state shorter
+than the runtime's report interval is missed, so such an execution also ends `not_started` (seen on Rex with a model that answers in
+milliseconds).
 
 ## H19. Codex (codex)
 
@@ -152,11 +154,11 @@ vibest never reads codex's own config or credential files and never signs in.
 --add-dir <project folder> --add-dir <scratchpad>` with the task after the system prompt, so codex never stops on a tool
 approval or an update prompt. Codex asks whether to trust a new worktree; vibest answers `Trust and continue`, which codex
 records in its own `config.toml`. codex has no hooks loaded by vibest, so the session runs on the runtime's state (H18):
-on herdr from herdr's screen detection, on herdr-core from codex's OSC 7501 reports. The execution completes with no reply
+on herdr-core and Rex from codex's OSC 7501 reports, on herdr from herdr's own screen detection. The execution completes with no reply
 text when codex is idle again (`vibest peek <id>` shows the answer), a `vibest send` while it is idle is typed as the next
 execution after `Ctrl+E` and `Ctrl+U`/`Ctrl+H` pairs clear the draft (`Ctrl+C` would arm codex's quit), and `vibest
 interrupt` sends `Esc` and ends it `interrupted`. Ceiling: no reply text, no tool guard, no failure and no usage limit is
 seen, and a closed pane resumes the same conversation with `codex resume <id>` only when the runtime reports codex's
-session id. Neither herdr (without its own codex integration, which vibest does not install) nor herdr-core reports it, so a
-send after the pane closed fails and its sender is told the session exited before the runtime reported its session id and
+session id. None of herdr-core, Rex or herdr (without its own codex integration, which vibest does not install) reports
+it, so a send after the terminal closed fails and its sender is told the session exited before the runtime reported its session id and
 to run a new session.

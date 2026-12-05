@@ -7,7 +7,7 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { Effect, Layer, Predicate, type Scope } from "effect"
 
-const opt = (flag: string, value: string | null) => (value ? [flag, value] : [])
+const opt = (flag: string, value: string | null | undefined) => (value ? [flag, value] : [])
 
 const providerModel = (provider: string | null, model: string | null) =>
   model ? [...opt("--provider", provider), "--model", model] : []
@@ -71,8 +71,7 @@ export const CLAUDE: HarnessDefinition = {
     ...(i.sessionId === null ? [] : [i.resume ? "--resume" : "--session-id", i.sessionId]),
     "--append-system-prompt-file",
     i.systemPromptFile,
-    "--plugin-dir",
-    i.pluginDir,
+    ...opt("--plugin-dir", i.pluginDir),
     ...opt("--model", i.model),
   ],
   models: { args: () => [], answer: () => undefined },
@@ -118,8 +117,7 @@ export const CURSOR: HarnessDefinition = {
   checkProvider: noProvider("cursor"),
   launchArgs: (i) => [
     ...(i.resume && i.sessionId ? [`--resume=${i.sessionId}`] : []),
-    "--plugin-dir",
-    i.pluginDir,
+    ...opt("--plugin-dir", i.pluginDir),
     ...opt("--model", i.model),
   ],
   models: { args: () => [], answer: () => undefined },
@@ -160,8 +158,9 @@ export const FIRST_IN_ARGV: HarnessDefinition = {
 
 export const RUNTIME_ENDED: HarnessDefinition = {
   delivery: "typed",
-  id: "declared",
-  binary: "declared",
+  id: "runtime-ended",
+  binary: "runtime-ended",
+  integration: null,
   ownSessionId: false,
   systemPromptInPrompt: true,
   interruptKey: "ctrl+c",

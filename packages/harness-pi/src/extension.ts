@@ -19,6 +19,7 @@ import {
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
+import { parseExecution } from "@vibest/schema/session"
 import {
   Cause,
   Config,
@@ -49,13 +50,6 @@ const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.
 const decodeVibestDetails = Schema.decodeUnknownOption(
   Schema.Struct({ execution: Schema.Number, ids: Schema.optional(Schema.Array(Schema.Number)) }),
 )
-
-const parseExecution = (raw: string | undefined) => {
-  if (raw === undefined || !/^[1-9]\d*$/.test(raw)) return undefined
-  const parsed = Number(raw)
-
-  return Number.isSafeInteger(parsed) ? parsed : undefined
-}
 
 const guarded = (sessionId: string) =>
   Effect.gen(function* () {
@@ -93,15 +87,16 @@ const lastReply = (messages: ReadonlyArray<AgentMessage>) => {
   return { text, error: message?.stopReason === "error" ? message.errorMessage || "error" : "" }
 }
 
+const claimOf = (sessionId: string, ctx: ExtensionContext, current?: string) =>
+  Claim.session({
+    sessionId,
+    harnessSessionId: ctx.sessionManager.getSessionId(),
+    pluginVersion: VERSION,
+    ...(current !== undefined && { process: current }),
+  })
+
 const piHeaders = (sessionId: string, ctx: ExtensionContext, current?: string) =>
-  claimHeaders(
-    Claim.session({
-      sessionId,
-      harnessSessionId: ctx.sessionManager.getSessionId(),
-      pluginVersion: VERSION,
-      ...(current !== undefined && { process: current }),
-    }),
-  )
+  claimHeaders(claimOf(sessionId, ctx, current))
 
 type Role = Layer.Layer<never, Config.ConfigError, Pi | ClientServices | FileSystem.FileSystem>
 
@@ -118,6 +113,12 @@ const session = (
       const reply = yield* Ref.make({ text: "", error: "" })
       const initialPending = yield* Ref.make<number | undefined>(initialExecution)
       const bound = yield* Ref.make<number | undefined>(initialExecution)
+
+      const prompt = (headers: Effect.Success<ReturnType<typeof piHeaders>>, event: string) =>
+        hookCall(layout.socket, headers, (client) =>
+          client["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: event }),
+        )
+
       yield* pi.handle("session_start", (_e, ctx) => Ref.set(root, ctx.mode === "tui"))
       yield* pi.handle("agent_end", (e) => Ref.set(reply, lastReply(e.messages)))
       yield* pi.handle("message_start", (e, ctx) =>
@@ -138,9 +139,7 @@ const session = (
             ...(details.value.ids !== undefined && { ids: details.value.ids }),
           })
 
-          yield* hookCall(layout.socket, headers, (client) =>
-            client["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: event }),
-          )
+          yield* prompt(headers, event)
         }),
       )
       yield* pi.handle("input", (e, ctx) =>
@@ -151,18 +150,14 @@ const session = (
 
           if (initial !== undefined) {
             const event = encodeJson({ type: "accepted", execution: initial })
-            yield* hookCall(layout.socket, headers, (client) =>
-              client["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: event }),
-            )
+            yield* prompt(headers, event)
 
             return
           }
 
           yield* Ref.set(bound, undefined)
           const event = encodeJson({ type: "input", text: e.text, source: e.source })
-          yield* hookCall(layout.socket, headers, (client) =>
-            client["server.hook"]["hook.prompt"]({ params: { harness: "pi" }, payload: event }),
-          )
+          yield* prompt(headers, event)
         }),
       )
       yield* pi.handle("agent_settled", (e, ctx) =>
@@ -252,14 +247,7 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>): Role 
       )
 
       const identity = (ctx: ExtensionContext) =>
-        Effect.map(Ref.get(processId), (current) =>
-          Claim.session({
-            sessionId,
-            harnessSessionId: ctx.sessionManager.getSessionId(),
-            pluginVersion: VERSION,
-            ...(current !== undefined && { process: current }),
-          }),
-        )
+        Effect.map(Ref.get(processId), (current) => claimOf(sessionId, ctx, current))
 
       const takeNext = (ctx: ExtensionContext) =>
         Effect.gen(function* () {

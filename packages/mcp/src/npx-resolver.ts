@@ -31,8 +31,8 @@ const PackageJsonSchema = Schema.Struct({
   version: Schema.optional(Schema.String),
 })
 
-const decodeNpxCache = Schema.decodeUnknownOption(NpxCacheSchema)
-const decodePackageJson = Schema.decodeUnknownOption(PackageJsonSchema)
+const decodeNpxCache = Schema.decodeUnknownOption(Schema.fromJsonString(NpxCacheSchema))
+const decodePackageJson = Schema.decodeUnknownOption(Schema.fromJsonString(PackageJsonSchema))
 
 export interface NpxResolution {
   readonly binPath: string
@@ -60,6 +60,25 @@ interface ParsedPackageSpec {
   readonly exactVersion?: string
 }
 
+type PackageFlag = { readonly skip: number; readonly value?: string } | "invalid" | undefined
+
+const packageFlag = (args: ReadonlyArray<string>, i: number, names: ReadonlyArray<string>): PackageFlag => {
+  const arg = args[i] ?? ""
+
+  if (arg === "-y" || arg === "--yes") return { skip: 0 }
+
+  if (names.includes(arg)) {
+    const value = args[i + 1]
+
+    return !value || value.startsWith("-") ? "invalid" : { skip: 1, value }
+  }
+
+  if (!arg.startsWith("--package=")) return undefined
+  const value = arg.slice("--package=".length)
+
+  return value ? { skip: 0, value } : "invalid"
+}
+
 export const parseNpxArgs = (args: ReadonlyArray<string>): ParsedInvocation | undefined => {
   const separatorIndex = args.indexOf("--")
   const before = separatorIndex >= 0 ? args.slice(0, separatorIndex) : args
@@ -79,26 +98,17 @@ export const parseNpxArgs = (args: ReadonlyArray<string>): ParsedInvocation | un
       continue
     }
 
-    if (arg === "-y" || arg === "--yes") continue
+    const flag = packageFlag(before, i, ["-p", "--package"])
 
-    if (arg === "-p" || arg === "--package") {
-      const value = before[i + 1]
+    if (flag === "invalid") return undefined
 
-      if (!value || value.startsWith("-")) return undefined
+    if (flag !== undefined) {
+      if (flag.value !== undefined) {
+        packageSpec ??= flag.value
+        sawPackageFlag = true
+      }
 
-      if (!packageSpec) packageSpec = value
-      sawPackageFlag = true
-      i++
-      continue
-    }
-
-    if (arg.startsWith("--package=")) {
-      const value = arg.slice("--package=".length)
-
-      if (!value) return undefined
-
-      if (!packageSpec) packageSpec = value
-      sawPackageFlag = true
+      i += flag.skip
       continue
     }
 
@@ -138,25 +148,13 @@ export const parseNpmExecArgs = (args: ReadonlyArray<string>): ParsedInvocation 
     const arg = before[i]
 
     if (arg === undefined) return undefined
+    const flag = packageFlag(before, i, ["--package"])
 
-    if (arg === "-y" || arg === "--yes") continue
+    if (flag === "invalid") return undefined
 
-    if (arg === "--package") {
-      const value = before[i + 1]
-
-      if (!value || value.startsWith("-")) return undefined
-
-      if (!packageSpec) packageSpec = value
-      i++
-      continue
-    }
-
-    if (arg.startsWith("--package=")) {
-      const value = arg.slice("--package=".length)
-
-      if (!value) return undefined
-
-      if (!packageSpec) packageSpec = value
+    if (flag !== undefined) {
+      packageSpec ??= flag.value
+      i += flag.skip
       continue
     }
 
@@ -263,13 +261,7 @@ const readPackageJson = (
   packageJsonPath: string,
 ): Effect.Effect<Option.Option<typeof PackageJsonSchema.Type>> =>
   fs.readFileString(packageJsonPath).pipe(
-    Effect.map((raw) => {
-      try {
-        return decodePackageJson(JSON.parse(raw))
-      } catch {
-        return Option.none()
-      }
-    }),
+    Effect.map(decodePackageJson),
     Effect.orElseSucceed(() => Option.none()),
   )
 
@@ -449,15 +441,7 @@ const loadCache = (
   vibestHome: string,
 ): Effect.Effect<NpxCache | undefined> =>
   fs.readFileString(cacheFilePath(path, vibestHome)).pipe(
-    Effect.map((raw) => {
-      try {
-        const decoded = decodeNpxCache(JSON.parse(raw))
-
-        return Option.isSome(decoded) ? decoded.value : undefined
-      } catch {
-        return undefined
-      }
-    }),
+    Effect.map((raw) => Option.getOrUndefined(decodeNpxCache(raw))),
     Effect.orElseSucceed(() => undefined),
   )
 

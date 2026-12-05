@@ -170,7 +170,7 @@ export const make = Effect.gen(function* () {
 
       const text = `${sessionLabel(session)} failed to start ${session.choice.harness}: ${limit === undefined ? error : limitText(limit.failure, limit.about)}`
 
-      if ((yield* inboxStore.untakenTask(id)) !== undefined) yield* sessionStore.endUnstarted(id, "not_started", text)
+      if ((yield* inboxStore.untakenTask(id)) !== undefined) yield* sessionStore.endUnstarted(id, text)
       else {
         const pending = yield* inboxStore.pendingInbox(id)
 
@@ -517,23 +517,10 @@ export const make = Effect.gen(function* () {
       const ceiling = (harness: string, session: string) => {
         const definition = harnesses.find(harness)
 
-        if (definition === undefined) return {}
-        const noReply = definition.executionEnd === undefined
+        if (definition === undefined || definition.executionEnd !== undefined) return {}
+        const message = `the tool guard and reply collection are not available for ${harness}; read its answer with vibest peek ${session}`
 
-        const missing = [
-          ...(definition.guardAnswer === undefined ? ["the tool guard"] : []),
-          ...(noReply ? ["reply collection"] : []),
-        ]
-
-        if (missing.length === 0) return {}
-
-        return {
-          notes: [
-            {
-              message: `${missing.join(" and ")} ${missing.length > 1 ? "are" : "is"} not available for ${harness}${noReply ? `; read its answer with vibest peek ${session}` : ""}`,
-            },
-          ],
-        }
+        return { notes: [{ message }] }
       }
 
       if (accepted.before !== undefined) {

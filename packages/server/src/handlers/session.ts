@@ -1,4 +1,3 @@
-import { withHeaders } from "@vibest/client/client"
 import { attachPlace, filterCallerEnv, specHits } from "@vibest/core/caller"
 import { resolveLiveTarget } from "@vibest/core/dispatch/dispatch"
 import { Identity } from "@vibest/core/identity"
@@ -13,8 +12,8 @@ import { dedupePairs, expandEdgeSpec } from "@vibest/core/session/sql-edges"
 import { SessionStore } from "@vibest/core/session/store"
 import { VibestApi } from "@vibest/protocol/api"
 import { Forbidden, InvalidCaller } from "@vibest/protocol/errors"
+import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import { Caller, type CallerIdentity, UserCaller } from "@vibest/protocol/middleware"
-import { remoteHeaders } from "@vibest/protocol/protocol"
 import type { EdgeSpec } from "@vibest/protocol/schemas"
 import type { AgentFrom, AgentSender } from "@vibest/schema/event"
 import { SessionPrefix } from "@vibest/schema/id"
@@ -226,37 +225,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
 
           const localLookup = yield* Effect.result(sessionStore.resolveSession(ref.id))
 
-          const known = new Set(
-            Predicate.isTagged(localLookup, "Success")
-              ? [localLookup.success]
-              : Predicate.isTagged(localLookup.failure, "AmbiguousSession")
-                ? localLookup.failure.matches
-                : [],
-          )
-
+          const local = CallerChecks.localMatches(localLookup)
+          const known = new Set(local)
           const remoteHits = hits.filter((hit) => !known.has(hit.id))
 
           if (remoteHits.length === 0) return yield* resolveLocal
 
-          if (Predicate.isTagged(localLookup, "Success"))
-            return yield* new AmbiguousSession({
-              prefix: ref.id,
-              matches: [localLookup.success, ...remoteHits.map((h) => h.id)],
-            })
-
-          if (Predicate.isTagged(localLookup.failure, "AmbiguousSession"))
-            return yield* new AmbiguousSession({
-              prefix: ref.id,
-              matches: [...localLookup.failure.matches, ...remoteHits.map((h) => h.id)],
-            })
-
-          if (remoteHits.length > 1)
-            return yield* new AmbiguousSession({
-              prefix: ref.id,
-              matches: remoteHits.map((h) => h.id),
-            })
-
-          return remoteHits[0]!
+          return yield* CallerChecks.oneRemoteMatch(ref.id, local, remoteHits, (h) => h.id)
         }
 
         if (!SessionPrefix.test(ref.id))
@@ -288,13 +263,9 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
       mode: "link" | "unlink",
     ) =>
       Effect.gen(function* () {
-        const localEdges: Array<{ readonly from: string; readonly to: string; readonly remote?: string | undefined }> =
-          []
+        const localEdges: Array<RemoteEdge> = []
 
-        const remoteByMachine = new Map<
-          string,
-          Array<{ readonly from: string; readonly to: string; readonly remote?: string | undefined }>
-        >()
+        const remoteByMachine = new Map<string, Array<RemoteEdge>>()
 
         for (const [from, to] of pairs) {
           if (from.local) {
@@ -507,14 +478,10 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
                 method: "session.launch",
                 message: "a remote launches only on this machine",
               })
-            const link = yield* machines.link(input.machine!)
             const { machine: _, ...forwarded } = input
 
-            return yield* link.call(
-              withHeaders(
-                link.client["server.session"]["session.launch"]({ payload: forwarded }),
-                remoteHeaders(selfIdentity.id),
-              ),
+            return yield* machines.ask(input.machine!, (client) =>
+              client["server.session"]["session.launch"]({ payload: forwarded }),
             )
           }
 

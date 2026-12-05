@@ -3,49 +3,20 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
 pub const BIN: &str = env!("CARGO_BIN_EXE_vibest");
 
-pub struct TempDir(pub PathBuf);
-
-impl TempDir {
-    pub fn new(label: &str) -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = PathBuf::from(format!("/tmp/vb-it-{}-{label}-{id}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create temp dir");
-        Self(dir)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+pub use vibest_testkit::{TempDir, write_executable};
 
 pub struct CapturedRequest {
     pub method: String,
     pub route: String,
     pub headers: BTreeMap<String, String>,
     pub body: String,
-}
-
-pub fn write_executable(path: &Path, content: &str) {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("create parent dirs");
-    }
-    fs::write(path, content).expect("write script");
-    let mut perms = fs::metadata(path).expect("stat script").permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(path, perms).expect("chmod script");
 }
 
 pub fn stub_cli_script() -> &'static str {
@@ -99,8 +70,12 @@ pub fn read_http_request(stream: &mut impl Read) -> CapturedRequest {
 }
 
 pub fn write_json_response(stream: &mut impl Write, status_line: &str, body: &str) {
+    write_http(stream, status_line, "application/json", body);
+}
+
+pub fn write_http(stream: &mut impl Write, status_line: &str, content_type: &str, body: &str) {
     let response = format!(
-        "HTTP/1.1 {status_line}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 {status_line}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     stream
@@ -173,11 +148,101 @@ pub fn run_with_stdin(cmd: &mut Command, payload: &[u8]) -> Output {
     out
 }
 
-pub fn ping_body(requests: bool) -> String {
+pub fn ping(version: &str, caps: &str) -> String {
     format!(
-        r#"{{"protocol":{},"version":"0.0.1","capabilities":{{"requests":{requests}}}}}"#,
+        r#"{{"protocol":{},"version":"{version}","capabilities":{{{caps}}}}}"#,
         vibest_sock::PROTOCOL
     )
+}
+
+pub fn ping_body(requests: bool) -> String {
+    ping("0.0.1", &format!(r#""requests":{requests}"#))
+}
+
+pub fn full_ping() -> String {
+    ping(
+        "0.0.2-dev",
+        r#""requests":true,"events":true,"agents":true"#,
+    )
+}
+
+pub struct Harness {
+    pub dir: TempDir,
+    pub home: PathBuf,
+    pub workdir: PathBuf,
+    pub sock: PathBuf,
+    pub stub: PathBuf,
+    pub sentinel: PathBuf,
+}
+
+impl Harness {
+    pub fn new(label: &str, passthrough: bool) -> Self {
+        let dir = TempDir::new(label);
+        let home = dir.0.clone();
+        Self::build(dir, home.clone(), home, passthrough)
+    }
+
+    pub fn with_home_and_workdir(label: &str) -> Self {
+        let dir = TempDir::new(label);
+        let home = dir.join("home");
+        let workdir = dir.join("workdir");
+        fs::create_dir_all(&home).expect("mkdir home");
+        fs::create_dir_all(&workdir).expect("mkdir workdir");
+        Self::build(dir, home, workdir, false)
+    }
+
+    fn build(dir: TempDir, home: PathBuf, workdir: PathBuf, passthrough: bool) -> Self {
+        let stub = dir.join("stub-cli");
+        let sentinel = dir.join("cli-invoked");
+        if passthrough {
+            write_executable(&stub, stub_cli_script());
+        } else {
+            write_executable(&stub, &forbid_cli_script(&sentinel));
+        }
+        Self {
+            sock: home.join("vibest.sock"),
+            dir,
+            home,
+            workdir,
+            stub,
+            sentinel,
+        }
+    }
+
+    pub fn cmd(&self) -> Command {
+        base_command(&self.home, &self.stub, &self.workdir)
+    }
+
+    pub fn run_args(&self, args: &[&str], extra_env: &[(&str, &str)]) -> Output {
+        let mut cmd = self.cmd();
+        for (k, v) in extra_env {
+            cmd.env(k, v);
+        }
+        cmd.args(args).output().expect("run vibest")
+    }
+
+    pub fn mock_one(
+        &self,
+        args: &[&str],
+        status: &'static str,
+        body: &'static str,
+    ) -> (Output, CapturedRequest) {
+        let _ = fs::remove_file(&self.sock);
+        let server = spawn_one_shot_server(&self.sock, status, body);
+        let out = self.run_args(args, &[]);
+        (out, server.join().expect("join server"))
+    }
+
+    pub fn mock_script(
+        &self,
+        args: &[&str],
+        steps: Vec<Option<(&'static str, String)>>,
+    ) -> (Output, Vec<CapturedRequest>) {
+        let _ = fs::remove_file(&self.sock);
+        let server = spawn_scripted_server(&self.sock, steps);
+        let out = self.run_args(args, &[]);
+        (out, server.join().expect("join scripted server"))
+    }
 }
 
 pub fn is_uuid_v4(text: &str) -> bool {

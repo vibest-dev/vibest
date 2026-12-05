@@ -2,6 +2,7 @@ import { HttpConnector } from "@vibest/client/client"
 import { CodeMode, type BuiltinToolsProvider } from "@vibest/core/codemode"
 import type { CodeModeTool } from "@vibest/core/codemode/mcp-bridge"
 import { PlatformNode } from "@vibest/core/effect/platform"
+import { CODEMODE } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
 import { PROTOCOL_HEADER } from "@vibest/protocol/protocol"
 import { Json } from "@vibest/schema/json"
@@ -16,50 +17,11 @@ export * as VibestApiTools from "./vibest-api-tools.ts"
 
 export const VIBEST_NAMESPACE = "vibest"
 
-export const ALLOWED_VIBEST_OPERATIONS: ReadonlySet<string> = new Set([
-  "daemon.ping",
-  "server.concurrency",
-  "project.info",
-  "project.search",
-  "session.list",
-  "session.get",
-  "session.peek",
-  "worktree.list",
-  "agent.list",
-  "agent.outdated",
-  "harness.list",
-  "runtime.doctor",
-  "plugin.list",
-  "subscription.list",
-  "machine.list",
-  "machine.load",
-  "mcp.list",
-  "mcp.tools",
-  "mcp.search",
-  "mcp.describe",
-  "mcp.events",
-  "mcp.skills",
-  "mcp.read",
-  "codemode.declarations",
-  "automation.list",
-  "automation.get",
-  "experimental.generate.decisions",
-])
+export const ALLOWED_VIBEST_OPERATIONS: ReadonlySet<string> = new Set(CODEMODE.keys())
 
-export const DEFAULT_VIBEST_API_OPERATIONS: ReadonlyArray<string> = [
-  "project.info",
-  "project.search",
-  "session.list",
-  "session.get",
-  "session.peek",
-  "agent.list",
-  "harness.list",
-  "automation.list",
-  "automation.get",
-  "mcp.list",
-  "mcp.skills",
-  "mcp.read",
-]
+export const DEFAULT_VIBEST_API_OPERATIONS: ReadonlyArray<string> = [...CODEMODE].flatMap(([operation, offer]) =>
+  offer === "default" ? [operation] : [],
+)
 
 type HttpMethod = "GET" | "POST" | "PUT" | "DELETE" | "PATCH"
 

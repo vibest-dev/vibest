@@ -20,4 +20,5 @@ vibest-api-types = { path = "../vibest-api-types" }
 vibest-sock = { path = "../vibest-sock" }
 
 [dev-dependencies]
+vibest-testkit = { path = "../vibest-testkit" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

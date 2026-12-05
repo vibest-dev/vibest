@@ -3,6 +3,7 @@ import net from "node:net"
 import { readPing, withHeaders as withRequestHeaders } from "@vibest/client/client"
 import { App } from "@vibest/core/app"
 import { Processes } from "@vibest/core/runtime/processes"
+import { Secret } from "@vibest/core/secret/secret"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
 import { NOT_CHECKED } from "@vibest/protocol/schemas"
@@ -161,6 +162,19 @@ export const runVibest = (cwd: string, env: Record<string, string>, args: Readon
 
 export const runVibestd = (cwd: string, env: Record<string, string>) =>
   run(cwd, env, process.execPath, [mainTs], "", true)
+
+export const inertSecret = Secret.Service.of({
+  list: Effect.die("unused"),
+  reveal: () => Effect.die("unused"),
+  set: () => Effect.die("unused"),
+  remove: () => Effect.die("unused"),
+  known: Effect.die("unused"),
+  redact: (text) => text,
+  redactJson: (text) => text,
+  resolve: Effect.succeed,
+  read: () => Effect.die("unused"),
+  write: () => Effect.die("unused"),
+})
 
 export const processesOn = (platform: Processes.ProcessPlatform["Service"]) =>
   Processes.layer.pipe(Layer.provide(Layer.succeed(Processes.ProcessPlatform, platform)))
