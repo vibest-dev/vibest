@@ -79,7 +79,7 @@ describe("vibest.sock", () => {
         { id },
       )
 
-      const sharer = yield* spawner["server.session"]["session.run"]({
+      const joined = yield* spawner["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -90,7 +90,7 @@ describe("vibest.sock", () => {
       })
 
       assert.strictEqual(
-        yield* sessionStore.sessionDirectory(sharer.id),
+        yield* sessionStore.sessionDirectory(joined.id),
         yield* sessionStore.sessionDirectory(id),
         "--worktree takes a prefix",
       )
