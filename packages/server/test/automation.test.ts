@@ -7,65 +7,28 @@ import { cliHeaders, connect } from "@vibest/client/client"
 import { Database } from "@vibest/core/database/database"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
-import * as Server from "@vibest/server/server"
-import { authed, makeRepository, testLayer } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
-import { Effect, Exit, Layer } from "effect"
+import { fakeMcpScript } from "@vibest/testkit/fake-mcp"
+import { authed, makeRepository } from "@vibest/testkit/fakes"
+import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
+import { Effect, Exit } from "effect"
 
-const makeFakeCounterMcp = (countFile: string) => `
-import fs from "node:fs"
-import readline from "node:readline"
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
-const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
-const countFile = ${JSON.stringify(countFile)}
-rl.on("line", (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (msg.method === "initialize") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        protocolVersion: msg.params?.protocolVersion ?? "2025-03-26",
-        capabilities: { tools: {} },
-        serverInfo: { name: "counter-mcp", version: "1.0.0" },
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/list") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        tools: [
-          {
-            name: "check_status",
-            description: "Return incremental check count",
-            inputSchema: { type: "object", properties: {} },
-          },
-        ],
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/call" && msg.params?.name === "check_status") {
-    const prev = fs.existsSync(countFile) ? Number(fs.readFileSync(countFile, "utf8")) : 0
+const makeFakeCounterMcp = (countFile: string) =>
+  fakeMcpScript({
+    prelude: `const countFile = ${JSON.stringify(countFile)}`,
+    capabilities: { tools: {} },
+    serverInfo: { name: "counter-mcp", version: "1.0.0" },
+    tools: [
+      {
+        name: "check_status",
+        description: "Return incremental check count",
+        inputSchema: { type: "object", properties: {} },
+        call: `const prev = fs.existsSync(countFile) ? Number(fs.readFileSync(countFile, "utf8")) : 0
     const calls = prev + 1
     fs.writeFileSync(countFile, String(calls), "utf8")
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: { content: [{ type: "text", text: JSON.stringify({ count: calls, ready: calls >= 3 }) }] },
-    })
-  }
-})
-`
-
-const served = Server.layer.pipe(
-  Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-  Layer.provideMerge(testLayer()),
-)
+    return JSON.stringify({ count: calls, ready: calls >= 3 })`,
+      },
+    ],
+  })
 
 describe("vibestd /api/automation endpoints", () => {
   it.effect(
@@ -161,7 +124,7 @@ describe("vibestd /api/automation endpoints", () => {
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served)),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 
@@ -308,7 +271,7 @@ describe("vibestd /api/automation endpoints", () => {
         assert.strictEqual(afterQuery.runCount, 1, afterQuery.lastOutput ?? "no output")
         assert.strictEqual(afterQuery.lastOutcome, "fired")
         assert.include(afterQuery.lastOutput ?? "", claimed.sessionId)
-      }).pipe(Effect.provide(served)),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 })
