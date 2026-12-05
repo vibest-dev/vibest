@@ -303,17 +303,24 @@ fn named_command(root: &clap::Command, path: &[String]) -> clap::Command {
     current
 }
 
+fn printable(text: &str) -> String {
+    text.chars()
+        .map(|ch| match ch {
+            '\n' | '\t' => ch.to_string(),
+            _ if ch.is_control() => format!("\\x{:02x}", u32::from(ch)),
+            _ => ch.to_string(),
+        })
+        .collect()
+}
+
 fn fail(command: &mut clap::Command, error: &clap::Error) -> ExitCode {
     let rendered = error.render().to_string();
-    if rendered.contains("\nUsage: ") {
-        let _ = error.print();
+    let text = if rendered.contains("\nUsage: ") {
+        rendered
     } else {
-        crate::write_stderr(&format!(
-            "{}\n{}\n",
-            rendered.trim_end(),
-            command.render_usage()
-        ));
-    }
+        format!("{}\n{}\n", rendered.trim_end(), command.render_usage())
+    };
+    crate::write_stderr(&printable(&text));
     ExitCode::from(2)
 }
 
@@ -473,6 +480,12 @@ mod tests {
             visible_command().render_version(),
             format!("vibest v{}\n", crate::VERSION)
         );
+    }
+
+    #[test]
+    fn usage_errors_escape_control_characters() {
+        assert_eq!(printable("bad\u{1b}[31m\u{0}\t\n"), "bad\\x1b[31m\\x00\t\n");
+        assert_eq!(printable("bad"), "bad");
     }
 
     #[test]
