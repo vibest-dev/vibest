@@ -3,7 +3,7 @@ import path from "node:path"
 
 import { Predicate, type Schema } from "effect"
 
-import { commandOf, endOwned } from "../../../tools/reap.ts"
+import { alive, commandOf, endOwned } from "../../../tools/reap.ts"
 import {
   DAY_MS,
   herdrConfigSessions,
@@ -15,7 +15,6 @@ import {
   worldOfHerdrSession,
   worldTmpBase,
 } from "../runner/cleanup.ts"
-import { alive } from "./alive.ts"
 
 const datedDirs = async (dir: string, keep: (name: string) => boolean) => {
   const found: Array<{ name: string; mtimeMs: number }> = []

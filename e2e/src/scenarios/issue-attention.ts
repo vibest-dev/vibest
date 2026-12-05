@@ -1,6 +1,6 @@
 import type { Check } from "../check.ts"
 import { creatorIn, entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
-import { binary, expect, Skip, until } from "../world.ts"
+import { binary, expect, needs, runId, until } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 type Issue = { id: string; number: number; status: string; sessions: Array<string>; artifacts: Array<string> }
@@ -66,7 +66,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "issues and the attention queue: vibest run --issue 1 puts a Pi subagent (fake model) on I-1, and with the entry session added, vibest issue get 1 and vibest ls --issue 1 list both with their issues and state; the subagent moves I-1 to blocked and asks twice (one item), cannot reply itself; the user's reply reaches it and resolves the item, it marks I-1 done; a closed issue and an archive resolve the others",
     run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr")
       const model = workerModel()
       const session = `${w.herdrSession}-issues`
 
@@ -93,12 +93,14 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 60_000,
         })
 
-        const { id: worker } = JSON.parse(
-          await w.okViaEntry(["run", "pi", "--issue", "1", "--env", env, "--session", session, "--", "Work on I-1."], {
+        const worker = await runId(
+          w,
+          ["pi", "--issue", "1", "--env", env, "--session", session, "--", "Work on I-1."],
+          {
             cwd: repo,
             timeoutMs: 60_000,
-          }),
-        ) as { id: string }
+          },
+        )
 
         const [listedIssue] = await w.json<Array<Issue>>(["issue", "ls"], cwd)
         expect(

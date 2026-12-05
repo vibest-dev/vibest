@@ -7,7 +7,7 @@ import { Predicate, type Schema } from "effect"
 import { commandOf, note } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { creatorIn, type Message, piDir, reply, sendOrReply, text } from "../fake-model.ts"
-import { alive, expect, row, rows, SESSIONS, Skip, until, type World } from "../world.ts"
+import { alive, expect, row, rows, runtimeOf, SESSIONS, Skip, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 import { recordingModel } from "./delivery.ts"
 import { project } from "./inbox.ts"
@@ -174,13 +174,6 @@ export const entryInRex = async (w: World, rex: Rex, repo: string, flags: Readon
 
   return { id: (await w.entryOf(repo))!, terminal, sessionId }
 }
-
-type At = { kind?: string; id?: string }
-
-export const runtimeOf = (w: World, id: string) =>
-  JSON.parse(
-    row<{ runtime: string | null }>(w, `SELECT runtime FROM ${SESSIONS} s WHERE id = ?`, id)?.runtime ?? "{}",
-  ) as At
 
 const completed = (w: World, id: string) =>
   row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)?.n ??

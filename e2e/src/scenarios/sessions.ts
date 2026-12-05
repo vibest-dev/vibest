@@ -13,7 +13,7 @@ import {
   toolCall,
   type Message,
 } from "../fake-model.ts"
-import { alive, expect, row, until, type World } from "../world.ts"
+import { alive, expect, row, runId, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 import { piProject } from "./exits.ts"
 import handoff from "./handoff.ts"
@@ -170,15 +170,11 @@ const checks: ReadonlyArray<Check> = [
         const env = `PI_CODING_AGENT_DIR=${subDir}`
 
         const run = async (task: string, ...flags: Array<string>) =>
-          (
-            JSON.parse(
-              await w.okViaEntry(["run", "pi", "--session", session, "--env", env, ...flags, "--", ask(task)], {
-                cwd: p.repo,
-                env: p.env,
-                timeoutMs: 90_000,
-              }),
-            ) as { id: string }
-          ).id
+          await runId(w, ["pi", "--session", session, "--env", env, ...flags, "--", ask(task)], {
+            cwd: p.repo,
+            env: p.env,
+            timeoutMs: 90_000,
+          })
 
         const a = await run("s1", "--title", "s1 title", "--provider", "second", "--model", "m2")
         await answered(w, p, a, "s1")
@@ -507,23 +503,19 @@ const checks: ReadonlyArray<Check> = [
           "the refused run left a worktree or a session",
         )
 
-        const a = (
-          JSON.parse(
-            await w.okViaEntry(
-              [
-                "run",
-                "pi",
-                "--session",
-                `${w.herdrSession}-s41`,
-                "--env",
-                `PI_CODING_AGENT_DIR=${subDir}`,
-                "--",
-                ask("run-child"),
-              ],
-              { cwd: p.repo, env: p.env, timeoutMs: 90_000 },
-            ),
-          ) as { id: string }
-        ).id
+        const a = await runId(
+          w,
+          [
+            "pi",
+            "--session",
+            `${w.herdrSession}-s41`,
+            "--env",
+            `PI_CODING_AGENT_DIR=${subDir}`,
+            "--",
+            ask("run-child"),
+          ],
+          { cwd: p.repo, env: p.env, timeoutMs: 90_000 },
+        )
 
         const entry = await w.entryOf(p.repo)
         await until(
@@ -561,25 +553,21 @@ const checks: ReadonlyArray<Check> = [
         const notes = path.join(w.root, "s57-notes.md")
         await fs.writeFile(notes, "the answer is s57-word-hazel\n")
 
-        const id = (
-          JSON.parse(
-            await w.okViaEntry(
-              [
-                "run",
-                "pi",
-                "--session",
-                `${w.herdrSession}-s57`,
-                "--env",
-                `PI_CODING_AGENT_DIR=${subDir}`,
-                "--file",
-                notes,
-                "--",
-                "Read the attached file and answer with its word.",
-              ],
-              { cwd: p.repo, env: p.env, timeoutMs: 90_000 },
-            ),
-          ) as { id: string }
-        ).id
+        const id = await runId(
+          w,
+          [
+            "pi",
+            "--session",
+            `${w.herdrSession}-s57`,
+            "--env",
+            `PI_CODING_AGENT_DIR=${subDir}`,
+            "--file",
+            notes,
+            "--",
+            "Read the attached file and answer with its word.",
+          ],
+          { cwd: p.repo, env: p.env, timeoutMs: 90_000 },
+        )
 
         const seen = (await fs.readFile(seenFile, "utf8"))
           .split("\n")

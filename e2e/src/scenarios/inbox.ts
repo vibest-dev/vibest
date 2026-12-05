@@ -26,6 +26,8 @@ import {
 } from "../fake-model.ts"
 import {
   alive,
+  entryIdInLs,
+  needs,
   replyOf,
   expect,
   expectReplied,
@@ -33,8 +35,9 @@ import {
   herdr,
   row,
   rows,
+  runId,
+  runtimeOf,
   SESSIONS,
-  Skip,
   binary,
   transcript,
   until,
@@ -103,27 +106,14 @@ export const claudeEntry = async (
     timeoutMs: 120_000,
     ...(install !== undefined && { bin: install.wrapper, processEnv: install.env }),
   })
-  let entryId = ""
-  await until(
-    "the entry session in vibest ls",
-    async () => {
-      entryId =
-        (await w.json<{ sessions: Array<Entry> }>(["ls"], { cwd: repo }).then((l) => l.sessions)).find(
-          (e) => e.agent === "coordinator",
-        )?.id ?? ""
-
-      return entryId !== ""
-    },
-    60_000,
-  )
+  const entryId = await entryIdInLs(w, repo, 60_000)
   const projectId = row<{ p: number }>(w, "SELECT project_id AS p FROM session WHERE id = ?", entryId)!.p
 
   const conversation = () =>
     row<{ c: string | null }>(w, `SELECT harness_session_id AS c FROM ${SESSIONS} s WHERE id = ?`, entryId)?.c ?? null
 
   const pane = () => {
-    const runtime = row<{ r: string }>(w, `SELECT runtime AS r FROM ${SESSIONS} s WHERE id = ?`, entryId)?.r ?? "{}"
-    const id = (JSON.parse(runtime) as { id?: string }).id ?? ""
+    const id = runtimeOf(w, entryId).id ?? ""
 
     return id.split("/")[1] ?? ""
   }
@@ -174,15 +164,11 @@ export const claudeEntry = async (
   }
 
   const start = async (title: string, marker: string) =>
-    (
-      JSON.parse(
-        await w.okViaEntry(["run", "pi", "--env", env, "--title", title, "--", ask(marker)], {
-          cwd: repo,
-          timeoutMs: 60_000,
-          ...(install !== undefined && { bin: install.wrapper, env: install.env }),
-        }),
-      ) as { id: string }
-    ).id
+    await runId(w, ["pi", "--env", env, "--title", title, "--", ask(marker)], {
+      cwd: repo,
+      timeoutMs: 60_000,
+      ...(install !== undefined && { bin: install.wrapper, env: install.env }),
+    })
 
   const result = async (sub: string, title: string, marker: string, before: number) => {
     await until(`the ${marker} result delivered`, () => delivered(sub) > before, 180_000)
@@ -279,7 +265,7 @@ export const curl = async (
 }
 
 const heldSubagent = async (w: World) => {
-  for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+  needs("pi", "herdr")
   const model = heldModel()
   const session = `${w.herdrSession}-held`
 
@@ -295,14 +281,10 @@ const heldSubagent = async (w: World) => {
       timeoutMs: 60_000,
     })
 
-    const sub = (
-      JSON.parse(
-        await w.okViaEntry(["run", "pi", "--session", session, "--env", env, "--", ask("held")], {
-          cwd: repo,
-          timeoutMs: 60_000,
-        }),
-      ) as { id: string }
-    ).id
+    const sub = await runId(w, ["pi", "--session", session, "--env", env, "--", ask("held")], {
+      cwd: repo,
+      timeoutMs: 60_000,
+    })
 
     await until("the subagent's execution held by the model", () => model.held() > 0, 60_000)
 
@@ -312,14 +294,7 @@ const heldSubagent = async (w: World) => {
     const log = async () => (await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8")).slice(-3000)
 
     {
-      const terminal = () =>
-        (
-          JSON.parse(
-            row<{ r: string | null }>(w, `SELECT runtime AS r FROM ${SESSIONS} s WHERE id = ?`, sub)?.r ?? "{}",
-          ) as {
-            id?: string
-          }
-        ).id ?? ""
+      const terminal = () => runtimeOf(w, sub).id ?? ""
 
       await until("its terminal recorded while the first execution is held", () => terminal() !== "", 60_000)
       expect(model.held() > 0, "the first execution ended before the terminal was recorded")
@@ -343,7 +318,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "Claude entry session over HTTP: two subagents' lines and contexts match one to one, a result arriving mid-execution still arrives, curl --unix-socket take (a batch nobody accepts ends not_started and fails its row) / project and protocol mismatch, and delivery after `vibest server restart`; S11: a result still arrives as one line with its context after /clear, and after the entry session is stopped (SIGTERM) and `vibest` resumes it in the same pane",
     run: async (w) => {
-      for (const bin of ["pi", "herdr", "claude", "curl"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr", "claude", "curl")
       const model = delegatingModel("pi")
       const go = path.join(w.root, "cmmid-go")
       const wait = `until [ -e ${go} ]; do sleep 1; done`
@@ -529,7 +504,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "Pi entry session: each result reaches the real Pi TUI as its own execution: a Claude subagent's first and second result, and one after `vibest server restart`",
     run: async (w) => {
-      for (const bin of ["pi", "herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr", "claude")
 
       const claude = fakeAnthropic((r) => {
         const task = r.tools.length > 0 ? taskIn(r) : undefined
@@ -602,7 +577,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "a Pi subagent's vibest send to a Claude entry session (which polls) is one send row from the subagent to the entry session, delivered, with one session.inbox.enqueued and one session.inbox.delivered; the entry session's conversation holds a line naming the subagent and an <vibest-agent-message> with its id and text",
     run: async (w) => {
-      for (const bin of ["pi", "herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr", "claude")
       const model = delegatingModel("pi")
       let c: Awaited<ReturnType<typeof claudeEntry>> | undefined
       let sender: ReturnType<typeof Bun.serve> | undefined
@@ -627,17 +602,10 @@ const checks: ReadonlyArray<Check> = [
         })
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-cmsend-sender", `http://127.0.0.1:${sender.port}/v1`)}`
 
-        const sub = (
-          JSON.parse(
-            await w.okViaEntry(
-              ["run", "pi", "--env", env, "--title", "Send probe", "--", "send to the entry session"],
-              {
-                cwd: c.repo,
-                timeoutMs: 60_000,
-              },
-            ),
-          ) as { id: string }
-        ).id
+        const sub = await runId(w, ["pi", "--env", env, "--title", "Send probe", "--", "send to the entry session"], {
+          cwd: c.repo,
+          timeoutMs: 60_000,
+        })
 
         const sent = () =>
           rows<{ id: number; status: string }>(
@@ -703,7 +671,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "ids: vibest run answers a session id, result takes it and peek a unique prefix (peek prints the terminal, at most N lines with --lines, and refuses an unknown id), and the system prompt is $TMPDIR/vibest/<id>/system-prompt.md",
     run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr")
       const model = heldModel()
       model.release()
       const session = `${w.herdrSession}-ids`
@@ -720,14 +688,10 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 60_000,
         })
 
-        const sub = (
-          JSON.parse(
-            await w.okViaEntry(["run", "pi", "--session", session, "--env", env, "--", ask("ids")], {
-              cwd: repo,
-              timeoutMs: 60_000,
-            }),
-          ) as { id: string }
-        ).id
+        const sub = await runId(w, ["pi", "--session", session, "--env", env, "--", ask("ids")], {
+          cwd: repo,
+          timeoutMs: 60_000,
+        })
 
         expect(/^ses_[0-9a-f]{12}[0-9A-Za-z]{14}$/.test(sub), `run answered ${sub}`)
         await until("the answer by its id", async () => (await replyOf(w, sub, repo)).includes("done-ids"), 60_000)
@@ -756,7 +720,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "a Pi subagent with herdr's own Pi hook starts its first execution within seconds of vibest run: vibest server restart is not refused and vibest interrupt stops it while the model still holds the execution",
     run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr")
       const model = heldModel()
       const session = `${w.herdrSession}-confirm`
 
@@ -779,14 +743,10 @@ const checks: ReadonlyArray<Check> = [
           timeoutMs: 60_000,
         })
 
-        const sub = (
-          JSON.parse(
-            await w.okViaEntry(["run", "pi", "--session", session, "--env", env, "--", ask("confirm")], {
-              cwd: repo,
-              timeoutMs: 60_000,
-            }),
-          ) as { id: string }
-        ).id
+        const sub = await runId(w, ["pi", "--session", session, "--env", env, "--", ask("confirm")], {
+          cwd: repo,
+          timeoutMs: 60_000,
+        })
 
         const log = async () => (await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8")).slice(-3000)
         await until("the subagent's first execution at the model", () => model.held() > 0, 15_000)
