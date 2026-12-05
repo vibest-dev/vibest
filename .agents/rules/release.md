@@ -20,21 +20,20 @@
 
    There is no local release or publish path: nobody tags or publishes from a machine.
 
-3. **Recovery.** A release that stopped partway is finished by re-running the failed publish job of the same run
-   ("Re-run failed jobs"; its artifacts are kept 90 days). It keeps a tag already on that commit, each package already
-   on npm with the same tarball integrity, and a published GitHub Release whose tag and assets match the checked files;
-   it uploads the missing assets of a draft, compares every asset with the checked file, then publishes it. Anything
+3. A release that stopped partway is finished by re-running the failed publish job of the same run
+   ("Re-run failed jobs"). It keeps a tag already on that commit, each package already
+   on npm with the same tarball integrity, and a published GitHub Release whose tag and assets match the checked files. Anything
    else (a tag on another commit, a different tarball, a different or extra asset) fails the job. Never start a new run
    to finish a release: it builds new bytes, and it refuses a version that is already tagged or on npm. Changed code
    needs a new version.
-4. **Channels: beta and stable.** The version decides the channel: `x.y.z-beta.n` is a beta, a plain `x.y.z` is
+4. The version decides the channel: `x.y.z-beta.n` is a beta, a plain `x.y.z` is
    stable, and the workflow refuses any other shape. A stable release is published under npm's `latest` and is a
    regular GitHub Release marked Latest; a beta is published under npm's `beta` (never moving `latest`) and is a GitHub
-   prerelease. GitHub's Latest is therefore always the newest stable. `install.sh` installs the newest stable (Latest)
+   prerelease. `install.sh` installs the newest stable (Latest)
    and fails, naming `--beta`, when there is none; `install.sh --beta` installs the newest release of either channel,
    read from the release list (`releases.atom`). `vibest update` follows the channel of the installed version: a stable
    updates to the newest stable only, a beta (and a build from `main`, `0.0.2-dev`) to the newest release of either
-   channel, so a beta user moves to a stable once it is newer; `--stable` and `--beta` choose explicitly. An npm install
+   channel, so a beta user moves to a stable once it is newer. An npm install
    reads the same from `@vibest/cli`'s dist-tags (`latest` for stable, the newer of `latest` and `beta` for either
    channel). Both channels stay in this same workflow file: npm trusted publishing binds each package to one workflow
    file name, `release.yml`, so the file is never renamed.
@@ -45,10 +44,8 @@
    with `-f dry_run=true` (every gate, then stop: nothing tagged or published) on any branch; a dry run only warns when
    the version is already released. Agents never approve the `release` environment, push `v*` tags, or publish to npm
    themselves.
-7. Only the owner's runs do anything: every job checks that the owner started the run and the attempt; anyone else's
-   run is skipped. A run that is not a dry run must be on `main`.
-8. The workflow's `VERSIONED` list names every workspace package.json that carries the version, the files bumpp writes;
-   a new package goes into it, and every file in it holds `0.0.2-dev` on `main`. bumpp gets the files, not `-r`: `-r`
+7. Only the owner's runs do anything: anyone else's run is skipped.
+8. A new package goes into the workflow's `VERSIONED` list, and every file in it holds `0.0.2-dev` on `main`. bumpp gets the files, not `-r`: `-r`
    would also rewrite the unreleased `tools/bench` and `e2e`.
 9. The gate is `pnpm verify` as it is: the workflow runs its stages (`--stage`, `--leg`, areas) in parallel jobs and
    replaces no part of it with other commands. Every stage, every leg and every area must run: a new area goes into
