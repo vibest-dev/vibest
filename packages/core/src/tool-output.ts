@@ -277,13 +277,12 @@ export const layer = Layer.effect(
     const spillText = (input: {
       readonly text: string
       readonly maxBytes: number
-      readonly maxLines: number
       readonly targetDir: string
       readonly label: string
     }) =>
       Effect.gen(function* () {
         const totalLines = countLines(input.text)
-        const end = Math.min(afterLines(input.text, input.maxLines), byteBoundary(input.text, input.maxBytes))
+        const end = Math.min(afterLines(input.text, MAX_LINES), byteBoundary(input.text, input.maxBytes))
         const shown = stripTrailingLineBreak(input.text, end)
 
         const { file, failure } = yield* spill.save({
@@ -358,7 +357,6 @@ export const layer = Layer.effect(
       const { shown, file, failure, marker } = yield* spillText({
         text,
         maxBytes,
-        maxLines: MAX_LINES,
         targetDir,
         label: `${input.server}_${input.tool}`,
       })
@@ -427,7 +425,6 @@ export const layer = Layer.effect(
       const { shown, file, failure, marker } = yield* spillText({
         text,
         maxBytes,
-        maxLines: MAX_LINES,
         targetDir,
         label: `${input.server}_resource`,
       })
@@ -466,7 +463,6 @@ export const layer = Layer.effect(
         const { shown, file, failure, marker } = yield* spillText({
           text: logsText,
           maxBytes: MAX_BYTES,
-          maxLines: MAX_LINES,
           targetDir,
           label: "codemode_logs",
         })
@@ -502,7 +498,6 @@ export const layer = Layer.effect(
       const { shown, file, failure, marker } = yield* spillText({
         text: serializedValue,
         maxBytes: MAX_BYTES,
-        maxLines: MAX_LINES,
         targetDir,
         label: "codemode",
       })

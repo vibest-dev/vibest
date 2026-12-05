@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Registry from "@vibest/core/plugin/registry"
-import { Effect } from "effect"
+import { Effect, Exit } from "effect"
 
 type Item = { readonly id: string; readonly value: number }
 
@@ -102,6 +102,21 @@ describe("registry", () => {
       )
       assert.strictEqual(reported[0]?.state, "items")
       yield* refresh
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect("a transform may not register a transform on its own registry", () =>
+    Effect.gen(function* () {
+      const { registry } = counted()
+
+      const exit = yield* registry
+        .transform(() => {
+          Effect.runSync(Effect.scoped(registry.transform(() => {})))
+        })
+        .pipe(Effect.exit)
+
+      assert.isTrue(Exit.isFailure(exit))
+      assert.throws(() => registry.get(), /items: transform registered inside a transform of the same registry/)
     }).pipe(Effect.scoped),
   )
 

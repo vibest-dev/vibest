@@ -2,7 +2,7 @@ export * from "./herdr.js"
 
 export { SocketConnector } from "./socket-connector.js"
 
-export { socketEndpoint } from "./socket-path.js"
+export { configDir, defaultSocketPath, socketEndpoint, type SocketPathOptions } from "./socket-path.js"
 
 export * as params from "./generated/params.js"
 
