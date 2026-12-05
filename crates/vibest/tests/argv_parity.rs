@@ -305,13 +305,22 @@ fn run_case(bin: &str, version: &str, argv: &[String]) -> Value {
     let mut value: Value = serde_json::from_str(&normalize(&value.to_string(), &root.0, version))
         .expect("normalized json");
     for request in value["requests"].as_array_mut().into_iter().flatten() {
-        if let Ok(Value::Object(mut body)) =
+        let Ok(Value::Object(mut body)) =
             serde_json::from_str::<Value>(request[2].as_str().unwrap_or_default())
-            && body
-                .get("request")
-                .is_some_and(|id| id.as_str().is_some_and(|id| id.len() == 36))
-        {
+        else {
+            continue;
+        };
+        let uuid = body
+            .get("request")
+            .is_some_and(|id| id.as_str().is_some_and(|id| id.len() == 36));
+        if uuid {
             body.insert("request".to_string(), json!("<uuid>"));
+        }
+        let host_env = match body.get_mut("callerEnv") {
+            Some(Value::Object(env)) => env.remove("__CF_USER_TEXT_ENCODING").is_some(),
+            _ => false,
+        };
+        if uuid || host_env {
             request[2] = json!(Value::Object(body).to_string());
         }
     }
