@@ -25,6 +25,10 @@ session with `vibest run` and a second with `--worktree` and `--split`: the firs
 report of five or more lines, which reaches the entry session's harness whole and wakes it to summarise the report; a
 message sent to the first session is answered, `vibest peek` shows its answer, and archive closes both blocks.
 
+## RX5. Directory and pane, chosen separately
+
+Neither flag opens a new worktree in a new window. `--split` alone is a new worktree in the named session's window. `--worktree` alone uses that directory and opens a new window. Both use that directory and split in that window (S76–S79).
+
 ## RX4. A real model keeps its conversation over stop, resume and a vibestd restart
 
 With the user's default Pi provider and model, a session started from an entry session that was started with
