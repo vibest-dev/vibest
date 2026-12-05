@@ -198,6 +198,12 @@ export const piShadow = async (
   return dir
 }
 
+export const gooseModel = async (root: string, host: string) => {
+  const dir = path.join(root, "config")
+  await fs.mkdir(dir, { recursive: true, mode: 0o700 })
+  await fs.writeFile(path.join(dir, "config.yaml"), `GOOSE_PROVIDER: openai\nGOOSE_MODEL: m\nOPENAI_HOST: ${host}\n`)
+}
+
 export const cursorShadow = async (dir: string, profile: Profile, from: UserPaths = user) => {
   await fs.mkdir(dir, { recursive: true, mode: 0o700 })
   const own = profile === "user" ? pick(await readJson(from.cursorConfig), CURSOR_BEHAVIOUR) : {}

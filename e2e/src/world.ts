@@ -12,7 +12,7 @@ import { herdrConfigSessions, removeStoppedSession, sessionNamesForWorld, worldT
 import { vibestd } from "./world-http.ts"
 import { entrySessionId, foreignTerminalsIn, herdrPane, readDb, SESSIONS } from "./world/db.ts"
 import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
-import { claudeShadow, cursorShadow, piShadow, type Profile } from "./world/shadow.ts"
+import { claudeShadow, cursorShadow, gooseModel, piShadow, type Profile } from "./world/shadow.ts"
 import {
   endHerdrSocket,
   stopHcSocketsUnder,
@@ -147,7 +147,7 @@ export const expect = (ok: boolean, message: string) => {
 export class World {
   readonly home = os.homedir()
   readonly vibestHome: string
-  readonly config: { readonly pi: string; readonly claude: string; readonly cursor: string }
+  readonly config: { readonly pi: string; readonly claude: string; readonly cursor: string; readonly goose: string }
   readonly repository: string
   readonly origin: string
   readonly log: Array<{ readonly argv: ReadonlyArray<string>; readonly cwd: string; readonly result: Ran }> = []
@@ -175,6 +175,7 @@ export class World {
       pi: path.join(root, "pi-agent"),
       claude: path.join(root, "claude"),
       cursor: path.join(root, "cursor"),
+      goose: path.join(root, "goose"),
     }
     this.repository = path.join(root, "shop")
     this.origin = path.join(root, "shop-origin.git")
@@ -199,6 +200,7 @@ export class World {
     await claudeShadow(w.config.claude, profile)
     await fsPromises.mkdir(w.config.pi, { mode: 0o700 })
     await cursorShadow(w.config.cursor, profile)
+    await gooseModel(w.config.goose, "http://127.0.0.1:9")
     await zshKeepingHistoryInTheWorld(w.shellDir)
     await w.sh(root, ["git", "init", "-q", "-b", "main", "--bare", w.origin])
     await w.sh(root, ["git", "init", "-q", "-b", "main", w.repository])
@@ -222,6 +224,9 @@ export class World {
         CURSOR_CONFIG_DIR: this.config.cursor,
         AGYX_PROFILE: process.env.AGYX_PROFILE,
         GROK_DISABLE_AUTOUPDATER: "1",
+        GOOSE_PATH_ROOT: this.config.goose,
+        GOOSE_DISABLE_KEYRING: "1",
+        GOOSE_TELEMETRY_OFF: "1",
         PATH: [path.dirname(binary), this.login.PATH].join(":"),
         TMPDIR: path.join(this.root, "tmp"),
         HISTFILE: path.join(this.shellDir, ".bash_history"),

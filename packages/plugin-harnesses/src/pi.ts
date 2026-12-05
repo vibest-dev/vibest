@@ -73,7 +73,7 @@ export const pi: Harness.HarnessDefinition = {
     ...opt("--session-id", i.sessionId),
     "--append-system-prompt",
     i.systemPromptFile,
-    ...extensions(i.pluginDir),
+    ...(i.pluginDir === undefined ? [] : extensions(i.pluginDir)),
     ...providerModel(i.provider, i.model),
   ],
   models: {

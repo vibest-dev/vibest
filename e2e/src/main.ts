@@ -16,6 +16,7 @@ import cursor from "./scenarios/cursor.ts"
 import delivery from "./scenarios/delivery.ts"
 import entrySession from "./scenarios/entry.ts"
 import exits from "./scenarios/exits.ts"
+import goose from "./scenarios/goose.ts"
 import harness from "./scenarios/harness.ts"
 import hcTerminals from "./scenarios/hc-terminals.ts"
 import hc from "./scenarios/hc.ts"
@@ -60,6 +61,7 @@ import { capture } from "./world/user-env.ts"
 const areas = {
   agents,
   agy,
+  goose,
   server,
   project: [...project, ...issueAttention],
   plugins,
