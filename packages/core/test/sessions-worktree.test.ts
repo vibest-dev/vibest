@@ -262,4 +262,15 @@ describe.concurrent("Session", () => {
       assert.include(archivedSplit.message, `--split ${owner.id}: it was archived`)
     }),
   )
+
+  test(
+    "run --split is refused when the runtime has no split",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const owner = yield* idleSession(repo)
+      const refused = yield* Effect.flip(owner.sessions.run({ ...(yield* runInput(repo)), split: owner.id }))
+      assert.include(refused.message, `--split ${owner.id}: herdr has no split`)
+    }),
+    { splits: false },
+  )
 })

@@ -20,7 +20,7 @@ Neither `--worktree` nor `--split`: the session gets its own worktree, and its p
 
 ## S77. `--split` alone
 
-`vibest run --split <id>` gives the new session its own worktree and opens its pane as a split of that session's pane. On Rex the split is in the same window. hc has no pane split, so the run is accepted and opens a new terminal on that core. Leaving `--runtime` out uses that session's runtime. Another `--runtime`, `--session`, or `--machine` is refused, and so is a session on another runtime.
+`vibest run --split <id>` gives the new session its own worktree and opens its pane as a split of that session's pane, when that runtime can split. On Rex the split is in the same window. hc has no split, so the run is refused and says hc has no split. Leaving `--runtime` out uses that session's runtime. Another `--runtime`, `--session`, or `--machine` is refused, and so is a session on another runtime.
 
 ## S78. `--worktree` alone
 

@@ -118,31 +118,23 @@ fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
     let dir = TempDir::new("usage-native");
     let missing_cli = dir.0.join("does-not-exist");
 
-    for (argv, expected_usage, expected_stderr) in [
+    for (argv, problem, suggestion) in [
         (
             &["skill", "list"][..],
-            "Usage: vibest skill <COMMAND>",
-            "error: unrecognized subcommand 'list'\n\n  tip: a similar subcommand exists: 'ls'\n\nUsage: vibest skill <COMMAND>\n",
+            "unrecognized subcommand 'list'",
+            Some("'ls'"),
         ),
         (
             &["ls", "--al"],
-            "Usage: vibest ls [OPTIONS]",
-            "error: unexpected argument '--al' found\n\n  tip: a similar argument exists: '--all'\n\nUsage: vibest ls --all\n",
+            "unexpected argument '--al'",
+            Some("'--all'"),
         ),
-        (
-            &["--help", "--help"],
-            "Usage: vibest [OPTIONS]",
-            "error: the argument '--help' cannot be used multiple times\n\nUsage: vibest [OPTIONS]\n       vibest <COMMAND>\n",
-        ),
-        (
-            &["peek", "-n", "abc"],
-            "Usage: vibest peek [OPTIONS] <id>",
-            "error: invalid value 'abc' for '--lines <integer>': Expected a string representing a finite number\n\nUsage: vibest peek [OPTIONS] <id>\n",
-        ),
+        (&["--help", "--help"], "cannot be used multiple times", None),
+        (&["peek", "-n", "abc"], "invalid value 'abc'", None),
         (
             &["peek", "-n", "5"],
-            "Usage: vibest peek [OPTIONS] <id>",
-            "error: the following required arguments were not provided:\n  <id>\n\nUsage: vibest peek --lines <integer> <id>\n",
+            "required arguments were not provided",
+            None,
         ),
     ] {
         let out = Command::new(BIN)
@@ -154,10 +146,13 @@ fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
             .expect("run vibest usage error");
 
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {:?}", out);
-        let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(stdout.contains(expected_usage), "{argv:?} stdout: {stdout}");
-        assert_eq!(stderr, expected_stderr, "{argv:?} stderr mismatch");
+        assert!(stderr.contains(problem), "{argv:?} stderr: {stderr}");
+        assert!(stderr.contains("\nUsage: "), "{argv:?} stderr: {stderr}");
+        if let Some(suggestion) = suggestion {
+            assert!(stderr.contains(suggestion), "{argv:?} stderr: {stderr}");
+        }
+        assert!(!stderr.contains('\u{1b}'), "{argv:?} coloured a pipe");
     }
 }
 

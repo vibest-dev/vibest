@@ -124,7 +124,8 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   another runtime's variables the shell inherited.
 - A subagent (`vibest run`) takes `--runtime <id>` on `session.run`. Without it, it runs in its parent's runtime. With
   `--split` and no `--runtime`, it runs in that session's runtime instead, so the pane can open beside it. An explicit
-  `--runtime` that names another runtime is refused, and so are `--session` and `--machine`. `--worktree` does not choose
+  `--runtime` that names another runtime is refused, and so are `--session` and `--machine`. A runtime that does not split,
+  such as hc, refuses `--split` and says so. `--worktree` does not choose
   the runtime: `--runtime` and `--session` still place the pane, and `--machine` is refused because the directory stays on
   this machine. The parent lookup includes the entry session, because
   `getSession` leaves the live entry row out. If the runtime that was chosen is not online, the start fails with the

@@ -727,20 +727,32 @@ const checks: ReadonlyArray<Check> = [
         const firstAddress = addressOf(a.at.id!)
         expect(firstAddress !== "", "neither opened no terminal")
 
-        const split = await run("split", "--split", first)
-        const b = await placed(split)
-        expect(b.directory !== a.directory, `--split reused ${b.directory}`)
-        expect(addressOf(b.at.id!) !== firstAddress, "--split opened no new terminal")
+        const refused = async (...flags: Array<string>) => {
+          const before = row<{ n: number }>(w, "SELECT count(*) AS n FROM session")?.n
+
+          const out = await w.viaEntry(
+            ["run", "pi", "--runtime", "hc", "--env", env, "--title", "refused", ...flags, "--", ask("refused")],
+            { cwd: repo, timeoutMs: 30_000 },
+          )
+
+          const said = `${out.stderr}${out.stdout}`
+
+          expect(out.code !== 0 && said.includes("hc has no split"), `split was not refused: ${said}`)
+
+          expect(
+            row<{ n: number }>(w, "SELECT count(*) AS n FROM session")?.n === before,
+            "a refused split recorded a session",
+          )
+        }
+
+        await refused("--split", first)
 
         const joined = await run("joined", "--worktree", first)
         const c = await placed(joined)
         expect(c.directory === a.directory, `--worktree used ${c.directory}, not ${a.directory}`)
         expect(addressOf(c.at.id!) !== firstAddress, "--worktree opened no new terminal")
 
-        const both = await run("both", "--worktree", first, "--split", first)
-        const d = await placed(both)
-        expect(d.directory === a.directory, `both used ${d.directory}, not ${a.directory}`)
-        expect(addressOf(d.at.id!) !== firstAddress, "both opened no new terminal")
+        await refused("--worktree", first, "--split", first)
       } finally {
         model.stop()
         await w.stopServer()

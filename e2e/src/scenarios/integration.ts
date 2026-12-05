@@ -322,7 +322,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "I15",
     title:
-      "the built vibest, outside any repository with a fresh VIBEST_HOME and no vibestd, prints grouped root help with paths and agent guidance, and lists, prints and locates its built-in skills",
+      "the built vibest, outside any repository with a fresh VIBEST_HOME and no vibestd, prints root help with paths and agent guidance, and lists, prints and locates its built-in skills",
     run: async (w) => {
       const outside = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-i15-"))
       const home = path.join(outside, "home")
@@ -332,12 +332,15 @@ const checks: ReadonlyArray<Check> = [
         const help = await vibest("--help")
         expect(help.code === 0, `--help exited ${help.code}: ${help.stderr}`)
 
-        for (const heading of ["Sessions:", "Project:", "Agents & Tools:", "System:", "PATHS", "FOR AI AGENTS"])
-          expect(help.stdout.includes(heading), `--help lacks ${heading}:\n${help.stdout}`)
-        expect(/^ {2}run +Start a session on a task and print its id$/m.test(help.stdout), help.stdout)
-        expect(/^ {2}skill +Built-in skills/m.test(help.stdout), help.stdout)
-        expect(!/^ {2}connect\b/m.test(help.stdout), `connect listed:\n${help.stdout}`)
-        expect(help.stdout.includes("vibest skill get core"), help.stdout)
+        for (const fact of [
+          "Start a session on a task and print its id",
+          "Built-in skills: list and read them",
+          "PATHS",
+          "FOR AI AGENTS",
+          "vibest skill get core",
+        ])
+          expect(help.stdout.includes(fact), `--help lacks ${fact}:\n${help.stdout}`)
+        expect(!help.stdout.includes("Not for direct use"), `connect listed:\n${help.stdout}`)
 
         const ls = await vibest("skill", "ls")
         expect(ls.code === 0, `skill ls: ${ls.stderr}`)

@@ -376,6 +376,8 @@ export const make = Effect.gen(function* () {
         if (archived(row)) return yield* refuse("it was archived")
 
         if (runtimeOf(row) !== runtimeKind) return yield* refuse(`it runs in ${runtimeOf(row)}, not ${runtimeKind}`)
+
+        if (rt.splits !== true) return yield* refuse(`${rt.id} has no split`)
       }
 
       const inheritedFrom =

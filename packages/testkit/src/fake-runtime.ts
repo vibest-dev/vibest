@@ -36,6 +36,7 @@ export interface FakeRuntimeOptions {
   readonly noRun?: boolean
   readonly offline?: string
   readonly noFocus?: boolean
+  readonly splits?: boolean
 }
 
 export interface RuntimeCalls {
@@ -381,6 +382,7 @@ export class FakeRuntime extends Context.Service<
 
       const runtime: Runtime = R.define({
         id: KIND,
+        ...(options.splits !== false && { splits: true }),
         terminal: FakeTerminal,
         format: (t) => t.id,
         ...(!options.noRun && { run }),

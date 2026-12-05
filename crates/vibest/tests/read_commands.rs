@@ -327,7 +327,8 @@ fn help_and_usage_errors_render_natively_without_touching_socket() {
             .output()
             .expect("run native usage error");
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {:?}", out);
-        assert!(String::from_utf8_lossy(&out.stdout).contains("Usage: vibest"));
-        assert!(String::from_utf8_lossy(&out.stderr).starts_with("error: "));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.starts_with("error: "), "{argv:?}: {stderr}");
+        assert!(stderr.contains("Usage: vibest"), "{argv:?}: {stderr}");
     }
 }

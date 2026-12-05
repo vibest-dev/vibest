@@ -22,6 +22,8 @@ const fakeHome = async () => {
       "setopt INC_APPEND_HISTORY SHARE_HISTORY EXTENDED_HISTORY",
       "export FROM_RC=yes",
       "export ANTHROPIC_BASE_URL=https://real.example",
+      "export SOME_SERVICE_KEY=secret-from-rc",
+      "export HTTPS_PROXY=http://proxy.example",
       "",
     ].join("\n"),
   )
@@ -57,7 +59,10 @@ test.if(zsh !== null)("commands typed into a world's pane shells stay out of the
   const w = await World.create(capture(home, zsh!), "first-run")
 
   try {
-    const { ZDOTDIR, HISTFILE } = w.env()
+    const { ZDOTDIR, HISTFILE, SOME_SERVICE_KEY, HTTPS_PROXY } = w.env()
+    expect(SOME_SERVICE_KEY).toBeUndefined()
+    expect(HTTPS_PROXY).toBe("http://proxy.example")
+    expect(w.redact("SOME_SERVICE_KEY=secret-from-rc")).toBe("SOME_SERVICE_KEY=<redacted>")
 
     const out = Bun.spawn([zsh!, "-i"], {
       env: { HOME: home, PATH: "/usr/bin:/bin", ZDOTDIR: ZDOTDIR!, HISTFILE: HISTFILE! },

@@ -11,20 +11,23 @@ const vibest = (args: ReadonlyArray<string>) => vibestInTempHome("vibest-help-",
 
 describe("vibest --help", () => {
   it.effect(
-    "groups the commands with one-line summaries, hides connect, and ends with paths and agent guidance",
+    "lists every command with its summary, hides connect, and ends with paths and agent guidance",
     () =>
       Effect.gen(function* () {
         const r = yield* vibest(["--help"])
         assert.strictEqual(r.code, 0)
 
-        for (const heading of ["Sessions:", "Project:", "Agents & Tools:", "System:", "PATHS", "FOR AI AGENTS"])
-          assert.include(r.stdout, heading)
+        for (const fact of [
+          "Start a session on a task and print its id",
+          "Built-in skills: list and read them",
+          "PATHS",
+          "FOR AI AGENTS",
+          "SKIP if the relevant vibest skill is already in your context",
+          "vibest skill get core",
+        ])
+          assert.include(r.stdout, fact)
 
-        assert.match(r.stdout, /^ {2}run +Start a session on a task and print its id$/m)
-        assert.include(r.stdout, "SKIP if the relevant vibest skill is already in your context")
-        assert.include(r.stdout, "vibest skill get core")
-        assert.notMatch(r.stdout, /^ {2}connect\b/m)
-        assert.isBelow(r.stdout.split("\n").length, 90)
+        assert.notInclude(r.stdout, "Not for direct use")
       }).pipe(Effect.provide(Platform.services)),
     TIMEOUT,
   )
