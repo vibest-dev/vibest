@@ -6,6 +6,7 @@ import type { Schema } from "effect"
 
 import { agy, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
+import { codex, codexModels } from "../src/codex.ts"
 import { cursor, cursorModels } from "../src/cursor.ts"
 import { grok, grokModels } from "../src/grok.ts"
 import { pi, piModels } from "../src/pi.ts"
@@ -520,5 +521,28 @@ describe("harness output", () => {
       { model: "grok-4.7-build", default: false },
     ])
     assert.isUndefined(grokModels(["Error: Not signed in"]))
+
+    const codexList = JSON.stringify({
+      models: [
+        { slug: "gpt-6.2-sol", display_name: "GPT-6.2-Sol", description: "Fast", visibility: "list" },
+        { slug: "codex-auto-review", display_name: "Review", visibility: "hide" },
+      ],
+    })
+
+    assert.deepStrictEqual(codexModels(["WARNING: proceeding", codexList]), [
+      { model: "gpt-6.2-sol", name: "GPT-6.2-Sol", description: "Fast", default: false },
+    ])
+    assert.isUndefined(codexModels(["Error: not a model list"]))
+  })
+
+  it("codex resumes with the resume subcommand before every option, and its first message follows --", () => {
+    const at = { ...launchInput, sessionId: null, scratchpadDir: "/s" }
+    const fresh = Harness.harnessArgv(codex, at, "-the task")
+    assert.strictEqual(fresh[1], "--dangerously-bypass-approvals-and-sandbox")
+    assert.deepStrictEqual(fresh.slice(-2), ["--", "-the task"])
+    assert.includeMembers(fresh, [launchInput.projectDir, "/s"])
+    const resumed = codex.launchArgs({ ...at, sessionId: "019a-id", resume: true, model: "gpt-6.2-sol" })
+    assert.deepStrictEqual(resumed.slice(0, 2), ["resume", "019a-id"])
+    assert.deepStrictEqual(resumed.slice(-2), ["-m", "gpt-6.2-sol"])
   })
 })
