@@ -1,15 +1,11 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Agents } from "@vibest/core/agent/registry"
-import { Admission } from "@vibest/core/dispatch/admission"
-import { Builtins, type Candidate, PluginLoader, Plugins } from "@vibest/core/plugin"
-import { Hooks } from "@vibest/core/plugin/hooks"
+import { type Candidate, PluginLoader } from "@vibest/core/plugin"
 import { Plugin } from "@vibest/plugin/effect"
-import { Layout } from "@vibest/schema/layout"
-import { memoryPluginHost } from "@vibest/testkit/bun"
-import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/testkit/harnesses"
 import * as Platform from "@vibest/testkit/platform"
-import { Context, Effect, Fiber, FileSystem, Layer, Path } from "effect"
+import { Effect, Fiber, FileSystem, Layer, Path } from "effect"
 import { TestClock } from "effect/testing"
+
+import { event, supervise } from "./plugin-host.ts"
 
 const events: Array<string> = []
 
@@ -33,21 +29,6 @@ import { Plugin } from "@vibest/plugin/effect"
 import { Effect } from "effect"
 export default Plugin.define({ id: "${id}", effect: () => Effect.void })
 `
-
-const event = {
-  project: "/r",
-  agent: "general",
-  parentSessionId: undefined,
-  prompt: "p",
-  harness: undefined,
-  provider: undefined,
-  model: undefined,
-  machine: { id: "local" },
-  runtime: undefined,
-  parentRuntime: undefined,
-  machines: [],
-  harnesses: [],
-}
 
 const until = Effect.fn("until")(function* (what: string, done: () => boolean) {
   for (let i = 0; i < 3000 && !done(); i++) {
@@ -94,20 +75,7 @@ describe("plugins: builtins follow the latest config", () => {
 
         yield* fs.writeFileString(config, `{ "plugins": ["-harness-x"] }`)
 
-        const plugins = yield* Plugins.layer.pipe(
-          Layer.provide(Layer.succeed(PluginLoader, loader)),
-          Layer.provide(Layer.succeed(Builtins, [builtin])),
-          Layer.provide(subscriptionsLayer),
-          Layer.provide(harnessesLayer()),
-          Layer.provide(Layer.effect(Layout, Layout.make(dir))),
-          Layer.provide(runtimesLayer),
-          Layer.provide(Agents.layer),
-          Layer.provide(memoryPluginHost),
-          Layer.provide(Hooks.layer),
-          Layer.provide(Admission.layer),
-          Layer.build,
-          Effect.map(Context.get(Plugins.Service)),
-        )
+        const plugins = yield* supervise(dir, Layer.succeed(PluginLoader, loader), [builtin])
 
         assert.deepStrictEqual(events, [])
 
@@ -119,7 +87,7 @@ describe("plugins: builtins follow the latest config", () => {
         yield* fs.writeFileString(config, `{ "plugins": ["-harness-x"] }`)
         yield* until("the removal", () => events.at(-1) === "close")
 
-        const starting = yield* Effect.forkChild(plugins.start(event))
+        const starting = yield* Effect.forkChild(plugins.start({ ...event, harnesses: [] }))
         release()
         const decision = yield* TestClock.withLive(Fiber.join(starting).pipe(Effect.timeout("60 seconds")))
         assert.isFalse(

@@ -9,10 +9,10 @@ import { cursorSubscription } from "@vibest/plugin-harnesses/subscriptions/curso
 import { type Harness as HarnessTypes, Plugin } from "@vibest/plugin/effect"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { memoryPluginHost } from "@vibest/testkit/bun"
+import { fakeHandle } from "@vibest/testkit/fake-handle"
 import { agentsLayer, runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { ConfigProvider, Context, Effect, Fiber, FileSystem, Layer, Logger, Option, Path, Stream } from "effect"
-import { Sink } from "effect"
 import { Headers, HttpClient, HttpClientResponse } from "effect/http"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
@@ -45,19 +45,7 @@ interface Spawned {
 }
 
 const output = (stdout: string, exitCode: Effect.Effect<number> = Effect.succeed(0)) =>
-  ChildProcessSpawner.makeHandle({
-    pid: ChildProcessSpawner.ProcessId(1),
-    exitCode: Effect.map(exitCode, (code) => ChildProcessSpawner.ExitCode(code)),
-    isRunning: Effect.succeed(false),
-    kill: () => Effect.void,
-    unref: Effect.succeed(Effect.void),
-    stdin: Sink.drain,
-    stdout: Stream.make(new TextEncoder().encode(stdout)),
-    stderr: Stream.empty,
-    all: Stream.empty,
-    getInputFd: () => Sink.drain,
-    getOutputFd: () => Stream.empty,
-  })
+  fakeHandle(Stream.make(new TextEncoder().encode(stdout)), { exitCode, all: Stream.empty })
 
 const harnessLayer = (installed: ReadonlyArray<string>) =>
   Layer.succeed(Harness.Service, {

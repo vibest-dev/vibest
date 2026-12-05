@@ -1,106 +1,21 @@
 import fs from "node:fs"
 import http from "node:http"
 import type { AddressInfo } from "node:net"
-import os from "node:os"
 import path from "node:path"
 
-import { BunServices } from "@effect/platform-bun"
-import { Bus } from "@vibest/core/bus"
-import { Integrations } from "@vibest/core/integration/integration"
-import { Credential } from "@vibest/core/provider/credential"
-import { HostEnv } from "@vibest/core/runtime/registry"
-import { Secret } from "@vibest/core/secret/secret"
-import { SecretStore } from "@vibest/core/secret/store"
-import { Layout } from "@vibest/schema/layout"
 import type { Mcp as McpSchema } from "@vibest/schema/mcp"
-import { Cause, Effect, Exit, Layer, Option, Predicate, Stream } from "effect"
-import { Digest } from "effect/crypto"
+import { Cause, Effect, Exit, Option, Predicate } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { OAuthFlowError } from "../src/errors.ts"
 import { Mcp } from "../src/index.ts"
-import { McpMetadataCache } from "../src/metadata-cache.ts"
 import { McpOAuth } from "../src/oauth.ts"
-import { McpPool } from "../src/pool.ts"
 import { McpSecrets } from "../src/secrets.ts"
-
-const withTempDirAsync = async <A>(fn: (dir: string) => Promise<A>): Promise<A> => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-sec-"))
-
-  try {
-    return await fn(dir)
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-}
-
-const noopBusLayer = Layer.succeed(
-  Bus.Service,
-  Bus.Service.of({
-    subscribe: () => Effect.die("unused"),
-    publish: () => Effect.succeed(undefined as never),
-    transaction: (effect) => effect,
-    afterCommit: () => Effect.undefined,
-    log: () => Stream.empty,
-    project: () => Effect.undefined,
-    rebuild: Effect.void,
-  }),
-)
-
-const noIntegrationsLayer = Layer.succeed(
-  Integrations.Service,
-  Integrations.Service.of({
-    register: () => Effect.void,
-    list: Effect.die("unused"),
-    connectKey: () => Effect.die("unused"),
-    oauth: {
-      connect: () => Effect.die("unused"),
-      status: () => Effect.die("unused"),
-      complete: () => Effect.die("unused"),
-      cancel: () => Effect.die("unused"),
-    },
-  }),
-)
-
-const withoutSecrets = Layer.merge(
-  BunServices.layer,
-  Layer.succeed(
-    Secret.Service,
-    Secret.Service.of({
-      list: Effect.die("unused"),
-      reveal: () => Effect.die("unused"),
-      set: () => Effect.die("unused"),
-      remove: () => Effect.die("unused"),
-      known: Effect.die("unused"),
-      redact: (text) => text,
-      redactJson: (text) => text,
-      resolve: () => Effect.die("unused"),
-      read: () => Effect.die("unused"),
-      write: () => Effect.die("unused"),
-    }),
-  ),
-)
-
-const testMcpEnv = (vibestHome: string) => {
-  const layoutLayer = Layer.effect(Layout, Layout.make(vibestHome)).pipe(Layer.provide(BunServices.layer))
-  const base = Layer.mergeAll(BunServices.layer, layoutLayer, noopBusLayer)
-
-  const secrets = Secret.layer.pipe(
-    Layer.provideMerge(Credential.layer),
-    Layer.provideMerge(SecretStore.layer),
-    Layer.provideMerge(Layer.succeed(HostEnv, { drop: () => {} })),
-    Layer.provideMerge(Digest.layerWebCrypto),
-  )
-
-  return Layer.mergeAll(McpPool.layer(), noIntegrationsLayer, McpMetadataCache.layer(vibestHome)).pipe(
-    Layer.provideMerge(secrets),
-    Layer.provideMerge(base),
-  )
-}
+import { testMcpEnv, withoutSecrets, withTempDirAsync } from "./support.ts"
 
 describe("McpSecrets lazy !command resolver", () => {
   it("never executes !command during fingerprinting, unescapes !!, resolves lazily, and fails closed", async () => {
-    await withTempDirAsync(async (dir) => {
+    await withTempDirAsync("vibest-mcp-sec-", async (dir) => {
       const marker = path.join(dir, "executed.txt")
       const cmd = `!sh -c 'echo ran > "${marker}"; printf "secret-val"'`
 
@@ -132,7 +47,7 @@ describe("McpSecrets lazy !command resolver", () => {
 
 describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 insufficient_scope", () => {
   it("completes a pasted-redirect sign-in with DCR & PKCE S256 and enforces state/origin/redirect", async () => {
-    await withTempDirAsync(async (vibestHome) => {
+    await withTempDirAsync("vibest-mcp-sec-", async (vibestHome) => {
       let lastTokenBody = ""
 
       const asServer = http.createServer((req, res) => {
@@ -317,7 +232,7 @@ describe("McpOAuth PKCE 2-step headless flow, origin-locked headers, and 403 ins
   })
 
   it("returns typed OAuthFlowError on malformed URLs and resolves !command secrets before HTTP requests", async () => {
-    await withTempDirAsync(async (vibestHome) => {
+    await withTempDirAsync("vibest-mcp-sec-", async (vibestHome) => {
       const badUrlExit = await Effect.runPromiseExit(
         Effect.scoped(
           Effect.gen(function* () {
