@@ -1,8 +1,8 @@
 import fs from "node:fs/promises"
 import http from "node:http"
 
-import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect } from "@vibest/client/client"
+import { assert, describe } from "@effect/vitest"
+import { cliHeaders } from "@vibest/client/client"
 import { Bus, ProjectChanged, SessionChanged } from "@vibest/core/bus"
 import { Project } from "@vibest/core/project"
 import { ProjectStore } from "@vibest/core/project/store"
@@ -11,7 +11,6 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeDirected, type WatchEvent } from "@vibest/protocol/schemas"
 import { Layout } from "@vibest/schema/layout"
 import * as Listing from "@vibest/server/listing"
-import * as Server from "@vibest/server/server"
 import { WATCH_BACKLOG, WatchFeed } from "@vibest/server/watch-feed"
 import {
   authed,
@@ -20,23 +19,14 @@ import {
   makeRepository,
   projectOf,
   tempDirectory,
-  testLayer,
   until,
   type TestServices,
 } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
+import { client, test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { Effect, Fiber, Layer, Option, Predicate, Queue, type Scope, Stream } from "effect"
 
-const served = Server.layer.pipe(
-  Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-  Layer.provideMerge(Project.layer),
-  Layer.provideMerge(testLayer({ sshHosts: { work: "Git.Internal.Example" } })),
-)
-
 const test = <E>(name: string, program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>) =>
-  it.effect(name, () => program.pipe(Effect.provide(served)))
-
-const client = Effect.flatMap(Layout, (layout) => connect(layout.socket))
+  rpcTest(name, program, { sshHosts: { work: "Git.Internal.Example" } })
 
 const withEntry = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service

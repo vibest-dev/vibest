@@ -4,7 +4,7 @@ import type { AuthProvider, FetchLike, Implementation } from "@modelcontextproto
 import { Secret } from "@vibest/core/secret/secret"
 import type { Mcp } from "@vibest/schema/mcp"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
-import { Cause, Duration, Effect, Exit, FileSystem, Path, Scope } from "effect"
+import { Cause, Effect, Exit, FileSystem, Path, Scope } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
@@ -32,11 +32,9 @@ export interface Input {
   readonly config: Mcp.ServerConfig
   readonly directory: string
   readonly vibestHome?: string | undefined
-  readonly npmCacheDir?: string | undefined
   readonly shared?: boolean | undefined
   readonly clientInfo?: Implementation | undefined
   readonly mcpEvents?: boolean | undefined
-  readonly eventStreamIdleTimeout?: Duration.Input | undefined
   readonly authProvider: Effect.Effect<AuthProvider | undefined>
   readonly baseFetch?: FetchLike | undefined
   readonly fetch: typeof globalThis.fetch
@@ -179,13 +177,11 @@ export const make = (input: Input): Connection => {
         config,
         directory: input.directory,
         vibestHome: input.vibestHome,
-        npmCacheDir: input.npmCacheDir,
         authProvider,
         baseFetch: input.baseFetch,
         clientInfo: input.clientInfo,
         roots: !input.shared,
         events: input.mcpEvents,
-        eventStreamIdleTimeout: input.eventStreamIdleTimeout,
       }).pipe(
         Effect.flatMap(
           (

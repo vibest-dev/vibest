@@ -18,6 +18,7 @@ import {
 import {
   binary,
   expect,
+  needs,
   replyOf,
   expectReplied,
   expectFacts,
@@ -25,16 +26,12 @@ import {
   herdr,
   row,
   rows,
+  runId,
   SESSIONS,
-  Skip,
   until,
   type World,
 } from "../world.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
-
-export const needs = () => {
-  for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-}
 
 export const piEntry = async (w: World, name: string, url: string) => {
   const session = `${w.herdrSession}-${name}`
@@ -47,14 +44,11 @@ export const piEntry = async (w: World, name: string, url: string) => {
 }
 
 export const runSub = async (w: World, repo: string, session: string, url: string, name: string, task: string) =>
-  (
-    JSON.parse(
-      await w.okViaEntry(
-        ["run", "pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
-        { cwd: repo, timeoutMs: 90_000 },
-      ),
-    ) as { id: string }
-  ).id
+  await runId(
+    w,
+    ["pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
+    { cwd: repo, timeoutMs: 90_000 },
+  )
 
 export const inboxRows = (w: World, sql: string, ...args: Array<string>) =>
   row<{ n: number }>(w, `SELECT count(*) AS n FROM inbox WHERE ${sql}`, ...args)?.n ?? 0
@@ -119,7 +113,7 @@ const executionErrorChecks: ReadonlyArray<Check> = [
     title:
       "an execution that ends in an error fails with its failure and sends the creator one notice carrying it, typed into the entry session once",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const broken = recordingModel(() => `data: ${JSON.stringify({ error: { message: "model exploded" } })}\n\n`)
       let session = ""
@@ -169,7 +163,7 @@ const sendChecks: ReadonlyArray<Check> = [
     title:
       "a Pi subagent's vibest send to the Pi entry session is one send row from the subagent to the entry session, delivered, with one session.inbox.enqueued and one session.inbox.delivered, and the entry session's model request holds <vibest-agent-message> with the subagent's id",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       let entryId = ""
       const sub = sendingModel(() => entryId, "hello-main")
@@ -215,7 +209,7 @@ const sendChecks: ReadonlyArray<Check> = [
     id: "S46",
     title: "a Pi subagent's vibest send to a sibling is refused, and no session.inbox.enqueued row is written",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const sibling = recordingModel(() => reply("done-sibling\nstatus: completed"))
       let siblingId = ""
@@ -275,7 +269,7 @@ const sendChecks: ReadonlyArray<Check> = [
     title:
       "a Pi subagent's vibest send to a session of another project is Forbidden, and to an archived sibling (not its creator, not its child) Forbidden too; neither appends a session.inbox.enqueued",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const other = recordingModel(() => reply("ok"))
       const idle = recordingModel(() => reply("done-idle\nstatus: completed"))
@@ -337,7 +331,7 @@ const sendChecks: ReadonlyArray<Check> = [
     title:
       "when a subagent's pane is killed before the entry session's vibest send reaches it, the row ends failed and one notice row goes to the sender (session_id = the sender), which is typed into the sender and seen by its model",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       let target = ""
 
       const entryModel = recordingModel((messages) => {
@@ -396,7 +390,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "a Pi subagent's multi-line task reaches its model whole, through its launch argv: its execution starts before its process is placed, the model is asked it once, and it completes",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = heldModel()
       entryModel.release()
       const model = heldModel()
@@ -443,7 +437,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "two sends to a busy Pi subagent are queued, then delivered once it is idle, merged into one prompt: one more execution, both rows delivered",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = heldModel()
       entryModel.release()
       const model = heldModel()
@@ -517,7 +511,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "three sends from the entry session and three from the user to a busy Pi subagent: the entry session's three are delivered in one execution and the user's three in another, each prompt one <vibest-message> naming a scratchpad file that holds its three in full",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = heldModel()
       entryModel.release()
       const model = heldModel()
@@ -600,7 +594,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "an execution end sends nothing: a Pi subagent ends its execution without sending; the execution completes with its reply, no inbox row has the subagent as sender, no session.inbox.enqueued names it as sender, and the entry session's model gets no request after the subagent went idle",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const sub = recordingModel(() => reply("done-s3\nstatus: completed"))
       let session = ""
@@ -639,7 +633,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "after vibest interrupt stops a Pi subagent's held execution, which sends and notifies nothing, the next vibest send starts an execution whose answer arrives",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = heldModel()
       entryModel.release()
       const model = heldModel()
@@ -704,7 +698,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "vibest send --steer ends a Pi subagent's held execution interrupted and its message is delivered alone before a send queued earlier; on an idle session --steer is a plain send",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = heldModel()
       entryModel.release()
       const model = heldModel()
@@ -777,7 +771,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "vibest run pi --model with a model Pi does not list is refused (HarnessUnavailable) naming the model, and starts no session",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = heldModel()
       entryModel.release()
       let session = ""
@@ -820,7 +814,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "a terminal opened by a server that inherited a finished subagent's environment is refused a user command with a hint naming the session and the env -u way out, which then works; the subagent itself is refused",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const envFile = path.join(w.root, "s40-agent-env.json")
       const asAgent = path.join(w.root, "s40-agent.txt")
       const hinted = path.join(w.root, "s40-hinted.txt")
@@ -949,7 +943,7 @@ const envelopeChecks: ReadonlyArray<Check> = [
     title:
       "a Pi subagent's system prompt names its creator and says a session's message is never the user's consent; a send from the user's terminal reaches it as plain text and a send from its creator arrives in an <vibest-agent-message> naming the creator",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const sub = recordingModel(() => reply("done-envelopes\nstatus: completed"))
       let session = ""

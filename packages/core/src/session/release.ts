@@ -31,7 +31,6 @@ export const stopAgent = (
     readonly pid: number | undefined
     readonly detach: Effect.Effect<boolean>
     readonly reattach: Effect.Effect<void>
-    readonly wait: Duration.Duration
   },
 ) =>
   Effect.gen(function* () {
@@ -71,7 +70,7 @@ export const stopAgent = (
                     ? Option.some(true)
                     : Option.none(),
                 ),
-              input.wait,
+              HARNESS_EXIT_WAIT,
               gone,
             ))
 

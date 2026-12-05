@@ -8,3 +8,6 @@ rust-version.workspace = true
 description = "Zero-dependency multiplexed HTTP-over-stdio to vibest.sock bridge"
 
 [dependencies]
+
+[dev-dependencies]
+vibest-testkit = { path = "../vibest-testkit" }

@@ -510,6 +510,21 @@ describe.concurrent("Processes", () => {
   })
 
   layer(Platform.services)((it) => {
+    const probingProcesses = Effect.gen(function* () {
+      return yield* Processes.Service
+    }).pipe(
+      Effect.provide(
+        processesOn({
+          liveness: Platform.liveness,
+          terminate: () => {
+            throw new Error("this test must not signal a process")
+          },
+          pid: 1,
+          uid: undefined,
+        }),
+      ),
+    )
+
     it.effect(
       "ps names the recorded process, the shell that parents it and that process's child, and not the shell's other child",
       () =>
@@ -520,20 +535,7 @@ describe.concurrent("Processes", () => {
           const sleepPid = Number((yield* shell.stdout.pipe(Stream.decodeText, Stream.take(1), Stream.mkString)).trim())
           const shellPid = Number(shell.pid)
 
-          const processes = yield* Effect.gen(function* () {
-            return yield* Processes.Service
-          }).pipe(
-            Effect.provide(
-              processesOn({
-                liveness: Platform.liveness,
-                terminate: () => {
-                  throw new Error("this test must not signal a process")
-                },
-                pid: 1,
-                uid: undefined,
-              }),
-            ),
-          )
+          const processes = yield* probingProcesses
 
           const tree = yield* processes.tree(sleepPid)
           assert.deepStrictEqual(
@@ -580,20 +582,7 @@ describe.concurrent("Processes", () => {
           yield* Effect.addFinalizer(() => child.kill().pipe(Effect.ignore))
           const pid = Number(child.pid)
 
-          const processes = yield* Effect.gen(function* () {
-            return yield* Processes.Service
-          }).pipe(
-            Effect.provide(
-              processesOn({
-                liveness: Platform.liveness,
-                terminate: () => {
-                  throw new Error("this test must not signal a process")
-                },
-                pid: 1,
-                uid: undefined,
-              }),
-            ),
-          )
+          const processes = yield* probingProcesses
 
           assert.strictEqual(yield* processes.liveness(pid), "alive")
 

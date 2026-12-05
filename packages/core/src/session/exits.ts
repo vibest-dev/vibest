@@ -95,7 +95,6 @@ export const make = Effect.gen(function* () {
       (cutOff
         ? yield* sessionStore.endUnstarted(
             session.id,
-            "not_started",
             `${sessionLabel(session)} never finished starting (vibestd stopped while it started); its worktree is kept and its next input starts it.`,
             session.process?.id,
           )

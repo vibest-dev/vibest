@@ -2,9 +2,9 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { compiled, expect, harnesses, herdr, row, rows, SESSIONS, Skip, until, type World } from "../world.ts"
+import { compiled, expect, harnesses, herdr, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { useAgyBinary } from "../world/plugins.ts"
-import { hcKey } from "./cursor.ts"
+import { terminalControls } from "./cursor.ts"
 import { isolatedCore } from "./hc.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 import { executionState, latest, withSession } from "./integration.ts"
@@ -56,42 +56,7 @@ export const agyWorld = async (w: World, runtime: Runtime, name: string, entry: 
     await w.startEntry({ harness: "agy", cwd: repo, timeoutMs: 240_000, ...placement })
   }
 
-  const terminalOf = (id: string) => {
-    const at =
-      (
-        JSON.parse(row<{ r: string }>(w, `SELECT runtime AS r FROM ${SESSIONS} s WHERE id = ?`, id)?.r ?? "{}") as {
-          id?: string
-        }
-      ).id ?? ""
-
-    return core ? (at.split("@")[0] ?? "") : (at.split("/")[1] ?? "")
-  }
-
-  const screen = async (id: string) => {
-    if (core) return (await core.hc("read", terminalOf(id))).stdout
-
-    const read = await herdr(herdrSocket, "pane.read", {
-      pane_id: terminalOf(id),
-      source: "visible",
-      strip_ansi: true,
-    }).catch((e: Error) => ({ read: { text: `(no screen: ${e.message})` } }))
-
-    return String((read.read as { text?: string } | undefined)?.text ?? "")
-  }
-
-  const typeText = async (id: string, text: string) => {
-    if (core) {
-      const r = await core.hc("keys", terminalOf(id), ...[...text].map(hcKey))
-      expect(r.code === 0, `hc keys: ${r.stderr}${r.stdout}`)
-    } else await herdr(herdrSocket, "pane.send_text", { pane_id: terminalOf(id), text })
-  }
-
-  const pressKeys = async (id: string, keys: ReadonlyArray<string>) => {
-    if (core) {
-      const r = await core.hc("keys", terminalOf(id), ...keys)
-      expect(r.code === 0, `hc keys: ${r.stderr}${r.stdout}`)
-    } else await herdr(herdrSocket, "pane.send_keys", { pane_id: terminalOf(id), keys })
-  }
+  const { terminalOf, screen, typeText, pressKeys } = terminalControls(w, core, herdrSocket)
 
   const argv = async (id: string) => {
     if (core) return (await core.hc("get", terminalOf(id), "--json")).stdout
@@ -267,9 +232,7 @@ const checks: ReadonlyArray<Check> = [
       const a = await agyWorld(w, "hc", "agy-h11", "pi")
 
       try {
-        const { id } = JSON.parse(
-          await w.okViaEntry(["run", "agy", "--runtime", "hc", "--", PONG(1)], { cwd: a.repo, timeoutMs: 120_000 }),
-        ) as { id: string }
+        const id = await runId(w, ["agy", "--runtime", "hc", "--", PONG(1)], { cwd: a.repo, timeoutMs: 120_000 })
 
         await untilShown(w, id, evidence, "the first execution completed", () => completed(w, id) === 1)
         expect((await a.argv(id)).includes("--prompt-interactive"), `argv: ${await a.argv(id)}`)

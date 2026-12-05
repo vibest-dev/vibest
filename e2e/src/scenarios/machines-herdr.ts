@@ -4,8 +4,8 @@ import path from "node:path"
 import { note } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, piDir } from "../fake-model.ts"
-import { binary, expect, herdrPane, readDb, row, Skip, until, type World } from "../world.ts"
-import { fakeSsh, sh, stopVibestd, subModel } from "./machines.ts"
+import { binary, dbAt, expect, herdrPane, needs, runId, until, type World } from "../world.ts"
+import { cloneB, fakeSsh, noticesOf, sh, stopVibestd, subModel, vibestOn } from "./machines.ts"
 
 type Listed = {
   id: string
@@ -27,7 +27,7 @@ type MachineView = {
 }
 
 const setup = async (w: World, evidence: string) => {
-  for (const bin of ["pi", "herdr", "git"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+  needs("pi", "herdr", "git")
   const bin = path.join(w.root, "bin")
   const b = path.join(w.root, "b")
   const a = path.join(w.root, "a")
@@ -116,16 +116,7 @@ const setup = async (w: World, evidence: string) => {
   const log = path.join(w.root, "ssh.log")
   await fs.writeFile(path.join(bin, "ssh"), fakeSsh(w.root, exports, empty), { mode: 0o755 })
   const bRepo = path.join(b, "shop")
-  const cloned = await w.run(w.root, ["git", "clone", "-q", w.origin, bRepo])
-  expect(cloned.code === 0, `git clone: ${cloned.stderr}`)
-
-  for (const [cwd, url] of [
-    [bRepo, "https://example.com/o/shop"],
-    [w.repository, "git@gh-shop:o/shop.git"],
-  ] as const) {
-    const set = await w.run(cwd, ["git", "remote", "set-url", "origin", url])
-    expect(set.code === 0, `git remote set-url: ${set.stderr}`)
-  }
+  await cloneB(w, bRepo)
 
   const okB = async (args: ReadonlyArray<string>) => {
     const r = await w.run(bRepo, [binary, ...args], { env: bEnv })
@@ -147,14 +138,7 @@ const setup = async (w: World, evidence: string) => {
     processEnv: { ...aEnv, CLAUDE_CONFIG_DIR: undefined },
     timeoutMs: 60_000,
   })
-  const onA = (args: ReadonlyArray<string>) => w.run(w.repository, [binary, ...args], { env: aEnv })
-
-  const okA = async (args: ReadonlyArray<string>) => {
-    const r = await onA(args)
-    expect(r.code === 0, `A: vibest ${args.join(" ")} exited ${r.code}: ${r.stderr}${r.stdout}`)
-
-    return r.stdout
-  }
+  const { onA, okA } = vibestOn(w, aEnv)
 
   const herdrA = herdrOn("a")
 
@@ -169,24 +153,9 @@ const setup = async (w: World, evidence: string) => {
     return JSON.parse(r.stdout) as Array<Profile>
   }
 
-  const bDb = <A>(sql: string, ...args: Array<string>) => {
-    const db = readDb(path.join(bEnv.VIBEST_HOME, "vibest.db"))
+  const bDb = dbAt(bEnv.VIBEST_HOME)
 
-    try {
-      return db.query(sql).get(...args) as A | null
-    } finally {
-      db.close()
-    }
-  }
-
-  const notices = (id8: string, marker: string, machine = "mb") =>
-    row<{ n: number }>(
-      w,
-      "SELECT count(*) AS n FROM inbox WHERE sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) AND content LIKE ? AND content LIKE ? AND content LIKE ?",
-      `%<session-id>${id8}</session-id>%`,
-      `%<machine>${machine}</machine>%`,
-      `%done-${marker}%`,
-    )?.n ?? 0
+  const notices = noticesOf(w)
 
   const stop = async () => {
     subs.stop()
@@ -257,11 +226,7 @@ const checks: ReadonlyArray<Check> = [
         const herdr = machines[0]?.runtimes?.find((r) => r.kind === "herdr")
         expect(herdr?.here.visible === true && herdr.here.as === label, `machine ls: ${JSON.stringify(machines)}`)
 
-        const printed = (
-          JSON.parse(
-            await w.okViaEntry(["run", "--machine", "mb", "pi", "--", ask("hseven")], { env: s.aEnv, asIs: true }),
-          ) as { id: string }
-        ).id
+        const printed = await runId(w, ["--machine", "mb", "pi", "--", ask("hseven")], { env: s.aEnv, asIs: true })
 
         const id8 = printed
 
@@ -290,14 +255,10 @@ const checks: ReadonlyArray<Check> = [
 
         expect(refusedRow?.state === "refused", `A's ls of the refused run: ${JSON.stringify(refusedRow)}`)
 
-        const coordinator = (
-          JSON.parse(
-            await w.okViaEntry(["run", "--machine", "mb", "--agent", "coordinator", "pi", "--", ask("hcoord")], {
-              env: s.aEnv,
-              asIs: true,
-            }),
-          ) as { id: string }
-        ).id
+        const coordinator = await runId(w, ["--machine", "mb", "--agent", "coordinator", "pi", "--", ask("hcoord")], {
+          env: s.aEnv,
+          asIs: true,
+        })
 
         const onB = (JSON.parse(await s.okB(["ls"])) as { sessions: Array<Listed> }).sessions
         expect(
@@ -363,11 +324,7 @@ const checks: ReadonlyArray<Check> = [
         const kept = (await s.profiles()).map((p) => p.id)
         await s.stopB()
 
-        const again = (
-          JSON.parse(
-            await w.okViaEntry(["run", "--machine", "mb", "pi", "--", ask("hnine")], { env: s.aEnv, asIs: true }),
-          ) as { id: string }
-        ).id
+        const again = await runId(w, ["--machine", "mb", "pi", "--", ask("hnine")], { env: s.aEnv, asIs: true })
 
         await until(
           "A's row of the agent after B's herdr session restarted has its terminal",

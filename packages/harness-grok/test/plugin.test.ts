@@ -1,20 +1,14 @@
 import childProcess from "node:child_process"
 import fs from "node:fs"
-import http from "node:http"
 import os from "node:os"
 import path from "node:path"
 
 import { PROTOCOL } from "@vibest/schema/version"
-import { afterAll, assert, beforeAll, describe, it } from "vitest"
+import { hookServer } from "@vibest/testkit/hook-server"
+import { assert, describe, it } from "vitest"
 
 import pkg from "../package.json" with { type: "json" }
 import { files } from "../src/plugin.ts"
-
-interface Recorded {
-  readonly path: string
-  readonly headers: http.IncomingHttpHeaders
-  readonly body: string
-}
 
 interface Command {
   readonly command: string
@@ -29,43 +23,10 @@ const hooks = JSON.parse(files["hooks/hooks.json"]).hooks as Record<
 >
 
 describe("@vibest/harness-grok", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-grok-"))
+  const { dir, recorded, respond } = hookServer(files, "vibest-grok-")
   const tmp = path.join(dir, "tmp")
   fs.mkdirSync(tmp)
-
-  for (const [name, text] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
-    fs.writeFileSync(path.join(dir, name), text)
-  }
-
   const cli = path.join(import.meta.dirname, "../../cli/dist/vibest")
-  const sockPath = path.join(dir, "vibest.sock")
-  const recorded: Array<Recorded> = []
-  let responder: () => { readonly status: number; readonly body?: string } = () => ({ status: 204 })
-
-  const server = http.createServer((req, res) => {
-    const chunks: Array<Buffer> = []
-    req.on("data", (chunk: Buffer) => chunks.push(chunk))
-    req.on("end", () => {
-      recorded.push({ path: req.url ?? "", headers: req.headers, body: Buffer.concat(chunks).toString("utf8") })
-      const reply = responder()
-      res.writeHead(reply.status, reply.body === undefined ? {} : { "content-type": "application/json" })
-      res.end(reply.body ?? "")
-    })
-  })
-
-  beforeAll(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        server.once("error", reject)
-        server.listen(sockPath, () => resolve())
-      }),
-  )
-
-  afterAll(async () => {
-    await new Promise<void>((resolve) => server.close(() => resolve()))
-    fs.rmSync(dir, { recursive: true, force: true })
-  })
 
   const run = (event: string, env: Record<string, string>, stdin = "{}") =>
     new Promise<{ readonly code: number; readonly stdout: string }>((resolve, reject) => {
@@ -121,7 +82,7 @@ describe("@vibest/harness-grok", () => {
 
   it("posts PreToolUse to /api/hook/grok/guard with full headers and prints vibestd's answer", async () => {
     recorded.length = 0
-    responder = () => ({ status: 200, body: '{"decision":"deny","reason":"no"}' })
+    respond(() => ({ status: 200, body: '{"decision":"deny","reason":"no"}' }))
     const body = '{"hook_event_name":"PreToolUse","toolName":"run_terminal_command"}'
     assert.deepStrictEqual(await run("PreToolUse", agent, body), {
       code: 0,
@@ -139,7 +100,7 @@ describe("@vibest/harness-grok", () => {
   })
 
   it("answers deny itself, naming why, when vibestd rejects, cannot be reached or vibest cannot run", async () => {
-    responder = () => ({ status: 409, body: '{"error":"protocol mismatch"}' })
+    respond(() => ({ status: 409, body: '{"error":"protocol mismatch"}' }))
     const refused = await run("PreToolUse", agent, "{}")
     assert.strictEqual(refused.code, 0)
     assert.deepStrictEqual(JSON.parse(refused.stdout), {
@@ -168,7 +129,7 @@ describe("@vibest/harness-grok", () => {
 
   it("reports ready at SessionStart, then posts only its own session's prompts and turn ends, printing nothing", async () => {
     recorded.length = 0
-    responder = () => ({ status: 204 })
+    respond(() => ({ status: 204 }))
     const env = { ...agent, VIBEST_PROCESS: "8" }
     const prompt = event("UserPromptSubmit", "main", { prompt: "hi" })
     const stop = event("Stop", "main", { reason: "end_turn", lastAssistantMessage: "ok" })

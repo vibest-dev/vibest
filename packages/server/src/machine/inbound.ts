@@ -8,6 +8,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
+import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import type { RemoteSessionSync, RemoteSessionSyncSuccess } from "@vibest/protocol/payloads"
 import {
   NoCommit,
@@ -92,9 +93,7 @@ const make = Effect.gen(function* () {
       return id
     })
 
-  const resolveEdges = (
-    edges: ReadonlyArray<{ readonly from: string; readonly to: string; readonly remote?: string | undefined }>,
-  ) =>
+  const resolveEdges = (edges: ReadonlyArray<RemoteEdge>) =>
     Effect.forEach(edges, (edge) =>
       Effect.gen(function* () {
         const from = yield* resolveLiveLocal(edge.from)
@@ -102,6 +101,12 @@ const make = Effect.gen(function* () {
 
         return { from, to, ...(edge.remote !== undefined && { remote: edge.remote }) }
       }),
+    )
+
+  const applyEdges = (apply: typeof sessionStore.linkSessions) => (edges: ReadonlyArray<RemoteEdge>) =>
+    resolveEdges(edges).pipe(
+      Effect.flatMap(apply),
+      Effect.map((applied) => ({ edges: applied })),
     )
 
   const place = Effect.fn("Inbound.place")(function* (
@@ -402,21 +407,9 @@ const make = Effect.gen(function* () {
 
     ack: Effect.fn("Inbound.ack")((remote: string, ids: ReadonlyArray<string>) => remoteStore.ackOutbox(remote, ids)),
 
-    link: Effect.fn("Inbound.link")(
-      (edges: ReadonlyArray<{ readonly from: string; readonly to: string; readonly remote?: string | undefined }>) =>
-        resolveEdges(edges).pipe(
-          Effect.flatMap(sessionStore.linkSessions),
-          Effect.map((linked) => ({ edges: linked })),
-        ),
-    ),
+    link: Effect.fn("Inbound.link")(applyEdges(sessionStore.linkSessions)),
 
-    unlink: Effect.fn("Inbound.unlink")(
-      (edges: ReadonlyArray<{ readonly from: string; readonly to: string; readonly remote?: string | undefined }>) =>
-        resolveEdges(edges).pipe(
-          Effect.flatMap(sessionStore.unlinkSessions),
-          Effect.map((unlinked) => ({ edges: unlinked })),
-        ),
-    ),
+    unlink: Effect.fn("Inbound.unlink")(applyEdges(sessionStore.unlinkSessions)),
   }
 })
 
