@@ -157,6 +157,67 @@ describe("observed execution end", () => {
   )
 
   test(
+    "a prompt typed while a pulled batch is claimed but not accepted opens its own execution; the batch keeps its own",
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const inbox = yield* Inbox.Service
+      const integration = yield* Integration.Service
+      const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
+      const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
+
+      const end = (answer: string, execution?: number) =>
+        integration.executionEnd(
+          who,
+          JSON.stringify({
+            hook_event_name: "ExecutionComplete",
+            reason: "answer",
+            last_assistant_message: answer,
+            ...(execution !== undefined && { execution }),
+          }),
+        )
+
+      yield* end("launch", (yield* sessionStore.openExecution(id))!)
+      yield* inboxStore.insertSend(id, "BATCH")
+      const taken = (yield* inbox.take(id, row.process?.id))!
+      yield* integration.prompt(
+        who,
+        JSON.stringify({ hook_event_name: "PromptSubmit", origin: "composer", text: "TYPED-ASK" }),
+      )
+      yield* end("TYPED-ANSWER")
+      assert.strictEqual(yield* sessionStore.openExecution(id), taken.execution)
+      yield* integration.prompt(
+        who,
+        JSON.stringify({
+          hook_event_name: "PromptSubmit",
+          origin: "vibest",
+          execution: taken.execution,
+          ids: taken.ids,
+        }),
+      )
+      yield* end("BATCH-ANSWER", taken.execution)
+
+      const executions = yield* sql<{
+        id: number
+        typed: string | null
+        outcome: string
+        reply: string
+      }>`SELECT id, typed,
+          outcome, reply FROM execution WHERE session_id = ${id} AND id >= ${taken.execution} ORDER BY id`
+
+      assert.deepStrictEqual(executions, [
+        { id: taken.execution, typed: null, outcome: "completed", reply: "BATCH-ANSWER" },
+        { id: taken.execution + 1, typed: "TYPED-ASK", outcome: "completed", reply: "TYPED-ANSWER" },
+      ])
+
+      const [delivered] = yield* sql<{ status: string }>`SELECT status FROM inbox
+        WHERE recipient_session_id = ${id} AND content = 'BATCH'`
+
+      assert.strictEqual(delivered?.status, "delivered")
+    }),
+    { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
+  )
+
+  test(
     "a refused pulled batch that falls back to typed input settles on its unkeyed interrupted end",
     Effect.gen(function* () {
       const inbox = yield* Inbox.Service
@@ -175,6 +236,15 @@ describe("observed execution end", () => {
       )
       yield* inboxStore.insertSend(id, "Hold until stopped")
       const taken = (yield* inbox.take(id, row.process?.id))!
+      yield* integration.prompt(
+        who,
+        JSON.stringify({
+          hook_event_name: "PromptSubmit",
+          origin: "vibest",
+          execution: taken.execution,
+          refused: true,
+        }),
+      )
       yield* integration.prompt(
         who,
         JSON.stringify({

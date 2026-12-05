@@ -69,7 +69,7 @@ const host = (env: Record<string, string> = SESSION) => {
   const state = {
     conversation: "c1",
     redraws: 0,
-    answer: (_r: Request): Answer => ({ status: 204 }),
+    answer: (_r: Request): Answer | Promise<Answer> => ({ status: 204 }),
     submit: async (_text: string): Promise<{ text: string; drop?: undefined } | { drop: string }> => ({ text: "x" }),
   }
 
@@ -81,7 +81,7 @@ const host = (env: Record<string, string> = SESSION) => {
       fetch: async (url: string, init: { socketPath: string; headers: Record<string, string>; body: string }) => {
         const request = { url, socketPath: init.socketPath, headers: init.headers, body: JSON.parse(init.body) }
         requests.push(request)
-        const a = state.answer(request)
+        const a = await state.answer(request)
 
         if (a instanceof Error) throw a
 
@@ -530,6 +530,46 @@ describe("Claude plugin inbox", () => {
       h.requests.filter((r) => r.url.endsWith("/take")),
       1,
     )
+  })
+
+  it("a prompt typed while a take is in flight is reported first, and the taken batch waits for its turn's end", async () => {
+    const h = host()
+    let answerTake = (_a: Answer) => {}
+    const held = new Promise<Answer>((resolve) => (answerTake = resolve))
+    h.state.answer = (r) => (r.url.endsWith("/take") ? held : inbox(r, [batch(5, [], "unused")]))
+    await h.start()
+    await h.tick()
+    assert.lengthOf(
+      h.requests.filter((r) => r.url.endsWith("/take")),
+      1,
+    )
+    await h.prompt("TYPED-ASK", { kind: "composer" })
+    await h.turnStart("TYPED-ASK", "t1")
+    answerTake(batch(5, [{ sender: { type: "vibest" }, message: "BATCH" }], "BATCH"))
+    await settle()
+    await h.draw()
+    assert.deepStrictEqual(h.submitted, [], "no submit while the typed turn runs")
+    await h.executionComplete({ reason: "answer", answer: "typed-answer", turnId: "t1" })
+    await settle()
+    await h.draw()
+    assert.deepStrictEqual(h.submitted, ["Message from Vibest\nBATCH"])
+    await h.prompt("Message from Vibest\nBATCH", ownSubmit)
+    await settle()
+
+    const reports = h.requests.flatMap((r) =>
+      r.url.endsWith("/prompt") || r.url.endsWith("/execution-end") ? [r.body] : [],
+    )
+
+    assert.deepStrictEqual(reports, [
+      { hook_event_name: "PromptSubmit", text: "TYPED-ASK", origin: "composer" },
+      {
+        hook_event_name: "ExecutionComplete",
+        session_id: "c1",
+        reason: "answer",
+        last_assistant_message: "typed-answer",
+      },
+      { hook_event_name: "PromptSubmit", origin: "vibest", execution: 5, ids: [5] },
+    ])
   })
 
   it("a submit Claude refuses is reported once for its execution and not submitted again", async () => {

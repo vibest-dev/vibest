@@ -115,6 +115,10 @@ export const make = Effect.gen(function* () {
       ? Effect.succeed(true)
       : sql.unsafe<{ n: number }>(LIVE_PROCESS_COUNT).pipe(Effect.map((rows) => (rows[0]?.n ?? 0) < max))
 
+  const isReservation = (id: string, execution: number) =>
+    sql`SELECT 1 FROM execution WHERE session_id = ${id} AND id = ${execution}
+      AND started_at IS NULL AND typed IS NULL`.pipe(Effect.map((rows) => rows.length > 0))
+
   const clearAt = (runtime: string, target: TerminalTarget, except?: string) =>
     Effect.gen(function* () {
       for (const other of yield* liveSessionsAt(runtime, target, except)) {
@@ -692,9 +696,11 @@ export const make = Effect.gen(function* () {
     archive: Effect.fn("SessionStore.archive")((id: string) =>
       tx(
         Effect.gen(function* () {
-          const execution = yield* openExecution(sql, id)
-
-          if (execution !== undefined)
+          for (
+            let execution = yield* openExecution(sql, id);
+            execution !== undefined;
+            execution = yield* openExecution(sql, id)
+          )
             yield* releaseExecution(
               id,
               execution,
@@ -846,7 +852,13 @@ export const make = Effect.gen(function* () {
     ),
 
     startObserved: Effect.fn("SessionStore.startObserved")(
-      (id: string, typed: string | undefined, at: number, process?: number, _anonymous = false) =>
+      (
+        id: string,
+        typed: string | undefined,
+        at: number,
+        process?: number,
+        reservations?: { readonly retyped: number | undefined },
+      ) =>
         tx(
           Effect.gen(function* () {
             if (!(yield* observable(sql, id)) || (yield* fromOldProcess(sql, id, process))) return
@@ -854,7 +866,10 @@ export const make = Effect.gen(function* () {
             if (typed === undefined || typed === "") return
             const open = yield* openExecution(sql, id)
 
-            if (open === undefined) {
+            if (
+              open === undefined ||
+              (reservations !== undefined && open !== reservations.retyped && (yield* isReservation(id, open)))
+            ) {
               yield* resolveOpenAttention(sql, publish, sql`session_id = ${id}`, "replied", { type: "user" })
               yield* allocateExecution(sql, publish, id, at, typed)
             } else yield* noteInput(id, open, typed)

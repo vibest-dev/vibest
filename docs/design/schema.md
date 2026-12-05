@@ -235,6 +235,15 @@ end that arrives while the open execution is not yet accepted belongs to earlier
 end, for example): it neither closes that execution nor opens another, and its reply is not kept. vibestd's own closes write only while the
 execution they decided about is still open, so an end the harness reported first is the one that stands.
 
+A pulled batch vibestd has claimed but the harness has not accepted is a reservation, not the harness's current
+execution. For a harness that ends every turn on its own (`endsEachTurn`: Claude, which submits a taken batch only
+between turns), a prompt typed while the open execution is such a reservation opens its own execution and takes
+`owner`; the typed turn's unkeyed end settles that execution. When it ends, `owner` returns to the reservation with
+`booked_at` set to that moment, so the confirm timeout counts from then and the harness's accept of the batch lands
+on it. A batch vibestd typed into the pane itself after the harness refused it (`typeTaken`) is not a reservation:
+the prompt it produces is that batch. Pi reports one end when its agent goes idle, so a prompt typed there joins the
+open execution as before.
+
 Changing event definitions or tables: durable events are versioned (`"<name>.<version>"`). Adding an optional field keeps
 the schema backward-compatible. Adding a table, column, or index uses an incremental migration in
 `packages/core/src/database/migration/`. `packages/schema/test/event.test.ts` covers event encoding, decoding, and

@@ -795,7 +795,10 @@ export const sessionSql = (
         return { kind: "unmatched" as const }
       }
 
-      const unresolvedEarlier = rows.some((row) => row.id !== active.id && !confirmedOutcome(row.outcome))
+      const unresolvedEarlier = rows.some(
+        (row) =>
+          row.id !== active.id && !confirmedOutcome(row.outcome) && !(row.outcome === null && row.started === null),
+      )
 
       if (unresolvedEarlier) return { kind: "unmatched" as const }
 

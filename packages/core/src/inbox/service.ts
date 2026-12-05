@@ -50,6 +50,7 @@ export interface Interface {
   readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>) => Effect.Effect<string>
   readonly stream: (sessionId: string) => Stream.Stream<null>
   readonly claimRetype: (sessionId: string, execution: number) => Effect.Effect<string | undefined>
+  readonly retyped: (sessionId: string) => Effect.Effect<number | undefined>
   readonly undelivered: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<void>
   readonly dropQueue: (session: SessionRow, reason: string) => Effect.Effect<void>
 }
@@ -70,6 +71,7 @@ export const layer = Layer.effect(
     const pulls = (harnessId: string) => harnesses.find(harnessId)?.delivery === "pull"
 
     const handedOver = new Map<string, string>()
+    const retypedBy = new Map<string, number>()
     const handedKey = (sessionId: string | undefined, execution: number) => `${sessionId}:${execution}`
     const waiting = new Map<string, Set<Queue.Queue<null>>>()
 
@@ -79,7 +81,11 @@ export const layer = Layer.effect(
       })
 
     const forgetHandover = (sessionId: string | undefined, execution: number) =>
-      Effect.sync(() => handedOver.delete(handedKey(sessionId, execution)))
+      Effect.sync(() => {
+        handedOver.delete(handedKey(sessionId, execution))
+
+        if (sessionId !== undefined && retypedBy.get(sessionId) === execution) retypedBy.delete(sessionId)
+      })
 
     yield* reactor.on(
       [
@@ -221,6 +227,8 @@ export const layer = Layer.effect(
         const content = handedOver.get(key)
         handedOver.delete(key)
 
+        if (content !== undefined) retypedBy.set(sessionId, execution)
+
         return content
       }),
     )
@@ -233,6 +241,7 @@ export const layer = Layer.effect(
       render,
       stream,
       claimRetype,
+      retyped: (sessionId: string) => Effect.sync(() => retypedBy.get(sessionId)),
       undelivered,
       dropQueue,
     })
