@@ -20,11 +20,11 @@ use flate2::Compression;
 use flate2::write::GzEncoder;
 use tar::Builder;
 use vibest::VERSION;
+use vibest::ask::parse_confirm_answer as parse_yes_no_answer;
 use vibest::commands::doctor::{
     agent_definition_findings, doctor_verdict, plain_harness_problem, render_report,
     runtime_sections,
 };
-use vibest::commands::server::parse_yes_no_answer;
 use vibest::commands::update::{ServerPlanAction, server_plan};
 use vibest_api_types::{
     AgentListResponse, AgentListResponseInvalidItem, PROTOCOL, PingResult,

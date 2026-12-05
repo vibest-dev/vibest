@@ -15,16 +15,7 @@ pub fn launch_failed(message: impl Into<String>) -> String {
     format!("LaunchFailed: {}", message.into())
 }
 
-pub fn block_on<T, F>(future: F) -> Result<T, String>
-where
-    F: Future<Output = Result<T, String>>,
-{
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| launch_failed(format!("failed to start async runtime: {error}")))?;
-    runtime.block_on(future)
-}
+pub use crate::rpc::block_on;
 
 pub fn check_protocol(socket: &Path, ping: &PingResult) -> Result<(), String> {
     if ping.protocol == Some(f64::from(PROTOCOL)) {

@@ -11,67 +11,75 @@ use vibest_api_types::{
 };
 
 use crate::caller::require_user;
-use crate::commands::api_bridge::{
-    BridgeError, is_project_prefix, resolve_from_cwd, run_vibest, run_vibest_with_headers,
-    write_json_line,
+use crate::commands::{is_project_prefix, resolve_from_cwd};
+use crate::rpc::{
+    BridgeError, execute_get_json_line, expect_array, print_json, run_vibest,
+    run_vibest_with_headers, write_stderr_line,
 };
-use crate::parse::Values;
-use crate::rpc::{execute_get_json_line, expect_array, write_stderr_line};
 
 const CREATE_TIMEOUT: Duration = Duration::from_secs(300);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Subcommand)]
 pub enum ProjectCommand {
-    Ls {
-        all: bool,
-    },
+    #[command(
+        about = "For working on several repositories together. One git repository is already a project: cd into it and run vibest. Copies each repository into a new directory, one folder each, and leaves your originals untouched. The new directory must not be inside a git repository. Example: vibest project create ~/work/combo --from ~/code/shop --from ~/code/admin. Only the user runs this"
+    )]
     Create {
+        #[arg(help = "The project directory to create, or an empty directory to use")]
         directory: String,
+        #[arg(
+            long,
+            required = true,
+            help = "A git repository to copy in, as a folder named after it. Repeat for each repository"
+        )]
         from: Vec<String>,
     },
+    #[command(
+        about = "Clone a git repository (any URL: ssh or https, any host) and record it as a project, here or with --machine on another machine; it clones the default branch, and vibest run --machine still needs the exact commit there. The folder is --dir, or the repository name under cloneDirectory in vibest.json (default ~/code) of the machine that clones; a folder that is not empty is refused. Prints git's progress on stderr, then the project id and folder"
+    )]
     Clone {
         url: String,
+        #[arg(
+            long,
+            help = "Clone on this machine (vibest machine ls) instead of here"
+        )]
         machine: Option<String>,
+        #[arg(
+            long,
+            help = "The folder to clone into; with --machine a relative folder is under that machine's cloneDirectory"
+        )]
         dir: Option<String>,
     },
+    #[command(
+        about = "Record a checkout as a project without opening an entry session, so another machine can run agents in it. Only the user runs this"
+    )]
     Add {
+        #[arg(default_value = ".")]
         directory: String,
     },
-    Move {
-        old_directory: String,
-    },
+    #[command(
+        about = "Continue, here, the project recorded at an old directory: same id, memories and sessions. Run it inside the repository at its new place, and only when the old directory is gone. Prints git worktree repair for each of your worktrees outside vibest's. Only the user runs this"
+    )]
+    Move { old_directory: String },
+    #[command(
+        about = "Hide a project from vibest: its automations are paused, exited unarchived sessions are archived (a worktree with changes is kept), and it leaves the project list. Its repository and its project folder (memories, notes, artifacts, issues) are kept, and running vibest in it again brings it back. Refused while it has live sessions, unless --force archives them first. Only the user runs this"
+    )]
     Archive {
+        #[arg(
+            default_value = ".",
+            help = "The project: its id (prj_…), a unique prefix of it, or its directory. Default: here"
+        )]
         project: String,
+        #[arg(long, help = "Archive the project's live sessions too")]
         force: bool,
     },
-}
-
-pub fn from_values(subcommand: &str, values: &Values) -> Option<ProjectCommand> {
-    match subcommand {
-        "ls" => Some(ProjectCommand::Ls {
-            all: values.flag_bool("all"),
-        }),
-        "create" => Some(ProjectCommand::Create {
-            directory: values.arg_string("directory")?,
-            from: values.flag_list("from"),
-        }),
-        "clone" => Some(ProjectCommand::Clone {
-            url: values.arg_string("url")?,
-            machine: values.flag_string("machine"),
-            dir: values.flag_string("dir"),
-        }),
-        "add" => Some(ProjectCommand::Add {
-            directory: values.arg_string("directory")?,
-        }),
-        "move" => Some(ProjectCommand::Move {
-            old_directory: values.arg_string("old-directory")?,
-        }),
-        "archive" => Some(ProjectCommand::Archive {
-            project: values.arg_string("project")?,
-            force: values.flag_bool("force"),
-        }),
-        _ => None,
-    }
+    #[command(
+        about = "The projects on this machine as JSON: id, directory and archivedAt. --all includes archived projects. Only the user runs this"
+    )]
+    Ls {
+        #[arg(long, help = "Include archived projects")]
+        all: bool,
+    },
 }
 
 fn run_ls(all: bool) -> ExitCode {
@@ -124,7 +132,7 @@ fn run_create(directory: &str, from: &[String]) -> ExitCode {
                 folder.source
             ));
         }
-        write_json_line(&created)
+        print_json(&created)
     })
 }
 
@@ -179,7 +187,7 @@ fn run_clone(url: &str, machine: Option<&str>, dir: Option<&str>) -> ExitCode {
             Some(ProjectCloneStep::ProjectId(done)) => {
                 let output =
                     format_clone_output(done.project_id, done.directory, machine_owned.as_deref());
-                write_json_line(&output)
+                print_json(&output)
             }
             _ => Err(BridgeError::Custom(
                 "ProjectCloneFailed: the clone ended without a project".to_string(),
@@ -205,7 +213,7 @@ fn run_add(directory: &str) -> ExitCode {
         let opened: ProjectOpenResponse = client
             .post_json(endpoints::PROJECT_OPEN.path, &payload)
             .await?;
-        write_json_line(&opened)
+        print_json(&opened)
     })
 }
 
@@ -230,7 +238,7 @@ fn run_move(old_directory: &str) -> ExitCode {
                 "a worktree of yours still names the old place; to repair it, run: {command}"
             ));
         }
-        write_json_line(&moved)
+        print_json(&moved)
     })
 }
 
@@ -260,7 +268,7 @@ fn run_archive(raw_project: &str, force: bool) -> ExitCode {
                 "kept {worktree}: it has changes; remove it yourself once you no longer need them"
             ));
         }
-        write_json_line(&archived)
+        print_json(&archived)
     })
 }
 
@@ -280,89 +288,6 @@ pub fn run(command: &ProjectCommand) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::{Command, parse};
-
-    #[test]
-    fn parse_project_subcommands() {
-        assert_eq!(
-            parse(&["project", "ls"]),
-            Some(Command::Project(ProjectCommand::Ls { all: false }))
-        );
-        assert_eq!(
-            parse(&["project", "ls", "--all"]),
-            Some(Command::Project(ProjectCommand::Ls { all: true }))
-        );
-        assert_eq!(
-            parse(&["project", "ls", "--no-all"]),
-            Some(Command::Project(ProjectCommand::Ls { all: false }))
-        );
-        assert_eq!(
-            parse(&[
-                "project",
-                "create",
-                "/tmp/combo",
-                "--from",
-                "/a",
-                "--from",
-                "/b"
-            ]),
-            Some(Command::Project(ProjectCommand::Create {
-                directory: "/tmp/combo".to_string(),
-                from: vec!["/a".to_string(), "/b".to_string()],
-            }))
-        );
-        assert_eq!(
-            parse(&[
-                "project",
-                "clone",
-                "https://example.com/repo.git",
-                "--machine",
-                "mini",
-                "--dir",
-                "custom"
-            ]),
-            Some(Command::Project(ProjectCommand::Clone {
-                url: "https://example.com/repo.git".to_string(),
-                machine: Some("mini".to_string()),
-                dir: Some("custom".to_string()),
-            }))
-        );
-        assert_eq!(
-            parse(&["project", "add"]),
-            Some(Command::Project(ProjectCommand::Add {
-                directory: ".".to_string(),
-            }))
-        );
-        assert_eq!(
-            parse(&["project", "add", "/tmp/repo"]),
-            Some(Command::Project(ProjectCommand::Add {
-                directory: "/tmp/repo".to_string(),
-            }))
-        );
-        assert_eq!(
-            parse(&["project", "move", "/old/path"]),
-            Some(Command::Project(ProjectCommand::Move {
-                old_directory: "/old/path".to_string(),
-            }))
-        );
-        assert_eq!(
-            parse(&["project", "archive", "--force", "prj_12345678"]),
-            Some(Command::Project(ProjectCommand::Archive {
-                project: "prj_12345678".to_string(),
-                force: true,
-            }))
-        );
-        assert_eq!(
-            parse(&["project", "archive"]),
-            Some(Command::Project(ProjectCommand::Archive {
-                project: ".".to_string(),
-                force: false,
-            }))
-        );
-        assert_eq!(parse(&["project", "ls", "-a"]), None);
-        assert_eq!(parse(&["project", "ls", "extra"]), None);
-        assert_eq!(parse(&["project"]), None);
-    }
 
     #[test]
     fn format_clone_output_preserves_field_order_and_optional_machine() {

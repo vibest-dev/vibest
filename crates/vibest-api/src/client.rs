@@ -246,6 +246,35 @@ impl Client {
         Ok(())
     }
 
+    pub async fn call(
+        &self,
+        method: Method,
+        path: &str,
+        query: &[(String, String)],
+        body: Option<&Value>,
+    ) -> Result<Option<Value>, ApiError> {
+        let mut url = self.base_url.join(path)?;
+        if !query.is_empty() {
+            url.query_pairs_mut().extend_pairs(query);
+        }
+        let payload = body
+            .map(|value| encode_json_body(path, value))
+            .transpose()?;
+        let response = self
+            .send_raw(method, url, payload, self.timeout, None)
+            .await?;
+        let bytes = response.bytes().await?;
+        if bytes.is_empty() {
+            return Ok(None);
+        }
+        serde_json::from_slice(&bytes)
+            .map(Some)
+            .map_err(|source| ApiError::Decode {
+                context: format!("JSON response for {path}"),
+                source,
+            })
+    }
+
     pub async fn get_sse<T: DeserializeOwned>(&self, path: &str) -> Result<SseStream<T>, ApiError> {
         let url = self.build_url(path, &[])?;
         self.open_sse(Method::GET, url, None).await

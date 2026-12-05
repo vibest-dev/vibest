@@ -6,14 +6,12 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use uuid::Uuid;
-pub use vibest_api::error::format_tagged_error_message;
 use vibest_api::{
-    ApiError, Client, SERVER_POLL_INTERVAL, SERVER_START_TIMEOUT, ServerOptions, start_server,
+    ApiError, CallerHeaders, Client, DEFAULT_TIMEOUT, Method, SERVER_POLL_INTERVAL,
+    SERVER_START_TIMEOUT, ServerOptions, socket_path_in, start_server, vibest_home,
 };
 use vibest_api_types::{PROTOCOL, PingResult, capabilities};
-use vibest_sock::{
-    Method, RequestError, Response, get, request, set_header, socket_path_in, vibest_home,
-};
+use vibest_sock::{Method as SockMethod, RequestError, Response as SockResponse, set_header};
 
 use crate::VERSION;
 use crate::caller::CallerContext;
@@ -22,15 +20,8 @@ use crate::commands::server::{
 };
 pub use crate::{write_stderr_line, write_stdout_line};
 
-pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
 const PING_PROBE_TIMEOUT: Duration = Duration::from_secs(1);
 const MISMATCH_ACTION: &str = "vibest update";
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RpcOutcome {
-    Success(Response),
-    ApiFailure { stderr_line: String },
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerConnectError(pub String);
@@ -42,11 +33,13 @@ pub enum RequestedFailure {
 }
 
 pub fn block_on<F: Future>(future: F) -> F::Output {
-    tokio::runtime::Builder::new_current_thread()
+    let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
-        .expect("build tokio current-thread runtime")
-        .block_on(future)
+        .expect("build tokio current-thread runtime");
+    let output = runtime.block_on(future);
+    runtime.shutdown_background();
+    output
 }
 
 pub fn write_json_line(value: &Value) -> Option<()> {
@@ -134,7 +127,7 @@ pub fn format_incompatible_server(socket: &Path, ping: &PingResult) -> String {
 }
 
 fn probe_ping_result(socket: &Path) -> Option<PingResult> {
-    let response = get(socket, "/api/daemon/ping", &[], PING_PROBE_TIMEOUT).ok()?;
+    let response = vibest_sock::get(socket, "/api/daemon/ping", &[], PING_PROBE_TIMEOUT).ok()?;
     if !response.is_success() {
         return None;
     }
@@ -163,20 +156,6 @@ fn incompatible_server_from_body(socket: &Path, body: Option<&Map<String, Value>
         version: fallback_version.to_string(),
     });
     format_incompatible_server(socket, &ping)
-}
-
-pub fn protocol_rejection_message(
-    status: u16,
-    parsed: Option<&Map<String, Value>>,
-    socket: &Path,
-) -> Option<String> {
-    let is_rejected = status == 426
-        || (status == 409
-            && parsed
-                .and_then(|obj| obj.get("_tag"))
-                .and_then(Value::as_str)
-                == Some("ProtocolRejected"));
-    is_rejected.then(|| incompatible_server_from_body(socket, parsed))
 }
 
 pub async fn ensure_server_async(
@@ -211,13 +190,6 @@ pub async fn ensure_server_async(
             socket, &ping,
         )))
     }
-}
-
-pub fn ensure_server_for_caller(
-    socket: &Path,
-    is_agent: bool,
-) -> Result<PingResult, ServerConnectError> {
-    block_on(ensure_server_async(socket, is_agent))
 }
 
 pub async fn connect_api_async(
@@ -305,304 +277,360 @@ pub fn dispatch_connect_error(error: ServerConnectError) -> ExitCode {
     ExitCode::FAILURE
 }
 
-pub fn dispatch_api_error(error: ApiError) -> ExitCode {
-    if error.is_protocol_rejected() {
-        let socket = socket_path_in(&vibest_home());
-        let body = match &error {
-            ApiError::Tagged(tagged) => Some(&tagged.body),
-            _ => None,
-        };
-        write_stderr_line(&incompatible_server_from_body(&socket, body));
-        return ExitCode::FAILURE;
+fn transport_failure(error: &(dyn std::error::Error + 'static)) -> String {
+    let mut source = error.source();
+    while let Some(cause) = source {
+        if let Some(io) = cause.downcast_ref::<std::io::Error>() {
+            let code = match io.kind() {
+                std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::UnexpectedEof => {
+                    "ECONNRESET"
+                }
+                std::io::ErrorKind::ConnectionAborted => "ECONNABORTED",
+                std::io::ErrorKind::BrokenPipe => "EPIPE",
+                std::io::ErrorKind::PermissionDenied => "EACCES",
+                std::io::ErrorKind::InvalidInput => "EINVAL",
+                _ => "EIO",
+            };
+            return format!("{code}: {io}");
+        }
+        source = cause.source();
     }
-    write_stderr_line(&error.to_string());
+    "ECONNRESET: socket hang up".to_string()
+}
+
+pub fn api_error_line(error: ApiError) -> String {
+    let socket = socket_path_in(&vibest_home());
+    if error.is_connect_error() {
+        return format!(
+            "ServerUnavailable: vibestd did not answer on {}",
+            socket.display()
+        );
+    }
+    match &error {
+        ApiError::Http(http) if http.is_timeout() => {
+            return "Timeout: request timed out".to_string();
+        }
+        ApiError::Http(http) => return transport_failure(http),
+        _ if !error.is_protocol_rejected() => return error.to_string(),
+        _ => {}
+    }
+    let body = match &error {
+        ApiError::Tagged(tagged) => Some(&tagged.body),
+        _ => None,
+    };
+    incompatible_server_from_body(&socket, body)
+}
+
+pub const MALFORMED_RESPONSE: &str = "InvalidResponse: malformed JSON response";
+
+fn http_status_line(status: u16, body: &str) -> String {
+    let message = serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|value| value.get("message")?.as_str().map(str::to_owned))
+        .filter(|message| !message.is_empty());
+    match (message, body.trim()) {
+        (Some(message), _) => format!("HTTP {status}: {message}"),
+        (None, "") => format!("HTTP {status}"),
+        (None, text) => format!("HTTP {status}: {text}"),
+    }
+}
+
+pub fn raw_error_line(error: ApiError) -> String {
+    match error {
+        ApiError::Decode { .. } => MALFORMED_RESPONSE.to_string(),
+        ApiError::Status {
+            status, ref body, ..
+        } if !error.is_protocol_rejected() => http_status_line(status, body),
+        other => api_error_line(other),
+    }
+}
+
+pub fn dispatch_api_error(error: ApiError) -> ExitCode {
+    write_stderr_line(&api_error_line(error));
     ExitCode::FAILURE
 }
 
-pub fn format_tagged_error(tag: &str, obj: &Map<String, Value>) -> Option<String> {
-    let message = format_tagged_error_message(tag, obj)?;
-    Some(format!("{tag}: {message}"))
-}
-
-fn fallback_http_error(status: u16, body: &[u8], parsed: Option<&Map<String, Value>>) -> String {
-    if let Some(message) = parsed
-        .and_then(|obj| obj.get("message"))
-        .and_then(Value::as_str)
-        .filter(|message| !message.is_empty())
-    {
-        return format!("HTTP {status}: {message}");
-    }
-    let body_text = String::from_utf8_lossy(body);
-    let trimmed = body_text.trim();
-    if trimmed.is_empty() {
-        format!("HTTP {status}")
-    } else {
-        format!("HTTP {status}: {trimmed}")
-    }
-}
-
-pub fn classify_response(response: Response, socket: &Path) -> RpcOutcome {
-    if response.is_success() {
-        return RpcOutcome::Success(response);
-    }
-    let parsed = serde_json::from_slice::<Value>(&response.body)
-        .ok()
-        .and_then(|value| match value {
-            Value::Object(obj) => Some(obj),
-            _ => None,
-        });
-    if let Some(stderr_line) = protocol_rejection_message(response.status, parsed.as_ref(), socket)
-    {
-        return RpcOutcome::ApiFailure { stderr_line };
-    }
-    if let Some(ref obj) = parsed
-        && let Some(tag) = obj.get("_tag").and_then(Value::as_str)
-    {
-        if let Some(stderr_line) = format_tagged_error(tag, obj) {
-            return RpcOutcome::ApiFailure { stderr_line };
-        }
-        return RpcOutcome::ApiFailure {
-            stderr_line: tag.to_string(),
-        };
-    }
-    RpcOutcome::ApiFailure {
-        stderr_line: fallback_http_error(response.status, &response.body, parsed.as_ref()),
-    }
-}
-
-pub fn classify_request_error(error: RequestError, socket: &Path) -> RpcOutcome {
-    match error {
-        RequestError::Unreachable { .. } => RpcOutcome::ApiFailure {
-            stderr_line: format!(
-                "ServerUnavailable: vibestd did not answer on {}",
-                socket.display()
-            ),
-        },
-        RequestError::Timeout => RpcOutcome::ApiFailure {
-            stderr_line: "Timeout: request timed out".to_string(),
-        },
-        RequestError::Io { code, message } => RpcOutcome::ApiFailure {
-            stderr_line: format!("{code}: {message}"),
-        },
-        RequestError::InvalidResponse(detail) => RpcOutcome::ApiFailure {
-            stderr_line: format!("InvalidResponse: {detail}"),
-        },
+fn sock_method(method: &Method) -> SockMethod {
+    match method.as_str() {
+        "POST" => SockMethod::Post,
+        "PUT" => SockMethod::Put,
+        "PATCH" => SockMethod::Patch,
+        "DELETE" => SockMethod::Delete,
+        _ => SockMethod::Get,
     }
 }
 
 fn send_socket_request(
-    socket_path: &Path,
-    method: Method,
-    headers: &[(String, String)],
+    socket: &Path,
+    caller: &CallerContext,
+    method: &Method,
     route: &str,
     body: Option<&[u8]>,
-    timeout: Duration,
-) -> Result<Response, RequestError> {
-    let mut request_headers = headers.to_vec();
-    let payload = match body {
-        Some(bytes) => {
-            set_header(
-                &mut request_headers,
-                "content-type".to_string(),
-                "application/json".to_string(),
-            );
-            bytes
-        }
-        None => &[],
-    };
-    request(
-        socket_path,
-        method,
+) -> Result<SockResponse, RequestError> {
+    let mut headers = caller.to_headers();
+    if body.is_some() {
+        set_header(
+            &mut headers,
+            "content-type".to_string(),
+            "application/json".to_string(),
+        );
+    }
+    vibest_sock::request(
+        socket,
+        sock_method(method),
         route,
-        &request_headers,
-        payload,
-        timeout,
+        &headers,
+        body.unwrap_or_default(),
+        DEFAULT_TIMEOUT,
     )
 }
 
-pub fn request_at(
-    socket_path: &Path,
-    method: Method,
-    headers: &[(String, String)],
+fn request_error_line(error: RequestError, socket: &Path) -> String {
+    match error {
+        RequestError::Unreachable { .. } => format!(
+            "ServerUnavailable: vibestd did not answer on {}",
+            socket.display()
+        ),
+        RequestError::Timeout => "Timeout: request timed out".to_string(),
+        RequestError::Io { code, message } => format!("{code}: {message}"),
+        RequestError::InvalidResponse(detail) => format!("InvalidResponse: {detail}"),
+    }
+}
+
+fn answered(sent: Result<SockResponse, RequestError>, socket: &Path) -> Result<Vec<u8>, String> {
+    let response = sent.map_err(|error| request_error_line(error, socket))?;
+    if response.is_success() {
+        return Ok(response.body);
+    }
+    Err(raw_error_line(ApiError::from_error_response(
+        response.status,
+        &response.body,
+    )))
+}
+
+pub fn socket_request(
+    caller: &CallerContext,
+    method: &Method,
     route: &str,
-    body: Option<&[u8]>,
-    timeout: Duration,
-) -> RpcOutcome {
-    match send_socket_request(socket_path, method, headers, route, body, timeout) {
-        Ok(response) => classify_response(response, socket_path),
-        Err(error) => classify_request_error(error, socket_path),
-    }
+) -> Result<SockResponse, RequestError> {
+    send_socket_request(&socket_path_in(&vibest_home()), caller, method, route, None)
 }
 
-pub fn request_json(method: Method, route: &str, body: Option<&Value>) -> RpcOutcome {
-    let Some(caller) = CallerContext::from_env() else {
-        return RpcOutcome::ApiFailure {
-            stderr_line: "IoError: could not determine current directory".to_string(),
-        };
-    };
-    let encoded = match body {
-        Some(value) => match serde_json::to_vec(value) {
-            Ok(bytes) => Some(bytes),
-            Err(error) => {
-                return RpcOutcome::ApiFailure {
-                    stderr_line: format!("InvalidRequest: {error}"),
-                };
-            }
-        },
-        None => None,
-    };
+pub fn request_at(caller: &CallerContext, method: Method, route: &str) -> Result<Vec<u8>, String> {
     let socket = socket_path_in(&vibest_home());
-    let headers = caller.to_headers();
-    match send_socket_request(
+    answered(
+        send_socket_request(&socket, caller, &method, route, None),
         &socket,
-        method,
-        &headers,
-        route,
-        encoded.as_deref(),
-        DEFAULT_TIMEOUT,
-    ) {
-        Ok(response) => classify_response(response, &socket),
-        Err(RequestError::Unreachable { .. }) => {
-            match ensure_server_for_caller(&socket, caller.session_id.is_some()) {
-                Ok(_ping) => match send_socket_request(
-                    &socket,
-                    method,
-                    &headers,
-                    route,
-                    encoded.as_deref(),
-                    DEFAULT_TIMEOUT,
-                ) {
-                    Ok(response) => classify_response(response, &socket),
-                    Err(error) => classify_request_error(error, &socket),
-                },
-                Err(ServerConnectError(stderr_line)) => RpcOutcome::ApiFailure { stderr_line },
-            }
-        }
-        Err(error) => classify_request_error(error, &socket),
-    }
+    )
 }
 
-pub fn dispatch_json_outcome<F>(outcome: RpcOutcome, handle: F) -> ExitCode
-where
-    F: FnOnce(Value) -> Option<()>,
-{
-    match outcome {
-        RpcOutcome::Success(response) => {
-            let Ok(value) = serde_json::from_slice::<Value>(&response.body) else {
-                write_stderr_line("InvalidResponse: malformed JSON response");
-                return ExitCode::FAILURE;
-            };
-            match handle(value) {
-                Some(()) => ExitCode::SUCCESS,
-                None => {
-                    write_stderr_line("InvalidResponse: unexpected response payload");
-                    ExitCode::FAILURE
-                }
-            }
+async fn answer_autostart(
+    caller: &CallerContext,
+    method: Method,
+    route: &str,
+    body: Option<&Value>,
+) -> Result<Vec<u8>, String> {
+    let payload = body
+        .map(serde_json::to_vec)
+        .transpose()
+        .map_err(|error| format!("InvalidRequest: {error}"))?;
+    let socket = socket_path_in(&vibest_home());
+    let send = || send_socket_request(&socket, caller, &method, route, payload.as_deref());
+    let sent = match send() {
+        Err(RequestError::Unreachable { .. }) => {
+            ensure_server_async(&socket, caller.session_id.is_some())
+                .await
+                .map_err(|error| error.0)?;
+            send()
         }
-        RpcOutcome::ApiFailure { stderr_line } => {
-            write_stderr_line(&stderr_line);
-            ExitCode::FAILURE
-        }
+        sent => sent,
+    };
+    answered(sent, &socket)
+}
+
+pub async fn call_autostart(
+    caller: &CallerContext,
+    method: Method,
+    route: &str,
+    body: Option<&Value>,
+) -> Result<Option<Value>, String> {
+    let bytes = answer_autostart(caller, method, route, body).await?;
+    if bytes.is_empty() {
+        return Ok(None);
     }
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|_| MALFORMED_RESPONSE.to_string())
+}
+
+pub async fn call_ignoring_answer(
+    caller: &CallerContext,
+    method: Method,
+    route: &str,
+    body: Option<&Value>,
+) -> Result<(), String> {
+    answer_autostart(caller, method, route, body)
+        .await
+        .map(|_| ())
+}
+
+fn request_answer(
+    method: Method,
+    route: &str,
+    body: Option<&Value>,
+) -> Result<Option<Value>, String> {
+    let caller = CallerContext::from_env()
+        .ok_or_else(|| "IoError: could not determine current directory".to_string())?;
+    block_on(call_autostart(&caller, method, route, body))
+}
+
+pub fn request_json(method: Method, route: &str, body: Option<&Value>) -> Result<Value, String> {
+    request_answer(method, route, body).map(Option::unwrap_or_default)
 }
 
 pub fn execute_json<F>(method: Method, route: &str, body: Option<&Value>, handle: F) -> ExitCode
 where
     F: FnOnce(Value) -> Option<()>,
 {
-    dispatch_json_outcome(request_json(method, route, body), handle)
-}
-
-pub fn execute_get_json<F>(route: &str, handle: F) -> ExitCode
-where
-    F: FnOnce(Value) -> Option<()>,
-{
-    execute_json(Method::Get, route, None, handle)
+    let answer = request_answer(method, route, body)
+        .and_then(|value| value.ok_or_else(|| MALFORMED_RESPONSE.to_string()));
+    match answer.map(handle) {
+        Ok(Some(())) => ExitCode::SUCCESS,
+        Ok(None) => {
+            write_stderr_line("InvalidResponse: unexpected response payload");
+            ExitCode::FAILURE
+        }
+        Err(line) => {
+            write_stderr_line(&line);
+            ExitCode::FAILURE
+        }
+    }
 }
 
 pub fn execute_get_json_line<F>(route: &str, transform: F) -> ExitCode
 where
     F: FnOnce(Value) -> Option<Value>,
 {
-    execute_get_json(route, |value| write_json_line(&transform(value)?))
-}
-
-pub fn execute_post_json_line<F>(route: &str, body: Option<&Value>, transform: F) -> ExitCode
-where
-    F: FnOnce(Value) -> Option<Value>,
-{
-    execute_json(Method::Post, route, body, |value| {
+    execute_json(Method::GET, route, None, |value| {
         write_json_line(&transform(value)?)
     })
 }
 
-pub fn execute_mutating_json_line<F>(
-    method: Method,
-    route: &str,
-    payload: &Value,
-    validate: F,
-) -> ExitCode
+#[derive(Debug)]
+pub enum BridgeError {
+    Api(ApiError),
+    Custom(String),
+}
+
+impl From<ApiError> for BridgeError {
+    fn from(error: ApiError) -> Self {
+        Self::Api(error)
+    }
+}
+
+pub fn print_json<T: Serialize>(value: &T) -> Result<ExitCode, BridgeError> {
+    let encoded = serde_json::to_string(value)
+        .map_err(|error| BridgeError::Custom(format!("InvalidResponse: {error}")))?;
+    write_stdout_line(&encoded);
+    Ok(ExitCode::SUCCESS)
+}
+
+pub fn write_transformed_json<F>(value: Value, transform: F) -> Result<ExitCode, BridgeError>
 where
     F: FnOnce(Value) -> Option<Value>,
 {
-    execute_json(method, route, Some(payload), |value| {
-        write_json_line(&validate(value)?)
-    })
+    let transformed = transform(value).ok_or_else(|| {
+        BridgeError::Custom("InvalidResponse: unexpected response payload".to_string())
+    })?;
+    print_json(&transformed)
+}
+
+pub fn run_vibest<F, Fut>(action: F) -> ExitCode
+where
+    F: FnOnce(Client, PingResult) -> Fut,
+    Fut: Future<Output = Result<ExitCode, BridgeError>>,
+{
+    let Some(caller) = CallerContext::from_env() else {
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
+    };
+    run_vibest_with_headers(caller.to_api_headers(), caller.session_id.is_none(), action)
+}
+
+pub fn run_vibest_with_headers<F, Fut>(
+    headers: CallerHeaders,
+    allow_start: bool,
+    action: F,
+) -> ExitCode
+where
+    F: FnOnce(Client, PingResult) -> Fut,
+    Fut: Future<Output = Result<ExitCode, BridgeError>>,
+{
+    let result = block_on(async move {
+        let socket = socket_path_in(&vibest_home());
+        let probe = Client::unix(&socket)?;
+        let ping = match probe.ping().await {
+            Ok(ping) => ping,
+            Err(_) if !allow_start => {
+                return Err(BridgeError::Api(ApiError::ServerUnavailable {
+                    message: format!(
+                        "vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start",
+                        socket.display()
+                    ),
+                    socket,
+                    exited: false,
+                }));
+            }
+            Err(_) => vibest_api::ensure_server(&ServerOptions::from_env()?).await?,
+        };
+        if !ping_matches_protocol(&ping) {
+            return Err(BridgeError::Custom(format_incompatible_server(
+                &socket, &ping,
+            )));
+        }
+        action(probe.with_headers(headers), ping).await
+    });
+    match result {
+        Ok(code) => code,
+        Err(BridgeError::Custom(message)) => {
+            write_stderr_line(&message);
+            ExitCode::FAILURE
+        }
+        Err(BridgeError::Api(error)) => dispatch_api_error(error),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn response(status: u16, body: &str) -> Response {
-        Response {
-            status,
-            headers: Vec::new(),
-            body: body.as_bytes().to_vec(),
-        }
-    }
-
     #[test]
     fn classify_response_reports_incompatible_server_on_426_and_409_protocol_rejected() {
         let missing_sock = Path::new("/tmp/vibest-nonexistent-protocol-test.sock");
-        let r426 = classify_response(
-            response(
-                426,
+        let r426 = incompatible_server_from_body(
+            missing_sock,
+            serde_json::from_str::<Value>(
                 r#"{"protocol":1,"version":"0.0.1","message":"upgrade"}"#,
-            ),
-            missing_sock,
+            )
+            .ok()
+            .as_ref()
+            .and_then(Value::as_object),
         );
-        match r426 {
-            RpcOutcome::ApiFailure { stderr_line } => {
-                assert!(stderr_line.starts_with("IncompatibleServer: "));
-                assert!(stderr_line.contains("0.0.1"));
-                assert!(stderr_line.contains("vibest update"));
-            }
-            other => panic!("expected ApiFailure, got {other:?}"),
-        }
+        let stderr_line = r426;
+        assert!(stderr_line.starts_with("IncompatibleServer: "));
+        assert!(stderr_line.contains("0.0.1"));
+        assert!(stderr_line.contains("vibest update"));
 
-        let r409 = classify_response(
-            response(
-                409,
-                r#"{"_tag":"ProtocolRejected","protocol":999,"version":"9.9.9","message":"mismatch","action":"vibest update","method":"session.send","callerProtocol":"20"}"#,
-            ),
-            missing_sock,
-        );
-        match r409 {
-            RpcOutcome::ApiFailure { stderr_line } => {
-                assert!(stderr_line.starts_with("IncompatibleServer: "));
-                assert!(stderr_line.contains("9.9.9"));
-                assert!(stderr_line.contains("protocol 999"));
-                assert!(stderr_line.contains("vibest update"));
-            }
-            other => panic!("expected ApiFailure, got {other:?}"),
-        }
+        let r409 = incompatible_server_from_body(missing_sock, serde_json::from_str::<Value>(r#"{"_tag":"ProtocolRejected","protocol":999,"version":"9.9.9","message":"mismatch","action":"vibest update","method":"session.send","callerProtocol":"20"}"#).ok().as_ref().and_then(Value::as_object));
+        let stderr_line = r409;
+        assert!(stderr_line.starts_with("IncompatibleServer: "));
+        assert!(stderr_line.contains("9.9.9"));
+        assert!(stderr_line.contains("protocol 999"));
+        assert!(stderr_line.contains("vibest update"));
     }
 
     #[test]
     fn classify_response_formats_direct_and_computed_tagged_errors() {
-        let sock = Path::new("/tmp/vibest-test.sock");
         let cases = [
             (
                 404,
@@ -667,17 +695,14 @@ mod tests {
         ];
         for (status, body, expected) in cases {
             assert_eq!(
-                classify_response(response(status, body), sock),
-                RpcOutcome::ApiFailure {
-                    stderr_line: expected.to_string(),
-                }
+                raw_error_line(ApiError::from_error_response(status, body.as_bytes())),
+                expected
             );
         }
     }
 
     #[test]
     fn classify_response_formats_unknown_tags_and_http_errors() {
-        let sock = Path::new("/tmp/vibest-test.sock");
         for (status, body, expected) in [
             (400, r#"{"_tag":"FutureError","code":123}"#, "FutureError"),
             (
@@ -689,10 +714,8 @@ mod tests {
             (500, "", "HTTP 500"),
         ] {
             assert_eq!(
-                classify_response(response(status, body), sock),
-                RpcOutcome::ApiFailure {
-                    stderr_line: expected.to_string(),
-                }
+                raw_error_line(ApiError::from_error_response(status, body.as_bytes())),
+                expected
             );
         }
     }

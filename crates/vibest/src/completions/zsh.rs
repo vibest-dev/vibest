@@ -1,7 +1,7 @@
 use super::{
-    Descriptor, all_flag_forms, dash, escape_choice, func_name, is_repeatable, negation, sanitize,
+    ArgSpec, Descriptor, FlagSpec, ValueKind, all_flag_forms, dash, escape_choice, func_name,
+    is_repeatable, negation, sanitize,
 };
-use crate::spec::{ArgSpec, FlagSpec, ValueKind};
 
 fn escape_zsh(text: &str) -> String {
     text.replace('\\', "\\\\")

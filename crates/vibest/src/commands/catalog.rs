@@ -4,7 +4,6 @@ use serde::Serialize;
 use vibest_api_types::{HarnessListQuery, HarnessListResponse, endpoints};
 
 use crate::caller::CallerContext;
-use crate::parse::Values;
 use crate::rpc::{
     block_on, connect_api_async, dispatch_api_error, dispatch_connect_error, write_serialized_json,
     write_stderr_line,
@@ -18,16 +17,6 @@ pub enum CatalogCommand {
         harness: Option<String>,
         provider: Option<String>,
     },
-}
-
-pub fn from_values(group: &str, subcommand: &str, values: &Values) -> Option<CatalogCommand> {
-    match (group, subcommand) {
-        ("harness", "models") => Some(CatalogCommand::HarnessModels {
-            harness: values.arg_string("harness"),
-            provider: values.flag_string("provider"),
-        }),
-        _ => None,
-    }
 }
 
 #[derive(Serialize)]
@@ -147,34 +136,7 @@ pub fn run(command: &CatalogCommand) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::Command;
     use vibest_api_types::{HarnessListResponseItem, HarnessListResponseItemModelsItem};
-
-    fn parse(argv: &[&str]) -> Option<CatalogCommand> {
-        match crate::commands::parse(argv)? {
-            Command::Catalog(cmd) => Some(cmd),
-            _ => None,
-        }
-    }
-
-    #[test]
-    fn parse_harness_models_variants() {
-        assert_eq!(
-            parse(&["harness", "models"]),
-            Some(CatalogCommand::HarnessModels {
-                harness: None,
-                provider: None,
-            })
-        );
-        assert_eq!(
-            parse(&["harness", "models", "claude", "--provider", "anthropic"]),
-            Some(CatalogCommand::HarnessModels {
-                harness: Some("claude".to_string()),
-                provider: Some("anthropic".to_string()),
-            })
-        );
-        assert_eq!(parse(&["harness", "models", "--harness", "pi"]), None);
-    }
 
     #[test]
     fn build_models_output_matches_typescript_models_errors_and_missing_harness() {

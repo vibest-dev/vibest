@@ -14,80 +14,140 @@ use vibest_api_types::{
 };
 
 use crate::caller::{CallerContext, agent_session_from_env};
-use crate::commands::{is_js_whitespace, non_empty_machine, read_text_input, resolve_lexical_path};
-use crate::parse::Values;
+use crate::commands::{is_js_whitespace, read_text_input, resolve_lexical_path};
 use crate::rpc::{
     RequestedFailure, block_on, with_requested_async, write_serialized_json, write_stderr_line,
 };
 
 pub const FILE_CAP: u64 = 10 * 1024 * 1024;
 
+macro_rules! run_words_help {
+    () => {
+        "The harness, then the prompt. Leave the harness out to use your harness, provider and model. Name a harness to switch; then leave --provider and --model out for that harness's default. The prompt is literal text, or - for stdin. Put -- before a prompt that starts with -"
+    };
+}
+
+pub const RUN_WORDS_HELP: &str = run_words_help!();
+
+pub const RUN_USAGE: &str = "vibest run [OPTIONS] [HARNESS] <PROMPT>";
+
+pub const RUN_HELP_TEMPLATE: &str = concat!(
+    "{about-with-newline}\n{usage-heading} {usage}\n\nArguments:\n  [HARNESS] <PROMPT>\n          ",
+    run_words_help!(),
+    "\n\nOptions:\n{options}{after-help}"
+);
+
 const NO_CALLING_SESSION: &str = "NoCallingSession: vibest run is run by an agent in a session; to start working, run vibest in a terminal";
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
 pub struct RunCommand {
-    pub harness: Option<String>,
-    pub prompt: String,
+    #[arg(
+        required = true,
+        num_args = 1..=2,
+        value_name = "PROMPT",
+        help = RUN_WORDS_HELP
+    )]
+    pub words: Vec<String>,
+    #[arg(
+        long,
+        help = "A few words for what the agent does: its pane title, and the line its results show. Default: the start of the task"
+    )]
     pub title: Option<String>,
+    #[arg(
+        long,
+        help = "The provider. With the harness left out, leave this out to use the caller's provider. With a harness named, leave it out for that harness's default. A harness with no provider option refuses it"
+    )]
     pub provider: Option<String>,
+    #[arg(
+        long,
+        help = "The model. With the harness left out, leave this out to use the caller's model. With a harness named, leave it out for that harness's default. See vibest harness models"
+    )]
     pub model: Option<String>,
-    pub env: Option<BTreeMap<String, String>>,
+    #[arg(
+        long = "env",
+        value_name = "key=value",
+        value_parser = parse_env,
+        help = "KEY=VALUE for the harness, for a start that happens now. Never saved: a run that would wait for a free slot is refused, and a later resume starts without it"
+    )]
+    pub envs: Vec<(String, String)>,
+    #[arg(
+        long,
+        help = "A session id (ses_…), or a unique prefix of one. Run in its directory, on its runtime and machine, in a pane split from its pane, instead of a new worktree. The directory goes when the last live session in it is archived"
+    )]
     pub share: Option<String>,
+    #[arg(
+        long,
+        help = "The terminal runtime for this session. Default: the --share session's, otherwise its parent's"
+    )]
     pub runtime: Option<String>,
+    #[arg(
+        long,
+        value_parser = clap::builder::NonEmptyStringValueParser::new(),
+        help = "Run it on another machine (vibest machine ls), in that machine's checkout of this repository at this commit. Results come to this project's session, or stay for vibest result <id> when there is none"
+    )]
     pub machine: Option<String>,
+    #[arg(
+        long,
+        help = "With --machine: the project of that machine to run in, by its id (or a unique prefix of at least 8 characters) or its folder name; it must still hold this project's repositories at these commits. Needed when that machine has several such projects"
+    )]
     pub project: Option<String>,
+    #[arg(
+        long,
+        default_value = "general",
+        help = "The agent definition: its system prompt and tool rules. An unknown id lists the registered ones"
+    )]
     pub agent: String,
+    #[arg(
+        long = "file",
+        help = "Attach this file. It is copied into the project folder for the new session, and the task's message names the copy in an <attachment> tag, outside the task text. Repeat for each file. A file over 10 MiB, or one that cannot be read, refuses the run"
+    )]
     pub files: Vec<String>,
+    #[arg(
+        long,
+        help = "Allow this session to send messages to the new session. Repeat for each session"
+    )]
     pub from: Vec<String>,
+    #[arg(
+        long,
+        help = "Allow the new session to send messages to this session. Repeat for each session"
+    )]
     pub to: Vec<String>,
+    #[arg(
+        long,
+        help = "Allow bidirectional messages between this session and the new session. Repeat for each session"
+    )]
     pub with: Vec<String>,
+    #[arg(
+        long,
+        help = "A project issue (1, I-1 or an iss_ id prefix) to put the new session on: it sees the issue in its session facts and gets VIBEST_ISSUE_ID. Without it the new session is on no issue"
+    )]
     pub issue: Option<String>,
+    #[arg(long, help = crate::commands::default::SESSION_HELP)]
     pub session: Option<String>,
 }
 
-pub fn from_values(values: &Values) -> Option<RunCommand> {
-    let mut words = values.arg_list("harness and prompt");
-    let (harness, prompt) = match words.len() {
-        1 => (None, words.remove(0)),
-        2 => {
-            let prompt = words.remove(1);
-            let harness = words.remove(0);
-            (Some(harness), prompt)
-        }
-        _ => return None,
-    };
+fn parse_env(raw: &str) -> Result<(String, String), String> {
+    let (key, value) = raw
+        .split_once('=')
+        .ok_or_else(|| format!("expected KEY=VALUE, got {raw}"))?;
+    if key.is_empty() || value.is_empty() {
+        return Err(format!("both KEY and VALUE must be non-empty, got {raw}"));
+    }
+    Ok((key.to_string(), value.to_string()))
+}
 
-    let raw_env = values.flag_list("env");
-    let env = if raw_env.is_empty() {
-        None
-    } else {
-        let mut map = BTreeMap::new();
-        for item in raw_env {
-            let (key, value) = item.split_once('=')?;
-            map.insert(key.to_string(), value.to_string());
-        }
-        Some(map)
-    };
+impl RunCommand {
+    pub fn harness(&self) -> Option<&String> {
+        (self.words.len() == 2).then(|| &self.words[0])
+    }
 
-    Some(RunCommand {
-        harness,
-        prompt,
-        title: values.flag_string("title"),
-        provider: values.flag_string("provider"),
-        model: values.flag_string("model"),
-        env,
-        share: values.flag_string("share"),
-        runtime: values.flag_string("runtime"),
-        machine: non_empty_machine(values)?,
-        project: values.flag_string("project"),
-        agent: values.flag_string("agent")?,
-        files: values.flag_list("file"),
-        from: values.flag_list("from"),
-        to: values.flag_list("to"),
-        with: values.flag_list("with"),
-        issue: values.flag_string("issue"),
-        session: values.flag_string("session"),
-    })
+    pub fn prompt(&self) -> &str {
+        self.words.last().map(String::as_str).unwrap_or_default()
+    }
+
+    pub fn env(&self) -> Option<BTreeMap<String, String>> {
+        (!self.envs.is_empty()).then(|| self.envs.iter().cloned().collect())
+    }
 }
 
 fn is_single_word(text: &str) -> bool {
@@ -137,10 +197,10 @@ fn build_run_request(
     SessionRunRequest {
         name: command.title.clone(),
         prompt: prompt.to_string(),
-        harness: command.harness.clone(),
+        harness: command.harness().cloned(),
         provider: command.provider.clone(),
         model: command.model.clone(),
-        env: command.env.clone(),
+        env: command.env(),
         agent: command.agent.clone(),
         caller_env,
         runtime_session: command.session.clone(),
@@ -196,7 +256,7 @@ async fn attempt_run(
     request_id: Option<String>,
     caller_env: &BTreeMap<String, String>,
 ) -> Result<SessionRunResponse, RequestedFailure> {
-    if command.harness.is_none() && is_single_word(prompt) {
+    if command.harness().is_none() && is_single_word(prompt) {
         let choices: HarnessListResponse = client
             .get_json(endpoints::HARNESS_LIST.path)
             .await
@@ -222,7 +282,7 @@ pub fn run(command: &RunCommand) -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    let prompt = match read_text_input(&command.prompt, "prompt") {
+    let prompt = match read_text_input(command.prompt(), "prompt") {
         Ok(prompt) => prompt,
         Err(outcome) => return outcome,
     };
@@ -274,58 +334,6 @@ pub fn run(command: &RunCommand) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::Command;
-
-    fn parse(tail: &[&str]) -> Option<RunCommand> {
-        let mut argv = Vec::with_capacity(tail.len() + 1);
-        argv.push("run");
-        argv.extend_from_slice(tail);
-        match crate::commands::parse(&argv)? {
-            Command::Run(cmd) => Some(*cmd),
-            _ => None,
-        }
-    }
-
-    #[test]
-    fn parse_run_handles_harness_prompt_and_all_flags() {
-        let single = parse(&["fix the bug"]).expect("parse single");
-        assert_eq!(single.harness, None);
-        assert_eq!(single.prompt, "fix the bug");
-        assert_eq!(single.agent, "general");
-        assert_eq!(single.env, None);
-
-        let argv: Vec<&str> = "claude --title Bug --provider anthropic --model opus --env FOO=bar --env=BAZ=a=b --share ses_1 --runtime hc --machine mini --project prj_12345678 --agent reviewer --file a.txt --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-1 --session rt_1 -- -prompt"
-            .split(' ')
-            .collect();
-        let full = parse(&argv).expect("parse full");
-        assert_eq!(full.harness.as_deref(), Some("claude"));
-        assert_eq!(full.prompt, "-prompt");
-        assert_eq!(full.title.as_deref(), Some("Bug"));
-        assert_eq!(full.provider.as_deref(), Some("anthropic"));
-        assert_eq!(full.model.as_deref(), Some("opus"));
-        assert_eq!(
-            full.env,
-            Some(BTreeMap::from([
-                ("BAZ".to_string(), "a=b".to_string()),
-                ("FOO".to_string(), "bar".to_string()),
-            ]))
-        );
-        assert_eq!(full.share.as_deref(), Some("ses_1"));
-        assert_eq!(full.runtime.as_deref(), Some("hc"));
-        assert_eq!(full.machine.as_deref(), Some("mini"));
-        assert_eq!(full.project.as_deref(), Some("prj_12345678"));
-        assert_eq!(full.agent, "reviewer");
-        assert_eq!(full.files, vec!["a.txt", "b.txt"]);
-        assert_eq!(full.from, vec!["ses_a"]);
-        assert_eq!(full.to, vec!["ses_b"]);
-        assert_eq!(full.with, vec!["ses_c"]);
-        assert_eq!(full.issue.as_deref(), Some("I-1"));
-        assert_eq!(full.session.as_deref(), Some("rt_1"));
-
-        assert_eq!(parse(&[]), None);
-        assert_eq!(parse(&["a", "b", "c"]), None);
-        assert_eq!(parse(&["--env", "bad", "hi"]), None);
-    }
 
     #[test]
     fn format_run_output_matches_typescript_key_order() {

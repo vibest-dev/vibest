@@ -571,4 +571,13 @@ fn resolve_cli_exec_prefers_override_then_libexec_then_sibling() {
         resolve_vibestd_exec_from(&self_exe, None).unwrap(),
         packaged
     );
+
+    let missing = dir.0.join("missing-server");
+    assert_eq!(
+        resolve_vibestd_exec_from(&self_exe, Some(missing.as_os_str())),
+        Err(format!(
+            "could not find vibestd (searched: {})",
+            missing.display()
+        ))
+    );
 }

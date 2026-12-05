@@ -5,7 +5,7 @@ use std::time::Duration;
 use vibest_api::{CallerHeaders, Client, socket_path_in, vibest_home};
 use vibest_api_types::{AgentOutdatedResponse, AgentRestartRequest, endpoints};
 
-use crate::commands::server::{ask_yes_no, is_interactive};
+use crate::ask::{ask_yes_no, is_interactive};
 use crate::rpc::{format_incompatible_server, ping_matches_protocol, write_stdout_line};
 
 const PROMPT_TIMEOUT: Duration = Duration::from_secs(120);
@@ -130,7 +130,7 @@ pub(crate) async fn restart_agents(
         let prompt = format!(
             "{lead} {list}. Restart {target_label} in place and continue {conv_label}? [Y/n]: "
         );
-        if !ask_yes_no(&prompt, PROMPT_TIMEOUT, true).await {
+        if !ask_yes_no(&prompt, PROMPT_TIMEOUT, true) {
             write_stdout_line(&format!("They keep the old integration; {refused}."));
             return Ok(());
         }

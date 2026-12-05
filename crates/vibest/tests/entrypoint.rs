@@ -108,7 +108,7 @@ fn help_flags_render_natively_without_execing_cli() {
 
         assert!(out.status.success(), "{argv:?} failed: {:?}", out);
         let stdout = String::from_utf8_lossy(&out.stdout);
-        assert!(stdout.contains("USAGE\n  vibest"), "{argv:?}: {stdout}");
+        assert!(stdout.contains("Usage: vibest"), "{argv:?}: {stdout}");
         assert!(out.stderr.is_empty());
     }
 }
@@ -121,23 +121,28 @@ fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
     for (argv, expected_usage, expected_stderr) in [
         (
             &["skill", "list"][..],
-            "  vibest skill <subcommand> [flags]",
-            "\nERROR\n  Unknown subcommand \"list\" for \"vibest skill\"\n\n  Did you mean this?\n    ls\n",
+            "Usage: vibest skill <COMMAND>",
+            "error: unrecognized subcommand 'list'\n\n  tip: a similar subcommand exists: 'ls'\n\nUsage: vibest skill <COMMAND>\n",
         ),
         (
             &["ls", "--al"],
-            "  vibest ls [flags]",
-            "\nERROR\n  Unrecognized flag: --al in command vibest ls\n\n  Did you mean this?\n    --all\n    -a\n",
+            "Usage: vibest ls [OPTIONS]",
+            "error: unexpected argument '--al' found\n\n  tip: a similar argument exists: '--all'\n\nUsage: vibest ls --all\n",
         ),
         (
             &["--help", "--help"],
-            "  vibest <subcommand> [flags]",
-            "\nERROR\n  Invalid value for flag --help: \"2 occurrences\". Expected: at most 1 value\n",
+            "Usage: vibest [OPTIONS]",
+            "error: the argument '--help' cannot be used multiple times\n\nUsage: vibest [OPTIONS]\n       vibest <COMMAND>\n",
         ),
         (
             &["peek", "-n", "abc"],
-            "  vibest peek [flags] <id>",
-            "\nERROR\n  Missing required argument: id\n",
+            "Usage: vibest peek [OPTIONS] <id>",
+            "error: invalid value 'abc' for '--lines <integer>': Expected a string representing a finite number\n\nUsage: vibest peek [OPTIONS] <id>\n",
+        ),
+        (
+            &["peek", "-n", "5"],
+            "Usage: vibest peek [OPTIONS] <id>",
+            "error: the following required arguments were not provided:\n  <id>\n\nUsage: vibest peek --lines <integer> <id>\n",
         ),
     ] {
         let out = Command::new(BIN)
@@ -576,6 +581,41 @@ fn wave_5_1b_commands_handle_local_checks_natively_without_execing_cli() {
         assert!(
             stderr.starts_with(expected_prefix),
             "argv={argv:?}, expected prefix {expected_prefix:?}, got {stderr:?}"
+        );
+    }
+}
+
+#[test]
+fn an_argument_that_is_not_utf8_exits_2_before_any_fast_path() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let home = TempDir::new("non-utf8");
+    let bad = OsStr::from_bytes(b"\xff");
+    let cases: [&[&OsStr]; 7] = [
+        &[OsStr::new("daemon"), OsStr::new("--foreground"), bad],
+        &[OsStr::new("connect"), bad],
+        &[OsStr::new("harness"), OsStr::new("hook"), bad],
+        &[OsStr::new("-v"), bad],
+        &[OsStr::new("ls"), bad],
+        &[bad, OsStr::new("--help")],
+        &[OsStr::new("send"), OsStr::new("ses_1"), bad],
+    ];
+    for argv in cases {
+        let out = run_output(
+            Command::new(BIN)
+                .args(argv)
+                .env("VIBEST_HOME", home.path())
+                .env("VIBEST_SERVER_EXEC", "/usr/bin/true")
+                .env_remove("VIBEST_SESSION_ID")
+                .stdin(Stdio::null()),
+        );
+        assert_eq!(out.status.code(), Some(2), "{argv:?}: {out:?}");
+        assert!(out.stdout.is_empty(), "{argv:?}: {out:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            "vibest: arguments must be valid UTF-8\n",
+            "{argv:?}"
         );
     }
 }

@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 base64 = "0.23"
+clap = { version = "4.5", features = ["derive", "string"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
@@ -20,6 +21,9 @@ vibest-connect = { path = "../vibest-connect" }
 vibest-harness-hook = { path = "../vibest-harness-hook" }
 vibest-sock = { path = "../vibest-sock" }
 vibest-update = { path = "../vibest-update" }
+
+[build-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
 
 [dev-dependencies]
 vibest-testkit = { path = "../vibest-testkit" }

@@ -1,8 +1,7 @@
 use super::{
-    Descriptor, all_flag_forms, flag_forms_without_negation, func_name, is_repeatable, sanitize,
-    takes_separate_value,
+    ArgSpec, Descriptor, FlagSpec, ValueKind, all_flag_forms, flag_forms_without_negation,
+    func_name, is_repeatable, sanitize, takes_separate_value,
 };
-use crate::spec::{ArgSpec, FlagSpec, ValueKind};
 
 fn escape_bash(text: &str) -> String {
     text.replace('\'', "'\\''")
