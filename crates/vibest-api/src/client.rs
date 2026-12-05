@@ -1,13 +1,13 @@
 use std::path::Path;
 use std::time::Duration;
 
+use crate::types::{PingResult, endpoints};
 use reqwest::Method;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use url::Url;
-use vibest_api_types::{PingResult, endpoints};
 
 use crate::error::ApiError;
 use crate::headers::CallerHeaders;

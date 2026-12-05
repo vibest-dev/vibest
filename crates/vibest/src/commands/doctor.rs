@@ -4,14 +4,14 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use vibest_api::{
-    ApiError, CallerHeaders, Client, ServerOptions, ensure_server, socket_path_in, vibest_home,
-};
-use vibest_api_types::{
+use vibest_api::types::{
     AgentListResponse, CodemodeDeclarationsQuery, CodemodeDeclarationsResponse,
     HarnessListResponse, PROTOCOL, PingResult, PluginListResponseItem,
     PluginListResponseItemStatus, RuntimeDoctorRequest, RuntimeDoctorResponse,
     ServerConcurrencyResponse, ServerRequestsResponse, capabilities, endpoints,
+};
+use vibest_api::{
+    ApiError, CallerHeaders, Client, ServerOptions, ensure_server, socket_path_in, vibest_home,
 };
 use vibest_update::{Finding, FindingMark, extra_vibests, is_outdated, update_notice_from_env};
 

@@ -8,7 +8,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::Serialize;
 use vibest_api::Client;
-use vibest_api_types::{
+use vibest_api::types::{
     HarnessListResponse, SessionRunRequest, SessionRunRequestFilesItem, SessionRunRequestFromItem,
     SessionRunRequestToItem, SessionRunRequestWithItem, SessionRunResponse, endpoints,
 };

@@ -8,7 +8,7 @@ describe("contract", () => {
     assert.strictEqual(fs.readFileSync(OPENAPI_JSON, "utf8"), render(), "run pnpm --filter @vibest/protocol contract")
   })
 
-  it("crates/vibest-api-types/src/generated.rs is what VibestApi generates", () => {
+  it("crates/vibest-api/src/types/generated.rs is what VibestApi generates", () => {
     assert.strictEqual(
       fs.readFileSync(GENERATED_RS, "utf8"),
       renderRust(),

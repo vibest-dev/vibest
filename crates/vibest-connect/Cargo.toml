@@ -5,9 +5,10 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Zero-dependency multiplexed HTTP-over-stdio to vibest.sock bridge"
+description = "Pure-std multiplexed HTTP-over-stdio to vibest.sock bridge"
 
 [dependencies]
+vibest-sock = { path = "../vibest-sock" }
 
 [dev-dependencies]
 vibest-testkit = { path = "../vibest-testkit" }

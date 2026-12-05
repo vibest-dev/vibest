@@ -2,7 +2,7 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 use vibest_api::encode_uri_component;
-use vibest_api_types::{AutomationScheduleTrigger, AutomationUpdateInput};
+use vibest_api::types::{AutomationScheduleTrigger, AutomationUpdateInput};
 
 use super::create::{read_code_file, target_of};
 use crate::rpc::{expect_object, run_vibest, write_stderr_line, write_transformed_json};

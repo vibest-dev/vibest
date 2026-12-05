@@ -4,7 +4,7 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use serde_json::{Map, Value};
 use vibest_api::CallerHeaders;
-use vibest_api_types::{
+use vibest_api::types::{
     ProjectArchiveRequest, ProjectArchiveResponse, ProjectCloneRequest, ProjectCloneStep,
     ProjectCreateRequest, ProjectCreateResponse, ProjectMoveRequest, ProjectMoveResponse,
     ProjectOpenRequest, ProjectOpenResponse, capabilities, endpoints,

@@ -3,6 +3,8 @@ use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use vibest_sock::{is_valid_header_name, is_valid_header_value};
+
 use crate::json::ReqHead;
 
 const MAX_HEADER_LINE_BYTES: usize = 65_536;
@@ -28,38 +30,10 @@ impl Write for SharedStream {
     }
 }
 
-fn is_http_token(value: &str) -> bool {
-    !value.is_empty()
-        && value.bytes().all(|b| {
-            b.is_ascii_alphanumeric()
-                || matches!(
-                    b,
-                    b'!' | b'#'
-                        | b'$'
-                        | b'%'
-                        | b'&'
-                        | b'\''
-                        | b'*'
-                        | b'+'
-                        | b'-'
-                        | b'.'
-                        | b'^'
-                        | b'_'
-                        | b'`'
-                        | b'|'
-                        | b'~'
-                )
-        })
-}
-
 fn is_valid_path(path: &str) -> bool {
     !path.is_empty()
         && (path.starts_with('/') || path == "*")
         && path.bytes().all(|b| b > 0x20 && b != 0x7F)
-}
-
-fn is_valid_header_value(value: &str) -> bool {
-    !value.bytes().any(|b| matches!(b, b'\r' | b'\n' | b'\0'))
 }
 
 fn parse_content_length(value: &str) -> Option<u64> {
@@ -86,7 +60,7 @@ pub struct ValidatedRequestHead {
 
 impl ValidatedRequestHead {
     pub fn parse(head: ReqHead) -> Option<Self> {
-        if !is_http_token(&head.method) || !is_valid_path(&head.path) {
+        if !is_valid_header_name(&head.method) || !is_valid_path(&head.path) {
             return None;
         }
 
@@ -95,7 +69,7 @@ impl ValidatedRequestHead {
         let mut content_length: Option<u64> = None;
 
         for (name, value) in head.headers {
-            if !is_http_token(&name) || !is_valid_header_value(&value) {
+            if !is_valid_header_name(&name) || !is_valid_header_value(&value) {
                 return None;
             }
             if name.eq_ignore_ascii_case("transfer-encoding") {

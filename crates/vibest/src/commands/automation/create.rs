@@ -3,7 +3,7 @@ use std::fs;
 use std::process::ExitCode;
 
 use serde_json::Value;
-use vibest_api_types::{
+use vibest_api::types::{
     AutomationAction, AutomationCreateInput, AutomationTarget, AutomationTargetAgent,
     AutomationTargetSession, AutomationTrigger, endpoints,
 };

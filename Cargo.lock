@@ -1634,7 +1634,6 @@ dependencies = [
  "tokio",
  "uuid",
  "vibest-api",
- "vibest-api-types",
  "vibest-connect",
  "vibest-harness-hook",
  "vibest-sock",
@@ -1654,23 +1653,15 @@ dependencies = [
  "serde_json",
  "tokio",
  "url",
- "vibest-api-types",
  "vibest-sock",
  "vibest-testkit",
-]
-
-[[package]]
-name = "vibest-api-types"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
 ]
 
 [[package]]
 name = "vibest-connect"
 version = "0.1.0"
 dependencies = [
+ "vibest-sock",
  "vibest-testkit",
 ]
 

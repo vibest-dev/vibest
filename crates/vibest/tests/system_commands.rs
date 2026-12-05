@@ -26,7 +26,7 @@ use vibest::commands::doctor::{
     runtime_sections,
 };
 use vibest::commands::update::{ServerPlanAction, server_plan};
-use vibest_api_types::{
+use vibest_api::types::{
     AgentListResponse, AgentListResponseInvalidItem, PROTOCOL, PingResult,
     RuntimeDoctorResponseItem, RuntimeDoctorResponseItemChecksItem,
 };

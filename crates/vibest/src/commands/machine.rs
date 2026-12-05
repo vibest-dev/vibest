@@ -2,10 +2,10 @@ use std::process::ExitCode;
 use std::thread;
 
 use serde_json::{Map, Value};
-use vibest_api::{ApiError, Method, encode_uri_component, socket_path_in, vibest_home};
-use vibest_api_types::{
+use vibest_api::types::{
     MachineAddRequest, MachineAddResponse, MachineAddResponseNotesItem, capabilities, endpoints,
 };
+use vibest_api::{ApiError, Method, encode_uri_component, socket_path_in, vibest_home};
 use vibest_sock::Response as SockResponse;
 
 use crate::caller::{CallerContext, require_user};

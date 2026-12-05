@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
+use vibest_api::types::PingResult;
 use vibest_api::{
     ApiError, Client, ServerOptions, ensure_server, log_path_in, socket_path_in, vibest_home,
 };
-use vibest_api_types::PingResult;
 use vibest_update::{UpdateError, probe_binary_version, shell_quote};
 
 use crate::VERSION;

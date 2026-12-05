@@ -7,12 +7,20 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub use http::{
-    Method, RequestError, Response, delete, get, is_valid_route, parse_response, patch, post, put,
-    request,
+    Method, RequestError, Response, delete, get, is_valid_header_name, is_valid_header_value,
+    is_valid_route, parse_response, patch, post, put, request,
 };
 pub use timestamp::{format_utc_iso8601, utc_now_iso};
 
 include!(concat!(env!("OUT_DIR"), "/protocol.rs"));
+
+pub fn non_empty_env(name: &str) -> Option<String> {
+    env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+pub fn agent_session_from_env() -> Option<String> {
+    non_empty_env("VIBEST_SESSION_ID")
+}
 
 pub fn vibest_home() -> PathBuf {
     match env::var_os("VIBEST_HOME") {

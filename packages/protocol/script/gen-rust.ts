@@ -27,7 +27,7 @@ import {
 } from "../src/protocol.ts"
 
 const PACKAGE_DIR = path.join(import.meta.dirname, "..")
-export const GENERATED_RS = path.resolve(PACKAGE_DIR, "../../crates/vibest-api-types/src/generated.rs")
+export const GENERATED_RS = path.resolve(PACKAGE_DIR, "../../crates/vibest-api/src/types/generated.rs")
 
 const COMPONENT_REF_PREFIX = "#/components/schemas/"
 

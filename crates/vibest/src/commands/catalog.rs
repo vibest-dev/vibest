@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use serde::Serialize;
-use vibest_api_types::{HarnessListQuery, HarnessListResponse, endpoints};
+use vibest_api::types::{HarnessListQuery, HarnessListResponse, endpoints};
 
 use crate::caller::CallerContext;
 use crate::rpc::{
@@ -136,7 +136,7 @@ pub fn run(command: &CatalogCommand) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vibest_api_types::{HarnessListResponseItem, HarnessListResponseItemModelsItem};
+    use vibest_api::types::{HarnessListResponseItem, HarnessListResponseItemModelsItem};
 
     #[test]
     fn build_models_output_matches_typescript_models_errors_and_missing_harness() {
