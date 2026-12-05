@@ -20,6 +20,7 @@ import {
   stopRecordedServer,
   stopSocketsUnder,
 } from "./world/teardown.ts"
+import { keptForAModel } from "./world/user-env.ts"
 
 export const checkout = path.resolve(import.meta.dirname, "../..")
 
@@ -212,7 +213,9 @@ export class World {
   }
 
   env(extra: Record<string, string | undefined> = {}): Record<string, string> {
-    const env: NodeJS.ProcessEnv = { ...this.login }
+    const env: NodeJS.ProcessEnv = Object.fromEntries(
+      Object.entries(this.login).filter(([name]) => keptForAModel(name)),
+    )
     Object.assign(
       env,
       {

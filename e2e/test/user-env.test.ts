@@ -47,8 +47,6 @@ test.if(zsh !== null)("reading the login environment writes nothing to the shell
   const env = capture(home, zsh!)
   expect(env.FROM_RC).toBe("yes")
   expect(env.ANTHROPIC_BASE_URL).toBeUndefined()
-  expect(env.SOME_SERVICE_KEY).toBeUndefined()
-  expect(env.HTTPS_PROXY).toBe("http://proxy.example")
   expect(env.HISTFILE).toBeUndefined()
   expect(await fs.readFile(history, "utf8")).toBe(before)
 })
@@ -61,7 +59,10 @@ test.if(zsh !== null)("commands typed into a world's pane shells stay out of the
   const w = await World.create(capture(home, zsh!), "first-run")
 
   try {
-    const { ZDOTDIR, HISTFILE } = w.env()
+    const { ZDOTDIR, HISTFILE, SOME_SERVICE_KEY, HTTPS_PROXY } = w.env()
+    expect(SOME_SERVICE_KEY).toBeUndefined()
+    expect(HTTPS_PROXY).toBe("http://proxy.example")
+    expect(w.redact("SOME_SERVICE_KEY=secret-from-rc")).toBe("SOME_SERVICE_KEY=<redacted>")
 
     const out = Bun.spawn([zsh!, "-i"], {
       env: { HOME: home, PATH: "/usr/bin:/bin", ZDOTDIR: ZDOTDIR!, HISTFILE: HISTFILE! },
