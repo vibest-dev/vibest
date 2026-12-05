@@ -145,6 +145,8 @@ export const make = Effect.gen(function* () {
     const definition = harnesses.find(id)
 
     if (definition === undefined) return yield* unprovided(id, harnesses.all)
+
+    if (definition.executionEnd === undefined) return ""
     const integration = definition.integration ?? id
 
     if (path.isAbsolute(integration)) return integration

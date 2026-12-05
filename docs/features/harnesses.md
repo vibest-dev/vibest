@@ -132,7 +132,7 @@ run. Prompts and turn ends of grok's own subagents are not reported as the sessi
 
 ## H18. A harness without an end report runs on the runtime's state
 
-A harness whose definition reports no execution end (no hooks) is started like any other, and `vibest run` says in one line that
+A harness whose definition reports no execution end (no hooks) needs no vibest plugin folder and is started like any other, and `vibest run` says in one line that
 the tool guard and reply collection are not available for it and that `vibest peek <id>` shows its answer. Its execution starts when
 the runtime shows it working after its input was typed, and completes, with no reply text, when the runtime then shows it idle; a
 runtime that shows it idle before any working ends nothing, and the execution ends `not_started` after the confirmation timeout.
