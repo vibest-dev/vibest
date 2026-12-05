@@ -383,7 +383,7 @@ const checks: ReadonlyArray<Check> = [
           attention: await w.ok(["attention", "ls"], opts),
         }
 
-        for (const id of created) await w.vibest(["automation", "run-now", id], opts)
+        for (const id of created) await w.ok(["automation", "run-now", id], opts)
 
         const after = {
           told: told(),
