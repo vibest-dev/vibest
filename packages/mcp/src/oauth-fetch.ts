@@ -154,8 +154,6 @@ export const loggedFetch = (fields: {
 
       return run(
         Effect.gen(function* () {
-          if (operation) yield* Effect.logInfo("mcp oauth request started")
-
           const response = yield* Effect.tryPromise({
             try: async () => enforceHttpBodyLimit(await scoped(url, init)),
             catch: (error) => error,
@@ -173,10 +171,6 @@ export const loggedFetch = (fields: {
               error: error?.code,
               message: error?.message,
             })
-          }
-
-          if (operation && response.ok) {
-            yield* Effect.logInfo("mcp oauth request succeeded", result)
           }
 
           if (!operation && (response.status === 401 || response.status === 403)) {
