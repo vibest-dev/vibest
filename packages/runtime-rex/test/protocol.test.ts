@@ -266,13 +266,13 @@ describe("rex.control.v1 framing", () => {
     }).pipe(Effect.scoped),
   )
 
-  it.live("reports a refused upgrade and a missing socket as unreachable", () =>
+  it.live("reports a refused upgrade with the server's own status line, and a missing socket, as unreachable", () =>
     Effect.gen(function* () {
-      const busy = yield* rawServer((conn) => conn.end("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\n\r\n"))
+      const busy = yield* rawServer((conn) => conn.end("HTTP/1.1 503 Rex maintenance\r\nContent-Length: 0\r\n\r\n"))
       const refused = yield* connect(busy.socket).pipe(Effect.flip)
       assert.deepStrictEqual(
         [refused.code, refused.message],
-        ["unreachable", `${busy.socket}: HTTP/1.1 503 Service Unavailable`],
+        ["unreachable", `${busy.socket}: HTTP/1.1 503 Rex maintenance`],
       )
 
       const missing = path.join(os.tmpdir(), `vb rex-missing-${process.pid}`, "s.sock")
@@ -281,6 +281,23 @@ describe("rex.control.v1 framing", () => {
         [absent.code, absent.message],
         ["unreachable", `${missing}: An error occurred during Open`],
       )
+    }).pipe(Effect.scoped),
+  )
+
+  it.live("refuses a 101 without Connection: Upgrade, without Upgrade: websocket, or without the subprotocol", () =>
+    Effect.gen(function* () {
+      for (const [dropped, reason] of [
+        ["Connection: Upgrade", "HTTP/1.1 101 Switching Protocols"],
+        ["Upgrade: websocket", "HTTP/1.1 101 Switching Protocols"],
+        ["Sec-WebSocket-Protocol: rex.control.v1", "An error occurred during Open"],
+      ]) {
+        const { socket } = yield* rawServer((conn, accept) =>
+          conn.write(Buffer.concat([Buffer.from(upgradeHead(accept).replace(`${dropped}\r\n`, "")), welcomeFrame(31)])),
+        )
+
+        const refused = yield* connect(socket).pipe(Effect.flip)
+        assert.deepStrictEqual([refused.code, refused.message], ["unreachable", `${socket}: ${reason}`], dropped)
+      }
     }).pipe(Effect.scoped),
   )
 })

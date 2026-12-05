@@ -1,4 +1,3 @@
-import http from "node:http"
 import net from "node:net"
 import os from "node:os"
 
@@ -42,16 +41,22 @@ const SUBPROTOCOL = "rex.control.v1"
 
 const PLATFORM = os.platform() === "darwin" ? "macos" : os.platform()
 
-const webSocket = (socketPath: string) =>
+const webSocket = (socketPath: string, onRefused: (statusLine: string) => void) =>
   Socket.fromWebSocket(
     Effect.acquireRelease(
-      Effect.sync(
-        () =>
-          new WebSocket("ws://localhost/api/control", SUBPROTOCOL, {
-            createConnection: () => net.createConnection(socketPath),
-            perMessageDeflate: false,
-          }),
-      ),
+      Effect.sync(() => {
+        const ws = new WebSocket("ws://localhost/api/control", SUBPROTOCOL, {
+          createConnection: () => net.createConnection(socketPath),
+          perMessageDeflate: false,
+        })
+
+        ws.on("unexpected-response", (_request, response) => {
+          onRefused(`HTTP/${response.httpVersion} ${response.statusCode} ${response.statusMessage}`)
+          ws.terminate()
+        })
+
+        return ws
+      }),
       (ws) => Effect.sync(() => ws.close(1000)),
     ),
     { openTimeout: OPEN_TIMEOUT },
@@ -64,10 +69,9 @@ const reasonOf = ({ reason, message }: Socket.SocketError) => {
 
   const cause = "cause" in reason && Predicate.hasProperty(reason.cause, "message") ? String(reason.cause.message) : ""
 
-  if (cause === "Invalid Sec-WebSocket-Accept header") return "the server answered with a wrong Sec-WebSocket-Accept"
-  const status = /^Unexpected server response: (\d+)$/.exec(cause)?.[1]
-
-  return status === undefined ? message : `HTTP/1.1 ${status} ${http.STATUS_CODES[status] ?? ""}`.trimEnd()
+  return cause === "Invalid Sec-WebSocket-Accept header"
+    ? "the server answered with a wrong Sec-WebSocket-Accept"
+    : message
 }
 
 export const connect = (socketPath: string): Effect.Effect<Connection, RexError, Scope.Scope> =>
@@ -75,9 +79,12 @@ export const connect = (socketPath: string): Effect.Effect<Connection, RexError,
     const unreachable = (method: string) => (e: { readonly message: string }) =>
       new RexError({ method, code: "unreachable", message: `${socketPath}: ${e.message}` })
 
-    const lostSocket = (method: string) => (e: Socket.SocketError) => unreachable(method)({ message: reasonOf(e) })
+    let refused: string | undefined
 
-    const socket = yield* webSocket(socketPath)
+    const lostSocket = (method: string) => (e: Socket.SocketError) =>
+      unreachable(method)({ message: refused ?? reasonOf(e) })
+
+    const socket = yield* webSocket(socketPath, (statusLine) => (refused = statusLine))
     const { pull } = yield* socket.reader.pipe(Effect.mapError(lostSocket("connect")))
     const writer = yield* socket.writer
 
