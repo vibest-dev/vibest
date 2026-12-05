@@ -372,6 +372,29 @@ const checks: ReadonlyArray<Check> = [
             (await w.json<{ status: string }>(["automation", "get", id], opts)).status === "paused",
             `${id} is not paused`,
           )
+
+        const told = () =>
+          row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox WHERE content LIKE '%vibest automation update aut_%'")!
+            .n
+
+        const before = {
+          told: told(),
+          sessions: (await started()).length,
+          attention: await w.ok(["attention", "ls"], opts),
+        }
+
+        for (const id of created) await w.vibest(["automation", "run-now", id], opts)
+
+        const after = {
+          told: told(),
+          sessions: (await started()).length,
+          attention: await w.ok(["attention", "ls"], opts),
+        }
+
+        expect(
+          JSON.stringify(after) === JSON.stringify(before),
+          `a run of an already paused automation told someone again: ${JSON.stringify({ before, after })}`,
+        )
       } finally {
         await p.close()
       }

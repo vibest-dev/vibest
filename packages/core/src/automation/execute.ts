@@ -47,6 +47,8 @@ export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolv
     reason: string,
     extra?: Pick<SettlePatch, "failures" | "lastRunAt">,
   ) {
+    const wasPaused = (yield* store.getRow(row.id))?.status === "paused"
+
     yield* store.settle(
       row,
       {
@@ -61,7 +63,7 @@ export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolv
     )
     const paused = yield* store.getRow(row.id)
 
-    if (paused === undefined || paused.status !== "paused" || paused.lastOutput !== reason) return
+    if (wasPaused || paused === undefined || paused.status !== "paused" || paused.lastOutput !== reason) return
     const info = toInfo(paused)
 
     if (info.action.type === "code") yield* notifyPaused(info, reason, now)
