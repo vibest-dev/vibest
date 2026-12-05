@@ -304,8 +304,6 @@ describe("HarnessAdapter", () => {
       "-s",
       "-n",
       "uuid-1",
-      "--provider",
-      "anthropic",
       "--model",
       "m",
       "-t",

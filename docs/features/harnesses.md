@@ -144,10 +144,11 @@ reports no error state; one that works and goes idle entirely while vibestd is n
 `goose` appears in `vibest harness ls` with its installed version and the minimum 1.56.0 (the first release that reports its
 state as OSC 7501; update with `goose update`). Its models in `vibest harness models` are the model choices goose offers a new
 session of its configured provider, read from `goose acp` without a model turn; the configured model is the default. vibest
-never reads or writes goose's own config, data or credential files and never signs in; a goose with no provider configured lists
+never reads or writes goose's own config or credential files and never signs in (each listing leaves an empty ACP session in goose's
+session store, which `goose session list` does not show); a goose with no provider configured lists
 no models, so it cannot start, and `goose configure` (or its provider variables, for example `vibest run goose --env
-GOOSE_PROVIDER=anthropic --env ANTHROPIC_HOST=…`) sets one up. `--provider` and `--model` are passed to goose for the session; a
-provider other than the configured one lists no models. goose's first launch asks about anonymous usage data until it is
+GOOSE_PROVIDER=anthropic --env ANTHROPIC_HOST=…`) sets one up. `--model` is passed to goose for the session; a provider
+is goose's own configured one, and any other lists no models. goose's first launch asks about anonymous usage data until it is
 answered in `goose configure` (or `GOOSE_TELEMETRY_OFF=1` is set); vibest does not answer it.
 
 ## H23. A goose session runs on herdr-core's state

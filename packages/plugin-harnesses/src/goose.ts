@@ -59,7 +59,6 @@ export const goose: Harness.HarnessDefinition = {
     "run",
     "-s",
     ...(i.sessionId === null ? [] : [...(i.resume ? ["-r"] : []), "-n", i.sessionId]),
-    ...opt("--provider", i.provider),
     ...opt("--model", i.model),
   ],
   models: {
