@@ -16,21 +16,19 @@ const vibest = (args: ReadonlyArray<string>) =>
 
 const topLevel = {
   zsh: (script: string) =>
-    [
-      ...(
-        script.match(/_vibest_commands\(\) \{\n\s+local commands; commands=\(\n([\s\S]*?)\n\s+\)/)?.[1] ?? ""
-      ).matchAll(/^'([\w-]+):/gm),
-    ].map((m) => m[1]),
+    [...(script.match(/commands=\(\n([\s\S]*?)\n {2}\)/)?.[1] ?? "").matchAll(/^ {4}'([\w-]+):/gm)].map((m) => m[1]),
   bash: (script: string) =>
-    [...script.matchAll(/opts="([^"]*)"/g)].map((m) => m[1]!.split(" ")).find((opts) => opts.includes("--new")) ?? [],
+    [...(script.match(/^ {2}_vibest--choices "\$cur" "\$_comp_word" (.*)$/m)?.[1] ?? "").matchAll(/'([\w-]+)'/g)].map(
+      (m) => m[1],
+    ),
   fish: (script: string) =>
-    [...script.matchAll(/^complete -c vibest -n "__fish_vibest_needs_command" -f -a "([\w-]+)"/gm)].map((m) => m[1]),
+    [...script.matchAll(/^complete -c vibest -n '__fish_use_subcommand' -f -a '([\w-]+)'/gm)].map((m) => m[1]),
 }
 
 const opening = {
   zsh: "#compdef vibest",
-  bash: "_vibest() {",
-  fish: "# Print an optspec for argparse",
+  bash: "###-begin-vibest-completions-###",
+  fish: "###-begin-vibest-completions-###",
 }
 
 describe("vibest completion", () => {
