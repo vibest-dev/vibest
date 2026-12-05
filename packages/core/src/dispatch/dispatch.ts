@@ -83,7 +83,8 @@ export interface RunInput {
   readonly model?: string | undefined
   readonly env?: Record<string, string> | undefined
   readonly agent: string
-  readonly share?: string | undefined
+  readonly worktree?: string | undefined
+  readonly split?: string | undefined
   readonly runtime?: string | undefined
   readonly parentSessionId?: string | undefined
   readonly request?: string | undefined
@@ -264,9 +265,9 @@ export const make = Effect.gen(function* () {
 
   const walk = lock.withPermits(1)(admitWaiting())
 
-  const shareOf = (input: RunInput, id: string, runtime: string) =>
+  const directoryOf = (input: RunInput, id: string) =>
     Effect.gen(function* () {
-      const refuse = (why: string) => new NoSuchSession({ id, message: `--share ${id}: ${why}` })
+      const refuse = (why: string) => new NoSuchSession({ id, message: `--worktree ${id}: ${why}` })
       const p = yield* sessionStore.getSession(id)
 
       if (!p) return yield* refuse(`no session ${id}`)
@@ -275,7 +276,6 @@ export const make = Effect.gen(function* () {
 
       if (archived(p)) return yield* refuse("it was archived")
 
-      if (runtimeOf(p) !== runtime) return yield* refuse(`ineligible: it runs in ${runtimeOf(p)}, not ${runtime}`)
       const worktree = yield* worktreeOf(p).pipe(Effect.mapError((e) => refuse(e.message)))
 
       if (!(yield* fs.exists(worktree).pipe(Effect.orDie)))
@@ -308,14 +308,14 @@ export const make = Effect.gen(function* () {
       const parentRuntime = parent === undefined ? undefined : runtimeOf(parent) || undefined
       const from = input.harness !== undefined || ownLaunch !== undefined ? undefined : parent
 
-      const namedShare =
-        input.runtime === undefined && input.share !== undefined
-          ? yield* sessionStore.getSession(input.share)
+      const namedSplit =
+        input.runtime === undefined && input.split !== undefined
+          ? yield* sessionStore.getSession(input.split)
           : undefined
 
-      const followedShare =
-        namedShare !== undefined && namedShare.projectId === input.projectId && !archived(namedShare)
-          ? namedShare
+      const followedSplit =
+        namedSplit !== undefined && namedSplit.projectId === input.projectId && !archived(namedSplit)
+          ? namedSplit
           : undefined
 
       const boundIssue = input.issue === undefined ? undefined : yield* issueStore.get(input.projectId, input.issue)
@@ -343,7 +343,7 @@ export const make = Effect.gen(function* () {
             Effect.provideService(Harnesses.Service, harnesses),
           ),
           machine: { id: input.machine.id },
-          runtime: followedShare === undefined ? input.runtime : runtimeOf(followedShare),
+          runtime: followedSplit === undefined ? input.runtime : runtimeOf(followedSplit),
           parentRuntime,
           machines: yield* machinesListing,
           ...(boundIssue !== undefined && { issues: [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }] }),
@@ -363,6 +363,20 @@ export const make = Effect.gen(function* () {
       const rt = yield* chosenRuntime(decision)
       const target = input.machine.id === decision.machine.id ? input.machine.target : undefined
       const runtimeKind = rt.id
+
+      if (input.split !== undefined) {
+        const named = input.split
+        const refuse = (why: string) => new NoSuchSession({ id: named, message: `--split ${named}: ${why}` })
+        const row = yield* sessionStore.getSession(named)
+
+        if (row === undefined) return yield* refuse(`no session ${named}`)
+
+        if (row.projectId !== input.projectId) return yield* refuse("it belongs to another project")
+
+        if (archived(row)) return yield* refuse("it was archived")
+
+        if (runtimeOf(row) !== runtimeKind) return yield* refuse(`it runs in ${runtimeOf(row)}, not ${runtimeKind}`)
+      }
 
       const inheritedFrom =
         from !== undefined && Object.keys(decision.decidedBy).length === 0 && decision.harness === harnessIdOf(from)
@@ -493,7 +507,7 @@ export const make = Effect.gen(function* () {
 
                   yield* Ref.set(handedOver, true)
                   yield* Ref.set(attachmentsOwned, true)
-                  yield* admitWaiting({ id, routing, start: { splitFrom: input.share, env: input.env, target } })
+                  yield* admitWaiting({ id, routing, start: { splitFrom: input.split, env: input.env, target } })
 
                   return { before: undefined }
                 }),
@@ -503,13 +517,13 @@ export const make = Effect.gen(function* () {
         )
 
       const accepted =
-        input.share === undefined
+        input.worktree === undefined
           ? yield* accept(undefined)
-          : yield* locks.withLock(directoryLock((yield* sessionStore.sessionDirectory(input.share)) ?? ""))(
+          : yield* locks.withLock(directoryLock((yield* sessionStore.sessionDirectory(input.worktree)) ?? ""))(
               Effect.gen(function* () {
-                const shared = yield* shareOf(input, input.share!, runtimeKind)
+                const directory = yield* directoryOf(input, input.worktree!)
 
-                return yield* accept(shared)
+                return yield* accept(directory)
               }),
             )
 

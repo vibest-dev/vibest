@@ -8,12 +8,27 @@ counts as working.
 `vibest run`, run by an agent in a session (the entry session or another one), starts a session in a new worktree: a linked worktree of the
 repository, detached, at its HEAD. Its options work: `--title` names it, `--provider` and `--model` choose what it runs on, `--env` reaches the harness but is
 never stored (so a run with `--env` that would have to wait for a slot is refused: `no free slot; --env cannot be kept
-for a later start`), `--session` picks the herdr session it opens in, and `--share` runs a second session in the same worktree
-in another pane. `--file <path>` attaches a file (S57). `vibest ls` shows the title, harness, provider, model and where it runs. The started session records the session that ran
+for a later start`), and `--session` picks the herdr session it opens in. `--worktree` and `--split` place the directory and the pane separately (S76–S79). `--file <path>` attaches a file (S57). `vibest ls` shows the title, harness, provider, model and where it runs. The started session records the session that ran
 it as its creator. `vibest run` in a terminal that is not a session is refused and says to open a session with bare
 `vibest`: no worktree or pane is made. The worktree is made when the run is accepted, before its harness starts, so a
 session that waits for a slot already has it; a launch that fails keeps the worktree, and the session's next input
 starts it there.
+
+## S76. A new worktree and a new pane
+
+Neither `--worktree` nor `--split`: the session gets its own worktree, and its pane opens the usual way (a new terminal on hc, a new window on Rex).
+
+## S77. `--split` alone
+
+`vibest run --split <id>` gives the new session its own worktree and opens its pane as a split of that session's pane. On Rex the split is in the same window. hc has no pane split, so the run is accepted and opens a new terminal on that core. Leaving `--runtime` out uses that session's runtime. Another `--runtime`, `--session`, or `--machine` is refused, and so is a session on another runtime.
+
+## S78. `--worktree` alone
+
+`vibest run --worktree <id>` works in that session's directory and opens the pane the usual way. The directory goes when the last live session in it is archived. `--runtime` and `--session` still place the pane. `--machine` is refused, because the directory stays on this machine. A session that is archived, in another project, or whose directory is gone, is refused.
+
+## S79. Both flags
+
+`--worktree <id> --split <id>` is the old combined start: that session's directory, and a pane split from its pane. The refusals of each flag still apply.
 
 ## S5. Reading sessions
 
@@ -34,7 +49,7 @@ session's own processes — the harness it recorded, that process's children, an
 10s to exit after the pane closes before the worktree is judged, so a process that is only still exiting does not
 keep it. Uncommitted changes, or commits on no branch, keep the worktree and say why; commits on a branch let the
 worktree go and the branch keeps them. `--keep-worktree` keeps a clean worktree and says it was asked to. A worktree kept
-because another live session shares it (`--share`), or because some other process works in it, is named in the
+because another live session still works in it (`--worktree`), or because some other process works in it, is named in the
 reasons, and the archive is still finished: the session counts as ended, and nothing about it comes back later.
 
 ## S9. A limit on running harnesses

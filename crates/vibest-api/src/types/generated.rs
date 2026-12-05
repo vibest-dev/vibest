@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL: u32 = 22;
+pub const PROTOCOL: u32 = 23;
 
 pub mod headers {
     pub const PROTOCOL: &str = "vibest-protocol";
@@ -5076,7 +5076,9 @@ pub struct SessionRunRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime_session: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub share: Option<String>,
+    pub worktree: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

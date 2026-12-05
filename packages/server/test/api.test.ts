@@ -85,15 +85,31 @@ describe("vibest.sock", () => {
           callerEnv: {},
           harness: "pi",
           prompt: "beside it",
-          share: id.slice(0, 20),
+          worktree: id.slice(0, 20),
         },
       })
 
       assert.strictEqual(
         yield* sessionStore.sessionDirectory(sharer.id),
         yield* sessionStore.sessionDirectory(id),
-        "--share takes a prefix",
+        "--worktree takes a prefix",
       )
+
+      const refused = yield* Effect.flip(
+        spawner["server.session"]["session.run"]({
+          payload: {
+            agent: "general",
+            callerEnv: {},
+            harness: "pi",
+            prompt: "beside it",
+            split: id,
+            runtimeSession: "other",
+          },
+        }),
+      )
+
+      assert.strictEqual(refused._tag, "Forbidden")
+      assert.include(refused.message, "--split does not go with --session")
       const twinWithSameFirst20 = `${id.slice(0, 20)}${(id[20] === "0" ? "1" : "0").repeat(10)}`
       const row = (yield* sessionStore.getSession(id))!
       yield* sessionStore.insertSession(draftSession(twinWithSameFirst20), row.projectId)

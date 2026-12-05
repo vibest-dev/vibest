@@ -665,6 +665,89 @@ const checks: ReadonlyArray<Check> = [
       }
     },
   },
+  {
+    id: "S76",
+    covers: ["S77", "S78", "S79"],
+    title:
+      "hc: neither flag opens a new worktree and a new terminal; --split alone opens a new worktree and a new terminal (hc has no pane split); --worktree alone uses that session's directory and a new terminal; both use that directory and a new terminal",
+    run: async (w) => {
+      needs("pi", "hc")
+      const model = delegatingModel("pi")
+      w.ownRuntimes.add("hc")
+      await w.stopServer()
+      const piAgentDir = await piDir(w, "pi-place", model.url)
+      const env = `PI_CODING_AGENT_DIR=${piAgentDir}`
+      const core = await isolatedCore(w, piAgentDir, "place")
+
+      try {
+        const repo = await project(w, "place")
+        await w.startEntry({
+          harness: "pi",
+          runtime: "hc",
+          cwd: repo,
+          env: { PI_CODING_AGENT_DIR: piAgentDir },
+          processEnv: { CLAUDE_CONFIG_DIR: undefined },
+          extra: ["--runtime", "hc"],
+          name: "place-main",
+          hc: { run: core.hc },
+          timeoutMs: 60_000,
+        })
+        await entryIdInLs(w, repo, 60_000)
+
+        const directoryOf = (id: string) =>
+          row<{ directory: string }>(w, "SELECT directory FROM session WHERE id = ?", id)?.directory
+
+        const placed = async (id: string) => {
+          await until(
+            `session ${id} placed`,
+            () => {
+              const at = runtimeOf(w, id)
+
+              return at.kind === "hc" && at.id !== undefined && directoryOf(id) !== undefined
+            },
+            90_000,
+          )
+
+          return { at: runtimeOf(w, id), directory: directoryOf(id)! }
+        }
+
+        const run = async (task: string, ...flags: Array<string>) =>
+          (
+            JSON.parse(
+              await w.okViaEntry(
+                ["run", "pi", "--runtime", "hc", "--env", env, "--title", task, ...flags, "--", ask(task)],
+                { cwd: repo, timeoutMs: 90_000 },
+              ),
+            ) as { id: string }
+          ).id
+
+        const first = await run("neither")
+        const a = await placed(first)
+        expect(a.directory !== repo && !a.directory.startsWith(`${repo}/`), `neither used ${a.directory}`)
+        const firstAddress = addressOf(a.at.id!)
+        expect(firstAddress !== "", "neither opened no terminal")
+
+        const split = await run("split", "--split", first)
+        const b = await placed(split)
+        expect(b.directory !== a.directory, `--split reused ${b.directory}`)
+        expect(addressOf(b.at.id!) !== firstAddress, "--split opened no new terminal")
+
+        const joined = await run("joined", "--worktree", first)
+        const c = await placed(joined)
+        expect(c.directory === a.directory, `--worktree used ${c.directory}, not ${a.directory}`)
+        expect(addressOf(c.at.id!) !== firstAddress, "--worktree opened no new terminal")
+
+        const both = await run("both", "--worktree", first, "--split", first)
+        const d = await placed(both)
+        expect(d.directory === a.directory, `both used ${d.directory}, not ${a.directory}`)
+        expect(addressOf(d.at.id!) !== firstAddress, "both opened no new terminal")
+      } finally {
+        model.stop()
+        await w.stopServer()
+        await core.stop()
+      }
+    },
+  },
 ]
 
 export default checks

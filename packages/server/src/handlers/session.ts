@@ -386,6 +386,13 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           const c = yield* Caller
 
           if (!Predicate.isTagged(c, "Session")) return yield* new NoCallingSession()
+
+          if (input.split !== undefined && input.runtimeSession !== undefined)
+            return yield* new Forbidden({
+              method: "session.run",
+              message: "--split does not go with --session: the pane opens in that session's runtime session",
+            })
+
           const project = yield* projectOf(c, "session.run")
 
           if (input.machine !== undefined) {
@@ -437,7 +444,8 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
               model: input.model,
               env: input.env,
               agent: input.agent,
-              share: input.share === undefined ? undefined : yield* sessionStore.resolveSession(input.share),
+              worktree: input.worktree === undefined ? undefined : yield* sessionStore.resolveSession(input.worktree),
+              split: input.split === undefined ? undefined : yield* sessionStore.resolveSession(input.split),
               runtime: input.runtime,
               parentSessionId: c.sessionId,
               request: input.request,

@@ -151,7 +151,7 @@ fn run_posts_full_payload_base64_attachments_uuid_and_drop_retry() {
         ],
     );
 
-    let args: Vec<&str> = "run claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --share ses_shared --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --session rt_1"
+    let args: Vec<&str> = "run claude - --title Fix --provider anthropic --model opus --env K=V --env=BAZ=a=b --worktree ses_dir --split ses_pane --runtime hc --machine mini --project prj_remote --agent reviewer --file spec.bin --file=b.txt --from ses_a --to ses_b --with ses_c --issue I-43 --session rt_1"
         .split(' ')
         .collect();
     let out = run_with_stdin(
@@ -191,7 +191,8 @@ fn run_posts_full_payload_base64_attachments_uuid_and_drop_retry() {
         first_body["env"],
         serde_json::json!({ "BAZ": "a=b", "K": "V" })
     );
-    assert_eq!(first_body["share"], "ses_shared");
+    assert_eq!(first_body["worktree"], "ses_dir");
+    assert_eq!(first_body["split"], "ses_pane");
     assert_eq!(first_body["runtime"], "hc");
     assert_eq!(first_body["machine"], "mini");
     assert_eq!(first_body["project"], "prj_remote");
@@ -266,7 +267,7 @@ srv.bind(sock_path)
 srv.listen(8)
 srv.settimeout(5.0)
 
-ping_body = b'{"protocol":22,"version":"0.0.2-dev","capabilities":{"requests":true}}'
+ping_body = b'{"protocol":23,"version":"0.0.2-dev","capabilities":{"requests":true}}'
 ls_body = b'{"sessions":[],"machines":[]}'
 sub_body = b'[]'
 

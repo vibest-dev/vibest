@@ -54,9 +54,9 @@ describe("systemPrompt: the definition body first, then facts that name the chan
     assert.include(prompt, "a worktree that only you use")
   })
 
-  it("a worktree shared with an earlier session says so with its session id", () => {
-    const prompt = facts({ sharer: "ses_e123456789ab4cde8f01234567" })
-    assert.include(prompt, "shared with session ses_e123456789ab4cde8f01234567")
+  it("a directory another session started in names that session", () => {
+    const prompt = facts({ earlier: "ses_e123456789ab4cde8f01234567" })
+    assert.include(prompt, "the one session ses_e123456789ab4cde8f01234567 started in")
   })
 
   it("every session is told what the two envelopes and the unwrapped text mean", () => {

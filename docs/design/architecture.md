@@ -385,7 +385,7 @@ How these modules keep the rules:
 
 - Every operation on one session runs under that session's lock; different sessions proceed in parallel. A
   session directory has its own lock (`directory:<path>`), which an archive holds while it decides whether the
-  directory goes and a `--share` run holds while it joins it. Per-session flags live in memory and are dropped once
+  directory goes and a `--worktree` run holds while it joins it. Per-session flags live in memory and are dropped once
   the session is no longer live and nothing is in flight on them (`forget`, under the lock).
 - Remove and archive close the execution and mark the session archived and exited under its lock. The aborted execution
   end their interrupt causes, landing during the interrupt or after the archive, writes nothing: an interrupted end
@@ -423,7 +423,7 @@ How these modules keep the rules:
   row run in one transaction (`admitProcess`), so concurrent starts cannot pass the limit. Entry sessions are never
   held back, but their processes count. A handoff candidate takes no slot of its own: it borrows its session's.
 - `vibest run` (`Dispatch.run`) validates, runs `session.start.before` and preflight, creates the worktree at the
-  pinned commit (or joins `--share`'s) and copies the files, and only then writes `session.created`, the first
+  pinned commit (or joins `--worktree`'s) and copies the files, and only then writes `session.created`, the first
   inbox input and the edges (and, with `--issue`, the issue's new session) in one transaction; a refusal before that
   removes what it made and writes nothing. A queued start therefore only opens a terminal in an existing directory.
   `--env` is never stored, so a run with `--env` that would have to wait is refused ("no free slot; --env cannot be
@@ -465,7 +465,7 @@ How these modules keep the rules:
   detached worktree per repository. A failed launch undoes its steps in reverse order, uninterruptibly, before the
   failure becomes a notice: the terminal and the system prompt file. The worktree stays for `vibest archive` or a
   later start; the input ends `not_started` (a first task) or `failed` with the reason, so Dispatch does not retry it. A failed
-  resume closes its terminal too. A terminal opens beside `--share`'s, else beside the entry session's when that runs in the same runtime. When a
+  resume closes its terminal too. A terminal opens beside `--split`'s, else beside the entry session's when that runs in the same runtime. When a
   project's last live session ends, the entry session's terminal publishes the workspace alone; without a stored
   project directory its name cannot be given again and is left as it is (a known gap).
 - Starting the entry session (`launch.ts`): every check that can refuse the launch (harness, provider, binary, plugin,
@@ -526,7 +526,7 @@ interrupt key and waits 10 s for idle; the Agent and pane stay. `vibest stop <ag
 How `packages/core/src/session/release.ts` and `processes.ts` keep this:
 
 - Every fact that guards a destructive step is asked right before that step, never reused from earlier: git state
-  and live sharers are read again right before `git worktree remove`. Only a directory under vibest's worktrees root
+  and who else still works in the directory are read again right before `git worktree remove`. Only a directory under vibest's worktrees root
   is removed; a row with no directory recorded closes nothing and removes nothing.
 - vibest never signals a process it found or recorded. The runtime's close sees a terminal's processes off (by
   contract; vibestd still proves it by cwd before the worktree goes), and a close that failed proves nothing. The
@@ -625,7 +625,7 @@ entry session's integration delivers it as new input     ← back in the main co
   writes go to subagents.
 - **Where a subagent works** (`--workspace` overrides):
   - In a Project with git repositories: a new `isolated` Workspace made for this Agent; a reviewer shares the
-    implementer's Workspace with `--share`.
+    implementer's Workspace with `--worktree` and `--split`.
   - Without git repositories: `root`, and only one writing subagent at a time; the next one
     queues (the builtin harness choice refuses: one writing subagent at a time in such a Project).
 - **Stepping into a subagent's pane** is allowed, also after it answered (a `kept` Agent's pane stays open). It

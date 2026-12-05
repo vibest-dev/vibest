@@ -31,11 +31,11 @@ Its session id is `<implementer id>`. The absolute plan path is the value of VIB
 
 ## 4. Review
 
-`--share` shares the implementer's worktree: a pane split off the implementer's pane. Archiving the reviewer never removes that worktree.
+`--worktree` uses the implementer's directory and `--split` opens a pane beside the implementer's. Archiving the reviewer never removes that directory.
 Read-only here is the prompt you pass, plus the shared-worktree git rule the session already has: no commit, and nothing that moves HEAD, a branch, or the index.
 
 ```
-vibest run [<harness>] --issue <n> --title 'Review <topic>' --share <implementer id> -- 'Review the change on this branch against the plan at <absolute plan path>. Run git diff main...HEAD. Do not modify files, commit, or move HEAD. Look for bugs, missing tests, and departures from the plan; run the tests. Send me a message that starts with "verdict: approve" or "verdict: changes requested", then each comment with file and line.'
+vibest run [<harness>] --issue <n> --title 'Review <topic>' --worktree <implementer id> --split <implementer id> -- 'Review the change on this branch against the plan at <absolute plan path>. Run git diff main...HEAD. Do not modify files, commit, or move HEAD. Look for bugs, missing tests, and departures from the plan; run the tests. Send me a message that starts with "verdict: approve" or "verdict: changes requested", then each comment with file and line.'
 ```
 
 Its session id is `<reviewer id>`. Set `vibest issue update <n> --status in_review`.

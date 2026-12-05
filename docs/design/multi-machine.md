@@ -220,8 +220,8 @@ refused at once and nothing is written. A pins `start` from the project: its one
 repository identity and its `HEAD` (`Git.head`); a project whose folder holds two or more repositories sends one such
 entry per repository folder, with its folder name, and a folder holding one checkout sends that checkout as the
 single-repository form; the folder is read at each run (not from A's database, so a repository cloned beside a running
-project is sent). A repository without a remote is refused on A, naming it. `--env`, `--share` and `--session` are
-refused with it ("… is not sent to another machine"), and the 1 MiB prompt limit is checked on A (`PromptTooLarge`).
+project is sent). A repository without a remote is refused on A, naming it. `--env` and `--session` are
+refused with it ("… is not sent to another machine"). `--worktree` is refused because the directory is on this machine, and `--split` because its pane is. The 1 MiB prompt limit is checked on A (`PromptTooLarge`).
 The caller's environment (`callerEnv`) is not forwarded: it names the caller's terminal on A (a pane id, a socket
 path), which means nothing on B. A sends a runtime kind instead. With `--runtime` it is that one; without it, the
 runtime of the caller's terminal when the caller runs in one, else the runtime of A's entry session. B starts the session

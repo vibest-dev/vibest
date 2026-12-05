@@ -15,7 +15,7 @@ Split independent pieces. Research and review run in parallel. One writing subag
 vibest run [<harness>] [--agent <id>] [--issue <n>] --title '<Title>' -- '<self-contained task>'
 ```
 
-`vibest run` prints `{"id":"..."}` (plus `"machine"` when it runs on another machine). Use `id` (for example `ses_dd76e9ebaffeNVCBHFjryFYsB0`, or a unique prefix of it that starts with `ses_`) as `<id>` for every command (`vibest send`, `result`, `peek`, `interrupt`, `stop`, `archive`, `handoff`, `session link/unlink`, `run --share/--from/--to/--with`), on this machine or another. If `AmbiguousSession` reports a prefix collision, retry with a longer unique prefix from the full `id` listed in the error, `vibest run`, or `vibest ls`.
+`vibest run` prints `{"id":"..."}` (plus `"machine"` when it runs on another machine). Use `id` (for example `ses_dd76e9ebaffeNVCBHFjryFYsB0`, or a unique prefix of it that starts with `ses_`) as `<id>` for every command (`vibest send`, `result`, `peek`, `interrupt`, `stop`, `archive`, `handoff`, `session link/unlink`, `run --worktree/--split/--from/--to/--with`), on this machine or another. If `AmbiguousSession` reports a prefix collision, retry with a longer unique prefix from the full `id` listed in the error, `vibest run`, or `vibest ls`.
 
 - `--env KEY=VALUE` goes to this start only and is never saved: a run that would wait for a free slot is refused, and a later resume starts without it. Use `vibest secret` placeholders for anything the session needs again.
 - `--agent <id>`: pick the agent whose description fits the piece of work (your session facts list them; `vibest agent ls` is the current list). Without it the session is `general`.

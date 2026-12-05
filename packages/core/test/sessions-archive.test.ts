@@ -61,12 +61,12 @@ describe.concurrent("an exited session", () => {
 
 describe.concurrent("vibest archive", () => {
   test(
-    "run --share: --keep-worktree keeps the directory at that archive only; the last session's archive removes it",
+    "run --worktree: --keep-worktree keeps the directory at that archive only; the last session's archive removes it",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const repo = yield* makeRepository
       const owner = yield* idleSession(repo)
-      const { id } = yield* owner.sessions.run({ ...(yield* runInput(repo)), share: owner.id })
+      const { id } = yield* owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id })
       yield* until(
         owner.sessionStore.getSession(id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),

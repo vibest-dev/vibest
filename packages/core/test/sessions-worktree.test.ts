@@ -53,7 +53,7 @@ describe.concurrent("Session", () => {
   const parked = parkedInsert()
 
   test(
-    "owner archive cannot delete a clean worktree while run --share is admitted",
+    "owner archive cannot delete a clean worktree while run --worktree is admitted",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
@@ -66,7 +66,7 @@ describe.concurrent("Session", () => {
       const split = yield* herdr.hold("open")
       const reset = Effect.all([cwd.release(), split.release(), parked.release], { discard: true }).pipe(Effect.ignore)
       yield* Effect.gen(function* () {
-        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), share: owner.id }))
+        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id }))
 
         yield* parked.reached
         const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
@@ -115,7 +115,7 @@ describe.concurrent("Session", () => {
       const worktree = yield* sessionWorktree(owner.id)
       const split = yield* herdr.hold("open")
       yield* Effect.gen(function* () {
-        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), share: owner.id }))
+        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id }))
 
         yield* split.reached
         const admitted = yield* Fiber.join(starting)
@@ -139,7 +139,7 @@ describe.concurrent("Session", () => {
   const parkedBehindShare = parkedInsert()
 
   test(
-    "run --share of an exited session takes the directory's lock, so another archive cannot delete the shared tree",
+    "run --worktree of an exited session takes the directory's lock, so another archive cannot delete the tree",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
@@ -147,7 +147,7 @@ describe.concurrent("Session", () => {
       const repo = yield* makeRepository
       const owner = yield* idleSession(repo)
       const worktree = yield* sessionWorktree(owner.id)
-      const mid = yield* owner.sessions.run({ ...(yield* runInput(repo)), share: owner.id })
+      const mid = yield* owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id })
       yield* until(
         owner.sessionStore.getSession(mid.id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
@@ -165,7 +165,7 @@ describe.concurrent("Session", () => {
       )
 
       yield* Effect.gen(function* () {
-        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), share: mid.id }))
+        const starting = yield* Effect.forkChild(owner.sessions.run({ ...(yield* runInput(repo)), worktree: mid.id }))
         yield* parkedBehindShare.reached
         const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
 
@@ -181,9 +181,7 @@ describe.concurrent("Session", () => {
           )
           yield* cwd.release()
           const archived = (yield* Fiber.join(archiving))!
-          assert.fail(
-            "owner archive listed before share-of-share insert and removed the tree: worktree=" + archived.worktree,
-          )
+          assert.fail("owner archive listed before the join insert and removed the tree: worktree=" + archived.worktree)
         }
 
         yield* parkedBehindShare.release
@@ -200,7 +198,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "a failed share launch closes only the new split pane and leaves the owner's pane and worktree",
+    "a failed --worktree --split launch closes only the new pane and leaves the owner's pane and worktree",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const herdr = yield* FakeRuntime
@@ -210,8 +208,15 @@ describe.concurrent("Session", () => {
       const ownerPane = (yield* herdr.agent(owner.id))!.terminal
       const closesBefore = (yield* herdr.callsTo("close")).map((c) => c.terminal)
       const created = (yield* herdr.callsTo("open")).length
+
       const held = yield* herdr.hold("open")
-      const { id } = yield* owner.sessions.run({ ...(yield* runInput(repo, "claude")), share: owner.id })
+
+      const { id } = yield* owner.sessions.run({
+        ...(yield* runInput(repo, "claude")),
+        worktree: owner.id,
+        split: owner.id,
+      })
+
       yield* held.reached
       yield* held.release("failed")
       yield* until(owner.sessionStore.getSession(id), (w) => !!w && exitedAt(w) !== null)
@@ -237,6 +242,24 @@ describe.concurrent("Session", () => {
       )
       assert.strictEqual(yield* owner.sessionStore.currentProcessId(id), reporter)
       assert.strictEqual(yield* (yield* Integration.Service).ready(id, 4242, undefined, reporter), reporter)
+    }),
+  )
+
+  test(
+    "run --worktree and --split refuse a session that is not there or was archived",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const owner = yield* idleSession(repo)
+      const input = yield* runInput(repo)
+      const missing = yield* Effect.flip(owner.sessions.run({ ...input, worktree: "ses_missing" }))
+      assert.include(missing.message, "--worktree ses_missing: no session ses_missing")
+      const missingSplit = yield* Effect.flip(owner.sessions.run({ ...input, split: "ses_missing" }))
+      assert.include(missingSplit.message, "--split ses_missing: no session ses_missing")
+      yield* owner.sessions.archive(owner.id)
+      const archived = yield* Effect.flip(owner.sessions.run({ ...input, worktree: owner.id }))
+      assert.include(archived.message, `--worktree ${owner.id}: it was archived`)
+      const archivedSplit = yield* Effect.flip(owner.sessions.run({ ...input, split: owner.id }))
+      assert.include(archivedSplit.message, `--split ${owner.id}: it was archived`)
     }),
   )
 })
