@@ -228,7 +228,12 @@ fn answer(method: &str, route: &str, version: &str, reply: Option<&str>) -> Stri
     body.to_string()
 }
 
-fn serve(socket: &Path, version: String, reply: Option<String>) -> Arc<Mutex<Vec<Value>>> {
+fn serve(socket: &Path, version: String, case: &Value) -> Arc<Mutex<Vec<Value>>> {
+    let reply = case["reply"].as_str().map(str::to_string);
+    let ping = &case["ping"];
+    let ping_status = ping["status"].as_str().unwrap_or("200 OK").to_string();
+    let ping_body = ping["body"].as_str().unwrap_or_default().to_string();
+    let mut ping_failures = ping["failures"].as_u64().unwrap_or(0);
     let listener = UnixListener::bind(socket).expect("bind");
     listener.set_nonblocking(true).expect("nonblocking");
     let seen = Arc::new(Mutex::new(Vec::new()));
@@ -240,12 +245,18 @@ fn serve(socket: &Path, version: String, reply: Option<String>) -> Arc<Mutex<Vec
                 Ok((mut stream, _)) => {
                     stream.set_nonblocking(false).expect("blocking");
                     let request = read_http_request(&mut stream);
-                    let reply = answer(&request.method, &request.route, &version, reply.as_deref());
+                    let failing_ping = request.route == "/api/daemon/ping" && ping_failures > 0;
                     log.lock().expect("log").push(json!([
                         request.method,
                         request.route,
                         request.body
                     ]));
+                    if failing_ping {
+                        ping_failures -= 1;
+                        write_json_response(&mut stream, &ping_status, &ping_body);
+                        continue;
+                    }
+                    let reply = answer(&request.method, &request.route, &version, reply.as_deref());
                     write_json_response(&mut stream, "200 OK", &reply);
                 }
                 Err(error) if error.kind() == ErrorKind::WouldBlock => {
@@ -274,15 +285,16 @@ fn normalize(text: &str, root: &Path, version: &str) -> String {
     out
 }
 
-fn run_case(bin: &str, version: &str, argv: &[String], reply: Option<String>) -> Value {
+fn run_case(bin: &str, version: &str, argv: &[String], case: &Value) -> Value {
     let root = TempDir::new("parity");
     let home = root.0.join("home");
     let repo = root.0.join("repo");
     fs::create_dir_all(&home).expect("home");
     fs::create_dir_all(&repo).expect("repo");
     let socket = home.join("vibest.sock");
-    let seen = serve(&socket, version.to_string(), reply);
-    let output = Command::new(bin)
+    let seen = serve(&socket, version.to_string(), case);
+    let mut command = Command::new(bin);
+    command
         .args(argv)
         .current_dir(&repo)
         .env_clear()
@@ -292,9 +304,11 @@ fn run_case(bin: &str, version: &str, argv: &[String], reply: Option<String>) ->
         .env("VIBEST_SERVER_EXEC", "/usr/bin/false")
         .env("TERM", "dumb")
         .env("NO_COLOR", "1")
-        .stdin(Stdio::null())
-        .output()
-        .expect("run vibest");
+        .stdin(Stdio::null());
+    if case["agent"] == true {
+        command.env("VIBEST_SESSION_ID", "ses_caller");
+    }
+    let output = command.output().expect("run vibest");
     let _ = fs::remove_file(&socket);
     let requests = seen.lock().expect("log").clone();
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -389,8 +403,7 @@ fn removed_unit_test_argv_keep_their_behaviour() {
     for line in text.lines().filter(|line| !line.trim().is_empty()) {
         let mut case: Value = serde_json::from_str(line).expect("fixture line");
         let argv: Vec<String> = serde_json::from_value(case["argv"].clone()).expect("argv");
-        let reply = case["reply"].as_str().map(str::to_string);
-        let actual = run_case(&bin, &version, &argv, reply);
+        let actual = run_case(&bin, &version, &argv, &case);
         if std::env::var_os("VIBEST_PARITY_RECORD").is_some() {
             for key in ["code", "stdout", "stderr", "requests"] {
                 case[key] = actual[key].clone();

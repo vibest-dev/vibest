@@ -164,17 +164,14 @@ pub async fn ensure_server_async(
 ) -> Result<PingResult, ServerConnectError> {
     let probe_client =
         Client::unix(socket).map_err(|error| ServerConnectError(error.to_string()))?;
-    match probe_client.ping().await {
-        Ok(ping) if ping_matches_protocol(&ping) => return Ok(ping),
-        Ok(ping) => {
-            return Err(ServerConnectError(format_incompatible_server(
+    if let Ok(ping) = probe_client.ping().await {
+        return if ping_matches_protocol(&ping) {
+            Ok(ping)
+        } else {
+            Err(ServerConnectError(format_incompatible_server(
                 socket, &ping,
-            )));
-        }
-        Err(error) if error.status().is_some() => {
-            return Err(ServerConnectError(error.to_string()));
-        }
-        Err(_) => {}
+            )))
+        };
     }
 
     if is_agent {
@@ -569,13 +566,29 @@ where
     F: FnOnce(Client, PingResult) -> Fut,
     Fut: Future<Output = Result<ExitCode, BridgeError>>,
 {
-    let socket = socket_path_in(&vibest_home());
     let result = block_on(async move {
-        let ping = ensure_server_async(&socket, !allow_start)
-            .await
-            .map_err(|error| BridgeError::Custom(error.0))?;
-        let client = Client::unix_with_headers(&socket, headers)?;
-        action(client, ping).await
+        let socket = socket_path_in(&vibest_home());
+        let probe = Client::unix(&socket)?;
+        let ping = match probe.ping().await {
+            Ok(ping) => ping,
+            Err(_) if !allow_start => {
+                return Err(BridgeError::Api(ApiError::ServerUnavailable {
+                    message: format!(
+                        "vibestd is unreachable on {} (not running, or this process may not connect to its socket); ask the user to check it, or to run: vibest server start",
+                        socket.display()
+                    ),
+                    socket,
+                    exited: false,
+                }));
+            }
+            Err(_) => vibest_api::ensure_server(&ServerOptions::from_env()?).await?,
+        };
+        if !ping_matches_protocol(&ping) {
+            return Err(BridgeError::Custom(format_incompatible_server(
+                &socket, &ping,
+            )));
+        }
+        action(probe.with_headers(headers), ping).await
     });
     match result {
         Ok(code) => code,
