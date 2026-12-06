@@ -4,8 +4,6 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL: u32 = 23;
-
 pub mod headers {
     pub const PROTOCOL: &str = "vibest-protocol";
     pub const TOKEN: &str = "vibest-token";

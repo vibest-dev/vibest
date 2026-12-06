@@ -170,13 +170,13 @@ const checks: ReadonlyArray<Check> = [
         const env = `PI_CODING_AGENT_DIR=${subDir}`
 
         const run = async (task: string, ...flags: Array<string>) =>
-          await runId(w, ["pi", "--session", session, "--env", env, ...flags, "--", ask(task)], {
+          await runId(w, ["pi", "--env", env, ...flags, "--", ask(task)], {
             cwd: p.repo,
             env: p.env,
             timeoutMs: 90_000,
           })
 
-        const a = await run("s1", "--title", "s1 title", "--provider", "second", "--model", "m2")
+        const a = await run("s1", "--session", session, "--title", "s1 title", "--provider", "second", "--model", "m2")
         await answered(w, p, a, "s1")
         expect(second.asked("s1") > 0 && p.model.asked("s1") === 0, "the execution did not run on provider second")
         const entry = (await ls(w, p)).find((e) => e.id === a)
@@ -213,6 +213,7 @@ const checks: ReadonlyArray<Check> = [
         expect(
           both !== undefined &&
             (await fs.realpath(both.worktree)) === worktree &&
+            both.terminal?.target.session === session &&
             both.terminal?.target.pane !== entry!.terminal?.target.pane,
           `both: ${JSON.stringify(both)}, first: ${JSON.stringify(entry)}`,
         )

@@ -691,7 +691,7 @@ const checks: ReadonlyArray<Check> = [
             () => {
               const at = runtimeOf(w, id)
 
-              return at.kind === "rex" && at.id !== undefined && directoryOf(id) !== undefined
+              return at.kind === "rex" && at.id !== undefined && at.id !== "" && directoryOf(id) !== undefined
             },
             90_000,
           )
