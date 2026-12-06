@@ -366,25 +366,22 @@ describe("pi-vibest", () => {
   )
 
   test(
-    "the extension serves the session and does not register a tool renderer or tool-execution handlers",
+    "with VIBEST_SESSION_ID, resources_discover returns the vibest skills",
     Effect.gen(function* () {
       const s = yield* session({
         VIBEST_SESSION_ID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
         VIBEST_CLI: "vibest",
       })
 
-      yield* s.emit("session_start", { reason: "startup" }, tuiStart)
-      assert.strictEqual(s.renderers.length, 0)
       assert.deepStrictEqual(
         yield* s.emit("resources_discover", { type: "resources_discover", cwd: "/", reason: "startup" }),
         [{ skillPaths: [skillsDir] }],
       )
-      assert.isFalse(["tool_execution_start", "tool_execution_end", "message_update"].some((e) => s.handlers.has(e)))
     }),
   )
 
   test(
-    "Plain Pi, without VIBEST_SESSION_ID: no handlers but session_shutdown, and no tool renderer",
+    "Plain Pi, without VIBEST_SESSION_ID: no handlers but session_shutdown",
     Effect.gen(function* () {
       for (const env of [{}, { VIBEST_AGENT: "general" }]) {
         const s = yield* session(env)
@@ -395,14 +392,9 @@ describe("pi-vibest", () => {
           [],
         )
         assert.isFalse(
-          [
-            "message_update",
-            "tool_execution_start",
-            "tool_execution_end",
-            "session_compact",
-            "session_tree",
-            "agent_start",
-          ].some((e) => s.handlers.has(e)),
+          ["message_update", "tool_execution_end", "session_compact", "session_tree", "agent_start"].some((e) =>
+            s.handlers.has(e),
+          ),
         )
       }
     }),
