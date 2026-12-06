@@ -1,5 +1,5 @@
 {
-  "protocol": 23,
+  "protocol": 24,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -176,7 +176,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "23"
+      "version": "24"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -7247,21 +7247,6 @@
                   "schema": {
                     "type": "object",
                     "properties": {
-                      "execution": {
-                        "anyOf": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "string",
-                            "enum": [
-                              "Infinity",
-                              "-Infinity",
-                              "NaN"
-                            ]
-                          }
-                        ]
-                      },
                       "ids": {
                         "type": "array",
                         "items": {
@@ -7383,7 +7368,6 @@
                       }
                     },
                     "required": [
-                      "execution",
                       "ids",
                       "content",
                       "detail"
@@ -7856,6 +7840,37 @@
           ],
           "security": [],
           "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "execution": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "execution"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
             "204": {
               "description": "<No Content>"
             },

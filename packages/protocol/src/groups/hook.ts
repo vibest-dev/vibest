@@ -1,4 +1,4 @@
-import { HarnessUnavailable, NoSuchSession } from "@vibest/schema/session"
+import { Accepted, HarnessUnavailable, NoSuchSession } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
@@ -21,7 +21,7 @@ const endpoints = HttpApiGroup.make("server.hook").add(
   HttpApiEndpoint.post("hook.prompt", "/api/hook/:harness/prompt", {
     params: Schema.Struct({ harness: Schema.String }),
     payload: Schema.String.pipe(HttpApiSchema.asText()),
-    success: HttpApiSchema.NoContent,
+    success: [Accepted, HttpApiSchema.NoContent],
     error: [Forbidden, HarnessUnavailable],
   })
     .middleware(AdmissionMiddleware)

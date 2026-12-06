@@ -158,7 +158,7 @@ export interface Interface {
   readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionView>>
   readonly check: (id: string, bound?: number) => Effect.Effect<void>
   readonly userPrompt: (id: string, text: string, at?: number, process?: number) => Effect.Effect<void>
-  readonly typeTaken: (id: string, execution: number) => Effect.Effect<void>
+  readonly typeTaken: (id: string, ids: ReadonlyArray<number>) => Effect.Effect<void>
   readonly inMemory: Effect.Effect<{
     readonly tracked: number
     readonly locks: number

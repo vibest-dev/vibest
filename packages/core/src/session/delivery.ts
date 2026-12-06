@@ -310,24 +310,19 @@ export const make = Effect.gen(function* () {
     yield* sessionStore.startObserved(id, prompting || text.trim() === "" ? undefined : text, now, process)
   })
 
-  const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: string, execution: number) {
+  const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: string, ids: ReadonlyArray<number>) {
     yield* locks.withLock(id)(
       Effect.gen(function* () {
         const session = yield* sessionStore.getSession(id)
 
-        if (session === undefined) return
-        const rows = yield* inboxStore.unacceptedBatch(id, execution)
-
-        if (rows === undefined || rows.length === 0) return
-        const text = yield* inbox.claimRetype(id, execution)
+        if (session === undefined || (yield* inboxStore.claimed(id, ids)).length === 0) return
+        const text = yield* inbox.claimRetype(id)
 
         if (text === undefined) return
         const h = yield* runtimes.route(runtimeOf(session))
         const terminal = terminalOf(session)?.target
 
-        if (terminal === undefined) return
-        yield* Ref.set((yield* sessionLive.track(id)).typedByVibest, execution)
-        yield* h.send(terminal, { text }).pipe(Effect.ignore)
+        if (terminal !== undefined) yield* h.send(terminal, { text }).pipe(Effect.ignore)
       }).pipe(Effect.catchTag("NoRuntime", () => Effect.void)),
     )
   })

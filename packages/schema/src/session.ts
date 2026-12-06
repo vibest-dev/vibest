@@ -96,13 +96,14 @@ export const formatDelivery = (detail: ReadonlyArray<Detail>) =>
     .join("\n\n")
 
 export const Taken = Schema.Struct({
-  execution: Schema.Number,
   ids: Schema.Array(Schema.Number),
   content: Schema.String,
   detail: Schema.Array(Detail),
 })
 
 export type Taken = typeof Taken.Type
+
+export const Accepted = Schema.Struct({ execution: Schema.Number })
 
 export type HarnessId = string
 

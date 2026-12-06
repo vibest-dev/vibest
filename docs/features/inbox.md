@@ -44,6 +44,9 @@ harness definition running a real Pi, and reads the screen and what the model re
 
 A Claude session takes a send when it is idle: the send is one inbox row delivered into one execution of its own, a send
 made while an execution runs waits until it ends and then opens the next execution, and every execution has its own reply.
+Taking a send opens no execution; the send opens one when Claude starts it. A prompt the person types after a send was
+taken and before Claude starts it is an execution of its own, the send opens the next one, and each keeps its own
+reply. A send taken and never started ends in a `not_started` execution and is not delivered again.
 
 ## S54. A first task is delivered once
 
@@ -63,7 +66,7 @@ earliest inbox row.
 
 ## S11. Claude entry session inbox
 
-A Claude entry session takes its messages from vibestd when it is idle, one batch at a time; the batch opens an execution
+A Claude entry session takes its messages from vibestd when it is idle, one batch at a time; the batch opens an execution when Claude starts it
 and is recorded as that execution's input; a message from a session still arrives as `Message from @General · <title> (<id>)` plus its first line, with its context after the
 conversation is cleared, and after the entry session is stopped and resumed in the same pane.
 

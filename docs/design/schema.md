@@ -204,7 +204,9 @@ What a fact means beyond its fields:
 - `remote.outbox.queued.recipient` is the session on the remote, else the sender's origin session.
 
 An execution's input is its typed text, or the inbox rows delivered into that execution. A delivery opens the
-execution and then writes `session.inbox.delivered` with that execution's id, once the text is its input. Launch arguments are
+execution and then writes `session.inbox.delivered` with that execution's id, once the text is its input. A pulled
+batch is first a claim: `session.inbox.delivering` with no execution. Its accept delivers it into the execution open
+then, or opens one; a claim never accepted ends in a `not_started` execution that the rows are reserved for. Launch arguments are
 only how the original delegation is carried; it is not delivered until that write. A second message that arrives while
 the delegation is still waiting stays pending and is not part of that execution.
 
@@ -317,7 +319,8 @@ manifest round-trips.
   from the runtime only for a harness with no integration.
 - On start, a `delivering` row (a hand-over that started and was not confirmed) stays `delivering`. It is not
   delivered again, it is not recorded as a failure, and it does not keep vibestd from stopping: the result is
-  unknown. `take` and the launch arguments only reserve the batch (`session.inbox.delivering`). Delivery is the
+  unknown. A claim found at start ends in a `not_started` execution that holds it, with a notice.
+  `take` and the launch arguments only reserve the batch (`session.inbox.delivering`). Delivery is the
   integration reporting that this execution's input was submitted, or a typed send that both wrote the batch and
   was accepted. A session that never launches does not receive its first message.
 - Stopping for an update: the end events are written after SIGTERM, so a crash before it leaves the old process
