@@ -23,7 +23,9 @@ import {
   type RunBefore,
 } from "../database/rows.ts"
 import {
+  claimedIds,
   confirm,
+  confirmBatch,
   confirmTask,
   dropUnsent,
   HANDOFF_REQUEST,
@@ -702,6 +704,22 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
+    acceptClaim: Effect.fn("SessionStore.acceptClaim")((id: string, ids: ReadonlyArray<number>) =>
+      tx(
+        Effect.gen(function* () {
+          const claimed = yield* claimedIds(sql, id, ids)
+
+          if (claimed.length === 0) return undefined
+          const execution = (yield* openExecution(sql, id)) ?? (yield* allocateExecution(sql, publish, id, yield* now))
+
+          yield* accept(id, execution)
+          yield* confirmBatch(sql, bus, id, execution, claimed)
+
+          return execution
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
     executionAccepted: Effect.fn("SessionStore.executionAccepted")((id: string) =>
       Effect.gen(function* () {
         const execution = yield* openExecution(sql, id)
@@ -804,6 +822,27 @@ export const make = Effect.gen(function* () {
         ).pipe(Effect.orDie),
     ),
 
+    expireClaim: Effect.fn("SessionStore.expireClaim")((id: string, message: string) =>
+      tx(
+        Effect.gen(function* () {
+          const claimed = yield* claimedIds(sql, id)
+
+          if (claimed.length === 0 || (yield* openExecution(sql, id)) !== undefined) return false
+          const at = yield* now
+          const execution = yield* allocateExecution(sql, publish, id, at)
+
+          for (const messageId of claimed)
+            yield* publish(SessionEvent.InboxDelivering, { sessionId: id, messageId, execution }, { at })
+
+          yield* finishExecution(id, execution, { outcome: "not_started", failure: { message } })
+
+          if (!(yield* isRoot(id))) yield* insertInboxRow(sql, publish, { sessionId: id, message })
+
+          return true
+        }),
+      ).pipe(Effect.orDie),
+    ),
+
     executionTaken: Effect.fn("SessionStore.executionTaken")((id: string) =>
       Effect.gen(function* () {
         const execution = yield* openExecution(sql, id)
@@ -861,7 +900,6 @@ export const make = Effect.gen(function* () {
             current.id,
             end.execution,
             end.needsReady,
-            end.pulls ?? false,
           )
 
           const updateConversation =

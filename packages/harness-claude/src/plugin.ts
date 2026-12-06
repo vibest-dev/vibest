@@ -275,27 +275,34 @@ export function register(on: On) {
   }
 
   const reportTyped = (host: Host, text: string, origin: string) =>
-    inOrder(() =>
-      report(host, hookRoute("claude", "prompt"), {
+    inOrder(() => {
+      bound = undefined
+
+      return report(host, hookRoute("claude", "prompt"), {
         hook_event_name: "PromptSubmit",
         text,
         origin,
-      }),
-    )
+      })
+    })
 
   const reportTaken = (host: Host, taken: Taken) => {
     initialBoundRead = true
     initialPending = undefined
-    bound = taken.execution
 
-    return inOrder(() =>
-      report(host, hookRoute("claude", "prompt"), {
-        hook_event_name: "PromptSubmit",
-        origin: "vibest",
-        execution: taken.execution,
-        ids: taken.ids,
-      }),
-    )
+    return inOrder(() => {
+      bound = undefined
+
+      return report(
+        host,
+        hookRoute("claude", "prompt"),
+        { hook_event_name: "PromptSubmit", origin: "vibest", ids: taken.ids },
+        (body) => {
+          const execution = member(body, "execution")
+
+          if (Predicate.isNumber(execution)) bound = execution
+        },
+      )
+    })
   }
 
   const keep = (line: string, taken: Taken) => {
@@ -325,9 +332,9 @@ export function register(on: On) {
     return taken
   }
 
-  const forget = (line: string, execution: number) => {
+  const forget = (line: string, batch: Taken) => {
     const list = full.get(line)
-    const at = list?.findLastIndex((taken) => taken.execution === execution) ?? -1
+    const at = list?.lastIndexOf(batch) ?? -1
 
     if (list && at >= 0) list.splice(at, 1)
 
@@ -369,7 +376,6 @@ export function register(on: On) {
       const host = nativeHost($)
       queued.splice(0, queued.length, ...queued.filter((q) => !started.includes(q)))
       initialPending = undefined
-      bound = undefined
 
       if (await identity(host).catch(() => undefined))
         for (const q of started)
@@ -393,12 +399,12 @@ export function register(on: On) {
           draining = false
 
           if (r.drop !== undefined) {
-            forget(line, batch.execution)
+            forget(line, batch)
             retyped = batch
             void report(host, hookRoute("claude", "prompt"), {
               hook_event_name: "PromptSubmit",
               origin: "vibest",
-              execution: batch.execution,
+              ids: batch.ids,
               refused: true,
             })
           }
@@ -407,7 +413,7 @@ export function register(on: On) {
         },
         () => {
           draining = false
-          forget(line, batch.execution)
+          forget(line, batch)
           queue.unshift(batch)
           host.redraw()
         },
@@ -430,23 +436,23 @@ export function register(on: On) {
 
       if (queued.length > 0) host.after(QUEUED_START_MS, () => forgetUnstarted(host, event.turnId))
       await ensureInitialBound(host)
-
-      const execution = bound
-      bound = undefined
       initialPending = undefined
 
       if (who) {
         const conversation = await host.conversation().catch(() => "")
-        void inOrder(() =>
-          report(host, hookRoute("claude", "execution-end"), {
+        void inOrder(() => {
+          const execution = bound
+          bound = undefined
+
+          return report(host, hookRoute("claude", "execution-end"), {
             hook_event_name: "ExecutionComplete",
             session_id: conversation,
             reason: event.reason,
             last_assistant_message: event.answer,
             ...(execution !== undefined && { execution }),
             ...(event.reason === "refusal" && { refusal: event.refusal }),
-          }),
-        )
+          })
+        })
 
         if (queue.length > 0) host.redraw()
         void ask(host)
@@ -503,10 +509,7 @@ export function register(on: On) {
         return next(event)
       }
 
-      if (event.origin.kind === "composer" || event.origin.kind === "bridge") {
-        initialPending = undefined
-        bound = undefined
-      }
+      if (event.origin.kind === "composer" || event.origin.kind === "bridge") initialPending = undefined
 
       if (await identity(host).catch(() => undefined)) void reportTyped(host, event.text, event.origin.kind)
 

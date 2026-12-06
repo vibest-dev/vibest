@@ -47,9 +47,9 @@ const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.String }))
 
-const decodeVibestDetails = Schema.decodeUnknownOption(
-  Schema.Struct({ execution: Schema.Number, ids: Schema.optional(Schema.Array(Schema.Number)) }),
-)
+const decodeVibestDetails = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.Number) }))
+
+const decodeAccepted = Schema.decodeUnknownOption(Schema.Struct({ execution: Schema.Number }))
 
 const guarded = (sessionId: string) =>
   Effect.gen(function* () {
@@ -130,16 +130,12 @@ const session = (
 
           if (Option.isNone(details)) return
           yield* Ref.set(initialPending, undefined)
-          yield* Ref.set(bound, details.value.execution)
+          yield* Ref.set(bound, undefined)
           const headers = yield* piHeaders(sessionId, ctx, yield* Ref.get(processId))
+          const exit = yield* prompt(headers, encodeJson({ type: "accepted", ids: details.value.ids }))
+          const accepted = Exit.isSuccess(exit) ? decodeAccepted(exit.value) : Option.none()
 
-          const event = encodeJson({
-            type: "accepted",
-            execution: details.value.execution,
-            ...(details.value.ids !== undefined && { ids: details.value.ids }),
-          })
-
-          yield* prompt(headers, event)
+          if (Option.isSome(accepted)) yield* Ref.set(bound, accepted.value.execution)
         }),
       )
       yield* pi.handle("input", (e, ctx) =>
@@ -263,7 +259,7 @@ const inbox = (sessionId: string, processId: Ref.Ref<string | undefined>): Role 
               customType: "vibest",
               content: taken.content,
               display: true,
-              details: { execution: taken.execution, ids: taken.ids, detail: taken.detail },
+              details: { ids: taken.ids, detail: taken.detail },
             },
             { triggerTurn: true },
           )

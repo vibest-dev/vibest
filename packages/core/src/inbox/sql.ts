@@ -289,6 +289,13 @@ export const confirm = (sql: SqlClient.SqlClient, bus: Bus.Interface, sessionId:
     { execution },
   )
 
+export const claimedIds = (sql: SqlClient.SqlClient, sessionId: string, ids?: ReadonlyArray<number>) =>
+  sql<{ id: number }>`SELECT id FROM inbox
+    WHERE recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id IS NULL
+      AND EXISTS (SELECT 1 FROM session s WHERE s.id = recipient_session_id AND s.ended_at IS NULL)${
+        ids === undefined ? sql`` : sql` AND ${sql.in("id", ids)}`
+      } ORDER BY id`.pipe(Effect.map((rows) => rows.map((r) => r.id)))
+
 export const confirmBatch = (
   sql: SqlClient.SqlClient,
   bus: Bus.Interface,
@@ -301,7 +308,7 @@ export const confirmBatch = (
     : moveInbox(
         sql,
         bus,
-        sql`recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id = ${execution}
+        sql`recipient_session_id = ${sessionId} AND status = 'delivering' AND recipient_execution_id IS NULL
           AND ${sql.in("id", ids)}`,
         "delivered",
         { execution },

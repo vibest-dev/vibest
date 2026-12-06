@@ -289,7 +289,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S24",
     title:
-      "vibestd killed (kill -9) after a take the harness never accepted (the Pi subagent and its pane's shell are stopped, so the shell keeps no job control over it, and curl takes for it): the next vibestd ends that execution not_started, leaves the row delivering with one notice, and does not deliver it again",
+      "vibestd killed (kill -9) after a take the harness never accepted (the Pi subagent and its pane's shell are stopped, so the shell keeps no job control over it, and curl takes for it): the take opens no execution; the next vibestd ends the claim in a not_started execution, leaves the row delivering with one notice, and does not deliver it again",
     run: async (w) => {
       const p = await piProject(w, "s24")
       let shell: number | undefined
@@ -316,24 +316,22 @@ const checks: ReadonlyArray<Check> = [
         expect(taken.status === 200, `take answered ${taken.status}: ${JSON.stringify(taken.body)}`)
         expect(p.sendRow(sub, message)?.status === "delivering", "the taken row is not delivering")
 
-        const open = row<{ id: number; accepted: number | null }>(
-          w,
-          "SELECT id, started_at AS accepted FROM execution WHERE session_id = ? AND outcome IS NULL",
-          sub,
-        )
-
-        expect(open !== undefined && open.accepted === null, `the taken execution: ${JSON.stringify(open)}`)
+        const open = row<{ id: number }>(w, "SELECT id FROM execution WHERE session_id = ? AND outcome IS NULL", sub)
+        expect(open === undefined, `the take opened execution ${JSON.stringify(open)}`)
         await w.killServer(await w.serverPid())
         await p.startServer()
         await until(
-          "the execution ends not_started",
+          "the claim ends in a not_started execution that holds its row",
           () =>
-            row<{ o: string | null }>(
-              w,
-              "SELECT outcome AS o FROM execution WHERE id = ? AND session_id = ?",
-              open!.id,
-              sub,
-            )?.o === "not_started",
+            JSON.stringify(
+              row<{ o: string | null; held: number }>(
+                w,
+                `SELECT t.outcome AS o, (SELECT count(*) FROM inbox m WHERE m.recipient_session_id = t.session_id
+                  AND m.recipient_execution_id = t.id AND m.status = 'delivering') AS held
+                  FROM execution t WHERE t.session_id = ? ORDER BY t.id DESC LIMIT 1`,
+                sub,
+              ),
+            ) === JSON.stringify({ o: "not_started", held: 1 }),
           60_000,
         )
         await until(

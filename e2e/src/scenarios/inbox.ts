@@ -45,7 +45,6 @@ import {
 } from "../world.ts"
 
 interface Taken {
-  execution: number
   ids: Array<number>
   content: string
   detail: Array<unknown>
@@ -316,7 +315,7 @@ const checks: ReadonlyArray<Check> = [
     id: "S15",
     covers: ["S11", "D7"],
     title:
-      "Claude entry session over HTTP: two subagents' lines and contexts match one to one, a result arriving mid-execution still arrives, curl --unix-socket take (a batch nobody accepts ends not_started and fails its row) / project and protocol mismatch, and delivery after `vibest server restart`; S11: a result still arrives as one line with its context after /clear, and after the entry session is stopped (SIGTERM) and `vibest` resumes it in the same pane",
+      "Claude entry session over HTTP: two subagents' lines and contexts match one to one, a result arriving mid-execution still arrives, curl --unix-socket take (a batch nobody accepts opens no execution until it ends in a not_started one, and its row stays delivering) / project and protocol mismatch, and delivery after `vibest server restart`; S11: a result still arrives as one line with its context after /clear, and after the entry session is stopped (SIGTERM) and `vibest` resumes it in the same pane",
     run: async (w) => {
       needs("pi", "herdr", "claude", "curl")
       const model = delegatingModel("pi")
@@ -451,7 +450,6 @@ const checks: ReadonlyArray<Check> = [
         await w.ok(["send", a, "--", ask("cmcurl")], { cwd: c.repo })
 
         let taken: Taken = {
-          execution: 0,
           ids: [],
           content: "",
           detail: [],

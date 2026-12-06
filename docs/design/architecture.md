@@ -329,9 +329,14 @@ Delivery follows omac `inbox.ts` and `sessions.ts` (copied):
   plugin holds an `inbox.wait` over HTTP on `vibest.sock` that vibestd answers when a batch can be taken or after 25 s, the Pi extension follows its SSE stream); the integration asks
   for the next batch with `take` only while its session is idle, and the subscription stream carries only a wake-up.
   Any other harness is typed through herdr `agent.prompt`. Entry sessions and run sessions follow the same rule.
-  `take` runs in one transaction: with an execution open it answers empty; otherwise it opens the execution, marks the
-  batch `delivered` and attaches it to that execution. The integration reports the execution accepted when the batch
-  reaches the model; a batch never used is settled by the confirmation timeout like a typed one (`not_started`). A
+  `take` runs in one transaction: with an execution open or a claim outstanding it answers empty; otherwise it claims
+  the batch (`delivering`, no execution) and returns it with its ids. A claim is not an execution. The integration
+  accepts the claim by those ids when the batch reaches the model: vibestd delivers the rows into the execution open
+  then, or opens one, and answers its id, which the integration's end report names. A prompt typed while a batch is
+  claimed is an ordinary prompt and opens its own execution. A claim not accepted within the confirmation timeout of
+  the session being idle ends in a `not_started` execution that holds its rows (still `delivering`) with the usual
+  notice; vibestd does the same at start to every claim it finds. A refused submit is reported by the claim's ids, and
+  vibestd types that batch into the terminal once. A
   process vibest starts, whatever its delivery, takes its first message in its launch argv (a new session's task, or the
   queued messages that resume a session with no process); pull and type are only for a process already running.
 - **Into a subagent** through herdr `agent.prompt`, text unchanged, then confirmed: within 8 s the state

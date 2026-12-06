@@ -73,6 +73,7 @@ export const make = Effect.gen(function* () {
         if (!sessionEnded(yield* sessionStore.getSession(id))) return
         yield* reactor.cancel(`grace:${id}`)
         yield* reactor.cancel(`miss:${id}`)
+        yield* reactor.cancel(`claim:${id}`)
         yield* sessionLive.forget(id)
       }),
     )
@@ -152,17 +153,11 @@ export const make = Effect.gen(function* () {
     const awaitingReady = adapter.ready === "integration" && readyAt === null
     const unconfirmed = Duration.toMillis(CONFIRM_TIMEOUT) - (now - Math.max(executionStartedAt(session), readyAt ?? 0))
 
-    const pulledUnaccepted =
-      !worked &&
-      execution !== undefined &&
-      inbox.pulls(harnessIdOf(session)) &&
-      (yield* inboxStore.hasUnacceptedPulledBatch(id, execution))
-
-    const unstarted = !worked && ((idle && !awaitingReady) || pulledUnaccepted)
+    const unstarted = !worked && idle && !awaitingReady
 
     if (unstarted && unconfirmed <= 0) {
       if (execution === undefined) return
-      const message = `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (if it starts late, that reply is not collected)${terminalShows(id, yield* screenTail(h, terminal))}`
+      const message = yield* notStarted(session)
 
       if (yield* sessionStore.closeExecution(id, execution, "not_started", { failure: { message }, notice: message }))
         yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
@@ -268,6 +263,49 @@ export const make = Effect.gen(function* () {
   const checkFailed = (id: string) =>
     Effect.forkIn(locked(id, true)(check(id)).pipe(logged(`check ${id}`)), scope).pipe(Effect.asVoid)
 
+  const notStarted = (session: SessionRow) =>
+    Effect.gen(function* () {
+      const terminal = terminalOf(session)?.target
+      const routed = yield* live(session).pipe(Effect.option)
+
+      const shows =
+        terminal === undefined || Option.isNone(routed)
+          ? ""
+          : terminalShows(session.id, yield* screenTail(routed.value, terminal))
+
+      return `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (if it starts late, that reply is not collected)${shows}`
+    })
+
+  const claimExpiry = (id: string, since: number): Effect.Effect<unknown, unknown> =>
+    Effect.gen(function* () {
+      const session = yield* sessionStore.getSession(id)
+
+      if (session === undefined || !inbox.pulls(harnessIdOf(session)) || (yield* inboxStore.claimed(id)).length === 0)
+        return
+
+      if (executionStateOf(session) === "open")
+        return yield* reactor.arm(`claim:${id}`, CONFIRM_TIMEOUT, claimExpiry(id, since))
+      const idleSince = Math.max(since, session.lastExecution?.endedAt ?? 0)
+      const left = Duration.toMillis(CONFIRM_TIMEOUT) - ((yield* Clock.currentTimeMillis) - idleSince)
+
+      if (left > 0) return yield* reactor.arm(`claim:${id}`, Duration.millis(left), claimExpiry(id, since))
+      yield* sessionStore.expireClaim(id, yield* notStarted(session))
+    })
+
+  const expireClaims = Effect.gen(function* () {
+    for (const id of yield* inboxStore.claimants) {
+      const session = yield* sessionStore.getSession(id)
+
+      if (session !== undefined && inbox.pulls(harnessIdOf(session)))
+        yield* sessionStore.expireClaim(id, yield* notStarted(session))
+    }
+  })
+
+  yield* reactor.on([SessionEvent.InboxDelivering], (event) =>
+    event.data.execution === undefined
+      ? reactor.arm(`claim:${event.data.sessionId}`, CONFIRM_TIMEOUT, claimExpiry(event.data.sessionId, event.created))
+      : Effect.void,
+  )
   yield* reactor.on([SessionEvent.ExecutionFailed], (event) => checkFailed(event.data.sessionId))
   yield* reactor.on([SessionEvent.InboxDelivered], (event) =>
     reactor.arm(`miss:${event.data.sessionId}`, CONFIRM_TIMEOUT, checkSession(event.data.sessionId)),
@@ -294,7 +332,12 @@ export const make = Effect.gen(function* () {
   )
 
   yield* Effect.forkIn(
-    endStrays.pipe(Effect.andThen(republish()), Effect.andThen(reconcile("all")), logged("reconcile")),
+    endStrays.pipe(
+      Effect.andThen(expireClaims),
+      Effect.andThen(republish()),
+      Effect.andThen(reconcile("all")),
+      logged("reconcile"),
+    ),
     scope,
   )
 

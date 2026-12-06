@@ -172,17 +172,24 @@ const batch = (
   content: string,
 ) => ({
   status: 200,
-  body: { execution, ids: [execution], content, detail },
+  body: { ids: [execution], content, detail },
 })
 
 const ownSubmit = { kind: "plugin", name: "vibest" }
 
+const accepted = (r: Request) => {
+  const body = r.body as { ids?: ReadonlyArray<number>; refused?: boolean }
+
+  return body.ids !== undefined && body.refused !== true ? { status: 200, body: { execution: body.ids[0] } } : undefined
+}
+
 const inbox = (r: Request, takes: Array<Answer>): Answer =>
-  r.url.endsWith("/wait")
+  accepted(r) ??
+  (r.url.endsWith("/wait")
     ? { status: 200, body: { ready: takes.length > 0 } }
     : r.url.endsWith("/take")
       ? (takes.shift() ?? { status: 204 })
-      : { status: 204 }
+      : { status: 204 })
 
 describe("Claude plugin requests", () => {
   it("does nothing outside VIBEST: no take, no report, tool calls pass", async () => {
@@ -363,7 +370,6 @@ describe("Claude plugin inbox", () => {
     assert.deepStrictEqual(h.requests.at(-1)!.body, {
       hook_event_name: "PromptSubmit",
       origin: "vibest",
-      execution: 1,
       ids: [1],
     })
     await h.tick()
@@ -568,7 +574,7 @@ describe("Claude plugin inbox", () => {
         reason: "answer",
         last_assistant_message: "typed-answer",
       },
-      { hook_event_name: "PromptSubmit", origin: "vibest", execution: 5, ids: [5] },
+      { hook_event_name: "PromptSubmit", origin: "vibest", ids: [5] },
     ])
   })
 
@@ -586,7 +592,7 @@ describe("Claude plugin inbox", () => {
     const refusals = h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt"))
     assert.deepStrictEqual(
       refusals.map((r) => r.body),
-      [{ hook_event_name: "PromptSubmit", origin: "vibest", execution: 1, refused: true }],
+      [{ hook_event_name: "PromptSubmit", origin: "vibest", ids: [1], refused: true }],
     )
   })
 
@@ -606,9 +612,9 @@ describe("Claude plugin inbox", () => {
     assert.deepStrictEqual(
       h.requests.filter((r) => r.url.endsWith("/api/hook/claude/prompt")).map((r) => r.body),
       [
-        { hook_event_name: "PromptSubmit", origin: "vibest", execution: 1, refused: true },
+        { hook_event_name: "PromptSubmit", origin: "vibest", ids: [1], refused: true },
         { hook_event_name: "PromptSubmit", text: "an unrelated question", origin: "composer" },
-        { hook_event_name: "PromptSubmit", origin: "vibest", execution: 1, ids: [1] },
+        { hook_event_name: "PromptSubmit", origin: "vibest", ids: [1] },
         { hook_event_name: "PromptSubmit", text: "first", origin: "composer" },
       ],
     )
@@ -642,7 +648,7 @@ describe("Claude plugin inbox", () => {
     )
 
     assert.deepStrictEqual(reports, [
-      { hook_event_name: "PromptSubmit", origin: "vibest", execution: 5, refused: true },
+      { hook_event_name: "PromptSubmit", origin: "vibest", ids: [5], refused: true },
       { hook_event_name: "PromptSubmit", text: "QUESTION", origin: "composer" },
       {
         hook_event_name: "ExecutionComplete",
@@ -650,7 +656,7 @@ describe("Claude plugin inbox", () => {
         reason: "answer",
         last_assistant_message: "typed-answer",
       },
-      { hook_event_name: "PromptSubmit", origin: "vibest", execution: 5, ids: [5] },
+      { hook_event_name: "PromptSubmit", origin: "vibest", ids: [5] },
       {
         hook_event_name: "ExecutionComplete",
         session_id: "c1",

@@ -49,7 +49,7 @@ export interface Interface {
   readonly wait: (sessionId: string, process: number | undefined) => Effect.Effect<boolean>
   readonly render: (session: SessionRow, batch: ReadonlyArray<InboxRow>) => Effect.Effect<string>
   readonly stream: (sessionId: string) => Stream.Stream<null>
-  readonly claimRetype: (sessionId: string, execution: number) => Effect.Effect<string | undefined>
+  readonly claimRetype: (sessionId: string) => Effect.Effect<string | undefined>
   readonly undelivered: (session: SessionRow, rows: Undelivered, reason: string) => Effect.Effect<void>
   readonly dropQueue: (session: SessionRow, reason: string) => Effect.Effect<void>
 }
@@ -70,16 +70,12 @@ export const layer = Layer.effect(
     const pulls = (harnessId: string) => harnesses.find(harnessId)?.delivery === "pull"
 
     const handedOver = new Map<string, string>()
-    const handedKey = (sessionId: string | undefined, execution: number) => `${sessionId}:${execution}`
     const waiting = new Map<string, Set<Queue.Queue<null>>>()
 
     const wake = (id: string | undefined) =>
       Effect.sync(() => {
         for (const signal of (id === undefined ? undefined : waiting.get(id)) ?? []) Queue.offerUnsafe(signal, null)
       })
-
-    const forgetHandover = (sessionId: string | undefined, execution: number) =>
-      Effect.sync(() => handedOver.delete(handedKey(sessionId, execution)))
 
     yield* reactor.on(
       [
@@ -88,11 +84,7 @@ export const layer = Layer.effect(
         SessionEvent.ExecutionInterrupted,
         SessionEvent.ExecutionUnresolved,
       ],
-      (event) =>
-        forgetHandover(event.data.sessionId, event.data.executionId).pipe(Effect.andThen(wake(event.data.sessionId))),
-    )
-    yield* reactor.on([SessionEvent.ExecutionStarted], (event) =>
-      forgetHandover(event.data.sessionId, event.data.executionId),
+      (event) => wake(event.data.sessionId),
     )
     yield* reactor.on([SessionEvent.InboxEnqueued], (event) => wake(event.data.sessionId))
 
@@ -134,18 +126,13 @@ export const layer = Layer.effect(
       const session = yield* sessionStore.getSession(sessionId)
 
       if (session === undefined || !pulls(harnessIdOf(session))) return undefined
-      const taken = yield* drain.work(`take inbox of ${sessionId}`, inboxStore.takeInbox(sessionId, process))
+      const rows = yield* drain.work(`take inbox of ${sessionId}`, inboxStore.takeInbox(sessionId, process))
 
-      if (taken === undefined) return undefined
-      const content = yield* render(session, taken.rows)
-      handedOver.set(handedKey(sessionId, taken.execution), content)
+      if (rows === undefined) return undefined
+      const content = yield* render(session, rows)
+      handedOver.set(sessionId, content)
 
-      return {
-        execution: taken.execution,
-        ids: taken.rows.map((r) => r.id),
-        content,
-        detail: detailOf(taken.rows),
-      } satisfies Taken
+      return { ids: rows.map((r) => r.id), content, detail: detailOf(rows) } satisfies Taken
     })
 
     const ready = (sessionId: string, process: number | undefined) =>
@@ -215,11 +202,10 @@ export const layer = Layer.effect(
       }),
     )
 
-    const claimRetype = Effect.fn("Inbox.claimRetype")((sessionId: string, execution: number) =>
+    const claimRetype = Effect.fn("Inbox.claimRetype")((sessionId: string) =>
       Effect.sync(() => {
-        const key = handedKey(sessionId, execution)
-        const content = handedOver.get(key)
-        handedOver.delete(key)
+        const content = handedOver.get(sessionId)
+        handedOver.delete(sessionId)
 
         return content
       }),

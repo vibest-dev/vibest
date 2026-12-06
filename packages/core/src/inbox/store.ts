@@ -8,10 +8,10 @@ import { Database } from "../database/database.ts"
 import { type NewInboxRow } from "../database/rows.ts"
 import { Projectors } from "../reactor.ts"
 import { nextBatch } from "../runtime/batch.ts"
-import { allocateExecution, fromOldProcess, isLiveSession, openExecution, startedAt } from "../session/sql.ts"
+import { fromOldProcess, isLiveSession, openExecution } from "../session/sql.ts"
 import {
+  claimedIds,
   confirm,
-  confirmBatch,
   dropUnsent,
   findSend,
   inboxIn,
@@ -53,7 +53,8 @@ export const make = Effect.gen(function* () {
     Effect.gen(function* () {
       if (!(yield* isLiveSession(sql, sessionId)) || (yield* fromOldProcess(sql, sessionId, process))) return undefined
 
-      if ((yield* openExecution(sql, sessionId)) !== undefined) return undefined
+      if ((yield* openExecution(sql, sessionId)) !== undefined || (yield* claimedIds(sql, sessionId)).length > 0)
+        return undefined
       const pending = yield* findSend(sql, sessionId, "pending")
 
       return pending.length === 0 ? undefined : nextBatch(pending)
@@ -158,11 +159,6 @@ export const make = Effect.gen(function* () {
       confirm(sql, bus, sessionId, execution).pipe(Effect.asVoid, Effect.orDie),
     ),
 
-    confirmBatch: Effect.fn("InboxStore.confirmBatch")(
-      (sessionId: string, execution: number, ids: ReadonlyArray<number>) =>
-        confirmBatch(sql, bus, sessionId, execution, ids).pipe(Effect.asVoid, Effect.orDie),
-    ),
-
     dropUnsent: Effect.fn("InboxStore.dropUnsent")((sessionId: string, reason: string) =>
       dropUnsent(sql, bus, sessionId, reason).pipe(Effect.asVoid, Effect.orDie),
     ),
@@ -175,32 +171,14 @@ export const make = Effect.gen(function* () {
       ).pipe(Effect.orDie),
     ),
 
-    unacceptedBatch: Effect.fn("InboxStore.unacceptedBatch")((sessionId: string, execution: number) =>
-      tx(
-        Effect.gen(function* () {
-          if (
-            (yield* openExecution(sql, sessionId)) !== execution ||
-            (yield* startedAt(sql, sessionId, execution)) !== null
-          )
-            return undefined
-
-          return yield* inboxWhere(
-            sql,
-            sql`m.recipient_session_id = ${sessionId} AND m.status = 'delivering' AND m.recipient_execution_id = ${execution}`,
-          )
-        }),
-      ).pipe(Effect.orDie),
+    claimed: Effect.fn("InboxStore.claimed")((sessionId: string, ids?: ReadonlyArray<number>) =>
+      claimedIds(sql, sessionId, ids).pipe(Effect.orDie),
     ),
 
-    hasUnacceptedPulledBatch: Effect.fn("InboxStore.hasUnacceptedPulledBatch")((sessionId: string, execution: number) =>
-      sql<{ ok: number }>`SELECT 1 AS ok FROM inbox m
-            WHERE m.recipient_session_id = ${sessionId} AND m.status = 'delivering'
-              AND m.recipient_execution_id = ${execution}
-              AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)
-            LIMIT 1`.pipe(
-        Effect.map((rows) => rows.length > 0),
-        Effect.orDie,
-      ),
+    claimants: sql<{ session: string }>`SELECT DISTINCT recipient_session_id AS session FROM inbox
+      WHERE status = 'delivering' AND recipient_execution_id IS NULL`.pipe(
+      Effect.map((rows) => rows.map((r) => r.session)),
+      Effect.orDie,
     ),
 
     inboxReady: Effect.fn("InboxStore.inboxReady")((sessionId: string, process: number | undefined) =>
@@ -216,7 +194,6 @@ export const make = Effect.gen(function* () {
           const batch = yield* takeable(sessionId, process)
 
           if (batch === undefined) return undefined
-          const execution = yield* allocateExecution(sql, publish, sessionId, yield* now)
           yield* moveInbox(
             sql,
             bus,
@@ -225,10 +202,9 @@ export const make = Effect.gen(function* () {
               batch.map((r) => r.id),
             )}`,
             "delivering",
-            { execution },
           )
 
-          return { execution, rows: batch }
+          return batch
         }),
       ).pipe(Effect.orDie),
     ),

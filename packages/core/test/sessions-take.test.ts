@@ -67,71 +67,85 @@ const acceptedFacts = (session: string) =>
   )
 
 describe.concurrent("an idle session takes its next batch", () => {
+  const notStarted = (sessionStore: SessionStore.Interface, entryId: string) =>
+    until(sessionStore.latestReply(entryId), (reply) =>
+      (reply?.failure ?? "").includes("did not start the execution it was sent"),
+    )
+
   test(
-    "a take hands the batch once, opens one execution, and takes nothing while it is open",
+    "a take claims the batch once and opens no execution; its accept opens one and delivers the batch into it",
     Effect.gen(function* () {
-      const { sessionStore, inbox, entryId } = yield* entryAsked
+      const { sessionStore, inbox, entryId, sender } = yield* entryAsked
       const taken = yield* inbox.take(entryId, undefined)
       assert.include(taken!.content, "a question")
-      assert.deepStrictEqual(yield* sessionStore.openExecution(entryId), taken!.execution)
-
-      const statusOf = SqlClient.SqlClient.pipe(
-        Effect.flatMap(
-          (sql) => sql<{ status: string }>`SELECT status FROM inbox
-            WHERE recipient_session_id = ${entryId} AND instr(content, 'a question') > 0`,
-        ),
-        Effect.map((rows) => rows.map((row) => row.status)),
-      )
-
-      assert.deepStrictEqual(yield* statusOf, ["delivering"])
+      assert.isUndefined(yield* sessionStore.openExecution(entryId))
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
       assert.isUndefined(yield* inbox.take(entryId, undefined))
-      assert.isTrue(yield* sessionStore.acceptExecution(entryId, taken!.execution))
-      assert.deepStrictEqual(yield* statusOf, ["delivering"])
+      const execution = yield* sessionStore.acceptClaim(entryId, taken!.ids)
+      assert.isDefined(execution)
+      assert.strictEqual(yield* sessionStore.openExecution(entryId), execution)
+      assert.isTrue(yield* sessionStore.executionAccepted(entryId))
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered"])
     }),
   )
 
   test(
-    "a wait answers ready at once for a takeable batch, holds while an execution is open, and gives up after 25 s",
+    "a wait answers ready at once for a takeable batch, holds while a claim is open, and gives up after 25 s",
     Effect.gen(function* () {
-      const { sessionStore, inbox, entryId } = yield* entryAsked
+      const { inbox, entryId } = yield* entryAsked
       assert.isTrue(yield* inbox.wait(entryId, undefined))
-      const { execution } = (yield* inbox.take(entryId, undefined))!
+      yield* inbox.take(entryId, undefined)
       const held = yield* Effect.forkChild(inbox.wait(entryId, undefined))
       yield* TestClock.adjust("24 seconds")
       assert.isUndefined(held.pollUnsafe())
       yield* TestClock.adjust("2 seconds")
       assert.isFalse(yield* Fiber.join(held))
-      assert.isTrue(yield* sessionStore.acceptExecution(entryId, execution))
     }),
   )
 
   test(
-    "accepting an execution twice changes nothing, and accepting a closed one opens nothing",
+    "accepting a claim twice changes nothing, and accepting a claim already delivered opens nothing",
     Effect.gen(function* () {
       const { sessionStore, inbox, entryId } = yield* entryAsked
-      const { execution } = (yield* inbox.take(entryId, undefined))!
-      assert.isTrue(yield* sessionStore.acceptExecution(entryId, execution))
-      assert.isTrue(yield* sessionStore.acceptExecution(entryId, execution))
+      const { ids } = (yield* inbox.take(entryId, undefined))!
+      const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
+      assert.isUndefined(yield* sessionStore.acceptClaim(entryId, ids))
       assert.strictEqual(yield* acceptedFacts(entryId), 1)
       yield* sessionStore.closeExecution(entryId, execution, "completed", {})
-      assert.isFalse(yield* sessionStore.acceptExecution(entryId, execution))
+      assert.isUndefined(yield* sessionStore.acceptClaim(entryId, ids))
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
     }),
   )
 
   test(
-    "a batch the harness never accepts ends not_started and is not recorded as failed",
+    "a claim the harness never accepts ends in a not_started execution, its rows stay delivering, and a late accept is refused",
     Effect.gen(function* () {
-      const { sessionStore, sessions, inbox, entryId, sender } = yield* entryAsked
-      const { execution } = (yield* inbox.take(entryId, undefined))!
+      const { sessionStore, inbox, entryId, sender } = yield* entryAsked
+      const { ids } = (yield* inbox.take(entryId, undefined))!
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
       yield* TestClock.adjust("9 seconds")
-      yield* sessions.check(entryId)
-      yield* until(sessionStore.getSession(entryId), (row) => row?.openExecution == null)
+      yield* notStarted(sessionStore, entryId)
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
-      assert.isFalse(yield* sessionStore.acceptExecution(entryId, execution))
-      assert.include((yield* sessionStore.latestReply(entryId))?.failure, "did not start the execution it was sent")
+      assert.isUndefined(yield* sessionStore.acceptClaim(entryId, ids))
+    }),
+  )
+
+  test(
+    "a claim waits through a long typed execution and expires only once the session is idle again",
+    Effect.gen(function* () {
+      const { sessionStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      const { ids } = (yield* inbox.take(entryId, undefined))!
+      yield* sessions.userPrompt(entryId, "a long typed question")
+      const typed = (yield* sessionStore.openExecution(entryId))!
+      yield* TestClock.adjust("60 seconds")
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
+      yield* sessionStore.closeExecution(entryId, typed, "completed", {})
+      yield* TestClock.adjust("7 seconds")
+      assert.isUndefined(yield* sessionStore.openExecution(entryId))
+      const accepted = (yield* sessionStore.acceptClaim(entryId, ids))!
+      assert.isAbove(accepted, typed)
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered"])
     }),
   )
 
@@ -140,10 +154,10 @@ describe.concurrent("an idle session takes its next batch", () => {
     Effect.gen(function* () {
       const { sessions, inbox, entryId } = yield* entryAsked
       const herdr = yield* FakeRuntime
-      const { execution } = (yield* inbox.take(entryId, undefined))!
-      yield* sessions.typeTaken(entryId, execution)
+      const { ids } = (yield* inbox.take(entryId, undefined))!
+      yield* sessions.typeTaken(entryId, ids)
       const restarted = yield* restartSessions
-      yield* restarted.typeTaken(entryId, execution)
+      yield* restarted.typeTaken(entryId, ids)
       const typed = yield* herdr.callsTo("send")
       assert.lengthOf(
         typed.filter((c) => c.text?.includes("a question")),
@@ -157,16 +171,18 @@ describe.concurrent("an idle session takes its next batch", () => {
     Effect.gen(function* () {
       const { sessionStore, inboxStore, sessions, entryId, sender } = yield* entryAsked
       const herdr = yield* FakeRuntime
-      const taken = (yield* inboxStore.takeInbox(entryId, undefined))!
-      yield* sessions.typeTaken(entryId, taken.execution)
+      const rows = (yield* inboxStore.takeInbox(entryId, undefined))!
+      yield* sessions.typeTaken(
+        entryId,
+        rows.map((r) => r.id),
+      )
       const typed = yield* herdr.callsTo("send")
       assert.lengthOf(
         typed.filter((c) => c.text?.includes("a question")),
         0,
       )
       yield* TestClock.adjust("9 seconds")
-      yield* sessions.check(entryId)
-      yield* until(sessionStore.getSession(entryId), (row) => row?.openExecution == null)
+      yield* notStarted(sessionStore, entryId)
       assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
       assert.isUndefined(yield* sessionStore.openExecution(entryId))
     }),
@@ -177,10 +193,10 @@ describe.concurrent("an idle session takes its next batch", () => {
     Effect.gen(function* () {
       const { sessionStore, sessions, inbox, entryId } = yield* entryAsked
       const herdr = yield* FakeRuntime
-      const { execution } = (yield* inbox.take(entryId, undefined))!
-      yield* sessionStore.acceptExecution(entryId, execution)
+      const { ids } = (yield* inbox.take(entryId, undefined))!
+      const execution = (yield* sessionStore.acceptClaim(entryId, ids))!
       yield* sessionStore.closeExecution(entryId, execution, "completed", {})
-      yield* sessions.typeTaken(entryId, execution)
+      yield* sessions.typeTaken(entryId, ids)
       const typed = yield* herdr.callsTo("send")
       assert.lengthOf(
         typed.filter((c) => c.text?.includes("a question")),
@@ -199,40 +215,39 @@ describe.concurrent("an idle session takes its next batch", () => {
       yield* inboxStore.insertSend(entryId, "a third question", { type: "agent", session: sender })
       const taken = (yield* inbox.take(entryId, undefined))!
       assert.lengthOf(taken.ids, 3)
-      yield* sessions.typeTaken(entryId, taken.execution)
+      yield* sessions.typeTaken(entryId, taken.ids)
       const typed = (yield* herdr.callsTo("send")).map((c) => c.text)
       assert.deepStrictEqual(typed.at(-1), taken.content)
     }),
   )
 
   test(
-    "typing the refused batch leaves the execution unaccepted until the harness reports it",
+    "a typed prompt during a claim opens its own execution, and the claim's accept joins the execution still open",
     Effect.gen(function* () {
-      const { sessionStore, sessions, inbox, entryId } = yield* entryAsked
-      const { execution } = (yield* inbox.take(entryId, undefined))!
-      yield* sessions.typeTaken(entryId, execution)
-      assert.isFalse(yield* sessionStore.executionAccepted(entryId))
+      const { sessionStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      const { ids } = (yield* inbox.take(entryId, undefined))!
+      yield* sessions.typeTaken(entryId, ids)
+      assert.isUndefined(yield* sessionStore.openExecution(entryId))
       yield* sessions.userPrompt(entryId, "a question")
-      assert.isFalse(yield* sessionStore.executionAccepted(entryId))
-      assert.deepStrictEqual(yield* sessionStore.openExecution(entryId), execution)
-      yield* sessionStore.acceptExecution(entryId, execution)
-      assert.isTrue(yield* sessionStore.executionAccepted(entryId))
+      const typed = (yield* sessionStore.openExecution(entryId))!
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
+      assert.strictEqual(yield* sessionStore.acceptClaim(entryId, ids), typed)
+      assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivered"])
     }),
   )
 
   for (const status of ["working", "blocked", "unknown"] as const) {
     test(
-      `a pulled batch the harness never accepted is not accepted by a ${status} runtime state`,
+      `a claim the harness never accepted is not accepted by a ${status} runtime state`,
       Effect.gen(function* () {
         const { sessionStore, sessions, inbox, entryId, sender } = yield* entryAsked
         const herdr = yield* FakeRuntime
         yield* inbox.take(entryId, undefined)
         yield* herdr.updateAgent("test/coord", (agent) => ({ ...agent, status, seq: agent.seq + 1 }))
         yield* sessions.check(entryId)
-        assert.isFalse(yield* sessionStore.executionAccepted(entryId))
+        assert.isUndefined(yield* sessionStore.openExecution(entryId))
         yield* TestClock.adjust("9 seconds")
-        yield* sessions.check(entryId)
-        yield* until(sessionStore.getSession(entryId), (row) => row?.openExecution == null)
+        yield* notStarted(sessionStore, entryId)
         assert.deepStrictEqual(yield* inboxStatuses(sender), ["delivering"])
         assert.isUndefined(yield* sessionStore.openExecution(entryId))
       }),

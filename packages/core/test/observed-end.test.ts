@@ -26,6 +26,14 @@ const observedEnd = (harness: string, payload: Schema.JsonObject) =>
 const executionComplete = (reply: string, execution?: number, reason = "answer") =>
   JSON.stringify({ hook_event_name: "ExecutionComplete", reason, last_assistant_message: reply, execution })
 
+const promptSubmit = (body: Schema.JsonObject) => JSON.stringify({ hook_event_name: "PromptSubmit", ...body })
+
+const repliesSince = (id: string, from: number) =>
+  Effect.flatMap(SqlClient.SqlClient, (sql) =>
+    sql<{ id: number; outcome: string | null; reply: string | null }>`SELECT id, outcome, reply FROM execution
+      WHERE session_id = ${id} AND id >= ${from} ORDER BY id`.pipe(Effect.orDie),
+  )
+
 const ends = (id: string) =>
   eventsOf(id).pipe(
     Effect.map((rows) =>
@@ -102,7 +110,7 @@ describe("observed execution end", () => {
   )
 
   test(
-    "an unkeyed end between inbox take and PromptSubmit does not settle the unaccepted pulled execution",
+    "an unkeyed end between a take and its accept closes nothing, and the accept opens the batch's own execution",
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const inbox = yield* Inbox.Service
@@ -113,25 +121,68 @@ describe("observed execution end", () => {
       yield* integration.executionEnd(who, executionComplete("Turn 1 answer", first))
       yield* inboxStore.insertSend(id, "Turn 2 question")
       const taken = (yield* inbox.take(id, row.process?.id))!
-      assert.strictEqual(taken.execution, first + 1)
       yield* integration.executionEnd(who, executionComplete("Late unkeyed background note"))
-      assert.strictEqual(yield* sessionStore.openExecution(id), taken.execution)
-      yield* integration.prompt(
-        who,
-        JSON.stringify({
-          hook_event_name: "PromptSubmit",
-          origin: "vibest",
-          execution: taken.execution,
-          ids: taken.ids,
-        }),
-      )
-      yield* integration.executionEnd(who, executionComplete("Real Turn 2 answer", taken.execution))
+      assert.isUndefined(yield* sessionStore.openExecution(id))
+      const accepted = yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids }))
+      assert.deepStrictEqual(accepted, { execution: first + 1 })
+      yield* integration.executionEnd(who, executionComplete("Real Turn 2 answer", first + 1))
       assert.strictEqual(yield* replyOf(id), "Real Turn 2 answer")
 
-      const [delivered] = yield* sql<{ status: string }>`SELECT status FROM inbox
+      const [delivered] = yield* sql<{ status: string; execution: number }>`SELECT status,
+          recipient_execution_id AS execution FROM inbox
         WHERE recipient_session_id = ${id} AND content = 'Turn 2 question'`
 
-      assert.strictEqual(delivered?.status, "delivered")
+      assert.deepStrictEqual(delivered, { status: "delivered", execution: first + 1 })
+    }),
+    { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
+  )
+
+  test(
+    "a prompt typed while a batch is claimed is its own execution, the batch's accept opens the next, and each keeps its reply",
+    Effect.gen(function* () {
+      const inbox = yield* Inbox.Service
+      const integration = yield* Integration.Service
+      const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
+      const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
+      yield* integration.executionEnd(who, executionComplete("Turn 1 answer", (yield* sessionStore.openExecution(id))!))
+      yield* inboxStore.insertSend(id, "BATCH")
+      const taken = (yield* inbox.take(id, row.process?.id))!
+      yield* integration.prompt(who, promptSubmit({ origin: "composer", text: "a typed question" }))
+      const typed = (yield* sessionStore.openExecution(id))!
+      yield* integration.executionEnd(who, executionComplete("TYPED-ANSWER"))
+      assert.isUndefined(yield* sessionStore.openExecution(id))
+      const batch = (yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids })))!.execution
+      assert.isAbove(batch, typed)
+      yield* integration.executionEnd(who, executionComplete("BATCH-ANSWER", batch))
+      assert.deepStrictEqual(yield* repliesSince(id, typed), [
+        { id: typed, outcome: "completed", reply: "TYPED-ANSWER" },
+        { id: batch, outcome: "completed", reply: "BATCH-ANSWER" },
+      ])
+      assert.strictEqual((yield* sessionStore.latestReply(id))?.text, "BATCH-ANSWER")
+    }),
+    { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
+  )
+
+  test(
+    "a refused batch retyped behind the person's own prompt is accepted after it and keeps its own reply",
+    Effect.gen(function* () {
+      const inbox = yield* Inbox.Service
+      const integration = yield* Integration.Service
+      const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
+      const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
+      yield* integration.executionEnd(who, executionComplete("Turn 1 answer", (yield* sessionStore.openExecution(id))!))
+      yield* inboxStore.insertSend(id, "BATCH")
+      const taken = (yield* inbox.take(id, row.process?.id))!
+      yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids, refused: true }))
+      yield* integration.prompt(who, promptSubmit({ origin: "composer", text: "an unrelated question" }))
+      const typed = (yield* sessionStore.openExecution(id))!
+      yield* integration.executionEnd(who, executionComplete("UNRELATED-ANSWER"))
+      const batch = (yield* integration.prompt(who, promptSubmit({ origin: "vibest", ids: taken.ids })))!.execution
+      yield* integration.executionEnd(who, executionComplete("BATCH-ANSWER", batch))
+      assert.deepStrictEqual(yield* repliesSince(id, typed), [
+        { id: typed, outcome: "completed", reply: "UNRELATED-ANSWER" },
+        { id: batch, outcome: "completed", reply: "BATCH-ANSWER" },
+      ])
     }),
     { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
   )
@@ -143,23 +194,14 @@ describe("observed execution end", () => {
       const integration = yield* Integration.Service
       const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
-      const first = (yield* sessionStore.openExecution(id))!
-      yield* integration.executionEnd(who, executionComplete("Turn 1 answer", first))
+      yield* integration.executionEnd(who, executionComplete("Turn 1 answer", (yield* sessionStore.openExecution(id))!))
       yield* inboxStore.insertSend(id, "Hold until stopped")
-      const taken = (yield* inbox.take(id, row.process?.id))!
-      yield* integration.prompt(
-        who,
-        JSON.stringify({
-          hook_event_name: "PromptSubmit",
-          origin: "composer",
-          text: "Hold until stopped",
-        }),
-      )
+      yield* inbox.take(id, row.process?.id)
+      yield* integration.prompt(who, promptSubmit({ origin: "composer", text: "Hold until stopped" }))
       yield* integration.executionEnd(who, executionComplete("", undefined, "aborted"))
       assert.isUndefined(yield* sessionStore.openExecution(id))
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "interrupted")
       assert.strictEqual(yield* replyOf(id), "")
-      assert.strictEqual(taken.execution, first + 1)
     }),
     { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
   )
