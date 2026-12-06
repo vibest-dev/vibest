@@ -29,6 +29,7 @@
       ],
       "outputs": ["dist/**", "bin/vibest", "harnesses/**"]
     },
+    "vibest-herdr-app#build": { "outputs": ["dist/**"] },
     "@vibest/harness-claude#build": { "cache": false },
     "@vibest/harness-cursor#build": { "cache": false },
     "@vibest/harness-agy#build": { "cache": false },

@@ -1,0 +1,92 @@
+import { EditorState, TextView, v_flex } from "gpui-base"
+import { type Color, type Element } from "gpui-kit"
+import { settings, theme } from "herdr"
+
+import { fontSize } from "./text-size.ts"
+
+export interface Loaded {
+  state: EditorState | null
+  markdown: string | null
+  rawText: string | null
+  imagePath: string | null
+  message: string
+}
+
+export interface EditorStateOptions {
+  readonly softWrap?: boolean
+  readonly languageOverride?: string
+}
+
+export const codeFont = (): string => String(settings().font_family ?? "")
+
+export const markdownView = (id: string, text: string, color: Color): Element =>
+  v_flex()
+    .id(`${id}-scroll`)
+    .size_full()
+    .min_h(0)
+    .overflow_y_scrollbar()
+    .px(20)
+    .py(16)
+    .text_size(fontSize())
+    .text_color(color)
+    .child(TextView.markdown(id, text).selectable(true))
+
+export const isMarkdown = (path: string): boolean => /\.(md|markdown|mdx)$/i.test(path)
+
+const LANG = new Map<string, string>([
+  ["ts", "js"],
+  ["tsx", "js"],
+  ["mts", "js"],
+  ["cts", "js"],
+  ["jsx", "js"],
+  ["mjs", "js"],
+  ["cjs", "js"],
+  ["toml", "yaml"],
+  ["yml", "yaml"],
+  ["jsonc", "json"],
+  ["svelte", "html"],
+  ["vue", "html"],
+  ["md", "markdown"],
+  ["markdown", "markdown"],
+  ["mdx", "markdown"],
+  ["zsh", "bash"],
+  ["sh", "bash"],
+])
+
+const MAX_CHARS = 400000
+
+export const editorState = (path: string, text: string, options?: EditorStateOptions): EditorState => {
+  const t = theme()
+  const ext = (path.includes(".") ? (path.split(".").pop() ?? "txt") : "txt").toLowerCase()
+  const language = options?.languageOverride ?? LANG.get(ext) ?? ext
+
+  return EditorState.new({
+    language,
+    readonly: true,
+    font_family: codeFont(),
+    font_size: fontSize(),
+    value: text.length > MAX_CHARS ? `${text.slice(0, MAX_CHARS)}\n… (file truncated)` : text,
+    soft_wrap: options?.softWrap ?? true,
+    syntax: {
+      keyword: t.ansi5,
+      string: t.ansi2,
+      comment: t.dim,
+      function: t.ansi4,
+      type: t.ansi3,
+      number: t.ansi1,
+      constant: t.ansi6,
+      variable: t.foreground,
+      operator: t.ansi6,
+      punctuation: t.muted,
+      boolean: t.ansi1,
+      "string.escape": t.ansi6,
+      heading: t.ansi4,
+      strong: t.foreground,
+      emphasis: t.ansi5,
+      code: t.ansi2,
+      quote: t.muted,
+      list: t.ansi6,
+      link: t.accent ?? t.ansi4,
+    },
+  })
+}
