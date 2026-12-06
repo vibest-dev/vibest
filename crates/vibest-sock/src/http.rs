@@ -277,7 +277,7 @@ fn decode_chunked(mut rest: &[u8]) -> Result<Vec<u8>, RequestError> {
     }
 }
 
-pub fn parse_response(mut buf: &[u8]) -> Result<Response, RequestError> {
+fn parse_response(mut buf: &[u8]) -> Result<Response, RequestError> {
     loop {
         let head_end = buf
             .windows(4)
