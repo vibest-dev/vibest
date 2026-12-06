@@ -8,7 +8,7 @@ import { VibestApi } from "@vibest/protocol/api"
 import { EdgeMutual } from "@vibest/protocol/schemas"
 import { Credential, Generate, Integration } from "@vibest/schema/provider"
 import { FakeRuntime, makeRepository, until } from "@vibest/testkit/fakes"
-import { asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
+import { asClaimedEntry, asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Effect, Schema, Stream } from "effect"
 
 const attempt = { integrationID: Integration.ID.make("x"), attemptID: Integration.AttemptID.make("con_a") }
@@ -26,23 +26,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
 
-      const asEntryPane = (root: string, paneId: string) =>
-        Effect.gen(function* () {
-          const raw = yield* client
-
-          const launched = yield* asCli(raw, root)["server.session"]["session.claim"]({
-            payload: {
-              agent: "coordinator",
-              harness: "pi",
-              fresh: false,
-              terminal: { id: `test/${paneId}` },
-            },
-          })
-
-          return yield* asSession(raw, launched.sessionId, root)
-        })
-
-      const a = yield* asEntryPane(repo, "p1")
+      const a = yield* asClaimedEntry(repo, "p1")
 
       const { id } = yield* a["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
@@ -171,6 +155,10 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["automation.get", c["server.automation"]["automation.get"]({ params: { id: "a" } })],
         ["automation.pause", c["server.automation"]["automation.pause"]({ params: { id: "a" } })],
         ["automation.resume", c["server.automation"]["automation.resume"]({ params: { id: "a" } })],
+        [
+          "automation.update",
+          c["server.automation"]["automation.update"]({ params: { id: "a" }, payload: { code: "return 1" } }),
+        ],
         ["automation.remove", c["server.automation"]["automation.remove"]({ params: { id: "a" } })],
         ["automation.tick", c["server.automation"]["automation.tick"]({})],
         ["automation.runNow", c["server.automation"]["automation.runNow"]({ params: { id: "a" } })],

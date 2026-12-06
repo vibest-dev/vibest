@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use vibest_api::Client;
-use vibest_api_types::{
+use vibest_api::types::{
     HarnessInstallRequest, HarnessSetupQuery, HarnessSetupResponse, HarnessSetupResponseItem,
     endpoints,
 };

@@ -9,13 +9,12 @@ import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
 import type { SendBody, RunPayload } from "@vibest/protocol/payloads"
 import { REMOTE_BY_USER, REMOTE_PROJECT_HEADER } from "@vibest/protocol/protocol"
-import { AmbiguousSession } from "@vibest/schema/session"
 import { Context, Effect, Layer, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import { Inbound } from "../machine/inbound.ts"
 import { Kind } from "../machine/kind.ts"
-import { type At, ListScope, Remote } from "../machine/remote.ts"
+import { type At, type Links, ListScope, Remote } from "../machine/remote.ts"
 import * as CallerChecks from "./caller.ts"
 
 type Routed =
@@ -185,32 +184,20 @@ const makeRouting = Effect.gen(function* () {
 
           const localLookup = yield* Effect.result(sessionStore.resolveSession(p.id))
 
-          if (Predicate.isTagged(localLookup, "Success"))
-            return yield* new AmbiguousSession({
-              prefix: p.id,
-              matches: [localLookup.success, ...remoteMatches.map((m) => m.session)],
-            })
+          const match = yield* CallerChecks.oneRemoteMatch(
+            p.id,
+            CallerChecks.localMatches(localLookup),
+            remoteMatches,
+            (m) => m.session,
+          )
 
-          if (Predicate.isTagged(localLookup.failure, "AmbiguousSession"))
-            return yield* new AmbiguousSession({
-              prefix: p.id,
-              matches: [...localLookup.failure.matches, ...remoteMatches.map((m) => m.session)],
-            })
-
-          if (remoteMatches.length > 1)
-            return yield* new AmbiguousSession({
-              prefix: p.id,
-              matches: remoteMatches.map((m) => m.session),
-            })
-
-          const [match] = remoteMatches
-          const machineRow = yield* remoteStore.machineWithRemote(match!.remote)
+          const machineRow = yield* remoteStore.machineWithRemote(match.remote)
 
           if (machineRow === undefined) return yield* local(p.id)
 
           return yield* forwardSend(
             p,
-            { machine: machineRow.name, id: match!.session },
+            { machine: machineRow.name, id: match.session },
             caller.projectId,
             REMOTE_BY_USER,
             caller.sessionId,
@@ -232,17 +219,8 @@ const makeRouting = Effect.gen(function* () {
         ),
     },
 
-    runOn: (
-      machine: string,
-      input: RunPayload,
-      session: string,
-      project: string,
-      links: {
-        readonly from: ReadonlyArray<string>
-        readonly to: ReadonlyArray<string>
-        readonly with: ReadonlyArray<string>
-      },
-    ) => remote.run(machine, input, { project, session }, links),
+    runOn: (machine: string, input: RunPayload, session: string, project: string, links: Links) =>
+      remote.run(machine, input, { project, session }, links),
   }
 })
 

@@ -149,13 +149,7 @@ export const CURSOR: HarnessDefinition = {
 }
 
 export const PULLING_PI: HarnessDefinition = { ...PI, id: "pulling-pi", delivery: "pull" }
-
-export const PULLING_CLAUDE: HarnessDefinition = {
-  ...CLAUDE,
-  id: "pulling-claude",
-  delivery: "pull",
-  reportsEndPerTurn: true,
-}
+export const PULLING_CLAUDE: HarnessDefinition = { ...CLAUDE, id: "pulling-claude", delivery: "pull" }
 
 export const FIRST_IN_ARGV: HarnessDefinition = {
   ...CURSOR,

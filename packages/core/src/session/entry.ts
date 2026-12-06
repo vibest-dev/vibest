@@ -30,12 +30,26 @@ import { formatTerminal, machinesListing, type Runtime, Runtimes, type Terminal 
 import { KEY_ENV } from "../secret/store.ts"
 import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
-import { HARNESS_EXIT_WAIT, stopAgent } from "./release.ts"
+import { stopAgent } from "./release.ts"
 import { SessionStore } from "./store.ts"
 
 export * as SessionLaunch from "./entry.ts"
 
 export const PRESENT_TIMEOUT = Duration.seconds(5)
+
+const present = (
+  rt: Pick<Runtime, "present">,
+  terminal: Parameters<NonNullable<Runtime["present"]>>[0],
+  info: Readonly<Record<string, string>>,
+) =>
+  rt.present === undefined
+    ? Effect.void
+    : rt.present(terminal, info).pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
+
+const routingOf = (decision: Omit<Parameters<typeof describeRun>[0], "harness">, harness: string) =>
+  Object.keys(decision.decidedBy).length === 0
+    ? undefined
+    : describeRun({ harness, provider: decision.provider, model: decision.model, decidedBy: decision.decidedBy })
 
 export class SessionRunning extends Schema.TaggedError<SessionRunning>()("SessionRunning", {
   sessionId: Schema.String,
@@ -221,7 +235,6 @@ const make = Effect.gen(function* () {
         pid: pidOf(session),
         detach: sessionStore.detachSession(session.id, runtime, place.target),
         reattach: sessionStore.reattachSession(session.id),
-        wait: HARNESS_EXIT_WAIT,
       }).pipe(Effect.provideService(Bus.Service, bus), Effect.provideService(Processes.Service, processes))
     })
 
@@ -340,8 +353,7 @@ const make = Effect.gen(function* () {
               const existing = yield* targetSession(id, input.sessionId, fresh)
               yield* ensureNotRunning(existing, undefined, input.move === true)
 
-              const sessionId =
-                existing === undefined ? yield* sessionStore.allocateSessionId().pipe(Effect.orDie) : existing.id
+              const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
 
               const openCwd = yield* sessionCwd(existing, root)
               const title = existing?.name || entryLabel(root)
@@ -393,10 +405,7 @@ const make = Effect.gen(function* () {
                   Effect.uninterruptible,
                 )
 
-              if (rt.present !== undefined)
-                yield* rt
-                  .present(pane, { session: claimed.sessionId, projectId: id, title })
-                  .pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
+              yield* present(rt, pane, { session: claimed.sessionId, projectId: id, title })
 
               return { ...claimed, runtime: runtimeEnv(rt.id, pane) }
             }),
@@ -412,15 +421,7 @@ const make = Effect.gen(function* () {
       const sessionId = claimedId
       yield* run(pane, command).pipe(Effect.mapError((error) => new LaunchFailed({ message: error.message })))
 
-      const routing =
-        Object.keys(decision.decidedBy).length === 0
-          ? undefined
-          : describeRun({
-              harness: chosen,
-              provider: decision.provider,
-              model: decision.model,
-              decidedBy: decision.decidedBy,
-            })
+      const routing = routingOf(decision, chosen)
 
       return {
         sessionId,
@@ -479,15 +480,7 @@ const make = Effect.gen(function* () {
     const chosenHarness = decision.harness
     const agent = chosenAgent.id
 
-    const routing =
-      Object.keys(decision.decidedBy).length === 0
-        ? undefined
-        : describeRun({
-            harness: chosenHarness,
-            provider: decision.provider,
-            model: decision.model,
-            decidedBy: decision.decidedBy,
-          })
+    const routing = routingOf(decision, chosenHarness)
 
     return yield* projectLocked.withLock(projectId)(
       Effect.gen(function* () {
@@ -551,10 +544,7 @@ const make = Effect.gen(function* () {
 
         if (claimed === undefined) return yield* Effect.die("launch command returned without a session")
 
-        if (rt.present !== undefined)
-          yield* rt
-            .present(terminal, { session: claimed.sessionId, projectId, title })
-            .pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
+        yield* present(rt, terminal, { session: claimed.sessionId, projectId, title })
 
         const [file, ...args] = yield* Launch.launchLine(command).pipe(
           Effect.mapError((e) => new LaunchFailed({ message: e.message })),

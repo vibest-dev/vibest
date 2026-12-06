@@ -1,120 +1,35 @@
+import { Context, Option } from "effect"
 import type { HttpApi, HttpApiEndpoint, HttpApiGroup } from "effect/http-api"
 
-import type { VibestApi } from "./api.ts"
-
-type Access = "open" | "session" | "agent" | "owner" | "user" | "cli" | "self" | "remote"
+import { type DefinedEndpoint, VibestApi } from "./api.ts"
+import { type Access, AccessAnnotation, type AccessLevel, CodeModeAnnotation, type CodeModeOffer } from "./endpoint.ts"
 
 type ApiGroups<A> = A extends HttpApi.HttpApi<infer _Id, infer G> ? G : never
 
 export type EndpointId = HttpApiEndpoint.Identifier<HttpApiGroup.Endpoints<ApiGroups<VibestApi>>>
 
-export const ACCESS = {
-  "daemon.ping": ["open", "remote"],
-  "server.concurrency": "open",
-  "server.requests": "open",
-  "daemon.stop": "cli",
-  "project.open": ["user", "remote"],
-  "project.create": "user",
-  "project.move": "user",
-  "project.archive": "user",
-  "project.list": "user",
-  "project.info": "agent",
-  "project.search": "agent",
-  "project.clone": ["agent", "remote"],
-  "session.list": ["agent", "remote"],
-  "session.get": ["agent", "remote"],
-  "session.peek": ["owner", "remote"],
-  "session.run": "agent",
-  "session.launch": ["user", "remote"],
-  "session.attach": "cli",
-  "session.claim": "cli",
-  "session.send": ["owner", "session", "remote"],
-  "session.interrupt": ["owner", "remote"],
-  "session.stop": ["owner", "remote"],
-  "session.handoff": "owner",
-  "session.archive": ["owner", "remote"],
-  "session.link": "agent",
-  "session.unlink": "agent",
-  "session.seen": "user",
-  "inbox.take": "session",
-  "inbox.wait": "session",
-  "inbox.subscribe": "session",
-  "hook.ready": "session",
-  "hook.prompt": "session",
-  "hook.executionEnd": "session",
-  "hook.guard": "session",
-  "worktree.list": ["open", "remote"],
-  "agent.list": ["open", "remote"],
-  "agent.outdated": "user",
-  "agent.restart": "user",
-  "harness.list": ["open", "remote"],
-  "harness.setup": "user",
-  "harness.install": "user",
-  "runtime.doctor": "open",
-  "plugin.list": "open",
-  "mcp.list": "agent",
-  "mcp.add": "user",
-  "mcp.remove": "user",
-  "mcp.connect": "agent",
-  "mcp.disconnect": "agent",
-  "mcp.tools": "agent",
-  "mcp.search": "agent",
-  "mcp.describe": "agent",
-  "mcp.call": "agent",
-  "mcp.events": "agent",
-  "mcp.skills": "agent",
-  "mcp.read": "agent",
-  "codemode.execute": "agent",
-  "codemode.declarations": "agent",
-  "subscription.list": "open",
-  "machine.list": "user",
-  "machine.add": "user",
-  "machine.load": ["cli", "remote"],
-  "machine.remove": "user",
-  "remote.hello": "remote",
-  "remote.sessionSync": "remote",
-  "remote.sessionReconcile": "remote",
-  "remote.outbox": "remote",
-  "remote.ack": "remote",
-  "remote.link": "remote",
-  "remote.unlink": "remote",
-  "event.subscribe": "user",
-  "watch.subscribe": ["user", "remote"],
-  "integration.list": "agent",
-  "integration.connectKey": "user",
-  "integration.oauthConnect": "user",
-  "integration.oauthStatus": "user",
-  "integration.oauthComplete": "user",
-  "integration.oauthCancel": "user",
-  "experimental.generate.decisions": "agent",
-  "credential.list": "agent",
-  "credential.activate": "user",
-  "credential.remove": "user",
-  "secret.list": "agent",
-  "secret.set": "user",
-  "secret.remove": "user",
-  "secret.reveal": "user",
-  "secret.read": "agent",
-  "secret.write": "agent",
-  "automation.create": "agent",
-  "automation.list": "agent",
-  "automation.get": "agent",
-  "automation.pause": "agent",
-  "automation.resume": "agent",
-  "automation.remove": "agent",
-  "automation.tick": "agent",
-  "automation.runNow": "agent",
-  "issue.create": "agent",
-  "issue.update": "agent",
-  "issue.list": "agent",
-  "issue.get": "agent",
-  "attention.open": "agent",
-  "attention.reply": "user",
-  "attention.resolve": "agent",
-  "attention.list": "agent",
-} as const satisfies Record<EndpointId, Access | readonly Access[]>
+type AccessTable = { readonly [E in DefinedEndpoint as E["identifier"]]: E["~access"] }
 
-const kindsOf = (access: Access | readonly Access[]): ReadonlyArray<Access> => [access].flat()
+const endpoints = Object.values(VibestApi.groups).flatMap((group) => Object.values(group.endpoints))
+
+function accessTable(): AccessTable
+function accessTable(): Readonly<Record<string, AccessLevel>> {
+  return Object.fromEntries(
+    endpoints.map((endpoint) => [endpoint.identifier, Context.get(endpoint.annotations, AccessAnnotation)]),
+  )
+}
+
+export const ACCESS = accessTable() satisfies Record<EndpointId, AccessLevel>
+
+export const CODEMODE: ReadonlyMap<string, CodeModeOffer> = new Map(
+  endpoints.flatMap((endpoint) =>
+    Option.toArray(Context.getOption(endpoint.annotations, CodeModeAnnotation)).map(
+      (offer): [string, CodeModeOffer] => [endpoint.identifier, offer],
+    ),
+  ),
+)
+
+const kindsOf = (access: AccessLevel): ReadonlyArray<Access> => [access].flat()
 
 const callsFor = (kind: Access): ReadonlyArray<string> =>
   Object.entries(ACCESS)

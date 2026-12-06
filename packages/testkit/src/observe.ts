@@ -109,20 +109,9 @@ export const replyOf = (id: string) =>
     const sql = yield* SqlClient.SqlClient
 
     const [row] = yield* sql<{ reply: string | null }>`SELECT reply FROM execution
-      WHERE session_id = ${id} AND outcome IS NOT NULL
-      ORDER BY coalesce(ended_at, booked_at) DESC, id DESC LIMIT 1`.pipe(Effect.orDie)
+      WHERE session_id = ${id} AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1`.pipe(Effect.orDie)
 
     return row?.reply ?? undefined
-  })
-
-export const lastSentBy = (id: string) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient
-
-    const [row] = yield* sql<{ id: number; status: string; content: string }>`SELECT id, status, content FROM inbox
-        WHERE sender_session_id = ${id} OR about_session_id = ${id} ORDER BY id DESC LIMIT 1`.pipe(Effect.orDie)
-
-    return row
   })
 
 export const EXECUTIONS = `(SELECT t.id, t.session_id, t.started_at, t.ended_at,

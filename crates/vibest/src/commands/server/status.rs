@@ -2,7 +2,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
-use vibest_sock::{log_path_in, socket_path_in, vibest_home};
+use vibest_api::{log_path_in, socket_path_in, vibest_home};
 
 use crate::rpc::{write_json_line, write_stderr_line};
 

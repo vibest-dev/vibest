@@ -11,6 +11,7 @@ import {
   Effect,
   FiberMap,
   FiberSet,
+  FileSystem,
   Layer,
   Option,
   Path,
@@ -21,17 +22,21 @@ import {
 
 import { sessionMcpScope } from "../agent/mcp-scope.ts"
 import { Agents } from "../agent/registry.ts"
+import { AttentionStore } from "../attention/store.ts"
 import { CodeMode } from "../codemode.ts"
 import { PlatformNode } from "../effect/platform.ts"
 import { Mcp } from "../mcp.ts"
+import { locateProject, resolveProject } from "../project/identity.ts"
 import { ProjectStore } from "../project/store.ts"
 import { logFailure } from "../reactor.ts"
 import { Secret } from "../secret/secret.ts"
 import { Session } from "../session.ts"
 import { SessionStore } from "../session/store.ts"
+import { Git } from "../worktree/git.ts"
 import { AutomationCode } from "./code.ts"
 import { AutomationEventStream } from "./event.ts"
 import { FAILED_RETRY, LATE_AFTER, createExecutor } from "./execute.ts"
+import { AutomationNotice } from "./notice.ts"
 import {
   computeInitialDue,
   computeResumeDue,
@@ -54,12 +59,18 @@ export { followingSlot, nextCron, parseTime }
 const TICK_CONCURRENCY = 4
 const TIMER_KEY = "automation.next"
 
+const misfitReason = (problems: string) => `its script does not fit the current CodeMode API:\n${problems}`
+
 export interface Interface {
   readonly create: (input: Automation.CreateInput) => Effect.Effect<Automation.Info, Automation.InvalidError>
   readonly list: (filter?: ListFilter) => Effect.Effect<ReadonlyArray<Automation.Info>>
   readonly get: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError>
   readonly pause: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError>
   readonly resume: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError | Automation.InvalidError>
+  readonly update: (
+    id: string,
+    input: Automation.UpdateInput,
+  ) => Effect.Effect<Automation.Info, Automation.NotFoundError | Automation.InvalidError>
   readonly remove: (id: string) => Effect.Effect<void, Automation.NotFoundError>
   readonly tick: Effect.Effect<void>
   readonly runNow: (id: string) => Effect.Effect<Automation.Info, Automation.NotFoundError | Automation.InvalidError>
@@ -69,6 +80,7 @@ export class Service extends Context.Service<Service, Interface>()("vibest/Autom
 
 export const make = Effect.gen(function* () {
   const store = yield* AutomationStore.Service
+  const attention = yield* AttentionStore.Service
   const secrets = yield* Secret.Service
   const codemode = yield* CodeMode.Service
   const mcp = yield* Mcp.Service
@@ -78,6 +90,8 @@ export const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
   const ids = Identifier.make()
   const path = yield* Path.Path
+  const fs = yield* FileSystem.FileSystem
+  const git = yield* Git.Service
   const timers = yield* FiberMap.make<string>()
   const handlers = yield* FiberSet.make()
   const armLock = yield* Semaphore.make(1)
@@ -96,7 +110,14 @@ export const make = Effect.gen(function* () {
 
   const resolveMcpScope = (sessionId: string) => sessionMcpScope(sessionStore, agents, sessionId)
 
-  const { pauseWith, executeRow } = createExecutor({ store, codemode, sessions, resolveMcpScope })
+  const notifyPaused = AutomationNotice.make({
+    sessions,
+    attention,
+    projectOf: (info) => projectOfAutomation(info),
+    entryOf: (projectId) => sessionStore.latestRoot(projectId).pipe(Effect.map((entry) => entry?.id)),
+  })
+
+  const { pauseWith, executeRow } = createExecutor({ store, notifyPaused, codemode, sessions, resolveMcpScope })
 
   const { syncWatches, hasWatch } = yield* createWatchManager({
     store,
@@ -109,10 +130,30 @@ export const make = Effect.gen(function* () {
     resolveMcpScope,
   })
 
+  const projectOfDirectory = (directory: string): Effect.Effect<AutomationNotice.Project> =>
+    locateProject(directory).pipe(
+      Effect.flatMap((located) => resolveProject(projectStore, located)),
+      Effect.provideService(FileSystem.FileSystem, fs),
+      Effect.provideService(Path.Path, path),
+      Effect.provideService(Git.Service, git),
+      Effect.orElseSucceed(() => ({ id: directory, directory })),
+    )
+
   const resolveProjectId = (directory: string, explicitProjectId?: string): Effect.Effect<string> =>
     explicitProjectId !== undefined
       ? Effect.succeed(explicitProjectId)
-      : projectStore.projectAt(directory).pipe(Effect.map((found) => found?.id ?? directory))
+      : projectOfDirectory(directory).pipe(Effect.map((project) => project.id))
+
+  const projectOfAutomation = (info: Automation.Info): Effect.Effect<AutomationNotice.Project> =>
+    projectStore
+      .projectDirectory(info.projectId)
+      .pipe(
+        Effect.flatMap((directory) =>
+          directory === undefined
+            ? projectOfDirectory(info.directory)
+            : Effect.succeed({ id: info.projectId, directory }),
+        ),
+      )
 
   const tickCore = Effect.fn("Automation.tick")(function* () {
     const from = yield* Clock.currentTimeMillis
@@ -192,7 +233,27 @@ export const make = Effect.gen(function* () {
     ),
   )
 
-  yield* Effect.forkScoped(Effect.all([armNext, syncWatches], { discard: true }))
+  const pauseMisfit = Effect.fn("Automation.pauseMisfit")(function* (info: Automation.Info) {
+    if (info.action.type !== "code") return
+    const checked = AutomationCode.validateCode(codemode, info.action.code)
+
+    if (Result.isSuccess(checked)) return
+    const row = yield* store.getRow(info.id)
+
+    if (row === undefined) return
+
+    yield* pauseWith(
+      row,
+      yield* Clock.currentTimeMillis,
+      AutomationCode.boundedOutput(`Paused: ${misfitReason(checked.failure)}`),
+    )
+  })
+
+  const pauseMisfits = store
+    .list({ status: "active" })
+    .pipe(Effect.flatMap((saved) => Effect.forEach(saved, pauseMisfit, { discard: true })))
+
+  yield* Effect.forkScoped(pauseMisfits.pipe(Effect.andThen(Effect.all([armNext, syncWatches], { discard: true }))))
 
   const create = Effect.fn("Automation.create")(function* (
     input: Automation.CreateInput,
@@ -307,6 +368,14 @@ export const make = Effect.gen(function* () {
 
     if (info.status !== "paused") return info
 
+    if (info.action.type === "code") {
+      const checked = AutomationCode.validateCode(codemode, info.action.code)
+
+      if (Result.isFailure(checked)) {
+        return yield* new Automation.InvalidError({ message: misfitReason(checked.failure) })
+      }
+    }
+
     const now = yield* Clock.currentTimeMillis
     const next = computeResumeDue(info.trigger, info.tz, row.nextDueAt, now)
 
@@ -327,6 +396,83 @@ export const make = Effect.gen(function* () {
     }
 
     return resumed
+  })
+
+  const scheduleOf = Effect.fn("Automation.scheduleOf")(function* (trigger: Automation.ScheduleTrigger, now: number) {
+    const zone = yield* resolveZone(trigger.tz)
+    const tz = DateTime.zoneToString(zone)
+    const nextDueAt = yield* computeInitialDue(trigger, zone, tz, now)
+
+    return { trigger: freezeAtTrigger(trigger, nextDueAt), tz, nextDueAt: nextDueAt ?? null }
+  })
+
+  const update = Effect.fn("Automation.update")(function* (
+    id: string,
+    input: Automation.UpdateInput,
+  ): Effect.fn.Return<Automation.Info, Automation.NotFoundError | Automation.InvalidError> {
+    const refuse = (message: string) => new Automation.InvalidError({ message })
+
+    if (Object.values(input).every((value) => value === undefined))
+      return yield* refuse("Nothing to change: give a new trigger, script, prompt or target")
+
+    if (input.code !== undefined) {
+      const checked = AutomationCode.validateCode(codemode, input.code)
+
+      if (Result.isFailure(checked)) return yield* refuse(misfitReason(checked.failure))
+    }
+
+    const existing = yield* store.requireRow(id)
+
+    const edit = Effect.gen(function* () {
+      const row = yield* store.requireRow(existing.id)
+      const info = toInfo(row)
+
+      if (info.status === "done") return yield* refuse(`Automation ${id} is already done`)
+
+      if (input.code !== undefined && info.action.type !== "code")
+        return yield* refuse(`Automation ${id} sends a prompt; it has no script to replace`)
+
+      if (input.prompt !== undefined && info.action.type !== "prompt")
+        return yield* refuse(`Automation ${id} runs a script; it has no prompt to replace`)
+
+      if (input.trigger !== undefined && info.trigger.type === "event")
+        return yield* refuse(`Automation ${id} runs on an MCP event; its trigger cannot become a schedule`)
+
+      const now = yield* Clock.currentTimeMillis
+      const schedule = input.trigger === undefined ? undefined : yield* scheduleOf(input.trigger, now)
+
+      if (schedule?.nextDueAt != null && row.expiresAt !== null && schedule.nextDueAt > row.expiresAt)
+        return yield* refuse("First trigger time is after expires time")
+
+      const to = input.to === undefined ? {} : { to: input.to }
+
+      const action: Automation.Action =
+        info.action.type === "code"
+          ? { ...info.action, ...to, ...(input.code !== undefined && { code: input.code }) }
+          : { ...info.action, ...to, ...(input.prompt !== undefined && { prompt: secrets.redact(input.prompt) }) }
+
+      const repaired = input.code !== undefined
+
+      yield* store.edit(
+        info.id,
+        {
+          trigger: schedule?.trigger ?? info.trigger,
+          tz: schedule?.tz ?? info.tz,
+          action,
+          nextDueAt: schedule === undefined ? row.nextDueAt : schedule.nextDueAt,
+          failures: repaired ? 0 : row.failures,
+          retryAt: repaired ? null : row.retryAt,
+        },
+        now,
+      )
+    })
+
+    yield* runLocks.withLock(Automation.ID.make(existing.id))(edit)
+    const updated = input.code === undefined ? yield* store.get(existing.id) : yield* resume(existing.id)
+
+    yield* armNext
+
+    return updated
   })
 
   const remove = Effect.fn("Automation.remove")(function* (id: string) {
@@ -374,6 +520,7 @@ export const make = Effect.gen(function* () {
     get,
     pause,
     resume,
+    update,
     remove,
     tick,
     runNow,
@@ -388,12 +535,15 @@ export const node = LayerNode.make({
   deps: [
     Secret.node,
     AutomationStore.node,
+    AttentionStore.node,
     CodeMode.node,
     Mcp.node,
     Session.node,
     SessionStore.node,
     Agents.node,
     ProjectStore.node,
+    Git.node,
+    PlatformNode.fileSystem,
     PlatformNode.path,
   ],
 })

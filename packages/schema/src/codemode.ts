@@ -108,6 +108,7 @@ export const DeclarationsResult = Schema.Struct({
   declarations: Schema.String,
   servers: Schema.Array(Schema.String),
   toolCount: Schema.Number,
+  problems: Schema.Array(Schema.String),
 }).annotate({ identifier: "CodeModeDeclarationsResult" })
 
 export type DeclarationsResult = typeof DeclarationsResult.Type

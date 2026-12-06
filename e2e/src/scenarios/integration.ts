@@ -19,6 +19,7 @@ import {
   text,
 } from "../fake-model.ts"
 import {
+  needs,
   paneOf,
   compiled,
   copyCompiled,
@@ -27,6 +28,7 @@ import {
   herdr,
   row,
   rows,
+  runId,
   SESSIONS,
   Skip,
   until,
@@ -148,7 +150,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "another vibest first on PATH, also after the login shell's rc files (an older install, as fnm puts it): a Pi entry session, a Pi subagent and a Claude subagent reach this build's vibestd through their integrations, each subagent's plain `vibest send` from its prompt reaches its creator, and the other vibest never runs",
     run: async (w) => {
-      for (const bin of ["pi", "claude", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "claude", "herdr")
       const other = path.join(w.root, "other-vibest")
       const ran = path.join(w.root, "other-vibest-ran")
       await fs.mkdir(other, { recursive: true })
@@ -186,14 +188,10 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ session, processEnv: env })
 
         const run = async (flags: ReadonlyArray<string>) =>
-          (
-            JSON.parse(
-              await w.okViaEntry(["run", ...flags, "--session", session, "--", "Answer once."], {
-                env,
-                timeoutMs: 120_000,
-              }),
-            ) as { id: string }
-          ).id
+          await runId(w, [...flags, "--session", session, "--", "Answer once."], {
+            env,
+            timeoutMs: 120_000,
+          })
 
         const subs = [
           await run(["pi", "--env", piEnv]),
@@ -324,7 +322,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "I15",
     title:
-      "the built vibest, outside any repository with a fresh VIBEST_HOME and no vibestd, prints grouped root help with paths and agent guidance, and lists, prints and locates its built-in skills",
+      "the built vibest, outside any repository with a fresh VIBEST_HOME and no vibestd, prints root help with paths and agent guidance, and lists, prints and locates its built-in skills",
     run: async (w) => {
       const outside = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-i15-"))
       const home = path.join(outside, "home")
@@ -334,12 +332,15 @@ const checks: ReadonlyArray<Check> = [
         const help = await vibest("--help")
         expect(help.code === 0, `--help exited ${help.code}: ${help.stderr}`)
 
-        for (const heading of ["Sessions:", "Project:", "Agents & Tools:", "System:", "PATHS", "FOR AI AGENTS"])
-          expect(help.stdout.includes(heading), `--help lacks ${heading}:\n${help.stdout}`)
-        expect(/^ {2}run +Start a session on a task and print its id$/m.test(help.stdout), help.stdout)
-        expect(/^ {2}skill +Built-in skills/m.test(help.stdout), help.stdout)
-        expect(!/^ {2}connect\b/m.test(help.stdout), `connect listed:\n${help.stdout}`)
-        expect(help.stdout.includes("vibest skill get core"), help.stdout)
+        for (const fact of [
+          "Start a session on a task and print its id",
+          "Built-in skills: list and read them",
+          "PATHS",
+          "FOR AI AGENTS",
+          "vibest skill get core",
+        ])
+          expect(help.stdout.includes(fact), `--help lacks ${fact}:\n${help.stdout}`)
+        expect(!help.stdout.includes("Not for direct use"), `connect listed:\n${help.stdout}`)
 
         const ls = await vibest("skill", "ls")
         expect(ls.code === 0, `skill ls: ${ls.stderr}`)
@@ -369,7 +370,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "Pi: vibest run pi (fake model) loads the built extension, which refuses direct vibest.sock calls via vibest.guard, and the reply lands as the execution's reply",
     run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr")
       const ran = path.join(w.root, "pi-guard-ran.txt")
       const results: Array<string> = []
 
@@ -486,7 +487,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "Claude (fake model): every main-loop execution end is the plugin's turn.complete: an answer is the execution's reply, Esc in the pane and `vibest interrupt` are each one interrupted execution with no text and no notice, also while a background shell keeps the terminal working; I4: vibest's plugin loads beside a plugin the user installed",
     run: async (w) => {
-      for (const bin of ["herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("herdr", "claude")
       const HOLD = "Keep working on this until you are stopped."
       const BACKGROUND = "Start a background shell, then keep working until you are stopped."
       let held = 0
@@ -584,7 +585,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "Claude subagent (fake model) takes its messages when idle: a send is one inbox row delivered into one execution of its own, a send made while an execution runs waits and then opens the next execution, each execution has its own reply",
     run: async (w) => {
-      for (const bin of ["herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("herdr", "claude")
       let release: () => void = () => undefined
       const gate = new Promise<void>((resolve) => (release = resolve))
       let holding = false
@@ -798,7 +799,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "Claude whose --settings only grants its project folder (fake model): vibest.guard refuses VIBEST_SESSION_ID tampering and direct vibest.sock requests, while allowing ordinary commands and reading its own project folder",
     run: async (w) => {
-      for (const bin of ["herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("herdr", "claude")
 
       type Info = { directory: string; preferences: string; memories: string; artifacts: string }
 

@@ -13,9 +13,10 @@ import {
   copyCompiled,
   expect,
   method,
+  needs,
   packs,
   paneOf,
-  readDb,
+  row,
   SESSIONS,
   Skip,
   until,
@@ -25,7 +26,7 @@ import { installers, packageRegistry, runnerDir } from "../world/package-manager
 import { NEWER_VERSION, OLDER_VERSION, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
-const out = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
+export const out = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
 
 const archive = `vibest-${detectPlatformTarget()}.tar.gz`
 
@@ -44,13 +45,13 @@ const pathWithoutExtraVibests = async (w: World) => {
   return kept.flat().join(":")
 }
 
-const workDir = async (w: World, name: string) => {
+export const workDir = async (w: World, name: string) => {
   await fs.mkdir(path.join(w.root, name), { recursive: true })
 
   return fs.realpath(path.join(w.root, name))
 }
 
-const serve = (routes: Map<string, () => Response>) => {
+export const serve = (routes: Map<string, () => Response>) => {
   const asked: Array<string> = []
 
   const server = Bun.serve({
@@ -68,7 +69,7 @@ const serve = (routes: Map<string, () => Response>) => {
   return { url: `http://127.0.0.1:${server.port}`, asked, stop: () => server.stop(true) }
 }
 
-const sha256 = async (file: string) =>
+export const sha256 = async (file: string) =>
   new Bun.CryptoHasher("sha256").update(await Bun.file(file).arrayBuffer()).digest("hex")
 
 const packThis = async (w: World, root: string) => {
@@ -81,20 +82,21 @@ const packThis = async (w: World, root: string) => {
   return tarball
 }
 
+export const releaseRoutes = (version: string, file: string, sum: string) =>
+  new Map([
+    ["/version", () => new Response(`${version}\n`)],
+    [`/${archive}`, () => new Response(Bun.file(file))],
+    ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
+  ])
+
 const thisRelease = async (w: World, root: string) => {
   const tarball = await packThis(w, root)
   const sum = await sha256(tarball)
 
-  return serve(
-    new Map([
-      ["/version", () => new Response(`${buildVersion}\n`)],
-      [`/${archive}`, () => new Response(Bun.file(tarball))],
-      ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
-    ]),
-  )
+  return serve(releaseRoutes(buildVersion, tarball, sum))
 }
 
-const thisInstall = async (w: World, root: string) => {
+export const thisInstall = async (w: World, root: string) => {
   await packThis(w, root)
   const share = path.join(root, "share")
   const bin = path.join(root, "bin")
@@ -241,19 +243,12 @@ const olderAgents = async (w: World, tag: string, link: string, env: Record<stri
   const agentDir = await piDir(w, `pi-${tag}`, modelUrl)
   const vibest = (args: ReadonlyArray<string>, timeoutMs = 120_000) => w.run(repo, [link, ...args], { env, timeoutMs })
 
-  const read = (where: string, arg: string) => {
-    const db = readDb(path.join(w.vibestHome, "vibest.db"))
-
-    try {
-      return db
-        .query<{ id: string; harness_session_id: string | null; pid: number | null; version: string | null }, [string]>(
-          `SELECT s.id, s.harness_session_id, s.pid, s.version FROM ${SESSIONS} s WHERE ${where}`,
-        )
-        .get(arg)
-    } finally {
-      db.close()
-    }
-  }
+  const read = (where: string, arg: string) =>
+    row<{ id: string; harness_session_id: string | null; pid: number | null; version: string | null }>(
+      w,
+      `SELECT s.id, s.harness_session_id, s.pid, s.version FROM ${SESSIONS} s WHERE ${where}`,
+      arg,
+    )
 
   const entryRow = () =>
     read(`s.agent_type = 'coordinator' AND s.ended_at IS NULL AND s.directory LIKE ?`, `%/${path.basename(repo)}`)
@@ -374,33 +369,28 @@ const checks: ReadonlyArray<Check> = [
       if (method === "build") return
       const [stable, beta] = ["0.0.0", "0.0.1-beta.0"]
 
-      const server = Bun.serve({
-        port: 0,
-        hostname: "127.0.0.1",
-        fetch: (req) => {
-          const at = new URL(req.url).pathname
-
-          if (at === "/-/package/@vibest/cli/dist-tags") return Response.json({ latest: stable, beta })
-
-          if (at === "/releases/latest/download/version") return new Response(`${stable}\n`)
-
-          if (at === "/releases.atom")
-            return new Response(
-              [beta, stable]
-                .map((v) => `<link href="https://github.com/vibest-dev/vibest/releases/tag/v${v}"/>`)
-                .join("\n"),
-            )
-
-          return new Response("not found", { status: 404 })
-        },
-      })
+      const server = serve(
+        new Map([
+          ["/-/package/@vibest/cli/dist-tags", () => Response.json({ latest: stable, beta })],
+          ["/releases/latest/download/version", () => new Response(`${stable}\n`)],
+          [
+            "/releases.atom",
+            () =>
+              new Response(
+                [beta, stable]
+                  .map((v) => `<link href="https://github.com/vibest-dev/vibest/releases/tag/v${v}"/>`)
+                  .join("\n"),
+              ),
+          ],
+        ]),
+      )
 
       try {
         const env = {
           PATH: cleanPath,
-          npm_config_registry: `http://127.0.0.1:${server.port}`,
+          npm_config_registry: server.url,
           VIBEST_DOWNLOAD_URL: undefined,
-          VIBEST_RELEASES_URL: `http://127.0.0.1:${server.port}/releases`,
+          VIBEST_RELEASES_URL: `${server.url}/releases`,
         }
 
         const update = async (args: ReadonlyArray<string>) => {
@@ -422,7 +412,7 @@ const checks: ReadonlyArray<Check> = [
         const both = await update(["--beta", "--stable"])
         expect(both.code !== 0 && both.said.includes("--beta and --stable"), `update --beta --stable: ${both.said}`)
       } finally {
-        await server.stop(true)
+        await server.stop()
       }
     },
   },
@@ -431,7 +421,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "an older release installed with install.sh, running vibestd and Pi agents, updates itself with one vibest update to this build: vibestd answers with this version, the agents restart in their panes on the same sessions and conversations, sessions are still listed, the tasks the older release made are listed as issues, and a second vibest update keeps vibestd",
     run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr")
       const model = holdsSlowMessageModel()
       const root = await workDir(w, "u11-install")
       const release = await thisRelease(w, root)
@@ -485,7 +475,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "vibest update run by this build replaces the vibestd of an older release installed with install.sh, and restarts its agents in their panes on the same sessions and conversations",
     run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr")
       const model = holdsSlowMessageModel()
       const root = await workDir(w, "u12-install")
 
@@ -556,11 +546,7 @@ const checks: ReadonlyArray<Check> = [
       const install = await thisInstall(w, root)
       const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
 
-      const routes = new Map([
-        ["/version", () => new Response(`${NEWER_VERSION}\n`)],
-        [`/${archive}`, () => new Response(Bun.file(newer))],
-        ["/SHA256SUMS", () => new Response(`${"0".repeat(64)}  ${archive}\n`)],
-      ])
+      const routes = releaseRoutes(NEWER_VERSION, newer, "0".repeat(64))
 
       const release = serve(routes)
 
@@ -622,13 +608,7 @@ const checks: ReadonlyArray<Check> = [
       expect(packed.code === 0, `tar: ${out(packed)}`)
       const sum = await sha256(broken)
 
-      const release = serve(
-        new Map([
-          ["/version", () => new Response(`${NEWER_VERSION}\n`)],
-          [`/${archive}`, () => new Response(Bun.file(broken))],
-          ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
-        ]),
-      )
+      const release = serve(releaseRoutes(NEWER_VERSION, broken, sum))
 
       try {
         const started = await install.vibest(["server", "start"], {})
@@ -676,13 +656,7 @@ const checks: ReadonlyArray<Check> = [
       const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
       const sum = await sha256(newer)
 
-      const release = serve(
-        new Map([
-          ["/version", () => new Response(`${NEWER_VERSION}\n`)],
-          [`/${archive}`, () => new Response(Bun.file(newer))],
-          ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
-        ]),
-      )
+      const release = serve(releaseRoutes(NEWER_VERSION, newer, sum))
 
       const versions = path.join(install.share, "versions")
 
@@ -720,8 +694,9 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "U18-npm",
+    covers: ["D9"],
     title:
-      "vibest installed by npm with node's own prefix updates through that npm: vibest update installs the newer release once and vibestd runs it from that install",
+      "vibest installed by npm with node's own prefix updates through that npm: vibest update installs the newer release from the registry once and vibestd runs it from that install",
     run: managerUpdate("npm"),
   },
   {
@@ -752,13 +727,7 @@ const checks: ReadonlyArray<Check> = [
       const newer = path.join(await releaseBuild(NEWER_VERSION, THIS_COMMIT), "github", archive)
       const sum = await sha256(newer)
 
-      const release = serve(
-        new Map([
-          ["/version", () => new Response(`${NEWER_VERSION}\n`)],
-          [`/${archive}`, () => new Response(Bun.file(newer))],
-          ["/SHA256SUMS", () => new Response(`${sum}  ${archive}\n`)],
-        ]),
-      )
+      const release = serve(releaseRoutes(NEWER_VERSION, newer, sum))
 
       try {
         const started = await install.vibest(["server", "start"], {})
@@ -802,7 +771,7 @@ const checks: ReadonlyArray<Check> = [
       if (method !== "npm" || packs === undefined)
         throw new Skip("needs the npm install and its tarballs (pnpm verify)")
 
-      for (const bin of ["pi", "herdr", "npm"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr", "npm")
       const model = holdsSlowMessageModel()
       const prefix = path.join(await workDir(w, "u20-install"), "npm")
       const older = path.join(await releaseBuild(OLDER_VERSION), "npm")

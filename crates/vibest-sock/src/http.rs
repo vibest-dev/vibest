@@ -128,11 +128,11 @@ fn is_tchar(b: u8) -> bool {
         )
 }
 
-fn is_valid_header_name(name: &str) -> bool {
+pub fn is_valid_header_name(name: &str) -> bool {
     !name.is_empty() && name.bytes().all(is_tchar)
 }
 
-fn is_valid_header_value(value: &str) -> bool {
+pub fn is_valid_header_value(value: &str) -> bool {
     !value.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0)
 }
 
@@ -277,7 +277,7 @@ fn decode_chunked(mut rest: &[u8]) -> Result<Vec<u8>, RequestError> {
     }
 }
 
-pub fn parse_response(mut buf: &[u8]) -> Result<Response, RequestError> {
+fn parse_response(mut buf: &[u8]) -> Result<Response, RequestError> {
     loop {
         let head_end = buf
             .windows(4)

@@ -201,20 +201,13 @@ export const projectText = Effect.fn("projectText")(function* (projectDir: strin
   }
 })
 
-const decodeMcpConfigFile = Schema.decodeUnknownOption(Mcp.ConfigFile)
+const decodeMcpConfigFile = Schema.decodeUnknownOption(Schema.fromJsonString(Mcp.ConfigFile))
 
 const readMcpConfigFile = (fs: FileSystem.FileSystem, filePath: string) =>
   fs.readFileString(filePath).pipe(
-    Effect.map((raw): Record<string, Mcp.ServerConfig> => {
-      try {
-        const parsed: unknown = JSON.parse(raw)
-        const decoded = decodeMcpConfigFile(parsed)
-
-        return Option.isSome(decoded) ? { ...decoded.value.mcpServers } : {}
-      } catch {
-        return {}
-      }
-    }),
+    Effect.map((raw): Record<string, Mcp.ServerConfig> =>
+      Option.match(decodeMcpConfigFile(raw), { onNone: () => ({}), onSome: (file) => ({ ...file.mcpServers }) }),
+    ),
     Effect.orElseSucceed((): Record<string, Mcp.ServerConfig> => ({})),
   )
 
@@ -243,7 +236,7 @@ export interface SystemPromptInput {
   readonly preferences: string
   readonly memories: string
   readonly checkout?: boolean | undefined
-  readonly sharer?: string | undefined
+  readonly earlier?: string | undefined
   readonly creator?: { readonly id: string; readonly label: string; readonly linked?: boolean | undefined } | undefined
   readonly linkedTo?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined
   readonly agents: ReadonlyArray<{ readonly id: string; readonly description: string }>
@@ -334,8 +327,8 @@ const mcpServersFact = (servers: SystemPromptInput["mcpServers"]) => {
 const directoryFact = (r: SystemPromptInput) =>
   r.checkout
     ? "Your working directory is the user's own checkout; do not change its files or its branch."
-    : r.sharer
-      ? `Your working directory is shared with session ${r.sharer}, which started earlier in it.`
+    : r.earlier
+      ? `Your working directory is the one session ${r.earlier} started in.`
       : "Your working directory is a worktree that only you use."
 
 const facts = (r: SystemPromptInput) =>

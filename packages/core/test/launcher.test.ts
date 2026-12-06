@@ -8,6 +8,7 @@ import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { test } from "@vibest/testkit/sessions-helpers"
+import { session } from "@vibest/testkit/unit-helpers"
 import { Effect } from "effect"
 
 const insertTopLevel = (projectId: string, name: string, cwd: string) =>
@@ -16,24 +17,7 @@ const insertTopLevel = (projectId: string, name: string, cwd: string) =>
     const id = yield* sessionStore.newSessionId
 
     yield* sessionStore.insertSession(
-      {
-        id,
-        agent: "general",
-        harnessId: "pi",
-        harnessSessionId: null,
-        runtime: "herdr",
-        terminal: null,
-        name,
-        provider: null,
-        model: null,
-        status: "unknown",
-        startedAt: null,
-        exitedAt: null,
-        executionState: "none",
-        executionPromptedAt: 0,
-        createdAt: Date.now(),
-        lastActive: Date.now(),
-      },
+      session(id, { name, terminal: null, createdAt: Date.now(), lastActive: Date.now() }),
       projectId,
       { cwd },
     )
@@ -145,72 +129,43 @@ describe.concurrent("Launcher project near-terminal", () => {
 
       const liveId = yield* sessionStore.newSessionId
       yield* sessionStore.insertSession(
-        {
-          id: liveId,
-          agent: "general",
-          harnessId: "pi",
-          harnessSessionId: null,
+        session(liveId, {
+          name: "live",
           runtime: "rex",
           terminal: { session: "session:live", block: "block:1" },
-          name: "live",
-          provider: null,
-          model: null,
-          status: "unknown",
           startedAt: 100,
-          exitedAt: null,
-          executionState: "none",
-          executionPromptedAt: 0,
           createdAt: 100,
           lastActive: 100,
-        },
+        }),
         projectId,
         { cwd: repo },
       )
 
       const endedId = yield* sessionStore.newSessionId
       yield* sessionStore.insertSession(
-        {
-          id: endedId,
-          agent: "general",
-          harnessId: "pi",
-          harnessSessionId: null,
+        session(endedId, {
+          name: "ended",
           runtime: "rex",
           terminal: { session: "session:ended", block: "block:2" },
-          name: "ended",
-          provider: null,
-          model: null,
-          status: "unknown",
           startedAt: 200,
           exitedAt: 250,
-          executionState: "none",
-          executionPromptedAt: 0,
           createdAt: 200,
           lastActive: 250,
-        },
+        }),
         projectId,
         { cwd: repo },
       )
 
       const remoteId = yield* sessionStore.newSessionId
       yield* sessionStore.insertSession(
-        {
-          id: remoteId,
-          agent: "general",
-          harnessId: "pi",
-          harnessSessionId: null,
+        session(remoteId, {
+          name: "remote",
           runtime: "rex",
           terminal: { session: "session:remote", block: "block:3" },
-          name: "remote",
-          provider: null,
-          model: null,
-          status: "unknown",
           startedAt: 300,
-          exitedAt: null,
-          executionState: "none",
-          executionPromptedAt: 0,
           createdAt: 300,
           lastActive: 300,
-        },
+        }),
         projectId,
         { cwd: repo, origin: { remote: "remote-1", project: "remote-proj" } },
       )
@@ -238,7 +193,7 @@ describe.concurrent("Launcher project near-terminal", () => {
       const repo = yield* makeRepository
       const projectId = yield* projectOf(repo)
 
-      const first = yield* entry.launch({
+      const launchInput: Parameters<SessionLaunch.Interface["launch"]>[0] = {
         projectId,
         root: repo,
         at: { id: "local" },
@@ -250,26 +205,16 @@ describe.concurrent("Launcher project near-terminal", () => {
         focus: false,
         runtime: "herdr",
         agent: { id: "coordinator", named: false },
-      })
+      }
+
+      const first = yield* entry.launch(launchInput)
 
       const entryRow = (yield* sessionStore.latestRoot(projectId))!
       assert.strictEqual(entryRow.name, `Vibest/${path.basename(repo)}`)
       assert.strictEqual((yield* fake.callsTo("open")).at(-1)?.label, entryRow.name)
       yield* sessionStore.endProcess(entryRow.id, "exited")
 
-      yield* entry.launch({
-        projectId,
-        root: repo,
-        at: { id: "local" },
-        sessionId: undefined,
-        fresh: false,
-        harness: "pi",
-        provider: undefined,
-        model: undefined,
-        focus: false,
-        runtime: "herdr",
-        agent: { id: "coordinator", named: false },
-      })
+      yield* entry.launch(launchInput)
 
       const secondOpen = (yield* fake.callsTo("open")).at(-1)
       assert.strictEqual(secondOpen?.near, first.terminal["id"])
@@ -278,19 +223,7 @@ describe.concurrent("Launcher project near-terminal", () => {
       const secondEntryRow = (yield* sessionStore.latestRoot(projectId))!
       yield* sessionStore.endProcess(secondEntryRow.id, "exited")
 
-      yield* entry.launch({
-        projectId,
-        root: repo,
-        at: { id: "local", target: "explicit-session" },
-        sessionId: undefined,
-        fresh: false,
-        harness: "pi",
-        provider: undefined,
-        model: undefined,
-        focus: false,
-        runtime: "herdr",
-        agent: { id: "coordinator", named: false },
-      })
+      yield* entry.launch({ ...launchInput, at: { id: "local", target: "explicit-session" } })
 
       const thirdOpen = (yield* fake.callsTo("open")).at(-1)
       assert.isUndefined(thirdOpen?.near)
@@ -317,24 +250,7 @@ describe.concurrent("Launcher project near-terminal", () => {
 
       const childId = yield* sessionStore.newSessionId
       yield* sessionStore.insertSession(
-        {
-          id: childId,
-          agent: "general",
-          harnessId: "pi",
-          harnessSessionId: null,
-          runtime: "herdr",
-          terminal: null,
-          name: "child",
-          provider: null,
-          model: null,
-          status: "unknown",
-          startedAt: null,
-          exitedAt: null,
-          executionState: "none",
-          executionPromptedAt: 0,
-          createdAt: Date.now(),
-          lastActive: Date.now(),
-        },
+        session(childId, { name: "child", terminal: null, createdAt: Date.now(), lastActive: Date.now() }),
         projectId,
         { cwd: repo, parentSessionId: creator.id },
       )

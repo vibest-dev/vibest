@@ -6,8 +6,8 @@ import { Predicate, type Schema } from "effect"
 
 import { commandOf, note } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
-import { creatorIn, type Message, piDir, reply, sendOrReply, text } from "../fake-model.ts"
-import { alive, expect, row, rows, SESSIONS, Skip, until, type World } from "../world.ts"
+import { ask, creatorIn, type Message, piDir, reply, sendOrReply, text } from "../fake-model.ts"
+import { alive, expect, row, rows, runtimeOf, SESSIONS, Skip, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 import { recordingModel } from "./delivery.ts"
 import { project } from "./inbox.ts"
@@ -174,13 +174,6 @@ export const entryInRex = async (w: World, rex: Rex, repo: string, flags: Readon
 
   return { id: (await w.entryOf(repo))!, terminal, sessionId }
 }
-
-type At = { kind?: string; id?: string }
-
-export const runtimeOf = (w: World, id: string) =>
-  JSON.parse(
-    row<{ runtime: string | null }>(w, `SELECT runtime FROM ${SESSIONS} s WHERE id = ?`, id)?.runtime ?? "{}",
-  ) as At
 
 const completed = (w: World, id: string) =>
   row<{ n: number }>(w, "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'", id)?.n ??
@@ -381,7 +374,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "RX1",
     title:
-      "Rex: vibest in a Rex block, without --runtime, starts the entry session in that block; vibest run from it opens the session in a new window of the same Rex session, and that session's multiline vibest send reaches the entry session whole; a send to it is its next execution; vibest run --share opens a split beside it in the same window; peek reads its block, doctor reports the Rex server, and archive closes the blocks",
+      "Rex: vibest in a Rex block, without --runtime, starts the entry session in that block; vibest run from it opens the session in a new window of the same Rex session, and that session's multiline vibest send reaches the entry session whole; a send to it is its next execution; vibest run --split opens a split beside it in the same window; peek reads its block, doctor reports the Rex server, and archive closes the blocks",
     run: async (w) => {
       if (!Bun.which("pi")) throw new Skip("pi not on PATH")
 
@@ -391,7 +384,7 @@ const checks: ReadonlyArray<Check> = [
         if (creatorIn(system) === undefined) return reply("ok")
         const task = text(messages.find((m) => m.role === "user"))
 
-        return task.includes("rex-share") ? reply("shared-ok") : sendOrReply(messages, REPORT)
+        return task.includes("rex-split") ? reply("split-ok") : sendOrReply(messages, REPORT)
       })
 
       const rex = await rexServer(w, { PI_CODING_AGENT_DIR: await piDir(w, "pi-rx1", model.url) })
@@ -450,7 +443,7 @@ const checks: ReadonlyArray<Check> = [
 
         const shared = JSON.parse(
           await w.okViaEntry(
-            ["run", "pi", "--share", first.id, "--title", "Verify in split block", "--", "rex-share"],
+            ["run", "pi", "--split", first.id, "--title", "Verify in split block", "--", "rex-split"],
             { cwd: repo, asIs: true, timeoutMs: 90_000 },
           ),
         ) as { id: string }
@@ -462,7 +455,7 @@ const checks: ReadonlyArray<Check> = [
           sharedAt.kind === "rex" &&
             sharedAt.id?.startsWith(`${entry.sessionId}/`) === true &&
             windowOf(after, blockOf(sharedAt.id)) === windowOf(after, blockOf(childAt.id)),
-          `the --share session at ${JSON.stringify(sharedAt)} is not beside ${childAt.id}: ${JSON.stringify(after)}`,
+          `the --split session at ${JSON.stringify(sharedAt)} is not beside ${childAt.id}: ${JSON.stringify(after)}`,
         )
 
         const peeked = await w.ok(["peek", first.id], { env: rex.env })
@@ -514,7 +507,7 @@ const checks: ReadonlyArray<Check> = [
     id: "RX3",
     tier: "agent",
     title:
-      "Rex with a real model (the user's default Pi provider and model): the entry session started in a Rex block runs a session with vibest run and a second with --share; the first commits in its worktree and its multiline vibest send wakes the entry session, which summarises it; a send to it is answered; peek, doctor and archive work on its block",
+      "Rex with a real model (the user's default Pi provider and model): the entry session started in a Rex block runs a session with vibest run and a second with --worktree and --split; the first commits in its worktree and its multiline vibest send wakes the entry session, which summarises it; a send to it is answered; peek, doctor and archive work on its block",
     run: async (w, evidence) => {
       if (!Bun.which("pi")) throw new Skip("pi not on PATH")
       const real = await realPi(w)
@@ -545,7 +538,7 @@ const checks: ReadonlyArray<Check> = [
           "This checks agents running in Rex. Do exactly these steps in your shell, and do not do the workers' work yourself:",
           `1. Run: vibest run pi ${flags} --title 'Inspect repo in Rex' -- "${worker}"`,
           "   It prints the new session's id as JSON.",
-          `2. Run: vibest run pi ${flags} --share <the id from step 1> --title 'Verify in split block' -- "Run git log --oneline -3 and reply with its output. Change no file."`,
+          `2. Run: vibest run pi ${flags} --worktree <the id from step 1> --split <the id from step 1> --title 'Verify in split block' -- "Run git log --oneline -3 and reply with its output. Change no file."`,
           "3. End your turn. When the report of the first session arrives as a <vibest-agent-message>, reply with a short summary of it whose first word is SUMMARY-REX. Archive nothing.",
         ].join("\n")
 
@@ -606,7 +599,7 @@ const checks: ReadonlyArray<Check> = [
           [firstAt, secondAt].every((at) => at.kind === "rex" && at.id?.startsWith(`${entry.sessionId}/`) === true) &&
             directoryOf(second) === directoryOf(first) &&
             windowOf(view, blockOf(secondAt.id)) === windowOf(view, blockOf(firstAt.id)),
-          `the --share session ${JSON.stringify(secondAt)} is not a split beside ${JSON.stringify(firstAt)}: ${JSON.stringify(view)}`,
+          `the --worktree --split session ${JSON.stringify(secondAt)} is not a split beside ${JSON.stringify(firstAt)}: ${JSON.stringify(view)}`,
         )
         const committed = await w.run(directoryOf(first), ["git", "log", "--format=%s", "-1", "--", "REX-NOTE.md"])
         expect(
@@ -669,6 +662,92 @@ const checks: ReadonlyArray<Check> = [
         })
       } finally {
         entry.stop()
+        await w.stopServer()
+        await rex.stop()
+      }
+    },
+  },
+  {
+    id: "RX5",
+    covers: ["S76", "S77", "S78", "S79"],
+    title:
+      "Rex: neither opens a new window and worktree; --split alone is a new worktree in that session's window; --worktree alone uses that directory in a new window; both is that directory and a split in that window",
+    run: async (w) => {
+      if (!Bun.which("pi")) throw new Skip("pi not on PATH")
+      const model = recordingModel(() => reply("ok"))
+      const rex = await rexServer(w, { PI_CODING_AGENT_DIR: await piDir(w, "pi-rx5", model.url) })
+
+      try {
+        await w.freshServer({ env: rex.env })
+        const repo = await project(w, "rexplace")
+        const entry = await entryInRex(w, rex, repo, [])
+
+        const directoryOf = (id: string) =>
+          row<{ directory: string }>(w, "SELECT directory FROM session WHERE id = ?", id)?.directory
+
+        const placed = async (id: string) => {
+          await until(
+            `session ${id} placed`,
+            () => {
+              const at = runtimeOf(w, id)
+
+              return at.kind === "rex" && at.id !== undefined && at.id !== "" && directoryOf(id) !== undefined
+            },
+            90_000,
+          )
+
+          return { at: runtimeOf(w, id), directory: directoryOf(id)! }
+        }
+
+        const run = async (task: string, ...flags: Array<string>) =>
+          (
+            JSON.parse(
+              await w.okViaEntry(["run", "pi", ...flags, "--title", task, "--", ask(task)], {
+                cwd: repo,
+                asIs: true,
+                timeoutMs: 90_000,
+              }),
+            ) as { id: string }
+          ).id
+
+        const first = await run("neither")
+        const a = await placed(first)
+        const firstView = await rex.view(entry.sessionId)
+        const firstWindow = windowOf(firstView, blockOf(a.at.id))
+        expect(a.directory !== repo && !a.directory.startsWith(`${repo}/`), `neither used ${a.directory}`)
+        expect(
+          firstWindow !== undefined && firstWindow !== windowOf(firstView, blockOf(entry.terminal)),
+          "neither did not open a new window",
+        )
+
+        const split = await run("split", "--split", first)
+        const b = await placed(split)
+        const afterSplit = await rex.view(entry.sessionId)
+        expect(b.directory !== a.directory, `--split reused ${b.directory}`)
+        expect(
+          windowOf(afterSplit, blockOf(b.at.id)) === windowOf(afterSplit, blockOf(a.at.id)),
+          `--split is not in the named session's window: ${JSON.stringify(afterSplit)}`,
+        )
+
+        const joined = await run("joined", "--worktree", first)
+        const c = await placed(joined)
+        const afterJoin = await rex.view(entry.sessionId)
+        expect(c.directory === a.directory, `--worktree used ${c.directory}, not ${a.directory}`)
+        expect(
+          windowOf(afterJoin, blockOf(c.at.id)) !== windowOf(afterJoin, blockOf(a.at.id)),
+          "--worktree opened in the named session's window",
+        )
+
+        const both = await run("both", "--worktree", first, "--split", first)
+        const d = await placed(both)
+        const afterBoth = await rex.view(entry.sessionId)
+        expect(d.directory === a.directory, `both used ${d.directory}, not ${a.directory}`)
+        expect(
+          windowOf(afterBoth, blockOf(d.at.id)) === windowOf(afterBoth, blockOf(a.at.id)),
+          `both is not a split beside the named session: ${JSON.stringify(afterBoth)}`,
+        )
+      } finally {
+        model.stop()
         await w.stopServer()
         await rex.stop()
       }

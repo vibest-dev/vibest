@@ -1,14 +1,10 @@
 use std::env;
 
+use crate::types::{PROTOCOL, headers};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
-use vibest_api_types::{PROTOCOL, headers};
-use vibest_sock::encode_uri_component;
+use vibest_sock::{encode_uri_component, non_empty_env};
 
 use crate::error::ApiError;
-
-fn non_empty_env(name: &str) -> Option<String> {
-    env::var(name).ok().filter(|value| !value.is_empty())
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallerHeaders {

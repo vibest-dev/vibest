@@ -41,6 +41,7 @@ export const AutomationHandler = HttpApiBuilder.group(VibestApi, "server.automat
       .handle("automation.get", ({ params }) => automation.get(params.id))
       .handle("automation.pause", ({ params }) => automation.pause(params.id))
       .handle("automation.resume", ({ params }) => automation.resume(params.id))
+      .handle("automation.update", ({ params, payload }) => automation.update(params.id, payload))
       .handle("automation.remove", ({ params }) => automation.remove(params.id))
       .handle("automation.tick", () => automation.tick)
       .handle("automation.runNow", ({ params }) => automation.runNow(params.id))

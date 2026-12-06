@@ -15,7 +15,7 @@ const { withVibest } = makeClient({ version: VERSION })
 
 describe("vibest.sock legacy and edge cases", () => {
   test(
-    "Get reports an unresolved execution with the time vibestd gave it up",
+    "Get succeeds with reply.endedAt === null after an unresolved execution",
     Effect.gen(function* () {
       const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
@@ -34,7 +34,7 @@ describe("vibest.sock legacy and edge cases", () => {
       yield* sessionStore.endExecution(id, { outcome: "lost" }, undefined)
       const got = yield* cli["server.session"]["session.get"]({ params: { id } })
       assert.strictEqual(got.reply?.status, "lost")
-      assert.isNumber(got.reply?.endedAt)
+      assert.strictEqual(got.reply?.endedAt, null)
     }),
   )
 

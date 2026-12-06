@@ -241,29 +241,10 @@ pub fn run_from_stdio(args: &[String]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
     use std::os::unix::net::UnixListener;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
-
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new(label: &str) -> Self {
-            static COUNTER: AtomicUsize = AtomicUsize::new(0);
-            let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-            let dir = PathBuf::from(format!("/tmp/vh-unit-{}-{label}-{id}", std::process::id()));
-            let _ = fs::remove_dir_all(&dir);
-            fs::create_dir_all(&dir).expect("create temp dir");
-            Self(dir)
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
+    use vibest_testkit::TempDir;
 
     #[test]
     fn builds_identity_headers_and_applies_overrides() {
@@ -285,7 +266,7 @@ mod tests {
             header_value(&headers, "content-type"),
             Some("application/json")
         );
-        assert_eq!(header_value(&headers, "vibest-protocol"), Some("22"));
+        assert_eq!(header_value(&headers, "vibest-protocol"), Some("23"));
         assert_eq!(header_value(&headers, "vibest-caller"), Some("session"));
         assert_eq!(header_value(&headers, "vibest-session-id"), Some("ses_123"));
         assert_eq!(header_value(&headers, "vibest-project-id"), Some("prj_456"));

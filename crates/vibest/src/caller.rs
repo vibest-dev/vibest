@@ -1,9 +1,8 @@
 use std::env;
 use std::process::ExitCode;
 
-use serde_json::{Map, Value};
 use vibest_api::CallerHeaders;
-use vibest_sock::VibestHeaders;
+pub use vibest_sock::{VibestHeaders, agent_session_from_env, non_empty_env};
 
 use crate::rpc::write_stderr_line;
 
@@ -15,14 +14,6 @@ pub struct CallerContext {
     pub harness: Option<String>,
     pub runtime: Option<String>,
     pub process: Option<String>,
-}
-
-pub(crate) fn non_empty_env(name: &str) -> Option<String> {
-    env::var(name).ok().filter(|value| !value.is_empty())
-}
-
-pub fn agent_session_from_env() -> Option<String> {
-    non_empty_env("VIBEST_SESSION_ID")
 }
 
 impl CallerContext {
@@ -112,23 +103,9 @@ pub fn command_line(command: &str, args: &[Option<&str>]) -> String {
         .fold(command.to_string(), |line, arg| format!("{line} {arg}"))
 }
 
-pub fn titled(value: Value) -> Option<Value> {
-    let Value::Object(mut fields) = value else {
-        return None;
-    };
-    let name = fields.shift_remove("name")?;
-    let mut out = Map::with_capacity(fields.len() + 1);
-    out.insert("title".to_string(), name);
-    for (key, val) in fields {
-        out.insert(key, val);
-    }
-    Some(Value::Object(out))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
     use vibest_sock::{PROTOCOL, header_value};
 
     #[test]
@@ -196,20 +173,5 @@ mod tests {
             user_only_refusal("", "ses_42"),
             "Forbidden: an agent may not run vibest; ask the user to. This shell carries agent session ses_42. If you are the user, run it as env -u VIBEST_SESSION_ID vibest, or open a terminal that was not started from an agent."
         );
-    }
-
-    #[test]
-    fn titled_moves_name_to_first_title_field_preserving_remaining_key_order() {
-        let raw: Value = serde_json::from_str(
-            r#"{"id":"ses_1","name":"Task title","agent":"general","nested":{"z":1,"a":2}}"#,
-        )
-        .expect("parse sample");
-        let transformed = titled(raw).expect("titled");
-        assert_eq!(
-            serde_json::to_string(&transformed).expect("serialize"),
-            r#"{"title":"Task title","id":"ses_1","agent":"general","nested":{"z":1,"a":2}}"#
-        );
-        assert!(titled(json!({"id": "ses_1"})).is_none());
-        assert!(titled(json!(["not-an-object"])).is_none());
     }
 }

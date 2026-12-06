@@ -39,7 +39,7 @@ import { Git } from "../worktree/git.ts"
 import { Executions, notStartedMessage, Pickup } from "./executions.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
 import { isUsageLimitError } from "./replies.ts"
-import { SessionStore } from "./store.ts"
+import { processKey, SessionStore } from "./store.ts"
 import {
   boardOf,
   configuredMcpServers,
@@ -71,6 +71,7 @@ export const make = Effect.gen(function* () {
   const projectStore = yield* ProjectStore.Service
   const sessionStore = yield* SessionStore.Service
   const inboxStore = yield* InboxStore.Service
+  const inheritedProcesses = yield* sessionStore.unendedProcesses
   const subscriptions = yield* Subscriptions.Service
   const runtimes = yield* Runtimes.Service
   const harness = yield* Harness.Service
@@ -162,7 +163,7 @@ export const make = Effect.gen(function* () {
       system: definition.system,
       id: session.id,
       checkout,
-      sharer: yield* sessionStore.earlierSharer(session.id),
+      earlier: yield* sessionStore.earlierInDirectory(session.id),
       creator: creator === undefined ? undefined : { id: creator.id, label: creator.label, linked: creatorLinked },
       linkedTo: yield* sessionStore.linkedTargets(session.id, creator?.id),
       projectDir: layout.project(session.projectId),
@@ -194,13 +195,13 @@ export const make = Effect.gen(function* () {
   const promptChangedNotice = (promptFile: string) =>
     `Your system prompt changed since this conversation began (for example after vibest update). Read ${promptFile} before you continue: it holds your current instructions and session facts.`
 
-  const launchOf = Effect.fn("Launcher.launchOf")(function* (session: SessionRow, resume: boolean, first?: string) {
+  const launchOf = Effect.fn("Launcher.launchOf")(function* (session: SessionRow, first?: string) {
     const input = yield* promptInputOf(session)
     const system = secrets.redact(systemPrompt(input))
     const adapter = yield* harnesses.get(harnessIdOf(session))
     const pluginDir = yield* harness.plugin(adapter.id)
     const known = session.process?.harnessSessionId ?? null
-    const resumeThis = resume && known !== null && (yield* sessionStore.canResumeConversation(session.id, known))
+    const resumeThis = known !== null && (yield* sessionStore.canResumeConversation(session.id, known))
     const relaunched = adapter.ownSessionId && (session.process?.placedAt ?? null) !== null
     const id = resumeThis || !relaunched ? known : randomId()
     const env = { ...vibestEnv(session, input.board.own[0]?.id), ...(yield* cliEnv(vibest, adapter.id)) }
@@ -269,12 +270,8 @@ export const make = Effect.gen(function* () {
       return { failure: limitFailure(error, seen.resetAt), about: seen }
     })
 
-  const launching = Effect.fn("Launcher.launching")(function* (
-    session: SessionRow,
-    resume: boolean,
-    first?: FirstInput,
-  ) {
-    const { launch: base, conversation } = yield* launchOf(session, resume, first?.text)
+  const launching = Effect.fn("Launcher.launching")(function* (session: SessionRow, first?: FirstInput) {
+    const { launch: base, conversation } = yield* launchOf(session, first?.text)
     const execution = yield* Ref.make<number | undefined>(undefined)
     let openedId: number | undefined
     const launch = (process: number | undefined) => withExecution(withProcess(base, process), openedId)
@@ -468,20 +465,20 @@ export const make = Effect.gen(function* () {
     return yield* placing(h, session, input.reuse === true, launch, opening, input.candidate)
   }, provided)
 
-  const shareRow = (session: SessionRow, splitFrom: string) =>
+  const splitRow = (splitFrom: string) =>
     Effect.gen(function* () {
-      const sharedFrom = yield* sessionStore.getSession(splitFrom)
+      const beside = yield* sessionStore.getSession(splitFrom)
 
-      if (sharedFrom === undefined)
-        return yield* new NoSuchSession({ id: splitFrom, message: `--share ${splitFrom}: no session ${splitFrom}` })
+      if (beside === undefined)
+        return yield* new NoSuchSession({ id: splitFrom, message: `--split ${splitFrom}: no session ${splitFrom}` })
 
-      if (terminalOf(sharedFrom) === null)
+      if (terminalOf(beside) === null)
         return yield* new NoSuchSession({
           id: splitFrom,
-          message: `--share ${splitFrom}: it has no terminal in the runtime to open beside`,
+          message: `--split ${splitFrom}: it has no terminal in the runtime to open beside`,
         })
 
-      return sharedFrom
+      return beside
     })
 
   const storedDirectory = (projectId: string) =>
@@ -518,10 +515,10 @@ export const make = Effect.gen(function* () {
   const start = Effect.fn("Launcher.start")(
     function* (h: Runtime, session: SessionRow, first: FirstInput, now: StartNow = {}) {
       const { root, cwd } = yield* locate(session)
-      const sharedFrom = now.splitFrom === undefined ? undefined : yield* shareRow(session, now.splitFrom)
-      const near = sharedFrom === undefined ? undefined : terminalOf(sharedFrom)?.target
+      const beside = now.splitFrom === undefined ? undefined : yield* splitRow(now.splitFrom)
+      const near = beside === undefined ? undefined : terminalOf(beside)?.target
       yield* fs.makeDirectory(layout.artifacts(session.projectId), { recursive: true })
-      const plan = yield* launching(session, true, first)
+      const plan = yield* launching(session, first)
 
       const terminal = yield* plan.starting(
         undoOnFailure(
@@ -532,7 +529,7 @@ export const make = Effect.gen(function* () {
             beforeStart: plan.beforeStart,
             env: now.env,
             ...(near !== undefined && { near }),
-            ...(sharedFrom !== undefined && { split: true }),
+            ...(beside !== undefined && { split: true }),
             reuse: true,
           }),
           (terminal) => (isRoot(session) ? Effect.void : closeOwn(h, session, terminal).pipe(Effect.ignore)),
@@ -548,7 +545,7 @@ export const make = Effect.gen(function* () {
   const candidate = Effect.fn("Launcher.candidate")(
     function* (h: Runtime, session: SessionRow, process: number, near: Terminal | undefined) {
       const { root, cwd } = yield* locate(session)
-      const plan = yield* launching(session, true)
+      const plan = yield* launching(session)
 
       const terminal = yield* openTerminal(h, undefined, session, {
         project: root,
@@ -588,8 +585,11 @@ export const make = Effect.gen(function* () {
     return labelled.reduce((sum, n) => sum + n, 0)
   }, provided)
 
+  const inherited = (sessionId: string, process: number) => inheritedProcesses.has(processKey(sessionId, process))
+
   return {
     notice,
+    inherited,
     worktreeOf,
     systemPromptOf,
     launching,

@@ -184,6 +184,7 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "AUTH3",
+    covers: ["MCP4", "MCP5"],
     title:
       "vibest auth login signs in to a remote MCP server through the loopback or a pasted redirect; a rejected refresh asks for sign-in again",
     run: async (w) => {

@@ -3,33 +3,55 @@ use std::fs;
 use std::process::ExitCode;
 
 use serde_json::Value;
-use vibest_api_types::{
+use vibest_api::types::{
     AutomationAction, AutomationCreateInput, AutomationTarget, AutomationTargetAgent,
     AutomationTargetSession, AutomationTrigger, endpoints,
 };
 
 use crate::caller::agent_session_from_env;
-use crate::commands::api_bridge::{
-    current_directory, resolve_from_cwd, run_vibest, write_transformed_json,
-};
-use crate::rpc::{expect_object, write_stderr_line};
+use crate::commands::{current_directory, resolve_from_cwd};
+use crate::rpc::{expect_object, run_vibest, write_stderr_line, write_transformed_json};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
 pub struct AutomationCreateOptions {
+    #[arg(help = "Short label for this automation")]
     pub name: String,
+    #[arg(
+        long,
+        help = "Run once at an ISO time, zoned wall-clock time, or \"in 10 minutes\""
+    )]
     pub at: Option<String>,
+    #[arg(
+        long,
+        help = "Run periodically on a duration such as \"30 seconds\" or \"5 minutes\""
+    )]
     pub every: Option<String>,
+    #[arg(long, help = "Run on a cron schedule such as \"0 9 * * 1-5\"")]
     pub cron: Option<String>,
+    #[arg(long, help = "MCP server name for a SEP-3415 push event trigger")]
     pub event_server: Option<String>,
+    #[arg(long, help = "MCP event name for a SEP-3415 push event trigger")]
     pub event: Option<String>,
+    #[arg(long, help = "JSON object of arguments for an MCP event subscription")]
     pub event_args: Option<String>,
+    #[arg(long, help = "IANA time zone")]
     pub tz: Option<String>,
+    #[arg(
+        long,
+        help = "Expiration time (ISO, zoned wall-clock, or \"in 8 hours\")"
+    )]
     pub expires: Option<String>,
+    #[arg(long, help = "Prompt text to deliver when triggered")]
     pub prompt: Option<String>,
+    #[arg(long, help = "CodeMode JavaScript gate body to run with 0 LLM tokens")]
     pub code: Option<String>,
+    #[arg(long, help = "Read CodeMode JavaScript gate body from a file")]
     pub code_file: Option<String>,
+    #[arg(long, help = "JSON value passed to CodeMode gate as input.args")]
     pub args: Option<String>,
+    #[arg(long, help = "Target existing session id")]
     pub session: Option<String>,
+    #[arg(long, help = "Target agent definition to run a child session")]
     pub agent: Option<String>,
 }
 
@@ -40,6 +62,31 @@ fn invalid_error(message: impl std::fmt::Display) -> ExitCode {
 
 fn parse_json_flag(raw: &str, flag_name: &str) -> Result<Value, String> {
     serde_json::from_str::<Value>(raw).map_err(|_| format!("Invalid {flag_name} JSON value"))
+}
+
+pub(super) fn target_of(
+    session: Option<&String>,
+    agent: Option<&String>,
+) -> Result<Option<AutomationTarget>, String> {
+    match (session, agent) {
+        (Some(_), Some(_)) => Err("Specify at most one of --session or --agent".to_string()),
+        (Some(session_id), None) => Ok(Some(AutomationTarget::AutomationTargetSession(
+            AutomationTargetSession {
+                session_id: session_id.clone(),
+            },
+        ))),
+        (None, Some(agent)) => Ok(Some(AutomationTarget::AutomationTargetAgent(
+            AutomationTargetAgent {
+                agent: agent.clone(),
+            },
+        ))),
+        (None, None) => Ok(None),
+    }
+}
+
+pub(super) fn read_code_file(path_arg: &str) -> Result<String, String> {
+    let resolved = resolve_from_cwd(path_arg).unwrap_or_else(|| path_arg.to_string());
+    fs::read_to_string(&resolved).map_err(|error| format!("Failed to read {path_arg}: {error}"))
 }
 
 fn build_create_input(
@@ -95,23 +142,7 @@ fn build_create_input(
         }
     };
 
-    if opts.session.is_some() && opts.agent.is_some() {
-        return Err("Specify at most one of --session or --agent".to_string());
-    }
-
-    let target = if let Some(ref session_id) = opts.session {
-        Some(AutomationTarget::AutomationTargetSession(
-            AutomationTargetSession {
-                session_id: session_id.clone(),
-            },
-        ))
-    } else {
-        opts.agent.as_ref().map(|agent| {
-            AutomationTarget::AutomationTargetAgent(AutomationTargetAgent {
-                agent: agent.clone(),
-            })
-        })
-    };
+    let target = target_of(opts.session.as_ref(), opts.agent.as_ref())?;
 
     let code_text = match resolved_code_file {
         Some(Ok(content)) => Some(content),
@@ -191,10 +222,7 @@ pub fn run_create(opts: &AutomationCreateOptions) -> ExitCode {
         write_stderr_line("IoError: could not determine current directory");
         return ExitCode::FAILURE;
     };
-    let resolved_code_file = opts.code_file.as_deref().map(|path_arg| {
-        let resolved = resolve_from_cwd(path_arg).unwrap_or_else(|| path_arg.to_string());
-        fs::read_to_string(&resolved).map_err(|error| format!("Failed to read {path_arg}: {error}"))
-    });
+    let resolved_code_file = opts.code_file.as_deref().map(read_code_file);
     let payload = match build_create_input(
         opts,
         directory,

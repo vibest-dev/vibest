@@ -11,7 +11,6 @@ import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, runWorking, test } from "@vibest/testkit/sessions-helpers"
 import { Clock, Effect, Fiber, type Schema } from "effect"
 import { SqlClient } from "effect/sql"
-import { TestClock } from "effect/testing"
 
 const observedEnd = (harness: string, payload: Schema.JsonObject) =>
   Effect.gen(function* () {
@@ -23,6 +22,9 @@ const observedEnd = (harness: string, payload: Schema.JsonObject) =>
 
     return executionEndFrom(adapter, observed, yield* Clock.currentTimeMillis)
   })
+
+const executionComplete = (reply: string, execution?: number, reason = "answer") =>
+  JSON.stringify({ hook_event_name: "ExecutionComplete", reason, last_assistant_message: reply, execution })
 
 const ends = (id: string) =>
   eventsOf(id).pipe(
@@ -37,40 +39,6 @@ const ends = (id: string) =>
       ),
     ),
   )
-
-const end = (
-  integration: Integration.Interface,
-  who: { readonly id: string; readonly harness: string; readonly process: number | undefined },
-  answer: string,
-  execution?: number,
-) =>
-  integration.executionEnd(
-    who,
-    JSON.stringify({
-      hook_event_name: "ExecutionComplete",
-      reason: "answer",
-      last_assistant_message: answer,
-      ...(execution !== undefined && { execution }),
-    }),
-  )
-
-const inboxStatuses = (id: string, content: string) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient
-
-    const rows = yield* sql<{ status: string }>`SELECT status FROM inbox
-      WHERE recipient_session_id = ${id} AND content = ${content}`
-
-    return rows.map((r) => r.status)
-  }).pipe(Effect.orDie)
-
-const repliesFrom = (id: string, from: number) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient
-
-    return yield* sql<{ id: number; outcome: string; reply: string }>`SELECT id, outcome, reply FROM execution
-      WHERE session_id = ${id} AND id >= ${from} ORDER BY id`
-  }).pipe(Effect.orDie)
 
 describe("observed execution end", () => {
   test(
@@ -120,7 +88,7 @@ describe("observed execution end", () => {
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* (yield* Integration.Service).executionEnd(
         { id, harness: "claude" },
-        JSON.stringify({ hook_event_name: "ExecutionComplete", reason: "aborted", last_assistant_message: "" }),
+        executionComplete("", undefined, "aborted"),
       )
       const row = (yield* sessionStore.getSession(id))!
       assert.strictEqual(executionStateOf(row), "failed")
@@ -142,26 +110,11 @@ describe("observed execution end", () => {
       const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
       const first = (yield* sessionStore.openExecution(id))!
-      yield* integration.executionEnd(
-        who,
-        JSON.stringify({
-          hook_event_name: "ExecutionComplete",
-          reason: "answer",
-          last_assistant_message: "Turn 1 answer",
-          execution: first,
-        }),
-      )
+      yield* integration.executionEnd(who, executionComplete("Turn 1 answer", first))
       yield* inboxStore.insertSend(id, "Turn 2 question")
       const taken = (yield* inbox.take(id, row.process?.id))!
       assert.strictEqual(taken.execution, first + 1)
-      yield* integration.executionEnd(
-        who,
-        JSON.stringify({
-          hook_event_name: "ExecutionComplete",
-          reason: "answer",
-          last_assistant_message: "Late unkeyed background note",
-        }),
-      )
+      yield* integration.executionEnd(who, executionComplete("Late unkeyed background note"))
       assert.strictEqual(yield* sessionStore.openExecution(id), taken.execution)
       yield* integration.prompt(
         who,
@@ -172,15 +125,7 @@ describe("observed execution end", () => {
           ids: taken.ids,
         }),
       )
-      yield* integration.executionEnd(
-        who,
-        JSON.stringify({
-          hook_event_name: "ExecutionComplete",
-          reason: "answer",
-          last_assistant_message: "Real Turn 2 answer",
-          execution: taken.execution,
-        }),
-      )
+      yield* integration.executionEnd(who, executionComplete("Real Turn 2 answer", taken.execution))
       assert.strictEqual(yield* replyOf(id), "Real Turn 2 answer")
 
       const [delivered] = yield* sql<{ status: string }>`SELECT status FROM inbox
@@ -192,150 +137,29 @@ describe("observed execution end", () => {
   )
 
   test(
-    "a prompt typed while a pulled batch is claimed but not accepted opens its own execution; the batch keeps its own",
+    "a refused pulled batch that falls back to typed input settles on its unkeyed interrupted end",
     Effect.gen(function* () {
-      const sql = yield* SqlClient.SqlClient
       const inbox = yield* Inbox.Service
       const integration = yield* Integration.Service
       const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
       const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
-
-      const end = (answer: string, execution?: number) =>
-        integration.executionEnd(
-          who,
-          JSON.stringify({
-            hook_event_name: "ExecutionComplete",
-            reason: "answer",
-            last_assistant_message: answer,
-            ...(execution !== undefined && { execution }),
-          }),
-        )
-
-      yield* end("launch", (yield* sessionStore.openExecution(id))!)
-      yield* inboxStore.insertSend(id, "BATCH")
+      const first = (yield* sessionStore.openExecution(id))!
+      yield* integration.executionEnd(who, executionComplete("Turn 1 answer", first))
+      yield* inboxStore.insertSend(id, "Hold until stopped")
       const taken = (yield* inbox.take(id, row.process?.id))!
-      yield* integration.prompt(
-        who,
-        JSON.stringify({ hook_event_name: "PromptSubmit", origin: "composer", text: "TYPED-ASK" }),
-      )
-      yield* end("TYPED-ANSWER")
-      assert.strictEqual(yield* sessionStore.openExecution(id), taken.execution)
       yield* integration.prompt(
         who,
         JSON.stringify({
           hook_event_name: "PromptSubmit",
-          origin: "vibest",
-          execution: taken.execution,
-          ids: taken.ids,
+          origin: "composer",
+          text: "Hold until stopped",
         }),
       )
-      yield* TestClock.adjust("1 second")
-      yield* end("BATCH-ANSWER", taken.execution)
-
-      const executions = yield* sql<{
-        id: number
-        typed: string | null
-        outcome: string
-        reply: string
-      }>`SELECT id, typed,
-          outcome, reply FROM execution WHERE session_id = ${id} AND id >= ${taken.execution} ORDER BY id`
-
-      assert.deepStrictEqual(executions, [
-        { id: taken.execution, typed: null, outcome: "completed", reply: "BATCH-ANSWER" },
-        { id: taken.execution + 1, typed: "TYPED-ASK", outcome: "completed", reply: "TYPED-ANSWER" },
-      ])
-
-      const [delivered] = yield* sql<{ status: string }>`SELECT status FROM inbox
-        WHERE recipient_session_id = ${id} AND content = 'BATCH'`
-
-      assert.strictEqual(delivered?.status, "delivered")
-      assert.strictEqual((yield* sessionStore.latestReply(id))?.text, "BATCH-ANSWER")
-      assert.strictEqual(yield* replyOf(id), "BATCH-ANSWER")
-    }),
-    { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
-  )
-
-  test(
-    "a refused pulled batch vibestd typed into the pane is reported as that batch and settles on its own keyed end",
-    Effect.gen(function* () {
-      const inbox = yield* Inbox.Service
-      const integration = yield* Integration.Service
-      const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
-      const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
-      const report = (body: Schema.JsonObject) => JSON.stringify({ hook_event_name: "PromptSubmit", ...body })
-      yield* end(integration, who, "Turn 1 answer", (yield* sessionStore.openExecution(id))!)
-      yield* inboxStore.insertSend(id, "Hold until stopped")
-      const taken = (yield* inbox.take(id, row.process?.id))!
-      yield* integration.prompt(who, report({ origin: "vibest", execution: taken.execution, refused: true }))
-      yield* integration.prompt(who, report({ origin: "vibest", execution: taken.execution, ids: taken.ids }))
-      yield* integration.executionEnd(
-        who,
-        JSON.stringify({
-          hook_event_name: "ExecutionComplete",
-          reason: "aborted",
-          last_assistant_message: "",
-          execution: taken.execution,
-        }),
-      )
+      yield* integration.executionEnd(who, executionComplete("", undefined, "aborted"))
       assert.isUndefined(yield* sessionStore.openExecution(id))
       assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "interrupted")
-      assert.deepStrictEqual(yield* inboxStatuses(id, "Hold until stopped"), ["delivered"])
-    }),
-    { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
-  )
-
-  test(
-    "a refused batch retyped behind the person's own prompt is accepted when its own turn starts and keeps its own reply",
-    Effect.gen(function* () {
-      const inbox = yield* Inbox.Service
-      const integration = yield* Integration.Service
-      const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
-      const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
-      const report = (body: Schema.JsonObject) => JSON.stringify({ hook_event_name: "PromptSubmit", ...body })
-      yield* end(integration, who, "Turn 1 answer", (yield* sessionStore.openExecution(id))!)
-      yield* inboxStore.insertSend(id, "BATCH")
-      const taken = (yield* inbox.take(id, row.process?.id))!
-      yield* integration.prompt(who, report({ origin: "vibest", execution: taken.execution, refused: true }))
-      yield* integration.prompt(who, report({ origin: "composer", text: "an unrelated question" }))
-      const typed = (yield* sessionStore.openExecution(id))!
-      assert.notStrictEqual(typed, taken.execution)
-      yield* end(integration, who, "UNRELATED-ANSWER")
-      assert.strictEqual(yield* sessionStore.openExecution(id), taken.execution)
-      yield* integration.prompt(who, report({ origin: "vibest", execution: taken.execution, ids: taken.ids }))
-      assert.deepStrictEqual(yield* inboxStatuses(id, "BATCH"), ["delivered"])
-      yield* TestClock.adjust("1 second")
-      yield* end(integration, who, "BATCH-ANSWER", taken.execution)
-      assert.isUndefined(yield* sessionStore.openExecution(id))
-      assert.deepStrictEqual(yield* repliesFrom(id, taken.execution), [
-        { id: taken.execution, outcome: "completed", reply: "BATCH-ANSWER" },
-        { id: typed, outcome: "completed", reply: "UNRELATED-ANSWER" },
-      ])
-      assert.strictEqual((yield* sessionStore.latestReply(id))?.text, "BATCH-ANSWER")
-    }),
-    { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
-  )
-
-  test(
-    "a reservation that gets the session back after a long typed execution has the full confirm timeout again",
-    Effect.gen(function* () {
-      const inbox = yield* Inbox.Service
-      const integration = yield* Integration.Service
-      const { id, sessionStore, inboxStore, row } = yield* runWorking(yield* makeRepository, "pulling-claude")
-      const who = { id, harness: "pulling-claude" as const, process: row.process?.id }
-      yield* end(integration, who, "Turn 1 answer", (yield* sessionStore.openExecution(id))!)
-      yield* inboxStore.insertSend(id, "BATCH")
-      const taken = (yield* inbox.take(id, row.process?.id))!
-      yield* integration.prompt(
-        who,
-        JSON.stringify({ hook_event_name: "PromptSubmit", origin: "composer", text: "TYPED-ASK" }),
-      )
-      yield* TestClock.adjust("60 seconds")
-      yield* end(integration, who, "TYPED-ANSWER")
-      yield* TestClock.adjust("7 seconds")
-      assert.strictEqual(yield* sessionStore.openExecution(id), taken.execution)
-      yield* TestClock.adjust("2 seconds")
-      yield* until(sessionStore.getSession(id), (session) => session?.openExecution == null)
-      assert.strictEqual(executionStateOf((yield* sessionStore.getSession(id))!), "not_started")
+      assert.strictEqual(yield* replyOf(id), "")
+      assert.strictEqual(taken.execution, first + 1)
     }),
     { hooked: ["pi", "pulling-claude"], harnesses: [PULLING_CLAUDE] },
   )

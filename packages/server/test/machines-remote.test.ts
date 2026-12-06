@@ -368,6 +368,14 @@ describe("vibest run --machine and remote sessions", () => {
 
       assert.include((yield* run({ env: { A: "1" } })).message, "--env is not sent to another machine")
       assert.include((yield* run({ runtimeSession: "s1" })).message, "--session is not sent to another machine")
+      assert.include(
+        (yield* run({ worktree: "ses_1" })).message,
+        "--worktree does not go with --machine: the directory is on this machine",
+      )
+      assert.include(
+        (yield* run({ split: "ses_1" })).message,
+        "--split does not go with --machine: its pane is on this machine",
+      )
       assert.include((yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })).message, "at most 1048576 bytes (1 MiB)")
       const big = yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })
       assert.strictEqual(big._tag, "PromptTooLarge", "A refuses it before it records anything")

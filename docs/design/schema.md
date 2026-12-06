@@ -107,8 +107,7 @@ column name does not say:
 - `session.parent_session_id` is the session that created it (null: the user); its notices go there while it lives.
   `origin_remote`, `origin_project` and `origin_session` name the vibestd, project and session (that project's entry
   session) of a session another machine started. `ended_at` is set when it is archived or replaced by `vibest --new`.
-  Its latest execution is the one that ended last (`ended_at`, then the higher id), not its highest id: a typed
-  execution can end before the batch reservation it was allocated after.
+  Its latest execution is its highest execution id.
 - `session_edge` is the directed messaging graph; `to_remote_id` is `''` for a local session.
 - `process.routing` is the plugins' decision record; `terminal` is null until placed; `harness_session_id` is the one
   it resumes, then the one it reports.
@@ -219,7 +218,7 @@ not an execution field. An execution vibestd gives up (`session.execution.unreso
 confirmed result: it frees the one live slot, and a later report that names that execution still lands on it.
 There is no stored send count. `sentIn` counts the `inbox` and `outbox` send rows for that execution, so ending the
 session does not change it. A machine-addressed send is forwarded and records no execution, so it adds nothing. One
-row has `owner = 1`. `session.execution.started` gives `owner` to its execution only when no other execution holds it, and does not invent an outcome. An end report settles an execution only when it names that execution. The reply text is not an identity: a later
+row has `owner = 1`. A successor's `session.execution.started` clears the previous owner and does not invent its outcome. An end report settles an execution only when it names that execution. The reply text is not an identity: a later
 execution finishes from its own report even when the reply matches an earlier one, and a retry that names the earlier
 execution changes nothing. A report that names no execution is not applied. Claude and Pi send the execution id they
 already knew; Cursor and agy cannot, so their end report does not choose an execution.
@@ -235,17 +234,6 @@ A harness session id or integration version a report carries is recorded under t
 end that arrives while the open execution is not yet accepted belongs to earlier activity (a Claude background task's
 end, for example): it neither closes that execution nor opens another, and its reply is not kept. vibestd's own closes write only while the
 execution they decided about is still open, so an end the harness reported first is the one that stands.
-
-A pulled batch vibestd has claimed but the harness has not accepted is a reservation, not the harness's current
-execution. For a harness whose integration reports an end per turn (`reportsEndPerTurn`, architecture.md §3.2), a
-prompt typed while the open execution is such a reservation opens its own execution and takes `owner`; the typed
-turn's unkeyed end settles that execution. When it ends, `owner` returns to the reservation (the newest execution
-with no outcome) with `booked_at` set to that moment, and Reconcile arms the confirm timeout again from then, so the
-harness's later accept lands on it and a batch never accepted ends `not_started` 8 s later, not at once. A batch
-vibestd typed into the pane after the harness refused it is known only by the harness's own report: the Claude plugin
-keeps the taken batch and reports the retyped prompt with its execution and ids when that prompt's own turn starts
-(not when it is queued over another turn), so the turn running before it ends without the batch's execution.
-An execution vibestd gives up (`lost`, `not_started`) gets `ended_at` too.
 
 Changing event definitions or tables: durable events are versioned (`"<name>.<version>"`). Adding an optional field keeps
 the schema backward-compatible. Adding a table, column, or index uses an incremental migration in

@@ -1,5 +1,5 @@
 import { hookRoute, isTaken, READY_ROUTE, sessionHeaders, TAKE_ROUTE, WAIT_ROUTE } from "@vibest/protocol/protocol"
-import { formatDelivery, type Taken } from "@vibest/schema/session"
+import { formatDelivery, parseExecution, type Taken } from "@vibest/schema/session"
 import type { EngineInterface, On, Register, ToolCallInput } from "claude-code"
 import * as Predicate from "effect/Predicate"
 
@@ -113,13 +113,6 @@ const errorOf = (body: Json | undefined) => {
   const error = member(body, "error")
 
   return Predicate.isString(error) ? error : undefined
-}
-
-const parseExecution = (raw: string | undefined) => {
-  if (raw === undefined || !/^[1-9]\d*$/.test(raw)) return undefined
-  const parsed = Number(raw)
-
-  return Number.isSafeInteger(parsed) ? parsed : undefined
 }
 
 type Queued = { readonly text: string; readonly origin: string; readonly over: string; readonly taken?: Taken }

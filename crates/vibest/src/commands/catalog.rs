@@ -1,10 +1,9 @@
 use std::process::ExitCode;
 
 use serde::Serialize;
-use vibest_api_types::{HarnessListQuery, HarnessListResponse, endpoints};
+use vibest_api::types::{HarnessListQuery, HarnessListResponse, endpoints};
 
 use crate::caller::CallerContext;
-use crate::parse::Values;
 use crate::rpc::{
     block_on, connect_api_async, dispatch_api_error, dispatch_connect_error, write_serialized_json,
     write_stderr_line,
@@ -18,16 +17,6 @@ pub enum CatalogCommand {
         harness: Option<String>,
         provider: Option<String>,
     },
-}
-
-pub fn from_values(group: &str, subcommand: &str, values: &Values) -> Option<CatalogCommand> {
-    match (group, subcommand) {
-        ("harness", "models") => Some(CatalogCommand::HarnessModels {
-            harness: values.arg_string("harness"),
-            provider: values.flag_string("provider"),
-        }),
-        _ => None,
-    }
 }
 
 #[derive(Serialize)]
@@ -141,92 +130,5 @@ pub fn run(command: &CatalogCommand) -> ExitCode {
             harness.as_deref(),
             provider.as_deref(),
         )),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::commands::Command;
-    use vibest_api_types::{HarnessListResponseItem, HarnessListResponseItemModelsItem};
-
-    fn parse(argv: &[&str]) -> Option<CatalogCommand> {
-        match crate::commands::parse(argv)? {
-            Command::Catalog(cmd) => Some(cmd),
-            _ => None,
-        }
-    }
-
-    #[test]
-    fn parse_harness_models_variants() {
-        assert_eq!(
-            parse(&["harness", "models"]),
-            Some(CatalogCommand::HarnessModels {
-                harness: None,
-                provider: None,
-            })
-        );
-        assert_eq!(
-            parse(&["harness", "models", "claude", "--provider", "anthropic"]),
-            Some(CatalogCommand::HarnessModels {
-                harness: Some("claude".to_string()),
-                provider: Some("anthropic".to_string()),
-            })
-        );
-        assert_eq!(parse(&["harness", "models", "--harness", "pi"]), None);
-    }
-
-    #[test]
-    fn build_models_output_matches_typescript_models_errors_and_missing_harness() {
-        let choices = vec![
-            HarnessListResponseItem {
-                harness: "claude".to_string(),
-                binary: "claude".to_string(),
-                problem: None,
-                models: vec![HarnessListResponseItemModelsItem {
-                    provider: None,
-                    model: "opus".to_string(),
-                    name: "Opus".to_string(),
-                    default: true,
-                }],
-                version: Some("2.1.0".to_string()),
-                min_version: None,
-                update: None,
-            },
-            HarnessListResponseItem {
-                harness: "pi".to_string(),
-                binary: "pi".to_string(),
-                problem: None,
-                models: Vec::new(),
-                version: None,
-                min_version: None,
-                update: None,
-            },
-            HarnessListResponseItem {
-                harness: "cursor".to_string(),
-                binary: "cursor".to_string(),
-                problem: Some("not installed".to_string()),
-                models: Vec::new(),
-                version: None,
-                min_version: None,
-                update: None,
-            },
-        ];
-
-        let all = build_models_output(&choices, None, None).expect("all models");
-        assert_eq!(
-            serde_json::to_string(&all).expect("json"),
-            r#"{"models":[{"harness":"claude","provider":null,"model":"opus","name":"Opus","default":true}],"errors":["pi: pi lists no models for provider \"null\"","cursor: not installed"]}"#
-        );
-
-        let missing = build_models_output(&choices, Some("bogus"), None)
-            .err()
-            .expect("missing harness");
-        assert_eq!(
-            missing,
-            format!(
-                "HarnessUnavailable: no plugin provides harness bogus; loaded: claude, pi, cursor; {ADD_PLUGIN_HINT}"
-            )
-        );
     }
 }

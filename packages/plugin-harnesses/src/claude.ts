@@ -113,7 +113,6 @@ export const claude: Harness.HarnessDefinition = {
   interruptKey: "esc",
   startup: claudeStartup,
   delivery: "pull",
-  reportsEndPerTurn: true,
   promptArgs: ["--"],
   ready: "integration",
   version: { min: "2.1.316", update: ["claude", "update"] },

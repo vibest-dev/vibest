@@ -8,3 +8,6 @@ rust-version.workspace = true
 description = "Zero-dependency Unix-socket HTTP/1.1 client library for vibest"
 
 [dependencies]
+
+[dev-dependencies]
+vibest-testkit = { path = "../vibest-testkit" }

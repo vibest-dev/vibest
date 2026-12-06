@@ -10,8 +10,6 @@ or a breaking change, propose a concrete plan to the owner rather than bolting o
 
 ## Verifying a change
 
-Run from the checkout; nothing is installed for you. Each gate counts by its exit status.
-
 ```sh
 pnpm install && pnpm build   # packages/cli/dist/vibest and its harness plugins in packages/cli/harnesses/
 pnpm typecheck && pnpm test  # fakes, no model; the live tests below run only when herdr, hc or Pi is on PATH
@@ -26,8 +24,7 @@ git, and the live herdr tests
 `packages/runtime-herdr/test/runtime-herdr-subagent.test.ts`, `runtime-herdr-entry.test.ts`, `runtime-herdr-contract.test.ts` and `runtime-herdr-close.test.ts`, which are skipped without herdr
 (the first two start a real Pi when it is on `PATH`), and `packages/runtime-herdr-core/test/runtime-herdr-core.test.ts`, which is skipped without `hc`.
 
-The scripts (`pnpm test`, `pnpm e2e`, `pnpm verify`) are deterministic: CI runs them, and they pass or fail. They do
-not say a change works on their own. What vibest can do, and when each
+The scripts do not say a change works on their own. What vibest can do, and when each
 capability counts as working, is written in plain language in [docs/features/](docs/features/), one file per area,
 each capability under its id; a new or changed capability goes there, and the E2E check about it carries that id in its
 name. To say a change works, an agent runs the `verify-features` skill

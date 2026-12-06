@@ -6,115 +6,14 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
-use vibest_sock::{VibestHeaders, get, socket_path_in, vibest_home};
+use vibest_api::{socket_path_in, vibest_home};
+use vibest_sock::VibestHeaders;
+use vibest_update::compare_versions;
 
 use crate::caller::{agent_session_from_env, non_empty_env};
 use crate::rpc::{write_json_line, write_stderr_line};
 
 const LOAD_TIMEOUT: Duration = Duration::from_secs(1);
-
-fn take_u64(input: &str) -> Option<(u64, &str)> {
-    let len = input.bytes().take_while(u8::is_ascii_digit).count();
-    if len == 0 {
-        return None;
-    }
-    let value = input[..len].parse::<u64>().ok()?;
-    Some((value, &input[len..]))
-}
-
-fn is_prerelease_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b == b'.' || b == b'-'
-}
-
-fn parse_semver(input: &str) -> Option<(u64, u64, u64, Option<&str>)> {
-    for (idx, ch) in input.char_indices() {
-        if !ch.is_ascii_digit() {
-            continue;
-        }
-        let Some((major, rest)) = take_u64(&input[idx..]) else {
-            continue;
-        };
-        let Some(rest) = rest.strip_prefix('.') else {
-            continue;
-        };
-        let Some((minor, rest)) = take_u64(rest) else {
-            continue;
-        };
-        let Some(rest) = rest.strip_prefix('.') else {
-            continue;
-        };
-        let Some((patch, rest)) = take_u64(rest) else {
-            continue;
-        };
-        let prerelease = rest.strip_prefix('-').and_then(|after_dash| {
-            let len = after_dash
-                .bytes()
-                .take_while(|b| is_prerelease_byte(*b))
-                .count();
-            (len > 0).then_some(&after_dash[..len])
-        });
-        return Some((major, minor, patch, prerelease));
-    }
-    None
-}
-
-fn is_numeric_identifier(ident: &str) -> bool {
-    !ident.is_empty() && ident.bytes().all(|b| b.is_ascii_digit())
-}
-
-fn compare_identifiers(left: &str, right: &str) -> Ordering {
-    let left_numeric = is_numeric_identifier(left);
-    let right_numeric = is_numeric_identifier(right);
-    if left_numeric
-        && right_numeric
-        && let (Ok(a), Ok(b)) = (left.parse::<u128>(), right.parse::<u128>())
-    {
-        return a.cmp(&b);
-    }
-    if left_numeric != right_numeric {
-        return if left_numeric {
-            Ordering::Less
-        } else {
-            Ordering::Greater
-        };
-    }
-    left.cmp(right)
-}
-
-fn compare_prerelease(left: Option<&str>, right: Option<&str>) -> Ordering {
-    match (left, right) {
-        (None, None) => Ordering::Equal,
-        (None, Some(_)) => Ordering::Greater,
-        (Some(_), None) => Ordering::Less,
-        (Some(a), Some(b)) => {
-            let mut left_parts = a.split('.');
-            let mut right_parts = b.split('.');
-            loop {
-                match (left_parts.next(), right_parts.next()) {
-                    (Some(l), Some(r)) => {
-                        let order = compare_identifiers(l, r);
-                        if order != Ordering::Equal {
-                            return order;
-                        }
-                    }
-                    (Some(_), None) => return Ordering::Greater,
-                    (None, Some(_)) => return Ordering::Less,
-                    (None, None) => return Ordering::Equal,
-                }
-            }
-        }
-    }
-}
-
-fn compare_versions(left: &str, right: &str) -> Ordering {
-    let (Some(a), Some(b)) = (parse_semver(left), parse_semver(right)) else {
-        return Ordering::Equal;
-    };
-    a.0.cmp(&b.0)
-        .then_with(|| a.1.cmp(&b.1))
-        .then_with(|| a.2.cmp(&b.2))
-        .then_with(|| compare_prerelease(a.3, b.3))
-}
 
 fn update_notice_line(
     ping: Option<&Map<String, Value>>,
@@ -163,7 +62,7 @@ fn fetch_load(socket: &Path, cwd: &str) -> Option<Value> {
         ..Default::default()
     }
     .to_headers();
-    let response = get(socket, "/api/machine/load", &headers, LOAD_TIMEOUT).ok()?;
+    let response = vibest_sock::get(socket, "/api/machine/load", &headers, LOAD_TIMEOUT).ok()?;
     if !response.is_success() {
         return None;
     }
@@ -285,22 +184,6 @@ pub fn run() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn compare_versions_matches_typescript_semver_semantics() {
-        assert_eq!(compare_versions("0.1.0", "0.2.0"), Ordering::Less);
-        assert_eq!(compare_versions("0.2.0", "0.2.0"), Ordering::Equal);
-        assert_eq!(compare_versions("0.2.1", "0.2.0"), Ordering::Greater);
-        assert_eq!(compare_versions("0.2.0-beta.1", "0.2.0"), Ordering::Less);
-        assert_eq!(compare_versions("0.2.0", "0.2.0-beta.1"), Ordering::Greater);
-        assert_eq!(
-            compare_versions("0.2.0-beta.2", "0.2.0-beta.10"),
-            Ordering::Less
-        );
-        assert_eq!(compare_versions("0.2.0-1", "0.2.0-alpha"), Ordering::Less);
-        assert_eq!(compare_versions("v1.0.0", "v1.0.1"), Ordering::Less);
-        assert_eq!(compare_versions("not-a-version", "1.0.0"), Ordering::Equal);
-    }
 
     #[test]
     fn update_notice_respects_suppression_and_version_ordering() {

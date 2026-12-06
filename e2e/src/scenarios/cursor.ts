@@ -2,7 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { expect, harnesses, herdr, row, rows, SESSIONS, Skip, until, type World } from "../world.ts"
+import { expect, harnesses, herdr, row, rows, runId, runtimeOf, SESSIONS, Skip, until, type World } from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
@@ -79,37 +79,13 @@ const hookEvidence = async (w: World, file: string) =>
 export const hcKey = (c: string) =>
   c === " " ? "space" : c === ":" ? "shift+;" : /[A-Z]/.test(c) ? `shift+${c.toLowerCase()}` : c
 
-export const cursorWorld = async (w: World, runtime: Runtime, name: string, entry: "pi" | "cursor" = "pi") => {
-  await requireCursor(w, runtime)
-  const logged = await loggingHarnesses(w)
-  const repo = await project(w, name)
-  const serverEnv = { CLAUDE_CONFIG_DIR: undefined, VIBEST_HARNESSES: logged }
-  const session = `${w.herdrSession}-${name}`
-  const herdrSocket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
-  await w.stopServer()
-  const core = runtime === "hc" ? await isolatedCore(w, w.config.pi, name) : undefined
-
-  if (core) w.ownRuntimes.add("hc")
-
-  const placement = core
-    ? { runtime: "hc", extra: ["--runtime", "hc"], hc: { run: core.hc }, name: `${name}-entry` }
-    : { session }
-
-  if (entry === "pi") await w.entry({ cwd: repo, processEnv: serverEnv, ...placement })
-  else {
-    await w.ok(["server", "start"], { cwd: repo, env: serverEnv })
-    await w.startEntry({ harness: "cursor", cwd: repo, processEnv: serverEnv, timeoutMs: 120_000, ...placement })
-  }
-
-  const runtimeOf = (id: string) =>
-    (
-      JSON.parse(row<{ r: string }>(w, `SELECT runtime AS r FROM ${SESSIONS} s WHERE id = ?`, id)?.r ?? "{}") as {
-        id?: string
-      }
-    ).id ?? ""
-
+export const terminalControls = (
+  w: World,
+  core: Awaited<ReturnType<typeof isolatedCore>> | undefined,
+  herdrSocket: string,
+) => {
   const terminalOf = (id: string) => {
-    const at = runtimeOf(id)
+    const at = runtimeOf(w, id).id ?? ""
 
     return core ? (at.split("@")[0] ?? "") : (at.split("/")[1] ?? "")
   }
@@ -139,6 +115,33 @@ export const cursorWorld = async (w: World, runtime: Runtime, name: string, entr
       expect(r.code === 0, `hc keys: ${r.stderr}${r.stdout}`)
     } else await herdr(herdrSocket, "pane.send_keys", { pane_id: terminalOf(id), keys })
   }
+
+  return { terminalOf, screen, typeText, pressKeys }
+}
+
+export const cursorWorld = async (w: World, runtime: Runtime, name: string, entry: "pi" | "cursor" = "pi") => {
+  await requireCursor(w, runtime)
+  const logged = await loggingHarnesses(w)
+  const repo = await project(w, name)
+  const serverEnv = { CLAUDE_CONFIG_DIR: undefined, VIBEST_HARNESSES: logged }
+  const session = `${w.herdrSession}-${name}`
+  const herdrSocket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+  await w.stopServer()
+  const core = runtime === "hc" ? await isolatedCore(w, w.config.pi, name) : undefined
+
+  if (core) w.ownRuntimes.add("hc")
+
+  const placement = core
+    ? { runtime: "hc", extra: ["--runtime", "hc"], hc: { run: core.hc }, name: `${name}-entry` }
+    : { session }
+
+  if (entry === "pi") await w.entry({ cwd: repo, processEnv: serverEnv, ...placement })
+  else {
+    await w.ok(["server", "start"], { cwd: repo, env: serverEnv })
+    await w.startEntry({ harness: "cursor", cwd: repo, processEnv: serverEnv, timeoutMs: 120_000, ...placement })
+  }
+
+  const { terminalOf, screen, typeText, pressKeys } = terminalControls(w, core, herdrSocket)
 
   const freshScreen = async () => {
     const command = `cd '${repo}' && cursor-agent --trust`
@@ -171,14 +174,10 @@ export const cursorWorld = async (w: World, runtime: Runtime, name: string, entr
   }
 
   const start = async (task: string, ...flags: Array<string>) =>
-    (
-      JSON.parse(
-        await w.okViaEntry(
-          ["run", "cursor", "--runtime", runtime, ...(core ? [] : ["--session", session]), ...flags, "--", task],
-          { cwd: repo, timeoutMs: 120_000 },
-        ),
-      ) as { id: string }
-    ).id
+    await runId(w, ["cursor", "--runtime", runtime, ...(core ? [] : ["--session", session]), ...flags, "--", task], {
+      cwd: repo,
+      timeoutMs: 120_000,
+    })
 
   const listed = async (id: string) =>
     (await w.json<{ sessions: Array<Listed> }>(["ls"], { cwd: repo })).sessions.find((e) => e.id === id)

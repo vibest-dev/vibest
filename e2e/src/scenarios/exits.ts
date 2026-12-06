@@ -3,11 +3,11 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { ask, heldModel, piDir } from "../fake-model.ts"
-import { expect, herdr, row, SESSIONS, Skip, until, vibestd, type World } from "../world.ts"
+import { expect, herdr, needs, row, runId, SESSIONS, until, vibestd, type World } from "../world.ts"
 import { curl, dropHerdrSession, project } from "./inbox.ts"
 
 export const piProject = async (w: World, name: string) => {
-  for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+  needs("pi", "herdr")
   const model = heldModel()
   const session = `${w.herdrSession}-${name}`
   const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
@@ -40,15 +40,11 @@ export const piProject = async (w: World, name: string) => {
   )
 
   const runSub = async (task: string, ...flags: Array<string>) =>
-    (
-      JSON.parse(
-        await w.okViaEntry(["run", "pi", "--session", session, "--env", pi, ...flags, "--", ask(task)], {
-          cwd: repo,
-          env,
-          timeoutMs: 90_000,
-        }),
-      ) as { id: string }
-    ).id
+    await runId(w, ["pi", "--session", session, "--env", pi, ...flags, "--", ask(task)], {
+      cwd: repo,
+      env,
+      timeoutMs: 90_000,
+    })
 
   const pane = (id: string) => {
     const runtime = q<{ r: string | null }>(`SELECT runtime AS r FROM ${SESSIONS} s WHERE id = ?`, id)?.r

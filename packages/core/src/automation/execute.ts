@@ -24,6 +24,7 @@ const deliverySummary = (sessionId: string, created: boolean): string =>
 
 export interface ExecuteDeps {
   readonly store: AutomationStore.Interface
+  readonly notifyPaused: (info: Automation.Info, reason: string, at: number) => Effect.Effect<void>
   readonly codemode: CodeMode.Interface
   readonly sessions: Session.Interface
   readonly resolveMcpScope: (sessionId: string) => Effect.Effect<Option.Option<AgentMcpScope>>
@@ -39,14 +40,16 @@ interface DeliveryOutcome {
   readonly messageId: string
 }
 
-export const createExecutor = ({ store, codemode, sessions, resolveMcpScope }: ExecuteDeps) => {
-  const pauseWith = (
+export const createExecutor = ({ store, notifyPaused, codemode, sessions, resolveMcpScope }: ExecuteDeps) => {
+  const pauseWith = Effect.fn("Automation.pauseWith")(function* (
     row: AutomationRow,
     now: number,
     reason: string,
     extra?: Pick<SettlePatch, "failures" | "lastRunAt">,
-  ) =>
-    store.settle(
+  ) {
+    const wasPaused = (yield* store.getRow(row.id))?.status === "paused"
+
+    yield* store.settle(
       row,
       {
         status: "paused",
@@ -58,6 +61,13 @@ export const createExecutor = ({ store, codemode, sessions, resolveMcpScope }: E
       },
       { evenIfPaused: true },
     )
+    const paused = yield* store.getRow(row.id)
+
+    if (wasPaused || paused === undefined || paused.status !== "paused" || paused.lastOutput !== reason) return
+    const info = toInfo(paused)
+
+    if (info.action.type === "code") yield* notifyPaused(info, reason, now)
+  })
 
   const resolveTarget = (info: Automation.Info, target: Automation.Target | undefined): Automation.Target | undefined =>
     target ??
@@ -168,19 +178,10 @@ export const createExecutor = ({ store, codemode, sessions, resolveMcpScope }: E
       return
     }
 
-    yield* store.settle(
-      row,
-      {
-        status: "paused",
-        failures: strikes,
-        lastRunAt: now,
-        lastOutcome: "failed",
-        lastOutput: formatOutput(outcome.invalid ? "Paused: " : `Paused after ${strikes} failed runs: `),
-        retryAt: null,
-        timeUpdated: ended,
-      },
-      { evenIfPaused: true },
-    )
+    yield* pauseWith(row, ended, formatOutput(outcome.invalid ? "Paused: " : `Paused after ${strikes} failed runs: `), {
+      failures: strikes,
+      lastRunAt: now,
+    })
   })
 
   const executeRow = Effect.fn("Automation.executeRow")(function* (

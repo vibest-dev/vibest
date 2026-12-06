@@ -201,10 +201,7 @@ const currentOf = (row: ProcessColumns): Current => {
     ended: row.endedAt,
     terminal,
     harnessSessionId: row.harnessSessionId,
-    integration:
-      row.integrationVersion === null || row.integrationProtocol === null
-        ? undefined
-        : { version: row.integrationVersion, protocol: row.integrationProtocol },
+    integration: integrationOf(row),
     readyAt: row.readyAt,
   }
 }
@@ -255,13 +252,10 @@ export const allocateExecution = (
     return executionId
   })
 
-export const observable = (sql: SqlClient.SqlClient, id: string) =>
-  sql<{ ok: number }>`SELECT 1 AS ok FROM session s WHERE s.id = ${id} AND s.ended_at IS NULL`.pipe(
-    Effect.map((rows) => rows.length > 0),
-  )
-
 export const isLiveSession = (sql: SqlClient.SqlClient, id: string) =>
   sql`SELECT 1 FROM session WHERE id = ${id} AND ended_at IS NULL`.pipe(Effect.map((rows) => rows.length > 0))
+
+export const observable = isLiveSession
 
 export const fromOldProcess = (sql: SqlClient.SqlClient, id: string, process: number | undefined) =>
   Effect.map(currentProcessId(sql, id), (current) => process !== undefined && process !== current)
@@ -291,8 +285,7 @@ export const nearestAlive = (sql: SqlClient.SqlClient, id: string): Effect.Effec
 
       if (creator === undefined || "remote" in creator) return creator
 
-      if ((yield* sql`SELECT 1 FROM session WHERE id = ${creator.local} AND ended_at IS NULL`).length > 0)
-        return creator
+      if (yield* isLiveSession(sql, creator.local)) return creator
       current = creator.local
     }
   }).pipe(Effect.orDie)
@@ -325,7 +318,7 @@ export const sessionSql = (
           AND p.id = ${process === undefined ? sql`s.process_id` : process}
         LEFT JOIN execution o ON o.session_id = s.id AND o.owner = 1
         LEFT JOIN execution l ON l.session_id = s.id AND l.id = (SELECT id FROM execution
-          WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY coalesce(ended_at, booked_at) DESC, id DESC LIMIT 1)
+          WHERE session_id = s.id AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1)
       ${where.length === 0 ? sql`` : sql`WHERE ${sql.and(where)}`})
     ${filter === undefined ? sql`` : sql`WHERE ${filter}`} ORDER BY created_at, id`
 
@@ -344,8 +337,7 @@ export const sessionSql = (
       }>`SELECT s.id,
           (SELECT i.content FROM inbox i WHERE i.recipient_session_id = s.id AND i.id = s.message_id) AS task,
           t.id AS execution_id, t.outcome, t.ended_at, t.reply, t.owner AS owner
-        FROM session s LEFT JOIN execution t ON t.session_id = s.id AND t.id = (SELECT id FROM execution WHERE session_id = s.id
-          ORDER BY owner DESC, outcome IS NOT NULL DESC, coalesce(ended_at, booked_at) DESC, id DESC LIMIT 1)
+        FROM session s LEFT JOIN execution t ON t.session_id = s.id AND t.id = (SELECT max(id) FROM execution WHERE session_id = s.id)
         WHERE ${sql.in("s.id", ids)}`
 
       const found = new Map<string, SessionBrief>()
@@ -370,11 +362,6 @@ export const sessionSql = (
 
       return found
     })
-
-  const hadTerminal = (id: string) =>
-    sql`SELECT 1 FROM process WHERE session_id = ${id} AND placed_at IS NOT NULL LIMIT 1`.pipe(
-      Effect.map((rows) => rows.length > 0),
-    )
 
   const selectSessions = (where: ReadonlyArray<Statement.Fragment>, filter?: Statement.Fragment, process?: number) =>
     selectRaw(where, filter, process).pipe(
@@ -440,6 +427,8 @@ export const sessionSql = (
       return true
     })
 
+  const timed = (at: number | undefined) => (at === undefined ? undefined : { at })
+
   const finishable = (outcome: string | null | undefined) =>
     outcome === undefined || outcome === null || outcome === "lost" || outcome === "not_started"
 
@@ -448,11 +437,7 @@ export const sessionSql = (
       const row = yield* executionOutcome(sessionId, execution)
 
       if (row === undefined || row.outcome !== null) return false
-      yield* publish(
-        SessionEvent.ExecutionUnresolved,
-        { sessionId, executionId: execution, observation },
-        at === undefined ? undefined : { at },
-      )
+      yield* publish(SessionEvent.ExecutionUnresolved, { sessionId, executionId: execution, observation }, timed(at))
 
       return true
     })
@@ -480,12 +465,21 @@ export const sessionSql = (
       yield* publish(
         ProcessEvent.Ended,
         { sessionId: id, processId: current.id, reason, ...(by !== undefined && { by }) },
-        at === undefined ? undefined : { at },
+        timed(at),
       )
       yield* afterCommitLive(sessionLive.forgetProcess(id))
 
       return true
     })
+
+  const startedChoice = (start: ProcessStart) => ({
+    harness: start.harness,
+    ...(start.provider && { provider: start.provider }),
+    ...(start.model && { model: start.model }),
+    ...(start.routing !== undefined && { routing: start.routing }),
+    ...(start.resume && { resume: start.resume }),
+    runtime: start.runtime,
+  })
 
   const sameChoice = (live: Current, start: ProcessStart) =>
     live.start.harness === start.harness &&
@@ -513,7 +507,7 @@ export const sessionSql = (
       yield* publish(
         ProcessEvent.Updated,
         { sessionId: id, processId: live.id, terminal, ...(pid !== undefined && { pid }) },
-        at === undefined ? undefined : { at },
+        timed(at),
       )
 
       return live.id
@@ -522,7 +516,7 @@ export const sessionSql = (
   const startProcess = (id: string, start: ProcessStart, at?: number) =>
     Effect.gen(function* () {
       const live = yield* liveProcess(id)
-      const options = at === undefined ? undefined : { at }
+      const options = timed(at)
 
       if (live !== undefined && live.terminal === null && start.terminal !== undefined && sameChoice(live, start)) {
         yield* placeProcess(id, start.terminal, start.pid, at)
@@ -547,12 +541,7 @@ export const sessionSql = (
         {
           sessionId: id,
           processId,
-          harness: start.harness,
-          ...(start.provider && { provider: start.provider }),
-          ...(start.model && { model: start.model }),
-          ...(start.routing !== undefined && { routing: start.routing }),
-          ...(start.resume && { resume: start.resume }),
-          runtime: start.runtime,
+          ...startedChoice(start),
           ...(start.terminal !== undefined && { terminal: start.terminal }),
           ...(start.pid !== undefined && { pid: start.pid }),
         },
@@ -571,12 +560,7 @@ export const sessionSql = (
       yield* publish(ProcessEvent.Started, {
         sessionId: id,
         processId,
-        harness: start.harness,
-        ...(start.provider && { provider: start.provider }),
-        ...(start.model && { model: start.model }),
-        ...(start.routing !== undefined && { routing: start.routing }),
-        ...(start.resume && { resume: start.resume }),
-        runtime: start.runtime,
+        ...startedChoice(start),
         candidate: true,
       })
 
@@ -683,7 +667,7 @@ export const sessionSql = (
       const row = yield* executionOutcome(id, execution)
 
       if (row === undefined || !finishable(row.outcome)) return false
-      const options = at === undefined ? undefined : { at }
+      const options = timed(at)
       const reply = end.reply
 
       if (end.outcome === "completed")
@@ -796,10 +780,7 @@ export const sessionSql = (
         return { kind: "unmatched" as const }
       }
 
-      const unresolvedEarlier = rows.some(
-        (row) =>
-          row.id !== active.id && !confirmedOutcome(row.outcome) && !(row.outcome === null && row.started === null),
-      )
+      const unresolvedEarlier = rows.some((row) => row.id !== active.id && !confirmedOutcome(row.outcome))
 
       if (unresolvedEarlier) return { kind: "unmatched" as const }
 
@@ -920,17 +901,15 @@ export const sessionSql = (
       failure: string | null
       endedAt: number | null
     }>`SELECT id AS execution, outcome AS status, reply AS text, failure, ended_at FROM execution
-      WHERE session_id = ${sessionId} AND outcome IS NOT NULL ORDER BY coalesce(ended_at, booked_at) DESC, id DESC LIMIT 1`.pipe(
+      WHERE session_id = ${sessionId} AND outcome IS NOT NULL ORDER BY id DESC LIMIT 1`.pipe(
       Effect.map((rows) => rows[0]),
       Effect.orDie,
     )
 
   return {
     briefs,
-    hadTerminal,
     afterCommitLive,
     running,
-    selectRaw,
     selectSessions,
     findSession,
     currentProcess,

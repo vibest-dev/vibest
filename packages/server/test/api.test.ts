@@ -10,7 +10,7 @@ import { SessionStore } from "@vibest/core/session/store"
 import { MISMATCH_ACTION, sessionHeaders } from "@vibest/protocol/protocol"
 import { PROTOCOL } from "@vibest/schema/version"
 import { authed, FakeRuntime, makeRepository, until, VERSION, writeEnd } from "@vibest/testkit/fakes"
-import { test, client, asCli, asEntry, asSession, failureTag } from "@vibest/testkit/rpc-helpers"
+import { test, client, asCli, asClaimedEntry, asEntry, asSession, failureTag } from "@vibest/testkit/rpc-helpers"
 import { session as draftSession } from "@vibest/testkit/unit-helpers"
 import { Cause, Effect, Exit, Fiber, FileSystem, Path } from "effect"
 import { SqlClient } from "effect/sql"
@@ -32,45 +32,17 @@ describe("vibest.sock", () => {
         String(Exit.isFailure(newer) && Cause.pretty(newer.cause)),
         `vibestd is older (${VERSION}); run ${MISMATCH_ACTION}`,
       )
-      assert.strictEqual(
-        failureTag(
-          yield* Effect.exit(withHeaders(raw["server.session"]["session.list"]({ query: {} }), protocolHeaders())),
-        ),
-        "InvalidCaller",
-      )
-      assert.strictEqual(
-        failureTag(
-          yield* Effect.exit(
-            withHeaders(raw["server.session"]["session.list"]({ query: {} }), {
-              ...protocolHeaders(),
-              "vibest-caller": "cli",
-            }),
-          ),
-        ),
-        "InvalidCaller",
-      )
-      assert.strictEqual(
-        failureTag(
-          yield* Effect.exit(
-            withHeaders(raw["server.session"]["session.list"]({ query: {} }), {
-              ...cliHeaders(repo),
-              "vibest-session-id": "abc",
-            }),
-          ),
-        ),
-        "InvalidCaller",
-      )
-      assert.strictEqual(
-        failureTag(
-          yield* Effect.exit(
-            withHeaders(raw["server.session"]["session.list"]({ query: {} }), {
-              ...protocolHeaders(),
-              "vibest-caller": "session",
-            }),
-          ),
-        ),
-        "InvalidCaller",
-      )
+
+      for (const headers of [
+        protocolHeaders(),
+        { ...protocolHeaders(), "vibest-caller": "cli" },
+        { ...cliHeaders(repo), "vibest-session-id": "abc" },
+        { ...protocolHeaders(), "vibest-caller": "session" },
+      ])
+        assert.strictEqual(
+          failureTag(yield* Effect.exit(withHeaders(raw["server.session"]["session.list"]({ query: {} }), headers))),
+          "InvalidCaller",
+        )
       assert.deepStrictEqual(
         yield* withHeaders(raw["server.session"]["session.list"]({ query: {} }), cliHeaders(repo)),
         { sessions: [], machines: [] },
@@ -107,21 +79,37 @@ describe("vibest.sock", () => {
         { id },
       )
 
-      const sharer = yield* spawner["server.session"]["session.run"]({
+      const joined = yield* spawner["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
           harness: "pi",
           prompt: "beside it",
-          share: id.slice(0, 20),
+          worktree: id.slice(0, 20),
         },
       })
 
       assert.strictEqual(
-        yield* sessionStore.sessionDirectory(sharer.id),
+        yield* sessionStore.sessionDirectory(joined.id),
         yield* sessionStore.sessionDirectory(id),
-        "--share takes a prefix",
+        "--worktree takes a prefix",
       )
+
+      const refused = yield* Effect.flip(
+        spawner["server.session"]["session.run"]({
+          payload: {
+            agent: "general",
+            callerEnv: {},
+            harness: "pi",
+            prompt: "beside it",
+            split: id,
+            runtimeSession: "other",
+          },
+        }),
+      )
+
+      assert.strictEqual(refused._tag, "Forbidden")
+      assert.include(refused.message, "--split does not go with --session")
       const twinWithSameFirst20 = `${id.slice(0, 20)}${(id[20] === "0" ? "1" : "0").repeat(10)}`
       const row = (yield* sessionStore.getSession(id))!
       yield* sessionStore.insertSession(draftSession(twinWithSameFirst20), row.projectId)
@@ -605,24 +593,8 @@ describe("vibest.sock", () => {
       const inboxStore = yield* InboxStore.Service
       const repo = yield* makeRepository
 
-      const asEntry = (root: string, paneId: string) =>
-        Effect.gen(function* () {
-          const raw = yield* client
-
-          const launched = yield* asCli(raw, root)["server.session"]["session.claim"]({
-            payload: {
-              agent: "coordinator",
-              harness: "pi",
-              fresh: false,
-              terminal: { id: `test/${paneId}` },
-            },
-          })
-
-          return yield* asSession(raw, launched.sessionId, root)
-        })
-
-      const a = yield* asEntry(repo, "p1")
-      const b = yield* asEntry(yield* makeRepository, "p2")
+      const a = yield* asClaimedEntry(repo, "p1")
+      const b = yield* asClaimedEntry(yield* makeRepository, "p2")
 
       const { id } = yield* a["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },

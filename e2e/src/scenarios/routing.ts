@@ -2,10 +2,9 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { ask, claudeEnv, fakeAnthropic, heldModel } from "../fake-model.ts"
-import { expect, herdr, readDb, replyOf, Skip, until, type World } from "../world.ts"
+import { ask, claudeEnv, fakeAnthropic, fakePi } from "../fake-model.ts"
+import { expect, herdr, needs, replyOf, rows, until, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
-import { piShadow } from "../world/shadow.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
 type Entry = {
@@ -20,10 +19,6 @@ type Entry = {
 }
 
 type Listed = { harness: string; binary: string; available: boolean }
-
-const needs = (...bins: Array<string>) => {
-  for (const bin of bins) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-}
 
 const writePlugin = async (w: World, id: string, effect: string) => {
   const file = path.join(w.vibestHome, "plugins", `${id}.ts`)
@@ -57,20 +52,6 @@ const withDefaultHarness = async (w: World) => {
     async () => (await w.activePlugins()).includes("vibest.harness-default"),
     30_000,
   )
-}
-
-const fakePi = async (w: World, name: string) => {
-  const model = heldModel()
-  model.release()
-
-  const dir = await piShadow(
-    path.join(w.root, `pi-${name}`),
-    w.profile,
-    { first: { baseUrl: model.url, models: ["m", "m2"] }, second: { baseUrl: model.url, models: ["m", "m2"] } },
-    { provider: "first", model: "m" },
-  )
-
-  return { model, dir }
 }
 
 const sessions = (w: World, cwd = w.repository) =>
@@ -265,19 +246,12 @@ const checks: ReadonlyArray<Check> = [
         await w.startEntry({ harness: "pi", env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 90_000 })
         const entryRow = await entrySession(w)
 
-        const processes = () => {
-          const db = readDb(path.join(w.vibestHome, "vibest.db"))
-
-          try {
-            return db
-              .query<{ harness: string; readyAt: number | null; endedAt: number | null }, [string]>(
-                "SELECT harness, ready_at AS readyAt, ended_at AS endedAt FROM process WHERE session_id = ? ORDER BY id",
-              )
-              .all(entryRow.id)
-          } finally {
-            db.close()
-          }
-        }
+        const processes = () =>
+          rows<{ harness: string; readyAt: number | null; endedAt: number | null }>(
+            w,
+            "SELECT harness, ready_at AS readyAt, ended_at AS endedAt FROM process WHERE session_id = ? ORDER BY id",
+            entryRow.id,
+          )
 
         await until("the entry session ready", () => processes().some((p) => p.readyAt !== null), 60_000)
         const socket = path.join(w.home, ".config", "herdr", "sessions", w.herdrSession, "herdr.sock")

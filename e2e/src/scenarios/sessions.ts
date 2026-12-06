@@ -13,7 +13,7 @@ import {
   toolCall,
   type Message,
 } from "../fake-model.ts"
-import { alive, expect, row, until, type World } from "../world.ts"
+import { alive, expect, row, runId, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 import { piProject } from "./exits.ts"
 import handoff from "./handoff.ts"
@@ -152,7 +152,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S1",
     title:
-      "vibest run pi --title --provider --model --env --session starts a Pi subagent in a new detached worktree of the repository at its HEAD, in that herdr session, on that provider and model, the --env value not stored; --share runs a second one in the same worktree",
+      "vibest run pi --title --provider --model --env --session starts a Pi subagent in a new detached worktree of the repository at its HEAD, in that herdr session, on that provider and model, the --env value not stored; --worktree and --split run a second one in the same worktree in a split pane",
     run: async (w) => {
       const p = await piProject(w, "s1")
       const second = heldModel()
@@ -170,17 +170,13 @@ const checks: ReadonlyArray<Check> = [
         const env = `PI_CODING_AGENT_DIR=${subDir}`
 
         const run = async (task: string, ...flags: Array<string>) =>
-          (
-            JSON.parse(
-              await w.okViaEntry(["run", "pi", "--session", session, "--env", env, ...flags, "--", ask(task)], {
-                cwd: p.repo,
-                env: p.env,
-                timeoutMs: 90_000,
-              }),
-            ) as { id: string }
-          ).id
+          await runId(w, ["pi", "--env", env, ...flags, "--", ask(task)], {
+            cwd: p.repo,
+            env: p.env,
+            timeoutMs: 90_000,
+          })
 
-        const a = await run("s1", "--title", "s1 title", "--provider", "second", "--model", "m2")
+        const a = await run("s1", "--session", session, "--title", "s1 title", "--provider", "second", "--model", "m2")
         await answered(w, p, a, "s1")
         expect(second.asked("s1") > 0 && p.model.asked("s1") === 0, "the execution did not run on provider second")
         const entry = (await ls(w, p)).find((e) => e.id === a)
@@ -211,14 +207,15 @@ const checks: ReadonlyArray<Check> = [
           expect(!bytes.includes(subDir), `${file} stores the --env value`)
         }
 
-        const b = await run("s1share", "--share", a)
-        await answered(w, p, b, "s1share")
-        const sharer = (await ls(w, p)).find((e) => e.id === b)
+        const b = await run("s1both", "--worktree", a, "--split", a)
+        await answered(w, p, b, "s1both")
+        const both = (await ls(w, p)).find((e) => e.id === b)
         expect(
-          sharer !== undefined &&
-            (await fs.realpath(sharer.worktree)) === worktree &&
-            sharer.terminal?.target.pane !== entry!.terminal?.target.pane,
-          `sharer: ${JSON.stringify(sharer)}, first: ${JSON.stringify(entry)}`,
+          both !== undefined &&
+            (await fs.realpath(both.worktree)) === worktree &&
+            both.terminal?.target.session === session &&
+            both.terminal?.target.pane !== entry!.terminal?.target.pane,
+          `both: ${JSON.stringify(both)}, first: ${JSON.stringify(entry)}`,
         )
       } finally {
         second.stop()
@@ -310,7 +307,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S6",
     title:
-      "vibest archive of a clean subagent closes its pane, its harness process exits and removes the worktree; uncommitted changes or commits on no branch keep it with the reason; a commit on a branch is kept in that branch and the worktree removed; --keep-worktree keeps a clean one; archiving a --share session while the first one lives finishes it with the shared worktree kept, and the reconcile after vibestd restarts posts no notice for it",
+      "vibest archive of a clean subagent closes its pane, its harness process exits and removes the worktree; uncommitted changes or commits on no branch keep it with the reason; a commit on a branch is kept in that branch and the worktree removed; --keep-worktree keeps a clean one; archiving a --worktree session while the first one lives finishes it with the directory kept, and the reconcile after vibestd restarts posts no notice for it",
     run: async (w) => {
       const p = await piProject(w, "s6")
 
@@ -376,17 +373,17 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const implementer = await ready("implementer")
-        const reviewer = await p.runSub("reviewer", "--share", implementer.id)
+        const reviewer = await p.runSub("reviewer", "--worktree", implementer.id)
         await answered(w, p, reviewer, "reviewer")
         await until("reviewer idle", () => p.idle(reviewer), 30_000)
-        const sharedOut = await archive(w, p, reviewer)
+        const joinedOut = await archive(w, p, reviewer)
         expect(
-          sharedOut.pane === "closed" &&
-            sharedOut.processes === "exited" &&
-            sharedOut.worktree === "kept" &&
-            sharedOut.reasons.includes(`worktree kept: session ${implementer.id} still works in it`) &&
+          joinedOut.pane === "closed" &&
+            joinedOut.processes === "exited" &&
+            joinedOut.worktree === "kept" &&
+            joinedOut.reasons.includes(`worktree kept: session ${implementer.id} still works in it`) &&
             p.exited(reviewer),
-          `--share: ${JSON.stringify(sharedOut)}`,
+          `--worktree: ${JSON.stringify(joinedOut)}`,
         )
         const from = (await p.log()).length
         await w.stopServer()
@@ -396,7 +393,7 @@ const checks: ReadonlyArray<Check> = [
           async () => /reconcile all: \d+ live sessions/.test((await p.log()).slice(from)),
           30_000,
         )
-        expect(p.notices(reviewer, "") === 0, "a notice for the archived --share session")
+        expect(p.notices(reviewer, "") === 0, "a notice for the archived --worktree session")
         expect(
           (await ls(w, p)).some((e) => e.id === implementer.id) && (await exists(implementer.worktree)),
           "the implementer or its worktree is gone",
@@ -507,23 +504,19 @@ const checks: ReadonlyArray<Check> = [
           "the refused run left a worktree or a session",
         )
 
-        const a = (
-          JSON.parse(
-            await w.okViaEntry(
-              [
-                "run",
-                "pi",
-                "--session",
-                `${w.herdrSession}-s41`,
-                "--env",
-                `PI_CODING_AGENT_DIR=${subDir}`,
-                "--",
-                ask("run-child"),
-              ],
-              { cwd: p.repo, env: p.env, timeoutMs: 90_000 },
-            ),
-          ) as { id: string }
-        ).id
+        const a = await runId(
+          w,
+          [
+            "pi",
+            "--session",
+            `${w.herdrSession}-s41`,
+            "--env",
+            `PI_CODING_AGENT_DIR=${subDir}`,
+            "--",
+            ask("run-child"),
+          ],
+          { cwd: p.repo, env: p.env, timeoutMs: 90_000 },
+        )
 
         const entry = await w.entryOf(p.repo)
         await until(
@@ -561,25 +554,21 @@ const checks: ReadonlyArray<Check> = [
         const notes = path.join(w.root, "s57-notes.md")
         await fs.writeFile(notes, "the answer is s57-word-hazel\n")
 
-        const id = (
-          JSON.parse(
-            await w.okViaEntry(
-              [
-                "run",
-                "pi",
-                "--session",
-                `${w.herdrSession}-s57`,
-                "--env",
-                `PI_CODING_AGENT_DIR=${subDir}`,
-                "--file",
-                notes,
-                "--",
-                "Read the attached file and answer with its word.",
-              ],
-              { cwd: p.repo, env: p.env, timeoutMs: 90_000 },
-            ),
-          ) as { id: string }
-        ).id
+        const id = await runId(
+          w,
+          [
+            "pi",
+            "--session",
+            `${w.herdrSession}-s57`,
+            "--env",
+            `PI_CODING_AGENT_DIR=${subDir}`,
+            "--file",
+            notes,
+            "--",
+            "Read the attached file and answer with its word.",
+          ],
+          { cwd: p.repo, env: p.env, timeoutMs: 90_000 },
+        )
 
         const seen = (await fs.readFile(seenFile, "utf8"))
           .split("\n")

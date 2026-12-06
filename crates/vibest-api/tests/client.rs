@@ -1,41 +1,21 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
+use vibest_api::types::{
+    DaemonStopRequest, DaemonStopResponse, PROTOCOL, PingResult, StoredEvent, endpoints, headers,
+};
 use vibest_api::{
     ApiError, CallerHeaders, Client, EFFECT_STREAM_FAILURE_EVENT, ServerOptions, ensure_server,
     resolve_vibestd_exec_from, socket_path_in,
 };
-use vibest_api_types::{
-    DaemonStopRequest, DaemonStopResponse, PROTOCOL, PingResult, StoredEvent, endpoints, headers,
-};
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(label: &str) -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = PathBuf::from(format!("/tmp/va-it-{}-{label}-{id}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create temp dir");
-        Self(dir)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+use vibest_testkit::{TempDir, kill_pid, write_executable};
 
 #[derive(Debug)]
 struct CapturedRequest {
@@ -124,7 +104,7 @@ async fn unix_socket_json_rpc_propagates_headers_and_preserves_key_order() {
                     write_json_response(
                         &mut stream,
                         "200 OK",
-                        r#"{"protocol":22,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}"#,
+                        r#"{"protocol":23,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}"#,
                     )
                     .await;
                 }
@@ -447,7 +427,7 @@ async fn ensure_server_returns_immediately_when_already_running() {
         write_json_response(
             &mut stream,
             "200 OK",
-            r#"{"protocol":22,"version":"0.0.2-dev","instance":"existing_inst"}"#,
+            r#"{"protocol":23,"version":"0.0.2-dev","instance":"existing_inst"}"#,
         )
         .await;
     });
@@ -461,19 +441,6 @@ async fn ensure_server_returns_immediately_when_already_running() {
     let ping = ensure_server(&options).await.expect("already running");
     assert_eq!(ping.instance.as_deref(), Some("existing_inst"));
     server.await.expect("server join");
-}
-
-fn kill_pid(pid: i32) {
-    unsafe {
-        let _ = libc::kill(pid, libc::SIGTERM);
-    }
-}
-
-fn write_executable(path: &Path, content: &str) {
-    fs::write(path, content).expect("write script");
-    let mut perms = fs::metadata(path).expect("metadata").permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(path, perms).expect("chmod");
 }
 
 #[tokio::test]
@@ -499,7 +466,7 @@ srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 srv.bind(sock_path)
 srv.listen(5)
 srv.settimeout(5.0)
-body = b'{"protocol":22,"version":"0.0.2-dev","instance":"spawned_inst"}'
+body = b'{"protocol":23,"version":"0.0.2-dev","instance":"spawned_inst"}'
 resp = (
     b"HTTP/1.1 200 OK\r\n"
     b"Content-Type: application/json\r\n"
@@ -603,5 +570,14 @@ fn resolve_cli_exec_prefers_override_then_libexec_then_sibling() {
     assert_eq!(
         resolve_vibestd_exec_from(&self_exe, None).unwrap(),
         packaged
+    );
+
+    let missing = dir.0.join("missing-server");
+    assert_eq!(
+        resolve_vibestd_exec_from(&self_exe, Some(missing.as_os_str())),
+        Err(format!(
+            "could not find vibestd (searched: {})",
+            missing.display()
+        ))
     );
 }

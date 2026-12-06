@@ -6,12 +6,11 @@ import path from "node:path"
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
 import { Predicate, type Schema } from "effect"
 
-import { commandOf, note } from "../../tools/reap.ts"
+import { alive, commandOf, note } from "../../tools/reap.ts"
 import { entryModel, entryRunMessage, nextEntryRun } from "./fake-model.ts"
 import { herdrConfigSessions, removeStoppedSession, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
 import { vibestd } from "./world-http.ts"
-import { alive } from "./world/alive.ts"
-import { entrySessionId, foreignTerminalsIn, herdrPane, readDb } from "./world/db.ts"
+import { entrySessionId, foreignTerminalsIn, herdrPane, readDb, SESSIONS } from "./world/db.ts"
 import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
 import { claudeShadow, cursorShadow, piShadow, type Profile } from "./world/shadow.ts"
 import {
@@ -21,6 +20,7 @@ import {
   stopRecordedServer,
   stopSocketsUnder,
 } from "./world/teardown.ts"
+import { keptForAModel } from "./world/user-env.ts"
 
 export const checkout = path.resolve(import.meta.dirname, "../..")
 
@@ -127,11 +127,15 @@ export interface Ran {
   readonly stderr: string
 }
 
-export { alive } from "./world/alive.ts"
+export { alive } from "../../tools/reap.ts"
 
 export { removeExpiredWorlds, removeWorldDir } from "./world/teardown.ts"
 
 export class Skip extends Error {}
+
+export const needs = (...bins: Array<string>) => {
+  for (const bin of bins) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+}
 
 export const fail = (message: string): never => {
   throw new Error(message)
@@ -209,7 +213,10 @@ export class World {
   }
 
   env(extra: Record<string, string | undefined> = {}): Record<string, string> {
-    const env: NodeJS.ProcessEnv = { ...this.login }
+    const env: NodeJS.ProcessEnv = Object.fromEntries(
+      Object.entries(this.login).filter(([name]) => keptForAModel(name)),
+    )
+
     Object.assign(
       env,
       {
@@ -298,11 +305,12 @@ export class World {
 
     if (!launch || (runtimeAt >= 0 && args[runtimeAt + 1] !== "herdr")) return args
 
-    const sessioned = args.includes("--session")
-      ? args
-      : args[0] === "run"
-        ? ["run", "--session", this.herdrSession, ...args.slice(1)]
-        : ["--session", this.herdrSession, ...args]
+    const sessioned =
+      args.includes("--session") || args.includes("--split")
+        ? args
+        : args[0] === "run"
+          ? ["run", "--session", this.herdrSession, ...args.slice(1)]
+          : ["--session", this.herdrSession, ...args]
 
     if (sessioned.includes("--runtime")) return sessioned
 
@@ -762,6 +770,18 @@ export const rows = <A>(w: World, sql: string, ...args: Array<string | number>) 
   }
 }
 
+export const dbAt =
+  (home: string) =>
+  <A>(sql: string, ...args: Array<string>) => {
+    const db = readDb(path.join(home, "vibest.db"))
+
+    try {
+      return db.query(sql).get(...args) as A | null
+    } finally {
+      db.close()
+    }
+  }
+
 export const factsOf = (w: World, sessionId: string) =>
   rows<{ type: string }>(w, "SELECT type FROM event WHERE aggregate_id = ? ORDER BY seq", sessionId).map((r) =>
     r.type.replace(/\.\d+$/, ""),
@@ -824,6 +844,33 @@ export const until = async (what: string, ok: () => Promise<boolean> | boolean, 
     if (Date.now() > deadline) fail(`timed out waiting for ${what}`)
 }
 
+const waitForEntryInLs = async <A extends { agent: string }>(
+  w: World,
+  cwd: string,
+  timeoutMs: number,
+  found: (entry: A) => boolean,
+) => {
+  let entry: A | undefined
+  await until(
+    "the entry session in vibest ls",
+    async () => {
+      entry = (await w.json<{ sessions: Array<A> }>(["ls"], { cwd })).sessions.find((e) => e.agent === "coordinator")
+
+      return entry !== undefined && found(entry)
+    },
+    timeoutMs,
+  )
+
+  return entry!
+}
+
+export const entryInLs = <A extends { agent: string }>(w: World, cwd: string, timeoutMs: number) =>
+  waitForEntryInLs<A>(w, cwd, timeoutMs, () => true)
+
+export const entryIdInLs = async (w: World, cwd: string, timeoutMs: number) =>
+  (await waitForEntryInLs<{ agent: string; id?: string | null }>(w, cwd, timeoutMs, (entry) => (entry.id ?? "") !== ""))
+    .id!
+
 export const paneOf = (w: World, id: string) =>
   herdrPane(
     row<{ terminal: string | null }>(
@@ -832,6 +879,11 @@ export const paneOf = (w: World, id: string) =>
       id,
     )?.terminal,
   )
+
+export const runtimeOf = (w: World, id: string) =>
+  JSON.parse(
+    row<{ runtime: string | null }>(w, `SELECT runtime FROM ${SESSIONS} s WHERE id = ?`, id)?.runtime ?? "{}",
+  ) as { kind?: string; id?: string }
 
 export const herdr = (socket: string, method: string, params: Schema.JsonObject) =>
   new Promise<Schema.JsonObject>((resolve, reject) => {
@@ -862,6 +914,9 @@ export const herdr = (socket: string, method: string, params: Schema.JsonObject)
   })
 
 export { vibestd, vibestdWatch } from "./world-http.ts"
+
+export const runId = async (w: World, args: ReadonlyArray<string>, options: Parameters<World["okViaEntry"]>[1] = {}) =>
+  (JSON.parse(await w.okViaEntry(["run", ...args], options)) as { id: string }).id
 
 export const replyOf = async (w: World, sub: string, cwd?: string) =>
   (await w.json<{ reply?: { text?: string | null } | null }>(["result", sub], cwd === undefined ? {} : { cwd })).reply

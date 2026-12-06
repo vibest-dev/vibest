@@ -1,6 +1,6 @@
 import type { CodeMode as CodeModeSchema } from "@vibest/schema/codemode"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Effect, Layer, type Result, type Schema, type Scope } from "effect"
+import { Context, Effect, Layer, Result, type Schema, type Scope } from "effect"
 
 import { createLazyMcpDispatcher, mountMcpTools, type CodeModeTool } from "./codemode/mcp-bridge.ts"
 import { Mcp } from "./mcp.ts"
@@ -17,7 +17,6 @@ export type ToolPolicy = (path: string) => Result.Result<void, string>
 
 export interface EngineExecuteInput {
   readonly code: string
-  readonly tools?: ReadonlyArray<CodeModeTool> | undefined
   readonly callTool?: ToolDispatcher | undefined
   readonly allowTool?: ToolPolicy | undefined
   readonly bindings?: Schema.JsonObject | undefined
@@ -33,6 +32,7 @@ export interface ExecuteOptions {
 
 export interface BuiltinToolsProvider {
   readonly namespace: string
+  readonly problems: ReadonlyArray<string>
   readonly list: () => ReadonlyArray<CodeModeTool>
   readonly execute: (input: {
     readonly tool: string
@@ -54,7 +54,11 @@ export const builtinToolsNode = LayerNode.make({
 
 export interface HostEngine {
   readonly execute: (input: EngineExecuteInput) => Effect.Effect<CodeModeSchema.ExecutionResult>
-  readonly checkSyntax: (code: string) => Result.Result<void, string>
+  readonly checkToolCalls: (
+    code: string,
+    tools: ReadonlyArray<CodeModeTool>,
+    servers: ReadonlyArray<string>,
+  ) => ReadonlyArray<string>
   readonly renderDeclarations: (tools: ReadonlyArray<CodeModeTool>) => string
 }
 
@@ -69,7 +73,7 @@ export interface Interface {
     request: CodeModeSchema.ExecuteRequest,
     options?: ExecuteOptions,
   ) => Effect.Effect<CodeModeSchema.ExecutionResult>
-  readonly checkSyntax: (code: string) => Result.Result<void, string>
+  readonly check: (code: string) => Result.Result<void, string>
   readonly declarations: (input?: {
     readonly directory?: string | undefined
     readonly servers?: ReadonlyArray<string> | undefined
@@ -178,12 +182,23 @@ export const layer = Layer.effect(
         declarations: engine.renderDeclarations(allTools),
         servers: allServers,
         toolCount: allTools.length,
+        problems: includeBuiltin && builtinTools !== undefined ? builtinTools.problems : [],
       }
     })
 
+    const check = (code: string): Result.Result<void, string> => {
+      const problems = engine.checkToolCalls(
+        code,
+        builtinTools?.list() ?? [],
+        builtinTools === undefined ? [] : [builtinTools.namespace],
+      )
+
+      return problems.length === 0 ? Result.succeed(undefined) : Result.fail(problems.join("\n"))
+    }
+
     return {
       execute,
-      checkSyntax: engine.checkSyntax,
+      check,
       declarations,
     }
   }),

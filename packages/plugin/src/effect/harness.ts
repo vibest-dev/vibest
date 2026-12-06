@@ -71,7 +71,6 @@ export interface HarnessDefinition {
   readonly systemPromptInPrompt: boolean
   readonly interruptKey: string
   readonly delivery: "typed" | "pull"
-  readonly reportsEndPerTurn?: boolean
   readonly ready: "integration" | "runtime"
   readonly clearKeys?: ReadonlyArray<string>
   readonly promptArgs: ReadonlyArray<string>

@@ -19,17 +19,12 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { defaultSessionName } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { Git } from "@vibest/core/worktree/git"
+import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import type { RemoteSessionSync, RunPayload } from "@vibest/protocol/payloads"
 import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import type { SessionInfo } from "@vibest/protocol/schemas"
 import { Layout } from "@vibest/schema/layout"
-import {
-  type ListedMachine,
-  MachineFailed,
-  MachineIncompatible,
-  PROMPT_MAX,
-  PromptTooLarge,
-} from "@vibest/schema/machine"
+import { type ListedMachine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
 import { ProjectCloneFailed } from "@vibest/schema/project"
 import type { SessionStart } from "@vibest/schema/session-event"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -53,13 +48,23 @@ export type ListScope =
 
 export const ListScope = Data.taggedEnum<ListScope>()
 
+export type Links = {
+  readonly from: ReadonlyArray<string>
+  readonly to: ReadonlyArray<string>
+  readonly with: ReadonlyArray<string>
+}
+
 type Forwarded<A, E> = (client: PipeClient, at: At) => Effect.Effect<A, E>
 
-const REFUSED = [
-  ["env", "--env"],
-  ["share", "--share"],
-  ["runtimeSession", "--session"],
-] as const
+const refusedOnAnotherMachine = (input: RunPayload) =>
+  [
+    input.env !== undefined ? "--env is not sent to another machine" : undefined,
+    input.worktree !== undefined
+      ? "--worktree does not go with --machine: the directory is on this machine"
+      : undefined,
+    input.split !== undefined ? "--split does not go with --machine: its pane is on this machine" : undefined,
+    input.runtimeSession !== undefined ? "--session is not sent to another machine" : undefined,
+  ].filter((line) => line !== undefined)
 
 type Away = { readonly machine: ListedMachine; readonly sessions: ReadonlyArray<SessionInfo> }
 
@@ -91,9 +96,7 @@ const make = Effect.gen(function* () {
   const view = <R extends SessionInfo>(name: string, rows: ReadonlyArray<R>) => machines.viewSessions(name, rows)
 
   const call = <A, E>(machine: string, project: string, by: string, f: (client: PipeClient) => Effect.Effect<A, E>) =>
-    Effect.flatMap(machines.link(machine), (link) =>
-      link.call(withHeaders(f(link.client), remoteHeaders(self.id, project, by))),
-    )
+    machines.ask(machine, f, { project, by })
 
   const relay = Effect.fn("Remote.relay")(<A, E>(at: At, project: string, by: string, f: Forwarded<A, E>) =>
     call(at.machine, project, by, (client) => f(client, at)),
@@ -271,12 +274,8 @@ const make = Effect.gen(function* () {
           yield* settle(machine, id, yield* pushNow(machine, id))
         }
 
-        const link = yield* machines.link(machine)
-        yield* link.call(
-          withHeaders(
-            link.client["server.remote"]["remote.sessionReconcile"]({ payload: { sessions: ids } }),
-            remoteHeaders(self.id),
-          ),
+        yield* machines.ask(machine, (client) =>
+          client["server.remote"]["remote.sessionReconcile"]({ payload: { sessions: ids } }),
         )
       }),
     )
@@ -285,11 +284,7 @@ const make = Effect.gen(function* () {
     machine: string,
     input: RunPayload,
     from: { readonly project: string; readonly session: string },
-    links: {
-      readonly from: ReadonlyArray<string>
-      readonly to: ReadonlyArray<string>
-      readonly with: ReadonlyArray<string>
-    },
+    links: Links,
   ) {
     yield* machines.link(machine)
     const start = { ...(yield* pin(from.project)), ...(input.project !== undefined && { project: input.project }) }
@@ -343,6 +338,9 @@ const make = Effect.gen(function* () {
     Effect.forkScoped,
   )
 
+  const edgesTo = (method: "remote.link" | "remote.unlink") => (machine: string, edges: ReadonlyArray<RemoteEdge>) =>
+    machines.ask(machine, (client) => client["server.remote"][method]({ payload: { edges } }))
+
   return {
     relay,
 
@@ -355,38 +353,13 @@ const make = Effect.gen(function* () {
       ) => Effect.map(relay(at, project, by, f), (row): A => (row === null ? row : { ...row, machine: at.machine })),
     ),
 
-    link: Effect.fn("Remote.link")(
-      (
-        machine: string,
-        edges: ReadonlyArray<{ readonly from: string; readonly to: string; readonly remote?: string | undefined }>,
-      ) =>
-        Effect.flatMap(machines.link(machine), (link) =>
-          link.call(
-            withHeaders(link.client["server.remote"]["remote.link"]({ payload: { edges } }), remoteHeaders(self.id)),
-          ),
-        ),
-    ),
+    link: Effect.fn("Remote.link")(edgesTo("remote.link")),
 
-    unlink: Effect.fn("Remote.unlink")(
-      (
-        machine: string,
-        edges: ReadonlyArray<{ readonly from: string; readonly to: string; readonly remote?: string | undefined }>,
-      ) =>
-        Effect.flatMap(machines.link(machine), (link) =>
-          link.call(
-            withHeaders(link.client["server.remote"]["remote.unlink"]({ payload: { edges } }), remoteHeaders(self.id)),
-          ),
-        ),
-    ),
+    unlink: Effect.fn("Remote.unlink")(edgesTo("remote.unlink")),
 
     harnesses: Effect.fn("Remote.harnesses")((machine: string, provider: string | undefined) =>
-      Effect.flatMap(machines.link(machine), (link) =>
-        link.call(
-          withHeaders(
-            link.client["server.harness"]["harness.list"]({ query: provider === undefined ? {} : { provider } }),
-            remoteHeaders(self.id),
-          ),
-        ),
+      machines.ask(machine, (client) =>
+        client["server.harness"]["harness.list"]({ query: provider === undefined ? {} : { provider } }),
       ),
     ),
 
@@ -394,13 +367,10 @@ const make = Effect.gen(function* () {
       Stream.unwrap(
         Effect.gen(function* () {
           if (machine !== undefined) {
-            const link = yield* machines.link(machine)
-
-            if (link.capabilities.projectClone !== true)
-              return yield* new MachineIncompatible({
-                machine,
-                message: `${machine} runs a vibest that does not clone projects; run vibest update on ${machine}`,
-              })
+            const link = yield* machines.capable(machine, {
+              capability: "projectClone",
+              message: `${machine} runs a vibest that does not clone projects; run vibest update on ${machine}`,
+            })
 
             return link.stream(
               Stream.unwrap(
@@ -444,36 +414,25 @@ const make = Effect.gen(function* () {
         }),
       ),
 
-    agents: Effect.fn("Remote.agents")(function* (machine: string) {
-      const link = yield* machines.link(machine)
-
-      if (link.capabilities.agents !== true)
-        return yield* new MachineIncompatible({
-          machine,
+    agents: Effect.fn("Remote.agents")((machine: string) =>
+      machines.ask(machine, (client) => client["server.agent"]["agent.list"]({ query: {} }), {
+        needs: {
+          capability: "agents",
           message: `${machine} runs a vibest that does not list agents; run vibest update there`,
-        })
-
-      return yield* link.call(
-        withHeaders(link.client["server.agent"]["agent.list"]({ query: {} }), remoteHeaders(self.id)),
-      )
-    }),
-    worktrees: Effect.fn("Remote.worktrees")((machine: string, project: string | undefined) =>
-      Effect.gen(function* () {
-        const link = yield* machines.link(machine)
-
-        if (link.capabilities.worktrees !== true)
-          return yield* new MachineIncompatible({
-            machine,
-            message: `${machine} runs a vibest that does not list worktrees; run vibest update there`,
-          })
-
-        return yield* link.call(
-          withHeaders(
-            link.client["server.worktree"]["worktree.list"]({ query: project === undefined ? {} : { project } }),
-            remoteHeaders(self.id),
-          ),
-        )
+        },
       }),
+    ),
+    worktrees: Effect.fn("Remote.worktrees")((machine: string, project: string | undefined) =>
+      machines.ask(
+        machine,
+        (client) => client["server.worktree"]["worktree.list"]({ query: project === undefined ? {} : { project } }),
+        {
+          needs: {
+            capability: "worktrees",
+            message: `${machine} runs a vibest that does not list worktrees; run vibest update there`,
+          },
+        },
+      ),
     ),
 
     list: Effect.fn("Remote.list")(function* (scope: ListScope, stopped: boolean | undefined) {
@@ -484,14 +443,13 @@ const make = Effect.gen(function* () {
         ({ info, link }): Effect.Effect<Away> =>
           link === undefined || !Predicate.isTagged(scope, "Project")
             ? Effect.succeed({ machine: info, sessions: [] })
-            : link
-                .call(
-                  withHeaders(
-                    link.client["server.session"]["session.list"]({
-                      query: stopped === undefined ? {} : { stopped },
-                    }),
-                    remoteHeaders(self.id, scope.id, REMOTE_BY_USER),
-                  ),
+            : machines
+                .askLink(
+                  link,
+                  (client) =>
+                    client["server.session"]["session.list"]({ query: stopped === undefined ? {} : { stopped } }),
+                  scope.id,
+                  REMOTE_BY_USER,
                 )
                 .pipe(
                   Effect.matchEffect({
@@ -511,15 +469,11 @@ const make = Effect.gen(function* () {
     }),
 
     liveSessions: Effect.fn("Remote.liveSessions")(function* (machine: string, project: string) {
-      const link = yield* machines.link(machine)
-
-      return (yield* link
-        .call(
-          withHeaders(
-            link.client["server.session"]["session.list"]({ query: {} }),
-            remoteHeaders(self.id, project, REMOTE_BY_USER),
-          ),
-        )
+      return (yield* machines
+        .ask(machine, (client) => client["server.session"]["session.list"]({ query: {} }), {
+          project,
+          by: REMOTE_BY_USER,
+        })
         .pipe(Effect.catchTags({ NoSuchIssue: Effect.die, AmbiguousIssue: Effect.die }))).sessions
     }),
 
@@ -563,16 +517,11 @@ const make = Effect.gen(function* () {
       machine: string,
       input: RunPayload,
       from: { readonly project: string; readonly session: string },
-      links: {
-        readonly from: ReadonlyArray<string>
-        readonly to: ReadonlyArray<string>
-        readonly with: ReadonlyArray<string>
-      },
+      links: Links,
     ) {
-      const refused = REFUSED.flatMap(([key, flag]) => (input[key] !== undefined ? [flag] : []))
+      const refused = refusedOnAnotherMachine(input)
 
-      if (refused.length > 0)
-        return yield* new MachineFailed({ message: `${refused.join(", ")} is not sent to another machine` })
+      if (refused.length > 0) return yield* new MachineFailed({ message: refused.join("; ") })
       const bytes = new TextEncoder().encode(input.prompt).length
 
       if (bytes > PROMPT_MAX) return yield* new PromptTooLarge({ bytes })

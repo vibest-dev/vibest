@@ -2,84 +2,83 @@ use std::io::{self, IsTerminal, Read};
 use std::process::ExitCode;
 
 use serde_json::{Map, Value, json};
-use vibest_sock::{Method, encode_uri_component};
+use vibest_api::{Method, encode_uri_component};
 
 use crate::ask::{ask_confirm, is_interactive};
 use crate::caller::{command_line, refuse_to_agent};
+use crate::commands::Format;
 use crate::commands::auth::read_secret;
-use crate::parse::Values;
-use crate::rpc::{RpcOutcome, request_json, write_stderr_line, write_stdout_line};
+use crate::rpc::{request_json, write_stderr_line, write_stdout_line};
 
 const MIN_IMPORT_LENGTH: usize = 8;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Subcommand)]
 pub enum SecretCommand {
+    #[command(about = "list secret names, never values")]
     List {
-        json: bool,
+        #[arg(long, value_enum, default_value_t, help = "Output format")]
+        format: Format,
     },
+    #[command(about = "check that secrets exist (exit 0 only when all do)")]
     Has {
+        #[arg(required = true, help = "Secret names")]
         names: Vec<String>,
-        json: bool,
+        #[arg(long, value_enum, default_value_t, help = "Output format")]
+        format: Format,
     },
+    #[command(about = "show a secret's description; --reveal prints the value")]
     Get {
+        #[arg(help = NAME_HELP)]
         name: String,
+        #[arg(
+            long,
+            help = "Print the value (the user only; refused in agent sessions)"
+        )]
         reveal: bool,
     },
+    #[command(about = "store a secret, read with echo off or from stdin")]
     Set {
+        #[arg(help = NAME_HELP)]
         name: String,
+        #[arg(long, help = "What the secret is for")]
         description: Option<String>,
     },
+    #[command(name = "rm", about = "remove a secret")]
     Remove {
+        #[arg(help = NAME_HELP)]
         name: String,
     },
+    #[command(about = "import the values of a .env file")]
     Import {
+        #[arg(help = ".env file to import")]
         file: String,
     },
+    #[command(about = "print a file with stored values shown as <vibest-secret:NAME> placeholders")]
     Read {
+        #[arg(help = "File to read")]
         file: String,
     },
+    #[command(
+        about = "write a file, replacing <vibest-secret:NAME> placeholders with stored values"
+    )]
     Write {
+        #[arg(help = "File to write")]
         file: String,
+        #[arg(
+            long,
+            help = "Content with <vibest-secret:NAME> placeholders (default: stdin)"
+        )]
         content: Option<String>,
     },
 }
 
-pub fn from_values(sub: &str, values: &Values) -> Option<SecretCommand> {
-    let json = values.flag_string("format").as_deref() == Some("json");
-    let name = || values.arg_string("name").unwrap_or_default();
-    match sub {
-        "list" => Some(SecretCommand::List { json }),
-        "has" => Some(SecretCommand::Has {
-            names: values.arg_list("names"),
-            json,
-        }),
-        "get" => Some(SecretCommand::Get {
-            name: name(),
-            reveal: values.flag_bool("reveal"),
-        }),
-        "set" => Some(SecretCommand::Set {
-            name: name(),
-            description: values.flag_string("description"),
-        }),
-        "rm" => Some(SecretCommand::Remove { name: name() }),
-        "import" => Some(SecretCommand::Import {
-            file: values.arg_string("file").unwrap_or_default(),
-        }),
-        "read" => Some(SecretCommand::Read {
-            file: values.arg_string("file").unwrap_or_default(),
-        }),
-        "write" => Some(SecretCommand::Write {
-            file: values.arg_string("file").unwrap_or_default(),
-            content: values.flag_string("content"),
-        }),
-        _ => None,
-    }
-}
+const NAME_HELP: &str =
+    "Secret name (lowercase letters, digits and -; auth/<integration> for an integration key)";
 
 pub fn run(command: &SecretCommand) -> ExitCode {
     let outcome = match command {
-        SecretCommand::List { json } => list(*json),
-        SecretCommand::Has { names, json } => return has(names, *json),
+        SecretCommand::List { format } => list(format.is_json()),
+        SecretCommand::Has { names, format } => return has(names, format.is_json()),
         SecretCommand::Get { name, reveal } => get(name, *reveal),
         SecretCommand::Set { name, description } => set(name, description.as_deref()),
         SecretCommand::Remove { name } => remove(name),
@@ -96,15 +95,6 @@ pub fn run(command: &SecretCommand) -> ExitCode {
     }
 }
 
-fn call(method: Method, route: &str, body: Option<&Value>) -> Result<Value, String> {
-    match request_json(method, route, body) {
-        RpcOutcome::Success(response) if response.body.is_empty() => Ok(Value::Null),
-        RpcOutcome::Success(response) => serde_json::from_slice(&response.body)
-            .map_err(|_| "InvalidResponse: malformed JSON response".to_string()),
-        RpcOutcome::ApiFailure { stderr_line } => Err(stderr_line),
-    }
-}
-
 fn text<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
 }
@@ -114,7 +104,7 @@ fn route(name: &str) -> String {
 }
 
 fn load() -> Result<Vec<Value>, String> {
-    let listed = call(Method::Get, "/api/secret", None)?;
+    let listed = request_json(Method::GET, "/api/secret", None)?;
     Ok(match listed.get("data") {
         Some(Value::Array(items)) => items.clone(),
         _ => Vec::new(),
@@ -195,7 +185,7 @@ fn get(name: &str, reveal: bool) -> Result<(), String> {
         "vibest secret get --reveal",
         &format!("vibest secret get {name} --reveal"),
     )?;
-    let revealed = call(Method::Get, &format!("{}/value", route(name)), None)?;
+    let revealed = request_json(Method::GET, &format!("{}/value", route(name)), None)?;
     write_stdout_line(text(&revealed, "value"));
     Ok(())
 }
@@ -230,7 +220,7 @@ fn store(name: &str, value: &str, description: Option<&str>) -> Result<(), Strin
     if let Some(description) = description {
         body["description"] = Value::String(description.to_string());
     }
-    call(Method::Put, &route(name), Some(&body)).map(|_| ())
+    request_json(Method::PUT, &route(name), Some(&body)).map(|_| ())
 }
 
 fn set(name: &str, description: Option<&str>) -> Result<(), String> {
@@ -253,7 +243,7 @@ fn remove(name: &str) -> Result<(), String> {
     if !confirmed(&format!("Remove {name}?")) {
         return Err("Cancelled".to_string());
     }
-    call(Method::Delete, &route(name), None)?;
+    request_json(Method::DELETE, &route(name), None)?;
     write_stdout_line(&format!("Removed {name}"));
     Ok(())
 }
@@ -342,7 +332,7 @@ fn numbered(content: &str) -> String {
 
 fn read(file: &str) -> Result<(), String> {
     let body = json!({ "path": absolute(file)? });
-    let read = call(Method::Post, "/api/secret/read", Some(&body))?;
+    let read = request_json(Method::POST, "/api/secret/read", Some(&body))?;
     write_stdout_line(&numbered(text(&read, "content")));
     Ok(())
 }
@@ -360,7 +350,7 @@ fn write(file: &str, content: Option<&str>) -> Result<(), String> {
         None => return Err("Provide the content with --content or on stdin".to_string()),
     };
     let body = json!({ "path": absolute(file)?, "content": content });
-    let written = call(Method::Post, "/api/secret/write", Some(&body))?;
+    let written = request_json(Method::POST, "/api/secret/write", Some(&body))?;
     let restored = written
         .get("restored")
         .and_then(Value::as_u64)

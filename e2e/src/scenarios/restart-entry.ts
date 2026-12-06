@@ -3,7 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { ask, delegatingModel } from "../fake-model.ts"
-import { binary, expect, EXECUTIONS, rows, SESSIONS, Skip, until } from "../world.ts"
+import { binary, expect, EXECUTIONS, needs, rows, SESSIONS, until } from "../world.ts"
 import { claudeEntry } from "./inbox.ts"
 import { oldInstall, type Row } from "./restart.ts"
 
@@ -14,7 +14,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "vibest server restart onto another vibest restarts an old Claude entry session in place with its subagent; afterwards the entry session runs on this integration and messages reach it: a send from its subagent and a run through the entry session",
     run: async (w) => {
-      for (const bin of ["claude", "pi", "herdr", "python3"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("claude", "pi", "herdr", "python3")
       const model = delegatingModel("pi")
       const install = await oldInstall(w, "centry")
       const TITLE = "Answer probe"
@@ -51,18 +51,7 @@ const checks: ReadonlyArray<Check> = [
 
         await install.point(binary)
 
-        const pty = [
-          "python3",
-          "-I",
-          path.join(import.meta.dirname, "..", "terminal.py"),
-          install.wrapper,
-          "server",
-          "restart",
-        ]
-
-        const r = await w.run(c.repo, pty, { env: install.env, stdin: "y\ny\n", timeoutMs: 180_000 })
-        const out = r.stdout.replace(/\r/g, "")
-        expect(r.code === 0, `vibest server restart exited ${r.code}: ${out}${r.stderr}`)
+        const out = await install.restart(c.repo)
         expect(
           out.includes("Restarting ") && out.includes(before.id),
           `the entry session was not offered for a restart: ${out}`,

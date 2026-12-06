@@ -1,5 +1,5 @@
 {
-  "protocol": 22,
+  "protocol": 23,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -118,6 +118,39 @@
     "mcp.read": "agent",
     "codemode.execute": "agent",
     "codemode.declarations": "agent",
+    "automation.create": "agent",
+    "automation.list": "agent",
+    "automation.get": "agent",
+    "automation.pause": "agent",
+    "automation.resume": "agent",
+    "automation.update": "agent",
+    "automation.remove": "agent",
+    "automation.tick": "agent",
+    "automation.runNow": "agent",
+    "integration.list": "agent",
+    "integration.connectKey": "user",
+    "integration.oauthConnect": "user",
+    "integration.oauthStatus": "user",
+    "integration.oauthComplete": "user",
+    "integration.oauthCancel": "user",
+    "credential.list": "agent",
+    "credential.activate": "user",
+    "credential.remove": "user",
+    "secret.list": "agent",
+    "secret.set": "user",
+    "secret.remove": "user",
+    "secret.reveal": "user",
+    "secret.read": "agent",
+    "secret.write": "agent",
+    "experimental.generate.decisions": "agent",
+    "issue.create": "agent",
+    "issue.update": "agent",
+    "issue.list": "agent",
+    "issue.get": "agent",
+    "attention.open": "agent",
+    "attention.reply": "user",
+    "attention.resolve": "agent",
+    "attention.list": "agent",
     "subscription.list": "open",
     "machine.list": "user",
     "machine.add": "user",
@@ -137,45 +170,13 @@
     "watch.subscribe": [
       "user",
       "remote"
-    ],
-    "integration.list": "agent",
-    "integration.connectKey": "user",
-    "integration.oauthConnect": "user",
-    "integration.oauthStatus": "user",
-    "integration.oauthComplete": "user",
-    "integration.oauthCancel": "user",
-    "experimental.generate.decisions": "agent",
-    "credential.list": "agent",
-    "credential.activate": "user",
-    "credential.remove": "user",
-    "secret.list": "agent",
-    "secret.set": "user",
-    "secret.remove": "user",
-    "secret.reveal": "user",
-    "secret.read": "agent",
-    "secret.write": "agent",
-    "automation.create": "agent",
-    "automation.list": "agent",
-    "automation.get": "agent",
-    "automation.pause": "agent",
-    "automation.resume": "agent",
-    "automation.remove": "agent",
-    "automation.tick": "agent",
-    "automation.runNow": "agent",
-    "issue.create": "agent",
-    "issue.update": "agent",
-    "issue.list": "agent",
-    "issue.get": "agent",
-    "attention.open": "agent",
-    "attention.reply": "user",
-    "attention.resolve": "agent",
-    "attention.list": "agent"
+    ]
   },
   "openapi": {
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "22"
+      "version": "23"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -2744,7 +2745,25 @@
               }
             }
           },
-          "summary": "List sessions"
+          "summary": "List sessions",
+          "x-cli": {
+            "command": "ls",
+            "brief": "List sessions that have not exited, as JSON",
+            "about": "Sessions that have not exited, as JSON: each session's agent, the issues it is on, its state (waiting for a slot, waiting for machine, running, idle, stopped, refused or archived), the machine it runs on, its harness, provider and model, its task cut to 500 characters, and its latest result. vibest result has the full task",
+            "fields": {
+              "stopped": {
+                "name": "all",
+                "short": "a",
+                "help": "Include sessions that are not running, archived ones too",
+                "default": false
+              },
+              "issue": "Only the sessions on this issue (1, I-1 or an iss_ id prefix), whatever their state"
+            },
+            "hide": [
+              "all"
+            ],
+            "output": "sessions"
+          }
         }
       },
       "/api/session/{id}": {
@@ -3408,7 +3427,19 @@
               }
             }
           },
-          "summary": "Get session"
+          "summary": "Get session",
+          "x-cli": {
+            "command": "result",
+            "brief": "A session and its latest reply, as JSON",
+            "about": "A session, as JSON. For an id that exists the object is always returned; reply is null until the first result. Test reply, not the object",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one"
+            },
+            "output": "titled"
+          }
         }
       },
       "/api/session/{id}/peek": {
@@ -3594,7 +3625,24 @@
               }
             }
           },
-          "summary": "Peek session terminal"
+          "summary": "Peek session terminal",
+          "x-cli": {
+            "command": "peek",
+            "brief": "Print the last lines of a session's terminal",
+            "about": "Print the last lines of a session's terminal, as plain text, read now. Look here when a result says the execution ended without a reply or did not start. Not the entry session",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one",
+              "lines": {
+                "short": "n",
+                "help": "How many of the last lines to print, at most 500. Default 30",
+                "integer": true
+              }
+            },
+            "output": "terminal"
+          }
         }
       },
       "/api/session/run": {
@@ -4058,7 +4106,17 @@
                         }
                       ]
                     },
-                    "share": {
+                    "worktree": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "split": {
                       "anyOf": [
                         {
                           "type": "string"
@@ -5482,6 +5540,27 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "send",
+            "brief": "Queue a message for a session",
+            "about": "Queue a message for a session and print at once. It is delivered when the session is idle, and does not interrupt a running execution unless --steer is given. For a resumable session started with vibest run, sending after its pane closes or its harness exits reopens the conversation in a new pane",
+            "args": [
+              "id",
+              "message"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one",
+              "message": {
+                "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
+                "stdin": true
+              },
+              "steer": "Interrupt the running execution, as vibest interrupt does, and deliver this message next, before any message already queued. On an idle session it is a plain send. Needs the right to interrupt that session"
+            },
+            "hide": [
+              "from"
+            ],
+            "output": "queued"
           }
         }
       },
@@ -5629,7 +5708,18 @@
               }
             }
           },
-          "summary": "Interrupt session"
+          "summary": "Interrupt session",
+          "x-cli": {
+            "command": "interrupt",
+            "brief": "Stop a session's running execution",
+            "about": "Stop a session's running execution. The session stays, and that execution sends no reply. Not the entry session: end that one in its terminal",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one"
+            }
+          }
         }
       },
       "/api/session/{id}/stop": {
@@ -5776,7 +5866,18 @@
               }
             }
           },
-          "summary": "Stop session process"
+          "summary": "Stop session process",
+          "x-cli": {
+            "command": "stop",
+            "brief": "End a session process; the next send resumes it",
+            "about": "End the session process and keep the session; the next vibest send resumes it",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one"
+            }
+          }
         }
       },
       "/api/session/{id}/handoff": {
@@ -6037,6 +6138,23 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "handoff",
+            "about": "hand this session over to another harness, provider or model; the session id and conversation continue",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one",
+              "harness": "The harness to run the session on. Leave it out to keep the current one; then --provider and --model change only what you pass",
+              "provider": "The provider. With --harness, leave it out for that harness's default",
+              "model": "The model. With --harness or --provider, leave it out for the default. See vibest harness models",
+              "machine": {
+                "help": "The machine the session runs on; a handoff to another machine is refused",
+                "nonEmpty": true
+              }
+            }
           }
         }
       },
@@ -6279,6 +6397,21 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "archive",
+            "brief": "End a session for good and remove its clean worktree",
+            "about": "End a session for good. Closes its terminal and removes a clean worktree. Keeps the record, its messages, replies and branch. Not the entry session: end that one in its terminal",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "A session id (ses_…), or a unique prefix of one",
+              "keepWorktree": {
+                "help": "End the session and keep its worktree",
+                "default": false
+              }
+            }
           }
         }
       },
@@ -10910,10 +11043,10 @@
           "operationId": "automation.list",
           "parameters": [
             {
-              "name": "projectId",
+              "name": "status",
               "in": "query",
               "schema": {
-                "type": "string"
+                "$ref": "#/components/schemas/AutomationStatus"
               },
               "required": false
             },
@@ -10926,10 +11059,10 @@
               "required": false
             },
             {
-              "name": "status",
+              "name": "projectId",
               "in": "query",
               "schema": {
-                "$ref": "#/components/schemas/AutomationStatus"
+                "type": "string"
               },
               "required": false
             }
@@ -10997,7 +11130,23 @@
               }
             }
           },
-          "summary": "List automations"
+          "summary": "List automations",
+          "x-cli": {
+            "command": "automation ls",
+            "output": "array",
+            "about": "List automations as JSON",
+            "fields": {
+              "status": "Filter by status: active, paused, or done",
+              "sessionId": {
+                "name": "session",
+                "help": "Filter by creating session id"
+              },
+              "projectId": {
+                "name": "project",
+                "help": "Filter by project id"
+              }
+            }
+          }
         }
       },
       "/api/automation/{id}": {
@@ -11083,7 +11232,120 @@
               }
             }
           },
-          "summary": "Get one automation by id"
+          "summary": "Get one automation by id",
+          "x-cli": {
+            "command": "automation get",
+            "output": "object",
+            "preflight": true,
+            "about": "Show one automation as JSON",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "Automation id (aut_...)"
+            }
+          }
+        },
+        "patch": {
+          "tags": [
+            "automation"
+          ],
+          "operationId": "automation.update",
+          "parameters": [
+            {
+              "name": "id",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "AutomationInfo",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AutomationInfo"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "AutomationInvalidError | InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AutomationInvalidErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "InvalidCaller | Forbidden",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "AutomationNotFoundError | NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/AutomationNotFoundErrorEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "Change an automation in place: its schedule trigger, script or prompt, and target; only the given fields change. A new script is checked, and once it passes a paused automation resumes",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutomationUpdateInput"
+                }
+              }
+            },
+            "required": true
+          }
         },
         "delete": {
           "tags": [
@@ -11160,7 +11422,21 @@
               }
             }
           },
-          "summary": "Remove an automation"
+          "summary": "Remove an automation",
+          "x-cli": {
+            "command": "automation remove",
+            "aliases": [
+              "rm"
+            ],
+            "output": "removed",
+            "about": "Delete an automation",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "Automation id (aut_...)"
+            }
+          }
         }
       },
       "/api/automation/{id}/pause": {
@@ -11246,7 +11522,18 @@
               }
             }
           },
-          "summary": "Pause an automation"
+          "summary": "Pause an automation",
+          "x-cli": {
+            "command": "automation pause",
+            "output": "object",
+            "about": "Pause an active automation",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "Automation id (aut_...)"
+            }
+          }
         }
       },
       "/api/automation/{id}/resume": {
@@ -11339,7 +11626,18 @@
               }
             }
           },
-          "summary": "Resume a paused automation"
+          "summary": "Resume a paused automation",
+          "x-cli": {
+            "command": "automation resume",
+            "output": "object",
+            "about": "Resume a paused automation",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "Automation id (aut_...)"
+            }
+          }
         }
       },
       "/api/automation/tick": {
@@ -11495,7 +11793,19 @@
               }
             }
           },
-          "summary": "Run an automation once immediately"
+          "summary": "Run an automation once immediately",
+          "x-cli": {
+            "command": "automation run-now",
+            "output": "object",
+            "preflight": true,
+            "about": "Execute an automation immediately once",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": "Automation id (aut_...)"
+            }
+          }
         }
       },
       "/api/integration": {
@@ -13199,6 +13509,27 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "issue create",
+            "output": "object",
+            "about": "Create an issue in this project; its status is todo unless --status says otherwise",
+            "args": [
+              "title"
+            ],
+            "fields": {
+              "status": "backlog, todo, in_progress, in_review, blocked, done or canceled",
+              "sessions": {
+                "name": "session",
+                "help": "A session working on it (ses_… or a unique prefix). Repeat for each",
+                "default": []
+              },
+              "artifacts": {
+                "name": "artifact",
+                "help": "An artifact of it: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each",
+                "default": []
+              }
+            }
           }
         },
         "get": {
@@ -13289,7 +13620,15 @@
               }
             }
           },
-          "summary": "List the project's issues"
+          "summary": "List the project's issues",
+          "x-cli": {
+            "command": "issue ls",
+            "output": "array",
+            "about": "This project's issues, by number",
+            "fields": {
+              "status": "Only issues with this status"
+            }
+          }
         }
       },
       "/api/issue/{ref}": {
@@ -13409,6 +13748,43 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "issue update",
+            "output": "object",
+            "about": "Change an issue's title, status, sessions or artifacts. An issue changes only when told",
+            "args": [
+              "ref"
+            ],
+            "fields": {
+              "ref": {
+                "name": "issue",
+                "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id",
+                "nonEmpty": false
+              },
+              "title": "Its new title",
+              "status": "Its new status",
+              "addSessions": {
+                "name": "add-session",
+                "help": "Link a session to it. Repeat for each",
+                "default": []
+              },
+              "removeSessions": {
+                "name": "remove-session",
+                "help": "Unlink a session from it. Repeat for each",
+                "default": []
+              },
+              "addArtifacts": {
+                "name": "add-artifact",
+                "help": "Add an artifact: artifacts/<path> in the project folder, or an http(s) URL. Repeat for each",
+                "default": []
+              },
+              "removeArtifacts": {
+                "name": "remove-artifact",
+                "help": "Remove an artifact. Repeat for each",
+                "default": []
+              }
+            }
           }
         },
         "get": {
@@ -13517,7 +13893,22 @@
               }
             }
           },
-          "summary": "Get one issue and its sessions"
+          "summary": "Get one issue and its sessions",
+          "x-cli": {
+            "command": "issue get",
+            "output": "sessions",
+            "about": "One issue, with its sessions listed as vibest ls --issue lists them",
+            "args": [
+              "ref"
+            ],
+            "fields": {
+              "ref": {
+                "name": "issue",
+                "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id",
+                "nonEmpty": false
+              }
+            }
+          }
         }
       },
       "/api/attention": {
@@ -13614,6 +14005,18 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "attention open",
+            "output": "object",
+            "about": "Ask the user for a decision, a review or help with a blocker. From a session the item names that session, and the user's answer comes to it as a message",
+            "args": [
+              "summary"
+            ],
+            "fields": {
+              "summary": "What the user needs to decide or do",
+              "issue": "The issue it is about: its number (1 or I-1) or id (iss_…)"
+            }
           }
         },
         "get": {
@@ -13708,7 +14111,18 @@
               }
             }
           },
-          "summary": "List attention items"
+          "summary": "List attention items",
+          "x-cli": {
+            "command": "attention ls",
+            "output": "array",
+            "about": "This project's open items, the most recently changed first",
+            "fields": {
+              "all": {
+                "help": "Resolved items too",
+                "default": false
+              }
+            }
+          }
         }
       },
       "/api/attention/{ref}/reply": {
@@ -13857,6 +14271,29 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "attention reply",
+            "output": "object",
+            "about": "Answer an open item: the message goes to its session as yours, and the item is resolved. Only the user runs this",
+            "args": [
+              "ref",
+              "message"
+            ],
+            "fields": {
+              "ref": {
+                "name": "id",
+                "help": "An attention item id (att_…), or a unique prefix of one",
+                "nonEmpty": false
+              },
+              "message": {
+                "help": "The text, or - to read it from stdin. Put -- before it when it starts with -",
+                "stdin": true
+              }
+            },
+            "hide": [
+              "directory"
+            ]
           }
         }
       },
@@ -13971,6 +14408,21 @@
               }
             },
             "required": true
+          },
+          "x-cli": {
+            "command": "attention resolve",
+            "output": "array",
+            "about": "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
+            "args": [
+              "id"
+            ],
+            "fields": {
+              "id": {
+                "name": "id",
+                "help": "An attention item id (att_…), or a unique prefix of one"
+              },
+              "all": "Every open item of this project (the user only)"
+            }
           }
         }
       },
@@ -22177,6 +22629,39 @@
           "type": "string",
           "pattern": "^aut_"
         },
+        "AutomationUpdateInput": {
+          "type": "object",
+          "properties": {
+            "trigger": {
+              "$ref": "#/components/schemas/AutomationScheduleTrigger"
+            },
+            "code": {
+              "type": "string",
+              "minLength": 1
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "to": {
+              "$ref": "#/components/schemas/AutomationTarget"
+            }
+          },
+          "additionalProperties": false
+        },
+        "AutomationScheduleTrigger": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/AutomationTriggerAt"
+            },
+            {
+              "$ref": "#/components/schemas/AutomationTriggerEvery"
+            },
+            {
+              "$ref": "#/components/schemas/AutomationTriggerCron"
+            }
+          ]
+        },
         "AutomationCreateInput": {
           "type": "object",
           "properties": {
@@ -22237,12 +22722,19 @@
                   ]
                 }
               ]
+            },
+            "problems": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
             }
           },
           "required": [
             "declarations",
             "servers",
-            "toolCount"
+            "toolCount",
+            "problems"
           ],
           "additionalProperties": false
         },

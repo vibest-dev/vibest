@@ -4,11 +4,14 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use vibest_api::{ApiError, Client, ServerOptions, ensure_server, socket_path_in, vibest_home};
-use vibest_api_types::{
-    AgentListResponse, HarnessListResponse, PROTOCOL, PingResult, PluginListResponseItem,
+use vibest_api::types::{
+    AgentListResponse, CodemodeDeclarationsQuery, CodemodeDeclarationsResponse,
+    HarnessListResponse, PROTOCOL, PingResult, PluginListResponseItem,
     PluginListResponseItemStatus, RuntimeDoctorRequest, RuntimeDoctorResponse,
     ServerConcurrencyResponse, ServerRequestsResponse, capabilities, endpoints,
+};
+use vibest_api::{
+    ApiError, CallerHeaders, Client, ServerOptions, ensure_server, socket_path_in, vibest_home,
 };
 use vibest_update::{Finding, FindingMark, extra_vibests, is_outdated, update_notice_from_env};
 
@@ -293,7 +296,7 @@ async fn run_async() -> ExitCode {
             .copied()
             == Some(true);
 
-        let (runtimes, concurrency, agents_listing, loaded, requests) = tokio::join!(
+        let (runtimes, concurrency, agents_listing, loaded, codemode, requests) = tokio::join!(
             async {
                 client
                     .post_json::<RuntimeDoctorRequest, RuntimeDoctorResponse>(
@@ -322,6 +325,22 @@ async fn run_async() -> ExitCode {
             async {
                 client
                     .get_json::<Vec<PluginListResponseItem>>(endpoints::PLUGIN_LIST.path)
+                    .await
+                    .ok()
+            },
+            async {
+                let cwd = std::env::current_dir()
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .unwrap_or_else(|_| ".".to_string());
+                client
+                    .with_headers(CallerHeaders::cli(cwd))
+                    .get_json_query::<_, CodemodeDeclarationsResponse>(
+                        endpoints::CODEMODE_DECLARATIONS.path,
+                        &CodemodeDeclarationsQuery {
+                            directory: None,
+                            server: Some("vibest".to_string()),
+                        },
+                    )
                     .await
                     .ok()
             },
@@ -384,6 +403,24 @@ async fn run_async() -> ExitCode {
                     findings,
                 });
             }
+        }
+
+        let codemode_problems = codemode
+            .map(|declared| declared.problems)
+            .unwrap_or_default();
+        if !codemode_problems.is_empty() {
+            let config_path = home.join("vibest.json");
+            sections.push(DoctorSection {
+                title: "CodeMode (vibest.json)".to_string(),
+                findings: codemode_problems
+                    .into_iter()
+                    .map(|problem| Finding {
+                        mark: FindingMark::Problem,
+                        text: problem,
+                        fix: Some(format!("fix codemode.vibest in {}", config_path.display())),
+                    })
+                    .collect(),
+            });
         }
 
         sections.push(DoctorSection {

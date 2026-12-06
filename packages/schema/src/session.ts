@@ -335,3 +335,10 @@ export const AgentListing = Schema.Struct({
 })
 
 export type AgentListing = typeof AgentListing.Type
+
+export const parseExecution = (raw: string | undefined) => {
+  if (raw === undefined || !/^[1-9]\d*$/.test(raw)) return undefined
+  const parsed = Number(raw)
+
+  return Number.isSafeInteger(parsed) ? parsed : undefined
+}
