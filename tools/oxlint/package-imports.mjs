@@ -45,6 +45,7 @@ const allowed = {
   "harness-cursor": ["@vibest/schema"],
   "harness-agy": ["@vibest/schema"],
   "harness-grok": ["@vibest/schema"],
+  "harness-opencode": ["@vibest/schema", "@vibest/client"],
   "herdr-sdk": [],
   "herdr-core-sdk": [],
   "tools/verify": ["@vibest/cli"],

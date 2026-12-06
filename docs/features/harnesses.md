@@ -1,11 +1,11 @@
 # Harnesses and models
 
-The coding agents (harnesses) vibest runs: Claude, Pi, Cursor, Antigravity (agy) and Grok Build (grok) all come with vibest. Each capability below says what it is and when it
+The coding agents (harnesses) vibest runs: Claude, Pi, Cursor, Antigravity (agy), Grok Build (grok) and OpenCode (opencode) all come with vibest. Each capability below says what it is and when it
 counts as working.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Pi, Cursor, agy and grok) with its binary, whether it can start, and its
+`vibest harness ls` shows one entry per loaded harness (Claude, Pi, Cursor, agy, grok and opencode) with its binary, whether it can start, and its
 default model. A harness whose CLI is missing says so. `--machine <name>` lists another machine's harnesses (see
 [machines.md](machines.md) M9). The list is the whole machine's; the default model is the harness's global default, which a repository's
 own harness settings may change in its project, and vibest does not read them.
@@ -55,7 +55,7 @@ harness to inherit.
 
 ## H8. Every shipped harness is loaded
 
-Claude, Pi, Cursor, agy and grok are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
+Claude, Pi, Cursor, agy, grok and opencode are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
 each. Whether this machine can start one is checked only when it is asked for: a harness whose binary is not on
 `PATH` is listed as unavailable saying so, and vibestd starts as usual. `"-vibest.harness-cursor"` (or another
 `-vibest.harness-<id>`) in `plugins` removes one.
@@ -105,7 +105,7 @@ changed, the hooks act only inside vibest sessions (vibest's skills are listed i
 
 ## H15. A harness older than its minimum version cannot start
 
-A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20). vibestd reads the
+A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20, opencode 2.4.5). vibestd reads the
 installed version from the harness's `--version` output (at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
 harness below its minimum shows unavailable in `vibest harness ls` and `vibest doctor` as
 `<id> <installed> is too old (requires >= <min>). Run <update command>` (or `Update <id> yourself` when the harness
@@ -129,3 +129,37 @@ at `StopFailure` naming the error, and is interrupted at a `StopCancelled` the u
 `Ctrl+C`). A `vibest send` while it is idle is typed as the next execution; a draft in the box is not cleared (`Ctrl+A Ctrl+K`, sent only after vibest interrupts an execution it typed, empties the box; `Esc Esc` would open grok's rewind picker). When its
 pane closes, the next send resumes the same grok harness session with `grok -r <id>`. A tool call vibest's guard refuses does not
 run. Prompts and turn ends of grok's own subagents are not reported as the session's.
+
+## H18. OpenCode (opencode)
+
+`opencode` appears in `vibest harness ls` with its version (at least 2.4.5; `opencode upgrade` updates it) and its models in
+`vibest harness models`, read from `opencode models --standalone` as `<provider>/<model>`. vibest never reads or writes
+OpenCode's own config or credential files and never signs in.
+
+## H19. An OpenCode session runs on vibest's plugin
+
+`vibest run opencode -- <task>` starts `opencode --standalone --auto --session ses_<id>` with the task as `--prompt`. vibest's
+OpenCode plugin, the system prompt (as an instruction file), vibest's skills and a chosen `<provider>/<model>` reach OpenCode only
+through `OPENCODE_CONFIG_CONTENT` for that launch; a caller's `--env` (for example `OPENCODE_CONFIG` naming the user's own provider
+file) is merged by OpenCode itself. The plugin reports each prompt and each execution's end to vibestd: an execution completes with
+the text of OpenCode's last reply, fails naming OpenCode's error (`provider.rate-limit: …` counts as a usage limit), and is
+interrupted when OpenCode reports it interrupted (`vibest interrupt` sends `Esc Esc`). Messages for the session are pulled by the
+plugin from vibestd and handed to OpenCode as its next prompt once the current execution ends. A tool call vibest's guard refuses
+fails with the guard's reason as the tool's result and the session goes on; when vibestd cannot be reached the call is refused. A
+prompt typed in the pane is reported as the session's input. After the session process ends, the next send resumes the same
+OpenCode session (`--session ses_<id>`) with its history; the plugin's TUI part submits the launch's `--prompt` from OpenCode's own
+input box once OpenCode has its agents and models, and stops at a key the person presses. This reads OpenCode's own TUI
+state (the shown route, the focused editor, the loaded agents and models) and was verified on OpenCode 2.4.5; on a version
+where those checks never hold, nothing is submitted by a guess: the message stays visibly unsent in OpenCode's input box,
+and the execution ends `not_started` with the usual notice to the creator, which still has the message. Prompts of OpenCode's own subagent sessions are not reported as the session's.
+
+## H20. OpenCode keeps the person's draft and its own subagents apart
+
+A draft typed in OpenCode's input box stays there, unsent, while a `vibest send` is delivered as its own execution, because
+the plugin hands messages to OpenCode's session queue, not to the input box. A subagent's child session finishing does not end
+the parent's execution or give it the child's reply.
+
+## H21. OpenCode with a real model
+
+With a real model (GLM 5.4 through an Anthropic-compatible provider whose key OpenCode reads from an environment variable),
+an OpenCode session's first task and a later `vibest send` each complete with the model's reply.

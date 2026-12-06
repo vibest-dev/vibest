@@ -408,6 +408,21 @@ importers:
         specifier: workspace:*
         version: link:../testkit
 
+  packages/harness-opencode:
+    dependencies:
+      '@effect/platform-node-shared':
+        specifier: 4.1.7
+        version: 4.1.7(effect@4.1.7)
+      '@vibest/client':
+        specifier: workspace:*
+        version: link:../client
+      '@vibest/schema':
+        specifier: workspace:*
+        version: link:../schema
+      effect:
+        specifier: 4.1.7
+        version: 4.1.7
+
   packages/harness-pi:
     dependencies:
       '@effect/platform-node-shared':

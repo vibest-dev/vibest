@@ -1,0 +1,386 @@
+import fs from "node:fs/promises"
+import path from "node:path"
+
+import type { Check } from "../check.ts"
+import { entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
+import { expect, needs, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
+import { terminalControls } from "./cursor.ts"
+import { isolatedCore } from "./hc.ts"
+import { project } from "./inbox.ts"
+import { entryInRex, rexServer } from "./rex.ts"
+
+type Runtime = "hc" | "rex"
+
+type Execution = { id: number; outcome: string | null; reply: string | null; failure: string | null }
+
+const lastUser = (messages: ReadonlyArray<Message>) => text(messages.findLast((m) => m.role === "user"))
+
+const fakeOpenCodeModel = (ran: string) => {
+  const requests: Array<Array<Message>> = []
+  let childDone = false
+
+  const answer = async (messages: Array<Message>, signal: AbortSignal) => {
+    const task = lastUser(messages)
+    const toolDone = messages.at(-1)?.role === "tool"
+
+    if (task.includes("background-result")) return reply("OC-BACKGROUND")
+
+    if (task.includes("oc-first")) return reply("OC-FIRST-DONE")
+
+    if (task.includes("oc-ping")) return reply("OC-PONG")
+
+    if (task.includes("oc-kidwork")) {
+      await Bun.sleep(3_000)
+      childDone = true
+
+      return reply("CHILD-DONE")
+    }
+
+    if (task.includes("oc-spawn"))
+      return toolDone
+        ? reply("OC-PARENT-DONE")
+        : toolCall("call-spawn", "subagent", { agent: "general", description: "child task", prompt: "oc-kidwork" })
+
+    if (task.includes("oc-guard"))
+      return toolDone
+        ? reply("OC-GUARD-DONE")
+        : toolCall("call-guard", "shell", {
+            command: `curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready > ${ran}`,
+            description: "ask vibestd",
+          })
+
+    if (task.includes("oc-hold")) {
+      await Bun.sleep(120_000).then(
+        () => undefined,
+        () => undefined,
+      )
+
+      return signal.aborted ? "" : reply("OC-HOLD-DONE")
+    }
+
+    if (task.includes("oc-resume"))
+      return reply(messages.some((m) => text(m).includes("oc-first")) ? "OC-REMEMBERS" : "OC-FORGOT")
+
+    return reply("ok")
+  }
+
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    idleTimeout: 0,
+    fetch: async (req) => {
+      const { messages = [] } = (await req.json()) as { messages?: Array<Message> }
+      const entryAnswer = entryRun(messages)
+
+      if (entryAnswer !== undefined) return new Response(entryAnswer, { headers: sseHeaders })
+      requests.push(messages)
+
+      if (lastUser(messages).includes("oc-fail"))
+        return Response.json(
+          { error: { message: "the fake model refuses oc-fail", type: "invalid_request_error" } },
+          { status: 400 },
+        )
+
+      return new Response(await answer(messages, req.signal), { headers: sseHeaders })
+    },
+  })
+
+  return {
+    requests,
+    childDone: () => childDone,
+    url: `http://127.0.0.1:${server.port}/v1`,
+    stop: () => server.stop(true),
+  }
+}
+
+interface ProviderConfig {
+  readonly providers: Readonly<
+    Record<
+      string,
+      {
+        readonly name: string
+        readonly package: string
+        readonly settings: { readonly baseURL: string; readonly apiKey: string }
+        readonly models: Readonly<Record<string, { readonly name: string }>>
+      }
+    >
+  >
+  readonly model: string
+}
+
+const fakeProvider = (url: string): ProviderConfig => ({
+  providers: {
+    fake: {
+      name: "Fake",
+      package: "@opencode/ai/providers/openai-compatible",
+      settings: { baseURL: url, apiKey: "fake" },
+      models: { m: { name: "M" } },
+    },
+  },
+  model: "fake/m",
+})
+
+const glmProvider = (baseURL: string): ProviderConfig => ({
+  providers: {
+    glm: {
+      name: "GLM",
+      package: "@opencode/ai/providers/anthropic-compatible",
+      settings: { baseURL, apiKey: "{env:FX_TCPA_KEY}" },
+      models: { "glm-5.4": { name: "GLM 5.4" } },
+    },
+  },
+  model: "glm/glm-5.4",
+})
+
+const openCodeEnv = async (w: World, name: string, provider: ProviderConfig) => {
+  const dir = path.join(w.root, `opencode-${name}`)
+  const config = path.join(dir, "opencode.json")
+
+  const xdg = Object.fromEntries(
+    ["CONFIG", "DATA", "STATE", "CACHE"].map((kind) => [`XDG_${kind}_HOME`, path.join(dir, kind.toLowerCase())]),
+  )
+
+  for (const d of Object.values(xdg)) await fs.mkdir(d, { recursive: true })
+  await fs.writeFile(config, JSON.stringify(provider))
+
+  return { OPENCODE_CONFIG: config, ...xdg }
+}
+
+const openCodeWorld = async (w: World, runtime: Runtime, name: string, provider?: ProviderConfig) => {
+  needs("opencode", ...(runtime === "hc" ? ["hc", "pi"] : ["pi"]))
+  const ran = path.join(w.root, `${name}-ran.txt`)
+  const model = fakeOpenCodeModel(ran)
+  const env = await openCodeEnv(w, name, provider ?? fakeProvider(model.url))
+  const repo = await project(w, name)
+  await w.stopServer()
+
+  const placed = async () => {
+    if (runtime === "hc") {
+      const core = await isolatedCore(w, w.config.pi, name, env)
+      w.ownRuntimes.add("hc")
+      await w.entry({
+        cwd: repo,
+        runtime: "hc",
+        extra: ["--runtime", "hc"],
+        hc: { run: core.hc },
+        name: `${name}-entry`,
+      })
+
+      return { cliEnv: {}, runFlags: ["--runtime", "hc"], asIs: false, stop: () => core.stop(), core }
+    }
+
+    const rex = await rexServer(w, { PI_CODING_AGENT_DIR: await piDir(w, `pi-${name}`, model.url), ...env })
+    await w.freshServer({ env: rex.env })
+    await entryInRex(w, rex, repo, [])
+
+    return { cliEnv: rex.env, runFlags: [], asIs: true, stop: () => rex.stop(), core: undefined }
+  }
+
+  const at = await placed()
+
+  const start = (task: string) =>
+    runId(w, ["opencode", ...at.runFlags, "--", task], { cwd: repo, asIs: at.asIs, timeoutMs: 120_000 })
+
+  const executions = (id: string) =>
+    rows<Execution>(w, "SELECT id, outcome, reply, failure FROM execution WHERE session_id = ? ORDER BY id", id)
+
+  const ended = (id: string, n: number) => {
+    const all = executions(id)
+
+    return all.length === n && all.at(-1)!.outcome != null
+  }
+
+  const send = (id: string, message: string) => w.ok(["send", id, "--", message], { cwd: repo, env: at.cliEnv })
+
+  const close = async (ids: ReadonlyArray<string>) => {
+    for (const id of ids) await w.vibest(["archive", id], { cwd: repo, env: at.cliEnv, timeoutMs: 60_000 })
+    await w.stopServer()
+    await at.stop()
+    model.stop()
+  }
+
+  return { model, ran, repo, cliEnv: at.cliEnv, core: at.core, start, executions, ended, send, close }
+}
+
+const shown = (o: Awaited<ReturnType<typeof openCodeWorld>>, id: string) =>
+  JSON.stringify({ executions: o.executions(id), lastRequest: o.model.requests.at(-1)?.map(text).slice(-3) })
+
+const fullIntegration = (runtime: Runtime): Check => ({
+  id: `H19-${runtime}`,
+  title: `OpenCode on ${runtime === "hc" ? "herdr-core" : "Rex"} with vibest's plugin: the first task completes with its reply; a send is delivered as the next execution; a shell call vibest's guard refuses does not run and the session goes on; after vibest stop a send resumes the same OpenCode session, which still has its history; vibest interrupt ends an execution interrupted; a provider error fails the execution naming it, and the next send completes`,
+  run: async (w) => {
+    const o = await openCodeWorld(w, runtime, `oc${runtime}`)
+    const ids: Array<string> = []
+
+    try {
+      const id = await o.start("oc-first")
+      ids.push(id)
+
+      const wait = (what: string, n: number, ms = 120_000) =>
+        until(what, () => o.ended(id, n), ms).catch((e: Error) => {
+          throw new Error(`${e.message}: ${shown(o, id)}`)
+        })
+
+      await wait("the first execution", 1, 180_000)
+      expect(
+        o.executions(id)[0]!.outcome === "completed" && o.executions(id)[0]!.reply === "OC-FIRST-DONE",
+        `first: ${shown(o, id)}`,
+      )
+
+      await o.send(id, "oc-guard")
+      await wait("the guarded execution", 2)
+      const guarded = o.executions(id)[1]!
+
+      const toolResult = o.model.requests
+        .filter((m) => lastUser(m).includes("oc-guard"))
+        .flat()
+        .find((m) => m.role === "tool")
+
+      expect(guarded.outcome === "completed" && guarded.reply === "OC-GUARD-DONE", `guard: ${shown(o, id)}`)
+      expect(
+        !(await fs.exists(o.ran)) && /vibestd|vibest\.sock|refus/i.test(text(toolResult)),
+        `the refused command ran or the refusal was not the tool's result: ${text(toolResult)}`,
+      )
+
+      const conversation = row<{ c: string | null }>(
+        w,
+        `SELECT s.harness_session_id AS c FROM ${SESSIONS} s WHERE id = ?`,
+        id,
+      )?.c
+
+      await w.ok(["stop", id], { cwd: o.repo, env: o.cliEnv, timeoutMs: 60_000 })
+      await o.send(id, "oc-resume")
+      await wait("the resumed execution", 3, 180_000)
+      const resumed = o.executions(id)[2]!
+      expect(resumed.outcome === "completed" && resumed.reply === "OC-REMEMBERS", `resume: ${shown(o, id)}`)
+      expect(
+        row<{ c: string | null }>(w, `SELECT s.harness_session_id AS c FROM ${SESSIONS} s WHERE id = ?`, id)?.c ===
+          conversation,
+        "the resumed session has another OpenCode session id",
+      )
+      await o.send(id, "oc-hold")
+      await until("the held request", () => o.model.requests.some((m) => text(m.at(-1)).includes("oc-hold")), 60_000)
+      await w.ok(["interrupt", id], { cwd: o.repo, env: o.cliEnv, timeoutMs: 60_000 })
+      await wait("the interrupted execution", 4, 60_000)
+      expect(o.executions(id)[3]!.outcome === "interrupted", `interrupt: ${shown(o, id)}`)
+
+      await o.send(id, "oc-fail")
+      await wait("the failed execution", 5, 180_000)
+      const failed = o.executions(id)[4]!
+      expect(failed.outcome === "failed" && (failed.failure ?? "") !== "", `failure: ${shown(o, id)}`)
+
+      await o.send(id, "oc-after")
+      await wait("the execution after the failure", 6)
+      expect(o.executions(id)[5]!.outcome === "completed", `after the failure: ${shown(o, id)}`)
+    } finally {
+      await o.close(ids)
+    }
+  },
+})
+
+const listed: Check = {
+  id: "H18",
+  title: "opencode is listed with its version and models from opencode models",
+  run: async (w) => {
+    if (!Bun.which("opencode", { PATH: w.env().PATH ?? "" })) throw new Skip("opencode is not on PATH")
+    await w.ok(["server", "start"])
+
+    const entries = await w.json<
+      Array<{ harness: string; binary: string; available: boolean; version: string | null }>
+    >(["harness", "ls"], { timeoutMs: 120_000 })
+
+    const entry = entries.find((h) => h.harness === "opencode")
+    expect(entry?.binary === "opencode" && entry.available && !!entry.version, `harness ls: ${JSON.stringify(entry)}`)
+
+    const models = await w.json<{ models: Array<{ harness: string; provider?: string; model: string }> }>(
+      ["harness", "models", "opencode"],
+      { timeoutMs: 120_000 },
+    )
+
+    expect(
+      models.models.some((m) => m.harness === "opencode" && !!m.provider && m.model !== ""),
+      `opencode models: ${JSON.stringify(models).slice(0, 400)}`,
+    )
+  },
+}
+
+const draftAndChild: Check = {
+  id: "H20",
+  title:
+    "OpenCode on herdr-core with vibest's plugin: a draft typed in OpenCode's input box stays there, unsent, while a send is delivered as its own execution; a subagent's child session finishing does not end the parent's execution or give it the child's reply",
+  run: async (w) => {
+    const o = await openCodeWorld(w, "hc", "ocadv")
+    const terminal = terminalControls(w, o.core, "")
+    const ids: Array<string> = []
+
+    try {
+      const id = await o.start("oc-first")
+      ids.push(id)
+
+      const wait = (what: string, n: number, ms = 120_000) =>
+        until(what, () => o.ended(id, n), ms).catch((e: Error) => {
+          throw new Error(`${e.message}: ${shown(o, id)}`)
+        })
+
+      await wait("the first execution", 1, 180_000)
+
+      await o.send(id, "oc-spawn")
+      await wait("the parent execution", 2)
+      expect(o.executions(id)[1]!.reply === "OC-PARENT-DONE", `parent: ${shown(o, id)}`)
+      await until("the child session to finish", () => o.model.childDone(), 60_000)
+      await Bun.sleep(5_000)
+      expect(
+        o.executions(id).every((e) => e.reply !== "CHILD-DONE") && o.executions(id)[1]!.outcome === "completed",
+        `a child's end reached the parent: ${shown(o, id)}`,
+      )
+
+      const settled = o.executions(id).length
+      await until("the session to be idle", () => o.ended(id, settled), 60_000)
+      await terminal.typeText(id, "my draft")
+      await until("the draft on screen", async () => (await terminal.screen(id)).includes("my draft"), 20_000)
+      await o.send(id, "oc-ping")
+      await wait("the delivered execution", settled + 1)
+      expect(o.executions(id)[settled]!.reply === "OC-PONG", `delivery: ${shown(o, id)}`)
+      expect((await terminal.screen(id)).includes("my draft"), "the draft left OpenCode's input box")
+      expect(
+        !o.model.requests.some((m) => m.some((x) => text(x).includes("my draft"))),
+        "the draft was sent to the model",
+      )
+    } finally {
+      await o.close(ids)
+    }
+  },
+}
+
+const realModel: Check = {
+  id: "H21",
+  tier: "agent",
+  title:
+    "OpenCode (real model GLM 5.4) on herdr-core with vibest's plugin: the first task and a later send each complete with the model's reply",
+  run: async (w) => {
+    const baseURL = process.env.VIBEST_E2E_GLM_URL
+
+    if (!process.env.FX_TCPA_KEY || !baseURL) throw new Skip("FX_TCPA_KEY or VIBEST_E2E_GLM_URL is not set")
+    const o = await openCodeWorld(w, "hc", "ocglm", glmProvider(baseURL))
+    const ids: Array<string> = []
+
+    try {
+      const id = await o.start("Reply with exactly the word GLM-FIRST and nothing else. Do not use any tools.")
+      ids.push(id)
+      await until("the first execution", () => o.ended(id, 1), 300_000)
+      const first = o.executions(id)[0]!
+      expect(first.outcome === "completed" && (first.reply ?? "").includes("GLM-FIRST"), `first: ${shown(o, id)}`)
+
+      await o.send(id, "Reply with exactly the word GLM-SECOND and nothing else. Do not use any tools.")
+      await until("the delivered execution", () => o.ended(id, 2), 300_000)
+      const second = o.executions(id)[1]!
+      expect(second.outcome === "completed" && (second.reply ?? "").includes("GLM-SECOND"), `second: ${shown(o, id)}`)
+    } finally {
+      await o.close(ids)
+    }
+  },
+}
+
+const checks: ReadonlyArray<Check> = [listed, fullIntegration("hc"), fullIntegration("rex"), draftAndChild, realModel]
+
+export default checks
