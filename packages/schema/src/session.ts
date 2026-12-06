@@ -77,7 +77,7 @@ const agentHead = (sender: Extract<Detail["sender"], { readonly type: "agent" }>
     : `Message from @${titledSender(sender.machine)} · (${id} on ${sender.machine})`
 }
 
-const senderHead = (sender: Detail["sender"]) => {
+export const senderHead = (sender: Detail["sender"]) => {
   switch (sender.type) {
     case "vibest":
       return "Message from Vibest"

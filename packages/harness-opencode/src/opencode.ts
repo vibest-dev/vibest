@@ -15,12 +15,6 @@ export interface ModelRef {
   readonly id: string
 }
 
-export interface ModelRequestEvent {
-  readonly sessionID: string
-  readonly kind: string
-  readonly model: ModelRef
-}
-
 export interface ToolEvent {
   readonly tool: string
   readonly sessionID: string
@@ -42,13 +36,10 @@ export interface Message {
 }
 
 export interface Context {
-  readonly options: { readonly session?: string }
+  readonly options: { readonly session?: string; readonly model?: string; readonly resume?: boolean }
   readonly location: { readonly directory: string }
   readonly session: {
-    readonly hook: {
-      (name: "prompt", callback: (event: PromptEvent) => Promise<void>): Promise<Registration>
-      (name: "model.request", callback: (event: ModelRequestEvent) => Promise<void>): Promise<Registration>
-    }
+    readonly hook: (name: "prompt", callback: (event: PromptEvent) => Promise<void>) => Promise<Registration>
     readonly switchModel: (input: { readonly sessionID: string; readonly model: ModelRef }) => Promise<void>
     readonly prompt: (input: {
       readonly sessionID: string

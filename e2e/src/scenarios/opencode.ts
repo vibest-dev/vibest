@@ -108,7 +108,8 @@ interface ProviderConfig {
       }
     >
   >
-  readonly model: string
+  readonly model?: string
+  readonly policies?: ReadonlyArray<{ readonly action: string; readonly resource: string; readonly effect: string }>
 }
 
 const fakeProvider = (url: string): ProviderConfig => ({
@@ -121,6 +122,18 @@ const fakeProvider = (url: string): ProviderConfig => ({
     },
   },
   model: "fake/m",
+})
+
+const twoModelsNoDefault = (url: string): ProviderConfig => ({
+  providers: {
+    fake: {
+      name: "Fake",
+      package: "@opencode/ai/providers/openai-compatible",
+      settings: { baseURL: url, apiKey: "fake" },
+      models: { a: { name: "A" }, b: { name: "B" } },
+    },
+  },
+  policies: [{ action: "provider.use", resource: "opencode", effect: "deny" }],
 })
 
 const glmProvider = (baseURL: string): ProviderConfig => ({
@@ -149,11 +162,11 @@ const openCodeEnv = async (w: World, name: string, provider: ProviderConfig) => 
   return { OPENCODE_CONFIG: config, ...xdg }
 }
 
-const openCodeWorld = async (w: World, runtime: Runtime, name: string, provider?: ProviderConfig) => {
+const openCodeWorld = async (w: World, runtime: Runtime, name: string, provider?: (url: string) => ProviderConfig) => {
   needs("opencode", ...(runtime === "hc" ? ["hc", "pi"] : ["pi"]))
   const ran = path.join(w.root, `${name}-ran.txt`)
   const model = fakeOpenCodeModel(ran)
-  const env = await openCodeEnv(w, name, provider ?? fakeProvider(model.url))
+  const env = await openCodeEnv(w, name, (provider ?? fakeProvider)(model.url))
   const repo = await project(w, name)
   await w.stopServer()
 
@@ -181,8 +194,8 @@ const openCodeWorld = async (w: World, runtime: Runtime, name: string, provider?
 
   const at = await placed()
 
-  const start = (task: string) =>
-    runId(w, ["opencode", ...at.runFlags, "--", task], { cwd: repo, asIs: at.asIs, timeoutMs: 120_000 })
+  const start = (task: string, flags: ReadonlyArray<string> = []) =>
+    runId(w, ["opencode", ...at.runFlags, ...flags, "--", task], { cwd: repo, asIs: at.asIs, timeoutMs: 120_000 })
 
   const executions = (id: string) =>
     rows<Execution>(w, "SELECT id, outcome, reply, failure FROM execution WHERE session_id = ? ORDER BY id", id)
@@ -371,7 +384,7 @@ const realModel: Check = {
     const baseURL = process.env.VIBEST_E2E_GLM_URL
 
     if (!process.env.FX_TCPA_KEY || !baseURL) throw new Skip("FX_TCPA_KEY or VIBEST_E2E_GLM_URL is not set")
-    const o = await openCodeWorld(w, "hc", "ocglm", glmProvider(baseURL))
+    const o = await openCodeWorld(w, "hc", "ocglm", () => glmProvider(baseURL))
     const ids: Array<string> = []
 
     try {
@@ -391,6 +404,53 @@ const realModel: Check = {
   },
 }
 
-const checks: ReadonlyArray<Check> = [listed, fullIntegration("hc"), fullIntegration("rex"), draftAndChild, realModel]
+const resumeKeepsModel: Check = {
+  id: "H22",
+  title:
+    "OpenCode on herdr-core with vibest's plugin, no model named and none configured: after another session ran on a different model, a send that resumes the first session runs on the first session's model",
+  run: async (w) => {
+    const o = await openCodeWorld(w, "hc", "ocmodel", twoModelsNoDefault)
+    const ids: Array<string> = []
+    const modelOf = (task: string) => o.model.models.findLast((m) => m.task.includes(task))?.model
+
+    try {
+      const first = await o.start("oc-a-first")
+      ids.push(first)
+      await until("the first session's execution", () => o.ended(first, 1), 180_000)
+      const firstModel = modelOf("oc-a-first")
+      expect(firstModel === "a" || firstModel === "b", `first: ${JSON.stringify(o.model.models)}`)
+      await w.ok(["stop", first], { cwd: o.repo, env: o.cliEnv, timeoutMs: 60_000 })
+
+      const otherModel = firstModel === "a" ? "b" : "a"
+      const otherConfig = path.join(w.root, "opencode-ocmodel-other.json")
+      await fs.writeFile(
+        otherConfig,
+        JSON.stringify({ ...twoModelsNoDefault(o.model.url), model: `fake/${otherModel}` }),
+      )
+      const second = await o.start("oc-b-first", ["--env", `OPENCODE_CONFIG=${otherConfig}`])
+      ids.push(second)
+      await until("the second session's execution", () => o.ended(second, 1), 180_000)
+      expect(modelOf("oc-b-first") === otherModel, `second: ${JSON.stringify(o.model.models)}`)
+
+      await o.send(first, "oc-a-resumed")
+      await until("the resumed execution", () => o.ended(first, 2), 180_000)
+      expect(
+        modelOf("oc-a-resumed") === firstModel,
+        `the resumed session left its model ${firstModel}: ${JSON.stringify(o.model.models)}`,
+      )
+    } finally {
+      await o.close(ids)
+    }
+  },
+}
+
+const checks: ReadonlyArray<Check> = [
+  listed,
+  fullIntegration("hc"),
+  fullIntegration("rex"),
+  draftAndChild,
+  resumeKeepsModel,
+  realModel,
+]
 
 export default checks

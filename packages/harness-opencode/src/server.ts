@@ -6,7 +6,7 @@ import { Claim, claimHeaders, hookCall, HttpConnector, makeClient } from "@vibes
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { Accepted, formatDelivery, parseExecution } from "@vibest/schema/session"
+import { Accepted, parseExecution, senderHead } from "@vibest/schema/session"
 import {
   Cause,
   Config,
@@ -24,15 +24,7 @@ import {
   Stream,
 } from "effect"
 
-import type {
-  Context,
-  ExecutionEvent,
-  Message,
-  ModelRef,
-  ModelRequestEvent,
-  PromptEvent,
-  ToolEvent,
-} from "./opencode.ts"
+import type { Context, ExecutionEvent, Message, ModelRef, PromptEvent, ToolEvent } from "./opencode.ts"
 import { VERSION } from "./version.ts"
 
 const HARNESS = "opencode"
@@ -63,7 +55,11 @@ type Report =
 
 const conversationOf = (session: string) => session.replace(/^ses_/, "")
 
-const modelName = (model: ModelRef) => `${model.providerID}/${model.id}`
+const namedModel = (name: string | undefined): ModelRef | undefined => {
+  const slash = name?.indexOf("/") ?? -1
+
+  return name !== undefined && slash > 0 ? { providerID: name.slice(0, slash), id: name.slice(slash + 1) } : undefined
+}
 
 const lastReply = (messages: ReadonlyArray<Message>) => {
   const answer = messages
@@ -109,7 +105,6 @@ const integration = (ctx: Context, sessionId: string) =>
       const initial = yield* Ref.make(parseExecution(yield* envString("VIBEST_EXECUTION")))
       const bound = yield* Ref.make<number | undefined>(undefined)
       const busy = yield* Ref.make(false)
-      const launchModel = yield* Ref.make<ModelRef | undefined>(undefined)
       const taking = yield* Semaphore.make(1)
 
       const claim = Effect.gen(function* () {
@@ -170,7 +165,7 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* Effect.tryPromise(() =>
             ctx.session.prompt({
               sessionID: session,
-              text: `${formatDelivery(taken.detail)}\n\n${taken.content}`,
+              text: `${[...new Set(taken.detail.map((entry) => senderHead(entry.sender)))].join("\n")}\n\n${taken.content}`,
               metadata: { vibest: { ids: [...taken.ids] } },
               delivery: "queue",
             }),
@@ -185,25 +180,17 @@ const integration = (ctx: Context, sessionId: string) =>
         Effect.orElseSucceed(() => undefined),
       )
 
+      const named = namedModel(ctx.options.model)
+
+      const launchModel =
+        named !== undefined ? Effect.succeed(named) : ctx.options.resume === true ? Effect.void : configuredModel
+
       const pinLaunchModel = (session: string) =>
         Effect.gen(function* () {
-          const model = yield* configuredModel
-          yield* Ref.set(launchModel, model)
+          const model = yield* launchModel
 
           if (model !== undefined)
             yield* Effect.tryPromise(() => ctx.session.switchModel({ sessionID: session, model })).pipe(Effect.ignore)
-        })
-
-      const modelRefused = (event: ModelRequestEvent) =>
-        Effect.gen(function* () {
-          const expected = yield* Ref.get(launchModel)
-
-          if (event.kind !== "primary" || event.sessionID !== (yield* Ref.get(current)) || expected === undefined)
-            return undefined
-
-          return modelName(event.model) === modelName(expected)
-            ? undefined
-            : `vibest refused to run the launch prompt on ${modelName(event.model)}: the launch names ${modelName(expected)}`
         })
 
       const topLevel = (session: string) =>
@@ -260,7 +247,6 @@ const integration = (ctx: Context, sessionId: string) =>
 
           const execution = yield* Ref.getAndSet(bound, undefined)
           yield* Ref.set(initial, undefined)
-          yield* Ref.set(launchModel, undefined)
           yield* report("hook.executionEnd", {
             type: "execution_end",
             text: lastReply(messages),
@@ -306,13 +292,6 @@ const integration = (ctx: Context, sessionId: string) =>
         }),
       )
       yield* registered(() => ctx.session.hook("prompt", (event) => run(prompted(event).pipe(Effect.ignore))))
-      yield* registered(() =>
-        ctx.session.hook("model.request", async (event) => {
-          const refused = await run(modelRefused(event))
-
-          if (refused !== undefined) throw new Error(refused)
-        }),
-      )
 
       const aborted = new AbortController()
       yield* Effect.addFinalizer(() => Effect.sync(() => aborted.abort()))

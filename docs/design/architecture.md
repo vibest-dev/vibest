@@ -1078,9 +1078,11 @@ TUI internals verified on 2.4.5; when they never hold (another version), the pro
 execution ends `not_started` after the ready timeout, as for any harness that never starts its first message. OpenCode's
 TUI picks the model for a new session from its loaded config and falls back to a recent or the first catalog model while
 the config list has not loaded, so its own `--prompt` submit can run before the configured model is known (first launch,
-under load or a cold start). The server part therefore pins the launch prompt to `ctx.model.default()` (the `model` of
-`OPENCODE_CONFIG_CONTENT`, else the user's): its `prompt` hook switches the session to that model, and its `model.request`
-hook refuses a primary request of the launch execution on any other model, which fails the execution naming both. Delivered messages never go
+under load or a cold start). The server part therefore pins the launch prompt in its `prompt` hook, which OpenCode awaits before
+admission (the runner reads the session's model at request time): to the model vibest names (the plugin option `model`), else,
+for a new session only, to `ctx.model.default()`. A resume (plugin option `resume`) with no named model is not pinned: in
+2.4.5 `ctx.model.default()` without a configured model is the model of the most recently updated session anywhere, and the
+resumed session keeps its own stored model. Delivered messages never go
 through the input box (`ctx.session.prompt` queues them), so a person's draft is never touched.
 
 **Pi: one extension.** vibest loads one extension per session for inbox delivery, execution reports, the guard and

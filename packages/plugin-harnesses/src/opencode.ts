@@ -15,11 +15,20 @@ export const opencodeModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harn
   return models.length > 0 ? models : undefined
 }
 
+const namedModel = (i: Harness.LaunchInput) =>
+  i.model === null ? undefined : i.provider === null ? i.model : `${i.provider}/${i.model}`
+
+const pluginOptions = (i: Harness.LaunchInput) => ({
+  ...(i.sessionId !== null && { session: openCodeSession(i.sessionId) }),
+  ...(namedModel(i) !== undefined && { model: namedModel(i) }),
+  ...(i.resume && { resume: true }),
+})
+
 const config = (i: Harness.LaunchInput) => ({
-  plugins: [{ package: i.pluginDir, options: i.sessionId === null ? {} : { session: openCodeSession(i.sessionId) } }],
+  plugins: [{ package: i.pluginDir, options: pluginOptions(i) }],
   instructions: [i.systemPromptFile],
   skills: [`${i.pluginDir}/skills`],
-  ...(i.model !== null && { model: i.provider === null ? i.model : `${i.provider}/${i.model}` }),
+  ...(namedModel(i) !== undefined && { model: namedModel(i) }),
 })
 
 export const opencode: Harness.HarnessDefinition = {
