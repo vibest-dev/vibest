@@ -562,25 +562,47 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "typed delivery empties the input box with the harness's clear keys right before each message, whatever the box holds; a harness without clear keys gets none",
+    "typed delivery presses no keys before a message, so a draft in the input box is kept; after vibest interrupts an execution it typed, even once the harness echoed its text as a submitted prompt, the clear keys follow the interrupt key, and not after one the person typed",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
       const { id, sessions } = yield* runWorking(repo, "cursor")
+      const cursorTerminal = (yield* herdr.terminalOf(id))?.id
+
+      const keysTo = Effect.map(herdr.callsTo("send"), (calls) =>
+        calls.filter((c) => c.terminal === cursorTerminal).flatMap((c) => (c.keys === undefined ? [] : [c.keys])),
+      )
+
+      const first = yield* Effect.forkChild(sessions.interrupt(id))
+      yield* untilVirtual(keysTo, (keys) => keys.length === 2)
+      yield* writeEnd(id, "cursor", { text: "" })
+      yield* TestClock.adjust("20 seconds")
+      yield* Fiber.join(first)
+      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+u"]])
+      yield* sessions.send(id, "next")
+      yield* until(herdr.callsTo("send"), (calls) => calls.some((c) => c.text?.includes("next") === true))
+      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+u"]])
+      const typed = (yield* herdr.callsTo("send")).find((c) => c.text?.includes("next") === true)?.text
+      yield* sessions.userPrompt(id, typed!)
+      yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "working", seq: agent.seq + 1 }))
+      const echoed = yield* Effect.forkChild(sessions.interrupt(id))
+      yield* untilVirtual(keysTo, (keys) => keys.length >= 3)
+      yield* writeEnd(id, "cursor", { text: "" })
+      yield* TestClock.adjust("20 seconds")
+      yield* Fiber.join(echoed)
+      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+u"], ["ctrl+c"], ["ctrl+u"]])
       yield* writeEnd(id, "cursor", { text: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* settled
-      yield* sessions.send(id, "next")
-      yield* until(herdr.callsTo("send"), (calls) => calls.some((c) => c.text?.includes("next") === true))
-      const cursorTerminal = (yield* herdr.terminalOf(id))?.id
-      const toCursor = (yield* herdr.callsTo("send")).filter((c) => c.terminal === cursorTerminal)
-      const typed = toCursor.flatMap((c, i) => (c.text === undefined ? [] : [toCursor[i - 1]?.keys]))
-      assert.deepStrictEqual(typed, [["ctrl+u"]])
-      const pi = yield* runWorking(repo, "pi")
-      const piTerminal = (yield* herdr.terminalOf(pi.id))?.id
-      const toPi = (yield* herdr.callsTo("send")).filter((c) => c.terminal === piTerminal)
-      assert.isFalse(toPi.some((c) => c.keys !== undefined))
+      yield* sessions.userPrompt(id, "typed by the person")
+      yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "working", seq: agent.seq + 1 }))
+      const second = yield* Effect.forkChild(sessions.interrupt(id))
+      yield* untilVirtual(keysTo, (keys) => keys.length === 5)
+      yield* writeEnd(id, "cursor", { text: "" })
+      yield* TestClock.adjust("20 seconds")
+      yield* Fiber.join(second)
+      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+u"], ["ctrl+c"], ["ctrl+u"], ["ctrl+c"]])
     }),
   )
 
@@ -902,7 +924,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "a refusal before the text is written fails that batch even if another input was accepted",
+    "a refused typed message fails that batch even if another input was accepted",
     Effect.gen(function* () {
       const rt = yield* FakeRuntime
       const integration = yield* Integration.Service
@@ -933,8 +955,6 @@ describe.concurrent("Session", () => {
       const notices = yield* sql<{ recipient: string }>`SELECT recipient_session_id AS recipient FROM inbox
         WHERE sender_type = 'vibest' AND instr(content, ${text}) > 0`.pipe(Effect.orDie)
 
-      const writes = yield* rt.callsTo("send")
-      assert.equal(writes.filter((call) => call.text?.includes(text)).length, 0)
       assert.equal(row?.status, "failed")
       assert.equal(notices.filter((notice) => notice.recipient === entryId).length, 1)
     }),

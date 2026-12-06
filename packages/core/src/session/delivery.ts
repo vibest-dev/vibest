@@ -85,11 +85,7 @@ export const make = Effect.gen(function* () {
     if (task !== undefined) {
       const first = yield* taskInput(session, task.content)
 
-      const notStarted = yield* into(first.text, first.onHandover).pipe(
-        Effect.catchTag("HandoffRejected", (e) =>
-          undelivered(session, [{ id: task.id, message: task.content }], e.message).pipe(Effect.as(undefined)),
-        ),
-      )
+      const notStarted = yield* into(first.text, first.onHandover)
 
       if (notStarted === HANDOFF_UNPROVED) return
 
@@ -131,11 +127,6 @@ export const make = Effect.gen(function* () {
         return inboxStore.setInboxStatus(session.id, claimed, "delivered", "delivering", handedInto)
       }),
       Effect.catchTags({
-        HandoffRejected: (e) => {
-          const rows = batch.filter((r) => claimed.includes(r.id))
-
-          return rows.length === 0 ? Effect.fail(e) : undelivered(session, rows, e.message)
-        },
         RuntimeError: (e) => {
           const rows = batch.filter((r) => claimed.includes(r.id))
 
@@ -334,7 +325,9 @@ export const make = Effect.gen(function* () {
         const h = yield* runtimes.route(runtimeOf(session))
         const terminal = terminalOf(session)?.target
 
-        if (terminal !== undefined) yield* h.send(terminal, { text }).pipe(Effect.ignore)
+        if (terminal === undefined) return
+        yield* Ref.set((yield* sessionLive.track(id)).typedByVibest, execution)
+        yield* h.send(terminal, { text }).pipe(Effect.ignore)
       }).pipe(Effect.catchTag("NoRuntime", () => Effect.void)),
     )
   })

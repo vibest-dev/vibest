@@ -94,9 +94,10 @@ manages it. Items marked planned are not built.
   sender (a session, or the user). One delivery path, locked per recipient, for entry sessions and subagents alike:
   natively when the harness integration polls or subscribes, typed into the terminal otherwise. A row for the user
   is kept and read with `vibest inbox`. A harness that polls (Claude) or subscribes (Pi) pulls its batches when idle;
-  any other harness (Cursor, agy) is typed into, whichever session it runs. When the harness definition gives
-  `clearKeys` (Cursor: `ctrl+u`), they are sent right before each typed message, so whatever sits in the input box (a
-  user's draft, a cancelled prompt the harness drew back) is cleared first. A row with no session to go to is dropped.
+  any other harness (Cursor, agy) is typed into, whichever session it runs. Nothing is cleared before a typed
+  message, so a person's draft in the input box is kept; the harness definition's `clearKeys` (Cursor: `ctrl+u`) are
+  sent only right after vibest interrupts an execution whose input it typed, to remove the cancelled prompt the harness
+  drew back. A row with no session to go to is dropped.
 - **Delivery is by recipient.** `vibest send <id>` from the user reaches any unfinished session of the same project, the entry session included. A session reaches only sessions it has a directed `session_edge` link to; when its creator has ended, a message goes to the nearest session above it that is still running, on this machine or another. An execution end writes `session.execution.succeeded` (or `session.execution.failed` / `session.execution.interrupted`), and the succeeded event carries the reply
   text, read as `execution.reply` with `vibest result`. vibest's own notices say only what an agent could
   not say itself, and go to its nearest living creator (its parent, else the parent's parent and so on; a creator on another machine through the
@@ -1027,9 +1028,9 @@ conversation only, never on `--resume`), `preToolUse`, `afterAgentThought`, `pos
 opens an execution for it (with no prompt text), which its response ends; and an execution Cursor ends without a
 response (an error, Ctrl+C) sends nothing: on a runtime with state it becomes `lost` once the runtime shows the pane
 idle with no end for 10 s, on herdr-core it stays open until the next response or `vibest interrupt`. `sessionStart` records the conversation and reports ready. A starting Cursor, new or resumed, takes its first message
-in its launch argv, so no start waits for a ready signal. Cursor cannot take messages through its hooks, so they are typed: each typed message is preceded by
-`ctrl+u` (the definition's `clearKeys`), which empties the input box of whatever is there, a draft of the user's
-included. The hook
+in its launch argv, so no start waits for a ready signal. Cursor cannot take messages through its hooks, so they are typed, with nothing cleared first: a draft of the
+user's in the input box is kept. `ctrl+u` (the definition's `clearKeys`) is sent only after vibest interrupts an
+execution it typed, to remove the prompt Cursor drew back. The hook
 script acts only for a vibest session (`VIBEST_SESSION_ID`). The guard hook is fail-closed: a crash, timeout or missing answer
 refuses the call, which Cursor would otherwise let through, so the guard always answers explicitly; `allow` only lets the
 call go on to Cursor's own permission checks. Every Cursor session starts with `--force`, so Cursor's own approval
