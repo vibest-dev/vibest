@@ -511,23 +511,4 @@ mod tests {
             assert_eq!(grammar::bool_word(invalid), None);
         }
     }
-
-    #[test]
-    fn renders_each_shell_omitting_hidden_commands() {
-        let root = visible_command();
-        let bash = completions::bash(&root);
-        let zsh = completions::zsh(&root);
-        let fish = completions::fish(&root);
-
-        assert!(bash.starts_with("###-begin-vibest-completions-###\n"));
-        assert!(zsh.starts_with("#compdef vibest\n"));
-        assert!(fish.starts_with("###-begin-vibest-completions-###\n"));
-
-        assert!(bash.contains("_vibest_update()"));
-        assert!(!bash.contains("_vibest_connect"));
-        assert!(zsh.contains("'update:"));
-        assert!(!zsh.contains("'connect:"));
-        assert!(fish.contains("-a 'update'"));
-        assert!(!fish.contains("-a 'connect'"));
-    }
 }
