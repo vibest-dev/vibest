@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import {
-  liveSessionCount,
-  parseArchivedKeys,
-  projectArchivePlan,
-  serializeArchivedKeys,
-  visibleProjectGroups,
-} from "./archived-projects.ts"
+import { liveSessionCount, projectArchivePlan } from "./archived-projects.ts"
 import type { ProjectGroup } from "./project-groups.ts"
 import type { VibestSession } from "./vibest-model.ts"
 
@@ -47,21 +41,6 @@ const makeGroup = (
 })
 
 describe("archived-projects", () => {
-  it("parses and serializes archived project keys safely", () => {
-    expect(parseArchivedKeys("")).toEqual(new Set())
-    expect(parseArchivedKeys("not-json")).toEqual(new Set())
-    expect(parseArchivedKeys("{}")).toEqual(new Set())
-    expect(parseArchivedKeys('["b","a","b",""]')).toEqual(new Set(["a", "b"]))
-    expect(serializeArchivedKeys(new Set(["z", "a"]))).toBe('["a","z"]')
-  })
-
-  it("filters locally archived project groups out of the visible list", () => {
-    const g1 = makeGroup("repo/alpha", "alpha", "/work/alpha", "prj_1")
-    const g2 = makeGroup("repo/beta", "beta", "/work/beta", "prj_2", "mac-mini")
-
-    expect(visibleProjectGroups([g1, g2], new Set(["repo/beta"]))).toEqual([g1])
-  })
-
   it("plans direct force-archive when no live terminal sessions exist, and confirms when live sessions are running", () => {
     const empty = makeGroup("repo/empty", "empty", "/work/empty", "prj_0", "local", [])
 

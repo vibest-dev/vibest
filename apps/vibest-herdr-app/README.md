@@ -48,12 +48,16 @@ root (row)
 │  │  ├─ projects     mod vibest-projects: vibest projects merged by repository, then machines, then sessions
 │  │  └─ spaces       shipped spaces: herdr spaces, for quick terminals
 │  └─ sidebar-footer   shipped workspace-chrome (footer): settings, add machine
-└─ workspace (column)
-   ├─ topbar           mod vibest-topbar: breadcrumb, branch, panel toggles, window buttons
-   └─ workspace-body (row)
-      ├─ terminals     the shown tab's terminals, each card headed by the shipped pane mod
-      └─ right-panel (stack, shown, 360 px): changes | files | agents (mod vibest-agents: working and blocked agents)
+└─ workspace (row)
+   ├─ workspace-main (column, at least 320 px)
+   │  ├─ topbar        mod vibest-topbar: breadcrumb, branch, panel toggles, window buttons
+   │  └─ terminals     the shown tab's terminals, each card headed by the shipped pane mod
+   └─ right-panel (column, 480 px, 364 to 900 px): panel tabs, then changes | files | agents
 ```
+
+The root and `workspace` rows draw a 4 px divider that shows the accent colour on hover. Dragging it resizes the
+sidebar or the right panel within their `min` and `max`, and herdr-app remembers the width in
+`layouts/.state/vibest.json`. No mod calls `layout.set`, which would clear that memory.
 
 The top bar's Files, Diff and Agents buttons select that child of `right-panel` and show it; pressing the shown one
 hides the panel.
@@ -85,16 +89,12 @@ Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendore
 `types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first and uses the compiler options of the
 `jsconfig.json` herdr-app writes beside a mod.
 
-The Agents panel reads once when it starts and again on **Refresh**; there is no timer. Each read runs, with
-`VIBEST_SESSION_ID`, `VIBEST_AGENT` and `VIBEST_PROJECT_ID` removed so the CLI acts as the owner,
-`vibest ls` in the herdr-app home, which starts vibestd for the user when it is not running, as every vibest client does; a
-non-zero exit shows its error text. A newer Refresh or the copy closing drops an older result. `exec` is capped at
-30 s and 8 MiB and cannot be cancelled. Rows are grouped by project: the title takes the width, then the status and
-turn state, then the short id; the tooltip has the full id, the harness and, for a session that is not a local herdr-core
-terminal, why. The panel does not focus terminals: herdr-app does not name the core of this window.
-
-The panel expects the herdr-app home to be outside a git repository: `vibest ls` lists every project only when it runs
-outside one, and inside a checkout it would list that project's sessions only.
+All live state comes from vibestd's `Watch` stream (`src/shared/vibest-source.ts`): projects, sessions and machines,
+including other machines' projects and sessions, which vibestd mirrors into the same stream. Nothing polls. The Agents
+panel reads a project's issues, attention and notes with `vibest issue ls`, `vibest attention ls` and
+`vibest project get` when the shown project changes or vibestd reports a change to it; issue and attention changes
+reach the stream as a `Project` event. Each read runs with `VIBEST_SESSION_ID`, `VIBEST_AGENT` and
+`VIBEST_PROJECT_ID` removed so the CLI acts as the owner.
 
 The mods run in herdr-app's gpui-kit JavaScript: no Node, Effect or `setTimeout`, and a mod cannot import files from
 another mod's folder, so `build.ts` empties `dist/`, bundles each `src/mods/*/index.ts` it finds on its own into
@@ -122,11 +122,6 @@ In the vibest layout, `ctrl-tab` switches between the two most recently opened p
 `ctrl-shift-l` switches back to another layout; deleting the copied files removes it.
 
 ## vibest data
-
-`src/shared/vibest-source.ts` gives both mods vibestd's `Watch` state (`src/shared/vibest-model.ts`). For now it
-returns made-up data (`vibest-mock.ts`, marked "Mock data"): a mod cannot open a Unix socket
-(herdrdev/herdr-app#928), so it will read `Watch` over a loopback WebSocket vibestd is to serve. The mods do not change
-when it does.
 
 Projects merge across machines as a view only (`project-groups.ts`, after t3code's `projectGrouping.ts`): the key is
 each repository's identity, origin first, so a fork stays apart from its upstream; a project with several repositories

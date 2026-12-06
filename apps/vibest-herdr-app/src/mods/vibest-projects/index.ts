@@ -1,24 +1,7 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
-import {
-  appHome,
-  checking,
-  exec,
-  focused,
-  machines,
-  nextCommand,
-  notify,
-  openOverlay,
-  run,
-  setShared,
-  shared,
-} from "herdr"
+import { appHome, checking, exec, focused, machines, nextCommand, notify, openOverlay, run } from "herdr"
 
-import {
-  parseArchivedKeys,
-  projectArchivePlan,
-  serializeArchivedKeys,
-  visibleProjectGroups,
-} from "../../shared/archived-projects.ts"
+import { projectArchivePlan } from "../../shared/archived-projects.ts"
 import { consumeProjectArchiveAction } from "../../shared/context-menu.ts"
 import { machineKinds, probeMachine, publishKinds } from "../../shared/machine-icons.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
@@ -40,13 +23,12 @@ import {
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
-import { archiveProject, isUnsupportedRouteError, VibestFeed } from "../../shared/vibest-source.ts"
+import { archiveProject, VibestFeed } from "../../shared/vibest-source.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
 const HINT_MS = 2000
 const MARKS = "vibest.project-marks"
 const KINDS = "vibest.machine-kinds"
-const ARCHIVED_KEY = "vibest.archived-projects"
 
 const savedMarks = (): Record<string, MarkChoice> => {
   const marks: Record<string, MarkChoice> = JSON.parse(localStorage.getItem(MARKS) ?? "{}")
@@ -80,7 +62,6 @@ export default class Projects extends View implements ProjectsUi {
   marks: Record<string, MarkChoice>
   favicons: Map<string, string | null>
   probed: Set<string>
-  localArchived: Set<string>
   pendingArchiveKey: string | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -90,14 +71,12 @@ export default class Projects extends View implements ProjectsUi {
     this.marks = savedMarks()
     this.favicons = new Map()
     this.probed = new Set()
-    this.localArchived = parseArchivedKeys(String(localStorage.getItem(ARCHIVED_KEY) ?? shared(ARCHIVED_KEY) ?? ""))
     this.pendingArchiveKey = null
     this.feed = new VibestFeed()
     this.cx = cx
 
     if (checking()) return
 
-    setShared(ARCHIVED_KEY, serializeArchivedKeys(this.localArchived))
     hydrateProjectTabs()
     this.feed.start(cx)
 
@@ -106,13 +85,6 @@ export default class Projects extends View implements ProjectsUi {
     })
 
     publishKinds(JSON.parse(localStorage.getItem(KINDS) ?? "{}"))
-  }
-
-  saveLocalArchived(): void {
-    const raw = serializeArchivedKeys(this.localArchived)
-
-    localStorage.setItem(ARCHIVED_KEY, raw)
-    setShared(ARCHIVED_KEY, raw)
   }
 
   archiveGroup(group: ProjectGroup, confirmed = false): void {
@@ -136,36 +108,10 @@ export default class Projects extends View implements ProjectsUi {
     }
 
     this.cx.spawn(async (task) => {
-      let usedLocalFallback = false
-      let daemonSucceeded = false
-      let errorMsg = ""
-
       for (const member of group.members) {
-        try {
-          await archiveProject(member.project.id, member.machine, true)
-          daemonSucceeded = true
-        } catch (err) {
-          if (err instanceof Error && isUnsupportedRouteError(err)) {
-            usedLocalFallback = true
-          } else {
-            errorMsg = err instanceof Error ? err.message : String(err)
-          }
-        }
-      }
-
-      if (errorMsg !== "" && !daemonSucceeded && !usedLocalFallback) {
-        notify({ title: "Could not archive project", body: errorMsg, level: "error" })
-
-        return
-      }
-
-      if (usedLocalFallback) {
-        this.localArchived.add(group.key)
-        this.saveLocalArchived()
-      }
-
-      if (errorMsg !== "") {
-        notify({ title: "Could not archive project", body: errorMsg, level: "error" })
+        await archiveProject(member.project.id, member.machine, true).catch((err: Error) =>
+          notify({ title: "Could not archive project", body: err.message, level: "error" }),
+        )
       }
 
       if (startRequest()?.key === group.key) showTabs()
@@ -177,7 +123,6 @@ export default class Projects extends View implements ProjectsUi {
   command(name: string, cx: Context): void {
     const state = this.feed.state
     const groups = projectGroups(state)
-    const visible = visibleProjectGroups(groups, this.localArchived)
 
     if (name === "confirm-archive") {
       const key = this.pendingArchiveKey
@@ -190,7 +135,7 @@ export default class Projects extends View implements ProjectsUi {
       return
     }
 
-    if (name === "recent") return switchRecentTab(visible, state.sessions, cx)
+    if (name === "recent") return switchRecentTab(groups, state.sessions, cx)
 
     if (name === "close-tab") return closeActiveTab(groups, state.sessions, cx)
 
@@ -201,7 +146,7 @@ export default class Projects extends View implements ProjectsUi {
     }
 
     if (name.startsWith("project:")) {
-      const group = visible[Number(name.slice("project:".length)) - 1]
+      const group = groups[Number(name.slice("project:".length)) - 1]
 
       if (group) openProject(group, cx)
 
@@ -294,7 +239,6 @@ export default class Projects extends View implements ProjectsUi {
   render(): Element {
     const state = this.feed.state
     const groups = projectGroups(state)
-    const visible = visibleProjectGroups(groups, this.localArchived)
 
     this.selected = selected(groups)
 
@@ -302,7 +246,7 @@ export default class Projects extends View implements ProjectsUi {
       publishSessionTerminals(state.sessions)
       this.probeKinds(machines().flatMap((m) => (m.name === null ? [] : [m.name])))
       followProjects(groups, this.cx)
-      this.findFavicons(visible)
+      this.findFavicons(groups)
       seeFinished(state.sessions)
 
       const action = consumeProjectArchiveAction()
@@ -314,6 +258,6 @@ export default class Projects extends View implements ProjectsUi {
       }
     }
 
-    return new ProjectsView(themeColors(), this).render(visible, state.note)
+    return new ProjectsView(themeColors(), this).render(groups, state.note)
   }
 }

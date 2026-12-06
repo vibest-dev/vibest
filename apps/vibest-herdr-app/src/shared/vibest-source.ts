@@ -112,18 +112,6 @@ interface RawProjectInfo {
   readonly artifacts: string
 }
 
-export class DaemonStatusError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message)
-  }
-}
-
-export const isUnsupportedRouteError = (err: Error): boolean =>
-  err instanceof DaemonStatusError && (err.status === 403 || err.status === 404)
-
 const REMOTE_MS = 60_000
 
 interface RemoteReply<T> {
@@ -146,7 +134,7 @@ const there = async <T>(
   const reply: RemoteReply<T> = JSON.parse(ran.stdout)
 
   if (reply.status < 200 || reply.status >= 300) {
-    throw new DaemonStatusError(reply.status, reply.body?.message ?? `vibestd on ${machine} answered ${reply.status}`)
+    throw new Error(reply.body?.message ?? `vibestd on ${machine} answered ${reply.status}`)
   }
 
   return reply.body
@@ -176,7 +164,7 @@ const call = async <T>(
   const reply: (T & { message?: string }) | null = text === "" ? null : JSON.parse(text)
 
   if (!response.ok) {
-    throw new DaemonStatusError(response.status, reply?.message ?? `vibestd answered ${response.status}`)
+    throw new Error(reply?.message ?? `vibestd answered ${response.status}`)
   }
 
   return reply
