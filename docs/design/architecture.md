@@ -1075,7 +1075,12 @@ TUI can leave a resumed session's `--prompt` in the input box unsent. It dispatc
 route is the launch's session, the focused editor is OpenCode's prompt holding exactly that text, and the location's agents
 and models are loaded; a key or paste from the person, or any other text in the box, ends it. These checks read OpenCode
 TUI internals verified on 2.4.5; when they never hold (another version), the prompt stays unsent in the input box and the
-execution ends `not_started` after the ready timeout, as for any harness that never starts its first message. Delivered messages never go
+execution ends `not_started` after the ready timeout, as for any harness that never starts its first message. OpenCode's
+TUI picks the model for a new session from its loaded config and falls back to a recent or the first catalog model while
+the config list has not loaded, so its own `--prompt` submit can run before the configured model is known (first launch,
+under load or a cold start). The server part therefore pins the launch prompt to `ctx.model.default()` (the `model` of
+`OPENCODE_CONFIG_CONTENT`, else the user's): its `prompt` hook switches the session to that model, and its `model.request`
+hook refuses a primary request of the launch execution on any other model, which fails the execution naming both. Delivered messages never go
 through the input box (`ctx.session.prompt` queues them), so a person's draft is never touched.
 
 **Pi: one extension.** vibest loads one extension per session for inbox delivery, execution reports, the guard and

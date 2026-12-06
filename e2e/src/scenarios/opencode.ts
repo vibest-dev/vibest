@@ -17,6 +17,7 @@ const lastUser = (messages: ReadonlyArray<Message>) => text(messages.findLast((m
 
 const fakeOpenCodeModel = (ran: string) => {
   const requests: Array<Array<Message>> = []
+  const models: Array<{ model: string; task: string }> = []
   let childDone = false
 
   const answer = async (messages: Array<Message>, signal: AbortSignal) => {
@@ -69,11 +70,12 @@ const fakeOpenCodeModel = (ran: string) => {
     hostname: "127.0.0.1",
     idleTimeout: 0,
     fetch: async (req) => {
-      const { messages = [] } = (await req.json()) as { messages?: Array<Message> }
+      const { messages = [], model = "" } = (await req.json()) as { messages?: Array<Message>; model?: string }
       const entryAnswer = entryRun(messages)
 
       if (entryAnswer !== undefined) return new Response(entryAnswer, { headers: sseHeaders })
       requests.push(messages)
+      models.push({ model, task: lastUser(messages) })
 
       if (lastUser(messages).includes("oc-fail"))
         return Response.json(
@@ -87,6 +89,7 @@ const fakeOpenCodeModel = (ran: string) => {
 
   return {
     requests,
+    models,
     childDone: () => childDone,
     url: `http://127.0.0.1:${server.port}/v1`,
     stop: () => server.stop(true),
@@ -225,6 +228,11 @@ const fullIntegration = (runtime: Runtime): Check => ({
       expect(
         o.executions(id)[0]!.outcome === "completed" && o.executions(id)[0]!.reply === "OC-FIRST-DONE",
         `first: ${shown(o, id)}`,
+      )
+      expect(
+        o.model.models.filter((m) => m.task.includes("oc-first")).every((m) => m.model === "m") &&
+          o.model.models.some((m) => m.task.includes("oc-first")),
+        `the launch prompt ran on another model: ${JSON.stringify(o.model.models)}`,
       )
 
       await o.send(id, "oc-guard")

@@ -24,7 +24,15 @@ import {
   Stream,
 } from "effect"
 
-import type { Context, ExecutionEvent, Message, PromptEvent, ToolEvent } from "./opencode.ts"
+import type {
+  Context,
+  ExecutionEvent,
+  Message,
+  ModelRef,
+  ModelRequestEvent,
+  PromptEvent,
+  ToolEvent,
+} from "./opencode.ts"
 import { VERSION } from "./version.ts"
 
 const HARNESS = "opencode"
@@ -54,6 +62,8 @@ type Report =
     }
 
 const conversationOf = (session: string) => session.replace(/^ses_/, "")
+
+const modelName = (model: ModelRef) => `${model.providerID}/${model.id}`
 
 const lastReply = (messages: ReadonlyArray<Message>) => {
   const answer = messages
@@ -99,6 +109,7 @@ const integration = (ctx: Context, sessionId: string) =>
       const initial = yield* Ref.make(parseExecution(yield* envString("VIBEST_EXECUTION")))
       const bound = yield* Ref.make<number | undefined>(undefined)
       const busy = yield* Ref.make(false)
+      const launchModel = yield* Ref.make<ModelRef | undefined>(undefined)
       const taking = yield* Semaphore.make(1)
 
       const claim = Effect.gen(function* () {
@@ -167,6 +178,34 @@ const integration = (ctx: Context, sessionId: string) =>
         }).pipe(Effect.ignore),
       )
 
+      const configuredModel = Effect.tryPromise(() =>
+        ctx.model.default({ location: { directory: ctx.location.directory } }),
+      ).pipe(
+        Effect.map((answer) => answer.data && { providerID: answer.data.providerID, id: answer.data.id }),
+        Effect.orElseSucceed(() => undefined),
+      )
+
+      const pinLaunchModel = (session: string) =>
+        Effect.gen(function* () {
+          const model = yield* configuredModel
+          yield* Ref.set(launchModel, model)
+
+          if (model !== undefined)
+            yield* Effect.tryPromise(() => ctx.session.switchModel({ sessionID: session, model })).pipe(Effect.ignore)
+        })
+
+      const modelRefused = (event: ModelRequestEvent) =>
+        Effect.gen(function* () {
+          const expected = yield* Ref.get(launchModel)
+
+          if (event.kind !== "primary" || event.sessionID !== (yield* Ref.get(current)) || expected === undefined)
+            return undefined
+
+          return modelName(event.model) === modelName(expected)
+            ? undefined
+            : `vibest refused to run the launch prompt on ${modelName(event.model)}: the launch names ${modelName(expected)}`
+        })
+
       const topLevel = (session: string) =>
         Effect.tryPromise(() => ctx.session.get({ sessionID: session })).pipe(
           Effect.map((info) => info.parentID === undefined),
@@ -199,6 +238,7 @@ const integration = (ctx: Context, sessionId: string) =>
           if (first !== undefined) {
             yield* Ref.set(bound, first)
             yield* Ref.set(busy, true)
+            yield* pinLaunchModel(event.sessionID)
             yield* report("hook.prompt", { type: "accepted", execution: first })
 
             return
@@ -220,6 +260,7 @@ const integration = (ctx: Context, sessionId: string) =>
 
           const execution = yield* Ref.getAndSet(bound, undefined)
           yield* Ref.set(initial, undefined)
+          yield* Ref.set(launchModel, undefined)
           yield* report("hook.executionEnd", {
             type: "execution_end",
             text: lastReply(messages),
@@ -265,6 +306,13 @@ const integration = (ctx: Context, sessionId: string) =>
         }),
       )
       yield* registered(() => ctx.session.hook("prompt", (event) => run(prompted(event).pipe(Effect.ignore))))
+      yield* registered(() =>
+        ctx.session.hook("model.request", async (event) => {
+          const refused = await run(modelRefused(event))
+
+          if (refused !== undefined) throw new Error(refused)
+        }),
+      )
 
       const aborted = new AbortController()
       yield* Effect.addFinalizer(() => Effect.sync(() => aborted.abort()))

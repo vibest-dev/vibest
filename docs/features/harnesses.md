@@ -151,7 +151,10 @@ OpenCode session (`--session ses_<id>`) with its history; the plugin's TUI part 
 input box once OpenCode has its agents and models, and stops at a key the person presses. This reads OpenCode's own TUI
 state (the shown route, the focused editor, the loaded agents and models) and was verified on OpenCode 2.4.5; on a version
 where those checks never hold, nothing is submitted by a guess: the message stays visibly unsent in OpenCode's input box,
-and the execution ends `not_started` with the usual notice to the creator, which still has the message. Prompts of OpenCode's own subagent sessions are not reported as the session's.
+and the execution ends `not_started` with the usual notice to the creator, which still has the message. The launch prompt
+runs only on the launch's model (the `model` vibest passes, else OpenCode's configured default): when OpenCode admits it, the
+plugin switches the session to that model, and a model request for it on any other model is refused, so the execution fails
+naming both models instead of sending the prompt elsewhere. Prompts of OpenCode's own subagent sessions are not reported as the session's.
 
 ## H20. OpenCode keeps the person's draft and its own subagents apart
 

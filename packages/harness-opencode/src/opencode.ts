@@ -10,6 +10,17 @@ export interface PromptEvent {
   readonly metadata?: { readonly vibest?: Schema.Json }
 }
 
+export interface ModelRef {
+  readonly providerID: string
+  readonly id: string
+}
+
+export interface ModelRequestEvent {
+  readonly sessionID: string
+  readonly kind: string
+  readonly model: ModelRef
+}
+
 export interface ToolEvent {
   readonly tool: string
   readonly sessionID: string
@@ -34,7 +45,11 @@ export interface Context {
   readonly options: { readonly session?: string }
   readonly location: { readonly directory: string }
   readonly session: {
-    readonly hook: (name: "prompt", callback: (event: PromptEvent) => Promise<void>) => Promise<Registration>
+    readonly hook: {
+      (name: "prompt", callback: (event: PromptEvent) => Promise<void>): Promise<Registration>
+      (name: "model.request", callback: (event: ModelRequestEvent) => Promise<void>): Promise<Registration>
+    }
+    readonly switchModel: (input: { readonly sessionID: string; readonly model: ModelRef }) => Promise<void>
     readonly prompt: (input: {
       readonly sessionID: string
       readonly text: string
@@ -43,6 +58,11 @@ export interface Context {
     }) => Promise<void>
     readonly context: (input: { readonly sessionID: string }) => Promise<ReadonlyArray<Message>>
     readonly get: (input: { readonly sessionID: string }) => Promise<{ readonly parentID?: string }>
+  }
+  readonly model: {
+    readonly default: (input: { readonly location: { readonly directory: string } }) => Promise<{
+      readonly data?: ModelRef
+    }>
   }
   readonly tool: {
     readonly hook: (name: "execute.before", callback: (event: ToolEvent) => Promise<void>) => Promise<Registration>
