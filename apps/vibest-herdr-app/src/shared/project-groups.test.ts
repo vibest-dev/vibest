@@ -71,7 +71,7 @@ describe("projectGroups", () => {
     expect(vibest?.tops).toEqual([])
   })
 
-  it("lifts a blocked session over the project's own activity", () => {
+  it("takes the loudest activity vibestd reports for the members", () => {
     expect(byLabel("shop")?.activity).toBe("blocked")
   })
 })
@@ -101,8 +101,8 @@ describe("awayNote", () => {
 })
 
 describe("loudest", () => {
-  it("ranks blocked, working, done, idle and ignores unknown", () => {
-    expect(loudest(["idle", "done", "unknown"])).toBe("done")
+  it("ranks blocked, working, done, idle", () => {
+    expect(loudest(["idle", "done"])).toBe("done")
     expect(loudest(["working", "blocked"])).toBe("blocked")
     expect(loudest([])).toBe("idle")
   })

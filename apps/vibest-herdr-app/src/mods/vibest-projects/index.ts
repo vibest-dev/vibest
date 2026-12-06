@@ -1,7 +1,6 @@
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { appHome, checking, exec, focused, machines, nextCommand, notify, openOverlay, run } from "herdr"
 
-import { projectArchivePlan } from "../../shared/archived-projects.ts"
 import { consumeProjectArchiveAction } from "../../shared/context-menu.ts"
 import { machineKinds, probeMachine, publishKinds } from "../../shared/machine-icons.ts"
 import { type ProjectGroup, projectGroups } from "../../shared/project-groups.ts"
@@ -23,7 +22,7 @@ import {
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
-import { archiveProject, VibestFeed } from "../../shared/vibest-source.ts"
+import { archiveProject, VibestdError, VibestFeed } from "../../shared/vibest-source.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
 const HINT_MS = 2000
@@ -87,31 +86,29 @@ export default class Projects extends View implements ProjectsUi {
     publishKinds(JSON.parse(localStorage.getItem(KINDS) ?? "{}"))
   }
 
-  archiveGroup(group: ProjectGroup, confirmed = false): void {
-    const plan = projectArchivePlan(group)
-
-    if (plan.kind === "confirm" && !confirmed) {
-      this.pendingArchiveKey = group.key
-      openOverlay({
-        mod: "confirm",
-        kind: "dialog",
-        width: 420,
-        height: 185,
-        props: {
-          title: `Archive ${group.label}?`,
-          detail: `This will archive ${plan.liveCount} active ${plan.liveCount === 1 ? "session" : "sessions"} in ${group.label} and move the project to Archived.`,
-          command: { name: "vibest-projects.confirm-archive" },
-        },
-      })
-
-      return
-    }
-
+  archiveGroup(group: ProjectGroup, force = false): void {
     this.cx.spawn(async (task) => {
       for (const member of group.members) {
-        await archiveProject(member.project.id, member.machine, true).catch((err: Error) =>
-          notify({ title: "Could not archive project", body: err.message, level: "error" }),
-        )
+        await archiveProject(member.project.id, member.machine, force).catch((err: Error) => {
+          if (!force && err instanceof VibestdError && err.tag === "ProjectArchiveRefused") {
+            this.pendingArchiveKey = group.key
+            openOverlay({
+              mod: "confirm",
+              kind: "dialog",
+              width: 420,
+              height: 185,
+              props: {
+                title: `Archive ${group.label}?`,
+                detail: `${err.message} Archive its live sessions too?`,
+                command: { name: "vibest-projects.confirm-archive" },
+              },
+            })
+
+            return
+          }
+
+          notify({ title: "Could not archive project", body: err.message, level: "error" })
+        })
       }
 
       if (startRequest()?.key === group.key) showTabs()

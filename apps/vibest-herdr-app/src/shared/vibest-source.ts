@@ -95,11 +95,20 @@ export interface VibestAttention {
   readonly resolvedAt: number | null
 }
 
+export class VibestdError extends Error {
+  constructor(
+    readonly tag: string,
+    message: string,
+  ) {
+    super(message)
+  }
+}
+
 const REMOTE_MS = 60_000
 
 interface RemoteReply<T> {
   readonly status: number
-  readonly body: (T & { message?: string }) | null
+  readonly body: (T & { _tag?: string; message?: string }) | null
 }
 
 const there = async <T>(
@@ -117,7 +126,10 @@ const there = async <T>(
   const reply: RemoteReply<T> = JSON.parse(ran.stdout)
 
   if (reply.status < 200 || reply.status >= 300) {
-    throw new Error(reply.body?.message ?? `vibestd on ${machine} answered ${reply.status}`)
+    throw new VibestdError(
+      reply.body?._tag ?? "",
+      reply.body?.message ?? `vibestd on ${machine} answered ${reply.status}`,
+    )
   }
 
   return reply.body
@@ -144,10 +156,10 @@ const call = async <T>(
 
   const response = await fetch(`${d.url}${path}`, init)
   const text = await response.text()
-  const reply: (T & { message?: string }) | null = text === "" ? null : JSON.parse(text)
+  const reply: (T & { _tag?: string; message?: string }) | null = text === "" ? null : JSON.parse(text)
 
   if (!response.ok) {
-    throw new Error(reply?.message ?? `vibestd answered ${response.status}`)
+    throw new VibestdError(reply?._tag ?? "", reply?.message ?? `vibestd answered ${response.status}`)
   }
 
   return reply

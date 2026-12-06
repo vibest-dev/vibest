@@ -44,30 +44,9 @@ export interface VibestState {
   readonly note: string
 }
 
-const activityOf = (status: string): Activity | null => {
-  switch (status) {
-    case "blocked":
-    case "working":
-    case "done":
-    case "idle":
-      return status
-    default:
-      return null
-  }
-}
-
 const RANK = { blocked: 4, working: 3, done: 2, idle: 1 } as const satisfies Record<Activity, number>
 
-export const loudest = (statuses: readonly string[]): Activity => {
-  let best: Activity = "idle"
-
-  for (const status of statuses) {
-    const activity = activityOf(status)
-
-    if (activity !== null && RANK[activity] > RANK[best]) best = activity
-  }
-
-  return best
-}
+export const loudest = (activities: readonly Activity[]): Activity =>
+  activities.reduce((best, activity) => (RANK[activity] > RANK[best] ? activity : best), "idle")
 
 export const isBusy = (status: string): boolean => status === "working" || status === "blocked"
