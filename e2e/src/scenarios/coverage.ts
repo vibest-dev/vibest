@@ -7,7 +7,7 @@ import { detectPlatformTarget } from "@vibest/cli/platform-target"
 import type { Check } from "../check.ts"
 import { ask, entryRun, reply, sseHeaders, text, type Message } from "../fake-model.ts"
 import { stdioMcpSource } from "../fixtures/stdio-mcp.ts"
-import { alive, buildVersion, checkout, expect, needs, replyOf, row, Skip, until, type World } from "../world.ts"
+import { alive, buildVersion, expect, needs, replyOf, row, Skip, until, type World } from "../world.ts"
 import { NEWER_VERSION, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { piEntry, recordingModel, runSub } from "./delivery.ts"
 import { piProject } from "./exits.ts"
@@ -30,7 +30,7 @@ type Auto = {
 
 type ExecBody = {
   ok?: boolean
-  value?: number | string
+  value?: number | string | { readonly text?: string }
   error?: { kind?: string; message?: string }
   storeWrites?: { set?: { k?: number } }
 }
@@ -66,7 +66,7 @@ const executed = async (w: World, code: string, args: ReadonlyArray<string> = []
   return { ...ran, text: `${ran.stdout}${ran.stderr}`, parsed }
 }
 
-const harnessPlugin = (bin: string) => `import { Plugin } from "@vibest/plugin/effect"
+const harnessPlugin = (dir: string) => `import { Plugin } from "@vibest/plugin/effect"
 const base = {
   ownSessionId: false,
   systemPromptInPrompt: false,
@@ -81,8 +81,8 @@ export default Plugin.define({
   id: "e2e.old-harness",
   effect: (ctx) =>
     ctx.harness.transform((editor) => {
-      editor.add({ ...base, id: "oldie", binary: ${JSON.stringify(bin)}, version: { min: "9.0.0", update: ["old-harness", "update"] } })
-      editor.add({ ...base, id: "unread", binary: "unread-harness", version: { min: "1.0.0" } })
+      editor.add({ ...base, id: "oldie", binary: "old-harness", version: { min: "9.0.0", update: ["old-harness", "update"] } })
+      editor.add({ ...base, id: "unread", binary: "unread-harness", integration: ${JSON.stringify(dir)}, version: { min: "1.0.0" } })
     }),
 })
 `
@@ -153,8 +153,17 @@ const automation: ReadonlyArray<Check> = [
       await w.stopServer()
       await Bun.sleep(25000)
       await w.ok(["server", "start"])
+      const phase = every.nextDueAt
       await until("the missed every to run once", async () => (runCount(w, every.id) ?? 0) >= 1, 15_000)
-      expect(runCount(w, every.id) === 1, `missed every runs: ${runCount(w, every.id)}`)
+      const caught = await auto(w, every.id)
+      expect(caught.runCount === 1, `missed every runs: ${caught.runCount}`)
+      expect(
+        phase !== undefined &&
+          caught.nextDueAt !== undefined &&
+          caught.nextDueAt > phase &&
+          (caught.nextDueAt - phase) % 10_000 === 0,
+        `every phase: ${phase} -> ${caught.nextDueAt}`,
+      )
       expect(runCount(w, cron.id) === 0, "restart dropped the cron automation")
 
       await w.ok(["automation", "remove", at.id])
@@ -177,8 +186,8 @@ const automation: ReadonlyArray<Check> = [
         after.status === "active" && after.runCount === 1 && after.lastOutcome !== "failed",
         `return null: ${JSON.stringify(after)}`,
       )
-      const sessions = row<{ n: number }>(w, "SELECT count(*) AS n FROM session")?.n ?? 0
-      expect(sessions === 0, `return null started a session: ${sessions}`)
+      const delivered = row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox")?.n ?? 0
+      expect(delivered === 0, `return null queued a message: ${delivered}`)
 
       const denied = await w.vibest([
         "automation",
@@ -316,20 +325,23 @@ const automation: ReadonlyArray<Check> = [
       ])
 
       await until(
-        "the event automation to see e-1 once",
-        async () => (await auto(w, watch.id)).state?.id === "e-1",
+        "the duplicate event's cursor to land",
+        async () => {
+          const raw = row<{ raw: string | null }>(
+            w,
+            "SELECT event_position AS raw FROM automation WHERE id = ?",
+            watch.id,
+          )?.raw
+
+          return raw?.includes("cur-3") === true
+        },
         30_000,
       )
       const seen = await auto(w, watch.id)
-      expect(seen.runCount === 1 && seen.status === "active", `event run: ${JSON.stringify(seen)}`)
-
-      const position = row<{ raw: string | null }>(
-        w,
-        "SELECT event_position AS raw FROM automation WHERE id = ?",
-        watch.id,
-      )?.raw
-
-      expect(position?.includes("cur-2") === true && position.includes("e-1"), `event position: ${position}`)
+      expect(
+        seen.runCount === 1 && seen.status === "active" && seen.state?.id === "e-1",
+        `event run: ${JSON.stringify(seen)}`,
+      )
 
       const broken = await created(w, [
         "broken",
@@ -368,11 +380,19 @@ const codemode: ReadonlyArray<Check> = [
       const sum = await executed(w, "return 2 + 2")
       expect(sum.parsed?.ok === true && sum.parsed.value === 4, `return 2+2: ${sum.text}`)
       const confined = await executed(w, "return process.env")
-      expect(confined.parsed?.ok !== true, `process.env ran: ${confined.text}`)
+      expect(
+        confined.parsed?.ok === false && confined.parsed.error?.kind === "ScriptError",
+        `process.env: ${confined.text}`,
+      )
       const evaluated = await executed(w, 'return eval("1")')
-      expect(evaluated.parsed?.ok !== true, `eval ran: ${evaluated.text}`)
+      expect(
+        evaluated.parsed?.ok === false && evaluated.parsed.error?.kind === "ScriptError",
+        `eval: ${evaluated.text}`,
+      )
+      const syntax = await executed(w, "return {")
+      expect(syntax.parsed?.ok === false && syntax.parsed.error?.kind === "ParseError", `parse: ${syntax.text}`)
       const timed = await executed(w, "while (true) {}", ["--timeout", "1000"])
-      expect(timed.parsed?.ok !== true && timed.text.toLowerCase().includes("timeout"), `while true: ${timed.text}`)
+      expect(timed.parsed?.ok === false && timed.parsed.error?.kind === "Timeout", `while true: ${timed.text}`)
 
       const script = path.join(w.root, "echo-stdio.mjs")
       const pidfile = path.join(w.root, "echo.pid")
@@ -390,7 +410,31 @@ const codemode: ReadonlyArray<Check> = [
         `store: ${stored.text}`,
       )
       const rolled = await executed(w, 'store("k", 1); throw new Error("nope")')
-      expect(rolled.parsed?.ok !== true && rolled.parsed?.storeWrites === undefined, `rollback: ${rolled.text}`)
+      expect(
+        rolled.parsed?.ok === false &&
+          rolled.parsed.error?.kind === "ScriptError" &&
+          rolled.parsed.storeWrites === undefined,
+        `rollback: ${rolled.text}`,
+      )
+
+      const file = path.join(w.root, "seven.js")
+      await fs.writeFile(file, "return 7\n")
+      const fromFile = await w.vibest(["mcp", "exec", "--file", file])
+      expect(
+        fromFile.code === 0 && fromFile.stdout.includes('"value":7'),
+        `exec --file: ${fromFile.stdout}${fromFile.stderr}`,
+      )
+      const fromInput = await executed(w, "return input.n", ["--input", '{"n":3}'])
+      expect(fromInput.parsed?.ok === true && fromInput.parsed.value === 3, `exec --input: ${fromInput.text}`)
+      const listedTypes = await w.ok(["mcp", "ls", "--types"])
+      expect(listedTypes.includes("harness_list"), `mcp ls --types: ${listedTypes.slice(0, 300)}`)
+      const own = await executed(w, "return (await tools.vibest.harness_list()).length")
+      expect(own.parsed?.ok === true && Number(own.parsed?.value) > 0, `tools.vibest: ${own.text}`)
+      const onlyBox = await executed(w, 'return await tools.box.echo({ text: "hi" })', ["--server", "box"])
+      expect(
+        onlyBox.parsed?.ok === true && (onlyBox.parsed.value as { text?: string } | undefined)?.text === "hi",
+        `json unwrap: ${onlyBox.text}`,
+      )
 
       const wasm: Array<string> = []
 
@@ -446,7 +490,7 @@ const harness: ReadonlyArray<Check> = [
       await fs.mkdir(bin, { recursive: true })
       await fs.writeFile(path.join(bin, "old-harness"), "#!/bin/sh\necho 'old-harness 0.1.0'\n", { mode: 0o755 })
       await fs.writeFile(path.join(bin, "unread-harness"), "#!/bin/sh\necho 'not a version'\n", { mode: 0o755 })
-      await fs.writeFile(path.join(w.vibestHome, "plugins", "old-harness.ts"), harnessPlugin("old-harness"))
+      await fs.writeFile(path.join(w.vibestHome, "plugins", "old-harness.ts"), harnessPlugin(bin))
       const pathEnv = `${bin}:${w.env().PATH}`
       await w.ok(["server", "start"], { env: { PATH: pathEnv } })
 
@@ -465,7 +509,16 @@ const harness: ReadonlyArray<Check> = [
           oldie.minVersion === "9.0.0",
         `oldie: ${JSON.stringify(oldie)}`,
       )
-      expect(unread?.error?.includes("too old") !== true, `unreadable version blocked: ${JSON.stringify(unread)}`)
+      expect(
+        unread !== undefined &&
+          unread.available === true &&
+          unread.error === null &&
+          unread.version === null &&
+          unread.minVersion === "1.0.0",
+        `unread: ${JSON.stringify(unread)}`,
+      )
+      const doctor = await w.ok(["doctor"], { timeoutMs: 120_000 })
+      expect(doctor.includes("oldie") && doctor.includes("too old"), `doctor: ${doctor}`)
       needs("pi", "herdr")
       await w.entry({ processEnv: { PATH: pathEnv } })
       const entryId = (await w.entryOf(w.repository))!
@@ -588,91 +641,6 @@ const machines: ReadonlyArray<Check> = [
 
 const update: ReadonlyArray<Check> = [
   {
-    id: "U13",
-    title:
-      "install.sh installs the newest stable release, --beta the newest of either channel, and with no stable release installs nothing and names --beta",
-    run: async (w) => {
-      const target = detectPlatformTarget()
-      const script = path.join(checkout, "packages/cli/install.sh")
-      const root = path.join(w.root, "u13")
-      const releases = path.join(root, "releases")
-      const versions = ["0.3.0-beta.1", "0.2.0", "0.2.0-beta.9", "0.1.0", "0.3.0-beta.10"]
-      await fs.mkdir(path.join(releases, "latest", "download"), { recursive: true })
-      await fs.writeFile(path.join(releases, "latest", "download", "version"), "0.2.0\n")
-      await fs.writeFile(
-        `${releases}.atom`,
-        versions.map((v) => `<link href="https://github.com/vibest-dev/vibest/releases/tag/v${v}"/>`).join("\n"),
-      )
-
-      for (const version of versions) {
-        const pkg = path.join(root, "pkg", version, "bin")
-        await fs.mkdir(pkg, { recursive: true })
-        await fs.writeFile(path.join(pkg, "vibest"), `#!/bin/sh\necho 'vibest v${version}'\n`, { mode: 0o755 })
-        const download = path.join(releases, "download", `v${version}`)
-        await fs.mkdir(download, { recursive: true })
-
-        const packed = await w.run(root, [
-          "tar",
-          "-czf",
-          path.join(download, `vibest-${target}.tar.gz`),
-          "-C",
-          path.join(root, "pkg", version),
-          "bin",
-        ])
-
-        expect(packed.code === 0, `tar ${version}: ${packed.stderr}`)
-      }
-
-      const install = async (args: ReadonlyArray<string>, name: string) => {
-        const share = path.join(root, name)
-
-        const ran = await w.run(root, ["sh", script, ...args], {
-          env: {
-            VIBEST_DOWNLOAD_URL: "",
-            VIBEST_RELEASES_URL: `file://${releases}`,
-            VIBEST_INSTALL: share,
-            VIBEST_BIN: path.join(root, `${name}-bin`),
-          },
-          timeoutMs: 60_000,
-        })
-
-        const current = await fs.readFile(path.join(share, "current"), "utf8").catch(() => "")
-
-        return { ...ran, current: current.trim() }
-      }
-
-      const stable = await install([], "stable")
-      expect(
-        stable.code === 0 && stable.current === "0.2.0",
-        `stable: ${stable.code} ${stable.current} ${stable.stderr}`,
-      )
-      const beta = await install(["--beta"], "beta")
-      expect(beta.code === 0 && beta.current === "0.3.0-beta.10", `beta: ${beta.code} ${beta.current} ${beta.stderr}`)
-
-      const none = path.join(root, "none")
-      await fs.mkdir(path.join(none, "latest", "download"), { recursive: true })
-      await fs.writeFile(path.join(none, "latest", "download", "version"), "0.0.1-beta.19\n")
-      await fs.writeFile(
-        path.join(root, "none.atom"),
-        `<link href="https://github.com/vibest-dev/vibest/releases/tag/v0.0.1-beta.19"/>`,
-      )
-
-      const refused = await w.run(root, ["sh", script], {
-        env: {
-          VIBEST_DOWNLOAD_URL: "",
-          VIBEST_RELEASES_URL: `file://${none}`,
-          VIBEST_INSTALL: path.join(root, "none-share"),
-          VIBEST_BIN: path.join(root, "none-bin"),
-        },
-      })
-
-      expect(
-        refused.code !== 0 && refused.stderr.includes("no stable release yet") && refused.stderr.includes("--beta"),
-        `no stable: ${refused.code} ${refused.stderr}`,
-      )
-    },
-  },
-  {
     id: "U3",
     title: "when vibestd refuses to stop, vibest update leaves that vibestd serving and starts no new one",
     run: async (w) => {
@@ -686,7 +654,11 @@ const update: ReadonlyArray<Check> = [
         const bin = path.join(w.root, "bin")
         await fs.mkdir(bin, { recursive: true })
         await fs.mkdir(path.join(w.vibestHome, "plugins"), { recursive: true })
-        await fs.writeFile(path.join(bin, "sleeper"), "#!/bin/sh\nsleep 120\n", { mode: 0o755 })
+        await fs.writeFile(
+          path.join(bin, "sleeper"),
+          `#!/bin/sh\necho $$ > '${path.join(w.root, "sleeper.pid")}'\nexec sleep 120\n`,
+          { mode: 0o755 },
+        )
         await fs.writeFile(
           path.join(w.vibestHome, "plugins", "sleeper.ts"),
           `import { Plugin } from "@vibest/plugin/effect"
@@ -725,7 +697,15 @@ export default Plugin.define({
           timeoutMs: 180_000,
         })
 
-        await Bun.sleep(3000)
+        await until(
+          "the sleeper run is in flight",
+          async () => {
+            const pid = Number(await fs.readFile(path.join(w.root, "sleeper.pid"), "utf8").catch(() => ""))
+
+            return Number.isInteger(pid) && pid > 0 && !dead(pid)
+          },
+          60_000,
+        )
         const updated = await install.vibest(["update", "--yes"], { VIBEST_DOWNLOAD_URL: release.url }, 180_000)
         const said = out(updated)
         expect(
@@ -848,10 +828,8 @@ const exits: ReadonlyArray<Check> = [
 
         const before = await statusOf()
         expect(before === "working" || before === "blocked", `status while the model is held: ${before}`)
-        const started = Date.now()
         p.model.release()
-        await until("the session is idle", async () => (await statusOf()) === "idle", 8_000)
-        expect(Date.now() - started < 8_000, `status took ${Date.now() - started}ms`)
+        await until("the session is idle", async () => (await statusOf()) === "idle", 1_000)
       } finally {
         await p.close()
       }

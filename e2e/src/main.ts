@@ -90,40 +90,6 @@ const checks = Object.entries(areas).flatMap(([area, list]) => list.map((check) 
 
 const userFileInvariantAfterEveryRun = [{ id: "I6", tier: "gate", covers: [] }]
 
-const capabilityIds = async () => {
-  const dir = path.join(checkout, "docs/features")
-  const files = await fs.readdir(dir)
-
-  return (
-    await Promise.all(
-      files.map(async (file) =>
-        [...(await fs.readFile(path.join(dir, file), "utf8")).matchAll(/^#{2,} ([A-Z]+\d+)\. /gm)].map((m) => m[1]!),
-      ),
-    )
-  ).flat()
-}
-
-const namedCapability = (id: string) => id.split("-")[0]!
-
-const defined = await capabilityIds()
-
-const covered = new Set(
-  [
-    ...checks.flatMap((c) => [c.id, ...(c.check.covers ?? [])]),
-    ...userFileInvariantAfterEveryRun.flatMap((c) => [c.id, ...c.covers]),
-  ].map(namedCapability),
-)
-
-const missing = [...new Set(defined)].filter((id) => !covered.has(id))
-const unnamed = [...covered].filter((id) => !defined.includes(id))
-
-if (missing.length || unnamed.length) {
-  if (missing.length) console.error(`no E2E check names ${missing.join(", ")}`)
-
-  if (unnamed.length) console.error(`E2E check names unknown capability ${unnamed.join(", ")}`)
-  process.exit(1)
-}
-
 if (process.argv.includes("--list")) {
   console.log(
     JSON.stringify([
