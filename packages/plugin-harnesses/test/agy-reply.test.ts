@@ -114,4 +114,110 @@ describe("replyAfterLastUserInput", () => {
       fs.rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it("a transcript in the shape agy 1.5.25 wrote returns the last planner reply, and a subagent Stop does not end the execution", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-agy-shape-"))
+    const named = path.join(dir, "transcript.jsonl")
+
+    const lines = [
+      {
+        step_index: 0,
+        created_at: "2026-12-06T18:16:00Z",
+        source: "USER_EXPLICIT",
+        type: "USER_INPUT",
+        status: "DONE",
+        content: "run the command",
+      },
+      {
+        step_index: 1,
+        created_at: "2026-12-06T18:16:01Z",
+        source: "MODEL",
+        type: "PLANNER_RESPONSE",
+        status: "DONE",
+        model: "m",
+        input_tokens: 3,
+        output_tokens: 2,
+        cache_read_tokens: 0,
+        tool_calls: [
+          { name: "run_command", args: { CommandLine: "printf MARKER", WaitMsBeforeAsync: 0, toolSummary: "print" } },
+        ],
+      },
+      {
+        step_index: 2,
+        created_at: "2026-12-06T18:16:02Z",
+        source: "MODEL",
+        type: "GENERIC",
+        status: "DONE",
+        content: "tool output",
+      },
+      {
+        step_index: 3,
+        created_at: "2026-12-06T18:16:03Z",
+        source: "MODEL",
+        type: "PLANNER_RESPONSE",
+        status: "DONE",
+        model: "m",
+        input_tokens: 4,
+        output_tokens: 1,
+        cache_read_tokens: 1,
+        content: "REPLY-MARKER-55E0",
+      },
+      {
+        step_index: 4,
+        created_at: "2026-12-06T18:16:04Z",
+        source: "USER_EXPLICIT",
+        type: "USER_INPUT",
+        status: "DONE",
+        content: "next turn",
+      },
+      {
+        step_index: 5,
+        created_at: "2026-12-06T18:16:05Z",
+        source: "SYSTEM",
+        type: "SYSTEM_MESSAGE",
+        status: "DONE",
+        content: "system note",
+      },
+      {
+        step_index: 6,
+        created_at: "2026-12-06T18:16:06Z",
+        source: "MODEL",
+        type: "PLANNER_RESPONSE",
+        status: "DONE",
+        model: "m",
+        input_tokens: 5,
+        output_tokens: 1,
+        cache_read_tokens: 2,
+        content: "REPLY-MARKER-TURN2-55E0",
+      },
+    ]
+
+    const text = lines.map((step) => JSON.stringify(step)).join("\n") + "\n"
+    fs.writeFileSync(named, text)
+
+    const stop = {
+      hookEventName: "Stop",
+      conversationId: "root",
+      rootConversationId: "root",
+      continuationActive: false,
+      error: "",
+      transcriptPath: named,
+    }
+
+    try {
+      assert.strictEqual(
+        replyAfterLastUserInput(
+          lines
+            .slice(0, 4)
+            .map((step) => JSON.stringify(step))
+            .join("\n") + "\n",
+        ),
+        "REPLY-MARKER-55E0",
+      )
+      assert.deepStrictEqual(agy.executionEnd!(stop), { reply: "REPLY-MARKER-TURN2-55E0", conversation: "root" })
+      assert.isUndefined(agy.executionEnd!({ ...stop, conversationId: "child" }))
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })
 })
