@@ -1,7 +1,7 @@
 import net from "net"
 
 import type { AsyncContext } from "gpui-kit"
-import { appHome, exec, home, readTextFile } from "herdr"
+import { appHome, exec, home, readTextFile, setShared, shared } from "herdr"
 
 import { REMOTE_READER } from "./remote-reader.ts"
 import { SseResponse } from "./sse.ts"
@@ -229,32 +229,30 @@ export const projectSnapshot = async (directory: string, machine: string): Promi
   return { issues: issues ?? [], attention: attention ?? [], error: "" }
 }
 
-const LAST = "vibest.last-state"
+const STATE = "vibest.state"
 
-const SAVE_MS = 60_000
-const saved = { at: 0 }
+const CONNECTING = "Connecting…"
 
-const lastState = (): VibestState => {
-  const raw = localStorage.getItem(LAST) ?? ""
+const sharedState = (raw: string): VibestState => (raw === "" ? emptyState(CONNECTING) : JSON.parse(raw))
 
-  if (raw === "") return emptyState("Connecting…")
+export class SharedVibestState {
+  raw = ""
+  value: VibestState = emptyState(CONNECTING)
 
-  const known: VibestState = JSON.parse(raw)
+  get state(): VibestState {
+    const raw = String(shared(STATE) ?? "")
 
-  return { ...known, note: "Connecting…" }
-}
+    if (raw !== this.raw) {
+      this.raw = raw
+      this.value = sharedState(raw)
+    }
 
-const rememberState = (state: VibestState): void => {
-  const now = Date.now()
-
-  if (now - saved.at < SAVE_MS) return
-
-  saved.at = now
-  localStorage.setItem(LAST, JSON.stringify(state))
+    return this.value
+  }
 }
 
 export class VibestFeed {
-  state: VibestState = lastState()
+  state: VibestState = { ...sharedState(String(shared(STATE) ?? "")), note: CONNECTING }
   loaded = false
 
   start(cx: AsyncContext): void {
@@ -268,9 +266,7 @@ export class VibestFeed {
 
   set(cx: AsyncContext, state: VibestState): void {
     this.state = state
-
-    if (this.loaded && state.note === "") rememberState(state)
-
+    setShared(STATE, JSON.stringify(state))
     cx.notify()
   }
 
@@ -300,7 +296,10 @@ export class VibestFeed {
         if (frames.length > 0) {
           if (frames.some((frame) => frame.result?.some((event) => "projects" in event))) this.loaded = true
 
-          this.set(cx, frames.reduce(applyFrame, this.state))
+          this.set(
+            cx,
+            frames.reduce((state, frame) => applyFrame(state, frame, Date.now()), this.state),
+          )
         }
 
         if (frames.some((frame) => frame.error)) return

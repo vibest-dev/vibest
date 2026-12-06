@@ -14,7 +14,7 @@ type WireMachine = EventOf["Machine"]["machine"]
 
 type WireTerminal = WatchSession["terminal"]
 
-type Handlers = { readonly [T in Tag]: (state: VibestState, event: EventOf[T]) => VibestState }
+type Handlers = { readonly [T in Tag]: (state: VibestState, event: EventOf[T], now: number) => VibestState }
 
 export interface WatchFrame {
   readonly result?: readonly WatchEvent[]
@@ -24,12 +24,13 @@ export interface WatchFrame {
 
 export const emptyState = (note: string): VibestState => ({ projects: [], sessions: [], machines: [], note })
 
-const project = (p: WireProject): VibestProject => ({
+const project = (p: WireProject, now: number): VibestProject => ({
   id: p.id,
   machine: p.machine ?? LOCAL,
   directory: p.directory ?? "",
   activity: p.activity,
   repositories: p.repositories,
+  changedAt: now,
 })
 
 const herdrAddress = (t: WireTerminal, sessionMachine: string | undefined): string | null => {
@@ -77,13 +78,13 @@ const upsert = <T extends { readonly id: string; readonly machine: string }>(lis
     : [...list, next]
 
 const apply: Handlers = {
-  Snapshot: (_state, event) => ({
-    projects: event.projects.map(project),
+  Snapshot: (_state, event, now) => ({
+    projects: event.projects.map((p) => project(p, now)),
     sessions: event.sessions.map(session),
     machines: event.machines.map(machine),
     note: "",
   }),
-  Project: (state, event) => ({ ...state, projects: upsert(state.projects, project(event.project)) }),
+  Project: (state, event, now) => ({ ...state, projects: upsert(state.projects, project(event.project, now)) }),
   Session: (state, event) => ({ ...state, sessions: upsert(state.sessions, session(event.session)) }),
   SessionEnded: (state, event) => ({
     ...state,
@@ -105,12 +106,14 @@ const apply: Handlers = {
   MachineRemoved: (state, event) => ({ ...state, machines: state.machines.filter((m) => m.name !== event.name) }),
 }
 
-const dispatch = <T extends Tag>(state: VibestState, tag: T, event: EventOf[T]): VibestState => apply[tag](state, event)
+const dispatch = <T extends Tag>(state: VibestState, tag: T, event: EventOf[T], now: number): VibestState =>
+  apply[tag](state, event, now)
 
-export const applyEvent = (state: VibestState, event: WatchEvent): VibestState => dispatch(state, event._tag, event)
+export const applyEvent = (state: VibestState, event: WatchEvent, now: number): VibestState =>
+  dispatch(state, event._tag, event, now)
 
-export const applyFrame = (state: VibestState, frame: WatchFrame): VibestState => {
+export const applyFrame = (state: VibestState, frame: WatchFrame, now: number): VibestState => {
   if (frame.error) return { ...state, note: `vibestd ended the watch (${frame.error._tag ?? "error"}), reconnecting…` }
 
-  return (frame.result ?? []).reduce(applyEvent, state)
+  return (frame.result ?? []).reduce((next, event) => applyEvent(next, event, now), state)
 }

@@ -13,6 +13,7 @@ export interface VibestProject {
   readonly directory: string
   readonly activity: Activity
   readonly repositories: readonly Repository[]
+  readonly changedAt: number
 }
 
 export interface VibestSession {

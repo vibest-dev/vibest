@@ -22,7 +22,7 @@ import {
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
-import { archiveProject, VibestdError, VibestFeed } from "../../shared/vibest-source.ts"
+import { archiveProject, SharedVibestState, VibestdError } from "../../shared/vibest-source.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
 const HINT_MS = 2000
@@ -56,7 +56,7 @@ export default class Projects extends View implements ProjectsUi {
   hints: boolean
   ctrlAt: number | null
   selected: Selected | null
-  feed: VibestFeed
+  feed: SharedVibestState
   cx: AsyncContext
   marks: Record<string, MarkChoice>
   favicons: Map<string, string | null>
@@ -71,13 +71,12 @@ export default class Projects extends View implements ProjectsUi {
     this.favicons = new Map()
     this.probed = new Set()
     this.pendingArchiveKey = null
-    this.feed = new VibestFeed()
+    this.feed = new SharedVibestState()
     this.cx = cx
 
     if (checking()) return
 
     hydrateProjectTabs()
-    this.feed.start(cx)
 
     cx.spawn(async (task) => {
       for (;;) this.command(await nextCommand(), task)

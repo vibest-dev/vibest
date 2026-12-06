@@ -8,13 +8,12 @@ import { type MachineMember, projectGroups } from "../../shared/project-groups.t
 import { focusedProjectTarget, readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import type { VibestProject } from "../../shared/vibest-model.ts"
 import {
   projectSnapshot,
   replyAttention,
   resolveAttention,
   type ProjectSnapshot,
-  VibestFeed,
+  SharedVibestState,
 } from "../../shared/vibest-source.ts"
 import { activeProjectMember, type InspectorTab } from "./panel-data.ts"
 import { type InspectorUi, inspectorBadges, inspectorView, type ProjectBundle, shownGroup } from "./view.ts"
@@ -36,7 +35,7 @@ const emptyBundle = (member: MachineMember): ProjectBundle => ({
 
 export default class Agents extends View {
   now: number
-  feed: VibestFeed
+  feed: SharedVibestState
   cx: AsyncContext
   tab: InspectorTab
   flipped: Set<string>
@@ -50,11 +49,11 @@ export default class Agents extends View {
   inFlight: Set<string>
   again: Set<string>
   activeMember: MachineMember | null
-  seenProject: VibestProject | null
+  seenChange: number
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
-    this.feed = new VibestFeed()
+    this.feed = new SharedVibestState()
     this.cx = cx
     this.handle = cx.focus_handle()
     this.inputFocused = false
@@ -67,7 +66,7 @@ export default class Agents extends View {
     this.inFlight = new Set()
     this.again = new Set()
     this.activeMember = null
-    this.seenProject = null
+    this.seenChange = 0
     this.replyInput = InputState.new({ placeholder: "Type reply and press Enter…" })
     this.replyInput.on("focus", (_e, focused) => {
       this.inputFocused = true
@@ -93,8 +92,6 @@ export default class Agents extends View {
         }
       }
     })
-
-    this.feed.start(cx)
 
     cx.timer.every(CLOCK_MS, (ticked) => {
       this.now = Date.now()
@@ -263,11 +260,11 @@ export default class Agents extends View {
         this.replyError = ""
       }
 
-      if (!existing || nextKey !== previousKey || member.project !== this.seenProject) {
+      if (!existing || nextKey !== previousKey || member.project.changedAt !== this.seenChange) {
         this.refreshMember(member)
       }
 
-      this.seenProject = member.project
+      this.seenChange = member.project.changedAt
     }
 
     this.followTabs(member)

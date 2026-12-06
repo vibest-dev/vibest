@@ -19,7 +19,14 @@ const group: ProjectGroup = {
   members: [
     {
       machine: "local",
-      project: { id: "prj_local", machine: "local", directory: "/Users/me/vibest", activity: "idle", repositories: [] },
+      project: {
+        id: "prj_local",
+        machine: "local",
+        directory: "/Users/me/vibest",
+        activity: "idle",
+        repositories: [],
+        changedAt: 0,
+      },
     },
     {
       machine: "mac-mini",
@@ -29,6 +36,7 @@ const group: ProjectGroup = {
         directory: "/remote/vibest",
         activity: "working",
         repositories: [],
+        changedAt: 0,
       },
     },
   ],

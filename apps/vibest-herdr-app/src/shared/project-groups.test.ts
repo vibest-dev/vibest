@@ -12,6 +12,7 @@ const base: VibestProject = {
   directory: "/a/b",
   activity: "idle",
   repositories: [],
+  changedAt: 0,
 }
 
 describe("groupKey", () => {
