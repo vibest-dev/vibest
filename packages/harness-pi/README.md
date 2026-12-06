@@ -23,13 +23,4 @@ extensions keep their prompt sections and tools. A user prompt is Pi's
 `--model`, so a login chosen without a model is dropped and Pi starts on its own default (a known ceiling: pick that
 provider's default model when quota routing on Pi matters).
 
-`pi -e <dir>/presentation.mjs` loads `src/presentation.ts`, which does not depend on the extension above (neither needs the other to work). The entry session's Pi TUI groups adjacent tool rows (thinking does not split a group; user text, assistant text or a
-displayed custom message does; image results stay outside) and compacts user messages. Pi's values are read
-defensively, as their shapes differ across versions. A custom message sent with `triggerTurn: false` during a run is
-appended outside the agent loop and reaches no `message_start`, so the extension observes the session's
-`appendCustomMessageEntry` and restores it on release. With two copies of the extension loaded, the later copy's
-renderers are marked and used alone, so a group gets one header; the original renderer still runs on every update,
-hidden, so its timers and redraws keep working. The user-message patch of Pi's shared prototypes is one lease that
-lives on `UserMessageComponent.prototype` while its wrappers are installed: overlapping instances of the same module
-share it, a lease from another module evaluation (after `/reload`) is never joined, the lease is published before any
-wrapper, and an install refuses when the prototypes' methods changed since this instance first saw them.
+The extension registers Pi's message renderer for the custom type `vibest`, which is that two-line form. It does not change how Pi draws its own tool calls or user messages.

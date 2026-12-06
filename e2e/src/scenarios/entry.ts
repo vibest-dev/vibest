@@ -4,7 +4,7 @@ import path from "node:path"
 import type { Schema } from "effect"
 
 import type { Check } from "../check.ts"
-import { ask, entryRun, heldModel, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
+import { ask, heldModel, piDir } from "../fake-model.ts"
 import {
   binary,
   entryInLs,
@@ -99,35 +99,6 @@ const exitEntry = async (w: World, socket: string, pane: string, id: string) => 
     () => row<{ e: number | null }>(w, `SELECT exited_at AS e FROM ${SESSIONS} s WHERE id = ?`, id)?.e != null,
     30_000,
   )
-}
-
-const toolsModel = (readme: string) => {
-  let calls = 0
-
-  const steps = [
-    { name: "bash", input: { command: "echo grp-alpha" } },
-    { name: "bash", input: { command: "echo grp-beta" } },
-    { name: "read", input: { path: readme } },
-  ]
-
-  const server = Bun.serve({
-    port: 0,
-    hostname: "127.0.0.1",
-    fetch: async (req) => {
-      const { messages = [] } = (await req.json()) as { messages?: Array<Message> }
-      const entryAnswer = entryRun(messages)
-
-      if (entryAnswer !== undefined) return new Response(entryAnswer, { headers: sseHeaders })
-      const user = messages.findLastIndex((m) => m.role === "user")
-      const done = messages.slice(user + 1).filter((m) => m.role === "tool").length
-      const step = text(messages[user]).includes("group-tools") ? steps[done] : undefined
-      const body = step === undefined ? reply("tools-done") : toolCall(`call${++calls}`, step.name, step.input)
-
-      return new Response(body, { headers: sseHeaders })
-    },
-  })
-
-  return { url: `http://127.0.0.1:${server.port}/v1`, stop: () => server.stop(true) }
 }
 
 const checks: ReadonlyArray<Check> = [
@@ -240,34 +211,6 @@ const checks: ReadonlyArray<Check> = [
         const shown = await screen(socket, fresh.pane)
 
         if (shown.includes("done-first")) fail(`--new shows the old conversation:\n${shown}`)
-      } finally {
-        model.stop()
-        await dropHerdrSession(w, session)
-      }
-    },
-  },
-  {
-    id: "S12-tools",
-    title:
-      "a Pi entry session's execution of two bash calls and a read (fake model) renders as one collapsed tool group: `Read 1 file · Ran 2 shell commands`",
-    run: async (w) => {
-      needs("pi", "herdr")
-      const model = toolsModel(path.join(w.repository, "README.md"))
-      const session = `${w.herdrSession}-tools`
-      const socket = socketOf(w, session)
-
-      try {
-        const env = { PI_CODING_AGENT_DIR: await piDir(w, "pi-tools", model.url) }
-        await w.freshServer({ env })
-        await w.startEntry({ harness: "pi", session, env, timeoutMs: 60_000 })
-        const { pane } = await piReady(w, "the entry session")
-        await typePrompt(socket, pane, "group-tools")
-        await until("the execution's reply", async () => (await screen(socket, pane)).includes("tools-done"), 60_000)
-        await until(
-          "one tool group line",
-          async () => (await screen(socket, pane)).includes("Read 1 file · Ran 2 shell commands"),
-          10_000,
-        ).catch(async (e: Error) => fail(`${e.message}; screen:\n${await screen(socket, pane)}`))
       } finally {
         model.stop()
         await dropHerdrSession(w, session)
