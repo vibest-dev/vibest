@@ -69,7 +69,7 @@ export interface HarnessDefinition {
   readonly integration?: string
   readonly ownSessionId: boolean
   readonly systemPromptInPrompt: boolean
-  readonly interruptKey: string
+  readonly interruptKeys: ReadonlyArray<string>
   readonly delivery: "typed" | "pull"
   readonly ready: "integration" | "runtime"
   readonly clearKeys?: ReadonlyArray<string>
@@ -77,6 +77,7 @@ export interface HarnessDefinition {
   readonly startup?: Effect.Effect<(pane: StartupPane) => Effect.Effect<void>>
   readonly checkProvider?: (provider: string | null) => string | undefined
   readonly launchArgs: (input: LaunchInput) => ReadonlyArray<string>
+  readonly launchEnv?: (input: LaunchInput) => Readonly<Record<string, string>>
   readonly models: ModelLister
   readonly check?: (home: string) => Effect.Effect<string | undefined>
   readonly setup?: Setup
@@ -123,3 +124,9 @@ export const harnessArgv = (definition: HarnessDefinition, input: LaunchInput, m
 
   return input.env.VIBEST_CLI === undefined ? argv : ["sh", "-c", CLI_FIRST_ON_PATH, "sh", ...argv]
 }
+
+export const harnessEnv = (
+  definition: HarnessDefinition,
+  input: LaunchInput,
+  caller?: Readonly<Record<string, string>>,
+) => ({ ...definition.launchEnv?.(input), ...caller, ...input.env })

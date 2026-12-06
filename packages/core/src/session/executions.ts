@@ -116,8 +116,8 @@ export const make = Effect.gen(function* () {
     session: SessionRow,
     terminal: Terminal,
   ) => {
-    const key = harnesses.find(harnessIdOf(session))?.interruptKey
-    const stop = key === undefined ? Effect.void : h.send(terminal, { keys: [key] }).pipe(Effect.ignore)
+    const keys = harnesses.find(harnessIdOf(session))?.interruptKeys
+    const stop = keys === undefined ? Effect.void : h.send(terminal, { keys }).pipe(Effect.ignore)
 
     const settledNow = agentState(h, terminal).pipe(
       Effect.map((seen) => {

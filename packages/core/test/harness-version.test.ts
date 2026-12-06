@@ -48,7 +48,7 @@ const versioned: HarnessPlugin.HarnessDefinition = {
   binary: "versioned",
   ownSessionId: false,
   systemPromptInPrompt: false,
-  interruptKey: "esc",
+  interruptKeys: ["esc"],
   delivery: "typed",
   ready: "runtime",
   promptArgs: [],

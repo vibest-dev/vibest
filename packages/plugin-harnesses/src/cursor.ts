@@ -51,7 +51,7 @@ export const cursor: Harness.HarnessDefinition = {
   delivery: "typed",
   ownSessionId: false,
   systemPromptInPrompt: true,
-  interruptKey: "ctrl+c",
+  interruptKeys: ["ctrl+c"],
   ready: "runtime",
   promptArgs: ["--"],
   clearKeys: ["ctrl+u"],

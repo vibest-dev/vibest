@@ -110,7 +110,7 @@ export const claude: Harness.HarnessDefinition = {
   binary: "claude",
   ownSessionId: true,
   systemPromptInPrompt: false,
-  interruptKey: "esc",
+  interruptKeys: ["esc"],
   startup: claudeStartup,
   delivery: "pull",
   promptArgs: ["--"],

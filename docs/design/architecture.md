@@ -510,7 +510,7 @@ How an execution ends:
 ### 3.3 Ending and cleanup
 
 Copied from omac `remove.ts`, `processes.ts`, `worktree.ts`. `vibest interrupt <agent>` sends the adapter's
-interrupt key and waits 10 s for idle; the Agent and pane stay. `vibest stop <agent>`:
+interrupt keys and waits 10 s for idle; the Agent and pane stay. `vibest stop <agent>`:
 
 1. interrupts if working, records a tombstone, and fails its pending Messages with one notice;
 2. records the pane's shell and foreground PIDs, then closes the pane; if the pane is the last one of a main
@@ -957,13 +957,14 @@ works on day one.
 | Capability     | Adapter provides                                                                                                                         | Fallback                            |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | Launch         | arguments for model, autonomy level, and initial prompt; startup dialogs to answer (trust prompts)                                       | definition `arguments` as given     |
+| Environment    | variables the CLI needs to load vibest's plugin; the caller's `--env` overrides one of the same name, and `VIBEST_*` overrides both      | none                                |
 | Instructions   | the native channel (system prompt flag, instruction file, skill or extension)                                                            | sent as the first prompt            |
 | Command access | how `vibest` commands run without an approval prompt (`run`, `send`, … for the entry session; `report` for subagents)                    | the user approves once              |
 | Resume         | arguments to resume a conversation from herdr's `agent_session` reference                                                                | start fresh with a handoff summary  |
 | Usage          | reads this CLI's usage windows into its Subscription                                                                                     | none: plugins see only exits        |
 | Availability   | the CLI on PATH, its plugin folder, its environment check; `preflight` adds its model list (a success cached 5 minutes, a failure never) | none                                |
 | Read-only      | arguments that keep the CLI from editing files (plan or read-only sandbox modes)                                                         | the instruction "do not edit files" |
-| Interrupt      | keys that stop the agent's current work                                                                                                  | `Escape`                            |
+| Interrupt      | the key sequence that stops the agent's current work (`interruptKeys`)                                                                   | `Escape`                            |
 
 **Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `skills/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/`; `VIBEST_HARNESSES` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs -e <dir>/presentation.mjs`, Claude Code and Cursor `--plugin-dir <dir>`, Grok Build `--no-leader --plugin-dir <dir>`. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
 Each of these adds to what the harness loads; the user's own plugins, extensions and hooks keep loading beside it
