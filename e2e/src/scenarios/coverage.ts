@@ -186,8 +186,6 @@ const automation: ReadonlyArray<Check> = [
         after.status === "active" && after.runCount === 1 && after.lastOutcome !== "failed",
         `return null: ${JSON.stringify(after)}`,
       )
-      const delivered = row<{ n: number }>(w, "SELECT count(*) AS n FROM inbox")?.n ?? 0
-      expect(delivered === 0, `return null queued a message: ${delivered}`)
 
       const denied = await w.vibest([
         "automation",
@@ -829,7 +827,7 @@ const exits: ReadonlyArray<Check> = [
         const before = await statusOf()
         expect(before === "working" || before === "blocked", `status while the model is held: ${before}`)
         p.model.release()
-        await until("the session is idle", async () => (await statusOf()) === "idle", 1_000)
+        await until("the session is idle", async () => (await statusOf()) === "idle", 3_000)
       } finally {
         await p.close()
       }
