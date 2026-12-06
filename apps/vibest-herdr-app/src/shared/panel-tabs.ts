@@ -9,7 +9,7 @@ export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"
 
 export interface PanelBadges {
   readonly agents: number
-  readonly tasks: number
+  readonly issues: number
   readonly attention: number
 }
 
@@ -20,7 +20,7 @@ const BADGES = "vibest.inspector-badges"
 export const inspectorTab = (): InspectorTab => {
   const tab = String(shared(TAB) ?? "")
 
-  return tab === "tasks" || tab === "notes" ? tab : "agents"
+  return tab === "issues" || tab === "notes" ? tab : "agents"
 }
 
 export const shownPanelTab = (stackChild: string | undefined): PanelTab =>
@@ -118,7 +118,7 @@ export const closeActivePanelTab = (): boolean => {
   return true
 }
 
-const noBadges: PanelBadges = { agents: 0, tasks: 0, attention: 0 }
+const noBadges: PanelBadges = { agents: 0, issues: 0, attention: 0 }
 
 export const panelBadges = (): PanelBadges => {
   const raw = String(shared(BADGES) ?? "")

@@ -56,6 +56,7 @@ export type WatchEvent =
       readonly machines: readonly WireMachine[]
     }
   | { readonly _tag: "Project"; readonly project: WireProject }
+  | { readonly _tag: "ProjectRemoved"; readonly id: string; readonly machine?: string }
   | { readonly _tag: "Session"; readonly session: WireSession }
   | { readonly _tag: "SessionEnded"; readonly id: string; readonly projectId: string; readonly machine?: string }
   | { readonly _tag: "Machine"; readonly machine: WireMachine }
@@ -184,8 +185,18 @@ export const applyEvent = (state: VibestState, event: WatchEvent): VibestState =
 
   if ("session" in event) return { ...state, sessions: upsert(state.sessions, session(event.session)) }
 
-  if ("id" in event) {
+  if ("projectId" in event) {
     return { ...state, sessions: state.sessions.filter((s) => !same(event.id, event.machine ?? LOCAL)(s)) }
+  }
+
+  if ("id" in event) {
+    const where = event.machine ?? LOCAL
+
+    return {
+      ...state,
+      projects: state.projects.filter((p) => !same(event.id, where)(p)),
+      sessions: state.sessions.filter((s) => !(s.projectId === event.id && s.machine === where)),
+    }
   }
 
   if ("machine" in event) {

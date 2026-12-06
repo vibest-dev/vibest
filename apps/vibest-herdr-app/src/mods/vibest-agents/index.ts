@@ -3,12 +3,12 @@ import { type AsyncContext, type Context, type Element, type FocusHandle, type K
 import { checking, nextCommand, panes } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
-import { closeActivePanelTab, inspectorTab, panelShows, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
+import { closeActivePanelTab, inspectorTab, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
 import { type MachineMember, projectGroups } from "../../shared/project-groups.ts"
 import { focusedProjectTarget, readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { LOCAL } from "../../shared/vibest-model.ts"
+import { LOCAL, type VibestProject } from "../../shared/vibest-model.ts"
 import {
   everywhere,
   projectSnapshot,
@@ -21,7 +21,6 @@ import { activeProjectMember, type InspectorTab } from "./panel-data.ts"
 import { type InspectorUi, inspectorBadges, inspectorView, type ProjectBundle, shownGroup } from "./view.ts"
 
 const CLOCK_MS = 30_000
-const REFRESH_MS = 12_000
 
 const memberKeyOf = (member: MachineMember): string => `${member.machine}:${member.project.id}`
 
@@ -30,8 +29,8 @@ const emptyBundle = (member: MachineMember): ProjectBundle => ({
   directory: member.project.directory,
   machine: member.machine,
   loading: true,
-  tasks: [],
-  tasksNote: "",
+  issues: [],
+  issuesNote: "",
   attention: [],
   info: null,
   notes: null,
@@ -53,7 +52,9 @@ export default class Agents extends View {
   inputFocused = false
   bundles: Map<string, ProjectBundle>
   inFlight: Set<string>
+  again: Set<string>
   activeMember: MachineMember | null
+  seenProject: VibestProject | null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
     this.now = Date.now()
@@ -68,7 +69,9 @@ export default class Agents extends View {
     this.replyError = ""
     this.bundles = new Map()
     this.inFlight = new Set()
+    this.again = new Set()
     this.activeMember = null
+    this.seenProject = null
     this.replyInput = InputState.new({ placeholder: "Type reply and press Enter…" })
     this.replyInput.on("focus", (_e, focused) => {
       this.inputFocused = true
@@ -101,20 +104,16 @@ export default class Agents extends View {
       this.now = Date.now()
       ticked.notify()
     })
-
-    cx.timer.every(REFRESH_MS, () => {
-      const member = this.activeMember
-
-      if (member === null) return
-
-      if (this.tab !== "agents" && panelShows("agents")) this.refreshMember(member)
-    })
   }
 
   refreshMember(member: MachineMember): void {
     const key = memberKeyOf(member)
 
-    if (this.inFlight.has(key)) return
+    if (this.inFlight.has(key)) {
+      this.again.add(key)
+
+      return
+    }
 
     this.inFlight.add(key)
 
@@ -125,7 +124,7 @@ export default class Agents extends View {
     this.cx.spawn(async (task) => {
       const snap = await projectSnapshot(member.project.directory, member.machine).catch(
         (err: Error): ProjectSnapshot => ({
-          tasks: [],
+          issues: [],
           attention: [],
           info: existing.info,
           notes: existing.notes,
@@ -133,8 +132,8 @@ export default class Agents extends View {
         }),
       )
 
-      const { tasks, attention, info, notes } = snap
-      const tasksNote = snap.error
+      const { issues, attention, info, notes } = snap
+      const issuesNote = snap.error
       const docsError = snap.error
 
       this.bundles.set(key, {
@@ -142,8 +141,8 @@ export default class Agents extends View {
         directory: member.project.directory,
         machine: member.machine,
         loading: false,
-        tasks,
-        tasksNote,
+        issues,
+        issuesNote,
         attention,
         info,
         notes,
@@ -152,6 +151,9 @@ export default class Agents extends View {
       })
 
       this.inFlight.delete(key)
+
+      if (this.again.delete(key)) this.refreshMember(member)
+
       task.notify()
     })
   }
@@ -271,9 +273,11 @@ export default class Agents extends View {
         this.replyError = ""
       }
 
-      if (!existing || nextKey !== previousKey) {
+      if (!existing || nextKey !== previousKey || member.project !== this.seenProject) {
         this.refreshMember(member)
       }
+
+      this.seenProject = member.project
     }
 
     this.followTabs(member)

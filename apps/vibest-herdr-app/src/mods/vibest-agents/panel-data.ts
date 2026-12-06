@@ -1,6 +1,6 @@
 import type { MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
 import type { VibestMachine, VibestSession } from "../../shared/vibest-model.ts"
-import type { VibestTask, VibestTaskStatus } from "../../shared/vibest-source.ts"
+import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
 
@@ -26,7 +26,7 @@ export const activeProjectMember = (
   return group.members[0] ?? null
 }
 
-const TASK_ORDER: readonly VibestTaskStatus[] = [
+const ISSUE_ORDER: readonly VibestIssueStatus[] = [
   "backlog",
   "todo",
   "in_progress",
@@ -36,7 +36,7 @@ const TASK_ORDER: readonly VibestTaskStatus[] = [
   "canceled",
 ]
 
-const TASK_LABELS: Readonly<Record<VibestTaskStatus, string>> = {
+const ISSUE_LABELS: Readonly<Record<VibestIssueStatus, string>> = {
   backlog: "Backlog",
   todo: "Todo",
   in_progress: "In progress",
@@ -46,26 +46,26 @@ const TASK_LABELS: Readonly<Record<VibestTaskStatus, string>> = {
   canceled: "Canceled",
 }
 
-export const taskTone = (status: VibestTaskStatus): string => `task_${status}`
+export const issueTone = (status: VibestIssueStatus): string => `issue_${status}`
 
-export const taskLabel = (status: VibestTaskStatus): string => TASK_LABELS[status]
+export const issueLabel = (status: VibestIssueStatus): string => ISSUE_LABELS[status]
 
-export const isClosedTask = (status: VibestTaskStatus): boolean => status === "done" || status === "canceled"
+export const isClosedIssue = (status: VibestIssueStatus): boolean => status === "done" || status === "canceled"
 
-export interface TaskGroup {
-  readonly status: VibestTaskStatus
-  readonly tasks: readonly VibestTask[]
+export interface IssueGroup {
+  readonly status: VibestIssueStatus
+  readonly issues: readonly VibestIssue[]
 }
 
-export const groupTasks = (tasks: readonly VibestTask[]): TaskGroup[] =>
-  TASK_ORDER.flatMap((status) => {
-    const inStatus = tasks.filter((task) => task.status === status).sort((a, b) => a.number - b.number)
+export const groupIssues = (issues: readonly VibestIssue[]): IssueGroup[] =>
+  ISSUE_ORDER.flatMap((status) => {
+    const inStatus = issues.filter((issue) => issue.status === status).sort((a, b) => a.number - b.number)
 
-    return inStatus.length > 0 ? [{ status, tasks: inStatus }] : []
+    return inStatus.length > 0 ? [{ status, issues: inStatus }] : []
   })
 
-export const openTaskCount = (tasks: readonly VibestTask[]): number =>
-  tasks.filter((task) => !isClosedTask(task.status)).length
+export const openIssueCount = (issues: readonly VibestIssue[]): number =>
+  issues.filter((issue) => !isClosedIssue(issue.status)).length
 
 export const isHttpUrl = (ref: string): boolean => /^https?:\/\//i.test(ref.trim())
 

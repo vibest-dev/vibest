@@ -52,7 +52,7 @@ test("activePanelTab returns -1 when no open built-in or file tab matches", () =
   const file: PanelFile = { path: "/repo/missing.ts", on: null }
   const existing: PanelFile = { path: "/repo/a.ts", on: null }
 
-  expect(activePanelTab(open, [], "tasks", null)).toEqual({ index: -1, key: null })
+  expect(activePanelTab(open, [], "issues", null)).toEqual({ index: -1, key: null })
   expect(activePanelTab(open, [], null, null)).toEqual({ index: -1, key: null })
   expect(activePanelTab(open, [existing], "agents", file)).toEqual({ index: -1, key: null })
 })

@@ -1,14 +1,14 @@
 import type { PanelFile } from "./file-view.ts"
 
-export type InspectorTab = "agents" | "tasks" | "notes"
+export type InspectorTab = "agents" | "issues" | "notes"
 
 export type PanelTab = InspectorTab | "files" | "changes"
 
-export const ALL_TABS: readonly PanelTab[] = ["agents", "tasks", "notes", "files", "changes"]
+export const ALL_TABS: readonly PanelTab[] = ["agents", "issues", "notes", "files", "changes"]
 
 export const PANEL_LABELS = {
   agents: "Agents",
-  tasks: "Tasks",
+  issues: "Issues",
   notes: "Notes",
   files: "Files",
   changes: "Changes",
@@ -16,7 +16,7 @@ export const PANEL_LABELS = {
 
 export const PANEL_ICONS = {
   agents: "layers",
-  tasks: "circle-check",
+  issues: "circle-check",
   notes: "file-text",
   files: "folder",
   changes: "git-compare",

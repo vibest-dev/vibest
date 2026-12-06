@@ -54,7 +54,7 @@ const GAP = 4
 const count = (tab: PanelTab, badges: PanelBadges): number => {
   if (tab === "agents") return badges.agents
 
-  return tab === "tasks" ? badges.attention || badges.tasks : 0
+  return tab === "issues" ? badges.attention || badges.issues : 0
 }
 
 export default class PanelTabs extends View {
@@ -222,7 +222,7 @@ export default class PanelTabs extends View {
   tab(t: Theme, tab: PanelTab, shown: PanelTab | null, badges: PanelBadges, closable: boolean): Element {
     const on = tab === shown
     const n = count(tab, badges)
-    const urgent = tab === "tasks" && badges.attention > 0
+    const urgent = tab === "issues" && badges.attention > 0
 
     return h_flex()
       .id(`panel-tab-${tab}`)

@@ -17,18 +17,18 @@ import { relativeTime, type Selected, showSession, statusLabel } from "../../sha
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL, type VibestState } from "../../shared/vibest-model.ts"
-import type { VibestAttention, VibestProjectInfo, VibestTask } from "../../shared/vibest-source.ts"
+import type { VibestAttention, VibestProjectInfo, VibestIssue } from "../../shared/vibest-source.ts"
 import {
   artifactRelPath,
-  groupTasks,
+  groupIssues,
   type InspectorTab,
-  isClosedTask,
-  openTaskCount,
+  isClosedIssue,
+  openIssueCount,
   projectOfflineMachines,
   sessionChipInfo,
-  type TaskGroup,
-  taskLabel,
-  taskTone,
+  type IssueGroup,
+  issueLabel,
+  issueTone,
 } from "./panel-data.ts"
 
 const CLEAR = "#00000000"
@@ -38,8 +38,8 @@ export interface ProjectBundle {
   readonly directory: string
   readonly machine: string
   readonly loading: boolean
-  readonly tasks: readonly VibestTask[]
-  readonly tasksNote: string
+  readonly issues: readonly VibestIssue[]
+  readonly issuesNote: string
   readonly attention: readonly VibestAttention[]
   readonly info: VibestProjectInfo | null
   readonly notes: string | null
@@ -218,11 +218,11 @@ const actionPill = (
 const attentionCard = (
   t: Theme,
   item: VibestAttention,
-  tasksById: ReadonlyMap<string, VibestTask>,
+  issuesById: ReadonlyMap<string, VibestIssue>,
   group: ProjectGroup | undefined,
   ui: InspectorUi,
 ): Element => {
-  const linkedTask = item.taskId ? (tasksById.get(item.taskId) ?? null) : null
+  const linkedIssue = item.issueId ? (issuesById.get(item.issueId) ?? null) : null
   const linkedSession = item.sessionId ? sessionChipInfo(item.sessionId, group?.sessions ?? []) : null
   const replying = ui.replyingId === item.id
 
@@ -237,13 +237,13 @@ const attentionCard = (
     .border_color(t.blocked)
     .bg(t.hover)
     .child(div().text_size(TEXT()).text_color(t.foreground).child(item.summary))
-    .when(linkedTask !== null || linkedSession !== null, (el) =>
+    .when(linkedIssue !== null || linkedSession !== null, (el) =>
       el.child(
         h_flex()
           .gap(6)
           .flex_wrap()
           .items_center()
-          .when(linkedTask !== null, (row) =>
+          .when(linkedIssue !== null, (row) =>
             row.child(
               div()
                 .px(6)
@@ -254,7 +254,7 @@ const attentionCard = (
                 .border_color(t.border)
                 .text_size(SMALL())
                 .text_color(t.muted)
-                .child(`T-${linkedTask!.number}`),
+                .child(`I-${linkedIssue!.number}`),
             ),
           )
           .when(linkedSession !== null, (row) =>
@@ -321,11 +321,11 @@ const attentionCard = (
     )
 }
 
-const taskRow = (t: Theme, task: VibestTask, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
-  const hasLinks = task.sessions.length > 0 || task.artifacts.length > 0
+const issueRow = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
+  const hasLinks = issue.sessions.length > 0 || issue.artifacts.length > 0
 
   return v_flex()
-    .id(`task-${task.id}`)
+    .id(`issue-${issue.id}`)
     .px(ROW_X)
     .py(ROW_Y)
     .gap(5)
@@ -336,14 +336,14 @@ const taskRow = (t: Theme, task: VibestTask, group: ProjectGroup | undefined, ui
       h_flex()
         .gap(6)
         .items_center()
-        .child(div().flex_none().text_size(SMALL()).text_color(t.dim).child(`T-${task.number}`))
+        .child(div().flex_none().text_size(SMALL()).text_color(t.dim).child(`I-${issue.number}`))
         .child(
           div()
             .flex_1()
             .min_w(0)
             .text_size(TEXT())
-            .text_color(task.status === "done" || task.status === "canceled" ? t.muted : t.foreground)
-            .child(task.title),
+            .text_color(issue.status === "done" || issue.status === "canceled" ? t.muted : t.foreground)
+            .child(issue.title),
         ),
     )
     .when(hasLinks, (el) =>
@@ -353,12 +353,12 @@ const taskRow = (t: Theme, task: VibestTask, group: ProjectGroup | undefined, ui
           .flex_wrap()
           .items_center()
           .children(
-            task.sessions.map((sessionId, idx) => {
+            issue.sessions.map((sessionId, idx) => {
               const info = sessionChipInfo(sessionId, group?.sessions ?? [])
 
               return chipButton(
                 t,
-                `task-ses-${task.id}-${idx}`,
+                `issue-ses-${issue.id}-${idx}`,
                 info.label,
                 "terminal",
                 Boolean(info.session?.terminal),
@@ -369,10 +369,10 @@ const taskRow = (t: Theme, task: VibestTask, group: ProjectGroup | undefined, ui
             }),
           )
           .children(
-            task.artifacts.map((ref, idx) => {
+            issue.artifacts.map((ref, idx) => {
               const rel = artifactRelPath(ref)
 
-              return chipButton(t, `task-art-${task.id}-${idx}`, rel ?? ref, "file-text", rel !== null, () => {
+              return chipButton(t, `issue-art-${issue.id}-${idx}`, rel ?? ref, "file-text", rel !== null, () => {
                 if (rel !== null) ui.openArtifact(rel)
               })
             }),
@@ -418,14 +418,14 @@ const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: n
     )
 }
 
-const taskSection = (t: Theme, g: TaskGroup, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
-  const open = isClosedTask(g.status) === ui.flipped.has(g.status)
+const issueSection = (t: Theme, g: IssueGroup, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
+  const open = isClosedIssue(g.status) === ui.flipped.has(g.status)
 
   return v_flex()
     .flex_none()
     .child(
       h_flex()
-        .id(`tasks-${g.status}`)
+        .id(`issues-${g.status}`)
         .h(COMPACT_ROW)
         .px(ROW_X)
         .gap(4)
@@ -444,15 +444,15 @@ const taskSection = (t: Theme, g: TaskGroup, group: ProjectGroup | undefined, ui
         .child(
           div()
             .font_medium()
-            .text_color(t[taskTone(g.status)] ?? t.muted)
-            .child(taskLabel(g.status)),
+            .text_color(t[issueTone(g.status)] ?? t.muted)
+            .child(issueLabel(g.status)),
         )
-        .child(String(g.tasks.length)),
+        .child(String(g.issues.length)),
     )
-    .when(open, (el) => el.children(g.tasks.map((task) => taskRow(t, task, group, ui))))
+    .when(open, (el) => el.children(g.issues.map((issue) => issueRow(t, issue, group, ui))))
 }
 
-const tasksBody = (
+const issuesBody = (
   t: Theme,
   group: ProjectGroup | undefined,
   member: MachineMember | null,
@@ -468,15 +468,15 @@ const tasksBody = (
       .child("No vibest project selected.")
   }
 
-  const tasks = bundle?.tasks ?? []
+  const issues = bundle?.issues ?? []
   const attention = bundle?.attention ?? []
-  const groups = groupTasks(tasks)
-  const tasksById = new Map(tasks.map((task) => [task.id, task]))
+  const groups = groupIssues(issues)
+  const issuesById = new Map(issues.map((issue) => [issue.id, issue]))
   const loading = bundle ? bundle.loading && bundle.loadedAt === 0 : true
-  const note = bundle?.tasksNote ?? ""
+  const note = bundle?.issuesNote ?? ""
 
   return v_flex()
-    .id("tasks-list")
+    .id("issues-list")
     .flex_1()
     .min_h(0)
     .p(PANE_INSET)
@@ -503,15 +503,15 @@ const tasksBody = (
                   .child(String(attention.length)),
               ),
           )
-          .children(attention.map((item) => attentionCard(t, item, tasksById, group, ui))),
+          .children(attention.map((item) => attentionCard(t, item, issuesById, group, ui))),
       ),
     )
     .when(note !== "", (el) => el.child(div().px(ROW_X).text_size(SMALL()).text_color(t.dim).child(note)))
-    .when(loading, (el) => el.child(div().px(ROW_X).text_size(TEXT()).text_color(t.dim).child("Loading tasks…")))
+    .when(loading, (el) => el.child(div().px(ROW_X).text_size(TEXT()).text_color(t.dim).child("Loading issues…")))
     .when(!loading && note === "" && groups.length === 0 && attention.length === 0, (el) =>
-      el.child(div().px(ROW_X).text_size(TEXT()).text_color(t.muted).child("No tasks in this project yet.")),
+      el.child(div().px(ROW_X).text_size(TEXT()).text_color(t.muted).child("No issues in this project yet.")),
     )
-    .children(groups.map((g) => taskSection(t, g, group, ui)))
+    .children(groups.map((g) => issueSection(t, g, group, ui)))
 }
 
 const notesBody = (
@@ -559,8 +559,8 @@ const inspectorBody = (
   switch (ui.tab) {
     case "agents":
       return agentsBody(t, shown, state, now)
-    case "tasks":
-      return tasksBody(t, shown?.group, member, bundle, ui)
+    case "issues":
+      return issuesBody(t, shown?.group, member, bundle, ui)
     case "notes":
       return notesBody(t, shown?.group, member, bundle)
   }
@@ -596,6 +596,6 @@ export const inspectorView = (
 
 export const inspectorBadges = (shown: Selected | null, bundle: ProjectBundle | null): PanelBadges => ({
   agents: shown ? groupAgents(shown.group, shown.top).length : 0,
-  tasks: bundle ? openTaskCount(bundle.tasks) : 0,
+  issues: bundle ? openIssueCount(bundle.issues) : 0,
   attention: bundle?.attention.length ?? 0,
 })

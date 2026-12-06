@@ -78,6 +78,13 @@ describe("applyFrame", () => {
     ])
   })
 
+  it("drops a removed project and its sessions, not a session that shares its id", () => {
+    const removed = applyFrame(snap, wire(`{"result":[{"_tag":"ProjectRemoved","id":"p1"}]}`))
+
+    expect(removed.projects).toEqual([])
+    expect(removed.sessions).toEqual([])
+  })
+
   it("tracks machines and reports errors in the note", () => {
     const up = applyFrame(snap, wire(`{"result":[{"_tag":"Machine","machine":{"name":"mini","state":"connected"}}]}`))
 

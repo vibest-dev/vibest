@@ -70,14 +70,14 @@ interface ArchiveProjectParams {
 
 type CallBody = LaunchParams | SeenParams | ReplyAttentionParams | ResolveAttentionParams | ArchiveProjectParams
 
-export type VibestTaskStatus = "backlog" | "todo" | "in_progress" | "in_review" | "blocked" | "done" | "canceled"
+export type VibestIssueStatus = "backlog" | "todo" | "in_progress" | "in_review" | "blocked" | "done" | "canceled"
 
-export interface VibestTask {
+export interface VibestIssue {
   readonly id: string
   readonly projectId: string
   readonly number: number
   readonly title: string
-  readonly status: VibestTaskStatus
+  readonly status: VibestIssueStatus
   readonly sessions: readonly string[]
   readonly artifacts: readonly string[]
   readonly createdAt: number
@@ -88,7 +88,7 @@ export interface VibestAttention {
   readonly id: string
   readonly projectId: string
   readonly sessionId: string | null
-  readonly taskId: string | null
+  readonly issueId: string | null
   readonly summary: string
   readonly createdAt: number
   readonly updatedAt: number
@@ -233,8 +233,8 @@ export const resolveAttention = async (directory: string, id: string, machine: s
 
 const SNAPSHOT = String.raw`export PATH="$HOME/.bun/bin:$HOME/.local/bin:$PATH"
 part() { if out=$("$@" 2>&1); then printf '%s' "$out"; else printf 'ERR %s' "$(printf '%s' "$out" | tail -n 1)"; fi; printf '\036'; }
-part vibest task list
-part vibest attention list
+part vibest issue ls
+part vibest attention ls
 info=$(vibest project get 2>/dev/null)
 case "$info" in "{"*) ;; *) info=$(vibest project info 2>/dev/null) ;; esac
 printf '%s\036' "$info"
@@ -242,7 +242,7 @@ notes=$(printf '%s' "$info" | sed -n 's/.*"notes":"\([^"]*\)".*/\1/p')
 if [ -n "$notes" ] && [ -f "$notes" ]; then cat "$notes"; else printf '\035'; fi`
 
 export interface ProjectSnapshot {
-  readonly tasks: VibestTask[]
+  readonly issues: VibestIssue[]
   readonly attention: VibestAttention[]
   readonly info: VibestProjectInfo | null
   readonly notes: string | null
@@ -264,7 +264,7 @@ export const projectSnapshot = async (directory: string, machine: string): Promi
     timeout: REMOTE_MS,
   })
 
-  const [tasks = "", attention = "", info = "", notes = "\u001d"] = ran.stdout.split("\u001e")
+  const [issues = "", attention = "", info = "", notes = "\u001d"] = ran.stdout.split("\u001e")
   const old = `vibest on ${machine} does not know this command; run vibest update there`
 
   const problem = (part: string): string =>
@@ -272,10 +272,10 @@ export const projectSnapshot = async (directory: string, machine: string): Promi
 
   const listed = <T>(part: string): T[] => (problem(part) === "" && part.trim() !== "" ? JSON.parse(part) : [])
 
-  const failed = problem(tasks) || problem(attention) || problem(info)
+  const failed = problem(issues) || problem(attention) || problem(info)
 
   return {
-    tasks: listed<VibestTask>(tasks),
+    issues: listed<VibestIssue>(issues),
     attention: listed<VibestAttention>(attention),
     info: problem(info) === "" && info.trim() !== "" ? projectInfoOf(JSON.parse(info)) : null,
     notes: notes === "\u001d" ? null : notes,

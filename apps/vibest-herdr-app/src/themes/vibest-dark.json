@@ -43,12 +43,12 @@
     "done": "#00d492",
     "idle": "#a1a1a1",
     "unknown": "#737373",
-    "task_backlog": "#bec2c8",
-    "task_todo": "#e2e2e2",
-    "task_in_progress": "#f2c94c",
-    "task_in_review": "#4cb782",
-    "task_blocked": "#eb5757",
-    "task_done": "#5e6ad2",
-    "task_canceled": "#95a2b3"
+    "issue_backlog": "#bec2c8",
+    "issue_todo": "#e2e2e2",
+    "issue_in_progress": "#f2c94c",
+    "issue_in_review": "#4cb782",
+    "issue_blocked": "#eb5757",
+    "issue_done": "#5e6ad2",
+    "issue_canceled": "#95a2b3"
   }
 }

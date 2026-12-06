@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
-import type { VibestTask, VibestTaskStatus } from "../../shared/vibest-source.ts"
+import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import {
   activeProjectMember,
   artifactRelPath,
-  groupTasks,
-  openTaskCount,
+  groupIssues,
+  openIssueCount,
   projectOfflineMachines,
   sessionChipInfo,
 } from "./panel-data.ts"
@@ -29,11 +29,11 @@ const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => (
   ...overrides,
 })
 
-const makeTask = (number: number, status: VibestTaskStatus, overrides: Partial<VibestTask> = {}): VibestTask => ({
+const makeIssue = (number: number, status: VibestIssueStatus, overrides: Partial<VibestIssue> = {}): VibestIssue => ({
   id: `tsk_${number}`,
   projectId: "prj_1",
   number,
-  title: `Task ${number}`,
+  title: `Issue ${number}`,
   status,
   sessions: [],
   artifacts: [],
@@ -74,19 +74,19 @@ describe("panel-data", () => {
     expect(activeProjectMember(null, null)).toBeNull()
   })
 
-  it("groups tasks by vibest status order, each by number, and counts open ones", () => {
-    const tasks = [
-      makeTask(1, "done"),
-      makeTask(2, "backlog"),
-      makeTask(3, "in_review"),
-      makeTask(8, "in_progress"),
-      makeTask(5, "blocked"),
-      makeTask(6, "todo"),
-      makeTask(7, "canceled"),
-      makeTask(4, "in_progress"),
+  it("groups issues by vibest status order, each by number, and counts open ones", () => {
+    const issues = [
+      makeIssue(1, "done"),
+      makeIssue(2, "backlog"),
+      makeIssue(3, "in_review"),
+      makeIssue(8, "in_progress"),
+      makeIssue(5, "blocked"),
+      makeIssue(6, "todo"),
+      makeIssue(7, "canceled"),
+      makeIssue(4, "in_progress"),
     ]
 
-    expect(groupTasks(tasks).map((g) => `${g.status}:${g.tasks.map((t) => t.number).join(",")}`)).toEqual([
+    expect(groupIssues(issues).map((g) => `${g.status}:${g.issues.map((t) => t.number).join(",")}`)).toEqual([
       "backlog:2",
       "todo:6",
       "in_progress:4,8",
@@ -95,7 +95,7 @@ describe("panel-data", () => {
       "done:1",
       "canceled:7",
     ])
-    expect(openTaskCount(tasks)).toBe(6)
+    expect(openIssueCount(issues)).toBe(6)
   })
 
   it("extracts relative artifact paths", () => {
