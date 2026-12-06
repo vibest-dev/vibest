@@ -92,7 +92,7 @@ export default class Topbar extends View {
       vibestMachines: live.machines,
       panes: allPanes,
       herdrMachines: machines(),
-      localLoaded: this.feed.loaded && this.feed.state.note === "",
+      localLoaded: this.feed.state.note === "",
       startActive: start !== null,
     })
 
@@ -165,7 +165,7 @@ export default class Topbar extends View {
           vibestMachines: live.machines,
           panes: allPanes,
           herdrMachines: machines(),
-          localLoaded: this.feed.loaded && this.feed.state.note === "",
+          localLoaded: this.feed.state.note === "",
           startActive: start !== null,
         })
 

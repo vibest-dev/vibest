@@ -18,6 +18,7 @@ import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL, type VibestState } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestIssue } from "../../shared/vibest-source.ts"
 import {
+  type ProjectBundle,
   artifactRelPath,
   groupIssues,
   type InspectorTab,
@@ -31,17 +32,6 @@ import {
 } from "./panel-data.ts"
 
 const CLEAR = "#00000000"
-
-export interface ProjectBundle {
-  readonly memberKey: string
-  readonly directory: string
-  readonly machine: string
-  readonly loading: boolean
-  readonly issues: readonly VibestIssue[]
-  readonly issuesNote: string
-  readonly attention: readonly VibestAttention[]
-  readonly loadedAt: number
-}
 
 export interface InspectorUi {
   readonly tab: InspectorTab
@@ -280,35 +270,31 @@ const attentionCard = (
         ),
     )
     .when(replying, (el) =>
-      el
-        .child(
-          h_flex()
-            .gap(6)
-            .items_center()
-            .child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .h(26)
-                .px(8)
-                .flex()
-                .items_center()
-                .rounded(6)
-                .bg(t.background)
-                .border(1)
-                .border_color(t.border)
-                .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-                .child(Input.new(ui.replyInput).h_full().text_size(SMALL()).text_color(t.foreground)),
-            )
-            .child(
-              actionPill(t, `att-send-${item.id}`, ui.replySending ? "Sending…" : "Send", true, ui.replySending, (cx) =>
-                ui.submitReply(item.id, cx),
-              ),
+      el.child(
+        h_flex()
+          .gap(6)
+          .items_center()
+          .child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .h(26)
+              .px(8)
+              .flex()
+              .items_center()
+              .rounded(6)
+              .bg(t.background)
+              .border(1)
+              .border_color(t.border)
+              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+              .child(Input.new(ui.replyInput).h_full().text_size(SMALL()).text_color(t.foreground)),
+          )
+          .child(
+            actionPill(t, `att-send-${item.id}`, ui.replySending ? "Sending…" : "Send", true, ui.replySending, (cx) =>
+              ui.submitReply(item.id, cx),
             ),
-        )
-        .when(ui.replyError !== "", (errRow) =>
-          errRow.child(div().text_size(SMALL()).text_color(t.blocked).child(ui.replyError)),
-        ),
+          ),
+      ),
     )
 }
 

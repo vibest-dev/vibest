@@ -90,26 +90,31 @@ export default class Projects extends View implements ProjectsUi {
   archiveGroup(group: ProjectGroup, force = false): void {
     this.cx.spawn(async (task) => {
       for (const member of group.members) {
-        await archiveProject(member.project.id, member.machine, force).catch((err: Error) => {
-          if (!force && err instanceof VibestdError && err.tag === "ProjectArchiveRefused") {
-            this.pendingArchiveKey = group.key
-            openOverlay({
-              mod: "confirm",
-              kind: "dialog",
-              width: 420,
-              height: 185,
-              props: {
-                title: `Archive ${group.label}?`,
-                detail: `${err.message} Archive its live sessions too?`,
-                command: { name: "vibest-projects.confirm-archive" },
-              },
-            })
+        const refused = await archiveProject(member.project.id, member.machine, force).then(
+          (): null => null,
+          (err: Error) => err,
+        )
 
-            return
-          }
+        if (refused === null) continue
 
-          notify({ title: "Could not archive project", body: err.message, level: "error" })
-        })
+        if (!force && refused instanceof VibestdError && refused.tag === "ProjectArchiveRefused") {
+          this.pendingArchiveKey = group.key
+          openOverlay({
+            mod: "confirm",
+            kind: "dialog",
+            width: 420,
+            height: 185,
+            props: {
+              title: `Archive ${group.label}?`,
+              detail: `${refused.message} Archive its live sessions too?`,
+              command: { name: "vibest-projects.confirm-archive" },
+            },
+          })
+        } else {
+          notify({ title: "Could not archive project", body: refused.message, level: "error" })
+        }
+
+        break
       }
 
       if (startRequest()?.key === group.key) showTabs()

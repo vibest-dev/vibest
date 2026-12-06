@@ -8,15 +8,9 @@ import { type MachineMember, projectGroups } from "../../shared/project-groups.t
 import { focusedProjectTarget, readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import {
-  projectSnapshot,
-  replyAttention,
-  resolveAttention,
-  type ProjectSnapshot,
-  SharedVibestState,
-} from "../../shared/vibest-source.ts"
-import { activeProjectMember, type InspectorTab } from "./panel-data.ts"
-import { type InspectorUi, inspectorBadges, inspectorView, type ProjectBundle, shownGroup } from "./view.ts"
+import { projectSnapshot, replyAttention, resolveAttention, SharedVibestState } from "../../shared/vibest-source.ts"
+import { activeProjectMember, failedBundle, type InspectorTab, loadedBundle, type ProjectBundle } from "./panel-data.ts"
+import { type InspectorUi, inspectorBadges, inspectorView, shownGroup } from "./view.ts"
 
 const CLOCK_MS = 30_000
 
@@ -115,27 +109,12 @@ export default class Agents extends View {
     this.bundles.set(key, { ...existing, loading: true })
 
     this.cx.spawn(async (task) => {
-      const snap = await projectSnapshot(member.project.directory, member.machine).catch(
-        (err: Error): ProjectSnapshot => ({
-          issues: [],
-          attention: [],
-          error: err.message,
-        }),
+      const next = await projectSnapshot(member.project.directory, member.machine).then(
+        (snap) => loadedBundle(existing, snap, Date.now()),
+        (err: Error) => failedBundle(existing, err.message),
       )
 
-      const { issues, attention } = snap
-      const issuesNote = snap.error
-
-      this.bundles.set(key, {
-        memberKey: key,
-        directory: member.project.directory,
-        machine: member.machine,
-        loading: false,
-        issues,
-        issuesNote,
-        attention,
-        loadedAt: Date.now(),
-      })
+      this.bundles.set(key, next)
 
       this.inFlight.delete(key)
 
@@ -187,22 +166,24 @@ export default class Agents extends View {
     cx.notify()
 
     this.cx.spawn(async (task) => {
-      try {
-        await resolveAttention(member.project.directory, id, member.machine)
+      await resolveAttention(member.project.directory, id, member.machine).then(
+        () => {
+          if (this.replyingId === id) {
+            this.replyingId = null
+            this.replyInput.set_value("")
+            this.replyError = ""
+          }
 
-        if (this.replyingId === id) {
-          this.replyingId = null
-          this.replyInput.set_value("")
-          this.replyError = ""
-        }
+          this.refreshMember(member)
+        },
+        (err: Error) => {
+          const key = memberKeyOf(member)
 
-        this.refreshMember(member)
-      } catch (err) {
-        this.replyError = err instanceof Error ? err.message : String(err)
-      } finally {
-        this.replySending = false
-        task.notify()
-      }
+          this.bundles.set(key, failedBundle(this.bundles.get(key) ?? emptyBundle(member), err.message))
+        },
+      )
+      this.replySending = false
+      task.notify()
     })
   }
 

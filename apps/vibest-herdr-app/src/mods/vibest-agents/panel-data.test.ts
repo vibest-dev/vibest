@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
-import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
+import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import {
   activeProjectMember,
   artifactRelPath,
@@ -10,6 +10,9 @@ import {
   openIssueCount,
   projectOfflineMachines,
   sessionChipInfo,
+  failedBundle,
+  loadedBundle,
+  type ProjectBundle,
 } from "./panel-data.ts"
 
 const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => ({
@@ -132,5 +135,53 @@ describe("panel-data", () => {
       { name: "mac-mini", state: "unreachable", reason: "ssh timed out" },
     ])
     expect(projectOfflineMachines(null, machines)).toEqual([])
+  })
+})
+
+describe("reloading a project's issues", () => {
+  const issue: VibestIssue = {
+    id: "i1",
+    projectId: "p",
+    number: 1,
+    title: "t",
+    status: "todo" as const,
+    sessions: [],
+    artifacts: [],
+    createdAt: 0,
+    updatedAt: 0,
+  }
+
+  const item: VibestAttention = {
+    id: "a1",
+    projectId: "p",
+    sessionId: null,
+    issueId: null,
+    summary: "s",
+    createdAt: 0,
+    updatedAt: 0,
+    resolvedAt: null,
+  }
+
+  const empty: ProjectBundle = {
+    memberKey: "local:p",
+    directory: "/d",
+    machine: "local",
+    loading: true,
+    issues: [],
+    issuesNote: "",
+    attention: [],
+    loadedAt: 0,
+  }
+
+  it("keeps the shown issues and attention when a reload or a Dismiss fails, and says why", () => {
+    const shown = loadedBundle(empty, { issues: [issue], attention: [item] }, 5)
+    const failed = failedBundle({ ...shown, loading: true }, "vibest: timed out")
+
+    expect([failed.issues, failed.attention, failed.issuesNote, failed.loading]).toEqual([
+      [issue],
+      [item],
+      "vibest: timed out",
+      false,
+    ])
   })
 })

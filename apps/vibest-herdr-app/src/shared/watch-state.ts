@@ -2,10 +2,6 @@ import type { ProjectRow, WatchEvent, WatchSession } from "@vibest/protocol/sche
 
 import { LOCAL, type VibestMachine, type VibestProject, type VibestSession, type VibestState } from "./vibest-model.ts"
 
-type WireProject = ProjectRow
-
-type WireSession = WatchSession
-
 type Tag = WatchEvent["_tag"]
 
 type EventOf = { readonly [T in Tag]: Extract<WatchEvent, { readonly _tag: T }> }
@@ -24,7 +20,7 @@ export interface WatchFrame {
 
 export const emptyState = (note: string): VibestState => ({ projects: [], sessions: [], machines: [], note })
 
-const project = (p: WireProject, now: number): VibestProject => ({
+const project = (p: ProjectRow, now: number): VibestProject => ({
   id: p.id,
   machine: p.machine ?? LOCAL,
   directory: p.directory ?? "",
@@ -42,14 +38,14 @@ const herdrAddress = (t: WireTerminal, sessionMachine: string | undefined): stri
   return machine === undefined || address.includes("/") ? address : `${machine}/${address}`
 }
 
-const branchOf = (git: WireSession["git"]): string =>
+const branchOf = (git: WatchSession["git"]): string =>
   (git?.branch ?? "")
     .split("\n")
     .map((line) => line.split("=").at(-1) ?? "")
     .filter((branch) => branch !== "")
     .join(", ")
 
-const session = (s: WireSession): VibestSession => ({
+const session = (s: WatchSession): VibestSession => ({
   id: s.id,
   projectId: s.projectId,
   machine: s.machine ?? LOCAL,

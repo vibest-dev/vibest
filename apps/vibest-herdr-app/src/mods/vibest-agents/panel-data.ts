@@ -1,8 +1,34 @@
 import type { MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
 import type { VibestMachine, VibestSession } from "../../shared/vibest-model.ts"
-import type { VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
+import type { ProjectSnapshot, VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 
 export type { InspectorTab } from "../../shared/panel-tabs.ts"
+
+export interface ProjectBundle {
+  readonly memberKey: string
+  readonly directory: string
+  readonly machine: string
+  readonly loading: boolean
+  readonly issues: readonly VibestIssue[]
+  readonly issuesNote: string
+  readonly attention: readonly VibestAttention[]
+  readonly loadedAt: number
+}
+
+export const loadedBundle = (bundle: ProjectBundle, snap: ProjectSnapshot, now: number): ProjectBundle => ({
+  ...bundle,
+  loading: false,
+  issues: snap.issues,
+  attention: snap.attention,
+  issuesNote: "",
+  loadedAt: now,
+})
+
+export const failedBundle = (bundle: ProjectBundle, message: string): ProjectBundle => ({
+  ...bundle,
+  loading: false,
+  issuesNote: message,
+})
 
 export const activeProjectMember = (
   group: ProjectGroup | null | undefined,

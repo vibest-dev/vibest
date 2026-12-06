@@ -217,7 +217,6 @@ export const resolveAttention = async (directory: string, id: string, machine: s
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
   readonly attention: VibestAttention[]
-  readonly error: string
 }
 
 export const projectSnapshot = async (directory: string, machine: string): Promise<ProjectSnapshot> => {
@@ -226,7 +225,7 @@ export const projectSnapshot = async (directory: string, machine: string): Promi
     cli<VibestAttention[]>(["attention", "ls"], directory, machine),
   ])
 
-  return { issues: issues ?? [], attention: attention ?? [], error: "" }
+  return { issues: issues ?? [], attention: attention ?? [] }
 }
 
 const STATE = "vibest.state"
@@ -253,14 +252,18 @@ export class SharedVibestState {
 
 export class VibestFeed {
   state: VibestState = { ...sharedState(String(shared(STATE) ?? "")), note: CONNECTING }
-  loaded = false
 
   start(cx: AsyncContext): void {
+    this.set(cx, this.state)
+    this.follow(cx)
+  }
+
+  follow(cx: AsyncContext): void {
     cx.spawn(async (task) => {
       await this.watch(task).catch((error: Error) =>
         this.set(task, { ...this.state, note: `vibestd: ${error.message}` }),
       )
-      task.timer.after(RETRY_MS, (again) => this.start(again))
+      task.timer.after(RETRY_MS, (again) => this.follow(again))
     })
   }
 
@@ -294,8 +297,6 @@ export class VibestFeed {
         const frames = sse.push(bytes)
 
         if (frames.length > 0) {
-          if (frames.some((frame) => frame.result?.some((event) => "projects" in event))) this.loaded = true
-
           this.set(
             cx,
             frames.reduce((state, frame) => applyFrame(state, frame, Date.now()), this.state),
