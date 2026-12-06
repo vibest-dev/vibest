@@ -65,7 +65,7 @@ interface FakeSentMessage {
 }
 
 interface FakeSpawnCall {
-  readonly agent: string
+  readonly agent: string | undefined
   readonly prompt: string
   readonly request?: string | undefined
 }

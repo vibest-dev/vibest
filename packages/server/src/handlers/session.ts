@@ -36,9 +36,10 @@ import * as CallerChecks from "./caller.ts"
 import type { MethodOf } from "./caller.ts"
 import { byOf, Routing } from "./remote.ts"
 
-const DEFAULT_AGENT = "coordinator"
-
-const rootAgent = (id: string, named: boolean | undefined) => ({ id, named: named === true })
+const rootAgent = (id: string | undefined, named: boolean | undefined) => ({
+  id,
+  named: named === true && id !== undefined,
+})
 
 type ResolvedEndpoint =
   | { readonly local: true; readonly id: string; readonly remoteId: string }
@@ -524,7 +525,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
             model: input.model,
             focus: Predicate.isTagged(caller, "Ui") ? false : (input.focus ?? true),
             runtime: input.runtime,
-            agent: rootAgent(input.agent ?? DEFAULT_AGENT, input.agentNamed),
+            agent: rootAgent(input.agent, input.agentNamed),
           })
         }).pipe(
           Effect.catchTag("SessionRunning", (e) =>
@@ -557,12 +558,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
           }
 
           if (agent !== undefined || agentNamed === true)
-            yield* sessionLaunch.checkAgent(
-              project.id,
-              sessionId,
-              fresh === true,
-              rootAgent(agent ?? DEFAULT_AGENT, agentNamed),
-            )
+            yield* sessionLaunch.checkAgent(project.id, sessionId, fresh === true, rootAgent(agent, agentNamed))
 
           const hasRoot = (yield* sessionStore.latestRoot(project.id)) !== undefined
 

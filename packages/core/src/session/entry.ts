@@ -59,7 +59,7 @@ const ROOT_FIRST_INPUT =
   "The user has opened this conversation and has not given a task yet. Wait for the user's instructions."
 
 export interface RootAgent {
-  readonly id: string
+  readonly id: string | undefined
   readonly named: boolean
 }
 
@@ -130,6 +130,8 @@ const make = Effect.gen(function* () {
         }),
       )
     const id = isNew ? requested.id : current.agent
+
+    if (id === undefined) return Effect.succeed({ id, definition: undefined, isNew })
     const definition = agents.find(id)
 
     return definition === undefined ? Effect.fail(unknownAgent(id, agents)) : Effect.succeed({ id, definition, isNew })
@@ -148,7 +150,10 @@ const make = Effect.gen(function* () {
     readonly runtime: string | undefined
   }) =>
     Effect.gen(function* () {
-      const ownLaunch = input.agent.isNew ? definitionLaunch(input.agent.definition, input) : undefined
+      const ownLaunch =
+        input.agent.isNew && input.agent.definition !== undefined
+          ? definitionLaunch(input.agent.definition, input)
+          : undefined
 
       return yield* plugins.start(
         {
@@ -279,7 +284,6 @@ const make = Effect.gen(function* () {
     const { projectId: id, root, at, fresh } = input
     const current = yield* targetSession(id, input.sessionId, fresh)
     const chosenAgent = yield* rootAgent(current, fresh, input.agent)
-    const agent = chosenAgent.id
 
     const decision = yield* decide({
       root,
@@ -291,6 +295,12 @@ const make = Effect.gen(function* () {
       machine: at.id,
       runtime: input.runtime,
     })
+
+    const agent = decision.agent ?? chosenAgent.id
+
+    if (agent === undefined) return yield* new LaunchFailed({ message: "no agent was chosen" })
+
+    if (agents.find(agent) === undefined) return yield* unknownAgent(agent, agents)
 
     if (decision.runtime === undefined) {
       const loaded = (yield* runtimes.all).map((h) => h.id)
@@ -485,7 +495,11 @@ const make = Effect.gen(function* () {
     const rt = yield* runtimes.route(kind)
     yield* runtimes.online(rt)
     const chosenHarness = decision.harness
-    const agent = chosenAgent.id
+    const agent = decision.agent ?? chosenAgent.id
+
+    if (agent === undefined) return yield* new LaunchFailed({ message: "no agent was chosen" })
+
+    if (agents.find(agent) === undefined) return yield* unknownAgent(agent, agents)
 
     const routing =
       Object.keys(decision.decidedBy).length === 0

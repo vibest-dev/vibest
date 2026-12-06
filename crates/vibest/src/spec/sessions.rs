@@ -1,4 +1,4 @@
-use super::{ArgSpec, CommandSpec, Count, DefaultValue, FlagSpec, ParamSpec, TEXT_DESC, ValueKind};
+use super::{ArgSpec, CommandSpec, Count, FlagSpec, ParamSpec, TEXT_DESC, ValueKind};
 
 const ID_DESC: &str = "A session id (ses_…), or a unique prefix of one";
 const SESSION_ID: ArgSpec = ArgSpec::required_string("id", ID_DESC);
@@ -30,7 +30,7 @@ pub const ENTRY_PARAMS: &[ParamSpec] = &[
     )),
     ParamSpec::Flag(FlagSpec::optional_string(
         "agent",
-        "The agent definition a new entry conversation runs as (default coordinator; see vibest agent ls). A conversation keeps the agent it started with: naming another needs --new",
+        "The agent definition a new entry conversation runs as (see vibest agent ls). Leave it out for the default. A conversation keeps the agent it started with: naming another needs --new",
     )),
     ParamSpec::Flag(SESSION_FLAG),
     ParamSpec::Flag(
@@ -97,11 +97,9 @@ const RUN_PARAMS: &[ParamSpec] = &[
         "project",
         "With --machine: the project of that machine to run in, by its id (or a unique prefix of at least 8 characters) or its folder name; it must still hold this project's repositories at these commits. Needed when that machine has several such projects",
     )),
-    ParamSpec::Flag(FlagSpec::new(
+    ParamSpec::Flag(FlagSpec::optional_string(
         "agent",
-        "The agent definition: its system prompt and tool rules. An unknown id lists the registered ones. Default: general",
-        ValueKind::String,
-        Count::Default(DefaultValue::Text("general")),
+        "The agent definition: its system prompt and tool rules. An unknown id lists the registered ones. Leave it out for the default",
     )),
     ParamSpec::Flag(FlagSpec::repeated_string(
         "file",

@@ -15,6 +15,7 @@ export type StartInput = Omit<VibestPlugin.SessionStartBefore, "subscriptions" |
 
 export interface SpawnDecision extends Routing {
   readonly prompt: string
+  readonly agent: string | undefined
   readonly harness: string | undefined
   readonly provider: string | undefined
   readonly model: string | undefined
@@ -22,10 +23,17 @@ export interface SpawnDecision extends Routing {
   readonly runtime: string | undefined
 }
 
+export interface StartFallback {
+  readonly harness?: string | undefined
+  readonly provider?: string | undefined
+  readonly model?: string | undefined
+}
+
 export interface Interface {
   readonly start: (
     input: StartInput,
     decidedBy?: Readonly<Record<string, string>>,
+    fallback?: StartFallback,
   ) => Effect.Effect<SpawnDecision, SessionRefused | PluginsNotActive>
   readonly guard: (event: VibestPlugin.SessionToolExecuteBefore) => Effect.Effect<string | undefined>
   readonly list: Effect.Effect<ReadonlyArray<PluginInfo>>

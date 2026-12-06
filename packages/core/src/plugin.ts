@@ -6,6 +6,7 @@ import { Bounded } from "@vibest/util/bounded"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Clock, Context, Duration, Effect, Exit, Latch, Layer, Option, Predicate, Queue, Scope, Stream } from "effect"
 
+import { definitionLaunch } from "./agent/launch.ts"
 import { Agents } from "./agent/registry.ts"
 import { Bus } from "./bus.ts"
 import { PlatformNode } from "./effect/platform.ts"
@@ -14,7 +15,14 @@ import { Subscriptions } from "./harness/subscriptions.ts"
 import { errorMessage, Hooks } from "./plugin/hooks.ts"
 import * as PluginHost from "./plugin/host.ts"
 import * as Registry from "./plugin/registry.ts"
-import { Service, type StartInput, type MachineHook, type PluginNote, type SpawnDecision } from "./plugin/service.ts"
+import {
+  Service,
+  type StartFallback,
+  type StartInput,
+  type MachineHook,
+  type PluginNote,
+  type SpawnDecision,
+} from "./plugin/service.ts"
 import { type AnyPlugin, type Candidate, keyOf, openSources, PluginLoader, pluginLoaderNode } from "./plugin/sources.ts"
 import { supervise } from "./plugin/supervisor.ts"
 import { logFailure } from "./reactor.ts"
@@ -34,7 +42,7 @@ export { DEBOUNCE, RECHECK } from "./plugin/supervisor.ts"
 
 export { errorMessage }
 
-export type { Interface, MachineHook, PluginNote, SpawnDecision, StartInput } from "./plugin/service.ts"
+export type { Interface, MachineHook, PluginNote, SpawnDecision, StartFallback, StartInput } from "./plugin/service.ts"
 
 export { Service } from "./plugin/service.ts"
 
@@ -99,7 +107,7 @@ const info = (slot: Slot): PluginInfo => {
   }
 }
 
-const ROUTE = ["prompt", "harness", "provider", "model", "machine", "runtime"] as const
+const ROUTE = ["prompt", "harness", "provider", "model", "machine", "runtime", "agent"] as const
 const REQUIRED: ReadonlyArray<(typeof ROUTE)[number]> = ["prompt", "machine"]
 
 const routed = (before: VibestPlugin.SessionStartBefore, after: VibestPlugin.SessionStartBefore) =>
@@ -195,6 +203,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     const subscriptions = yield* Subscriptions.Service
     const runtimes = yield* Runtimes.Service
     const hooks = yield* Hooks.Service
+    const agents = yield* Agents.Service
     const contextFor = yield* PluginHost.make
 
     const setUp = Effect.fnUntraced(function* (candidate: Loaded, stats: Stats) {
@@ -407,6 +416,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     const start = Effect.fn("Plugins.start")(function* (
       input: StartInput,
       decidedBefore?: Readonly<Record<string, string>>,
+      fallback?: StartFallback,
     ) {
       const trace: Array<TraceEntry> = []
       const entries = yield* admit("session.start.before")
@@ -428,8 +438,41 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         const route = (draft: VibestPlugin.SessionStartBefore, plugin: string) => {
           const fields = routed(event, draft)
           const values = Object.fromEntries(fields.map((field) => [field, structuredClone(draft[field])]))
-          const changes = fields.map((field) => decide(field, event[field], values[field], plugin, decidedBy))
+
+          const changes = fields.map((field) =>
+            field === "agent"
+              ? {
+                  field,
+                  ...(event[field] !== undefined && { from: event[field] }),
+                  ...(values[field] !== undefined && { to: values[field] }),
+                }
+              : decide(field, event[field], values[field], plugin, decidedBy),
+          )
+
           Object.assign(event, values)
+
+          const definition =
+            event.agent === undefined || event.harness !== undefined ? undefined : agents.find(event.agent)
+
+          const launch = definition === undefined ? undefined : definitionLaunch(definition, event)
+
+          if (launch !== undefined) {
+            event.harness = launch.choice.harness
+            event.provider = launch.choice.provider
+            event.model = launch.choice.model
+            Object.assign(decidedBy, launch.decidedBy)
+          } else if (
+            event.agent !== undefined &&
+            event.harness === undefined &&
+            fallback?.harness !== undefined &&
+            fallback.harness !== ""
+          ) {
+            event.harness = fallback.harness
+
+            if (event.provider === undefined) event.provider = fallback.provider
+
+            if (event.model === undefined) event.model = fallback.model
+          }
 
           return changes
         }
@@ -440,6 +483,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
 
         return {
           prompt: event.prompt,
+          agent: event.agent,
           harness: event.harness,
           provider: event.provider,
           model: event.model,

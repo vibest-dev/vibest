@@ -228,6 +228,7 @@ describe("plugins: spawn hook", () => {
       assert.deepStrictEqual(
         s.trace.map((t) => [t.plugin, t.outcome]),
         [
+          ["vibest.agent", "ok"],
           ["vibest.runtime-choice", "ok"],
           ["current", "ok"],
         ],

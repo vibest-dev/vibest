@@ -3032,7 +3032,8 @@ pub struct RemoteSpawnRequest {
     pub project: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repositories: Option<Vec<RemoteSpawnRequestRepositoriesItem>>,
-    pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
     pub prompt: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness: Option<String>,
@@ -3453,7 +3454,8 @@ pub struct SessionClaimRequest {
     pub session_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub harness: Option<String>,
-    pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
     #[serde(rename = "agentNamed")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_named: Option<bool>,
@@ -3661,7 +3663,8 @@ pub struct SessionSpawnRequest {
     pub model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub env: Option<BTreeMap<String, String>>,
-    pub agent: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
     #[serde(rename = "callerEnv")]
     pub caller_env: BTreeMap<String, String>,
     #[serde(rename = "runtimeSession")]

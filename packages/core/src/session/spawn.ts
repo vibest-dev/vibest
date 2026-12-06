@@ -103,7 +103,7 @@ export interface SpawnInput {
   readonly provider?: string | undefined
   readonly model?: string | undefined
   readonly env?: Record<string, string> | undefined
-  readonly agent: string
+  readonly agent?: string | undefined
   readonly share?: string | undefined
   readonly runtime?: string | undefined
   readonly parentSessionId?: string | undefined
@@ -226,17 +226,29 @@ export const make = Effect.gen(function* () {
       if (input.parentSessionId === undefined && input.origin?.reportTo === undefined)
         return yield* new NoCallingSession()
       const root = input.root
-      const agent = input.agent
-      const definition = agents.find(agent)
+      const namedAgent = input.agent
+      const namedDefinition = namedAgent === undefined ? undefined : agents.find(namedAgent)
 
-      if (definition === undefined) return yield* unknownAgent(agent, agents)
-      const ownLaunch = definitionLaunch(definition, input)
+      if (namedAgent !== undefined && namedDefinition === undefined) return yield* unknownAgent(namedAgent, agents)
+
+      const ownLaunch = namedDefinition === undefined ? undefined : definitionLaunch(namedDefinition, input)
 
       const parent =
         input.parentSessionId === undefined ? undefined : yield* sessionStore.getSession(input.parentSessionId)
 
       const parentRuntime = parent === undefined ? undefined : runtimeOf(parent) || undefined
-      const from = input.harness !== undefined || ownLaunch !== undefined ? undefined : parent
+
+      const from =
+        namedAgent === undefined || input.harness !== undefined || ownLaunch !== undefined ? undefined : parent
+
+      const inherit =
+        namedAgent === undefined && input.harness === undefined && parent !== undefined
+          ? {
+              harness: harnessIdOf(parent),
+              provider: parent.process?.provider ?? undefined,
+              model: parent.process?.model ?? undefined,
+            }
+          : undefined
 
       const namedShare =
         input.runtime === undefined && input.share !== undefined
@@ -293,8 +305,8 @@ export const make = Effect.gen(function* () {
       const decision = yield* plugins.start(
         {
           project: root,
-          agent,
-          parentSessionId: input.parentSessionId,
+          agent: namedAgent,
+          parentSessionId: input.parentSessionId ?? input.origin?.reportTo,
           prompt: withAttachedFiles(input.prompt, files),
           files,
           harness: ownLaunch?.choice.harness ?? input.harness ?? (from === undefined ? undefined : harnessIdOf(from)),
@@ -310,7 +322,12 @@ export const make = Effect.gen(function* () {
           machines: yield* machinesListing,
         },
         ownLaunch?.decidedBy,
+        inherit,
       )
+
+      const agent = decision.agent ?? namedAgent
+
+      if (agent === undefined || agents.find(agent) === undefined) return yield* unknownAgent(agent ?? "", agents)
 
       const { provider, model } = decision
 
@@ -325,9 +342,13 @@ export const make = Effect.gen(function* () {
       const target = input.machine.id === decision.machine.id ? input.machine.target : undefined
       const runtimeKind = rt.id
 
+      const inheritedSource = from ?? (inherit === undefined ? undefined : parent)
+
       const inheritedFrom =
-        from !== undefined && Object.keys(decision.decidedBy).length === 0 && decision.harness === harnessIdOf(from)
-          ? from.id
+        inheritedSource !== undefined &&
+        Object.keys(decision.decidedBy).length === 0 &&
+        decision.harness === harnessIdOf(inheritedSource)
+          ? inheritedSource.id
           : undefined
 
       const routed = (e: HarnessUnavailable) =>

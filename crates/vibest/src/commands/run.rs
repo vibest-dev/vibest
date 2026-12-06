@@ -46,7 +46,7 @@ pub struct RunCommand {
     pub runtime: Option<String>,
     pub machine: Option<String>,
     pub project: Option<String>,
-    pub agent: String,
+    pub agent: Option<String>,
     pub files: Vec<String>,
     pub from: Vec<String>,
     pub to: Vec<String>,
@@ -90,7 +90,7 @@ pub fn from_values(values: &Values) -> Option<RunCommand> {
         runtime: values.flag_string("runtime"),
         machine: non_empty_machine(values)?,
         project: values.flag_string("project"),
-        agent: values.flag_string("agent")?,
+        agent: values.flag_string("agent"),
         files: values.flag_list("file"),
         from: values.flag_list("from"),
         to: values.flag_list("to"),
@@ -310,7 +310,7 @@ mod tests {
         let single = parse(&["fix the bug"]).expect("parse single");
         assert_eq!(single.harness, None);
         assert_eq!(single.prompt, "fix the bug");
-        assert_eq!(single.agent, "general");
+        assert_eq!(single.agent, None);
         assert_eq!(single.env, None);
 
         let argv: Vec<&str> = "claude --title Bug --provider anthropic --model opus --env FOO=bar --env=BAZ=a=b --share ses_1 --runtime hc --machine mini --project prj_12345678 --agent reviewer --file a.txt --file=b.txt --from ses_a --to ses_b --with ses_c --task T-1 --session rt_1 -- -prompt"
@@ -333,7 +333,7 @@ mod tests {
         assert_eq!(full.runtime.as_deref(), Some("hc"));
         assert_eq!(full.machine.as_deref(), Some("mini"));
         assert_eq!(full.project.as_deref(), Some("prj_12345678"));
-        assert_eq!(full.agent, "reviewer");
+        assert_eq!(full.agent, Some("reviewer".to_string()));
         assert_eq!(full.files, vec!["a.txt", "b.txt"]);
         assert_eq!(full.from, vec!["ses_a"]);
         assert_eq!(full.to, vec!["ses_b"]);

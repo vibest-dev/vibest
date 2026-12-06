@@ -139,5 +139,15 @@ export const agentPlugin = Plugin.define({
         editor.add(coordinator)
         editor.add(general)
       })
-      .pipe(Effect.asVoid),
+      .pipe(
+        Effect.andThen(
+          ctx.session.hook("start.before", (event) =>
+            Effect.sync(() => {
+              if (event.agent !== undefined) return
+              event.agent = event.parentSessionId === undefined ? coordinator.id : general.id
+            }),
+          ),
+        ),
+        Effect.asVoid,
+      ),
 })

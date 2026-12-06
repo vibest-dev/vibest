@@ -86,7 +86,7 @@ export interface HarnessOption {
 
 interface SessionContext {
   readonly project: string
-  readonly agent: string
+  agent: string | undefined
   readonly parentSessionId: string | undefined
   readonly harnesses: ReadonlyArray<HarnessOption>
   readonly subscriptions: ReadonlyArray<Subscription>
