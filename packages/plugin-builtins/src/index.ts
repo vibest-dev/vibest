@@ -46,11 +46,15 @@ const savedHarness = (home: string, parseJsonc: (text: string) => Schema.Json) =
     )
   })
 
-export const pre = (home: string, parseJsonc: (text: string) => Schema.Json) =>
+export const pre = (
+  home: string,
+  parseJsonc: (text: string) => Schema.Json,
+  readTranscript: (file: string) => string,
+) =>
   Effect.gen(function* () {
     const pi = yield* piPlugin
     const claude = yield* claudePlugin
-    const agy = yield* agyPlugin
+    const agy = yield* agyPlugin(readTranscript)
     const grok = yield* grokPlugin
     const agentFiles = yield* agentFilesPlugin(home)
     const defaultHarness = yield* savedHarness(home, parseJsonc)

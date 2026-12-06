@@ -208,7 +208,7 @@ if (method !== "build" && !(await Bun.file(path.join(harnesses, "pi/extension.mj
   }
 }
 
-for (const built of [binary, path.join(harnesses, "pi/extension.mjs"), path.join(harnesses, "pi/presentation.mjs")]) {
+for (const built of [binary, path.join(harnesses, "pi/extension.mjs")]) {
   if (!(await Bun.file(built).exists())) {
     console.error(`no ${built}; run pnpm run build first`)
     process.exit(1)

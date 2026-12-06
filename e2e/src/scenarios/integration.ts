@@ -240,7 +240,6 @@ const checks: ReadonlyArray<Check> = [
     run: async () => {
       for (const file of [
         "pi/extension.mjs",
-        "pi/presentation.mjs",
         "claude/.claude-plugin/plugin.json",
         "claude/hooks/register.mjs",
         "agy/vibest/plugin.json",

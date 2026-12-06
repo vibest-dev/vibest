@@ -8,7 +8,7 @@ import { piSubscription } from "./subscriptions/pi.ts"
 
 export const piPlugin = harnessPlugin(pi, piSubscription)
 export const claudePlugin = harnessPlugin(claude, claudeSubscription)
-export const agyPlugin = harnessPlugin(agy)
+export const agyPlugin = (readTranscript: (file: string) => string) => harnessPlugin(agy(readTranscript))
 export const grokPlugin = harnessPlugin(grok)
 
 export { agy, claude, grok, pi }

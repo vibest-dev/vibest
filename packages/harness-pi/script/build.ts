@@ -9,7 +9,7 @@ process.chdir(root)
 const version = JSON.parse(await Bun.file("package.json").text()).version
 
 const result = await Bun.build({
-  entrypoints: [path.join(root, "src/extension.ts"), path.join(root, "src/presentation.ts")],
+  entrypoints: [path.join(root, "src/extension.ts")],
   outdir,
   naming: "[name].mjs",
   target: "node",

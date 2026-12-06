@@ -212,8 +212,13 @@ vibestd points at the install's `harnesses`, so an update does not break the ent
 `hook.sh` with the plugin root as working directory: `SessionStart` (agy runs it after the first input, with the
 `conversationId`) and `PreInvocation` (before each model call) post to `POST /api/hook/agy/prompt` on `$VIBEST_HOME/vibest.sock`, which records
 the conversation and opens or accepts the execution as working; `Stop` posts to `POST /api/hook/agy/execution-end`, the
-execution end, `failed` when agy names an `error`, with no reply text (agy's `Stop` carries none; `vibest peek` shows the
-answer). Hooks carry no marker for agy's own subagents, which run their own conversations in the same process: `hook.sh`
+execution end, `failed` when agy names an `error`. The reply is not in the `Stop` payload: vibestd reads the `transcriptPath`
+that this `Stop` names, on the machine that received the hook (a session on another machine keeps its transcript there, and
+the hook is posted to that machine's `vibest.sock`). The reply is reset on each `MODEL` `PLANNER_RESPONSE` after the last `USER_INPUT`: the step's `content` when it
+is `DONE`, has no `tool_calls`, and `content` is a string, and empty otherwise. It is empty, and the execution still ends,
+when that path is missing, relative, unreadable, or the file is not in that shape, so an agy format change shows as no
+reply rather than the wrong text. `vibest peek` still shows the terminal. Hooks carry no marker for agy's own
+subagents, which run their own conversations in the same process: `hook.sh`
 forwards `prompt` and `stop` only for the first conversation the process reports (kept in
 `$TMPDIR/vibest-agy-<session>-<process>`). agy fires no `Stop` when the person presses Esc; on herdr the execution then
 becomes `lost` after 10 s of idle, on herdr-core it stays open until the next `Stop` or `vibest interrupt`. vibest writes

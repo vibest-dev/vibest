@@ -253,6 +253,12 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.3.4(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.0))
 
+  apps/vibest-herdr-app:
+    dependencies:
+      '@vibest/protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
+
   e2e:
     dependencies:
       '@vibest/cli':
