@@ -1,7 +1,6 @@
 import { h_flex, Input, type InputState, v_flex } from "gpui-base"
 import { type Context, div, type Element, type FocusHandle, image, type KeyEvent, svg } from "gpui-kit"
 
-import { markdownView } from "../../shared/file-editor.ts"
 import { harnessVisual } from "../../shared/harness-visual.ts"
 import { icon, ICON, SMALL_ICON } from "../../shared/icon-button.ts"
 import { COMPACT_ROW, PANE_INSET, PANE_TEXT_X, PANE_TEXT_Y, ROW_X, ROW_Y } from "../../shared/metrics.ts"
@@ -17,7 +16,7 @@ import { relativeTime, type Selected, showSession, statusLabel } from "../../sha
 import { SMALL, TEXT } from "../../shared/text-size.ts"
 import type { Theme } from "../../shared/theme-colors.ts"
 import { LOCAL, type VibestState } from "../../shared/vibest-model.ts"
-import type { VibestAttention, VibestProjectInfo, VibestIssue } from "../../shared/vibest-source.ts"
+import type { VibestAttention, VibestIssue } from "../../shared/vibest-source.ts"
 import {
   artifactRelPath,
   groupIssues,
@@ -41,9 +40,6 @@ export interface ProjectBundle {
   readonly issues: readonly VibestIssue[]
   readonly issuesNote: string
   readonly attention: readonly VibestAttention[]
-  readonly info: VibestProjectInfo | null
-  readonly notes: string | null
-  readonly docsError: string
   readonly loadedAt: number
 }
 
@@ -61,7 +57,6 @@ export interface InspectorUi {
   toggleReply(id: string, cx: Context): void
   submitReply(id: string, cx: Context): void
   dismissAttention(id: string, cx: Context): void
-  openArtifact(relPath: string): void
 }
 
 export const shownGroup = (groups: readonly ProjectGroup[], chosen: Selected | null): Selected | null => {
@@ -155,8 +150,7 @@ const chipButton = (
   id: string,
   label: string,
   leadIcon: string | null,
-  clickable: boolean,
-  onClick: (cx: Context) => void,
+  onClick: ((cx: Context) => void) | null,
 ): Element =>
   h_flex()
     .id(id)
@@ -170,14 +164,14 @@ const chipButton = (
     .border_color(t.border)
     .bg(t.hover)
     .text_size(SMALL())
-    .text_color(clickable ? t.muted : t.dim)
-    .when(clickable, (el) =>
+    .text_color(onClick === null ? t.dim : t.muted)
+    .when(onClick !== null, (el) =>
       el
         .cursor_pointer()
         .hover((s) => s.bg(t.selected).text_color(t.foreground))
         .on_click((_e, cx) => {
           cx.stop_propagation()
-          onClick(cx)
+          onClick!(cx)
         }),
     )
     .when(leadIcon !== null, (el) => el.child(svg(icon(leadIcon!)).size(SMALL_ICON).flex_none().text_color(t.dim)))
@@ -264,10 +258,7 @@ const attentionCard = (
                 `att-ses-${item.id}`,
                 linkedSession!.label,
                 "terminal",
-                Boolean(linkedSession!.session?.terminal),
-                () => {
-                  if (linkedSession!.session) showSession(linkedSession!.session, group)
-                },
+                linkedSession!.session?.terminal ? () => showSession(linkedSession!.session!, group) : null,
               ),
             ),
           ),
@@ -321,7 +312,7 @@ const attentionCard = (
     )
 }
 
-const issueRow = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
+const issueRow = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined): Element => {
   const hasLinks = issue.sessions.length > 0 || issue.artifacts.length > 0
 
   return v_flex()
@@ -361,21 +352,14 @@ const issueRow = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined,
                 `issue-ses-${issue.id}-${idx}`,
                 info.label,
                 "terminal",
-                Boolean(info.session?.terminal),
-                () => {
-                  if (info.session) showSession(info.session, group)
-                },
+                info.session?.terminal ? () => showSession(info.session!, group) : null,
               )
             }),
           )
           .children(
-            issue.artifacts.map((ref, idx) => {
-              const rel = artifactRelPath(ref)
-
-              return chipButton(t, `issue-art-${issue.id}-${idx}`, rel ?? ref, "file-text", rel !== null, () => {
-                if (rel !== null) ui.openArtifact(rel)
-              })
-            }),
+            issue.artifacts.map((ref, idx) =>
+              chipButton(t, `issue-art-${issue.id}-${idx}`, artifactRelPath(ref) ?? ref, "file-text", null),
+            ),
           ),
       ),
     )
@@ -449,7 +433,7 @@ const issueSection = (t: Theme, g: IssueGroup, group: ProjectGroup | undefined, 
         )
         .child(String(g.issues.length)),
     )
-    .when(open, (el) => el.children(g.issues.map((issue) => issueRow(t, issue, group, ui))))
+    .when(open, (el) => el.children(g.issues.map((issue) => issueRow(t, issue, group))))
 }
 
 const issuesBody = (
@@ -514,38 +498,13 @@ const issuesBody = (
     .children(groups.map((g) => issueSection(t, g, group, ui)))
 }
 
-const notesBody = (
-  t: Theme,
-  group: ProjectGroup | undefined,
-  member: MachineMember | null,
-  bundle: ProjectBundle | null,
-): Element => {
-  if (!group || !member) {
-    return div()
-      .px(PANE_TEXT_X)
-      .py(PANE_TEXT_Y)
-      .text_size(TEXT())
-      .text_color(t.muted)
-      .child("No vibest project selected.")
-  }
-
-  const notes = bundle?.notes ?? null
-  const loading = !bundle || (bundle.loading && bundle.loadedAt === 0)
-  const error = bundle?.docsError ?? ""
-
-  if (notes !== null && notes.trim() !== "") {
-    return markdownView(`notes-${bundle?.memberKey ?? member.project.id}`, notes, t.foreground)
-  }
-
-  const message = loading ? "Loading…" : error !== "" ? error : "No notes yet."
-
-  return div()
+const notesBody = (t: Theme): Element =>
+  div()
     .px(PANE_TEXT_X)
     .py(PANE_TEXT_Y)
     .text_size(TEXT())
-    .text_color(loading ? t.dim : t.muted)
-    .child(message)
-}
+    .text_color(t.muted)
+    .child("Project notes are not available in this panel yet.")
 
 const inspectorBody = (
   t: Theme,
@@ -562,7 +521,7 @@ const inspectorBody = (
     case "issues":
       return issuesBody(t, shown?.group, member, bundle, ui)
     case "notes":
-      return notesBody(t, shown?.group, member, bundle)
+      return notesBody(t)
   }
 }
 

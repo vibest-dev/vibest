@@ -95,23 +95,6 @@ export interface VibestAttention {
   readonly resolvedAt: number | null
 }
 
-export interface VibestProjectInfo {
-  readonly directory: string
-  readonly preferences: string
-  readonly notes: string
-  readonly memories: string
-  readonly artifacts: string
-}
-
-interface RawProjectInfo {
-  readonly directory: string
-  readonly preferences: string
-  readonly notes?: string
-  readonly docs?: string
-  readonly memories: string
-  readonly artifacts: string
-}
-
 const REMOTE_MS = 60_000
 
 interface RemoteReply<T> {
@@ -219,56 +202,19 @@ export const resolveAttention = async (directory: string, id: string, machine: s
   await cli<object>(["attention", "resolve", id], directory, machine)
 }
 
-const SNAPSHOT = String.raw`export PATH="$HOME/.bun/bin:$HOME/.local/bin:$PATH"
-part() { if out=$("$@" 2>&1); then printf '%s' "$out"; else printf 'ERR %s' "$(printf '%s' "$out" | tail -n 1)"; fi; printf '\036'; }
-part vibest issue ls
-part vibest attention ls
-info=$(vibest project get 2>/dev/null)
-case "$info" in "{"*) ;; *) info=$(vibest project info 2>/dev/null) ;; esac
-printf '%s\036' "$info"
-notes=$(printf '%s' "$info" | sed -n 's/.*"notes":"\([^"]*\)".*/\1/p')
-if [ -n "$notes" ] && [ -f "$notes" ]; then cat "$notes"; else printf '\035'; fi`
-
 export interface ProjectSnapshot {
   readonly issues: VibestIssue[]
   readonly attention: VibestAttention[]
-  readonly info: VibestProjectInfo | null
-  readonly notes: string | null
   readonly error: string
 }
 
-const projectInfoOf = (raw: RawProjectInfo): VibestProjectInfo => ({
-  directory: raw.directory,
-  preferences: raw.preferences,
-  notes: raw.notes ?? `${raw.directory}/notes.md`,
-  memories: raw.memories,
-  artifacts: raw.artifacts,
-})
-
 export const projectSnapshot = async (directory: string, machine: string): Promise<ProjectSnapshot> => {
-  const ran = await exec("sh", ["-c", SNAPSHOT], {
-    cwd: directory,
-    on: machine === LOCAL ? null : machine,
-    timeout: REMOTE_MS,
-  })
+  const [issues, attention] = await Promise.all([
+    cli<VibestIssue[]>(["issue", "ls"], directory, machine),
+    cli<VibestAttention[]>(["attention", "ls"], directory, machine),
+  ])
 
-  const [issues = "", attention = "", info = "", notes = "\u001d"] = ran.stdout.split("\u001e")
-  const old = `vibest on ${machine} does not know this command; run vibest update there`
-
-  const problem = (part: string): string =>
-    part.startsWith("ERR ") ? part.slice(4) : /^\s*[[{]/.test(part) || part.trim() === "" ? "" : old
-
-  const listed = <T>(part: string): T[] => (problem(part) === "" && part.trim() !== "" ? JSON.parse(part) : [])
-
-  const failed = problem(issues) || problem(attention) || problem(info)
-
-  return {
-    issues: listed<VibestIssue>(issues),
-    attention: listed<VibestAttention>(attention),
-    info: problem(info) === "" && info.trim() !== "" ? projectInfoOf(JSON.parse(info)) : null,
-    notes: notes === "\u001d" ? null : notes,
-    error: failed || (ran.code === 0 ? "" : ran.stderr.trim().split("\n").at(-1) || "vibest failed"),
-  }
+  return { issues: issues ?? [], attention: attention ?? [], error: "" }
 }
 
 const LAST = "vibest.last-state"

@@ -3,12 +3,12 @@ import { type AsyncContext, type Context, type Element, type FocusHandle, type K
 import { checking, nextCommand, panes } from "herdr"
 
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
-import { closeActivePanelTab, inspectorTab, publishBadges, showPanelFile } from "../../shared/panel-tabs.ts"
+import { closeActivePanelTab, inspectorTab, publishBadges } from "../../shared/panel-tabs.ts"
 import { type MachineMember, projectGroups } from "../../shared/project-groups.ts"
 import { focusedProjectTarget, readProjectTabs } from "../../shared/project-tabs-store.ts"
 import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { LOCAL, type VibestProject } from "../../shared/vibest-model.ts"
+import type { VibestProject } from "../../shared/vibest-model.ts"
 import {
   projectSnapshot,
   replyAttention,
@@ -31,9 +31,6 @@ const emptyBundle = (member: MachineMember): ProjectBundle => ({
   issues: [],
   issuesNote: "",
   attention: [],
-  info: null,
-  notes: null,
-  docsError: "",
   loadedAt: 0,
 })
 
@@ -125,15 +122,12 @@ export default class Agents extends View {
         (err: Error): ProjectSnapshot => ({
           issues: [],
           attention: [],
-          info: existing.info,
-          notes: existing.notes,
           error: err.message,
         }),
       )
 
-      const { issues, attention, info, notes } = snap
+      const { issues, attention } = snap
       const issuesNote = snap.error
-      const docsError = snap.error
 
       this.bundles.set(key, {
         memberKey: key,
@@ -143,9 +137,6 @@ export default class Agents extends View {
         issues,
         issuesNote,
         attention,
-        info,
-        notes,
-        docsError,
         loadedAt: Date.now(),
       })
 
@@ -318,14 +309,6 @@ export default class Agents extends View {
       },
       submitReply: (id, cx) => this.submitReply(id, cx),
       dismissAttention: (id, cx) => this.dismissAttention(id, cx),
-      openArtifact: (relPath) => {
-        if (member === null || bundle?.info == null) return
-
-        showPanelFile({
-          path: `${bundle.info.artifacts}/${relPath}`,
-          on: member.machine === LOCAL ? null : member.machine,
-        })
-      },
     }
 
     return inspectorView(themeColors(), chosen, member, bundle, state, this.now, ui)
