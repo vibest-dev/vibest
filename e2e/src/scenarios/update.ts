@@ -26,7 +26,7 @@ import { installers, packageRegistry, runnerDir } from "../world/package-manager
 import { NEWER_VERSION, OLDER_VERSION, releaseBuild, THIS_COMMIT } from "../world/release-build.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
-const out = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
+export const out = (r: { stdout: string; stderr: string }) => `${r.stdout}${r.stderr}`.replace(/\r/g, "")
 
 const archive = `vibest-${detectPlatformTarget()}.tar.gz`
 
@@ -45,13 +45,13 @@ const pathWithoutExtraVibests = async (w: World) => {
   return kept.flat().join(":")
 }
 
-const workDir = async (w: World, name: string) => {
+export const workDir = async (w: World, name: string) => {
   await fs.mkdir(path.join(w.root, name), { recursive: true })
 
   return fs.realpath(path.join(w.root, name))
 }
 
-const serve = (routes: Map<string, () => Response>) => {
+export const serve = (routes: Map<string, () => Response>) => {
   const asked: Array<string> = []
 
   const server = Bun.serve({
@@ -69,7 +69,7 @@ const serve = (routes: Map<string, () => Response>) => {
   return { url: `http://127.0.0.1:${server.port}`, asked, stop: () => server.stop(true) }
 }
 
-const sha256 = async (file: string) =>
+export const sha256 = async (file: string) =>
   new Bun.CryptoHasher("sha256").update(await Bun.file(file).arrayBuffer()).digest("hex")
 
 const packThis = async (w: World, root: string) => {
@@ -82,7 +82,7 @@ const packThis = async (w: World, root: string) => {
   return tarball
 }
 
-const releaseRoutes = (version: string, file: string, sum: string) =>
+export const releaseRoutes = (version: string, file: string, sum: string) =>
   new Map([
     ["/version", () => new Response(`${version}\n`)],
     [`/${archive}`, () => new Response(Bun.file(file))],
@@ -96,7 +96,7 @@ const thisRelease = async (w: World, root: string) => {
   return serve(releaseRoutes(buildVersion, tarball, sum))
 }
 
-const thisInstall = async (w: World, root: string) => {
+export const thisInstall = async (w: World, root: string) => {
   await packThis(w, root)
   const share = path.join(root, "share")
   const bin = path.join(root, "bin")
@@ -694,8 +694,9 @@ const checks: ReadonlyArray<Check> = [
   },
   {
     id: "U18-npm",
+    covers: ["D9"],
     title:
-      "vibest installed by npm with node's own prefix updates through that npm: vibest update installs the newer release once and vibestd runs it from that install",
+      "vibest installed by npm with node's own prefix updates through that npm: vibest update installs the newer release from the registry once and vibestd runs it from that install",
     run: managerUpdate("npm"),
   },
   {

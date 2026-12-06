@@ -12,6 +12,7 @@ import agy from "./scenarios/agy.ts"
 import auth from "./scenarios/auth.ts"
 import automation from "./scenarios/automation.ts"
 import codemode from "./scenarios/codemode.ts"
+import gaps from "./scenarios/coverage.ts"
 import cursor from "./scenarios/cursor.ts"
 import delivery from "./scenarios/delivery.ts"
 import entrySession from "./scenarios/entry.ts"
@@ -63,31 +64,65 @@ const areas = {
   server,
   project: [...project, ...issueAttention],
   plugins,
-  harness,
+  harness: [...harness, ...gaps.harness],
   integration: [...integration, ...cursor],
-  update,
+  update: [...update, ...gaps.update],
   start,
   inbox,
-  exits,
+  exits: [...exits, ...gaps.exits],
   restart: [...restart, ...restartEntry, ...restartHc],
   hc: [...hc, ...hcTerminals],
   rex,
   sessions,
-  delivery: [...delivery, ...links],
+  delivery: [...delivery, ...links, ...gaps.delivery],
   routing,
   entry: entrySession,
-  machines: [...machines, ...machinesSessions, ...machinesRepositories, ...machinesHerdr],
+  machines: [...machines, ...machinesSessions, ...machinesRepositories, ...machinesHerdr, ...gaps.machines],
   "terminal-status": terminalStatus,
   providers,
   auth,
   secrets,
-  codemode,
-  automation,
+  codemode: [...codemode, ...gaps.codemode],
+  automation: [...automation, ...gaps.automation],
 } satisfies Record<string, ReadonlyArray<Check>>
 
 const checks = Object.entries(areas).flatMap(([area, list]) => list.map((check) => ({ area, check, id: check.id })))
 
 const userFileInvariantAfterEveryRun = [{ id: "I6", tier: "gate", covers: [] }]
+
+const capabilityIds = async () => {
+  const dir = path.join(checkout, "docs/features")
+  const files = await fs.readdir(dir)
+
+  return (
+    await Promise.all(
+      files.map(async (file) =>
+        [...(await fs.readFile(path.join(dir, file), "utf8")).matchAll(/^#{2,} ([A-Z]+\d+)\. /gm)].map((m) => m[1]!),
+      ),
+    )
+  ).flat()
+}
+
+const namedCapability = (id: string) => id.split("-")[0]!
+
+const defined = await capabilityIds()
+
+const covered = new Set(
+  [
+    ...checks.flatMap((c) => [c.id, ...(c.check.covers ?? [])]),
+    ...userFileInvariantAfterEveryRun.flatMap((c) => [c.id, ...c.covers]),
+  ].map(namedCapability),
+)
+
+const missing = [...new Set(defined)].filter((id) => !covered.has(id))
+const unnamed = [...covered].filter((id) => !defined.includes(id))
+
+if (missing.length || unnamed.length) {
+  if (missing.length) console.error(`no E2E check names ${missing.join(", ")}`)
+
+  if (unnamed.length) console.error(`E2E check names unknown capability ${unnamed.join(", ")}`)
+  process.exit(1)
+}
 
 if (process.argv.includes("--list")) {
   console.log(
