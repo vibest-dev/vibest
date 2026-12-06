@@ -971,7 +971,7 @@ works on day one.
 | Read-only      | arguments that keep the CLI from editing files (plan or read-only sandbox modes)                                                         | the instruction "do not edit files" |
 | Interrupt      | keys that stop the agent's current work                                                                                                  | `Escape`                            |
 
-**Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `skills/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/`; `VIBEST_HARNESSES` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs -e <dir>/presentation.mjs`, Claude Code and Cursor `--plugin-dir <dir>`, Grok Build `--no-leader --plugin-dir <dir>`. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
+**Integration side: plugins embedded in the binary and loaded at launch, never installed.** vibest's plugin for each harness (`harnesses/<harness>`, `script/build-harnesses.ts`) and `skills/` are packed into one deterministic archive and embedded inside the compiled `vibest` binary at build time. On `vibestd` startup, embedded assets are materialized idempotently to `<VIBEST_HOME>/cache/assets/<version>-<hash>/`; `VIBEST_HARNESSES` overrides embedded assets in tests, and source runs fall back to looking beside the binary. The adapter loads the plugin into each session it starts: Pi `-e <dir>/extension.mjs`, Claude Code and Cursor `--plugin-dir <dir>`, Grok Build `--no-leader --plugin-dir <dir>`. agy cannot load a plugin's hooks at launch: vibestd keeps `<VIBEST_HOME>/harnesses` a link to the current `harnesses/`, and `vibest harness setup agy` registers `<VIBEST_HOME>/harnesses/agy` in `~/.gemini/config/plugins.json` after the user confirms the shown diff, replacing an older `<VIBEST_HOME>/harnesses/agy/.agents/plugins` entry.
 Each of these adds to what the harness loads; the user's own plugins, extensions and hooks keep loading beside it
 (checked against Pi 1.4, Claude Code 2.1.316 and cursor-agent 2026.11.13). Why not install into the harness's config:
 
@@ -1059,9 +1059,10 @@ naming `subagentType` is ignored. Every hook but the guard prints nothing and ex
 decision or exit 2 as a block. vibest gives the session its id with `-s` and resumes it with `-r`; messages are
 typed after `Ctrl+A Ctrl+K` clears the draft (`Esc Esc` opens grok's rewind picker), and `Ctrl+C` interrupts.
 
-**Pi: one extension.** vibest loads one extension per session for inbox delivery, execution reports, the guard and
-the entry session's TUI. Only the root TUI session participates; child modes do not. See the
-[Pi integration](../../packages/harness-pi/README.md) for adapter and TUI internals.
+**Pi: one extension.** vibest loads one extension per session for inbox delivery, execution reports and the guard.
+It draws a delivered message through Pi's message renderer and does not change how Pi draws tool calls or user
+messages. Only the root TUI session participates; child modes do not. See the
+[Pi integration](../../packages/harness-pi/README.md) for the adapter.
 
 **Arguments and models.** herdr refuses launch arguments with newlines, so Pi and Claude read the system prompt from
 a file and Cursor gets it in front of its first prompt. A harness lists its models from the user's home, not the
