@@ -16,5 +16,8 @@
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p tsconfig.build.json",
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run apps/vibest-herdr-app",
     "setup": "bun build.ts && bun install.ts"
+  },
+  "dependencies": {
+    "@vibest/protocol": "workspace:*"
   }
 }

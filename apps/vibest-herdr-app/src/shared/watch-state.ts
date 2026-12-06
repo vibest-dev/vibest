@@ -1,66 +1,20 @@
-import {
-  type Activity,
-  LOCAL,
-  type VibestMachine,
-  type VibestProject,
-  type VibestSession,
-  type VibestState,
-} from "./vibest-model.ts"
+import type { ProjectRow, WatchEvent, WatchSession } from "@vibest/protocol/schemas"
 
-interface WireRepository {
-  readonly path: string
-  readonly identity: string | null
-}
+import { LOCAL, type VibestMachine, type VibestProject, type VibestSession, type VibestState } from "./vibest-model.ts"
 
-interface WireProject {
-  readonly id: string
-  readonly directory: string | null
-  readonly activity: Activity
-  readonly repositories: readonly WireRepository[]
-  readonly machine?: string
-}
+type WireProject = ProjectRow
 
-interface WireTerminal {
-  readonly runtime: string
-  readonly machine?: string
-  readonly target: { readonly address?: string }
-}
+type WireSession = WatchSession
 
-interface WireSession {
-  readonly id: string
-  readonly name: string
-  readonly agent: string
-  readonly harness: string
-  readonly status: string
-  readonly projectId: string
-  readonly terminal: WireTerminal | null
-  readonly git: { readonly branch: string } | null
-  readonly lastActive: number
-  readonly parentId: string | null
-  readonly finished?: number | null
-  readonly to?: readonly { readonly id: string }[]
-  readonly machine?: string
-}
+type Tag = WatchEvent["_tag"]
 
-interface WireMachine {
-  readonly name: string
-  readonly state: string
-  readonly reason?: string | null
-}
+type EventOf = { readonly [T in Tag]: Extract<WatchEvent, { readonly _tag: T }> }
 
-export type WatchEvent =
-  | {
-      readonly _tag: "Snapshot"
-      readonly projects: readonly WireProject[]
-      readonly sessions: readonly WireSession[]
-      readonly machines: readonly WireMachine[]
-    }
-  | { readonly _tag: "Project"; readonly project: WireProject }
-  | { readonly _tag: "ProjectRemoved"; readonly id: string; readonly machine?: string }
-  | { readonly _tag: "Session"; readonly session: WireSession }
-  | { readonly _tag: "SessionEnded"; readonly id: string; readonly projectId: string; readonly machine?: string }
-  | { readonly _tag: "Machine"; readonly machine: WireMachine }
-  | { readonly _tag: "MachineRemoved"; readonly name: string }
+type WireMachine = EventOf["Machine"]["machine"]
+
+type WireTerminal = WatchSession["terminal"]
+
+type Handlers = { readonly [T in Tag]: (state: VibestState, event: EventOf[T]) => VibestState }
 
 export interface WatchFrame {
   readonly result?: readonly WatchEvent[]
@@ -78,7 +32,7 @@ const project = (p: WireProject): VibestProject => ({
   repositories: p.repositories,
 })
 
-const herdrAddress = (t: WireTerminal | null, sessionMachine: string | undefined): string | null => {
+const herdrAddress = (t: WireTerminal, sessionMachine: string | undefined): string | null => {
   const address = t?.runtime === "hc" ? t.target.address : undefined
   const machine = t?.machine ?? sessionMachine
 
@@ -122,25 +76,20 @@ const upsert = <T extends { readonly id: string; readonly machine: string }>(lis
     ? list.map((item) => (same(next.id, next.machine)(item) ? next : item))
     : [...list, next]
 
-export const applyEvent = (state: VibestState, event: WatchEvent): VibestState => {
-  if ("projects" in event) {
-    return {
-      projects: event.projects.map(project),
-      sessions: event.sessions.map(session),
-      machines: event.machines.map(machine),
-      note: "",
-    }
-  }
-
-  if ("project" in event) return { ...state, projects: upsert(state.projects, project(event.project)) }
-
-  if ("session" in event) return { ...state, sessions: upsert(state.sessions, session(event.session)) }
-
-  if ("projectId" in event) {
-    return { ...state, sessions: state.sessions.filter((s) => !same(event.id, event.machine ?? LOCAL)(s)) }
-  }
-
-  if ("id" in event) {
+const apply: Handlers = {
+  Snapshot: (_state, event) => ({
+    projects: event.projects.map(project),
+    sessions: event.sessions.map(session),
+    machines: event.machines.map(machine),
+    note: "",
+  }),
+  Project: (state, event) => ({ ...state, projects: upsert(state.projects, project(event.project)) }),
+  Session: (state, event) => ({ ...state, sessions: upsert(state.sessions, session(event.session)) }),
+  SessionEnded: (state, event) => ({
+    ...state,
+    sessions: state.sessions.filter((s) => !same(event.id, event.machine ?? LOCAL)(s)),
+  }),
+  ProjectRemoved: (state, event) => {
     const where = event.machine ?? LOCAL
 
     return {
@@ -148,17 +97,17 @@ export const applyEvent = (state: VibestState, event: WatchEvent): VibestState =
       projects: state.projects.filter((p) => !same(event.id, where)(p)),
       sessions: state.sessions.filter((s) => !(s.projectId === event.id && s.machine === where)),
     }
-  }
-
-  if ("machine" in event) {
-    return {
-      ...state,
-      machines: [...state.machines.filter((m) => m.name !== event.machine.name), machine(event.machine)],
-    }
-  }
-
-  return { ...state, machines: state.machines.filter((m) => m.name !== event.name) }
+  },
+  Machine: (state, event) => ({
+    ...state,
+    machines: [...state.machines.filter((m) => m.name !== event.machine.name), machine(event.machine)],
+  }),
+  MachineRemoved: (state, event) => ({ ...state, machines: state.machines.filter((m) => m.name !== event.name) }),
 }
+
+const dispatch = <T extends Tag>(state: VibestState, tag: T, event: EventOf[T]): VibestState => apply[tag](state, event)
+
+export const applyEvent = (state: VibestState, event: WatchEvent): VibestState => dispatch(state, event._tag, event)
 
 export const applyFrame = (state: VibestState, frame: WatchFrame): VibestState => {
   if (frame.error) return { ...state, note: `vibestd ended the watch (${frame.error._tag ?? "error"}), reconnecting…` }

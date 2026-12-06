@@ -77,6 +77,15 @@ describe("applyFrame", () => {
     expect(removed.sessions).toEqual([])
   })
 
+  it("drops only the named machine's project when a removal carries a machine", () => {
+    const remote = PROJECT.replace('"repositories":[]', '"repositories":[],"machine":"m1"')
+    const both = applyFrame(snap, wire(`{"result":[{"_tag":"Project","project":${remote}}]}`))
+    const removed = applyFrame(both, wire(`{"result":[{"_tag":"ProjectRemoved","id":"p1","machine":"m1"}]}`))
+
+    expect(removed.projects.map((p) => p.machine)).toEqual([LOCAL])
+    expect(removed.sessions).toHaveLength(1)
+  })
+
   it("tracks machines and reports errors in the note", () => {
     const up = applyFrame(snap, wire(`{"result":[{"_tag":"Machine","machine":{"name":"mini","state":"connected"}}]}`))
 
