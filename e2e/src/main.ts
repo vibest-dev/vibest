@@ -42,6 +42,7 @@ import sessions from "./scenarios/sessions.ts"
 import start from "./scenarios/start.ts"
 import terminalStatus from "./scenarios/terminal-status.ts"
 import update from "./scenarios/update.ts"
+import wire from "./scenarios/wire.ts"
 import {
   binary,
   checkout,
@@ -61,7 +62,7 @@ import { capture } from "./world/user-env.ts"
 const areas = {
   agents,
   agy,
-  server,
+  server: [...server, ...wire],
   project: [...project, ...issueAttention],
   plugins,
   harness: [...harness, ...gaps.harness],
