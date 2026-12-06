@@ -144,7 +144,8 @@ through `OPENCODE_CONFIG_CONTENT` for that launch; a caller's `--env` (for examp
 file) is merged by OpenCode itself. The plugin reports each prompt and each execution's end to vibestd: an execution completes with
 the text of OpenCode's last reply, fails naming OpenCode's error (`provider.rate-limit: …` counts as a usage limit), and is
 interrupted when OpenCode reports it interrupted (`vibest interrupt` sends `Esc Esc`). Messages for the session are pulled by the
-plugin from vibestd and handed to OpenCode as its next prompt once the current execution ends. A tool call vibest's guard refuses
+plugin from vibestd and handed to OpenCode as its next prompt once the current execution ends; the prompt begins with the same `Message from` line
+the other harnesses show, naming the sender. A tool call vibest's guard refuses
 fails with the guard's reason as the tool's result and the session goes on; when vibestd cannot be reached the call is refused. A
 prompt typed in the pane is reported as the session's input. After the session process ends, the next send resumes the same
 OpenCode session (`--session ses_<id>`) with its history; the plugin's TUI part submits the launch's `--prompt` from OpenCode's own

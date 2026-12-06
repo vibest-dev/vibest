@@ -315,7 +315,7 @@ const listed: Check = {
 const draftAndChild: Check = {
   id: "H20",
   title:
-    "OpenCode on herdr-core with vibest's plugin: a draft typed in OpenCode's input box stays there, unsent, while a send is delivered as its own execution; a subagent's child session finishing does not end the parent's execution or give it the child's reply",
+    "OpenCode on herdr-core with vibest's plugin: a draft typed in OpenCode's input box stays there, unsent, while a send is delivered as its own execution, shown with its Message from header; a subagent's child session finishing does not end the parent's execution or give it the child's reply",
   run: async (w) => {
     const o = await openCodeWorld(w, "hc", "ocadv")
     const terminal = terminalControls(w, o.core, "")
@@ -350,6 +350,8 @@ const draftAndChild: Check = {
       await wait("the delivered execution", settled + 1)
       expect(o.executions(id)[settled]!.reply === "OC-PONG", `delivery: ${shown(o, id)}`)
       expect((await terminal.screen(id)).includes("my draft"), "the draft left OpenCode's input box")
+      const screen = await terminal.screen(id)
+      expect(screen.includes("Message from You"), `no sender header on screen: ${screen}`)
       expect(
         !o.model.requests.some((m) => m.some((x) => text(x).includes("my draft"))),
         "the draft was sent to the model",

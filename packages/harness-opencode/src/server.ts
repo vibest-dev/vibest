@@ -6,7 +6,7 @@ import { Claim, claimHeaders, hookCall, HttpConnector, makeClient } from "@vibes
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { Accepted, parseExecution } from "@vibest/schema/session"
+import { Accepted, formatDelivery, parseExecution } from "@vibest/schema/session"
 import {
   Cause,
   Config,
@@ -170,7 +170,7 @@ const integration = (ctx: Context, sessionId: string) =>
           yield* Effect.tryPromise(() =>
             ctx.session.prompt({
               sessionID: session,
-              text: taken.content,
+              text: `${formatDelivery(taken.detail)}\n\n${taken.content}`,
               metadata: { vibest: { ids: [...taken.ids] } },
               delivery: "queue",
             }),
