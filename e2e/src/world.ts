@@ -6,33 +6,37 @@ import path from "node:path"
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
 import { Predicate, type Schema } from "effect"
 
-import { commandOf, note } from "../../tools/reap.ts"
+import { alive, commandOf, note } from "../../tools/reap.ts"
 import { entryModel, entryRunMessage, nextEntryRun } from "./fake-model.ts"
 import { herdrConfigSessions, removeStoppedSession, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
-import { alive } from "./world/alive.ts"
-import { entrySessionId, foreignTerminalsIn, herdrPane, readDb } from "./world/db.ts"
+import { vibestd } from "./world-http.ts"
+import { entrySessionId, foreignTerminalsIn, herdrPane, readDb, SESSIONS } from "./world/db.ts"
 import { copyEvidence, privateValues, redactor } from "./world/redact.ts"
 import { claudeShadow, cursorShadow, piShadow, type Profile } from "./world/shadow.ts"
 import {
   endHerdrSocket,
   stopHcSocketsUnder,
   stopOwners,
-  stopRecordedDaemon,
+  stopRecordedServer,
   stopSocketsUnder,
 } from "./world/teardown.ts"
+import { keptForAModel } from "./world/user-env.ts"
 
 export const checkout = path.resolve(import.meta.dirname, "../..")
 
 export const method = (process.env.VIBEST_E2E_METHOD ?? "build") as "build" | "npm" | "curl"
 const install = process.env.VIBEST_E2E_INSTALL ?? ""
+export const packs = process.env.VIBEST_E2E_PACKS
 
 const target = () => {
   if (method === "npm") {
     const modules = path.join(install, "node_modules")
+    const pkg = path.join(modules, "@vibest", `cli-${detectPlatformTarget()}`)
 
     return {
       binary: path.join(modules, ".bin/vibest"),
-      compiled: path.join(modules, "@vibest", `cli-${detectPlatformTarget()}`, "bin/vibest"),
+      compiled: path.join(pkg, "bin/vibest"),
+      compiledCli: path.join(pkg, "libexec/vibestd"),
       harnesses: path.join(install, "e2e-harnesses"),
     }
   }
@@ -47,16 +51,35 @@ const target = () => {
     return {
       binary: path.join(install, "bin/vibest"),
       compiled: path.join(version, "bin/vibest"),
+      compiledCli: path.join(version, "libexec/vibestd"),
       harnesses: path.join(install, "e2e-harnesses"),
     }
   }
 
   const compiled = path.join(checkout, "packages/cli/dist/vibest")
 
-  return { binary: compiled, compiled, harnesses: path.join(checkout, "packages/cli/harnesses") }
+  return {
+    binary: compiled,
+    compiled,
+    compiledCli: path.join(checkout, "packages/cli/dist/vibestd"),
+    harnesses: path.join(checkout, "packages/cli/harnesses"),
+  }
 }
 
-export const { binary, compiled, harnesses } = target()
+export const { binary, compiled, compiledCli, harnesses } = target()
+
+export const copyCompiled = async (root: string) => {
+  const bin = path.join(root, "bin", "vibest")
+  const cli = path.join(root, "libexec", "vibestd")
+  await fsPromises.mkdir(path.dirname(bin), { recursive: true })
+  await fsPromises.mkdir(path.dirname(cli), { recursive: true })
+  await fsPromises.copyFile(compiled, bin)
+  await fsPromises.chmod(bin, 0o755)
+  await fsPromises.copyFile(compiledCli, cli)
+  await fsPromises.chmod(cli, 0o755)
+
+  return bin
+}
 
 export const buildVersion = (
   JSON.parse(fs.readFileSync(path.join(checkout, "packages/cli/package.json"), "utf8")) as { version: string }
@@ -104,11 +127,15 @@ export interface Ran {
   readonly stderr: string
 }
 
-export { alive } from "./world/alive.ts"
+export { alive } from "../../tools/reap.ts"
 
 export { removeExpiredWorlds, removeWorldDir } from "./world/teardown.ts"
 
 export class Skip extends Error {}
+
+export const needs = (...bins: Array<string>) => {
+  for (const bin of bins) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+}
 
 export const fail = (message: string): never => {
   throw new Error(message)
@@ -133,7 +160,7 @@ export class World {
   readonly ownRuntimes = new Set<string>()
   private readonly entryModels: Array<{ readonly stop: () => void }> = []
   private readonly hcCores = new Map<string, number>()
-  private readonly daemons = new Map<string, number>()
+  private readonly servers = new Map<string, number>()
 
   private constructor(
     readonly root: string,
@@ -186,7 +213,10 @@ export class World {
   }
 
   env(extra: Record<string, string | undefined> = {}): Record<string, string> {
-    const env: NodeJS.ProcessEnv = { ...this.login }
+    const env: NodeJS.ProcessEnv = Object.fromEntries(
+      Object.entries(this.login).filter(([name]) => keptForAModel(name)),
+    )
+
     Object.assign(
       env,
       {
@@ -195,6 +225,7 @@ export class World {
         CLAUDE_CONFIG_DIR: this.config.claude,
         CURSOR_CONFIG_DIR: this.config.cursor,
         AGYX_PROFILE: process.env.AGYX_PROFILE,
+        GROK_DISABLE_AUTOUPDATER: "1",
         PATH: [path.dirname(binary), this.login.PATH].join(":"),
         TMPDIR: path.join(this.root, "tmp"),
         HISTFILE: path.join(this.shellDir, ".bash_history"),
@@ -257,7 +288,7 @@ export class World {
         : result,
     })
 
-    if (!argv.includes("import-check")) await this.noteDaemon(env.VIBEST_HOME)
+    await this.noteServer(env.VIBEST_HOME)
 
     if (path.basename(argv[0]!) === "hc") this.noteHcCore(env)
 
@@ -274,11 +305,12 @@ export class World {
 
     if (!launch || (runtimeAt >= 0 && args[runtimeAt + 1] !== "herdr")) return args
 
-    const sessioned = args.includes("--session")
-      ? args
-      : args[0] === "run"
-        ? ["run", "--session", this.herdrSession, ...args.slice(1)]
-        : ["--session", this.herdrSession, ...args]
+    const sessioned =
+      args.includes("--session") || args.includes("--split")
+        ? args
+        : args[0] === "run"
+          ? ["run", "--session", this.herdrSession, ...args.slice(1)]
+          : ["--session", this.herdrSession, ...args]
 
     if (sessioned.includes("--runtime")) return sessioned
 
@@ -306,7 +338,7 @@ export class World {
 
   async entry(options: Omit<Parameters<World["startEntry"]>[0], "harness" | "env" | "timeoutMs"> = {}) {
     if ((await this.entryOf(options.cwd ?? this.repository)) !== undefined) return
-    await this.ok(["daemon"], {
+    await this.ok(["server", "start"], {
       ...(options.cwd !== undefined && { cwd: options.cwd }),
       env: options.processEnv ?? {},
     })
@@ -410,12 +442,25 @@ export class World {
     return JSON.parse(await this.ok(args, options)) as A
   }
 
+  async api<A = unknown>(urlPath: string, cwd = this.repository): Promise<A> {
+    const reply = await vibestd(this, cwd, "GET", urlPath)
+    expect("result" in reply, `GET ${urlPath} in ${cwd}: ${JSON.stringify(reply)}`)
+
+    return (reply as { result: A }).result
+  }
+
+  async activePlugins(options: Parameters<World["vibest"]>[1] = {}): Promise<ReadonlyArray<string>> {
+    const doctor = await this.ok(["doctor"], { timeoutMs: 120_000, ...options })
+
+    return /\nPlugins\n {2}✓ active: (.*)/.exec(doctor)?.[1]?.split(", ") ?? []
+  }
+
   private async sh(cwd: string, argv: ReadonlyArray<string>) {
     const r = await this.run(cwd, argv)
     expect(r.code === 0, `${argv.join(" ")}: ${r.stderr}`)
   }
 
-  async daemonPid(): Promise<number | undefined> {
+  async serverPid(): Promise<number | undefined> {
     const text = await fsPromises.readFile(path.join(this.vibestHome, "vibestd.pid"), "utf8").catch(() => "")
 
     try {
@@ -427,8 +472,8 @@ export class World {
     }
   }
 
-  async stopDaemon() {
-    const pid = await this.daemonPid()
+  async stopServer() {
+    const pid = await this.serverPid()
 
     if (pid !== undefined && alive(pid)) {
       process.kill(pid, "SIGTERM")
@@ -439,12 +484,12 @@ export class World {
     }
   }
 
-  async daemon(options: Parameters<World["vibest"]>[1] = {}) {
-    await this.stopDaemon()
-    await this.ok(["daemon"], options)
+  async freshServer(options: Parameters<World["vibest"]>[1] = {}) {
+    await this.stopServer()
+    await this.ok(["server", "start"], options)
   }
 
-  async killDaemon(pid: number | undefined) {
+  async killServer(pid: number | undefined) {
     expect(pid !== undefined, "no vibestd pid")
     process.kill(pid!, "SIGKILL")
     await until("vibestd gone", () => !alive(pid!), 10_000)
@@ -493,7 +538,7 @@ export class World {
     }
   }
 
-  private async noteDaemon(home: string | undefined) {
+  private async noteServer(home: string | undefined) {
     if (home === undefined) return
     const text = await fsPromises.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "")
     let parsed: { pid?: Schema.Json; command?: Schema.Json }
@@ -504,13 +549,13 @@ export class World {
       return
     }
 
-    if (!Predicate.isNumber(parsed.pid) || !Array.isArray(parsed.command) || this.daemons.get(home) === parsed.pid)
+    if (!Predicate.isNumber(parsed.pid) || !Array.isArray(parsed.command) || this.servers.get(home) === parsed.pid)
       return
     const marker = parsed.command.filter(Predicate.isString).join(" ")
 
-    if (marker === "" || !commandOf(parsed.pid).includes("daemon --foreground")) return
+    if (marker === "" || !commandOf(parsed.pid).includes(marker)) return
     note(parsed.pid, marker, this.root)
-    this.daemons.set(home, parsed.pid)
+    this.servers.set(home, parsed.pid)
   }
 
   private async ensureHerdr(session: string, env: Record<string, string>) {
@@ -587,7 +632,7 @@ export class World {
       expect(typed.code === 0, `hc send: ${typed.stderr}${typed.stdout}`)
     } else {
       const session = input.session ?? this.herdrSession
-      const socket = input.socket ?? (await this.ensureHerdr(session, this.env()))
+      const socket = input.socket ?? (await this.ensureHerdr(session, this.env(input.processEnv)))
       const workspace = await herdr(socket, "workspace.create", { cwd, focus: false, label: "project" })
       const workspaceId = (workspace.workspace as { workspace_id: string }).workspace_id
 
@@ -625,11 +670,11 @@ export class World {
 
     const entryHome = input.env?.VIBEST_HOME ?? input.processEnv?.VIBEST_HOME ?? this.vibestHome
     await until("the entry session", async () => (await this.entryOf(cwd, entryHome)) !== undefined, timeoutMs)
-    await this.noteDaemon(this.vibestHome)
+    await this.noteServer(this.vibestHome)
 
-    if (input.env?.VIBEST_HOME !== undefined) await this.noteDaemon(input.env.VIBEST_HOME)
+    if (input.env?.VIBEST_HOME !== undefined) await this.noteServer(input.env.VIBEST_HOME)
 
-    if (input.processEnv?.VIBEST_HOME !== undefined) await this.noteDaemon(input.processEnv.VIBEST_HOME)
+    if (input.processEnv?.VIBEST_HOME !== undefined) await this.noteServer(input.processEnv.VIBEST_HOME)
   }
 
   private async killStarted() {
@@ -673,8 +718,8 @@ export class World {
     )
 
     try {
-      await step(() => this.stopDaemon())
-      await step(() => stopRecordedDaemon(this.root))
+      await step(() => this.stopServer())
+      await step(() => stopRecordedServer(this.root))
 
       for (const name of names) await step(() => run(["session", "stop", name]).then(() => undefined))
       await step(() => stopSocketsUnder(this.root, (args, extra) => run(args, extra).then(() => undefined)))
@@ -724,6 +769,18 @@ export const rows = <A>(w: World, sql: string, ...args: Array<string | number>) 
     db.close()
   }
 }
+
+export const dbAt =
+  (home: string) =>
+  <A>(sql: string, ...args: Array<string>) => {
+    const db = readDb(path.join(home, "vibest.db"))
+
+    try {
+      return db.query(sql).get(...args) as A | null
+    } finally {
+      db.close()
+    }
+  }
 
 export const factsOf = (w: World, sessionId: string) =>
   rows<{ type: string }>(w, "SELECT type FROM event WHERE aggregate_id = ? ORDER BY seq", sessionId).map((r) =>
@@ -787,6 +844,33 @@ export const until = async (what: string, ok: () => Promise<boolean> | boolean, 
     if (Date.now() > deadline) fail(`timed out waiting for ${what}`)
 }
 
+const waitForEntryInLs = async <A extends { agent: string }>(
+  w: World,
+  cwd: string,
+  timeoutMs: number,
+  found: (entry: A) => boolean,
+) => {
+  let entry: A | undefined
+  await until(
+    "the entry session in vibest ls",
+    async () => {
+      entry = (await w.json<{ sessions: Array<A> }>(["ls"], { cwd })).sessions.find((e) => e.agent === "coordinator")
+
+      return entry !== undefined && found(entry)
+    },
+    timeoutMs,
+  )
+
+  return entry!
+}
+
+export const entryInLs = <A extends { agent: string }>(w: World, cwd: string, timeoutMs: number) =>
+  waitForEntryInLs<A>(w, cwd, timeoutMs, () => true)
+
+export const entryIdInLs = async (w: World, cwd: string, timeoutMs: number) =>
+  (await waitForEntryInLs<{ agent: string; id?: string | null }>(w, cwd, timeoutMs, (entry) => (entry.id ?? "") !== ""))
+    .id!
+
 export const paneOf = (w: World, id: string) =>
   herdrPane(
     row<{ terminal: string | null }>(
@@ -795,6 +879,11 @@ export const paneOf = (w: World, id: string) =>
       id,
     )?.terminal,
   )
+
+export const runtimeOf = (w: World, id: string) =>
+  JSON.parse(
+    row<{ runtime: string | null }>(w, `SELECT runtime FROM ${SESSIONS} s WHERE id = ?`, id)?.runtime ?? "{}",
+  ) as { kind?: string; id?: string }
 
 export const herdr = (socket: string, method: string, params: Schema.JsonObject) =>
   new Promise<Schema.JsonObject>((resolve, reject) => {
@@ -825,6 +914,9 @@ export const herdr = (socket: string, method: string, params: Schema.JsonObject)
   })
 
 export { vibestd, vibestdWatch } from "./world-http.ts"
+
+export const runId = async (w: World, args: ReadonlyArray<string>, options: Parameters<World["okViaEntry"]>[1] = {}) =>
+  (JSON.parse(await w.okViaEntry(["run", ...args], options)) as { id: string }).id
 
 export const replyOf = async (w: World, sub: string, cwd?: string) =>
   (await w.json<{ reply?: { text?: string | null } | null }>(["result", sub], cwd === undefined ? {} : { cwd })).reply

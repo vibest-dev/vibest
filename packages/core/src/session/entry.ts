@@ -2,7 +2,7 @@ import { entryLabel } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
 import {
   addPluginHint,
-  describeSpawn,
+  describeRun,
   LaunchFailed,
   NoRuntime,
   NoSuchSession,
@@ -27,15 +27,29 @@ import { terminalPresence } from "../inbox.ts"
 import { Plugins } from "../plugin.ts"
 import { Processes } from "../runtime/processes.ts"
 import { formatTerminal, machinesListing, type Runtime, Runtimes, type Terminal } from "../runtime/registry.ts"
-import { SessionLive } from "./live.ts"
+import { KEY_ENV } from "../secret/store.ts"
+import { Launcher, runtimeEnv } from "./launcher.ts"
 import { SessionLocks, terminalLock } from "./locks.ts"
-import { Placement, runtimeEnv } from "./placement.ts"
-import { HARNESS_EXIT_WAIT, stopAgent } from "./release.ts"
+import { stopAgent } from "./release.ts"
 import { SessionStore } from "./store.ts"
 
 export * as SessionLaunch from "./entry.ts"
 
 export const PRESENT_TIMEOUT = Duration.seconds(5)
+
+const present = (
+  rt: Pick<Runtime, "present">,
+  terminal: Parameters<NonNullable<Runtime["present"]>>[0],
+  info: Readonly<Record<string, string>>,
+) =>
+  rt.present === undefined
+    ? Effect.void
+    : rt.present(terminal, info).pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
+
+const routingOf = (decision: Omit<Parameters<typeof describeRun>[0], "harness">, harness: string) =>
+  Object.keys(decision.decidedBy).length === 0
+    ? undefined
+    : describeRun({ harness, provider: decision.provider, model: decision.model, decidedBy: decision.decidedBy })
 
 export class SessionRunning extends Schema.TaggedError<SessionRunning>()("SessionRunning", {
   sessionId: Schema.String,
@@ -71,7 +85,6 @@ const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
   const bus = yield* Bus.Service
   const runtimes = yield* Runtimes.Service
-  const restarting = (yield* SessionLive.Service).restarting
   const plugins = yield* Plugins.Service
   const agents = yield* Agents.Service
   const harness = yield* Harness.Service
@@ -83,7 +96,7 @@ const make = Effect.gen(function* () {
   const path = yield* Path.Path
   const projectLocked = yield* KeyedMutex.make<string>()
   const locks = yield* SessionLocks.Service
-  const placement = yield* Placement.Service
+  const launcher = yield* Launcher.Service
 
   const sessionCwd = (existing: SessionRow | undefined, fallback: string) =>
     existing === undefined
@@ -184,17 +197,15 @@ const make = Effect.gen(function* () {
         return null
       const found = runtimes.find(place.runtime)
 
-      if (!(yield* restarting.has(session.id))) {
-        if (found === undefined) return null
-        const presence = yield* terminalPresence(found, place.target).pipe(Effect.option)
+      if (found === undefined) return null
+      const presence = yield* terminalPresence(found, place.target).pipe(Effect.option)
 
-        if (Option.isNone(presence) || (presence.value !== "idle" && presence.value !== "busy")) return null
-      }
+      if (Option.isNone(presence) || (presence.value !== "idle" && presence.value !== "busy")) return null
 
       return {
         sessionId: session.id,
         harness: harnessIdOf(session),
-        place: placeOf(found ?? { id: place.runtime }, place.target),
+        place: placeOf(found, place.target),
         runtime: place.runtime,
         target: place.target,
       }
@@ -218,18 +229,12 @@ const make = Effect.gen(function* () {
 
       if (place === undefined || !sameTerminal(session, runtime, target)) return { result: "moved" as const }
 
-      if (yield* restarting.has(session.id))
-        return {
-          result: "unsupported" as const,
-          reason: "vibest update is restarting it there; run vibest again once it is ready",
-        }
       const h = yield* runtimes.route(runtime)
 
       return yield* stopAgent(h, place.target, {
         pid: pidOf(session),
         detach: sessionStore.detachSession(session.id, runtime, place.target),
         reattach: sessionStore.reattachSession(session.id),
-        wait: HARNESS_EXIT_WAIT,
       }).pipe(Effect.provideService(Bus.Service, bus), Effect.provideService(Processes.Service, processes))
     })
 
@@ -330,7 +335,7 @@ const make = Effect.gen(function* () {
     )
 
     const cwd = yield* sessionCwd(current, root)
-    const existingPrompt = current === undefined ? undefined : yield* placement.systemPromptOf(current)
+    const existingPrompt = current === undefined ? undefined : yield* launcher.systemPromptOf(current)
 
     return yield* Effect.gen(function* () {
       const command = yield* withHarness(
@@ -348,8 +353,7 @@ const make = Effect.gen(function* () {
               const existing = yield* targetSession(id, input.sessionId, fresh)
               yield* ensureNotRunning(existing, undefined, input.move === true)
 
-              const sessionId =
-                existing === undefined ? yield* sessionStore.allocateSessionId().pipe(Effect.orDie) : existing.id
+              const sessionId = existing === undefined ? yield* sessionStore.newSessionId : existing.id
 
               const openCwd = yield* sessionCwd(existing, root)
               const title = existing?.name || entryLabel(root)
@@ -364,7 +368,7 @@ const make = Effect.gen(function* () {
                 cwd: openCwd,
                 label: title,
                 home: layout.home,
-                env: { VIBEST_PROJECT_ID: id, VIBEST_SESSION_ID: sessionId },
+                env: { VIBEST_PROJECT_ID: id, VIBEST_SESSION_ID: sessionId, [KEY_ENV]: "" },
                 focus: input.focus,
                 near,
               }).pipe(
@@ -401,10 +405,7 @@ const make = Effect.gen(function* () {
                   Effect.uninterruptible,
                 )
 
-              if (rt.present !== undefined)
-                yield* rt
-                  .present(pane, { session: claimed.sessionId, projectId: id, title })
-                  .pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
+              yield* present(rt, pane, { session: claimed.sessionId, projectId: id, title })
 
               return { ...claimed, runtime: runtimeEnv(rt.id, pane) }
             }),
@@ -420,15 +421,7 @@ const make = Effect.gen(function* () {
       const sessionId = claimedId
       yield* run(pane, command).pipe(Effect.mapError((error) => new LaunchFailed({ message: error.message })))
 
-      const routing =
-        Object.keys(decision.decidedBy).length === 0
-          ? undefined
-          : describeSpawn({
-              harness: chosen,
-              provider: decision.provider,
-              model: decision.model,
-              decidedBy: decision.decidedBy,
-            })
+      const routing = routingOf(decision, chosen)
 
       return {
         sessionId,
@@ -476,7 +469,7 @@ const make = Effect.gen(function* () {
     if (harnesses.find(decision.harness) === undefined)
       return yield* new HarnessUnavailable({
         harness: decision.harness,
-        message: `unknown harness ${decision.harness}; loaded: ${harnessIds().join(", ")}; ${addPluginHint} (routed: ${describeSpawn({ ...decision, harness: decision.harness })})`,
+        message: `unknown harness ${decision.harness}; loaded: ${harnessIds().join(", ")}; ${addPluginHint} (routed: ${describeRun({ ...decision, harness: decision.harness })})`,
       })
 
     const kind = decision.runtime ?? input.runtime ?? (yield* onlyRuntime)
@@ -487,15 +480,7 @@ const make = Effect.gen(function* () {
     const chosenHarness = decision.harness
     const agent = chosenAgent.id
 
-    const routing =
-      Object.keys(decision.decidedBy).length === 0
-        ? undefined
-        : describeSpawn({
-            harness: chosenHarness,
-            provider: decision.provider,
-            model: decision.model,
-            decidedBy: decision.decidedBy,
-          })
+    const routing = routingOf(decision, chosenHarness)
 
     return yield* projectLocked.withLock(projectId)(
       Effect.gen(function* () {
@@ -503,7 +488,7 @@ const make = Effect.gen(function* () {
         yield* ensureNotRunning(existing, terminal, input.move)
 
         const cwd = yield* sessionCwd(existing, directory)
-        const existingPrompt = existing === undefined ? undefined : yield* placement.systemPromptOf(existing)
+        const existingPrompt = existing === undefined ? undefined : yield* launcher.systemPromptOf(existing)
         const title = existing?.name || entryLabel(directory)
 
         let claimed:
@@ -559,10 +544,7 @@ const make = Effect.gen(function* () {
 
         if (claimed === undefined) return yield* Effect.die("launch command returned without a session")
 
-        if (rt.present !== undefined)
-          yield* rt
-            .present(terminal, { session: claimed.sessionId, projectId, title })
-            .pipe(Effect.timeout(PRESENT_TIMEOUT), Effect.ignore)
+        yield* present(rt, terminal, { session: claimed.sessionId, projectId, title })
 
         const [file, ...args] = yield* Launch.launchLine(command).pipe(
           Effect.mapError((e) => new LaunchFailed({ message: e.message })),
@@ -590,19 +572,7 @@ const make = Effect.gen(function* () {
     yield* rootAgent(current, fresh, agent)
   })
 
-  const focus = Effect.fn("SessionLaunch.focus")(function* (projectId: string) {
-    const found = yield* running(projectId, undefined)
-
-    if (found === null) return null
-    const runtime = runtimes.find(found.runtime)
-
-    if (runtime?.focus === undefined) return { sessionId: found.sessionId, place: found.place, focused: false }
-    const focused = yield* runtime.focus(found.target).pipe(Effect.exit)
-
-    return { sessionId: found.sessionId, place: found.place, focused: Exit.isSuccess(focused) }
-  })
-
-  return { running, checkAgent, launch, claim, focus }
+  return { running, checkAgent, launch, claim }
 })
 
 export type Interface = Effect.Success<typeof make>
@@ -620,11 +590,10 @@ export const node = LayerNode.make({
     SessionStore.node,
     Harness.node,
     Harnesses.node,
-    Placement.node,
+    Launcher.node,
     Plugins.node,
     Processes.node,
     Runtimes.node,
-    SessionLive.node,
     SessionLocks.node,
     PlatformNode.fileSystem,
     PlatformNode.layout,

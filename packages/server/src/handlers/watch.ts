@@ -1,10 +1,11 @@
 import { VibestApi } from "@vibest/protocol/api"
 import { Caller } from "@vibest/protocol/middleware"
-import type { WatchEvent } from "@vibest/protocol/schemas"
+import type { WatchEvent, WatchSession } from "@vibest/protocol/schemas"
 import { Effect, Predicate, Stream } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as Listing from "../listing.ts"
+import { Kind } from "../machine/kind.ts"
 import { RemoteWatch } from "../machine/remote-watch.ts"
 import { ListScope } from "../machine/remote.ts"
 import { WatchFeed } from "../watch-feed.ts"
@@ -16,6 +17,7 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
     const { listed, watched, snapshotProjects } = yield* Listing.Service
     const watchFeed = yield* WatchFeed.Service
     const remoteWatch = yield* RemoteWatch.Service
+    const { kind: machineKind } = yield* Kind.HostKind
 
     return handlers.handle("watch.subscribe", () =>
       Effect.gen(function* () {
@@ -26,7 +28,7 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
         return Stream.unwrap(
           Effect.gen(function* () {
             const localChanges = yield* watchFeed.subscribe
-            const sessionRows = yield* watched(yield* listed(ListScope.All(), false, true))
+            const sessionRows = yield* watched(yield* listed(ListScope.All(), false, new Map(), true))
             const localProjects = yield* snapshotProjects(sessionRows)
 
             if (Predicate.isTagged(caller, "Remote")) {
@@ -34,6 +36,7 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
                 projects: localProjects,
                 sessions: sessionRows,
                 machines: [],
+                machineKind,
               })
 
               return Stream.concat(Stream.make(snapshot), localChanges)
@@ -42,13 +45,21 @@ export const WatchHandler = HttpApiBuilder.group(VibestApi, "server.watch", (han
             const remoteChanges = yield* remoteWatch.subscribe
             const remote = yield* remoteWatch.snapshot
 
+            const mirrored = (session: WatchSession) =>
+              session.machine !== undefined && remoteWatch.shows(session.machine, session.id)
+
             const snapshot: WatchEvent = Listing.WatchEvents.Snapshot({
               projects: [...localProjects, ...remote.projects],
-              sessions: [...sessionRows, ...remote.sessions],
+              sessions: [...sessionRows.filter((session) => !mirrored(session)), ...remote.sessions],
               machines: remote.machines,
+              machineKind,
             })
 
-            return Stream.concat(Stream.make(snapshot), Stream.merge(localChanges, remoteChanges))
+            const ownChanges = localChanges.pipe(
+              Stream.filter((event) => !(Predicate.isTagged(event, "Session") && mirrored(event.session))),
+            )
+
+            return Stream.concat(Stream.make(snapshot), Stream.merge(ownChanges, remoteChanges))
           }),
         )
       }),

@@ -1,17 +1,16 @@
 import { assert } from "@effect/vitest"
+import { Admission } from "@vibest/core/dispatch/admission"
 import { Integration } from "@vibest/core/harness/integration"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
-import { Concurrency } from "@vibest/core/runtime/concurrency"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Session } from "@vibest/core/session"
-import { Starts } from "@vibest/core/session/starts"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { until } from "@vibest/testkit/observe"
 import { makeRepository } from "@vibest/testkit/session"
-import { idleSession, spawnInput, test } from "@vibest/testkit/sessions-helpers"
+import { idleSession, runInput, test } from "@vibest/testkit/sessions-helpers"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -36,7 +35,7 @@ test(
     const runtime = yield* FakeRuntime
     const sessions = yield* Session.Service
     const held = yield* runtime.hold("open")
-    const { id } = yield* sessions.spawn(yield* spawnInput(yield* makeRepository))
+    const { id } = yield* sessions.run(yield* runInput(yield* makeRepository))
     yield* held.reached
     assert.deepStrictEqual(yield* inboxStatus(id), [{ status: "delivering" }])
     yield* held.release("failed")
@@ -77,7 +76,7 @@ test(
 )
 
 test(
-  "an unreachable hand-over stays unconfirmed and is not work the daemon is still doing",
+  "an unreachable hand-over stays unconfirmed and is not work the server is still doing",
   Effect.gen(function* () {
     const runtime = yield* FakeRuntime
     const drain = yield* Drain.Service
@@ -115,26 +114,17 @@ test(
 )
 
 test(
-  "interrupting or archiving a session that has not launched ends its unsent message",
+  "archiving a session that has not launched ends its unsent message",
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
     const sessions = yield* Session.Service
     const runtime = yield* FakeRuntime
-    const input = yield* spawnInput(yield* makeRepository)
+    const input = yield* runInput(yield* makeRepository)
     yield* runtime.seedAgent("test/coord")
-    yield* (yield* Concurrency.Service).configure([{ max: 1 }])
-    const first = yield* sessions.spawn(input)
-    const second = yield* sessions.spawn(input)
-    yield* until((yield* Starts.Service).waiting, (keys) => keys.length === 2)
-    yield* sessions.interrupt(first.id)
+    yield* (yield* Admission.Service).configure([{ max: 1 }])
+    const second = yield* sessions.run(input)
+    yield* until((yield* SessionStore.Service).waitQueue(second.id), (ids) => ids.length === 1)
     yield* sessions.archive(second.id)
-
-    assert.deepStrictEqual(
-      yield* sql<{ status: string; processes: number }>`SELECT i.status AS status,
-        (SELECT count(*) FROM process p WHERE p.session_id = i.recipient_session_id) AS processes
-        FROM inbox i WHERE i.recipient_session_id = ${first.id}`,
-      [{ status: "dropped", processes: 0 }],
-    )
 
     const task = yield* sql<{ status: string }>`SELECT i.status AS status FROM inbox i
       JOIN session s ON s.id = i.recipient_session_id AND s.message_id = i.id WHERE s.id = ${second.id}`
@@ -160,7 +150,7 @@ test(
     assert.deepStrictEqual(yield* inboxStatus(entryId, "hello"), [{ status: "delivering" }])
     yield* integration.prompt(
       { id: entryId, harness: "pulling-pi" },
-      JSON.stringify({ type: "accepted", execution: taken!.execution, ids: taken!.ids }),
+      JSON.stringify({ type: "accepted", ids: taken!.ids }),
     )
     assert.deepStrictEqual(yield* inboxStatus(entryId, "hello"), [{ status: "delivered" }])
   }),
@@ -183,7 +173,7 @@ test(
     assert.deepStrictEqual(yield* inboxStatus(entryId, "two"), [{ status: "delivering" }])
     yield* integration.prompt(
       { id: entryId, harness: "pulling-pi" },
-      JSON.stringify({ type: "accepted", execution: taken!.execution, ids: taken!.ids }),
+      JSON.stringify({ type: "accepted", ids: taken!.ids }),
     )
     assert.deepStrictEqual(yield* inboxStatus(entryId, "one"), [{ status: "delivered" }])
     assert.deepStrictEqual(yield* inboxStatus(entryId, "two"), [{ status: "delivered" }])
@@ -287,6 +277,27 @@ test(
         AND instr(content, 'was not delivered: it was archived') > 0`
 
     assert.deepStrictEqual(notices, [])
+  }),
+  { hooked: ["pi"] },
+)
+
+test(
+  "a message left pending by a stop does not start the session again; one sent after the stop does",
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    const { id, sessions, sessionStore } = yield* idleSession(yield* makeRepository)
+    assert.isTrue((yield* sessions.stop(id, { type: "user" })).stopped)
+
+    const [stopped] = yield* sql<{ at: number }>`SELECT ended_at AS at FROM process WHERE session_id = ${id}
+      AND end_reason = 'stopped'`
+
+    yield* sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_key, content, status, enqueued_at)
+      VALUES (${id}, 99, 'user', 'user', 'before the stop', 'pending', ${stopped!.at - 1})`
+    assert.deepStrictEqual(yield* sessionStore.waitQueue(id), [])
+    yield* sql`DELETE FROM inbox WHERE recipient_session_id = ${id} AND id = 99`
+    yield* TestClock.adjust("1 millis")
+    yield* sessions.send(id, "after the stop")
+    yield* until(sessionStore.getSession(id), (s) => s?.process?.endReason == null && (s?.process?.id ?? 0) > 1)
   }),
   { hooked: ["pi"] },
 )

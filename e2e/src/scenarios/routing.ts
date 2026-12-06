@@ -2,10 +2,9 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { ask, claudeEnv, fakeAnthropic, heldModel } from "../fake-model.ts"
-import { expect, herdr, readDb, replyOf, Skip, until, type World } from "../world.ts"
+import { ask, claudeEnv, fakeAnthropic, fakePi } from "../fake-model.ts"
+import { expect, herdr, needs, replyOf, rows, until, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
-import { piShadow } from "../world/shadow.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
 type Entry = {
@@ -21,10 +20,6 @@ type Entry = {
 
 type Listed = { harness: string; binary: string; available: boolean }
 
-const needs = (...bins: Array<string>) => {
-  for (const bin of bins) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-}
-
 const writePlugin = async (w: World, id: string, effect: string) => {
   const file = path.join(w.vibestHome, "plugins", `${id}.ts`)
   await fs.mkdir(path.dirname(file), { recursive: true })
@@ -36,14 +31,7 @@ export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ${eff
 `,
   )
   await fs.rename(`${file}.tmp`, file)
-  await until(
-    `plugin ${id} active`,
-    async () =>
-      (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"])).some(
-        (p) => p.id === id && p.status === "active",
-      ),
-    30_000,
-  )
+  await until(`plugin ${id} active`, async () => (await w.activePlugins()).includes(id), 30_000)
 
   return file
 }
@@ -52,8 +40,7 @@ const withoutDefaultHarness = async (w: World) => {
   await configurePlugins(w, (plugins) => [...plugins, "-vibest.harness-default"])
   await until(
     "vibest.harness-default removed",
-    async () =>
-      (await w.json<Array<{ id: string }>>(["plugin", "list"])).every((p) => p.id !== "vibest.harness-default"),
+    async () => !(await w.activePlugins()).includes("vibest.harness-default"),
     30_000,
   )
 }
@@ -62,24 +49,9 @@ const withDefaultHarness = async (w: World) => {
   await configurePlugins(w, (plugins) => plugins.filter((p) => p !== "-vibest.harness-default"))
   await until(
     "vibest.harness-default back",
-    async () =>
-      (await w.json<Array<{ id: string }>>(["plugin", "list"])).some((p) => p.id === "vibest.harness-default"),
+    async () => (await w.activePlugins()).includes("vibest.harness-default"),
     30_000,
   )
-}
-
-const fakePi = async (w: World, name: string) => {
-  const model = heldModel()
-  model.release()
-
-  const dir = await piShadow(
-    path.join(w.root, `pi-${name}`),
-    w.profile,
-    { first: { baseUrl: model.url, models: ["m", "m2"] }, second: { baseUrl: model.url, models: ["m", "m2"] } },
-    { provider: "first", model: "m" },
-  )
-
-  return { model, dir }
 }
 
 const sessions = (w: World, cwd = w.repository) =>
@@ -159,7 +131,7 @@ const checks: ReadonlyArray<Check> = [
       const { model, dir } = await fakePi(w, "route")
 
       try {
-        await w.daemon({ env: { PI_CODING_AGENT_DIR: dir } })
+        await w.freshServer({ env: { PI_CODING_AGENT_DIR: dir } })
         await w.entry({ processEnv: { PI_CODING_AGENT_DIR: dir } })
         await writePlugin(
           w,
@@ -181,7 +153,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "G6",
     title:
-      "a user plugin's harness.transform points Pi at another binary: `vibest harness list` shows it, the next `vibest run pi` starts it, and removing the plugin restores the builtin `pi`",
+      "a user plugin's harness.transform points Pi at another binary: `vibest harness ls` shows it, the next `vibest run pi` starts it, and removing the plugin restores the builtin `pi`",
     run: async (w) => {
       needs("pi", "herdr")
       const { model, dir } = await fakePi(w, "wrap")
@@ -193,12 +165,12 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(path.join(bin, "pi-wrapped"), `#!/bin/sh\necho ran >> '${marker}'\nexec pi "$@"\n`, {
           mode: 0o755,
         })
-        const daemonEnv = { PI_CODING_AGENT_DIR: dir, PATH: `${bin}:${w.env().PATH}` }
-        await w.daemon({ env: daemonEnv })
-        await w.entry({ processEnv: daemonEnv })
+        const serverEnv = { PI_CODING_AGENT_DIR: dir, PATH: `${bin}:${w.env().PATH}` }
+        await w.freshServer({ env: serverEnv })
+        await w.entry({ processEnv: serverEnv })
 
         const piBinary = async () =>
-          (await w.json<Array<Listed>>(["harness", "list"], { timeoutMs: 60_000 })).find((h) => h.harness === "pi")
+          (await w.json<Array<Listed>>(["harness", "ls"], { timeoutMs: 60_000 })).find((h) => h.harness === "pi")
 
         const file = await writePlugin(
           w,
@@ -206,13 +178,13 @@ const checks: ReadonlyArray<Check> = [
           `ctx.harness.transform((editor) => editor.update("pi", (d) => { d.binary = "pi-wrapped" }))`,
         )
 
-        await until("harness list shows pi-wrapped", async () => (await piBinary())?.binary === "pi-wrapped", 30_000)
+        await until("harness ls shows pi-wrapped", async () => (await piBinary())?.binary === "pi-wrapped", 30_000)
         expect((await piBinary())?.available === true, `pi-wrapped not startable: ${JSON.stringify(await piBinary())}`)
         const id = await runId(w, ["pi", "--", ask("wrapped")])
         await resultOf(w, id, "wrapped")
         expect(await Bun.file(marker).exists(), "the run did not start pi-wrapped")
         await fs.rm(file)
-        await until("harness list shows pi again", async () => (await piBinary())?.binary === "pi", 30_000)
+        await until("harness ls shows pi again", async () => (await piBinary())?.binary === "pi", 30_000)
       } finally {
         model.stop()
       }
@@ -227,7 +199,7 @@ const checks: ReadonlyArray<Check> = [
       const { model, dir } = await fakePi(w, "inherit")
 
       try {
-        await w.daemon({ env: { PI_CODING_AGENT_DIR: dir } })
+        await w.freshServer({ env: { PI_CODING_AGENT_DIR: dir } })
         await w.startEntry({
           harness: "pi",
           extra: ["--provider", "second", "--model", "m2"],
@@ -263,9 +235,9 @@ const checks: ReadonlyArray<Check> = [
       const { model, dir } = await fakePi(w, "reuse")
 
       try {
-        await w.daemon({ env: { PI_CODING_AGENT_DIR: dir } })
+        await w.freshServer({ env: { PI_CODING_AGENT_DIR: dir } })
         await withoutDefaultHarness(w)
-        const first = await w.vibest(["--headless"], { timeoutMs: 60_000 })
+        const first = await w.vibest(["--detach"], { timeoutMs: 60_000 })
         expect(
           first.code !== 0 && /no harness to inherit: pass --harness/.test(first.stderr + first.stdout),
           `first start without --harness: ${first.code} ${first.stderr}${first.stdout}`,
@@ -274,25 +246,18 @@ const checks: ReadonlyArray<Check> = [
         await w.startEntry({ harness: "pi", env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 90_000 })
         const entryRow = await entrySession(w)
 
-        const processes = () => {
-          const db = readDb(path.join(w.vibestHome, "vibest.db"))
-
-          try {
-            return db
-              .query<{ harness: string; readyAt: number | null; endedAt: number | null }, [string]>(
-                "SELECT harness, ready_at AS readyAt, ended_at AS endedAt FROM process WHERE session_id = ? ORDER BY id",
-              )
-              .all(entryRow.id)
-          } finally {
-            db.close()
-          }
-        }
+        const processes = () =>
+          rows<{ harness: string; readyAt: number | null; endedAt: number | null }>(
+            w,
+            "SELECT harness, ready_at AS readyAt, ended_at AS endedAt FROM process WHERE session_id = ? ORDER BY id",
+            entryRow.id,
+          )
 
         await until("the entry session ready", () => processes().some((p) => p.readyAt !== null), 60_000)
         const socket = path.join(w.home, ".config", "herdr", "sessions", w.herdrSession, "herdr.sock")
         await herdr(socket, "pane.close", { pane_id: entryRow.terminal!.target.pane! })
         await until("the entry session's exit recorded", () => processes().some((p) => p.endedAt !== null), 30_000)
-        const again = await w.vibest(["--headless"], { env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 60_000 })
+        const again = await w.vibest(["--detach"], { env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 60_000 })
         expect(again.code === 0, `restart without --harness: ${again.code} ${again.stderr}${again.stdout}`)
         await until("a second start", () => processes().length === 2, 30_000)
         const started = processes()[1]!
@@ -327,7 +292,7 @@ const checks: ReadonlyArray<Check> = [
       }
 
       try {
-        await w.daemon()
+        await w.freshServer()
         const claude = await startedIn("dflt-claude", await claudeEnv(w, "dflt", anthropic.url, w.config.claude))
         expect(claude.harness === "claude", `first start without --harness: ${JSON.stringify(claude)}`)
 
@@ -340,9 +305,7 @@ const checks: ReadonlyArray<Check> = [
         const pi = await startedIn("dflt-pi", { PI_CODING_AGENT_DIR: dir })
         expect(pi.harness === "pi", `a plugin picking Pi: ${JSON.stringify(pi)}`)
         await fs.rm(router)
-        await until("router gone", async () =>
-          (await w.json<Array<{ id: string }>>(["plugin", "list"])).every((p) => p.id !== "router"),
-        )
+        await until("router gone", async () => !(await w.activePlugins()).includes("router"))
 
         await writePlugin(
           w,
@@ -352,13 +315,13 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "claude not startable",
           async () =>
-            (await w.json<Array<Listed>>(["harness", "list"], { timeoutMs: 60_000 })).some(
+            (await w.json<Array<Listed>>(["harness", "ls"], { timeoutMs: 60_000 })).some(
               (h) => h.harness === "claude" && !h.available,
             ),
           30_000,
         )
         const repo = await project(w, "dflt-none")
-        const refused = await w.vibest(["--headless"], { cwd: repo, timeoutMs: 60_000 })
+        const refused = await w.vibest(["--detach"], { cwd: repo, timeoutMs: 60_000 })
         expect(
           refused.code !== 0 && /no harness to inherit/.test(refused.stderr + refused.stdout),
           `claude unavailable: ${refused.code} ${refused.stderr}${refused.stdout}`,
@@ -390,20 +353,17 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
       }
 
       await configurePlugins(w, () => ["-*", "-vibest.harness-default", ...users])
-      await w.daemon()
-      const pid = await w.daemonPid()
+      await w.freshServer()
+      const pid = await w.serverPid()
 
-      const active = async () =>
-        (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"], { timeoutMs: 60_000 })).filter(
-          (p) => p.status === "active",
-        )
+      const active = () => w.activePlugins()
 
       await until(
         "the user plugins active",
-        async () => (await active()).filter((p) => p.id.startsWith("user-")).length === 2,
+        async () => (await active()).filter((id) => id.startsWith("user-")).length === 2,
         60_000,
       )
-      const ids = (await active()).map((p) => p.id)
+      const ids = await active()
       expect(
         !ids.includes("vibest.harness-default") && ids.includes("vibest.runtime-choice"),
         `after -* and -vibest.harness-default: ${ids}`,
@@ -411,10 +371,10 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
       await configurePlugins(w, () => ["-*", ...users])
       await until(
         "vibest.harness-default back",
-        async () => (await active()).some((p) => p.id === "vibest.harness-default"),
+        async () => (await active()).includes("vibest.harness-default"),
         60_000,
       )
-      expect((await w.daemonPid()) === pid, "vibestd restarted")
+      expect((await w.serverPid()) === pid, "vibestd restarted")
     },
   },
   {
@@ -454,14 +414,10 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
       }
 
       try {
-        await w.daemon({ env: { PI_CODING_AGENT_DIR: dir } })
+        await w.freshServer({ env: { PI_CODING_AGENT_DIR: dir } })
         await w.entry({ processEnv: { PI_CODING_AGENT_DIR: dir } })
         await save(observer(first, JSON.stringify({ types: ordered })))
-        await until("the observer active", async () =>
-          (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"])).some(
-            (p) => p.id === "observer" && p.status === "active",
-          ),
-        )
+        await until("the observer active", async () => (await w.activePlugins()).includes("observer"))
         const one = await runId(w, ["pi", "--", ask("observed")])
         await resultOf(w, one, "observed")
         await until("the first agent's facts in order", async () => inOrder(of(await factLines(first), one)), 60_000)
@@ -471,13 +427,13 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
           `the observer got facts it did not ask for: ${JSON.stringify(seen)}`,
         )
 
-        const revision = (await w.json<Array<{ id: string; revision: string }>>(["plugin", "list"])).find(
+        const revision = (await w.api<Array<{ id: string; revision: string }>>("/api/plugin")).find(
           (p) => p.id === "observer",
         )!.revision
 
         await save(observer(second, "{}"))
         await until("the new revision active", async () =>
-          (await w.json<Array<{ id: string; status: string; revision: string }>>(["plugin", "list"])).some(
+          (await w.api<Array<{ id: string; status: string; revision: string }>>("/api/plugin")).some(
             (p) => p.id === "observer" && p.status === "active" && p.revision !== revision,
           ),
         )
@@ -515,16 +471,12 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
       const file = path.join(w.vibestHome, "plugins", "promised.ts")
 
       try {
-        await w.daemon({ env: { PI_CODING_AGENT_DIR: dir } })
+        await w.freshServer({ env: { PI_CODING_AGENT_DIR: dir } })
         await w.entry({ processEnv: { PI_CODING_AGENT_DIR: dir } })
         await fs.mkdir(path.dirname(file), { recursive: true })
         await fs.writeFile(`${file}.tmp`, promised(facts, cleanup))
         await fs.rename(`${file}.tmp`, file)
-        await until("the setup plugin active", async () =>
-          (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"])).some(
-            (p) => p.id === "promised" && p.status === "active",
-          ),
-        )
+        await until("the setup plugin active", async () => (await w.activePlugins()).includes("promised"))
         const id = await runId(w, ["--", ask("promised")])
         const e = await entry(w, id)
         expect(
@@ -539,9 +491,7 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         )
         expect((await factLines(cleanup)).length === 0, "cleanup ran while the plugin was loaded")
         await fs.rm(file)
-        await until("the plugin unloaded", async () =>
-          (await w.json<Array<{ id: string }>>(["plugin", "list"])).every((p) => p.id !== "promised"),
-        )
+        await until("the plugin unloaded", async () => !(await w.activePlugins()).includes("promised"))
         await until("its cleanup ran", async () => (await factLines(cleanup)).join() === "cleanup", 30_000)
       } finally {
         model.stop()

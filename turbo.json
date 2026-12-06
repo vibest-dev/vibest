@@ -14,12 +14,18 @@
     },
     "@vibest/cli#build": {
       "dependsOn": ["^build"],
+      "passThroughEnv": ["VIBEST_RUST_BINS_DIR", "CARGO_TARGET_DIR"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/.cargo/config.toml",
+        "$TURBO_ROOT$/Cargo.toml",
+        "$TURBO_ROOT$/Cargo.lock",
+        "$TURBO_ROOT$/crates/**",
         "$TURBO_ROOT$/packages/harness-*/src/**",
         "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
-        "$TURBO_ROOT$/packages/skills/**"
+        "$TURBO_ROOT$/tools/harness-files.ts",
+        "$TURBO_ROOT$/skills/**"
       ],
       "outputs": ["dist/**", "bin/vibest", "harnesses/**"]
     },
@@ -27,6 +33,7 @@
     "@vibest/harness-claude#build": { "cache": false },
     "@vibest/harness-cursor#build": { "cache": false },
     "@vibest/harness-agy#build": { "cache": false },
+    "@vibest/harness-grok#build": { "cache": false },
     "@vibest/harness-pi#build": { "cache": false },
     "typecheck": {
       "dependsOn": ["^typecheck"]
@@ -37,9 +44,26 @@
     },
     "@vibest/cli#test": {
       "dependsOn": ["build"],
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
       "outputs": []
     },
     "@vibest/platform-bun#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
+    "@vibest/server#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
+    "@vibest/harness-agy#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
+    "@vibest/harness-cursor#test": {
+      "dependsOn": ["^typecheck", "@vibest/cli#build"],
+      "outputs": []
+    },
+    "@vibest/harness-grok#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "outputs": []
     },

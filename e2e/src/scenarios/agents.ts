@@ -2,9 +2,8 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { ask, heldModel } from "../fake-model.ts"
-import { expect, herdr, readDb, replyOf, Skip, until, type World } from "../world.ts"
-import { piShadow } from "../world/shadow.ts"
+import { ask, fakePi } from "../fake-model.ts"
+import { expect, herdr, needs, replyOf, rows, until, type World } from "../world.ts"
 
 type Listed = {
   agents: Array<{
@@ -30,27 +29,9 @@ type Entry = {
 
 const GENERAL_START = "You are an agent executing a task assigned to you."
 
-const needs = (...bins: Array<string>) => {
-  for (const bin of bins) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-}
-
-const fakePi = async (w: World, name: string) => {
-  const model = heldModel()
-  model.release()
-
-  const dir = await piShadow(
-    path.join(w.root, `pi-${name}`),
-    w.profile,
-    { first: { baseUrl: model.url, models: ["m", "m2"] }, second: { baseUrl: model.url, models: ["m", "m2"] } },
-    { provider: "first", model: "m" },
-  )
-
-  return { model, dir }
-}
-
 const withEntry = async (w: World, name: string) => {
   const pi = await fakePi(w, name)
-  await w.daemon({ env: { PI_CODING_AGENT_DIR: pi.dir } })
+  await w.freshServer({ env: { PI_CODING_AGENT_DIR: pi.dir } })
   await w.entry({ processEnv: { PI_CODING_AGENT_DIR: pi.dir } })
 
   return pi
@@ -65,7 +46,7 @@ const writeAgent = async (w: World, name: string, text: string) => {
   return file
 }
 
-const listing = (w: World) => w.json<Listed>(["agent", "list"])
+const listing = (w: World) => w.json<Listed>(["agent", "ls"])
 
 const listed = (w: World, what: string, ok: (l: Listed) => boolean) =>
   until(what, async () => ok(await listing(w)), 20_000)
@@ -107,7 +88,8 @@ export default Plugin.define({
 `
 
 const showSystem = async (w: World, id: string) =>
-  (JSON.parse((await w.vibest(["agent", "get", id])).stdout || "{}") as { system?: string }).system
+  (await w.api<{ agents: Array<{ id: string; system: string }> }>("/api/agent")).agents.find((agent) => agent.id === id)
+    ?.system
 
 const blockingObserver = (dir: string) => `import fs from "node:fs"
 import { Effect } from "effect"
@@ -154,8 +136,6 @@ const invalidOverrideRefuses = async (w: World) => {
     "general invalid and not listed",
     (l) => l.invalid.some((a) => a.id === "general") && l.agents.every((a) => a.id !== "general"),
   )
-  const show = await w.vibest(["agent", "get", "general"])
-  expect(show.code !== 0 && /general is invalid/.test(show.stderr + show.stdout), `show general: ${show.stdout}`)
   const plain = await w.viaEntry(["run", "pi", "--", ask("plaingone")])
   expect(
     plain.code !== 0 && plain.stdout.includes("general is invalid") && plain.stdout.includes("colour"),
@@ -207,13 +187,13 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S60",
     title:
-      "a file in ~/.vibest/agents defines an agent on its own: vibest agent list shows it without restarting vibestd, vibest run --agent starts it with that file's prompt and not a builtin's, every new session's facts list it, and removing the file removes it",
+      "a file in ~/.vibest/agents defines an agent on its own: vibest agent ls shows it without restarting vibestd, vibest run --agent starts it with that file's prompt and not a builtin's, every new session's facts list it, and removing the file removes it",
     run: async (w) => {
       needs("pi", "herdr")
       const { model } = await withEntry(w, "file")
 
       try {
-        const pid = await w.daemonPid()
+        const pid = await w.serverPid()
 
         const file = await writeAgent(
           w,
@@ -224,7 +204,7 @@ const checks: ReadonlyArray<Check> = [
         await listed(w, "reviewer listed", (l) =>
           l.agents.some((a) => a.id === "reviewer" && a.plugin === "vibest.agent-files"),
         )
-        expect((await w.daemonPid()) === pid, "vibestd restarted to list the file")
+        expect((await w.serverPid()) === pid, "vibestd restarted to list the file")
         const id = await runId(w, ["--agent", "reviewer", "pi", "--", ask("reviewer")])
         await resultOf(w, id, "reviewer")
         expect((await entry(w, id))?.agent === "reviewer", `the session's agent: ${JSON.stringify(await entry(w, id))}`)
@@ -364,7 +344,7 @@ const checks: ReadonlyArray<Check> = [
           "lead.md",
           "---\ndescription: leads the work\nharness: pi\nprovider: first\n---\nLEAD-MARK\n",
         )
-        await w.daemon({ env })
+        await w.freshServer({ env })
         await listed(w, "lead listed", (l) => l.agents.some((a) => a.id === "lead"))
         await w.startEntry({ extra: ["--agent", "lead"], env, timeoutMs: 90_000 })
         let lead: Entry | undefined
@@ -378,22 +358,15 @@ const checks: ReadonlyArray<Check> = [
           `entry session: ${JSON.stringify(lead)}`,
         )
 
-        const processes = () => {
-          const db = readDb(path.join(w.vibestHome, "vibest.db"))
-
-          try {
-            return db
-              .query<{ readyAt: number | null; endedAt: number | null }, [string]>(
-                "SELECT ready_at AS readyAt, ended_at AS endedAt FROM process WHERE session_id = ? ORDER BY id",
-              )
-              .all(lead!.id)
-          } finally {
-            db.close()
-          }
-        }
+        const processes = () =>
+          rows<{ readyAt: number | null; endedAt: number | null }>(
+            w,
+            "SELECT ready_at AS readyAt, ended_at AS endedAt FROM process WHERE session_id = ? ORDER BY id",
+            lead!.id,
+          )
 
         await until("the entry session ready", () => processes().some((p) => p.readyAt !== null), 60_000)
-        const other = await w.vibest(["--headless", "--agent", "general"], { env, timeoutMs: 60_000 })
+        const other = await w.vibest(["--detach", "--agent", "general"], { env, timeoutMs: 60_000 })
         expect(
           other.code !== 0 && /add --new/.test(other.stderr + other.stdout),
           `--agent general without --new: ${other.code} ${other.stderr}${other.stdout}`,
@@ -402,7 +375,7 @@ const checks: ReadonlyArray<Check> = [
         const socket = path.join(w.home, ".config", "herdr", "sessions", w.herdrSession, "herdr.sock")
         await herdr(socket, "pane.close", { pane_id: lead!.terminal!.target.pane! })
         await until("the entry session's exit recorded", () => processes().some((p) => p.endedAt !== null), 30_000)
-        const again = await w.vibest(["--headless"], { env, timeoutMs: 60_000 })
+        const again = await w.vibest(["--detach"], { env, timeoutMs: 60_000 })
         expect(again.code === 0, `bare vibest: ${again.code} ${again.stderr}${again.stdout}`)
         await until("a second start", () => processes().length === 2, 30_000)
         const reopened = (await sessions(w)).filter((e) => e.agent === "lead" || e.agent === "coordinator")
@@ -418,7 +391,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S65",
     title:
-      "a home plugin registers an agent read from a Claude Code style .claude/agents/<name>.md file: vibest agent list names the plugin and vibest run --agent starts it with the file's prompt",
+      "a home plugin registers an agent read from a Claude Code style .claude/agents/<name>.md file: vibest agent ls names the plugin and vibest run --agent starts it with the file's prompt",
     run: async (w) => {
       needs("pi", "herdr")
       const { model } = await withEntry(w, "claudefmt")
@@ -450,7 +423,7 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "S68",
+    id: "S75",
     title:
       "an agent file's mcpServers scopes Session facts and vibestd MCP routing while Claude Code inline objects and unconfigured names produce non-blocking warnings",
     run: async (w) => {
@@ -547,11 +520,11 @@ rl.on("line", (line) => {
           `scoped session facts: ${system}`,
         )
 
-        const projectId = path.basename((await w.json<{ directory: string }>(["project", "get"])).directory)
+        const projectId = path.basename((await w.api<{ directory: string }>("/api/project/info")).directory)
         const sessionEnv = { VIBEST_SESSION_ID: id, VIBEST_PROJECT_ID: projectId }
 
-        const mcpListed = await w.vibest(["mcp", "list"], { env: sessionEnv })
-        expect(mcpListed.code === 0, `scoped mcp list: ${mcpListed.code} ${mcpListed.stderr}${mcpListed.stdout}`)
+        const mcpListed = await w.vibest(["mcp", "ls"], { env: sessionEnv })
+        expect(mcpListed.code === 0, `scoped mcp ls: ${mcpListed.code} ${mcpListed.stderr}${mcpListed.stdout}`)
         const visibleNames = (JSON.parse(mcpListed.stdout) as Array<{ name: string }>).map((s) => s.name)
         expect(JSON.stringify(visibleNames) === JSON.stringify(["alpha"]), `visible servers: ${mcpListed.stdout}`)
 

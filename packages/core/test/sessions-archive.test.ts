@@ -5,14 +5,7 @@ import { Exits } from "@vibest/core/session/exits"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
 import { settled, until } from "@vibest/testkit/observe"
 import { makeRepository } from "@vibest/testkit/session"
-import {
-  idleSession,
-  sessionWorktree,
-  spawnInput,
-  spawnWorking,
-  sqlNotices,
-  test,
-} from "@vibest/testkit/sessions-helpers"
+import { idleSession, sessionWorktree, runInput, runWorking, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, FileSystem } from "effect"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
@@ -51,7 +44,7 @@ describe.concurrent("an exited session", () => {
   test(
     "its exit notice shows at most the last 10 lines of its terminal, each cut to 200 characters, 2000 in all",
     Effect.gen(function* () {
-      const w = yield* spawnWorking(yield* makeRepository)
+      const w = yield* runWorking(yield* makeRepository)
       const runtime = yield* (yield* Runtimes.Service).route(RUNTIME)
       const exits = yield* Exits.make
       const screen = Array.from({ length: 40 }, (_, i) => `line${i}`.padEnd(65_536, "x")).join("\n")
@@ -68,12 +61,12 @@ describe.concurrent("an exited session", () => {
 
 describe.concurrent("vibest archive", () => {
   test(
-    "run --share: --keep-worktree keeps the directory at that archive only; the last session's archive removes it",
+    "run --worktree: --keep-worktree keeps the directory at that archive only; the last session's archive removes it",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const repo = yield* makeRepository
       const owner = yield* idleSession(repo)
-      const { id } = yield* owner.sessions.spawn({ ...(yield* spawnInput(repo)), share: owner.id })
+      const { id } = yield* owner.sessions.run({ ...(yield* runInput(repo)), worktree: owner.id })
       yield* until(
         owner.sessionStore.getSession(id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),

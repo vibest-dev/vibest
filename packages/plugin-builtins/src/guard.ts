@@ -122,7 +122,7 @@ const KEYWORDS = new Set(["!", "{", "if", "then", "elif", "else", "do", "while",
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"])
 const VARIABLE_SETTERS = new Set(["unset", "export", "declare", "typeset", "readonly", "local"])
 const SOCKET_TOOLS = new Set(["curl", "nc", "ncat", "netcat", "socat", "wget"])
-const DAEMON_SOCKET = /(?:^|[/:=])vibest\.sock(?:$|,)/
+const VIBESTD_SOCKET = /(?:^|[/:=])vibest\.sock(?:$|,)/
 
 interface Program {
   readonly argv: ReadonlyArray<string>
@@ -219,15 +219,18 @@ export const shellRefusal = (command: string): string | undefined => {
     if (args !== undefined) {
       if (p.identity)
         return "vibest runs with the agent's own VIBEST_SESSION_ID; a command that changes or clears it is refused."
+
+      if (args[0] === "harness" && args[1] === "hook")
+        return "vibest harness hook is how harness hooks reach vibestd, not for agent commands."
       continue
     }
 
     if (
       p.argv[0] !== undefined &&
       SOCKET_TOOLS.has(base(p.argv[0])) &&
-      p.argv.slice(1).some((a) => DAEMON_SOCKET.test(a))
+      p.argv.slice(1).some((a) => VIBESTD_SOCKET.test(a))
     )
-      return "vibest.sock is the vibestd daemon socket, not for agent commands."
+      return "vibest.sock is vibestd's socket, not for agent commands."
   }
 
   return undefined

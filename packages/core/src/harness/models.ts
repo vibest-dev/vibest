@@ -19,8 +19,6 @@ export type Model = typeof Model.Type
 
 export type RawModel = PluginHarness.RawModel
 
-export type ModelLister = PluginHarness.ModelLister
-
 export const normalizeModels = (
   harness: string,
   provider: string | null,

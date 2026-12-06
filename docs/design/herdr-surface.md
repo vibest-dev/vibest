@@ -1,14 +1,12 @@
 # herdr surface for vibest (herdr 0.9.5)
 
-Findings for plan phases 4 (placement and presenter), 8 (herdr plugin), and 9 (machines), and architecture
+Findings for plan phases 4 (placement and presenter) and 9 (machines), and architecture
 §10, §11, §12, open questions 3 and 5. Checked on 2026-10-31 against the installed `herdr 0.9.5` (protocol 22)
 and the herdr source at tag `v0.9.5` (`/tmp/github.com/herdrdev/herdr`, docs in
 `docs/next/website/src/content/docs/`).
 
 **Verified** means run against a live server: a named test session (`vibest-surface-probe`, stopped and
-deleted afterwards) for placement and metadata, and a fully isolated server (`XDG_CONFIG_HOME` and
-`XDG_STATE_HOME` in a temp directory) for the plugin, with a fake `vibest` that logs its arguments and
-environment. **Documented** means read in the herdr docs or source and not run. **Assumed** means neither.
+deleted afterwards) for placement and metadata. **Documented** means read in the herdr docs or source and not run. **Assumed** means neither.
 
 Testing note: inside herdr the shell has `HERDR_SOCKET_PATH` set, and the herdr CLI prefers it over
 `XDG_CONFIG_HOME`, so `herdr plugin link` in "isolation" still reached the user's default server and its
@@ -59,9 +57,9 @@ set atomically replaces the previous one whatever its owner; plugins must use `s
 ends when cleared, replaced, the plugin is disabled, or the server exits. `agent.view.clear` can be guarded by
 source. Filters can use `{"token": "run"}`, so "this Run" is expressible.
 
-## 2. herdr plugin (phase 8)
+## 2. herdr plugin API (herdr 0.9.5)
 
-Manifest `herdr-plugin.toml` (documented, and verified by linking the draft in an isolated server):
+Manifest `herdr-plugin.toml` (documented):
 
 - Top level: `id` (letters, digits, `.:_-`), `name`, `version`, `min_herdr_version` (required in practice:
   linking is refused if newer than the binary), `description`, `platforms`.
@@ -77,15 +75,10 @@ Manifest `herdr-plugin.toml` (documented, and verified by linking the draft in a
   `command.invoke` API is the herdr-app client-shell catalog, not for plugins.) vibest's palette is therefore its
   own popup pane listing the `command` catalog, as §11 already says.
 - Actions cannot open panes by themselves; an action command calls `herdr plugin pane open --plugin <id>
-  --entrypoint <pane>`. Verified: action `runs` opened the overlay pane `runs`, which ran `vibest herdr runs`.
+  --entrypoint <pane>`.
 - Popups run without an attached client (verified, `type: ok`); they get no `HERDR_PANE_ID` and return
   `ui_busy` while another herdr modal is open (documented).
-- Plugin panes start in the plugin root as cwd (verified). vibest must take the Project directory from
-  `focused_pane_cwd` / `workspace_cwd` in the context, not from its cwd.
-- vibest's actions (`vibest herdr <verb>`): `run` reads a one-line prompt (a multi-line one is `vibest run`);
-  `stop` interrupts the execution of the subagent in the focused pane, its session, pane and worktree kept (archive is
-  `vibest archive`); `open-entry` focuses the entry session only on the plugin's own herdr server, and otherwise starts it
-  the way `vibest` does. An agent may not run them (it would run inside its sandbox).
+- Plugin panes start in the plugin root as cwd (verified).
 - `vibest` outside herdr opens a tab in the repository's parent workspace and types `vibest --in-parent <root>`
   there, which runs in place without asking herdr: herdr does not report a just-created workspace as the parent,
   so asking would open another one, without end.
@@ -148,12 +141,12 @@ Verified read-only against the user's saved machines (`herdr machine status --js
 - The UI combines agents of all connected machines, with a `machine` token in default Agent rows; the agent view
   filter applies across machines.
 
-So: **herdr reaches a remote runtime, but not a remote vibest.** A local daemon can start, prompt, read, and
+So: **herdr reaches a remote runtime, but not a remote vibest.** A local vibestd can start, prompt, read, and
 watch agents on a saved machine through `herdr --machine` (or by spawning `ssh <target> herdr --session <s>
 remote-api-bridge` itself for subscriptions). vibest still needs:
 
 1. **A way back from the remote machine.** Harness integrations (hooks, `vibest send`, the guard) run on the
-   remote host and must reach vibestd: a remote `vibest` with a reverse SSH tunnel to the daemon socket, or a
+   remote host and must reach vibestd: a remote `vibest` with a reverse SSH tunnel to vibestd's socket, or a
    small machine agent. herdr gives nothing here.
 2. **Workspace types on the remote filesystem**: `worktree.create` is forwarded, but repository copies
    (`project create --from`), the `isolated` type's cleanup, and git state in results need remote file and git
@@ -194,23 +187,14 @@ need its own cleanup. Because env is lost on restart, the agent's identity must 
   plugins inside the 32-per-pane cap; values pre-cut to 80 characters);
 - workspace: tokens `project`, `runs` (live Run count);
 - `notification.show` on results, `blocked`, limits, reading `shown`; when `false`, rely on the sidebar state;
-- republish all metadata on the plugin's startup hook and on vibestd start, since herdr restores none of it;
+- republish all metadata on vibestd start, since herdr restores none of it;
 - agent view (open question 5): set only on an explicit user action (`plugin:vibest` source), clear with the
   source guard, never set automatically; it is a shared single slot.
-
-**Plugin.** Draft in `packages/cli/herdr-plugin/` (`herdr-plugin.toml`, `bin/vibest.sh`): actions
-`open-entry`, `run`, `stop`, `reschedule`, `runs`, `subscriptions`, `palette`; panes `run` and `palette` (popups),
-`runs` and `subscriptions` (overlays); one startup hook. Every command execs `vibest herdr <verb>`; vibest reads
-`HERDR_PLUGIN_CONTEXT_JSON`. This needs a `vibest herdr` command group (herdr-product only, D14): `startup`
-(republish metadata), `open-entry`, `run`, `stop`, `reschedule`, `runs`, `subscriptions`, `palette`, each resolving
-the focused pane to its Agent and Run through the daemon. Ship the directory in the npm package (`files`) and
-link it with `herdr plugin link` from `vibest` setup, with consent, since registration is global for the user.
-Keybindings are a documented snippet the user adds (or vibest adds under the user-file mutation rule).
 
 **Machines.** Use herdr saved machines as the **runtime** transport (`MachineTransport` for the Runtime port:
 one `remote-api-bridge` SSH process per request and per subscription, the same JSON as the local socket), and
 decide separately the **vibest-side** transport for hooks and Workspace types. Smallest option: install `vibest`
-on the remote host and give it `VIBEST_DAEMON` over an SSH reverse-forwarded socket, so hooks and `vibest send`
+on the remote host and give it `VIBEST_SERVER` over an SSH reverse-forwarded socket, so hooks and `vibest send`
 work unchanged, and run Workspace type steps as SSH commands. A machine agent is only needed if that proves too
 fragile.
 
@@ -222,7 +206,6 @@ fragile.
   needs a herdr update before `--machine` works.
 - `agent.start` into a `tab.create` pane and how `display_agent` shows next to a herdr-detected agent in a real
   client were not observed (headless server only).
-- `packages/cli/package.json` `files` does not include `herdr-plugin` yet (not changed here).
 
 ## 6. How runtime-herdr drives herdr
 
@@ -235,7 +218,7 @@ fragile.
 - **Agent names.** A vibest session's agent is `s-` and the first 30 hex digits of its id (herdr allows
   `[a-z][a-z0-9_-]{0,31}`), so `herdr agent list` shows which session runs where; any other agent `open` starts is
   `vbt-` and random hex. Never the pane id: it is reused and carries uppercase (`w1:pC`). herdr's `done` is `idle`.
-- **open.** An agent another machine started (`remote`, from `Remote.Spawn`) opens in herdr's default session `default`
+- **open.** An agent another machine started (`remote`, from `remote.sessionSync`) opens in herdr's default session `default`
   (`DEFAULT_SESSION_NAME`, also what `herdr machine add` uses without `--remote-session`), never beside a pane, so the
   machine that started it can save that session as a herdr machine. Otherwise the session is `near`'s, else the
   caller's location, else `HERDR_SOCKET_PATH`, else `vibest`. A missing session is started with `herdr server

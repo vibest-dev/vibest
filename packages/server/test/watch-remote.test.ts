@@ -6,8 +6,8 @@ import { Identity } from "@vibest/core/identity"
 import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/effect"
 import { WatchLagged } from "@vibest/protocol/errors"
-import { DaemonGroup } from "@vibest/protocol/groups/daemon"
 import { RemoteGroup } from "@vibest/protocol/groups/remote"
+import { ServerGroup } from "@vibest/protocol/groups/server"
 import { WatchGroup } from "@vibest/protocol/groups/watch"
 import { AdmissionMiddleware, Caller, CallerMiddleware, ProtocolMiddleware } from "@vibest/protocol/middleware"
 import { remoteHeaders } from "@vibest/protocol/protocol"
@@ -57,7 +57,7 @@ const watchStream = (raw: Effect.Success<ReturnType<typeof connect>>, headers: R
 
 const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Snapshot" }> => Predicate.isTagged(e, "Snapshot")
 
-const FakeRemoteApi = HttpApi.make("fake-remote").add(DaemonGroup).add(RemoteGroup).add(WatchGroup)
+const FakeRemoteApi = HttpApi.make("fake-remote").add(ServerGroup).add(RemoteGroup).add(WatchGroup)
 
 const fakeRemoteSocket = (options: {
   readonly protocol: number
@@ -71,7 +71,7 @@ const fakeRemoteSocket = (options: {
     const socket = `${dir}/remote.sock`
     const remoteId = options.id ?? randomId()
 
-    const daemonHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.daemon", (handlers) =>
+    const serverHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.server", (handlers) =>
       handlers
         .handle("daemon.ping", () =>
           Effect.succeed({
@@ -81,9 +81,8 @@ const fakeRemoteSocket = (options: {
           }),
         )
         .handle("daemon.stop", () => Effect.die("unused"))
-        .handle("daemon.handoff", () => Effect.die("unused"))
-        .handle("daemon.concurrency", () => Effect.die("unused"))
-        .handle("daemon.republish", () => Effect.die("unused")),
+        .handle("server.concurrency", () => Effect.die("unused"))
+        .handle("server.requests", () => Effect.die("unused")),
     )
 
     const remoteHandlers = HttpApiBuilder.group(FakeRemoteApi, "server.remote", (handlers) =>
@@ -93,7 +92,8 @@ const fakeRemoteSocket = (options: {
         )
         .handle("remote.outbox", () => Effect.succeed(Stream.never))
         .handle("remote.ack", () => Effect.void)
-        .handle("remote.spawn", () => Effect.die("unused"))
+        .handle("remote.sessionSync", () => Effect.die("unused"))
+        .handle("remote.sessionReconcile", () => Effect.void)
         .handle("remote.link", () => Effect.die("unused"))
         .handle("remote.unlink", () => Effect.die("unused")),
     )
@@ -111,7 +111,7 @@ const fakeRemoteSocket = (options: {
     )
 
     const apiLayer = HttpApiBuilder.layer(FakeRemoteApi).pipe(
-      Layer.provide(Layer.mergeAll(daemonHandlers, remoteHandlers, watchHandlers)),
+      Layer.provide(Layer.mergeAll(serverHandlers, remoteHandlers, watchHandlers)),
       Layer.provide(CallerGuardsLive),
       Layer.provide(noopMiddleware),
     )
@@ -333,6 +333,8 @@ describe("Watch with remote machines", () => {
           id,
           name,
           agent: "general",
+          issues: [],
+          state: "idle" as const,
           harness: "pi",
           provider: null,
           model: null,
@@ -536,6 +538,36 @@ describe("Watch with remote machines", () => {
           ),
         )
 
+        yield* a.run(
+          Effect.flatMap(SessionStore.Service, (sessionStore) =>
+            sessionStore.insertSession(
+              {
+                id: bRemoteId,
+                agent: "general",
+                harnessId: "pi",
+                harnessSessionId: null,
+                name: "remote-hc",
+                runtime: "hc",
+                terminal: null,
+                status: "idle",
+                startedAt: null,
+                createdAt: 1000,
+                lastActive: 1000,
+                executionState: "none",
+                executionPromptedAt: 0,
+                provider: null,
+                model: null,
+                exitedAt: null,
+              },
+              aProject,
+              {
+                parentSessionId: aEntry.sessionId,
+                away: { machine: "mac-mini", remote: b.id, start: {} },
+              },
+            ),
+          ),
+        )
+
         yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "mac-mini", target: "b-host" } }))
 
         const snap = yield* until(
@@ -550,7 +582,7 @@ describe("Watch with remote machines", () => {
             return (
               first !== undefined &&
               isSnapshot(first) &&
-              first.sessions.some((s) => s.id === bRemoteId && s.machine === "mac-mini")
+              first.sessions.some((s) => s.id === bRemoteId && s.machine === "mac-mini" && s.terminal !== null)
             )
           },
         )
@@ -562,16 +594,12 @@ describe("Watch with remote machines", () => {
 
         const listed = yield* withHeaders(a.raw["server.session"]["session.list"]({ query: {} }), cliHeaders(aRepo))
 
-        const gotLocal = yield* a.cli(
-          a.raw["server.session"]["session.get"]({ params: { id: aEntry.sessionId }, query: {} }),
-        )
+        const gotLocal = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { id: aEntry.sessionId } }))
 
-        const gotSecondary = yield* a.cli(
-          a.raw["server.session"]["session.get"]({ params: { id: aSecondaryId }, query: {} }),
-        )
+        const gotSecondary = yield* a.cli(a.raw["server.session"]["session.get"]({ params: { id: aSecondaryId } }))
 
         const gotRemote = yield* withHeaders(
-          a.raw["server.session"]["session.get"]({ params: { id: bRemoteId }, query: { machine: "mac-mini" } }),
+          a.raw["server.session"]["session.get"]({ params: { id: bRemoteId } }),
           cliHeaders(aRepo),
         )
 

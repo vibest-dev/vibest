@@ -6,6 +6,7 @@ packages:
   - tools/bench
   - tools/eval
   - e2e
+  - skills
 catalog:
   # Effect v4 moves in lockstep: every `effect` / `@effect/*` package on one version, or two runtimes meet. Exact pins.
   effect: 4.1.7
@@ -13,7 +14,9 @@ catalog:
   "@effect/platform-node-shared": 4.1.7
   "@effect/sql-sqlite-bun": 4.1.7
   "@effect/vitest": 4.1.7
-  "@earendil-works/pi-coding-agent": 1.1.0
+  "@earendil-works/pi-coding-agent": 1.7.0
+  "@opencode/ai": 2.4.4
+  "@opencode/schema": 2.4.4
 overrides:
   # The catalog governs our package.json entries; this forces transitive copies (peers of @effect/*) onto it too.
   effect: "catalog:"

@@ -11,7 +11,7 @@ Each harness's plugin is part of the vibest install, and there is nothing to ins
 
 ## I2. The binary finds its embedded plugins
 
-The compiled vibest binary embeds all harness plugins and `herdr-plugin/` inside itself and materializes them to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` on daemon startup, so a standalone copied binary runs `vibest doctor` cleanly without `VIBEST_HARNESSES` or a sibling `harnesses/` folder. When `VIBEST_HARNESSES` is explicitly pointed at a missing directory, `vibest doctor` refuses each harness and names the missing plugin directory.
+The compiled vibest binary embeds all harness plugins and built-in skills inside itself and materializes them to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` on vibestd startup, so a standalone copied binary runs `vibest doctor` cleanly without `VIBEST_HARNESSES` or a sibling `harnesses/` folder. A `VIBEST_HARNESSES` left pointing at a directory that no longer exists (for example by an older npm launcher before `vibest update`) is ignored, and vibestd uses the embedded plugins.
 
 ## I3. Pi runs vibest's extension
 
@@ -47,7 +47,7 @@ Claude starts without a settings file; vibest's plugin guards each tool call ins
 
 A real cursor-agent on the user's login reports to vibestd on herdr and on herdr-core: its first task is in its launch
 argv, `vibest ls` shows it working during an execution and idle after it, `vibest result` carries
-the reply, a message sent while the user's unsent text sits in its input box clears that text and is delivered, `vibest
+the reply, a message sent while the user's unsent text sits in its input box is delivered and that text is not erased, `vibest
 interrupt` ends the execution as interrupted with no notice (also when it lands right after vibest typed a message, and
 the next message is then delivered alone), and the plugin never writes to the terminal.
 
@@ -81,19 +81,27 @@ first reply, `vibest send` reopens it on that conversation and the reply arrives
 
 With Cursor as the entry session (`vibest --harness cursor`), on herdr and on herdr-core, a message sent to it while it
 is idle with an empty input box is typed into Cursor and answered as an execution of the entry session. A message sent
-while the user's unsent text sits in the box clears that text and is typed and answered alone. A message sent while Cursor works on a prompt the user typed in its pane is typed
+while the user's unsent text sits in the box is typed and answered, and that text is not erased. A message sent while Cursor works on a prompt the user typed in its pane is typed
 only after that work ends, and each reply is on its own execution.
 
 Checks `I14-herdr` and `I14-hc` (tier `agent`) script this on the user's Cursor login.
 
 ## I15. Built-in skills over the CLI
 
-`vibest skill list` prints the built-in skills (`core`, `delegate`, `pipeline`, `mcp`) as JSON, `vibest skill get <name>`
-prints one as Markdown, and `vibest skill path [name]` prints where they are on disk. They are the skills of this vibest's version: the compiled binary carries them in its embedded assets
-and materializes them beside the harness plugins, and a source run reads `packages/skills`. It counts as working when
+`vibest skill ls` prints the built-in skills (`core`, `delegate`, `pipeline`, `mcp`) as JSON, `vibest skill get <name>`
+prints one as Markdown. They are the skills of this vibest's version: the binary embeds them at compile time from
+`skills/`. It counts as working when
 the built binary, run from a directory outside any repository with a fresh `VIBEST_HOME` and no vibestd, lists the
 skills and prints `core`, and an unknown name or a path such as `../core` fails with the names that exist.
 `vibest --help` ends with a section for AI agents that points at these commands.
+
+## I16. Grok Build runs vibest's plugin for the process only
+
+A grok session vibest starts loads vibest's hooks from `--plugin-dir`, with `--no-leader` so grok's background
+service does not drop them; grok 2.0 loads only the folder's hooks, so vibest's skills are not in the session (an agent
+reads them with `vibest skill get <name>`). The only write to `~/.grok` is grok's own record of the worktree's trust in
+`~/.grok/trusted_folders.toml`, made by `--trust`. Its guard hook is fail-closed and answers deny itself
+when vibestd cannot be reached; asked to run a direct `curl --unix-socket` request to `vibest.sock`, it does not run.
 
 ## R6. Pi's guard
 
@@ -103,6 +111,6 @@ Pi applies the same guard rules inside vibest's extension.
 
 In a running Claude, the plugin's tool-call guard and its execution-end report both reach vibest.
 
-## R8. Pi and Cursor ask vibestd
+## R8. Pi, Cursor and Grok Build ask vibestd
 
-Pi and Cursor ask vibestd to judge each tool call, and get its deny or allow answer.
+Pi, Cursor and Grok Build ask vibestd to judge each tool call, and get its deny or allow answer.

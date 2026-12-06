@@ -36,6 +36,7 @@ export interface FakeRuntimeOptions {
   readonly noRun?: boolean
   readonly offline?: string
   readonly noFocus?: boolean
+  readonly splits?: boolean
 }
 
 export interface RuntimeCalls {
@@ -119,6 +120,7 @@ export class FakeRuntime extends Context.Service<
         launch?: { readonly env: Readonly<Record<string, string>>; readonly working: boolean },
       ) => Effect.Effect<void>
     >
+    readonly onKilled: Ref.Ref<(sessions: ReadonlyArray<string>) => Effect.Effect<void>>
     readonly skipPromptUpdates: Ref.Ref<number>
     readonly events: PubSub.PubSub<RuntimeEvent>
   }
@@ -152,6 +154,8 @@ export class FakeRuntime extends Context.Service<
           launch?: { readonly env: Readonly<Record<string, string>>; readonly working: boolean },
         ) => Effect.Effect<void>
       >(() => Effect.void)
+
+      const onKilled = yield* Ref.make<(sessions: ReadonlyArray<string>) => Effect.Effect<void>>(() => Effect.void)
 
       const marks = yield* Ref.make(HashMap.empty<string, R.Seen>())
 
@@ -190,9 +194,12 @@ export class FakeRuntime extends Context.Service<
               ? Effect.void
               : Effect.gen(function* () {
                   yield* Ref.update(agents, (map) => HashMap.modify(map, id, f))
+                  const after = Option.getOrThrow(HashMap.get(yield* Ref.get(agents), id))
+
+                  if (!after.alive && after.vibestSession !== undefined)
+                    yield* (yield* Ref.get(onKilled))([after.vibestSession])
 
                   if (options.statusEvents) {
-                    const after = Option.getOrThrow(HashMap.get(yield* Ref.get(agents), id))
                     yield* PubSub.publish(events, {
                       type: "state",
                       terminal: { id },
@@ -285,13 +292,22 @@ export class FakeRuntime extends Context.Service<
         })
 
       const kill = (paneIds: ReadonlyArray<string>) =>
-        Ref.update(agents, (map) => {
-          let out = map
+        Effect.gen(function* () {
+          const killed: Array<string> = []
+          yield* Ref.update(agents, (map) => {
+            let out = map
 
-          for (const [id, agent] of HashMap.toEntries(map))
-            if (paneIds.includes(id)) out = HashMap.set(out, id, { ...agent, alive: false })
+            for (const [id, agent] of HashMap.toEntries(map))
+              if (paneIds.includes(id)) {
+                out = HashMap.set(out, id, { ...agent, alive: false })
 
-          return out
+                if (agent.vibestSession !== undefined) killed.push(agent.vibestSession)
+              }
+
+            return out
+          })
+
+          if (killed.length > 0) yield* (yield* Ref.get(onKilled))(killed)
         })
 
       const workspaceAt = (root: string) =>
@@ -366,6 +382,7 @@ export class FakeRuntime extends Context.Service<
 
       const runtime: Runtime = R.define({
         id: KIND,
+        ...(options.splits !== false && { splits: true }),
         terminal: FakeTerminal,
         format: (t) => t.id,
         ...(!options.noRun && { run }),
@@ -645,6 +662,7 @@ export class FakeRuntime extends Context.Service<
         skipPromptUpdates,
         events,
         onStarted,
+        onKilled,
       })
     })
 

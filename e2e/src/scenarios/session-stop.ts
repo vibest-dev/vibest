@@ -3,8 +3,8 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { piDir, reply, text } from "../fake-model.ts"
-import { alive, expect, row, rows, until } from "../world.ts"
-import { entryIdOf, lastExecution, needs, recordingModel } from "./delivery.ts"
+import { alive, expect, needs, row, rows, runId, until } from "../world.ts"
+import { entryIdOf, lastExecution, recordingModel } from "./delivery.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
 const exists = (file: string) =>
@@ -17,9 +17,9 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S66",
     title:
-      "vibest stop on an idle subagent ends its harness process and closes its terminal, recorded as stopped by the session that ran it; vibest ls --all lists it as exited with its worktree kept; the next vibest send resumes the same conversation in a new terminal and is answered",
+      "vibest stop on an idle subagent ends its harness process and closes its terminal, recorded as stopped by the session that ran it; vibest ls --all lists it as exited and stopped with its worktree kept; the next vibest send resumes the same conversation in a new terminal and is answered",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const model = recordingModel(() => reply("done-s66\nstatus: completed"))
       let session = ""
 
@@ -43,14 +43,10 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ cwd: repo, session, processEnv: { PI_CODING_AGENT_DIR: dir } })
         const entryId = entryIdOf(w)
 
-        const id = (
-          JSON.parse(
-            await w.okViaEntry(["run", "pi", "--session", session, "--", "Remember the word s66-word-larch."], {
-              cwd: repo,
-              timeoutMs: 90_000,
-            }),
-          ) as { id: string }
-        ).id
+        const id = await runId(w, ["pi", "--session", session, "--", "Remember the word s66-word-larch."], {
+          cwd: repo,
+          timeoutMs: 90_000,
+        })
 
         await until("the first execution completed", () => lastExecution(w, id)?.status === "completed", 90_000)
         await until("Pi reported its conversation", () => processes(id).at(-1)?.conversation != null, 30_000)
@@ -90,11 +86,14 @@ const checks: ReadonlyArray<Check> = [
 
         const listed = (
           JSON.parse(await w.okViaEntry(["ls", "--all"], { cwd: repo })) as {
-            sessions: Array<{ id: string; exitedAt: number | null; worktree: string }>
+            sessions: Array<{ id: string; exitedAt: number | null; state: string; worktree: string }>
           }
         ).sessions.find((s) => s.id === id)
 
-        expect(listed?.exitedAt != null, `vibest ls --all lists it as ${JSON.stringify(listed)}`)
+        expect(
+          listed?.exitedAt != null && listed.state === "stopped",
+          `vibest ls --all lists it as ${JSON.stringify(listed)}`,
+        )
         expect(await exists(listed!.worktree), `its worktree ${listed?.worktree} is gone`)
 
         await w.okViaEntry(["send", id, "--", "Which word did I give you?"], { cwd: repo })

@@ -1,6 +1,7 @@
 import type { ArchiveOutcome } from "@vibest/schema/archive"
 import { messageOf } from "@vibest/schema/error"
 import type { Sender } from "@vibest/schema/event"
+import type { Issue } from "@vibest/schema/issue"
 import type { SessionRefused, PluginsNotActive } from "@vibest/schema/plugin"
 import {
   AllocationFailed,
@@ -14,7 +15,6 @@ import {
   type UnknownAgent,
   HarnessUnavailable,
 } from "@vibest/schema/session"
-import type { Task } from "@vibest/schema/task"
 import { canonicalTarget } from "@vibest/schema/terminal"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
@@ -22,21 +22,21 @@ import { Context, Effect, FileSystem, Layer, Option, Path } from "effect"
 import { ChildProcessSpawner } from "effect/process"
 
 import { type SessionRow, terminalOf, exitedAt } from "./database/rows.ts"
+import { type Accepted, Dispatch, type LinkRefused, type RunInput } from "./dispatch/dispatch.ts"
+import type { Handoff } from "./dispatch/handoff-port.ts"
 import { PlatformNode } from "./effect/platform.ts"
 import { raisesSeen } from "./project/activity.ts"
 import { projectRoot, workspaceGit } from "./project/create.ts"
 import { Runtimes, RuntimeError } from "./runtime/registry.ts"
 import { Archive } from "./session/archive.ts"
 import { Delivery, unreachable } from "./session/delivery.ts"
+import { Launcher } from "./session/launcher.ts"
 import { SessionLive } from "./session/live.ts"
-import type { Restarted } from "./session/live.ts"
 import { SessionLocks } from "./session/locks.ts"
-import { Placement } from "./session/placement.ts"
 import { Reconcile } from "./session/reconcile.ts"
-import { type Outdated, Restart } from "./session/restart.ts"
 import type { SendRefused } from "./session/sends.ts"
-import { type LinkRefused, Spawn, type SpawnInput, type Spawned } from "./session/spawn.ts"
-import { SessionStore, type SessionFilter } from "./session/store.ts"
+import { SessionStore, type SessionFilter, requireSession } from "./session/store.ts"
+import { type Outdated, Update } from "./session/update.ts"
 import { gitState, mainCheckout } from "./worktree.ts"
 import { Git, type GitState } from "./worktree/git.ts"
 
@@ -58,7 +58,9 @@ export { CONFIRM_TIMEOUT, READY_TIMEOUT, STOP_WAIT } from "./session/executions.
 
 export { HOOK_GRACE, START_TIMEOUT } from "./session/reconcile.ts"
 
-export { defaultSessionName, type SpawnInput, type Spawned } from "./session/spawn.ts"
+export { defaultSessionName, type Accepted, type RunInput } from "./dispatch/dispatch.ts"
+
+export type { HandedOff, HandoffInput } from "./dispatch/handoff-port.ts"
 
 const LIST_CONCURRENCY = 8
 
@@ -66,14 +68,14 @@ const SESSION_DEPS = [
   Archive.node,
   SessionStore.node,
   Delivery.node,
+  Dispatch.node,
   Git.node,
-  Placement.node,
+  Launcher.node,
   Reconcile.node,
-  Restart.node,
   Runtimes.node,
   SessionLive.node,
   SessionLocks.node,
-  Spawn.node,
+  Update.node,
   PlatformNode.childProcessSpawner,
   PlatformNode.fileSystem,
   PlatformNode.path,
@@ -98,10 +100,10 @@ export interface SessionView extends SessionRow {
 }
 
 export interface Interface {
-  readonly spawn: (
-    input: SpawnInput,
+  readonly run: (
+    input: RunInput,
   ) => Effect.Effect<
-    Spawned,
+    Accepted,
     | AllocationFailed
     | HarnessUnavailable
     | NoCallingSession
@@ -113,18 +115,27 @@ export interface Interface {
     | NoSuchSession
     | AmbiguousSession
     | LinkRefused
-    | Task.NoSuchTask
-    | Task.AmbiguousTask
+    | Issue.NoSuchIssue
+    | Issue.AmbiguousIssue
   >
-  readonly send: (id: string, message: string, sender?: Sender, request?: string) => Effect.Effect<void, NoSuchSession>
+  readonly handoff: Handoff
+  readonly send: (
+    id: string,
+    message: string,
+    sender?: Sender,
+    request?: string,
+    steer?: boolean,
+  ) => Effect.Effect<boolean, NoSuchSession>
   readonly admit: (
     sender: { readonly sessionId: string; readonly projectId: string },
     input: string,
     message: string,
     request?: string,
-  ) => Effect.Effect<{ readonly id: string }, NoSuchSession | AmbiguousSession | SendRefused>
+    steer?: boolean,
+  ) => Effect.Effect<{ readonly id: string; readonly queued?: boolean }, NoSuchSession | AmbiguousSession | SendRefused>
   readonly interrupt: (
     id: string,
+    only?: number,
   ) => Effect.Effect<{ message: string }, NoRuntime | NoSuchSession | SessionBusy | RuntimeUnreachable>
   readonly archive: (
     id: string,
@@ -147,16 +158,14 @@ export interface Interface {
   readonly list: (filter?: SessionFilter) => Effect.Effect<ReadonlyArray<SessionView>>
   readonly check: (id: string, bound?: number) => Effect.Effect<void>
   readonly userPrompt: (id: string, text: string, at?: number, process?: number) => Effect.Effect<void>
-  readonly typeTaken: (id: string, execution: number) => Effect.Effect<void>
-  readonly republish: Effect.Effect<number>
+  readonly typeTaken: (id: string, ids: ReadonlyArray<number>) => Effect.Effect<void>
   readonly inMemory: Effect.Effect<{
     readonly tracked: number
     readonly locks: number
     readonly reconciles: number
   }>
   readonly outdated: Effect.Effect<ReadonlyArray<Outdated>>
-  readonly restart: (ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyArray<Restarted>>
-  readonly restartLater: (ids: ReadonlyArray<string>, after: number | undefined) => Effect.Effect<void>
+  readonly restart: (ids: ReadonlyArray<string>, after: number | undefined) => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("vibest/Sessions") {}
@@ -170,12 +179,12 @@ export const make = Effect.gen(function* () {
   const path = yield* Path.Path
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const git = yield* Git.Service
-  const { worktreeOf, republish } = yield* Placement.Service
+  const { worktreeOf } = yield* Launcher.Service
   const { send, admit, interrupt, userPrompt, typeTaken } = yield* Delivery.Service
   const reconcile = yield* Reconcile.Service
-  const { spawn } = yield* Spawn.Service
+  const { run, handoff } = yield* Dispatch.Service
   const { archive, stop } = yield* Archive.Service
-  const { outdated, restart, restartLater } = yield* Restart.Service
+  const { outdated, restart } = yield* Update.Service
   const seenLocked = yield* KeyedMutex.make<string>()
 
   const seen = Effect.fn("Session.seen")(function* (id: string, finished: number) {
@@ -202,17 +211,8 @@ export const make = Effect.gen(function* () {
     }).pipe(seenLocked.withLock(`${terminal.runtime}\n${canonicalTarget(terminal.target)}`))
   })
 
-  const getRow = (id: string) =>
-    sessionStore
-      .getSession(id)
-      .pipe(
-        Effect.flatMap((session) =>
-          session ? Effect.succeed(session) : Effect.fail(new NoSuchSession({ id, message: `no session ${id}` })),
-        ),
-      )
-
   const peek = Effect.fn("Session.peek")(function* (id: string, lines: number) {
-    const session = yield* getRow(id)
+    const session = yield* requireSession(sessionStore, id)
     const terminal = terminalOf(session)
 
     if (exitedAt(session) !== null || terminal === null)
@@ -286,7 +286,7 @@ export const make = Effect.gen(function* () {
     git: undefined,
   })
 
-  const get = Effect.fn("Session.get")((id: string) => getRow(id).pipe(Effect.flatMap(view)))
+  const get = Effect.fn("Session.get")((id: string) => requireSession(sessionStore, id).pipe(Effect.flatMap(view)))
 
   const list = Effect.fn("Session.list")((filter: SessionFilter = {}) =>
     sessionStore
@@ -303,7 +303,8 @@ export const make = Effect.gen(function* () {
   )
 
   return Service.of({
-    spawn,
+    run,
+    handoff,
     send,
     admit,
     interrupt,
@@ -316,7 +317,6 @@ export const make = Effect.gen(function* () {
     check: reconcile.check,
     typeTaken,
     userPrompt,
-    republish: republish(),
     inMemory: Effect.gen(function* () {
       return {
         tracked: (yield* sessionLive.size).tracked,
@@ -326,7 +326,6 @@ export const make = Effect.gen(function* () {
     }),
     outdated,
     restart,
-    restartLater,
   })
 })
 

@@ -1,11 +1,9 @@
 import os from "node:os"
 import path from "node:path"
 
-import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
 import * as VibestPlugin from "@vibest/plugin/effect"
 import { Config, Effect, Option } from "effect"
 
-import { caller } from "./caller.ts"
 import { connect } from "./client.ts"
 import { make } from "./terminal-runtime.ts"
 
@@ -47,11 +45,10 @@ export const plugin: VibestPlugin.Plugin.Plugin = VibestPlugin.Plugin.define({
       const shell = Option.getOrElse(yield* set("SHELL").pipe(Effect.orDie), () => "/bin/sh")
 
       const definition = yield* make({
-        connect: connect((at) => NodeSocket.makeNet({ path: at }), socket),
+        connect: connect(socket),
         socket,
         scope: yield* Effect.scope,
         shell,
-        caller,
       })
 
       yield* context.runtime.transform((editor) => editor.add(definition))

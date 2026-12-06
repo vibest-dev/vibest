@@ -5,15 +5,25 @@ import type { Schema } from "effect"
 
 import type { Check } from "../check.ts"
 import { ask, entryRun, heldModel, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
-import { binary, replyOf, expect, fail, herdr, paneOf, row, SESSIONS, Skip, until, type World } from "../world.ts"
+import {
+  binary,
+  entryInLs,
+  needs,
+  replyOf,
+  expect,
+  fail,
+  herdr,
+  paneOf,
+  row,
+  runId,
+  SESSIONS,
+  until,
+  type World,
+} from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
 type EntryRow = { id: string; directory: string; conversation: string | null; runtime: string | null }
-
-const needs = (...bins: Array<string>) => {
-  for (const bin of bins) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-}
 
 const socketOf = (w: World, session: string) => path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
 
@@ -132,10 +142,10 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const env = { PI_CODING_AGENT_DIR: await piDir(w, "pi-launch", model.url) }
-        await w.daemon({ env })
+        await w.freshServer({ env })
         const sub = path.join(w.repository, "src")
         await fs.mkdir(sub)
-        const out = await w.ok(["--harness", "pi", "--headless"], { cwd: sub, env, timeoutMs: 60_000 })
+        const out = await w.ok(["--harness", "pi", "--detach"], { cwd: sub, env, timeoutMs: 60_000 })
         expect(/^session \S+ is starting in /m.test(out), `vibest printed: ${out}`)
         const socket = socketOf(w, w.herdrSession)
         const { pane } = await piReady(w, "the launched entry session")
@@ -152,7 +162,7 @@ const checks: ReadonlyArray<Check> = [
           async () => (await screen(socket, pane)).replace(/\s+/g, "").includes(file),
           30_000,
         ).catch(async (e: Error) => fail(`${e.message}: ${file}; screen:\n${await screen(socket, pane)}`))
-        const info = await w.json<{ directory: string }>(["project", "get"])
+        const info = await w.api<{ directory: string }>("/api/project/info")
         expect((await Bun.file(file).text()).includes(info.directory), `${file} does not name ${info.directory}`)
       } finally {
         model.stop()
@@ -172,7 +182,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const env = { PI_CODING_AGENT_DIR: await piDir(w, "pi-resume", model.url) }
-        await w.daemon({ env })
+        await w.freshServer({ env })
 
         const start = async (extra: ReadonlyArray<string>, what: string) => {
           const before = processStarts(w)
@@ -248,7 +258,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const env = { PI_CODING_AGENT_DIR: await piDir(w, "pi-tools", model.url) }
-        await w.daemon({ env })
+        await w.freshServer({ env })
         await w.startEntry({ harness: "pi", session, env, timeoutMs: 60_000 })
         const { pane } = await piReady(w, "the entry session")
         await typePrompt(socket, pane, "group-tools")
@@ -278,7 +288,7 @@ const checks: ReadonlyArray<Check> = [
         return r.stdout.trim()
       }
 
-      const info = (cwd: string) => w.json<{ directory: string }>(["project", "get"], { cwd }).then((i) => i.directory)
+      const info = (cwd: string) => w.api<{ directory: string }>("/api/project/info", cwd).then((i) => i.directory)
       const shop = w.repository
       await fs.writeFile(path.join(shop, ".gitignore"), "vendor/\n")
       await git(shop, "add", ".gitignore")
@@ -295,6 +305,7 @@ const checks: ReadonlyArray<Check> = [
       await git(shop, "worktree", "add", "-q", "--detach", linked)
       await fs.mkdir(path.join(shop, "src"))
 
+      await w.ok(["server", "start"])
       const shopProject = await info(shop)
       const adminProject = await info(admin)
       expect(adminProject !== shopProject, "admin shares shop's Project")
@@ -311,7 +322,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-repos", model.url)}`
-        await w.daemon()
+        await w.freshServer()
         await w.entry({ cwd: shop })
         await w.entry({ cwd: admin })
 
@@ -353,13 +364,13 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S69",
     title:
-      "plain terminal: bare vibest --headless outside any runtime terminal starts the entry session on herdr-core from defaultRuntime in a commented vibest.json, on defaultHarness Pi chosen by vibest.harness-default",
+      "plain terminal: bare vibest --detach outside any runtime terminal starts the entry session on herdr-core from defaultRuntime in a commented vibest.json, on defaultHarness Pi chosen by vibest.harness-default",
     run: async (w) => {
       needs("pi", "hc", "git")
       const model = heldModel()
       model.release()
       w.ownRuntimes.add("hc")
-      await w.stopDaemon()
+      await w.stopServer()
       const piAgentDir = await piDir(w, "pi-s69", model.url)
       const core = await isolatedCore(w, piAgentDir, "s69")
       const config = path.join(w.vibestHome, "vibest.json")
@@ -373,7 +384,7 @@ const checks: ReadonlyArray<Check> = [
         )
         const repo = await project(w, "s69")
         const env = { PI_CODING_AGENT_DIR: piAgentDir }
-        const plain = await w.run(repo, [binary, "--headless"], { env, timeoutMs: 60_000 })
+        const plain = await w.run(repo, [binary, "--detach"], { env, timeoutMs: 60_000 })
         expect(
           plain.code === 0 && /session \S+ is starting in herdr-core/.test(plain.stdout),
           `vibest exited ${plain.code}: ${plain.stdout}${plain.stderr}`,
@@ -381,29 +392,17 @@ const checks: ReadonlyArray<Check> = [
 
         type Listed = { agent: string; harness: string; routing?: { decidedBy: Record<string, string> } }
 
-        let entry: Listed | undefined
-
-        await until(
-          "the entry session in vibest ls",
-          async () => {
-            entry = (await w.json<{ sessions: Array<Listed> }>(["ls"], { cwd: repo })).sessions.find(
-              (s) => s.agent === "coordinator",
-            )
-
-            return entry !== undefined
-          },
-          60_000,
-        )
-        expect(entry!.harness === "pi", `entry session harness ${entry!.harness}`)
+        const entry = await entryInLs<Listed>(w, repo, 60_000)
+        expect(entry.harness === "pi", `entry session harness ${entry.harness}`)
         expect(
-          entry!.routing?.decidedBy["harness"] === "vibest.harness-default",
-          `harness decided by ${JSON.stringify(entry!.routing)}`,
+          entry.routing?.decidedBy["harness"] === "vibest.harness-default",
+          `harness decided by ${JSON.stringify(entry.routing)}`,
         )
         expect((await core.terminals()).length > 0, "no terminal in the isolated herdr-core")
       } finally {
         model.stop()
         await (before === undefined ? fs.rm(config, { force: true }) : fs.writeFile(config, before))
-        await w.stopDaemon()
+        await w.stopServer()
         await core.stop()
       }
     },
@@ -419,7 +418,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-agents", model.url)}`
-        await w.daemon()
+        await w.freshServer()
         await w.entry({ cwd: w.repository })
         const worktrees = async () => (await fs.readdir(path.join(w.vibestHome, "worktrees")).catch(() => [])).length
         const before = await worktrees()
@@ -429,7 +428,7 @@ const checks: ReadonlyArray<Check> = [
           `unknown agent: ${refused.code} ${refused.stderr}`,
         )
         expect((await worktrees()) === before, "a worktree was made for the unknown agent")
-        const { id } = JSON.parse(await w.okViaEntry(["run", "pi", "--env", env, "--", ask("yes")])) as { id: string }
+        const id = await runId(w, ["pi", "--env", env, "--", ask("yes")])
         expect(row<{ agent: string }>(w, "SELECT agent FROM session WHERE id = ?", id)?.agent === "general", "agent")
         expect(liveEntry(w)?.id !== undefined, "the entry session is not the coordinator")
       } finally {

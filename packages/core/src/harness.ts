@@ -26,8 +26,6 @@ export const cliEnv = (vibest: ReadonlyArray<string>, harness: string) =>
         }),
       )
 
-export const hasNewline = (args: ReadonlyArray<string>) => args.some((a) => /[\r\n]/.test(a))
-
 export const MODELS_TTL = Duration.minutes(5)
 const MODEL_CACHE_CAPACITY = 32
 
@@ -43,7 +41,7 @@ const LOCATE_ON_PATH =
 const VERSION_TIMEOUT = Duration.seconds(3)
 
 const tooOld = (id: string, installed: string, { min, update }: PluginHarness.HarnessVersion) =>
-  `${id} ${installed} is too old (requires >= ${min}). Run vibest harness update ${id} (or ${update?.join(" ") ?? `update ${id} yourself`})`
+  `${id} ${installed} is too old (requires >= ${min}). ${update === undefined ? `Update ${id} yourself` : `Run ${update.join(" ")}`}`
 
 const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Record<string, string>>) =>
   JSON.stringify([
@@ -93,7 +91,13 @@ export const make = Effect.gen(function* () {
           (dir) => fs.exists(dir).pipe(Effect.orElseSucceed(() => false)),
         ).pipe(Effect.map((found) => Option.getOrElse(found, () => path.join(pkg, "harnesses"))))
 
-  const envHarnesses = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_HARNESSES")))
+  const configuredHarnesses = Option.getOrUndefined(yield* Config.option(Config.String("VIBEST_HARNESSES")))
+
+  const envHarnesses =
+    configuredHarnesses && (yield* fs.exists(configuredHarnesses).pipe(Effect.orElseSucceed(() => false)))
+      ? configuredHarnesses
+      : undefined
+
   const layout = Option.getOrUndefined(yield* Effect.serviceOption(Layout))
   const materialize = yield* EmbeddedAssets
   const embedded = envHarnesses || layout === undefined ? undefined : materialize(layout.home)?.harnesses

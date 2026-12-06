@@ -88,7 +88,7 @@ env:
   CURSOR_VERSION: 2026.11.05-86047df
   # Every workspace package moves together: workspace:* resolves to it, and the binary and plugins embed it. A run sets
   # the release version in each, in its own checkout.
-  VERSIONED: packages/*/package.json tools/tsconfig/package.json tools/verify/package.json
+  VERSIONED: packages/*/package.json skills/package.json tools/tsconfig/package.json tools/verify/package.json
 
 jobs:
   # Decides the commit and the version every other job builds, verifies, tags and publishes. It changes nothing.
@@ -124,7 +124,7 @@ jobs:
             *) echo "::error::$INPUT ($sha) is not an ancestor of main (main is $status of it)"; exit 1 ;;
           esac
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ steps.commit.outputs.sha }}
           persist-credentials: false
@@ -217,13 +217,47 @@ jobs:
           { echo "version=$version"; echo "dist_tag=$dist_tag"; echo "channel=$channel"; } >> "$GITHUB_OUTPUT"
           echo "Release $version ($channel) of $(git rev-parse HEAD) under the npm dist-tag $dist_tag" >> "$GITHUB_STEP_SUMMARY"
 
+  rust-darwin:
+    needs: plan
+    if: >-
+      (github.actor == github.repository_owner || github.actor == 'iamdin') &&
+      (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      VIBEST_VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Build macOS Rust vibest entrypoints
+        run: |
+          cargo build --release --package vibest --target aarch64-apple-darwin
+          cargo build --release --package vibest --target x86_64-apple-darwin
+          mkdir -p "$RUNNER_TEMP/rust-bins/darwin-arm64" "$RUNNER_TEMP/rust-bins/darwin-x64"
+          cp target/aarch64-apple-darwin/release/vibest "$RUNNER_TEMP/rust-bins/darwin-arm64/vibest"
+          cp target/x86_64-apple-darwin/release/vibest "$RUNNER_TEMP/rust-bins/darwin-x64/vibest"
+          chmod 755 "$RUNNER_TEMP/rust-bins/darwin-arm64/vibest" "$RUNNER_TEMP/rust-bins/darwin-x64/vibest"
+          test "$("$RUNNER_TEMP/rust-bins/darwin-arm64/vibest" --version)" = "vibest v$VIBEST_VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rust-darwin
+          path: ${{ runner.temp }}/rust-bins
+          if-no-files-found: error
+          retention-days: 7
+
   # The release gate is pnpm verify (tools/verify/src/verify.ts), whose stages run as parallel jobs on the same tree:
   # this job builds once (build, archive, pack) and keeps the bytes that ship; typecheck and test are jobs of their own;
   # e2e runs every check of the gate on the curl install of those exact bytes, one job per functional suite; e2e-npm runs the
   # install and launch checks on their npm install.
   # --no-cache everywhere, so every check runs. H4 is macOS-only: verify leaves it to the darwin job.
   build:
-    needs: plan
+    needs: [plan, rust-darwin]
     if: >-
       (github.actor == github.repository_owner || github.actor == 'iamdin') &&
       (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
@@ -232,17 +266,49 @@ jobs:
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: rust-darwin
+          path: ${{ runner.temp }}/rust-bins
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu,x86_64-unknown-linux-musl,aarch64-unknown-linux-gnu,aarch64-unknown-linux-musl
+      - uses: Swatinem/rust-cache@v2
+      - uses: mlugg/setup-zig@v2
+      - uses: taiki-e/install-action@cargo-zigbuild
+      - name: Build Linux Rust vibest entrypoints
+        env:
+          VIBEST_VERSION: ${{ env.VERSION }}
+        run: |
+          cargo zigbuild --release --package vibest --target x86_64-unknown-linux-gnu.2.17
+          cargo zigbuild --release --package vibest --target x86_64-unknown-linux-musl
+          cargo zigbuild --release --package vibest --target aarch64-unknown-linux-gnu.2.17
+          cargo zigbuild --release --package vibest --target aarch64-unknown-linux-musl
+          for spec in \
+            "linux-x64:x86_64-unknown-linux-gnu" \
+            "linux-x64-musl:x86_64-unknown-linux-musl" \
+            "linux-arm64:aarch64-unknown-linux-gnu" \
+            "linux-arm64-musl:aarch64-unknown-linux-musl"; do
+            id="${spec%%:*}"
+            triple="${spec#*:}"
+            mkdir -p "$RUNNER_TEMP/rust-bins/$id"
+            cp "target/$triple/release/vibest" "$RUNNER_TEMP/rust-bins/$id/vibest"
+            chmod 755 "$RUNNER_TEMP/rust-bins/$id/vibest"
+          done
+          test "$("$RUNNER_TEMP/rust-bins/linux-x64/vibest" --version)" = "vibest v$VIBEST_VERSION"
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/set-version
         with:
           version: ${{ env.VERSION }}
       # What ships: the curl archives for all targets except darwin-arm64 (built natively on macOS), and every npm
       # package tarball, packed once. The e2e jobs install from these files, not from anything they build.
-      - run: >-
+      - env:
+          VIBEST_RUST_BINS_DIR: ${{ runner.temp }}/rust-bins
+        run: >-
           pnpm run verify --no-cache --stage build,archive,pack
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
           --exclude-archive darwin-arm64
@@ -264,7 +330,9 @@ jobs:
             vibest-linux-x64.tar.gz)
           test "$(LC_ALL=C ls "$out")" = "$expected"
           check=$(mktemp -d) && tar -xzf "$out/vibest-linux-x64.tar.gz" -C "$check"
+          test -x "$check/libexec/vibestd"
           test "$("$check/bin/vibest" --version)" = "vibest v$VERSION"
+          "$check/bin/vibest" --help >/dev/null
           cp packages/cli/install.sh "$out/install.sh"
           printf '%s\n' "$VERSION" > "$out/version"
       - uses: ./.github/actions/tree-unchanged
@@ -275,7 +343,7 @@ jobs:
           find npm github -type f | LC_ALL=C sort | xargs shasum -a 256 > SHA256SUMS-linux
           { echo '```'; cat SHA256SUMS-linux; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       # Kept long enough to finish a release that stopped partway by re-running its publish job.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release
           path: ${{ runner.temp }}/release
@@ -290,7 +358,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
@@ -309,11 +377,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - uses: ./.github/actions/set-version
         with:
           version: ${{ needs.plan.outputs.version }}
@@ -341,11 +411,13 @@ jobs:
           - { name: exits-hc, areas: exits hc rex terminal-status }
           - { name: machines, areas: machines }
           - { name: agents-plugins, areas: agents plugins }
+          - { name: providers, areas: providers codemode automation }
+          - { name: secrets, areas: auth secrets }
           - { name: harnesses, areas: harness integration routing agy }
           - { name: update-restart, areas: update restart }
-          - { name: daemon-project, areas: daemon project }
+          - { name: server-project, areas: server project }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
@@ -353,7 +425,7 @@ jobs:
       - uses: ./.github/actions/set-version
         with:
           version: ${{ needs.plan.outputs.version }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release
           path: ${{ runner.temp }}/release
@@ -365,7 +437,7 @@ jobs:
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
           ${{ matrix.suite.areas }}
       # On a failure: each check's evidence (redacted) and the vibestd log of every world E2E kept.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: e2e-evidence-${{ matrix.suite.name }}
@@ -387,7 +459,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
@@ -395,7 +467,7 @@ jobs:
       - uses: ./.github/actions/set-version
         with:
           version: ${{ needs.plan.outputs.version }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release
           path: ${{ runner.temp }}/release
@@ -405,7 +477,7 @@ jobs:
           pnpm run verify --no-cache --stage e2e --leg npm --jobs 1
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
       # On a failure: each check's evidence (redacted) and the vibestd log of every world E2E kept.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: e2e-evidence-npm
@@ -421,7 +493,7 @@ jobs:
   # (@vibest/cli and the cross-compiled @vibest/cli-darwin-arm64, not repacked). Then build's tarballs are checked again
   # here, with the darwin-arm64 binary installed and run.
   darwin:
-    needs: [plan, build]
+    needs: [plan, build, rust-darwin]
     if: >-
       (github.actor == github.repository_owner || github.actor == 'iamdin') &&
       (github.triggering_actor == github.repository_owner || github.triggering_actor == 'iamdin')
@@ -430,19 +502,25 @@ jobs:
     env:
       VERSION: ${{ needs.plan.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
           persist-credentials: false
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release
           path: ${{ runner.temp }}/release
+      - uses: actions/download-artifact@v8
+        with:
+          name: rust-darwin
+          path: ${{ runner.temp }}/rust-bins
       - uses: ./.github/actions/setup
       - uses: ./.github/actions/set-version
         with:
           version: ${{ env.VERSION }}
-      - run: pnpm run verify --no-cache H4 --keep-archive "$RUNNER_TEMP/darwin/github" --packs "$RUNNER_TEMP/release/npm"
+      - env:
+          VIBEST_RUST_BINS_DIR: ${{ runner.temp }}/rust-bins
+        run: pnpm run verify --no-cache H4 --keep-archive "$RUNNER_TEMP/darwin/github" --packs "$RUNNER_TEMP/release/npm"
       - name: Check the tarballs
         run: bun tools/verify/src/release-artifacts.ts "$VERSION" --from "$RUNNER_TEMP/release/npm"
       - name: Check the archive and record its hash
@@ -450,10 +528,12 @@ jobs:
           cd "$RUNNER_TEMP/darwin"
           test "$(ls github)" = vibest-darwin-arm64.tar.gz
           check=$(mktemp -d) && tar -xzf github/vibest-darwin-arm64.tar.gz -C "$check"
+          test -x "$check/libexec/vibestd"
           test "$("$check/bin/vibest" --version)" = "vibest v$VERSION"
+          "$check/bin/vibest" --help >/dev/null
           shasum -a 256 github/vibest-darwin-arm64.tar.gz > SHA256SUMS-darwin
           { echo '```'; cat SHA256SUMS-darwin; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-darwin
           path: ${{ runner.temp }}/darwin
@@ -483,11 +563,11 @@ jobs:
     # Every step is safe to re-run after a release that stopped partway: it keeps what is already done when it is exactly
     # what this run would do, and fails on anything else.
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release
           path: ${{ runner.temp }}/release
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-darwin
           path: ${{ runner.temp }}/release
@@ -498,9 +578,15 @@ jobs:
           listed=$(cat SHA256SUMS-linux SHA256SUMS-darwin | sed 's/^[0-9a-f]*  //' | LC_ALL=C sort)
           found=$(find npm github -type f | LC_ALL=C sort)
           if [ "$listed" != "$found" ]; then echo "::error::the artifacts hold files no job checked"; diff <(echo "$listed") <(echo "$found"); exit 1; fi
+      # vibest update installs an archive only when its SHA-256 is the one SHA256SUMS lists (docs/features/update.md U15).
+      - name: SHA256SUMS
+        run: |
+          cd "$RUNNER_TEMP/release/github"
+          shasum -a 256 vibest-*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
 
       # The commit the gates ran on, with GITHUB_TOKEN: nothing is pushed to a branch. CHANGELOG.md comes from it too.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.sha }}
       - name: Tag v${{ needs.plan.outputs.version }}
@@ -514,7 +600,7 @@ jobs:
           git push origin "refs/tags/v$VERSION"
 
       # Trusted publishing (OIDC, no token) needs npm 11.5.1 or later.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 26.13.0
       - name: npm supports trusted publishing

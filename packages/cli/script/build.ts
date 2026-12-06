@@ -7,21 +7,68 @@ import type { BunPlugin } from "bun"
 
 import pkg from "../package.json" with { type: "json" }
 import { packDirectoryArchive } from "../src/assets-archive.ts"
-import { PLATFORM_TARGETS } from "../src/platform-target.ts"
+import { detectPlatformTarget, PLATFORM_TARGETS, type PlatformTarget } from "../src/platform-target.ts"
 
 const cliDir = path.dirname(import.meta.dir)
+const repoDir = path.resolve(cliDir, "../..")
 
-const PGO_STEPS: ReadonlyArray<{ readonly name: string; readonly args: ReadonlyArray<string> }> = [
-  { name: "version", args: ["--version"] },
-  { name: "help", args: ["--help"] },
-  { name: "daemon", args: ["daemon"] },
-  { name: "status", args: ["status"] },
-  { name: "ls", args: ["ls"] },
-  { name: "plugins", args: ["plugin", "list"] },
-  { name: "import-check", args: ["daemon", "import-check"] },
-]
+const cargoTargetRoot = () => {
+  const configured = process.env.CARGO_TARGET_DIR
 
-const PGO_PRIORITY = ["version", "status", "ls", "plugins", "daemon", "import-check", "help"] as const
+  return configured ? path.resolve(repoDir, configured) : path.join(repoDir, "target")
+}
+
+const rustBinaryPath = (native: boolean, target?: PlatformTarget) =>
+  native
+    ? path.join(cargoTargetRoot(), "release", "vibest")
+    : path.join(cargoTargetRoot(), target!.rustTarget, "release", "vibest")
+
+export const buildRustEntrypoint = (outfile: string, target?: PlatformTarget): number => {
+  const resolvedOut = path.resolve(cliDir, outfile)
+  fs.mkdirSync(path.dirname(resolvedOut), { recursive: true })
+
+  const hostTarget = detectPlatformTarget()
+  const targetId = target?.id ?? hostTarget
+  const native = target === undefined || target.id === hostTarget
+  const prebuiltDir = process.env.VIBEST_RUST_BINS_DIR
+
+  if (prebuiltDir) {
+    const prebuiltBin = path.join(prebuiltDir, targetId, "vibest")
+
+    if (!fs.existsSync(prebuiltBin)) {
+      console.error(`build: VIBEST_RUST_BINS_DIR is set but missing prebuilt binary: ${prebuiltBin}`)
+
+      return 1
+    }
+
+    fs.copyFileSync(prebuiltBin, resolvedOut)
+    fs.chmodSync(resolvedOut, 0o755)
+
+    return 0
+  }
+
+  const useZigbuild = !native && target.os === "linux" && Bun.which("cargo-zigbuild") !== null
+  const zigTarget = useZigbuild && target.libc === "glibc" ? `${target.rustTarget}.2.17` : target?.rustTarget
+
+  const argv = native
+    ? ["cargo", "build", "--release", "--package", "vibest"]
+    : useZigbuild
+      ? ["cargo", "zigbuild", "--release", "--package", "vibest", "--target", zigTarget!]
+      : ["cargo", "build", "--release", "--package", "vibest", "--target", target.rustTarget]
+
+  const built = Bun.spawnSync(argv, {
+    cwd: repoDir,
+    env: { ...process.env, VIBEST_VERSION: pkg.version },
+    stdio: ["inherit", "inherit", "inherit"],
+  })
+
+  if (built.exitCode !== 0) return built.exitCode
+
+  fs.copyFileSync(rustBinaryPath(native, target), resolvedOut)
+  fs.chmodSync(resolvedOut, 0o755)
+
+  return 0
+}
 
 const SIGNALS: ReadonlyArray<readonly [NodeJS.Signals, number]> = [
   ["SIGHUP", 1],
@@ -54,8 +101,7 @@ export const prepareAssetsArchive = (harnessesDir?: string, prebuilt = false) =>
 
     const archive = packDirectoryArchive([
       { prefix: "harnesses", dir: targetHarnessesDir },
-      { prefix: "herdr-plugin", dir: path.join(cliDir, "herdr-plugin") },
-      { prefix: "skills", dir: path.join(cliDir, "..", "skills") },
+      { prefix: "skills", dir: path.join(repoDir, "skills") },
     ])
 
     const archivePath = path.join(stageDir, "vibest-assets.bin")
@@ -153,7 +199,7 @@ const isolatedEnv = (pgoHome: string) =>
     ["VIBEST_HOME", pgoHome],
   ])
 
-const readDaemonPid = (pgoHome: string): number | undefined => {
+const readServerPid = (pgoHome: string): number | undefined => {
   const pidFile = path.join(pgoHome, "vibestd.pid")
 
   if (!fs.existsSync(pidFile)) return undefined
@@ -163,8 +209,8 @@ const readDaemonPid = (pgoHome: string): number | undefined => {
   return match ? Number(match[1]) : undefined
 }
 
-const stopTempDaemon = (pgoHome: string) => {
-  const pid = readDaemonPid(pgoHome)
+const stopTempServer = (pgoHome: string) => {
+  const pid = readServerPid(pgoHome)
 
   if (pid === undefined) return
 
@@ -227,32 +273,8 @@ export const buildBinaries = async (
     const cleanup = () => {
       if (cleaned) return
       cleaned = true
-      stopTempDaemon(pgoHome)
+      stopTempServer(pgoHome)
       fs.rmSync(tempDir, { recursive: true, force: true })
-    }
-
-    const runProbe = async (
-      probeBin: string,
-      args: ReadonlyArray<string>,
-      env: Record<string, string>,
-    ): Promise<{ readonly exitCode: number; readonly stderr: string }> => {
-      const proc = Bun.spawn([probeBin, ...args], {
-        cwd: tempDir,
-        env,
-        stdin: "ignore",
-        stdout: "ignore",
-        stderr: "pipe",
-      })
-
-      activeChild = proc
-
-      try {
-        const [exitCode, stderr] = await Promise.all([proc.exited, new Response(proc.stderr).text()])
-
-        return { exitCode, stderr }
-      } finally {
-        activeChild = undefined
-      }
     }
 
     const handlers = SIGNALS.map(([signal, code]) => {
@@ -283,31 +305,73 @@ export const buildBinaries = async (
       if (probeExit !== 0) return probeExit
 
       const baseEnv = isolatedEnv(pgoHome)
+      const fgOrderFile = path.join(tempDir, "order-foreground.txt")
 
-      for (const step of PGO_STEPS) {
-        const orderFile = path.join(tempDir, `order-${step.name}.txt`)
+      const fgProc = Bun.spawn([probeBin], {
+        cwd: tempDir,
+        env: { ...baseEnv, BUN_BYTECODE_ORDER_OUT: fgOrderFile },
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "pipe",
+      })
 
-        const result = await runProbe(probeBin, step.args, {
-          ...baseEnv,
-          BUN_BYTECODE_ORDER_OUT: orderFile,
-        })
+      activeChild = fgProc
 
-        if (result.exitCode !== 0) {
-          process.stderr.write(
-            `PGO probe \`vibest ${step.args.join(" ")}\` exited ${result.exitCode}:\n${result.stderr}`,
-          )
+      try {
+        const sockPath = path.join(pgoHome, "vibest.sock")
+        const deadline = Date.now() + 15_000
 
-          return result.exitCode
+        while (Date.now() < deadline && !fs.existsSync(sockPath) && fgProc.exitCode === null) {
+          await Bun.sleep(50)
         }
+
+        if (fgProc.exitCode !== null) {
+          const stderr = await new Response(fgProc.stderr).text()
+          process.stderr.write(`PGO probe \`vibestd\` exited early (${fgProc.exitCode}):\n${stderr}`)
+
+          return fgProc.exitCode === 0 ? 1 : fgProc.exitCode
+        }
+
+        if (!fs.existsSync(sockPath)) {
+          try {
+            fgProc.kill("SIGKILL")
+          } catch {}
+
+          const [, stderr] = await Promise.all([fgProc.exited, new Response(fgProc.stderr).text()])
+
+          process.stderr.write(`PGO probe \`vibestd\` timed out waiting for ${sockPath}:\n${stderr}`)
+
+          return 1
+        }
+
+        fgProc.kill("SIGTERM")
+
+        const killTimer = setTimeout(() => {
+          try {
+            fgProc.kill("SIGKILL")
+          } catch {}
+        }, 5_000)
+
+        let result: readonly [number, string]
+
+        try {
+          result = await Promise.all([fgProc.exited, new Response(fgProc.stderr).text()])
+        } finally {
+          clearTimeout(killTimer)
+        }
+
+        const [exitCode, stderr] = result
+
+        if (exitCode !== 0 && exitCode !== 130) {
+          process.stderr.write(`PGO probe \`vibestd\` exited ${exitCode}:\n${stderr}`)
+
+          return exitCode
+        }
+      } finally {
+        activeChild = undefined
       }
 
-      stopTempDaemon(pgoHome)
-
-      const orderFiles = PGO_PRIORITY.flatMap((name) => {
-        const orderFile = path.join(tempDir, `order-${name}.txt`)
-
-        return fs.existsSync(orderFile) && fs.statSync(orderFile).size > 0 ? [orderFile] : []
-      })
+      const orderFiles = fs.existsSync(fgOrderFile) && fs.statSync(fgOrderFile).size > 0 ? [fgOrderFile] : []
 
       for (const job of jobs) {
         const code = await compileBinary({
@@ -342,7 +406,23 @@ if (import.meta.main) {
     },
   })
 
-  const [outfile = "dist/vibest", targetArg] = positionals
+  const prebuiltHarnesses = values["prebuilt-harnesses"]
+    ? path.resolve(cliDir, values["prebuilt-harnesses"])
+    : undefined
+
+  if (positionals.length === 0) {
+    const cliCode = await buildBinaries([{ outfile: "dist/vibestd" }], {
+      noBytecode: values["no-bytecode"],
+      harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "harnesses"),
+      prebuiltHarnesses: prebuiltHarnesses !== undefined,
+    })
+
+    if (cliCode !== 0) process.exit(cliCode)
+
+    process.exit(buildRustEntrypoint("dist/vibest"))
+  }
+
+  const [outfile, targetArg] = positionals
   const matched = targetArg ? PLATFORM_TARGETS.find((t) => t.bunTarget === targetArg) : undefined
 
   if (targetArg && !matched) {
@@ -350,11 +430,7 @@ if (import.meta.main) {
     process.exit(1)
   }
 
-  const prebuiltHarnesses = values["prebuilt-harnesses"]
-    ? path.resolve(cliDir, values["prebuilt-harnesses"])
-    : undefined
-
-  const exitCode = await buildBinaries([{ outfile, target: matched?.bunTarget }], {
+  const exitCode = await buildBinaries([{ outfile: outfile!, target: matched?.bunTarget }], {
     noBytecode: values["no-bytecode"],
     harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "harnesses"),
     prebuiltHarnesses: prebuiltHarnesses !== undefined,

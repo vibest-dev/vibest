@@ -8,6 +8,8 @@ import { cliEnv, Harness } from "../harness.ts"
 import { Harnesses } from "../harness/registry.ts"
 import type { AgentDefinition, AgentsDomain } from "../plugin/domains.ts"
 import { type Runtime, type Terminal } from "../runtime/registry.ts"
+import { Secret } from "../secret/secret.ts"
+import { KEY_ENV } from "../secret/store.ts"
 import {
   configuredMcpServers,
   projectText,
@@ -120,19 +122,20 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
   const saved = yield* input.session
   const scratchpadDir = layout.scratchpadDir(saved.projectId)
 
-  const promptText =
+  const promptText = (yield* Secret.Service).redact(
     input.systemPrompt ??
-    systemPrompt({
-      system: definition.system,
-      id: saved.sessionId,
-      checkout: true,
-      projectDir: layout.project(saved.projectId),
-      scratchpadDir,
-      agents: (yield* Agents.Service).all,
-      mcpServers,
-      preferences: text?.preferences ?? "",
-      memories: text?.memories ?? "",
-    })
+      systemPrompt({
+        system: definition.system,
+        id: saved.sessionId,
+        checkout: true,
+        projectDir: layout.project(saved.projectId),
+        scratchpadDir,
+        agents: (yield* Agents.Service).all,
+        mcpServers,
+        preferences: text?.preferences ?? "",
+        memories: text?.memories ?? "",
+      }),
+  )
 
   const promptPath = yield* unsafeOnly(writeSystemPrompt(saved.sessionId, promptText))
   const fs = yield* FileSystem.FileSystem
@@ -142,6 +145,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
 
   const commandEnv = {
     ...env,
+    [KEY_ENV]: "",
     VIBEST_SESSION_ID: saved.sessionId,
     VIBEST_PROJECT_ID: saved.projectId,
     VIBEST_PROJECT_DIR: layout.project(saved.projectId),
@@ -177,12 +181,6 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
     env: commandEnv,
   }
 })
-
-export const flagValue = (argv: ReadonlyArray<string>, name: string) => {
-  const value = argv[argv.indexOf(name) + 1]
-
-  return argv.includes(name) && value !== undefined && !value.startsWith("-") ? value : undefined
-}
 
 export const openInParentWorkspace = Effect.fn("Launch.openInParentWorkspace")(function* (
   h: Runtime,

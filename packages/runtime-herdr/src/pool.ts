@@ -40,7 +40,7 @@ export const SUBSCRIPTIONS: ReadonlyArray<Subscription> = [
 
 const START_TIMEOUT = Duration.seconds(10)
 
-const SessionList = Schema.fromJsonString(
+export const SessionList = Schema.fromJsonString(
   Schema.Struct({
     sessions: Schema.Array(Schema.Struct({ name: Schema.String, socket_path: Schema.String, running: Schema.Boolean })),
   }),

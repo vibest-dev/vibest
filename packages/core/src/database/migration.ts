@@ -1,13 +1,15 @@
 import { randomId } from "@vibest/schema/id"
-import { Clock, Effect, String as Str } from "effect"
+import { Clock, Effect } from "effect"
 import { SqlClient, type SqlError } from "effect/sql"
 
-import { Bus, checkReplay } from "../bus.ts"
 import { automationMigration } from "./migration/20261125000000-automation.ts"
 import { opencodeIdsMigration } from "./migration/20261129000000-opencode-ids.ts"
 import { taskAttentionMigration } from "./migration/20261129000001-task-attention.ts"
 import { projectIdMigration } from "./migration/20261130000000-project-id.ts"
 import { projectArchiveMigration } from "./migration/20261130000001-project-archive.ts"
+import { issueMigration } from "./migration/20261203000000-issue.ts"
+import { inboxSteerMigration } from "./migration/20261204000000-inbox-steer.ts"
+import { sessionChoiceMigration } from "./migration/20261204000000-session-choice.ts"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_SCHEMA,
@@ -29,6 +31,9 @@ export const migrations: ReadonlyArray<Migration> = [
   taskAttentionMigration,
   projectIdMigration,
   projectArchiveMigration,
+  issueMigration,
+  inboxSteerMigration,
+  sessionChoiceMigration,
 ]
 
 const appliedIds = (sql: SqlClient.SqlClient) =>
@@ -59,24 +64,6 @@ const bootstrap = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>
 const pendingIn = (sql: SqlClient.SqlClient, input: ReadonlyArray<Migration>) =>
   appliedIds(sql).pipe(Effect.map((applied) => input.filter((migration) => !applied.has(migration.id))))
 
-export const runMigrations = (
-  sql: SqlClient.SqlClient,
-  pending: ReadonlyArray<Migration>,
-  record: (id: string) => Effect.Effect<void, SqlError.SqlError>,
-) =>
-  pending.length === 0
-    ? Effect.void
-    : Effect.gen(function* () {
-        yield* sql`DROP TRIGGER event_no_update`
-
-        for (const migration of pending) {
-          yield* migration.up(sql)
-          yield* record(migration.id)
-        }
-
-        yield* sql.unsafe(APPEND_ONLY_TRIGGER)
-      })
-
 export const open = (input: ReadonlyArray<Migration> = migrations) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient
@@ -92,70 +79,15 @@ export const open = (input: ReadonlyArray<Migration> = migrations) =>
       Effect.gen(function* () {
         const pending = yield* pendingIn(sql, input)
 
-        if (pending.length > 0) yield* runMigrations(sql, pending, (id) => markApplied(sql, id))
-      }),
-    )
-  })
+        if (pending.length === 0) return
+        yield* sql`DROP TRIGGER event_no_update`
 
-type CopyRow = Readonly<Record<string, string | number | null>>
-
-const copyDatabase = (from: SqlClient.SqlClient, to: SqlClient.SqlClient) =>
-  Effect.gen(function* () {
-    yield* to.unsafe("PRAGMA foreign_keys = OFF")
-    yield* to.withTransaction(
-      Effect.gen(function* () {
-        const objects = yield* from<{ type: string; name: string; sql: string | null }>`SELECT type, name, sql
-          FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%' AND sql IS NOT NULL
-          ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 WHEN 'trigger' THEN 2 ELSE 3 END`
-
-        for (const object of objects) {
-          if (object.type === "table") yield* to.unsafe(object.sql!)
+        for (const migration of pending) {
+          yield* migration.up(sql)
+          yield* markApplied(sql, migration.id)
         }
 
-        for (const object of objects) {
-          if (object.type !== "table") continue
-
-          const columns = (yield* from<{
-            name: string
-          }>`SELECT name FROM pragma_table_info(${object.name}) ORDER BY cid`).map((col) => col.name)
-
-          const rows = yield* from.unsafe<CopyRow>(`SELECT * FROM "${object.name}"`)
-
-          if (rows.length === 0) continue
-          const cols = columns.map((c) => `"${c}"`).join(", ")
-          const placeholders = columns.map(() => "?").join(", ")
-          const insert = `INSERT INTO "${object.name}" (${cols}) VALUES (${placeholders})`
-
-          for (const row of rows)
-            yield* to.unsafe(
-              insert,
-              columns.map((c) => (c in row ? row[c] : row[Str.snakeToCamel(c)]) ?? null),
-            )
-        }
-
-        for (const object of objects) {
-          if (object.type !== "table") yield* to.unsafe(object.sql!)
-        }
-      }),
-    )
-    yield* to.unsafe("PRAGMA foreign_keys = ON")
-  })
-
-export const checkLedger = (stored: SqlClient.SqlClient, input: ReadonlyArray<Migration> = migrations) =>
-  Effect.gen(function* () {
-    const known = new Set([...KNOWN_MIGRATIONS, ...input.map((m) => m.id)])
-    const state = yield* inspectSchema(known).pipe(Effect.provideService(SqlClient.SqlClient, stored))
-
-    if (state === "empty") return
-    const pending = yield* pendingIn(stored, input)
-
-    if (pending.length === 0) return yield* checkReplay(stored)
-    const scratch = yield* SqlClient.SqlClient
-    yield* copyDatabase(stored, scratch)
-    yield* scratch.withTransaction(
-      Effect.gen(function* () {
-        yield* runMigrations(scratch, pending, (id) => markApplied(scratch, id))
-        yield* (yield* Bus.Service).rebuild
+        yield* sql.unsafe(APPEND_ONLY_TRIGGER)
       }),
     )
   })

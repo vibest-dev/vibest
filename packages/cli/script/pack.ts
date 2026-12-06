@@ -5,7 +5,7 @@ import util from "node:util"
 
 import pkg from "../package.json" with { type: "json" }
 import { detectPlatformTarget, findTarget, PLATFORM_TARGETS, type PlatformTarget } from "../src/platform-target.ts"
-import { buildBinaries } from "./build.ts"
+import { buildBinaries, buildRustEntrypoint } from "./build.ts"
 
 const cliDir = path.dirname(import.meta.dir)
 
@@ -52,7 +52,7 @@ try {
   if (archivesDir) fs.mkdirSync(archivesDir, { recursive: true })
 
   const jobs = targets.map((t) => ({
-    outfile: path.join(stage, `cli-${t.id}`, "bin", "vibest"),
+    outfile: path.join(stage, `cli-${t.id}`, "libexec", "vibestd"),
     target: t.bunTarget,
   }))
 
@@ -64,8 +64,13 @@ try {
 
   for (const t of targets) {
     const pkgDir = path.join(stage, `cli-${t.id}`)
+    const cliPath = path.join(pkgDir, "libexec", "vibestd")
     const binPath = path.join(pkgDir, "bin", "vibest")
-    fs.chmodSync(binPath, 0o755)
+    fs.chmodSync(cliPath, 0o755)
+
+    const rustCode = buildRustEntrypoint(binPath, t)
+
+    if (rustCode !== 0) process.exit(rustCode)
     fs.copyFileSync(licensePath, path.join(pkgDir, "LICENSE"))
 
     const manifest = {
@@ -77,7 +82,7 @@ try {
       os: [t.os],
       cpu: [t.cpu],
       ...(t.libc ? { libc: [t.libc] } : undefined),
-      files: ["bin", "LICENSE"],
+      files: ["bin", "libexec", "LICENSE"],
       publishConfig: { access: "public" },
     }
 
@@ -87,7 +92,7 @@ try {
     if (archivesDir && !excludeArchives.has(t.id)) {
       const out = path.join(archivesDir, `vibest-${t.id}.tar.gz`)
       fs.rmSync(out, { force: true })
-      run(["tar", "-czf", out, "-C", pkgDir, "bin"], pkgDir)
+      run(["tar", "-czf", out, "-C", pkgDir, "bin", "libexec"], pkgDir)
     }
   }
 

@@ -53,6 +53,7 @@ export const remoteHeaders = (remote: string, project?: string, by?: string) => 
 })
 
 export const TAKE_ROUTE = "/api/inbox/take"
+export const WAIT_ROUTE = "/api/inbox/wait"
 export const READY_ROUTE = "/api/hook/ready"
 
 const HOOK_KINDS = ["execution-end", "prompt", "guard"] as const
@@ -98,17 +99,11 @@ export const sessionHeaders = (who: SessionIdentity) => ({
 
 export const CAPABILITIES = {
   http: true,
-  handoff: true,
   requests: true,
   watch: true,
   remoteWatch: true,
   events: true,
   projects: true,
-  spawnRuntime: true,
-  spawnFiles: true,
-  remoteSpawnFiles: true,
-  remoteSpawnRepositories: true,
-  remoteSpawnProject: true,
   projectClone: true,
   load: true,
   agents: true,
@@ -118,5 +113,4 @@ export const CAPABILITIES = {
   codemode: true,
   automation: true,
   harnessSetup: true,
-  spawnTask: true,
 } as const

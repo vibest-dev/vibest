@@ -1,11 +1,11 @@
 # Harnesses and models
 
-The coding agents (harnesses) vibest runs: Claude, Pi, Cursor and Antigravity (agy) all come with vibest. Each capability below says what it is and when it
+The coding agents (harnesses) vibest runs: Claude, Pi, Cursor, Antigravity (agy) and Grok Build (grok) all come with vibest. Each capability below says what it is and when it
 counts as working.
 
 ## H1. Listing harnesses
 
-`vibest harness list` shows one entry per loaded harness (Claude, Pi, Cursor and agy) with its binary, whether it can start, and its
+`vibest harness ls` shows one entry per loaded harness (Claude, Pi, Cursor, agy and grok) with its binary, whether it can start, and its
 default model. A harness whose CLI is missing says so. `--machine <name>` lists another machine's harnesses (see
 [machines.md](machines.md) M9). The list is the whole machine's; the default model is the harness's global default, which a repository's
 own harness settings may change in its project, and vibest does not read them.
@@ -55,15 +55,15 @@ harness to inherit.
 
 ## H8. Every shipped harness is loaded
 
-Claude, Pi, Cursor and agy are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness list` lists
+Claude, Pi, Cursor, agy and grok are loaded without any line in `~/.vibest/vibest.json`, and `vibest harness ls` lists
 each. Whether this machine can start one is checked only when it is asked for: a harness whose binary is not on
 `PATH` is listed as unavailable saying so, and vibestd starts as usual. `"-vibest.harness-cursor"` (or another
 `-vibest.harness-<id>`) in `plugins` removes one.
 
 ## H9. Antigravity (agy)
 
-`agy` appears in `vibest harness list` and its models in `vibest harness models`, read from the agy CLI without a model turn.
-`vibest harness usage` has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
+`agy` appears in `vibest harness ls` and its models in `vibest harness models`, read from the agy CLI without a model turn.
+The subscription list has no agy data: vibest runs no background usage probe for agy, because agy's print mode starts
 an interactive OAuth in the browser when it is signed out. vibest never reads agy's own config or credential files and never
 signs in.
 The definition's `binary` can be pointed at a wrapper such as `agyx` by a plugin of the user's own; nothing assumes it is
@@ -85,8 +85,8 @@ its terminal is gone, a message resumes the same conversation with that message 
 ## H12. An agy entry session takes messages
 
 With agy as the entry session (`vibest --harness agy`) on herdr, a message sent while it is idle is typed into agy and
-completes as an execution of the entry session. A draft the user left in its input box is cleared before a message is
-typed, and the message arrives alone. A prompt the user types in the pane opens an execution at agy's first model call;
+completes as an execution of the entry session. A draft the user left in its input box is not erased when a message is
+typed, and the message arrives. A prompt the user types in the pane opens an execution at agy's first model call;
 a message sent while it works waits for its `Stop`.
 
 ## H14. vibest's guard checks agy's tool calls
@@ -99,7 +99,7 @@ the session goes on. Ceiling: agy runs the tool when the hook cannot start or pa
 An agy session vibest starts loads vibest's hooks and skills from `~/.vibest/harnesses/agy`, a versionless link to the
 install's `harnesses/agy` that vibestd keeps current. agy loads it once `vibest harness setup agy` (or `vibest onboard`)
 has added that folder to `~/.gemini/config/plugins.json`, after showing the change and the user answering `y`; until
-then `vibest harness list` shows agy unavailable, naming the command. The launch adds no folder to agy's workspace
+then `vibest harness ls` shows agy unavailable, naming the command. The launch adds no folder to agy's workspace
 (`--settings {"allowNonWorkspaceAccess":true}` reaches the project folder and scratchpad), agy's other settings are not
 changed, the hooks act only inside vibest sessions (vibest's skills are listed in every agy session), and vibest sets no status line and no title.
 
@@ -107,9 +107,25 @@ changed, the hooks act only inside vibest sessions (vibest's skills are listed i
 
 A harness definition may declare a minimum version (`version.min`; claude 2.1.316, agy 1.5.20). vibestd reads the
 installed version from the harness's `--version` output (at most 3 seconds; a version at or above the minimum is kept, an older or unreadable one is read again next time, so an update behind a shim is seen); a
-harness below its minimum shows unavailable in `vibest harness list` and `vibest doctor` as
-`<id> <installed> is too old (requires >= <min>). Run vibest harness update <id> (or <update command>)`, and a session on
-it does not start. A version that cannot be read does not block. `vibest harness list` shows `version` and `minVersion`.
-`vibest harness update [<harness>]` shows the installed and required versions and the harness's own update command, asks
-`[y/N]`, runs it only on `y` in the user's terminal, then shows the version vibestd now reads, failing when the command
-fails or the version is still too old; off a terminal it is refused and runs nothing.
+harness below its minimum shows unavailable in `vibest harness ls` and `vibest doctor` as
+`<id> <installed> is too old (requires >= <min>). Run <update command>` (or `Update <id> yourself` when the harness
+names no update command), and a session on it does not start. A version that cannot be read does not block.
+`vibest harness ls` shows `version` and `minVersion`.
+
+## H16. Grok Build (grok)
+
+`grok` appears in `vibest harness ls` and its models in `vibest harness models`, read from `grok models` without a model
+turn. The subscription list has no grok data: vibest runs no background usage probe, because `grok usage` starts
+grok's background service. vibest never reads grok's own config or credential files and never signs in.
+
+## H17. A grok session runs on its reports
+
+`vibest run grok -- <task>` starts `grok --no-leader -s <id> --trust --plugin-dir <vibest's grok plugin>` with the task after the
+system prompt. The launch passes `--trust`, so grok asks nothing about a new worktree and records its trust in
+`~/.grok/trusted_folders.toml` (as agy records its trust in its settings); nothing else in `~/.grok` changes. grok refuses
+`--add-dir`, so no other folder is added to the session. grok loads only the hooks of vibest's plugin, not skills: a grok
+agent reads vibest's skills with `vibest skill get <name>`. The execution completes at grok's `Stop` with its last reply, fails
+at `StopFailure` naming the error, and is interrupted at a `StopCancelled` the user caused (`vibest interrupt` sends
+`Ctrl+C`). A `vibest send` while it is idle is typed as the next execution; a draft in the box is not cleared (`Ctrl+A Ctrl+K`, sent only after vibest interrupts an execution it typed, empties the box; `Esc Esc` would open grok's rewind picker). When its
+pane closes, the next send resumes the same grok harness session with `grok -r <id>`. A tool call vibest's guard refuses does not
+run. Prompts and turn ends of grok's own subagents are not reported as the session's.

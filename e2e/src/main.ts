@@ -9,8 +9,11 @@ import { changedUserFiles, herdrSessionsLeft, historyNaming, userFileHashes } fr
 import { lastMs, pool, saveMs } from "./runner/pool.ts"
 import agents from "./scenarios/agents.ts"
 import agy from "./scenarios/agy.ts"
+import auth from "./scenarios/auth.ts"
+import automation from "./scenarios/automation.ts"
+import codemode from "./scenarios/codemode.ts"
+import gaps from "./scenarios/coverage.ts"
 import cursor from "./scenarios/cursor.ts"
-import daemon from "./scenarios/daemon.ts"
 import delivery from "./scenarios/delivery.ts"
 import entrySession from "./scenarios/entry.ts"
 import exits from "./scenarios/exits.ts"
@@ -19,26 +22,31 @@ import hcTerminals from "./scenarios/hc-terminals.ts"
 import hc from "./scenarios/hc.ts"
 import inbox from "./scenarios/inbox.ts"
 import integration from "./scenarios/integration.ts"
+import issueAttention from "./scenarios/issue-attention.ts"
 import links from "./scenarios/links.ts"
 import machinesHerdr from "./scenarios/machines-herdr.ts"
 import machinesRepositories from "./scenarios/machines-repositories.ts"
+import machinesSessions from "./scenarios/machines-sessions.ts"
 import machines from "./scenarios/machines.ts"
 import plugins from "./scenarios/plugins.ts"
 import project from "./scenarios/project.ts"
+import providers from "./scenarios/providers.ts"
 import restartEntry from "./scenarios/restart-entry.ts"
 import restartHc from "./scenarios/restart-hc.ts"
 import restart from "./scenarios/restart.ts"
 import rex from "./scenarios/rex.ts"
 import routing from "./scenarios/routing.ts"
+import secrets from "./scenarios/secrets.ts"
+import server from "./scenarios/server.ts"
 import sessions from "./scenarios/sessions.ts"
 import start from "./scenarios/start.ts"
-import taskAttention from "./scenarios/task-attention.ts"
 import terminalStatus from "./scenarios/terminal-status.ts"
 import update from "./scenarios/update.ts"
 import {
   binary,
   checkout,
   compiled,
+  compiledCli,
   harnesses,
   ledgerSnapshot,
   method,
@@ -53,24 +61,29 @@ import { capture } from "./world/user-env.ts"
 const areas = {
   agents,
   agy,
-  daemon,
-  project: [...project, ...taskAttention],
+  server,
+  project: [...project, ...issueAttention],
   plugins,
-  harness,
+  harness: [...harness, ...gaps.harness],
   integration: [...integration, ...cursor],
-  update,
+  update: [...update, ...gaps.update],
   start,
   inbox,
-  exits,
+  exits: [...exits, ...gaps.exits],
   restart: [...restart, ...restartEntry, ...restartHc],
   hc: [...hc, ...hcTerminals],
   rex,
   sessions,
-  delivery: [...delivery, ...links],
+  delivery: [...delivery, ...links, ...gaps.delivery],
   routing,
   entry: entrySession,
-  machines: [...machines, ...machinesRepositories, ...machinesHerdr],
+  machines: [...machines, ...machinesSessions, ...machinesRepositories, ...machinesHerdr, ...gaps.machines],
   "terminal-status": terminalStatus,
+  providers,
+  auth,
+  secrets,
+  codemode: [...codemode, ...gaps.codemode],
+  automation: [...automation, ...gaps.automation],
 } satisfies Record<string, ReadonlyArray<Check>>
 
 const checks = Object.entries(areas).flatMap(([area, list]) => list.map((check) => ({ area, check, id: check.id })))
@@ -158,7 +171,7 @@ if (method !== "build" && !(await Bun.file(path.join(harnesses, "pi/extension.mj
       ),
     )
 
-    const started = Bun.spawnSync([binary, "daemon"], {
+    const started = Bun.spawnSync([binary, "server", "start"], {
       cwd: probeHome,
       env: { ...env, VIBEST_HOME: probeHome, VIBEST_NO_UPDATE_CHECK: "1" },
       stdin: "ignore",
@@ -264,13 +277,6 @@ const once = async ({ area, check }: (typeof checks)[number], evidenceName: stri
   if (foreign.length > 0) problem(`terminals outside this check's herdr sessions: ${foreign.join(", ")}`)
   await world.close().catch((cause: unknown) => problem(`closing the world: ${String(cause)}`))
 
-  const ledger = await world.vibest(["daemon", "import-check"]).catch((cause: unknown) => ({
-    code: 1,
-    stdout: "",
-    stderr: String(cause),
-  }))
-
-  if (ledger.code !== 0) problem(`import-check of the world's database: ${ledger.stderr}${ledger.stdout}`)
   const snapshot = ledgerSnapshot(world.vibestHome)
 
   if (snapshot !== undefined)
@@ -319,7 +325,15 @@ const print = (r: Result) =>
 
 const t0 = Date.now()
 const results = new Map<string, Result>()
-const keyOf = await cacheKeys({ login, binaries: [binary, compiled], harnesses, method, userFiles: userFilesBefore })
+
+const keyOf = await cacheKeys({
+  login,
+  binaries: [binary, compiled, compiledCli],
+  harnesses,
+  method,
+  userFiles: userFilesBefore,
+})
+
 const keys = new Map(await Promise.all(selected.map(async (c) => [c.id, await keyOf(c.area, c.id)] as const)))
 const cacheable = (c: (typeof checks)[number]) => !noCache && (c.check.tier ?? "gate") !== "agent"
 

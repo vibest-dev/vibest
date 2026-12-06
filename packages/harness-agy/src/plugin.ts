@@ -1,40 +1,11 @@
-import { PROTOCOL } from "@vibest/schema/version"
-
 import pkg from "../package.json" with { type: "json" }
 
 export const PLUGIN = "vibest"
 
 export const HOOK = `#!/bin/sh
-# @vibest/harness-agy ${pkg.version}: posts hooks directly to vibest.sock.
-sock="\${VIBEST_HOME:-$HOME/.vibest}/vibest.sock"
-log="\${VIBEST_HOME:-$HOME/.vibest}/vibestd.log"
+# @vibest/harness-agy ${pkg.version}: posts hooks to vibest.sock through "$VIBEST_CLI" harness hook.
 post() {
-  route="$1"
-  body="$2"
-  tmp=$(mktemp "\${TMPDIR:-/tmp}/vibest-agy-hook.XXXXXX") || return 1
-  trap 'rm -f "$tmp"' EXIT INT TERM
-  for delay in 0.1 0.3 0.9 ""; do
-    set -- -sS --max-time 5 --unix-socket "$sock" -o "$tmp" -w '%{http_code}' -X POST -H "content-type: text/plain" -H "vibest-protocol: ${PROTOCOL}" -H "vibest-caller: session" -H "vibest-plugin-version: ${pkg.version}" -H "vibest-session-id: $VIBEST_SESSION_ID" -H "vibest-project-id: $VIBEST_PROJECT_ID" -H "vibest-harness: agy"
-    if [ -n "\${VIBEST_PROCESS:-}" ]; then
-      set -- "$@" -H "vibest-process: $VIBEST_PROCESS"
-    fi
-    code=$(printf '%s' "$body" | curl "$@" --data-binary @- "http://vibest$route" 2>/dev/null)
-    rc=$?
-    if [ "$rc" -eq 0 ] && [ "$code" -ge 200 ] && [ "$code" -lt 300 ]; then
-      cat "$tmp"
-      rm -f "$tmp"
-      return 0
-    fi
-    if [ "$rc" -eq 7 ] || [ "$code" = "503" ]; then
-      if [ -n "$delay" ]; then
-        sleep "$delay"
-        continue
-      fi
-    fi
-    printf '%s vibest: agy %s of session %s did not reach vibestd (curl=%s http=%s): %s\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$route" "$VIBEST_SESSION_ID" "$rc" "\${code:-000}" "$(cat "$tmp" 2>/dev/null)" >>"$log"
-    rm -f "$tmp"
-    return 1
-  done
+  printf '%s' "$2" | "\${VIBEST_CLI:-vibest}" harness hook "$1" "vibest-harness: agy" "vibest-plugin-version: ${pkg.version}" 2>&1
 }
 # Hooks carry no subagent marker: the first conversation this process reports is its own; agy's subagents are not.
 own_conversation() {
@@ -50,10 +21,12 @@ case "\${1:-}" in
     input=$(cat)
     # agy runs a tool whose hook fails or times out: a failed check answers deny itself.
     out=$(post /api/hook/agy/guard "$input")
-    if [ $? -eq 0 ] && [ -n "$out" ]; then
+    rc=$?
+    if [ "$rc" -eq 0 ] && [ -n "$out" ]; then
       printf '%s\\n' "$out"
     else
-      echo '{"decision":"deny","reason":"vibestd unreachable; the tool call is refused."}'
+      reason=$(printf '%s' "\${out:-vibest harness hook exited $rc}" | tr -cd '[:print:]' | tr -d '"\\\\')
+      printf '{"decision":"deny","reason":"%s; the tool call is refused."}\\n' "$reason"
     fi
     ;;
   prompt)

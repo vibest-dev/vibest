@@ -35,31 +35,19 @@ const allowed = {
   ],
   "plugin-report-reminder": ["@vibest/plugin"],
   "plugin-idle-stop": ["@vibest/plugin"],
-  cli: [
-    "@vibest/schema",
-    "@vibest/protocol",
-    "@vibest/client",
-    "@vibest/plugin-builtins",
-    "=@vibest/server/daemon",
-    "#platform",
-  ],
+  cli: ["@vibest/schema", "@vibest/protocol", "@vibest/client", "=@vibest/server/serve", "#platform"],
   "plugin-harnesses": ["@vibest/plugin", "@vibest/schema"],
   "runtime-herdr-core": ["@vibest/plugin", "@vibest/schema", "@vibest/herdr-core-sdk"],
   "runtime-rex": ["@vibest/plugin"],
-  "runtime-herdr": ["@vibest/plugin", "@vibest/schema", "@vibest/protocol", "@vibest/client", "@vibest/herdr-sdk"],
+  "runtime-herdr": ["@vibest/plugin", "@vibest/schema", "@vibest/herdr-sdk"],
   "harness-claude": ["@vibest/schema", "@vibest/protocol"],
   "harness-pi": ["@vibest/schema", "@vibest/protocol", "@vibest/client"],
   "harness-cursor": ["@vibest/schema"],
   "harness-agy": ["@vibest/schema"],
+  "harness-grok": ["@vibest/schema"],
   "herdr-sdk": [],
   "herdr-core-sdk": [],
   "tools/verify": ["@vibest/cli"],
-}
-
-const handoff = {
-  file: "/packages/cli/src/commands/handlers/daemon/default.ts",
-  source: "@vibest/server/server",
-  name: "HANDOFF_ENV",
 }
 
 const isWorkspace = (source) => /^(@vibest\/|#)/.test(source)
@@ -72,15 +60,6 @@ const isTestFile = (file) =>
 
 const permits = (entry, source) =>
   entry.startsWith("=") ? source === entry.slice(1) : source === entry || source.startsWith(`${entry}/`)
-
-const isHandoff = (file, node, source) =>
-  file.endsWith(handoff.file) &&
-  source === handoff.source &&
-  node.type === "ImportDeclaration" &&
-  node.importKind !== "type" &&
-  node.specifiers.length === 1 &&
-  node.specifiers[0].type === "ImportSpecifier" &&
-  node.specifiers[0].imported.name === handoff.name
 
 const specifierOf = (source) => {
   if (Predicate.isString(source?.value)) return source.value
@@ -124,7 +103,7 @@ export const packageImports = {
         return
       }
 
-      if (!isWorkspace(source) || list.some((entry) => permits(entry, source)) || isHandoff(file, node, source)) return
+      if (!isWorkspace(source) || list.some((entry) => permits(entry, source))) return
       const names = list.map((entry) => entry.replace(/^=/, ""))
       context.report({
         node,

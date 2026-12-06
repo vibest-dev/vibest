@@ -30,7 +30,7 @@ const DiskCacheSchema = Schema.Struct({
   servers: Schema.Record(Schema.String, CachedServerEntry),
 })
 
-const decodeDiskCache = Schema.decodeUnknownOption(DiskCacheSchema)
+const decodeDiskCache = Schema.decodeUnknownOption(Schema.fromJsonString(DiskCacheSchema))
 
 export interface FingerprintInput {
   readonly config: Mcp.ServerConfig
@@ -78,31 +78,19 @@ export const isPersistable = (
 }
 
 export interface Interface {
-  readonly get: (
-    server: string,
-    fingerprint: string,
-    now?: number,
-    maxAgeMs?: number,
-  ) => Effect.Effect<CachedServerEntry | undefined>
+  readonly get: (server: string, fingerprint: string) => Effect.Effect<CachedServerEntry | undefined>
   readonly set: (server: string, config: Mcp.ServerConfig, entry: CachedServerEntry) => Effect.Effect<void>
   readonly invalidate: (server: string) => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@vibest/McpMetadataCache") {}
 
-const isEntryValid = (entry: CachedServerEntry, fingerprint: string, now: number, maxAgeMs: number): boolean => {
+const isEntryValid = (entry: CachedServerEntry, fingerprint: string, now: number): boolean => {
   if (entry.fingerprint !== fingerprint) return false
 
-  if (entry.ttlMs !== undefined) {
-    if (entry.ttlMs === 0) return false
-    const limit = maxAgeMs > 0 ? Math.min(maxAgeMs, entry.ttlMs) : entry.ttlMs
+  if (entry.ttlMs === undefined) return true
 
-    return now - entry.cachedAt < limit
-  }
-
-  if (maxAgeMs > 0 && now - entry.cachedAt > maxAgeMs) return false
-
-  return true
+  return entry.ttlMs !== 0 && now - entry.cachedAt < entry.ttlMs
 }
 
 export const make = Effect.fn("McpMetadataCache.make")(function* (
@@ -115,15 +103,9 @@ export const make = Effect.fn("McpMetadataCache.make")(function* (
 
   const readDisk = (): Effect.Effect<Record<string, CachedServerEntry>> =>
     fs.readFileString(cachePath).pipe(
-      Effect.map((raw) => {
-        try {
-          const parsed = decodeDiskCache(JSON.parse(raw))
-
-          return Option.isSome(parsed) ? { ...parsed.value.servers } : {}
-        } catch {
-          return {}
-        }
-      }),
+      Effect.map((raw) =>
+        Option.match(decodeDiskCache(raw), { onNone: () => ({}), onSome: (cache) => ({ ...cache.servers }) }),
+      ),
       Effect.orElseSucceed(() => ({})),
     )
 
@@ -145,14 +127,12 @@ export const make = Effect.fn("McpMetadataCache.make")(function* (
   const get = Effect.fn("McpMetadataCache.get")(function* (
     server: string,
     fingerprint: string,
-    now?: number,
-    maxAgeMs = 0,
   ): Effect.fn.Return<CachedServerEntry | undefined> {
-    const currentNow = now ?? (yield* Clock.currentTimeMillis)
+    const now = yield* Clock.currentTimeMillis
     const inMem = memory.get(server)
 
     if (inMem !== undefined) {
-      if (isEntryValid(inMem, fingerprint, currentNow, maxAgeMs)) return inMem
+      if (isEntryValid(inMem, fingerprint, now)) return inMem
 
       if (inMem.cacheScope === "private" || inMem.ttlMs === 0) return undefined
     }
@@ -163,7 +143,7 @@ export const make = Effect.fn("McpMetadataCache.make")(function* (
 
     if (disk.cacheScope === "private" || disk.ttlMs === 0) return undefined
 
-    if (!isEntryValid(disk, fingerprint, currentNow, maxAgeMs)) return undefined
+    if (!isEntryValid(disk, fingerprint, now)) return undefined
     memory.set(server, disk)
 
     return disk

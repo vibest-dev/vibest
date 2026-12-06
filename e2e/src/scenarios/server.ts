@@ -1,0 +1,294 @@
+import fs from "node:fs/promises"
+import http from "node:http"
+import path from "node:path"
+
+import { Predicate } from "effect"
+
+import { LOG_KEEP_BYTES, LOG_MAX_BYTES } from "../../../packages/client/src/logging.ts"
+import { PROTOCOL } from "../../../packages/schema/src/version.ts"
+import type { Check } from "../check.ts"
+import { alive, compiledCli, expect, until, type World } from "../world.ts"
+
+type ServerStatus = { status: string; pid?: number | null; version?: string; socket: string; log: string }
+
+const running = (w: World) => w.json<ServerStatus>(["server", "status"])
+
+const raw = (
+  w: World,
+  request: {
+    readonly method: string
+    readonly path: string
+    readonly headers?: Record<string, string>
+    readonly body?: string
+  },
+) =>
+  new Promise<{ readonly status: number; readonly body: string }>((resolve, reject) => {
+    const req = http.request(
+      {
+        socketPath: path.join(w.vibestHome, "vibest.sock"),
+        method: request.method,
+        path: request.path,
+        headers: request.headers,
+      },
+      (res) => {
+        let body = ""
+        res.on("data", (chunk: Buffer) => {
+          body += chunk.toString()
+        })
+        res.on("end", () => {
+          resolve({ status: res.statusCode ?? 0, body })
+        })
+      },
+    )
+
+    req.on("error", reject)
+    req.setTimeout(5_000, () => {
+      req.destroy()
+      reject(new Error("no reply in 5 s"))
+    })
+
+    if (request.body !== undefined) req.write(request.body)
+    req.end()
+  })
+
+const hungTeardownPlugin = `import { Plugin } from "@vibest/plugin/effect"
+import { Effect } from "effect"
+export default Plugin.define({ id: "hung-teardown", effect: () => Effect.addFinalizer(() => Effect.never) })
+`
+
+const startWithHungPlugin = async (w: World) => {
+  const file = path.join(w.vibestHome, "plugins", "hung-teardown.ts")
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  await fs.writeFile(file, hungTeardownPlugin)
+  await w.freshServer()
+  await until("the hung-teardown plugin active", async () => (await w.activePlugins()).includes("hung-teardown"))
+
+  return (await running(w)).pid!
+}
+
+const logOf = (w: World) => fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8")
+
+const exitsAtDeadline = async <A>(w: World, pid: number, stop: () => Promise<A>) => {
+  const logged = (await logOf(w)).length
+  const t0 = Date.now()
+  await stop()
+  await until("vibestd exited", () => !alive(pid), 20_000)
+  const took = Date.now() - t0
+  expect(took >= 9_000 && took <= 14_000, `vibestd exited ${took} ms after the stop; the deadline is 10 s plus a flush`)
+  const said = (await logOf(w)).slice(logged)
+  expect(
+    /shutdown deadline exceeded[\s\S]*vibest\/Plugins/.test(said),
+    `the log does not name the layer still releasing: ${said.slice(-1500)}`,
+  )
+}
+
+const checks: ReadonlyArray<Check> = [
+  {
+    id: "D1",
+    covers: ["D2", "D3", "D4"],
+    title:
+      "D1 vibest status and vibest server status without a vibestd report it not running and start nothing; D2 server start starts vibestd in the background; a second server start starts no other; D3 a foreground vibestd while one runs does not take over: it says so and exits; the first keeps running; D4 server restart when idle replaces vibestd",
+    run: async (w) => {
+      {
+        const stopped = await running(w)
+        expect(
+          stopped.status === "not running" &&
+            stopped.socket.endsWith("vibest.sock") &&
+            stopped.log.endsWith("vibestd.log"),
+          `server status before any start: ${JSON.stringify(stopped)}`,
+        )
+        const overall = await w.json<{ server: { status: string } }>(["status"])
+        expect(overall.server.status === "not running", `status before any start: ${JSON.stringify(overall)}`)
+        expect((await w.serverPid()) === undefined, "a vibestd.pid appeared")
+      }
+
+      {
+        await w.ok(["server", "start"])
+        const first = await running(w)
+        expect(
+          first.status === "running" && Predicate.isNumber(first.pid) && Predicate.isString(first.version),
+          `not running: ${JSON.stringify(first)}`,
+        )
+        await w.ok(["server", "start"])
+        const second = await running(w)
+        expect(second.pid === first.pid, `pid changed: ${first.pid} → ${second.pid}`)
+        expect((await w.serverPid()) === first.pid, "vibestd.pid does not name the running vibestd")
+      }
+
+      {
+        const before = (await running(w)).pid
+        const r = await w.run(w.repository, [compiledCli], { timeoutMs: 15_000 })
+        const log = await fs.readFile(path.join(w.vibestHome, "vibestd.log"), "utf8").catch(() => "")
+        expect(
+          r.code === 0 && log.includes("already running"),
+          `second vibestd: ${r.code} ${r.stdout}${r.stderr}\n${log.slice(-500)}`,
+        )
+        expect((await running(w)).pid === before, "the first vibestd changed")
+      }
+
+      {
+        const before = (await running(w)).pid!
+        {
+          const r = await w.tty(["server", "restart"], "y\n")
+          expect(r.code === 0, `server restart exited ${r.code}: ${r.stdout}${r.stderr}`)
+        }
+
+        await until("a new vibestd", async () => {
+          const d = await running(w)
+
+          return d.status === "running" && d.pid !== before
+        })
+      }
+    },
+  },
+  {
+    id: "D11",
+    title:
+      "D11 vibestd whose plugin teardown never ends exits at the shutdown deadline after SIGTERM and after a stop request, logging the layer still releasing; server restart onto a new vibestd still goes through",
+    run: async (w) => {
+      {
+        const pid = await startWithHungPlugin(w)
+        await exitsAtDeadline(w, pid, async () => process.kill(pid, "SIGTERM"))
+      }
+
+      {
+        const pid = await startWithHungPlugin(w)
+
+        const info = JSON.parse(await fs.readFile(path.join(w.vibestHome, "vibestd.pid"), "utf8")) as {
+          instance: string
+        }
+
+        await exitsAtDeadline(w, pid, async () => {
+          const reply = await raw(w, {
+            method: "POST",
+            path: "/api/daemon/stop",
+            headers: {
+              "content-type": "application/json",
+              "vibest-protocol": String(PROTOCOL),
+              "vibest-caller": "cli",
+              "vibest-repository": w.repository,
+            },
+            body: JSON.stringify({ instance: info.instance }),
+          })
+
+          expect(reply.status === 200, `daemon.stop was refused: ${JSON.stringify(reply)}`)
+        })
+      }
+
+      {
+        const before = await startWithHungPlugin(w)
+        const r = await w.tty(["server", "restart"], "y\n", { timeoutMs: 120_000 })
+        expect(r.code === 0, `server restart exited ${r.code}: ${r.stdout}${r.stderr}`)
+        await until("a new vibestd answers", async () => {
+          const d = await running(w)
+
+          return d.status === "running" && d.pid !== before
+        })
+        await until("the old vibestd gone", () => !alive(before), 20_000)
+      }
+    },
+  },
+  {
+    id: "D13",
+    title:
+      "D13 server stop stops vibestd and leaves vibestd.pid naming no live vibestd; a second server stop says vibestd is not running and exits 0",
+    run: async (w) => {
+      await w.ok(["server", "start"])
+      const pid = (await running(w)).pid!
+      const stopped = await w.vibest(["server", "stop"])
+      expect(
+        stopped.code === 0 && stopped.stdout.includes("vibestd stopped"),
+        `server stop: ${stopped.code} ${stopped.stdout}${stopped.stderr}`,
+      )
+      await until("the stopped vibestd exited", () => !alive(pid), 20_000)
+      expect((await running(w)).status === "not running", "server status still says running")
+      const again = await w.vibest(["server", "stop"])
+      expect(
+        again.code === 0 && again.stdout.includes("not running"),
+        `second server stop: ${again.code} ${again.stdout}${again.stderr}`,
+      )
+    },
+  },
+  {
+    id: "D5",
+    title: "a request without the protocol header, or an old one, is refused",
+    run: async (w) => {
+      await w.ok(["server", "start"])
+
+      for (const headers of [undefined, { "vibest-protocol": "0" }]) {
+        const reply = await raw(w, {
+          method: "GET",
+          path: "/api/session",
+          ...(headers && { headers }),
+        })
+
+        expect(reply.status === 409 && reply.body.includes("ProtocolRejected"), `not refused: ${JSON.stringify(reply)}`)
+      }
+
+      expect((await running(w)).status === "running", "vibestd stopped answering")
+    },
+  },
+  {
+    id: "D6",
+    title: "a caller claiming a session that does not exist is refused",
+    run: async (w) => {
+      await w.ok(["server", "start"])
+      const r = await w.vibest(["ls"], { env: { VIBEST_SESSION_ID: "deadbeef" } })
+      expect(r.code !== 0, `ls as an unknown session exited 0: ${r.stdout}`)
+      expect(/InvalidCaller|Forbidden|NoSuchSession/.test(r.stderr), `unexpected refusal: ${r.stderr}`)
+    },
+  },
+  {
+    id: "D12",
+    title:
+      "D12 vibestd writes vibestd.log itself without a line per request, and a start over a log larger than 10 MiB keeps the last 5 MiB from a line boundary",
+    run: async (w) => {
+      await w.freshServer()
+      const log = path.join(w.vibestHome, "vibestd.log")
+      await until("vibestd wrote its log", async () =>
+        (await fs.readFile(log, "utf8").catch(() => "")).includes("level="),
+      )
+      await w.stopServer()
+      const old = await w.serverPid()
+      expect(old === undefined || !alive(old), `vibestd ${old} still alive`)
+      const line = `${"x".repeat(127)}\n`
+      const lines = Math.ceil((LOG_MAX_BYTES + 1) / line.length)
+      await fs.writeFile(log, `HEAD-LOG-TRIM-MARKER\n${line.repeat(lines)}TAIL-LOG-TRIM-MARKER\n`)
+      expect((await fs.stat(log)).size > LOG_MAX_BYTES, "the planted log is not over the trim point")
+      await w.ok(["server", "start"])
+      await until("vibestd wrote after the trim", async () =>
+        (await fs.readFile(log, "utf8").catch(() => "")).includes("level="),
+      )
+      const after = await fs.readFile(log, "utf8")
+      expect(!after.includes("HEAD-LOG-TRIM-MARKER"), "the head of the large log survived the start")
+      expect(after.includes("TAIL-LOG-TRIM-MARKER"), "the tail of the large log was dropped")
+      expect(
+        Buffer.byteLength(after) <= LOG_KEEP_BYTES + 256 * 1024,
+        `trimmed log is ${Buffer.byteLength(after)} bytes`,
+      )
+      expect(
+        /^(?:x{127}|TAIL-LOG-TRIM-MARKER)\n/.test(after),
+        `trimmed log does not start on a line: ${after.slice(0, 40)}`,
+      )
+      const tailAt = after.indexOf("TAIL-LOG-TRIM-MARKER")
+      expect(after.indexOf("level=", tailAt) > tailAt, "vibestd wrote nothing after the kept tail")
+      await w.ok(["ls"])
+      await w.stopServer()
+      const segment = (await logOf(w)).slice((await logOf(w)).indexOf("TAIL-LOG-TRIM-MARKER"))
+      expect(!/http\.url=\S+ http\.status=2/.test(segment), "vibestd logged a request it answered")
+    },
+  },
+  {
+    id: "D14",
+    title: "D14 vibest doctor shows the requests vibestd answered since it started, with method, route and status",
+    run: async (w) => {
+      await w.ok(["server", "start"])
+      await w.ok(["ls"])
+      const doctor = await w.vibest(["doctor"])
+      const section = doctor.stdout.split("Requests since vibestd started (most frequent)\n")[1] ?? ""
+      expect(/\d+ {2}GET \/api\/daemon\/ping 200\n/.test(section), `doctor shows no request counts: ${doctor.stdout}`)
+    },
+  },
+]
+
+export default checks

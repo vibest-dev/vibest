@@ -80,6 +80,13 @@
         "eslint/no-restricted-imports": [
           "error",
           {
+            "paths": [
+              {
+                "name": "effect",
+                "importNames": ["Console"],
+                "message": "vibestd writes through Effect.log; only the vibestd entry point prints to its terminal."
+              }
+            ],
             "patterns": [
               {
                 "regex": "^(@effect/(platform|sql-sqlite)-bun(/|$)|bun:)",
@@ -105,6 +112,18 @@
       }
     },
     {
+      "files": ["packages/*/src/**"],
+      "rules": {
+        "eslint/no-console": "error"
+      }
+    },
+    {
+      "files": ["packages/cli/src/vibestd.ts", "packages/server/src/shutdown-deadline.ts"],
+      "rules": {
+        "eslint/no-restricted-imports": "off"
+      }
+    },
+    {
       "files": ["packages/core/src/database/migration/**"],
       "rules": {
         "eslint/no-restricted-imports": [
@@ -112,8 +131,17 @@
           {
             "patterns": [
               {
-                "regex": "^(?!effect(/|$))",
-                "message": "A ledger migration reads fact JSON as plain data and imports only effect: the catalog and the rest of vibest keep changing under it."
+                "group": [
+                  "**",
+                  "!effect",
+                  "**/*/effect",
+                  "!effect/**",
+                  "!@vibest/schema/**",
+                  "!../migration.ts",
+                  "!../schema.sql.ts",
+                  "!./*.ts"
+                ],
+                "message": "A ledger migration reads fact JSON as plain data and imports only effect, @vibest/schema/*, ../migration.ts, ../schema.sql.ts, or local migration helpers."
               }
             ]
           }
@@ -124,8 +152,6 @@
       "files": [
         "packages/util/src/layer-node-erased.ts",
         "packages/schema/src/event-fact.ts",
-        "packages/cli/src/framework/spec-erased.ts",
-        "packages/cli/src/framework/runtime-erased.ts",
         "packages/herdr-sdk/src/herdr-result.ts"
       ],
       "rules": {
@@ -151,6 +177,7 @@
     "apps/vibest-herdr-app/src/mods/vibest-spaces/spaces.js",
     "dist",
     "node_modules",
+    "target",
     ".cache",
     "packages/herdr-sdk/src/generated",
     "packages/herdr-core-sdk/src/generated",

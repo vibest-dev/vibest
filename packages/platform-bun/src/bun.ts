@@ -14,13 +14,12 @@ import { CodeModeRuntime } from "@vibest/codemode/service"
 import { App } from "@vibest/core/app"
 import { CodeMode } from "@vibest/core/codemode"
 import { PRIVATE_FILE, SQL_NAMES } from "@vibest/core/database/database"
-import { checkLedger, migrations } from "@vibest/core/database/migration"
+import { migrations } from "@vibest/core/database/migration"
 import { DatabaseOpenFailed, inspectSchema, SchemaMismatch } from "@vibest/core/database/schema.sql"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Identity, MACHINE_ID_FILES, readHostId } from "@vibest/core/identity"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { Builtins, builtinsNode, PluginLoader, pluginLoaderNode } from "@vibest/core/plugin"
-import { Projectors } from "@vibest/core/reactor"
 import { type Liveness, livenessOf, Processes, validPid } from "@vibest/core/runtime/processes"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { UserPlatform } from "@vibest/core/session/system-prompt"
@@ -33,9 +32,10 @@ import * as VibestPluginHost from "@vibest/plugin/host"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, UserUid } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
-import { type Host, LockFailed } from "@vibest/server/daemon"
+import { Kind } from "@vibest/server/machine/kind"
 import { Load } from "@vibest/server/machine/load"
 import { Machines } from "@vibest/server/machine/machines"
+import { type Host, LockFailed } from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
 import * as Ui from "@vibest/server/ui"
 import { UpdateCheck } from "@vibest/server/update-check"
@@ -58,10 +58,10 @@ import { Digest, SecureRandom } from "effect/crypto"
 import { FetchHttpClient, type HttpClient } from "effect/http"
 import * as ChildProcess from "effect/process/ChildProcess"
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
-import { SqlClient, SqlError } from "effect/sql"
+import { SqlError } from "effect/sql"
 
+import { layer as hostKind } from "./host-kind.ts"
 import { layer as hostSample } from "./host-sample.ts"
-import { trimLog } from "./log-file.ts"
 import { graph, pluginLoads, packageName, watch } from "./plugin-source.ts"
 
 const readOnDemand = (handle: fsPromises.FileHandle) =>
@@ -185,23 +185,6 @@ export const sqlite = (filename: string, known?: ReadonlySet<string>) =>
     }),
   )
 
-const readOnly = (filename: string) =>
-  Layer.build(sqliteLayer(filename, true)).pipe(
-    Effect.flatMap((context) => SqlClient.SqlClient.pipe(Effect.provide(context))),
-    Effect.mapError((e) => new DatabaseOpenFailed({ file: filename, message: e.message })),
-  )
-
-export const checkDatabase: Host["checkDatabase"] = (filename) =>
-  Effect.gen(function* () {
-    if (!(yield* Effect.promise(() => Bun.file(filename).exists()))) return
-
-    if ((yield* inspectFile(filename)) === "empty") return
-    yield* checkLedger(yield* readOnly(filename)).pipe(
-      Effect.provide(Projectors.replay.pipe(Layer.provideMerge(sqliteLayer(":memory:", false)))),
-      Effect.catchTag("SqlError", (e) => new DatabaseOpenFailed({ file: filename, message: e.message })),
-    )
-  }).pipe(Effect.scoped)
-
 export const runMain = BunRuntime.runMain
 
 type ModuleExports = Bun.OnLoadResultObject["exports"]
@@ -307,7 +290,6 @@ const processes: Processes.ProcessPlatform["Service"] = {
 }
 
 const LIBC_SPEC = {
-  dup2: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
   flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
 } as const
 
@@ -328,35 +310,11 @@ const openLibc = () => {
 
 const LOCK_EX_NB = 2 | 4
 
-export const captureDaemonLog = (file: string) =>
-  Effect.sync(() => {
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    const fd = fs.openSync(file, "a")
-
-    try {
-      const libc = openLibc()
-
-      if (libc.dup2(fd, 1) === -1 || libc.dup2(fd, 2) === -1) throw new Error(`dup2 ${file} failed`)
-    } finally {
-      fs.closeSync(fd)
-    }
-  })
-
 export const restoreNormalJitPolicy = Effect.sync(() => {
   const unsafe = Bun.unsafe
 
   if (Predicate.hasProperty(unsafe, "setJITPolicy") && Predicate.isFunction(unsafe.setJITPolicy)) unsafe.setJITPolicy(1)
 })
-
-export const trimDaemonLog: Host["trimLog"] = (file) =>
-  Effect.sync(() => {
-    try {
-      trimLog(file)
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e)
-      fs.writeSync(2, `log trim failed: ${message}\n`)
-    }
-  })
 
 const lockFailed = (file: string) => (cause: unknown) => new LockFailed({ file, message: messageOf(cause) })
 
@@ -526,6 +484,13 @@ export const replacements: LayerNode.Replacements = [
   Identity.hostFactsNode.replace(
     Layer.succeed(Identity.HostFacts, { name: os.hostname(), id: hostId, pid: process.pid }),
   ),
+  Kind.hostKindNode.replace(
+    LayerNode.make({
+      service: Kind.HostKind,
+      layer: hostKind,
+      deps: [PlatformNode.fileSystem, PlatformNode.childProcessSpawner],
+    }),
+  ),
   Load.hostSampleNode.replace(
     LayerNode.make({
       service: Load.HostSample,
@@ -571,22 +536,28 @@ const onSignals: Host["onSignals"] = (onSignal) =>
     (off) => Effect.sync(off),
   ).pipe(Effect.asVoid)
 
-export const daemon: Host = {
+export const server: Host = {
   lock,
-  checkDatabase,
-  trimLog: trimDaemonLog,
   onSignals,
   exit: (code) => Effect.sync(() => process.exit(code)),
 }
 
+const resolveCompiledSelf = (execPath: string): string => {
+  if (path.basename(execPath) !== "vibestd") return execPath
+  const dir = path.dirname(execPath)
+  const packaged = path.basename(dir) === "libexec" ? path.resolve(dir, "..", "bin", "vibest") : undefined
+
+  if (packaged && fs.existsSync(packaged)) return packaged
+  const sibling = path.join(dir, "vibest")
+
+  if (fs.existsSync(sibling)) return sibling
+
+  return execPath
+}
+
 export const selfCommand: ReadonlyArray<string> =
   process.argv[1] === undefined || process.argv[1].startsWith("/$bunfs/")
-    ? [process.execPath]
+    ? [resolveCompiledSelf(process.execPath)]
     : [process.execPath, process.argv[1]]
 
 export { ConnectFailed, servePipe, type PipeStdio } from "./pipe-server.ts"
-
-export const exec = (file: string, args: ReadonlyArray<string>, env: Record<string, string>) => {
-  const { VIBEST_EXECUTION: _, ...inherited } = process.env
-  process.execve!(Bun.which(file) ?? file, [file, ...args], { ...inherited, ...env })
-}

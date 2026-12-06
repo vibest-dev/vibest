@@ -6,7 +6,7 @@ import type { Caller } from "@vibest/core/plugin/domains"
 import { Runtimes, make as makeRuntimes, type RuntimeEvent } from "@vibest/core/runtime/registry"
 import { Plugin } from "@vibest/plugin/effect"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { run as runDaemon } from "@vibest/server/daemon"
+import { run as runServe } from "@vibest/server/serve"
 import { hostReplacements, PATH_WITHOUT_HARNESS_CLIS, tempDirectory } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { unusedRuntime } from "@vibest/testkit/session"
@@ -71,6 +71,21 @@ describe("where the entry session runs", () => {
       in: "launch",
       runtime: "hc",
     })
+  })
+  it("detach always chooses launch even inside a detected runtime terminal", () => {
+    assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: [hc], detach: true }), {
+      in: "launch",
+      runtime: "hc",
+    })
+    assert.deepStrictEqual(attachPlace({ runtime: "hc", hits: [hc], detach: true }), {
+      in: "launch",
+      runtime: "hc",
+    })
+    assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: [{ ...hc, terminal: undefined }], detach: true }), {
+      in: "launch",
+      runtime: "hc",
+    })
+    assert.strictEqual(attachPlace({ runtime: undefined, hits: [], detach: true }).in, "refused")
   })
 })
 
@@ -216,6 +231,23 @@ describe("caller runtimes", () => {
         runtime: "herdr",
         terminal: { id: "herdr-term" },
       })
+      calls.length = 0
+
+      const detached = yield* specHits(
+        [
+          watch("hc", ["HC_TERMINAL_ID", "HC_TERMINAL_SOCKET"], "hc-term", true),
+          watch("herdr", ["HERDR_PANE_ID", "HERDR_SOCKET_PATH"], "herdr-term", true),
+        ],
+        env,
+        undefined,
+        true,
+      )
+
+      assert.deepStrictEqual(calls, [])
+      assert.deepStrictEqual(attachPlace({ runtime: undefined, hits: detached, detach: true }), {
+        in: "launch",
+        runtime: "hc",
+      })
     }),
   )
 
@@ -305,7 +337,7 @@ describe("caller runtimes", () => {
         ]
 
         const layout = yield* Layout.make(dir)
-        yield* runDaemon(Platform.daemon, replacements).pipe(
+        yield* runServe(Platform.server, replacements).pipe(
           Effect.provideService(Layout, layout),
           Effect.provideService(VibestCommand, ["/bin/vibest"]),
           Effect.provide(

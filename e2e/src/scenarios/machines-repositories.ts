@@ -1,9 +1,11 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
-import { binary, checkout, expect, harnesses, until, type World } from "../world.ts"
+import { binary, expect, row, until, type World } from "../world.ts"
+import { buildPackagedVibest } from "../world/packaged.ts"
 import { fakeSsh, setup, sh, stopVibestd, type Setup } from "./machines.ts"
 
 const git = async (w: World, cwd: string, ...args: ReadonlyArray<string>) => {
@@ -31,49 +33,21 @@ const twoRepositories = async (w: World) => {
   return { combo, shop, admin }
 }
 
-const disableCapability = (bytes: Buffer, name: string) => {
-  const from = `${name}: true`
-  const to = `${name}: !1  `
-  const at = bytes.indexOf(from)
-  expect(at >= 0 && bytes.indexOf(from, at + 1) < 0, `cannot patch capability ${name}`)
-  bytes.write(to, at)
-}
-
-const beforeRepositoryLists = async (w: World) => {
-  const dir = path.join(w.root, `before-repo-lists-${crypto.randomUUID().slice(0, 8)}`)
-  const bin = path.join(dir, "bin", "vibest")
-  await fs.mkdir(path.dirname(bin), { recursive: true })
-
-  const built = await w.run(path.join(checkout, "packages", "cli"), [
-    process.execPath,
-    "script/build.ts",
-    bin,
-    `bun-${process.platform}-${process.arch}`,
-    "--no-bytecode",
-  ])
-
-  expect(built.code === 0, `beforeRepositoryLists build exited ${built.code}: ${built.stdout}${built.stderr}`)
-  const bytes = Buffer.from(await fs.readFile(bin))
-  disableCapability(bytes, "remoteSpawnRepositories")
-  disableCapability(bytes, "remoteSpawnProject")
-  disableCapability(bytes, "projectClone")
-  await fs.writeFile(bin, bytes, { mode: 0o755 })
-
-  if (process.platform === "darwin") {
-    const signed = await w.run(dir, ["codesign", "--force", "-s", "-", bin])
-    expect(signed.code === 0, `codesign: ${signed.stdout}${signed.stderr}`)
-  }
-
-  await fs.cp(harnesses, path.join(dir, "harnesses"), { recursive: true })
-
-  return bin
-}
+const olderProtocol = async (w: World) =>
+  buildPackagedVibest(w, path.join(w.root, `older-protocol-${crypto.randomUUID().slice(0, 8)}`), {
+    patchServer: (bytes) => {
+      const from = `PROTOCOL = ${PROTOCOL};`
+      const at = bytes.indexOf(from)
+      expect(at >= 0 && bytes.indexOf(from, at + 1) < 0, `cannot find ${from} in vibestd`)
+      bytes.write(`PROTOCOL = ${String(PROTOCOL - 1).padStart(String(PROTOCOL).length, "0")};`, at)
+    },
+  })
 
 const checks: ReadonlyArray<Check> = [
   {
     id: "M11",
     title:
-      "a project of two repositories: B lacking one of them is refused naming it and vibest project add; B lacking A's commit is refused naming the checkout and the commit; once B has both, the session on B runs in one worktree holding A's two folder names, each detached at A's commit",
+      "a project of two repositories: B lacking one of them refuses naming it and vibest project add; B lacking A's commit refuses naming the checkout and the commit (each run exits 0 with the id and B's reason, and A's ls shows it refused); once B has both, the session on B runs in one worktree holding A's two folder names, each detached at A's commit",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -81,7 +55,7 @@ const checks: ReadonlyArray<Check> = [
         const a = await twoRepositories(w)
         s = await setup(w, { aProject: a.combo })
         await s.okA(["machine", "add", "mb", "b-host"])
-        await s.refusedOnA("mlack", `has no checkout of ${ADMIN}`, "vibest project add")
+        await s.refusedByB("mlack", `has no checkout of ${ADMIN}`, "vibest project add")
 
         const work = path.join(s.b, "work")
         await fs.mkdir(work)
@@ -96,7 +70,7 @@ const checks: ReadonlyArray<Check> = [
         await git(w, a.admin, "add", ".")
         await git(w, a.admin, "commit", "-q", "-m", "local")
         const commit = await git(w, a.admin, "rev-parse", "HEAD")
-        await s.refusedOnA("mcommit", `backoffice does not have ${commit}`, "push it and fetch it there")
+        await s.refusedByB("mcommit", `backoffice does not have ${commit}`, "push it and fetch it there")
 
         await git(w, path.join(work, "backoffice"), "fetch", "-q", a.admin, "main")
         const id8 = await s.run("mtworepos")
@@ -109,7 +83,7 @@ const checks: ReadonlyArray<Check> = [
           return r.stdout
         }
 
-        const got = JSON.parse(await inCombo(["result", id8, "--machine", "mb"])) as { worktree: string }
+        const got = JSON.parse(await inCombo(["result", id8])) as { worktree: string }
         const folders = (await fs.readdir(got.worktree)).filter((name) => !name.startsWith(".")).sort()
         expect(folders.join() === "admin,shop", `B's worktree ${got.worktree} holds ${folders.join()}`)
 
@@ -126,7 +100,7 @@ const checks: ReadonlyArray<Check> = [
           )
         }
 
-        await inCombo(["archive", id8, "--machine", "mb"])
+        await inCombo(["archive", id8])
       } finally {
         await s?.stop()
       }
@@ -135,20 +109,21 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M12",
     title:
-      "a project of two repositories and a B running an unmodified vibest built from before repository lists: run --machine is refused on A with run vibest update on mb, and B starts nothing",
+      "a B whose vibestd speaks the previous protocol: run --machine is refused on A with run vibest update on mb, A records no session and B starts nothing",
     run: async (w) => {
       let s: Setup | undefined
 
       try {
-        const oldBin = await beforeRepositoryLists(w)
-        const a = await twoRepositories(w)
-        s = await setup(w, { aProject: a.combo })
+        const oldBin = await olderProtocol(w)
+        s = await setup(w)
         await s.okA(["machine", "add", "mb", "b-host"])
 
-        await stopVibestd(s.bEnv.VIBEST_HOME)
+        const mb = async () =>
+          (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string; since: number; reason?: string }>)[0]
 
-        for (const file of ["vibest.db", "vibest.db-wal", "vibest.db-shm"])
-          await fs.rm(path.join(s.bEnv.VIBEST_HOME, file), { force: true })
+        const firstConnection = (await mb())?.since
+
+        await stopVibestd(s.bEnv.VIBEST_HOME)
 
         const oldBEnv = { ...s.bEnv, PATH: `${path.dirname(oldBin)}:${s.bEnv.PATH}` }
 
@@ -159,17 +134,19 @@ const checks: ReadonlyArray<Check> = [
         const empty = path.join(w.root, "empty-zdotdir")
         await fs.writeFile(path.join(w.root, "bin", "ssh"), fakeSsh(w.root, exports, empty), { mode: 0o755 })
 
-        const addedOld = await w.run(path.join(s.b, "shop"), [oldBin, "project", "add"], { env: oldBEnv })
-        expect(addedOld.code === 0, `old B project add: ${addedOld.stderr}${addedOld.stdout}`)
-
         await until(
-          "mb reconnected",
-          async () =>
-            (JSON.parse(await s!.okA(["machine", "ls"])) as Array<{ state: string }>)[0]?.state === "connected",
+          "mb answered from the old vibestd",
+          async () => {
+            const now = await mb()
+
+            return now?.since !== firstConnection && now?.reason?.includes("run vibest update on mb") === true
+          },
           30_000,
         )
 
         await s.refusedOnA("mold", "run vibest update on mb")
+        const recorded = row<{ n: number }>(w, "SELECT count(*) AS n FROM session WHERE machine = 'mb'")?.n
+        expect(recorded === 0, `A recorded ${recorded} sessions on mb`)
         const started = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
         expect(started === 0, `B has ${started} sessions`)
       } finally {
@@ -180,7 +157,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M13",
     title:
-      "B with two projects of A's repository: run --machine is refused listing both with their ids and folders and saying to pass --project; --project with the second's folder name runs there",
+      "B with two projects of A's repository: B refuses run --machine listing both with their ids and folders and saying to pass --project, and A's ls shows it refused; --project with the second's folder name runs there",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -193,7 +170,7 @@ const checks: ReadonlyArray<Check> = [
         expect(added.code === 0, `B: vibest project add in ${second}: ${added.stderr}${added.stdout}`)
         const secondId = (JSON.parse(added.stdout) as { projectId: string }).projectId
         await s.okA(["machine", "add", "mb", "b-host"])
-        await s.refusedOnA("mtwo", "has several projects for", `${secondId} (`, "shop-two)", "pass --project")
+        await s.refusedByB("mtwo", "has several projects for", `${secondId} (`, "shop-two)", "pass --project")
 
         const chosen = JSON.parse(
           await w.okViaEntry(["run", "--machine", "mb", "--project", "shop-two", "pi", "--", ask("mchosen")], {
@@ -206,13 +183,13 @@ const checks: ReadonlyArray<Check> = [
         const id8 = chosen.id
 
         await until("the message on A", () => s!.notices(id8, "mchosen") === 1, 120_000)
-        const got = JSON.parse(await s.okA(["result", id8, "--machine", "mb"])) as { worktree: string }
+        const got = JSON.parse(await s.okA(["result", id8])) as { worktree: string }
         const common = await git(w, got.worktree, "rev-parse", "--path-format=absolute", "--git-common-dir")
         expect(
           common === path.join(await fs.realpath(second), ".git"),
           `the session on B runs in ${got.worktree} of ${common}`,
         )
-        await s.okA(["archive", id8, "--machine", "mb"])
+        await s.okA(["archive", id8])
       } finally {
         await s?.stop()
       }
@@ -287,44 +264,6 @@ const checks: ReadonlyArray<Check> = [
         )
       } finally {
         daemon?.kill()
-        await s?.stop()
-      }
-    },
-  },
-  {
-    id: "M15",
-    title:
-      "a new vibest CLI whose local vibestd predates --project refuses run --machine --project with run vibest update, and B starts nothing",
-    run: async (w) => {
-      let s: Setup | undefined
-      const oldHome = path.join(w.root, "old-a-home")
-
-      try {
-        const oldBin = await beforeRepositoryLists(w)
-        s = await setup(w)
-        await s.okA(["machine", "add", "mb", "b-host"])
-
-        await fs.mkdir(oldHome, { recursive: true })
-
-        const startedOld = await w.run(w.repository, [oldBin, "daemon"], {
-          env: { ...s.aEnv, VIBEST_HOME: oldHome },
-        })
-
-        expect(startedOld.code === 0, `old A daemon: ${startedOld.stderr}${startedOld.stdout}`)
-
-        const r = await w.run(
-          w.repository,
-          [binary, "run", "--machine", "mb", "--project", "elsewhere", "pi", "--", "say hello"],
-          {
-            env: { ...s.aEnv, VIBEST_HOME: oldHome, VIBEST_SESSION_ID: crypto.randomUUID() },
-          },
-        )
-
-        expect(r.code !== 0 && r.stderr.includes("vibest update"), `run --project: ${r.code} ${r.stdout}${r.stderr}`)
-        const started = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
-        expect(started === 0, `B has ${started} sessions`)
-      } finally {
-        await stopVibestd(oldHome)
         await s?.stop()
       }
     },

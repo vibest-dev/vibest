@@ -26,9 +26,6 @@ export const install = (host: ShutdownHost, releases: Releases, stopRequested: D
           yield* Effect.logInfo("shutdown started", { cause })
           yield* Effect.sleep(SHUTDOWN_DEADLINE)
           const pending = releases.pending()
-          yield* Console.error(
-            releasingText(`shutdown did not finish within ${Duration.format(SHUTDOWN_DEADLINE)}`, pending),
-          )
           yield* Effect.logError("shutdown deadline exceeded", {
             deadline: Duration.format(SHUTDOWN_DEADLINE),
             releasing: pending.map((item) => `${item.name} for ${item.ms}ms`),

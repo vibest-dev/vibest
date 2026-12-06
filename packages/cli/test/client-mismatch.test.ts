@@ -1,7 +1,7 @@
 import http from "node:http"
 
 import { assert, describe } from "@effect/vitest"
-import { Claim, incompatibleDaemon } from "@vibest/client/client"
+import { Claim, incompatibleServer, makeClient } from "@vibest/client/client"
 import { SessionStore } from "@vibest/core/session/store"
 import { Layout } from "@vibest/schema/layout"
 import { PROTOCOL } from "@vibest/schema/version"
@@ -9,8 +9,9 @@ import { makeRepository, tempDirectory, until } from "@vibest/testkit/fakes"
 import { asCli, asEntry, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, type Schema } from "effect"
 
-import { withVibest } from "../src/client.ts"
 import { VERSION } from "../src/version.ts"
+
+const { withVibest } = makeClient({ version: VERSION })
 
 describe("vibest.sock legacy and edge cases", () => {
   test(
@@ -22,7 +23,7 @@ describe("vibest.sock legacy and edge cases", () => {
       const cli = asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -31,7 +32,7 @@ describe("vibest.sock legacy and edge cases", () => {
         (row) => (row?.process?.placedAt ?? null) !== null && row?.openExecution !== null,
       )
       yield* sessionStore.endExecution(id, { outcome: "lost" }, undefined)
-      const got = yield* cli["server.session"]["session.get"]({ params: { id }, query: {} })
+      const got = yield* cli["server.session"]["session.get"]({ params: { id } })
       assert.strictEqual(got.reply?.status, "lost")
       assert.strictEqual(got.reply?.endedAt, null)
     }),
@@ -81,9 +82,9 @@ describe("vibest.sock legacy and edge cases", () => {
         ),
       )
 
-      assert.strictEqual(failureTag(refused), "IncompatibleDaemon")
+      assert.strictEqual(failureTag(refused), "IncompatibleServer")
       assert.match(String(Exit.isFailure(refused) && Cause.pretty(refused.cause)), new RegExp(`protocol ${PROTOCOL}`))
-      assert.match(String(Exit.isFailure(refused) && Cause.pretty(refused.cause)), /vibest daemon/)
+      assert.match(String(Exit.isFailure(refused) && Cause.pretty(refused.cause)), /vibest server start/)
       const said = String(Exit.isFailure(refused) && Cause.pretty(refused.cause))
       assert.include(
         said,
@@ -101,7 +102,7 @@ describe("vibest.sock legacy and edge cases", () => {
         ),
       )
 
-      assert.strictEqual(failureTag(olderRefused), "IncompatibleDaemon")
+      assert.strictEqual(failureTag(olderRefused), "IncompatibleServer")
       const newer = yield* serve({ protocol: PROTOCOL, version: "9.9.9", runtimes: [] })
       assert.strictEqual(
         yield* withVibest(Claim.cli({ repositoryRoot: repo }), () => Effect.succeed("ok"), { start: false }).pipe(
@@ -110,7 +111,7 @@ describe("vibest.sock legacy and edge cases", () => {
         "ok",
       )
       assert.strictEqual(
-        incompatibleDaemon(
+        incompatibleServer(
           newer.layout.socket,
           { protocol: PROTOCOL, version: "9.9.9", runtimes: [] },
           { version: VERSION, command: ["vibest"] },
@@ -118,7 +119,7 @@ describe("vibest.sock legacy and edge cases", () => {
         undefined,
       )
 
-      const olderClient = incompatibleDaemon(
+      const olderClient = incompatibleServer(
         newer.layout.socket,
         { protocol: PROTOCOL + 1, version: "9.9.9", runtimes: [] },
         { version: VERSION, command: ["vibest"] },
@@ -140,11 +141,11 @@ describe("vibest.sock legacy and edge cases", () => {
         }).pipe(Effect.provideService(Layout, lacking.layout)),
       )
 
-      assert.strictEqual(failureTag(lackRefused), "IncompatibleDaemon")
+      assert.strictEqual(failureTag(lackRefused), "IncompatibleServer")
       const lackSaid = String(Exit.isFailure(lackRefused) && Cause.pretty(lackRefused.cause))
       assert.include(lackSaid, "vibestd is older (0.9.0); run vibest update")
       assert.include(lackSaid, "has no harness.list")
-      assert.include(lackSaid, "vibest daemon restart")
+      assert.include(lackSaid, "vibest server restart")
       assert.strictEqual(
         yield* withVibest(Claim.cli({ repositoryRoot: repo }), () => Effect.succeed("no need"), {
           start: false,

@@ -1,0 +1,75 @@
+# Server and protocol
+
+vibestd is the one server behind every vibest command in a vibest home; `vibest server` starts, stops, restarts and
+inspects it. Each capability below says what it is and when
+it counts as working.
+
+## D1. Status without a server
+
+`vibest status` when no vibestd runs prints this client and says vibestd is not running; `vibest server status` says it
+is not running and names its socket and log file. Neither starts anything. Once vibestd runs, `vibest server status`
+gives its pid and version as well.
+
+## D2. Starting the server
+
+`vibest server start` starts vibestd in the background. A second `vibest server start` exits 0 and starts no second one: the vibest
+home holds one vibestd's pid, and both commands exit 0.
+
+## D3. One server per home
+
+A second vibestd started while one already runs does not take over: it says vibestd is already running, exits 0, and
+the running one is untouched.
+
+## D4. Restart when idle
+
+`vibest server restart` with no agent working replaces vibestd: a new process answers on the same socket.
+
+## D5. Protocol version
+
+A request without the vibest protocol header, or with an old value, is refused as a protocol mismatch, and vibestd
+keeps answering.
+
+## D6. Caller roles
+
+A caller claiming an agent or a session that vibestd does not know is refused (an invalid caller, or forbidden).
+
+## D7. Restart while agents work
+
+`vibest server restart` while agents work replaces vibestd. The agents keep running, queued messages are kept, and
+results and sends still arrive after the restart; agents on an old integration can be restarted in place, and each
+shows idle once its harness reports ready again, whether or not its terminal reports a status. A vibestd
+operation that has not finished refuses the restart and names itself.
+
+## D8. Update with work in flight
+
+`vibest update` while an agent is mid-execution replaces vibestd without cutting the execution off: the agent's execution keeps
+running and its reply arrives, and an agent on an old integration is restarted in place and continues its execution. The
+stop waits for unfinished vibestd operations and deliveries; if they do not settle, it refuses and names each
+blocker.
+
+## D9. Update from the registry
+
+`vibest update` from npm's registry finds a newer published release, asks before installing it, and after the
+confirmation the running vibestd is replaced by the new version.
+
+## D11. Stopping is bounded
+
+When vibestd is asked to stop (SIGTERM, SIGINT, SIGHUP on a terminal, or a stop request such as `vibest server restart`),
+it exits within 10 seconds plus a short log flush even if a layer, for example a plugin teardown, never finishes
+releasing. The log names each layer still releasing and for how long; a second signal during the stop exits at
+once. A `vibest server restart` of such a vibestd still brings the new one up: the start and readiness waits are longer
+than the deadline.
+
+## D12. Log file
+
+vibestd writes `vibestd.log` in the vibest home itself, one logfmt line per entry, and a foreground vibestd prints that path. The file stays bounded while vibestd runs: a vibestd that starts over a log larger than 10 MiB leaves at most the last 5 MiB, from a line boundary, later lines follow that tail, and it trims the same way every hour. A request vibestd answers is not a line in the log; neither is the text of a message, a prompt or a terminal.
+
+## D13. Stopping the server
+
+`vibest server stop` stops vibestd the way a restart does, without starting another: agents keep running in their
+terminals and queued messages stay for the next vibestd. It may refuse while vibestd's own work is still finishing, and
+names it. With no vibestd running it says so and exits 0. Only the user runs it.
+
+## D14. Request counts
+
+`vibest doctor` shows the requests vibestd answered since it started, most frequent first, each as a count with its method, route as the API declares it (`/api/session/:id`; a path no route matches counts as `(unmatched)`) and status.

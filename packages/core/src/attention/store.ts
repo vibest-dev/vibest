@@ -5,8 +5,8 @@ import { Context, Effect, Layer } from "effect"
 
 import { Bus } from "../bus.ts"
 import { Database } from "../database/database.ts"
+import { issueSql } from "../issue/sql.ts"
 import { Projectors } from "../reactor.ts"
-import { taskSql } from "../task/sql.ts"
 import { attentionSql, openAttention, resolveOpenAttention } from "./sql.ts"
 
 export * as AttentionStore from "./store.ts"
@@ -16,14 +16,14 @@ const invalid = (message: string) => new Attention.InvalidAttention({ message })
 export const make = Effect.gen(function* () {
   const { sql } = yield* Database.Service
   const { publish, transaction: tx } = yield* Bus.Service
-  const tasks = taskSql(sql)
+  const issues = issueSql(sql)
   const items = attentionSql(sql)
 
-  const taskOf = (projectId: string, ref: string | undefined) =>
+  const issueOf = (projectId: string, ref: string | undefined) =>
     ref === undefined
       ? Effect.succeed(undefined)
-      : tasks.resolve(projectId, ref).pipe(
-          Effect.map((task) => task.id),
+      : issues.resolve(projectId, ref).pipe(
+          Effect.map((issue) => issue.id),
           Effect.mapError((e) => invalid(e.message)),
         )
 
@@ -34,8 +34,8 @@ export const make = Effect.gen(function* () {
           const summary = input.summary.trim()
 
           if (summary === "") return yield* invalid("an attention item needs a summary")
-          const taskId = yield* taskOf(projectId, input.task)
-          const id = yield* openAttention(sql, publish, { projectId, sessionId, taskId, summary, actor })
+          const issueId = yield* issueOf(projectId, input.issue)
+          const id = yield* openAttention(sql, publish, { projectId, sessionId, issueId, summary, actor })
 
           return yield* items.byId(id)
         }),

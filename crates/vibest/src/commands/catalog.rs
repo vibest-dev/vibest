@@ -1,0 +1,134 @@
+use std::process::ExitCode;
+
+use serde::Serialize;
+use vibest_api::types::{HarnessListQuery, HarnessListResponse, endpoints};
+
+use crate::caller::CallerContext;
+use crate::rpc::{
+    block_on, connect_api_async, dispatch_api_error, dispatch_connect_error, write_serialized_json,
+    write_stderr_line,
+};
+
+const ADD_PLUGIN_HINT: &str = "a harness comes from a plugin: add one that provides it to `plugins` in vibest.json in the vibest home";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CatalogCommand {
+    HarnessModels {
+        harness: Option<String>,
+        provider: Option<String>,
+    },
+}
+
+#[derive(Serialize)]
+struct ListedModel<'a> {
+    harness: &'a str,
+    provider: Option<&'a str>,
+    model: &'a str,
+    name: &'a str,
+    default: bool,
+}
+
+#[derive(Serialize)]
+struct ModelsOutput<'a> {
+    models: Vec<ListedModel<'a>>,
+    errors: Vec<String>,
+}
+
+fn build_models_output<'a>(
+    all: &'a HarnessListResponse,
+    harness: Option<&str>,
+    provider: Option<&str>,
+) -> Result<ModelsOutput<'a>, String> {
+    let choices: Vec<_> = match harness {
+        Some(target) => all.iter().filter(|item| item.harness == target).collect(),
+        None => all.iter().collect(),
+    };
+
+    if let Some(target) = harness
+        && choices.is_empty()
+    {
+        let loaded = all
+            .iter()
+            .map(|item| item.harness.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let loaded_list = if loaded.is_empty() { "none" } else { &loaded };
+        return Err(format!(
+            "HarnessUnavailable: no plugin provides harness {target}; loaded: {loaded_list}; {ADD_PLUGIN_HINT}"
+        ));
+    }
+
+    let mut models = Vec::new();
+    let mut errors = Vec::new();
+    let provider_label = provider.unwrap_or("null");
+
+    for choice in choices {
+        if let Some(ref problem) = choice.problem {
+            errors.push(format!("{}: {problem}", choice.harness));
+            continue;
+        }
+        if choice.models.is_empty() {
+            errors.push(format!(
+                "{}: {} lists no models for provider \"{provider_label}\"",
+                choice.harness, choice.binary
+            ));
+            continue;
+        }
+        for model in &choice.models {
+            models.push(ListedModel {
+                harness: &choice.harness,
+                provider: model.provider.as_deref(),
+                model: &model.model,
+                name: &model.name,
+                default: model.default,
+            });
+        }
+    }
+
+    Ok(ModelsOutput { models, errors })
+}
+
+async fn run_harness_models_async(
+    caller: &CallerContext,
+    harness: Option<&str>,
+    provider: Option<&str>,
+) -> ExitCode {
+    let (client, _ping) = match connect_api_async(caller).await {
+        Ok(pair) => pair,
+        Err(error) => return dispatch_connect_error(error),
+    };
+
+    let query = HarnessListQuery {
+        provider: provider.map(str::to_owned),
+        machine: None,
+    };
+    let all: HarnessListResponse = match client
+        .get_json_query(endpoints::HARNESS_LIST.path, &query)
+        .await
+    {
+        Ok(all) => all,
+        Err(error) => return dispatch_api_error(error),
+    };
+
+    match build_models_output(&all, harness, provider) {
+        Ok(output) => write_serialized_json(&output),
+        Err(message) => {
+            write_stderr_line(&message);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+pub fn run(command: &CatalogCommand) -> ExitCode {
+    let Some(caller) = CallerContext::from_env() else {
+        write_stderr_line("IoError: could not determine current directory");
+        return ExitCode::FAILURE;
+    };
+    match command {
+        CatalogCommand::HarnessModels { harness, provider } => block_on(run_harness_models_async(
+            &caller,
+            harness.as_deref(),
+            provider.as_deref(),
+        )),
+    }
+}

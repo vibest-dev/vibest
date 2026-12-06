@@ -8,13 +8,12 @@ working.
 ## MCP1. Configuring and listing MCP servers (Scheme A CLI)
 
 `vibest mcp add` writes a local or remote MCP server definition to `~/.vibest/mcp.json`; `vibest mcp remove <server>`
-(alias `rm`) deletes the server and stops its connection. Progressive discovery lives under `vibest mcp list` (alias
-`ls`):
+(alias `rm`) deletes the server and stops its connection. Progressive discovery lives under `vibest mcp ls`:
 
-- `vibest mcp list`: lists configured servers with type, status, cached tool count, and supported capabilities.
-- `vibest mcp list <server>`: inspects `<server>` (tools with compact `renderTsShape` signatures, SEP-2640 skills, and SEP-3415 events).
-- `vibest mcp list <server> --skills` / `--events`: filters to only skills or only events.
-- `vibest mcp list <server> <tool>`: shows full metadata, compact TypeScript signature, and `inputSchema` for `<tool>`.
+- `vibest mcp ls`: lists configured servers with type, status, cached tool count, and supported capabilities.
+- `vibest mcp ls <server>`: inspects `<server>` (tools with compact `renderTsShape` signatures, SEP-2640 skills, and SEP-3415 events).
+- `vibest mcp ls <server> --skills` / `--events`: filters to only skills or only events.
+- `vibest mcp ls <server> <tool>`: shows full metadata, compact TypeScript signature, and `inputSchema` for `<tool>`.
 
 `vibest mcp search <query>` searches cached tools across configured servers; `vibest mcp read <server> <uri>` reads a
 `skill://` or standard MCP resource URI; `vibest mcp call` accepts both `<server> <tool> [json]` and `<server.tool> [json]`.
@@ -27,7 +26,7 @@ a literal `!`).
 A local stdio server is spawned with a 16 MiB frame guard, bounded outgoing queue, and stderr tail capture. When its
 command is `npx` or `npm exec`, `NpxResolver` resolves the cached `~/.npm/_npx/` binary or JS entrypoint directly (using
 a 24-hour cache in `<vibestHome>/cache/npx-bin-cache.json` invalidated on exact semver mismatch) to skip the outer `npm`
-parent process. Closing the connection or daemon terminates the entire child process group (`SIGTERM` escalating to
+parent process. Closing the connection or vibestd terminates the entire child process group (`SIGTERM` escalating to
 `SIGKILL`) so no grandchild processes leak.
 
 ## MCP3. Pooled connections and scale-to-zero idle eviction
@@ -41,24 +40,23 @@ holders all leave while it is still connecting finishes connecting and then idle
 falls back to legacy or is closed by its server is invalidated only while it is still the live slot for its key, so a
 late failure never evicts a newer slot.
 
-## MCP4. Encrypted credential vault and OAuth 2.1
+## MCP4. OAuth tokens are integration credentials
 
-OAuth tokens and dynamically registered clients are stored fail-closed in `<vibestHome>/mcp-credentials.enc` (`0o600`
-atomic temp-write + rename, `AES-256-GCM` with `canonicalServerUrl` bound as AEAD AAD, key from `VIBEST_MCP_VAULT_KEY`
-or `0o600` `<vibestHome>/mcp-vault.key`, plus optional macOS Keychain backend). Concurrent 401 refreshes serialize behind
-a per-server single-flight mutex comparing `presentedAccess === currentAccess`; transient `408`/`429`/`5xx` failures keep
-credentials intact while `invalid_grant`/`invalid_client` invalidate them; `logout` increments a monotonic generation
-counter so in-flight refreshes discard their result.
+A remote server that signs in with OAuth (any `remote` server without `oauth: false` or a `bearerToken`) is an
+integration (id `mcp_<first 16 hex of sha1(name \0 url)>`, see [auth.md](auth.md) AUTH3), and its tokens and
+dynamically registered client are an OAuth credential in `~/.vibest/secrets.enc` beside every other credential.
+Concurrent 401 refreshes of one credential run once (the second caller sees the stored token changed); transient
+`408`/`429`/`5xx` failures keep the credential while `invalid_grant`/`invalid_client` remove it, so the server reports
+`needs_auth` with the `vibest auth login <server>` command; a logout during a refresh drops the refreshed token. A static
+token is configured as `bearerToken` in `mcp.json`.
 
-## MCP5. Headless 2-step OAuth and security boundaries
+## MCP5. OAuth sign-in and security boundaries
 
-`vibest mcp auth start <server>` runs discovery (Pre-registered -> CIMD SEP-991 -> DCR RFC 7591), starts a loopback
-callback listener when available, and returns `{ authorizationUrl, state, expiresAt }` while holding the PKCE verifier
-in memory (5-minute TTL). `vibest mcp auth complete <server> <redirect-url-or-code>` validates `state` and completes the
-token exchange for headless/SSH workflows. `vibest mcp auth set-token` and `vibest mcp auth logout` manage static
-tokens and revocation. Custom headers are sent only to the exact `new URL(config.url).origin`, credentialed requests use
-`redirect: "manual"`, RFC 8707 `resource` and SEP-2352 `issuer` are enforced, and `403` `insufficient_scope` challenges
-surface `needs_auth` with the required scope.
+`vibest auth login <server>` runs discovery (pre-registered, CIMD SEP-991, DCR RFC 7591) and PKCE, prints the
+authorization URL, and completes through the loopback callback or the redirect URL the user pastes when the browser
+cannot reach this machine (an attempt lives 10 minutes). Custom headers are sent only to the exact
+`new URL(config.url).origin`, credentialed requests use `redirect: "manual"`, RFC 8707 `resource` and SEP-2352 `issuer`
+are enforced, and `403` `insufficient_scope` challenges surface `needs_auth` with the required scope.
 
 ## MCP6. Safe fingerprint metadata cache and TypeScript signatures
 
@@ -69,16 +67,19 @@ connect, on `notifications/tools/list_changed`, and once automatically when `cal
 
 ## MCP7. SEP-2640 Skills over MCP and resource reading with scratchpad overflow guard
 
-Servers advertising `io.modelcontextprotocol/skills` expose `skills/list` (`vibest mcp list <server> --skills`,
+Servers advertising `io.modelcontextprotocol/skills` expose `skills/list` (`vibest mcp ls <server> --skills`,
 paginated up to 20 pages) returning progressive skill frontmatter (`uri`, `frontmatter`, `resources` with optional
 `digest` and `size`). `vibest mcp read <server> <uri>` invokes `resources/read` and, whenever a `skill://` resource
 carries a `sha256:<64-hex>` digest in `skills/list`, verifies the SHA-256 hash of the returned content using
 constant-time comparison and fails closed (`McpToolCallError`) on mismatch. Both `vibest mcp call` and `vibest mcp read`
-guard output size (default 32 KiB): oversized results are written to `$VIBEST_SCRATCHPAD_DIR` (falling back to
-`os.tmpdir()`) and return a bounded preview with `truncated: true` and `outputFile`.
+guard output size (2,000 lines or 50 KiB, or the caller's `maxBytes`), as `vibest mcp exec` does for CodeMode values and
+logs: vibestd writes the full result to the calling session's project scratchpad (`VIBEST_SCRATCHPAD_DIR`; an automation
+uses the project of the session that created it), or to `~/.vibest/tool-output` for a call with no session, and a bounded
+preview comes back with `truncated: true` and `outputFile`; binary content is always written to a file. These files,
+like inbox backlog files (S70), are kept 7 days; when the file cannot be written the preview says so.
 
 ## MCP8. SEP-3415 MCP Events
 
-Servers advertising `io.modelcontextprotocol/events` expose `events/list` (`vibest mcp list <server> --events`) and
+Servers advertising `io.modelcontextprotocol/events` expose `events/list` (`vibest mcp ls <server> --events`) and
 `events/stream` routed by `_meta["io.modelcontextprotocol/subscriptionId"]`, with a 60-second heartbeat silence timeout,
 `active.truncated` cursor gap detection, and pool stream pinning (an extra `RcMap` reference on the pooled slot) while subscribed.

@@ -3,7 +3,7 @@ import { Schema } from "effect"
 import { Attention } from "./attention.ts"
 import { Event, PositiveInt, Sender } from "./event.ts"
 import { SessionId } from "./id.ts"
-import { Task } from "./task.ts"
+import { Issue } from "./issue.ts"
 
 export * as ProjectEvent from "./project-event.ts"
 
@@ -73,38 +73,38 @@ export const Public = Event.inventory(Created, Moved, RepositoriesChanged, Archi
 const Sessions = Schema.Array(SessionId)
 const Artifacts = Schema.Array(Text)
 
-export const TaskCreated = Event.durable({
-  type: "project.task.created",
+export const IssueCreated = Event.durable({
+  type: "project.issue.created",
   ...options,
   schema: {
     ...Base,
-    taskId: Task.ID,
+    issueId: Issue.ID,
     number: PositiveInt,
     title: Text,
-    status: Task.Status,
+    status: Issue.Status,
     sessions: Sessions,
     artifacts: Artifacts,
     actor: Sender,
   },
 })
 
-export type TaskCreated = Event.Payload<typeof TaskCreated>
+export type IssueCreated = Event.Payload<typeof IssueCreated>
 
-export const TaskUpdated = Event.durable({
-  type: "project.task.updated",
+export const IssueUpdated = Event.durable({
+  type: "project.issue.updated",
   ...options,
   schema: {
     ...Base,
-    taskId: Task.ID,
+    issueId: Issue.ID,
     title: optional(Text),
-    status: optional(Task.Status),
+    status: optional(Issue.Status),
     sessions: optional(Sessions),
     artifacts: optional(Artifacts),
     actor: Sender,
   },
 })
 
-export type TaskUpdated = Event.Payload<typeof TaskUpdated>
+export type IssueUpdated = Event.Payload<typeof IssueUpdated>
 
 export const AttentionOpened = Event.durable({
   type: "project.attention.opened",
@@ -113,7 +113,7 @@ export const AttentionOpened = Event.durable({
     ...Base,
     attentionId: Attention.ID,
     sessionId: optional(SessionId),
-    taskId: optional(Task.ID),
+    issueId: optional(Issue.ID),
     summary: Text,
     actor: Sender,
   },
@@ -127,7 +127,7 @@ export const AttentionUpdated = Event.durable({
   schema: {
     ...Base,
     attentionId: Attention.ID,
-    taskId: optional(Task.ID),
+    issueId: optional(Issue.ID),
     summary: Text,
     actor: Sender,
   },
@@ -148,4 +148,10 @@ export const AttentionResolved = Event.durable({
 
 export type AttentionResolved = Event.Payload<typeof AttentionResolved>
 
-export const Internal = Event.inventory(TaskCreated, TaskUpdated, AttentionOpened, AttentionUpdated, AttentionResolved)
+export const Internal = Event.inventory(
+  IssueCreated,
+  IssueUpdated,
+  AttentionOpened,
+  AttentionUpdated,
+  AttentionResolved,
+)

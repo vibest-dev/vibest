@@ -214,7 +214,7 @@ describe("local UI HTTP+SSE server", () => {
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
 
-        const { id } = yield* spawner["server.session"]["session.spawn"]({
+        const { id } = yield* spawner["server.session"]["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "watch live" },
         })
 
@@ -248,12 +248,10 @@ describe("local UI HTTP+SSE server", () => {
       const forbidden: ReadonlyArray<readonly [string, string, RequestBody?]> = [
         ["GET", "/api/session"],
         ["POST", "/api/daemon/stop", { instance: "x" }],
-        ["POST", "/api/session/spawn", { agent: "general", prompt: "x", callerEnv: {} }],
+        ["POST", "/api/session/run", { agent: "general", prompt: "x", callerEnv: {} }],
         ["GET", "/api/daemon/ping"],
-        ["POST", "/api/daemon/republish"],
         ["POST", "/api/session/claim", { agent: "coordinator", fresh: false, terminal: { id: "t1" } }],
         ["POST", "/api/session/attach", { callerEnv: {} }],
-        ["POST", "/api/daemon/handoff", { instance: "x", command: ["vibest"] }],
         ["GET", "/api/inbox/subscribe"],
         ["POST", "/api/hook/ready", {}],
       ]
@@ -274,7 +272,7 @@ describe("local UI HTTP+SSE server", () => {
         const repo = yield* makeRepository
         const spawner = yield* asEntry(yield* client, repo)
 
-        const { id } = yield* spawner["server.session"]["session.spawn"]({
+        const { id } = yield* spawner["server.session"]["session.run"]({
           payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "spoof check" },
         })
 
@@ -396,8 +394,6 @@ describe("local UI HTTP+SSE server", () => {
 
         assert.notInclude(yield* listed(""), other.projectId)
         assert.include(yield* listed("?all=true"), other.projectId)
-        yield* call("POST", "/api/project/unarchive", { project: other.projectId })
-        assert.include(yield* listed(""), other.projectId)
       }),
     ).pipe(Effect.provide(servedWithUi())),
   )

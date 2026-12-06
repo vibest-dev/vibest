@@ -5,12 +5,12 @@ is and when it counts as working.
 
 ## G1. Listing plugins
 
-`vibest plugin list` lists a plugin from the plugins folder, one folder named in `vibest.json`, one named there by a `file://`
-URL whose path has an escaped space, and one single file named there, all active with zero counters.
+`vibest doctor` lists as active a plugin from the plugins folder, one folder named in `vibest.json`, one named there by a
+`file://` URL whose path has an escaped space, and one single file named there.
 
 ## G2. Reloading an edited plugin
 
-Editing a plugin file reloads it without a daemon restart: `vibest plugin list` shows the new version, and vibestd is the
+Editing a plugin file reloads it without a server restart: `vibest doctor` lists the new version active, and vibestd is the
 same process. An Effect plugin edited into the `{ id, setup }` form reloads the same way. A plugin whose teardown fails
 is logged as an error with its plugin id and cause, and its edited revision still runs.
 
@@ -35,7 +35,7 @@ run` itself prints only `{"id":"<session id>"}`), and the result arrives.
 
 ## G6. A plugin changes a builtin harness
 
-A user plugin can change a builtin harness, for example the binary it runs: `vibest harness list` shows the changed
+A user plugin can change a builtin harness, for example the binary it runs: `vibest harness ls` shows the changed
 definition as startable, and the next `vibest run` of that harness starts that binary. Removing the plugin restores the
 builtin harness.
 
@@ -45,12 +45,12 @@ A user plugin can add a terminal runtime and route an agent to it; the agent sta
 
 ## G8. A broken edit keeps the running plugin
 
-Editing a plugin into one that fails to import leaves the running revision as it is: `vibest plugin list` shows it active
+Editing a plugin into one that fails to import leaves the running revision as it is: vibestd's plugin list (`GET /api/plugin`) shows it active
 with the failed revision and its error, and neither it nor the plugins after it are set up again.
 
 ## G9. One plugin per target
 
-A plugin folder found in the plugins folder and also named in `vibest.json` is one plugin: `vibest plugin list` lists it
+A plugin folder found in the plugins folder and also named in `vibest.json` is one plugin: vibestd's plugin list (`GET /api/plugin`) lists it
 once, active, and it runs with the options from `vibest.json`.
 
 ## G10. A plugin folder with a package.json
@@ -85,13 +85,13 @@ plugin into the `setup` form reloads it like any edit (G2).
 `"-<id>"` in `vibest.json` removes the builtin plugin with that exact id (for example `"-vibest.harness-default"`); `"-*"` and
 `"-prefix.*"` never match builtins. The removal counts from the config text as soon as vibestd starts. While user plugins
 are still importing, a start is refused with `PluginsNotActive`, naming the plugins still loading, and does not run on
-a partial set. Once they are active, `vibest plugin list` shows the builtin gone, and deleting the line brings it back
+a partial set. Once they are active, `vibest doctor` no longer lists the builtin active, and deleting the line brings it back
 without restarting vibestd.
 
 ## G16. Moving a plugin keeps it running
 
 A plugin is identified by its declared id and the content of its files, not by where the folder is. Moving an unchanged
-plugin folder and updating `vibest.json` to the new path does not set it up again; `vibest plugin list` lists it under the
+plugin folder and updating `vibest.json` to the new path does not set it up again; vibestd's plugin list (`GET /api/plugin`) lists it under the
 new path. Changing its declared id makes it a new plugin.
 
 ## G17. A plugin reads sessions and sends a message
@@ -135,4 +135,4 @@ plugin keeps no state of its own: it reads each session's last activity, so a vi
 
 ## G21. A plugin guards tool calls with `session.tool.execute.before`
 
-Both an Effect plugin and a Promise plugin can register `ctx.session.hook("tool.execute.before", ...)`. Each receives `{ session, tool, input, cwd }`, can refuse a tool call with `ToolRefused({ reason })` (surfacing that exact reason to the harness pre-tool hook), and increments `calls` and `refused` in `vibest plugin list`. The builtin `vibest.guard` enforces only `VIBEST_SESSION_ID` tampering and direct `vibest.sock` requests; other commands are allowed by default unless a plugin refuses them.
+Both an Effect plugin and a Promise plugin can register `ctx.session.hook("tool.execute.before", ...)`. Each receives `{ session, tool, input, cwd }`, can refuse a tool call with `ToolRefused({ reason })` (surfacing that exact reason to the harness pre-tool hook), and increments `calls` and `refused` in vibestd's plugin list (`GET /api/plugin`). The builtin `vibest.guard` enforces only `VIBEST_SESSION_ID` tampering and direct `vibest.sock` requests; other commands are allowed by default unless a plugin refuses them.

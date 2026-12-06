@@ -6,9 +6,18 @@ import { SessionStore } from "@vibest/core/session/store"
 import { ACCESS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
 import { EdgeMutual } from "@vibest/protocol/schemas"
+import { Credential, Generate, Integration } from "@vibest/schema/provider"
 import { FakeRuntime, makeRepository, until } from "@vibest/testkit/fakes"
-import { asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
-import { Effect, Stream } from "effect"
+import { asClaimedEntry, asCli, asEntry, asSession, client, failureTag, test } from "@vibest/testkit/rpc-helpers"
+import { Effect, Schema, Stream } from "effect"
+
+const attempt = { integrationID: Integration.ID.make("x"), attemptID: Integration.AttemptID.make("con_a") }
+
+const decisionRequest = Schema.decodeUnknownSync(Generate.DecisionRequest)({
+  model: { providerID: "p", id: "m" },
+  input: [{ type: "text", text: "t" }],
+  questions: [{ type: "predicate", name: "q", instructions: "i" }],
+})
 
 describe("vibest.sock access and endpoint coverage", () => {
   test(
@@ -17,25 +26,9 @@ describe("vibest.sock access and endpoint coverage", () => {
       const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
 
-      const asEntryPane = (root: string, paneId: string) =>
-        Effect.gen(function* () {
-          const raw = yield* client
+      const a = yield* asClaimedEntry(repo, "p1")
 
-          const launched = yield* asCli(raw, root)["server.session"]["session.claim"]({
-            payload: {
-              agent: "coordinator",
-              harness: "pi",
-              fresh: false,
-              terminal: { id: `test/${paneId}` },
-            },
-          })
-
-          return yield* asSession(raw, launched.sessionId, root)
-        })
-
-      const a = yield* asEntryPane(repo, "p1")
-
-      const { id } = yield* a["server.session"]["session.spawn"]({
+      const { id } = yield* a["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -50,8 +43,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         c: Client,
       ): ReadonlyArray<readonly [string, Effect.Effect<unknown, { readonly _tag: string }>]> => [
         [
-          "session.spawn",
-          c["server.session"]["session.spawn"]({
+          "session.run",
+          c["server.session"]["session.run"]({
             payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "more" },
           }),
         ],
@@ -62,10 +55,8 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["project.open", c["server.project"]["project.open"]({ payload: {} })],
         ["project.move", c["server.project"]["project.move"]({ payload: { from: "x" } })],
         ["project.archive", c["server.project"]["project.archive"]({ payload: { project: "prj_x" } })],
-        ["project.unarchive", c["server.project"]["project.unarchive"]({ payload: { project: "prj_x" } })],
         ["project.list", c["server.project"]["project.list"]({ query: {} })],
         ["session.attach", c["server.session"]["session.attach"]({ payload: { callerEnv: {} } })],
-        ["session.focus", c["server.session"]["session.focus"]({ payload: {} })],
         ["session.list", c["server.session"]["session.list"]({ query: { stopped: true } })],
         [
           "session.link",
@@ -75,9 +66,10 @@ describe("vibest.sock access and endpoint coverage", () => {
           "session.unlink",
           c["server.session"]["session.unlink"]({ payload: { spec: EdgeMutual.make({ ids: [{ id }, { id }] }) } }),
         ],
-        ["session.get", c["server.session"]["session.get"]({ params: { id }, query: {} })],
+        ["session.get", c["server.session"]["session.get"]({ params: { id } })],
         ["inbox.subscribe", c["server.inbox"]["inbox.subscribe"]({}).pipe(Effect.flatMap(Stream.runDrain))],
         ["inbox.take", c["server.inbox"]["inbox.take"]({})],
+        ["inbox.wait", c["server.inbox"]["inbox.wait"]({})],
         ["watch.subscribe", c["server.watch"]["watch.subscribe"]({}).pipe(Effect.flatMap(Stream.runDrain))],
         ["event.subscribe", c["server.event"]["event.subscribe"]({ query: {} }).pipe(Effect.flatMap(Stream.runDrain))],
         ["session.seen", c["server.session"]["session.seen"]({ params: { id: "x" }, payload: { finished: 0 } })],
@@ -91,12 +83,12 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["project.info", c["server.project"]["project.info"]({})],
         ["project.search", c["server.project"]["project.search"]({ query: { query: "x" } })],
         ["session.send", c["server.session"]["session.send"]({ params: { id }, payload: { message: "x" } })],
-        ["session.interrupt", c["server.session"]["session.interrupt"]({ params: { id }, query: {} })],
-        ["session.stop", c["server.session"]["session.stop"]({ params: { id }, query: {} })],
+        ["session.interrupt", c["server.session"]["session.interrupt"]({ params: { id } })],
+        ["session.stop", c["server.session"]["session.stop"]({ params: { id } })],
+        ["session.handoff", c["server.session"]["session.handoff"]({ params: { id }, payload: {} })],
         ["session.peek", c["server.session"]["session.peek"]({ params: { id }, query: {} })],
         ["session.archive", c["server.session"]["session.archive"]({ params: { id }, payload: {} })],
-        ["daemon.stop", c["server.daemon"]["daemon.stop"]({ payload: { instance: "x" } })],
-        ["daemon.handoff", c["server.daemon"]["daemon.handoff"]({ payload: { instance: "x", command: ["vibest"] } })],
+        ["daemon.stop", c["server.server"]["daemon.stop"]({ payload: { instance: "x" } })],
         ["hook.ready", c["server.hook"]["hook.ready"]({ payload: {} })],
         ["agent.outdated", c["server.agent"]["agent.outdated"]({})],
         ["agent.restart", c["server.agent"]["agent.restart"]({ payload: { ids: [id] } })],
@@ -107,11 +99,18 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["machine.list", c["server.machine"]["machine.list"]({})],
         ["machine.remove", c["server.machine"]["machine.remove"]({ params: { name: "m" } })],
         [
-          "remote.spawn",
-          c["server.remote"]["remote.spawn"]({
-            payload: { agent: "general", repository: "r", commit: "abc1234", prompt: "x", request: "q" },
+          "remote.sessionSync",
+          c["server.remote"]["remote.sessionSync"]({
+            payload: {
+              session: id,
+              agent: "general",
+              name: "x",
+              start: { repository: "r", commit: "abc1234" },
+              prompt: "x",
+            },
           }),
         ],
+        ["remote.sessionReconcile", c["server.remote"]["remote.sessionReconcile"]({ payload: { sessions: [] } })],
         ["remote.outbox", c["server.remote"]["remote.outbox"]({}).pipe(Effect.flatMap(Stream.runDrain))],
         ["remote.ack", c["server.remote"]["remote.ack"]({ payload: { ids: [] } })],
         ["remote.link", c["server.remote"]["remote.link"]({ payload: { edges: [] } })],
@@ -140,16 +139,6 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["mcp.events", c["server.mcp"]["mcp.events"]({ params: { server: "demo" }, query: {} })],
         ["mcp.skills", c["server.mcp"]["mcp.skills"]({ params: { server: "demo" }, query: {} })],
         ["mcp.read", c["server.mcp"]["mcp.read"]({ params: { server: "demo" }, payload: { uri: "skill://a" } })],
-        ["mcp.authStart", c["server.mcp"]["mcp.authStart"]({ params: { server: "demo" } })],
-        [
-          "mcp.authComplete",
-          c["server.mcp"]["mcp.authComplete"]({ params: { server: "demo" }, payload: { redirectUrlOrCode: "c" } }),
-        ],
-        [
-          "mcp.authSetToken",
-          c["server.mcp"]["mcp.authSetToken"]({ params: { server: "demo" }, payload: { accessToken: "t" } }),
-        ],
-        ["mcp.authLogout", c["server.mcp"]["mcp.authLogout"]({ params: { server: "demo" } })],
         ["codemode.execute", c["server.codemode"]["codemode.execute"]({ payload: { code: "return 1;" } })],
         ["codemode.declarations", c["server.codemode"]["codemode.declarations"]({ query: {} })],
         [
@@ -166,13 +155,17 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["automation.get", c["server.automation"]["automation.get"]({ params: { id: "a" } })],
         ["automation.pause", c["server.automation"]["automation.pause"]({ params: { id: "a" } })],
         ["automation.resume", c["server.automation"]["automation.resume"]({ params: { id: "a" } })],
+        [
+          "automation.update",
+          c["server.automation"]["automation.update"]({ params: { id: "a" }, payload: { code: "return 1" } }),
+        ],
         ["automation.remove", c["server.automation"]["automation.remove"]({ params: { id: "a" } })],
         ["automation.tick", c["server.automation"]["automation.tick"]({})],
         ["automation.runNow", c["server.automation"]["automation.runNow"]({ params: { id: "a" } })],
-        ["task.create", c["server.task"]["task.create"]({ payload: { title: "t" } })],
-        ["task.update", c["server.task"]["task.update"]({ params: { ref: "1" }, payload: {} })],
-        ["task.list", c["server.task"]["task.list"]({ query: {} })],
-        ["task.get", c["server.task"]["task.get"]({ params: { ref: "1" } })],
+        ["issue.create", c["server.issue"]["issue.create"]({ payload: { title: "t" } })],
+        ["issue.update", c["server.issue"]["issue.update"]({ params: { ref: "1" }, payload: {} })],
+        ["issue.list", c["server.issue"]["issue.list"]({ query: {} })],
+        ["issue.get", c["server.issue"]["issue.get"]({ params: { ref: "1" } })],
         ["attention.open", c["server.attention"]["attention.open"]({ payload: { summary: "s" } })],
         [
           "attention.reply",
@@ -180,9 +173,45 @@ describe("vibest.sock access and endpoint coverage", () => {
         ],
         ["attention.resolve", c["server.attention"]["attention.resolve"]({ payload: { all: true } })],
         ["attention.list", c["server.attention"]["attention.list"]({ query: {} })],
-        ["attention.get", c["server.attention"]["attention.get"]({ params: { ref: "att_1" } })],
         ["harness.setup", c["server.harness"]["harness.setup"]({ query: {} })],
         ["harness.install", c["server.harness"]["harness.install"]({ payload: { harness: "agy", reviewed: null } })],
+        ["integration.list", c["server.integration"]["integration.list"]({})],
+        [
+          "integration.connectKey",
+          c["server.integration"]["integration.connectKey"]({
+            params: { integrationID: Integration.ID.make("x") },
+            payload: { key: "k" },
+          }),
+        ],
+        [
+          "integration.oauthConnect",
+          c["server.integration"]["integration.oauthConnect"]({ params: { integrationID: Integration.ID.make("x") } }),
+        ],
+        ["integration.oauthStatus", c["server.integration"]["integration.oauthStatus"]({ params: attempt })],
+        [
+          "integration.oauthComplete",
+          c["server.integration"]["integration.oauthComplete"]({ params: attempt, payload: {} }),
+        ],
+        ["integration.oauthCancel", c["server.integration"]["integration.oauthCancel"]({ params: attempt })],
+        ["credential.list", c["server.credential"]["credential.list"]({})],
+        [
+          "credential.activate",
+          c["server.credential"]["credential.activate"]({ params: { credentialID: Credential.ID.make("cred_a") } }),
+        ],
+        [
+          "credential.remove",
+          c["server.credential"]["credential.remove"]({ params: { credentialID: Credential.ID.make("cred_a") } }),
+        ],
+        ["secret.list", c["server.secret"]["secret.list"]({})],
+        ["secret.set", c["server.secret"]["secret.set"]({ params: { name: "k" }, payload: { value: "v" } })],
+        ["secret.remove", c["server.secret"]["secret.remove"]({ params: { name: "k" } })],
+        ["secret.reveal", c["server.secret"]["secret.reveal"]({ params: { name: "k" } })],
+        ["secret.read", c["server.secret"]["secret.read"]({ payload: { path: "/k" } })],
+        ["secret.write", c["server.secret"]["secret.write"]({ payload: { path: "/k", content: "" } })],
+        [
+          "experimental.generate.decisions",
+          c["server.generate"]["experimental.generate.decisions"]({ payload: decisionRequest }),
+        ],
       ]
 
       const bare = yield* client
@@ -190,7 +219,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       for (const [method, call] of protectedCalls(bare))
         assert.strictEqual(
           failureTag(yield* Effect.exit(call)),
-          method === "daemon.stop" || method === "daemon.handoff" ? "InvalidCaller" : "ProtocolRejected",
+          method === "daemon.stop" ? "InvalidCaller" : "ProtocolRejected",
           method,
         )
       const w = yield* asSession(yield* client, id)
@@ -209,7 +238,6 @@ describe("vibest.sock access and endpoint coverage", () => {
           payload: { agent: "coordinator", harness: "pi", fresh: true, terminal: { id: "test/p1" } },
         }),
         w["server.session"]["session.attach"]({ payload: { callerEnv: {} } }),
-        w["server.session"]["session.focus"]({ payload: {} }),
         w["server.session"]["session.launch"]({ payload: { agent: "coordinator", callerEnv: {}, focus: false } }),
       ]
 
@@ -219,7 +247,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         entryBefore,
       )
 
-      const child = yield* w["server.session"]["session.spawn"]({
+      const child = yield* w["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "from a session" },
       })
 
@@ -234,7 +262,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       assert.isArray(yield* w["server.mcp"]["mcp.list"]({ query: {} }))
       assert.isString((yield* w["server.codemode"]["codemode.declarations"]({ query: {} })).declarations)
       assert.isArray(yield* w["server.automation"]["automation.list"]({ query: {} }))
-      yield* withHeaders(bare["server.daemon"]["daemon.concurrency"]({}), protocolHeaders())
+      yield* withHeaders(bare["server.server"]["server.concurrency"]({}), protocolHeaders())
       assert.isArray(
         yield* withHeaders(
           bare["server.runtime"]["runtime.doctor"]({ payload: { harnesses: ["pi"] } }),
@@ -243,7 +271,6 @@ describe("vibest.sock access and endpoint coverage", () => {
       )
       yield* withHeaders(bare["server.subscription"]["subscription.list"]({}), protocolHeaders())
       assert.isArray((yield* withHeaders(bare["server.agent"]["agent.list"]({ query: {} }), protocolHeaders())).agents)
-      yield* withHeaders(bare["server.daemon"]["daemon.republish"]({}), protocolHeaders())
       yield* withHeaders(bare["server.hook"]["hook.executionEnd"]({ params: { harness: "pi" }, payload: "{}" }), {
         ...protocolHeaders(),
         "vibest-session-id": id,
@@ -264,13 +291,13 @@ describe("vibest.sock access and endpoint coverage", () => {
         ...protectedCalls(bare).map(([method]) => method),
         "daemon.ping",
         "plugin.list",
-        "daemon.concurrency",
+        "server.concurrency",
+        "server.requests",
         "harness.list",
         "agent.list",
         "worktree.list",
         "runtime.doctor",
         "subscription.list",
-        "daemon.republish",
         "hook.executionEnd",
         "hook.prompt",
       ]
@@ -290,7 +317,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       const cli = asCli(raw, repo)
       const spawner = yield* asEntry(raw, repo)
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -321,7 +348,7 @@ describe("vibest.sock access and endpoint coverage", () => {
       const [sent, got, stranger] = yield* Effect.all(
         [
           session["server.session"]["session.send"]({ params: { id: entry }, payload: { message: "second" } }),
-          cli["server.session"]["session.get"]({ params: { id }, query: {} }),
+          cli["server.session"]["session.get"]({ params: { id } }),
           Effect.exit(
             Effect.flatMap(asSession(raw, "nope"), (s) =>
               s["server.session"]["session.send"]({ params: { id: entry }, payload: { message: "x" } }),

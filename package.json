@@ -12,23 +12,27 @@
     "format:check": "oxfmt --check",
     "typecheck": "turbo run typecheck && pnpm run lint",
     "test": "turbo run test --concurrency=50% && bun ./node_modules/vitest/vitest.mjs run tools/oxlint tools/eval && bun test e2e/test",
+    "rust:fmt": "cargo fmt --all -- --check",
+    "rust:lint": "cargo clippy --workspace --all-targets --all-features -- -D warnings",
+    "rust:test": "cargo test --workspace",
+    "rust:build": "cargo build --workspace --release",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
-    "@oxlint/plugins": "1.90.0",
-    "@types/bun": "1.4.2",
+    "@oxlint/plugins": "1.96.0",
+    "@types/bun": "1.4.5",
     "@vibest/testkit": "workspace:*",
     "@vibest/tsconfig": "workspace:*",
     "bumpp": "12.3.0",
     "effect": "catalog:",
-    "lint-staged": "17.6.0",
-    "oxfmt": "0.75.0",
-    "oxlint": "1.90.0",
-    "tsrs": "0.20.1-ts7.1.0-beta",
-    "turbo": "^2.11.5",
+    "lint-staged": "17.6.3",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "tsrs": "7.1.0-beta.tsrs7",
+    "turbo": "^2.11.13",
     "typescript": "7.0.2",
-    "vitest": "5.0.3"
+    "vitest": "5.1.2"
   },
   "lint-staged": {
     "*": [
@@ -36,5 +40,5 @@
       "oxfmt --no-error-on-unmatched-pattern"
     ]
   },
-  "packageManager": "pnpm@12.16.1"
+  "packageManager": "pnpm@12.25.1"
 }

@@ -10,6 +10,7 @@
   "ignorePatterns": [
     "apps/vibest-herdr-app/types/**",
     "**/dist/**",
+    "**/target/**",
     "tools/oxlint/anti-slop/**",
     "**/node_modules/**",
     "packages/herdr-sdk/src/generated/**",

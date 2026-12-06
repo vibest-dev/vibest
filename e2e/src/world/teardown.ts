@@ -3,7 +3,7 @@ import path from "node:path"
 
 import { Predicate, type Schema } from "effect"
 
-import { commandOf, endOwned } from "../../../tools/reap.ts"
+import { alive, commandOf, endOwned } from "../../../tools/reap.ts"
 import {
   DAY_MS,
   herdrConfigSessions,
@@ -15,7 +15,6 @@ import {
   worldOfHerdrSession,
   worldTmpBase,
 } from "../runner/cleanup.ts"
-import { alive } from "./alive.ts"
 
 const datedDirs = async (dir: string, keep: (name: string) => boolean) => {
   const found: Array<{ name: string; mtimeMs: number }> = []
@@ -156,18 +155,21 @@ export const endHerdrSocket = async (sock: string, name: string) => {
   }
 }
 
-export const stopRecordedDaemon = async (root: string) => {
+export const stopRecordedServer = async (root: string) => {
   for (const file of await pathsNamed(root, "vibestd.pid")) {
     const text = await fs.readFile(file, "utf8").catch(() => "")
     let pid: number | undefined
     let socket = ""
+    let marker = ""
 
     try {
-      const parsed = JSON.parse(text) as { pid?: Schema.Json; socket?: Schema.Json }
+      const parsed = JSON.parse(text) as { pid?: Schema.Json; socket?: Schema.Json; command?: Schema.Json }
 
       if (Predicate.isNumber(parsed.pid)) pid = parsed.pid
 
       if (Predicate.isString(parsed.socket)) socket = parsed.socket
+
+      if (Array.isArray(parsed.command)) marker = parsed.command.filter(Predicate.isString).join(" ")
     } catch {
       continue
     }
@@ -179,7 +181,7 @@ export const stopRecordedDaemon = async (root: string) => {
 
     if (![root, realRoot].some((dir) => [socket, realSocket].some((target) => under(dir, target)))) continue
 
-    if (!commandOf(pid).includes("daemon --foreground")) continue
+    if (marker === "" || !commandOf(pid).includes(marker)) continue
 
     try {
       process.kill(pid, "SIGTERM")
@@ -190,7 +192,7 @@ export const stopRecordedDaemon = async (root: string) => {
 
     for (const deadline = Date.now() + 2_000; alive(pid) && Date.now() < deadline;) await Bun.sleep(50)
 
-    if (alive(pid)) endOwned(pid, "daemon --foreground")
+    if (alive(pid)) endOwned(pid, marker)
   }
 }
 
@@ -372,7 +374,7 @@ export const removeExpiredWorlds = async (
 
   for (const world of targets.worlds) {
     const root = path.join(tmpBase, world)
-    await stopRecordedDaemon(root)
+    await stopRecordedServer(root)
     await stopSocketsUnder(root, run)
     await stopHcSocketsUnder(root, runHc)
   }

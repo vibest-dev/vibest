@@ -128,6 +128,7 @@ export interface RuntimeDefinition<T = TerminalTarget> {
   readonly attach?: (target: string | undefined, terminal?: T) => ReadonlyArray<string>
   readonly link?: () => Effect.Effect<Readonly<Record<string, string>> | undefined>
   readonly locate?: (remote: Remote, sessions: ReadonlyMap<string, T>) => Effect.Effect<Located<T>>
+  readonly splits?: boolean
 }
 
 export interface TypedRuntimeDefinition<T> extends RuntimeDefinition<T> {
@@ -226,6 +227,7 @@ export const define = <T>(spec: TypedRuntimeDefinition<T>): RuntimeDefinition =>
       },
     }),
     ...(spec.link !== undefined && { link: spec.link }),
+    ...(spec.splits === true && { splits: true }),
     ...(spec.locate !== undefined && {
       locate: (remote, sessions) =>
         Effect.gen(function* () {

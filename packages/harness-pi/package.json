@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "catalog:",
-    "@earendil-works/pi-tui": "1.2.0",
+    "@earendil-works/pi-tui": "1.7.0",
     "@vibest/cli": "workspace:*",
     "@vibest/core": "workspace:*",
     "@vibest/platform-bun": "workspace:*",

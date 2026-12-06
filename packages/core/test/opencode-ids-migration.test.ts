@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus, equalToReplay } from "@vibest/core/bus"
-import { checkLedger, open } from "@vibest/core/database/migration"
+import { open } from "@vibest/core/database/migration"
 import {
   APPEND_ONLY_TRIGGER,
   AUTOMATION_MIGRATION_ID,
@@ -8,6 +8,7 @@ import {
   CORE_PROJECTION_SCHEMA,
   inspectSchema,
   LOG_SCHEMA,
+  SESSION_CHOICE_MIGRATION_ID,
 } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { MachineEvent } from "@vibest/schema/machine-event"
@@ -43,6 +44,7 @@ const seedOldLedger = Effect.gen(function* () {
     yield* sql.unsafe(statement)
   yield* sql`INSERT INTO kv (key, value) VALUES ('ledger', 'before-opencode-ids')`
   yield* sql`INSERT INTO migration (id, time_completed) VALUES (${AUTOMATION_MIGRATION_ID}, 1)`
+  yield* sql`INSERT INTO migration (id, time_completed) VALUES (${SESSION_CHOICE_MIGRATION_ID}, 1)`
 
   const at = { at: 1000 }
 
@@ -51,12 +53,31 @@ const seedOldLedger = Effect.gen(function* () {
       yield* bus.publish(ProjectEvent.Created, { projectId: PROJECT, directory: "/p", repositories: [] }, at)
       yield* bus.publish(
         SessionEvent.Created,
-        { sessionId: LEAD, project: PROJECT, agent: "lead", name: "lead", directory: "/p" },
+        {
+          sessionId: LEAD,
+          project: PROJECT,
+          agent: "lead",
+          name: "lead",
+          directory: "/p",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
+        },
         at,
       )
       yield* bus.publish(
         SessionEvent.Created,
-        { sessionId: WORKER, project: PROJECT, agent: "general", name: "worker", directory: "/p", parent: LEAD },
+        {
+          sessionId: WORKER,
+          project: PROJECT,
+          agent: "general",
+          name: "worker",
+          directory: "/p",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
+          parent: LEAD,
+        },
         at,
       )
       yield* bus.publish(SessionEvent.Linked, { sessionId: LEAD, to: WORKER }, at)
@@ -102,7 +123,6 @@ describe("20261129000000_opencode_ids", () => {
         const sql = yield* SqlClient.SqlClient
         yield* seedOldLedger
 
-        yield* checkLedger(sql).pipe(Effect.provide(replaying()))
         yield* open()
         assert.strictEqual(yield* inspectSchema(), "ready")
 

@@ -1,8 +1,8 @@
 import { Attention } from "@vibest/schema/attention"
 import { type Sender } from "@vibest/schema/event"
 import { Identifier } from "@vibest/schema/identifier"
+import { type Issue } from "@vibest/schema/issue"
 import { ProjectEvent } from "@vibest/schema/project-event"
-import { type Task } from "@vibest/schema/task"
 import { Clock, Effect, Schema } from "effect"
 import type { SqlClient, Statement } from "effect/sql"
 
@@ -12,7 +12,7 @@ type AttentionRow = {
   readonly id: string
   readonly projectId: string
   readonly sessionId: string | null
-  readonly taskId: string | null
+  readonly issueId: string | null
   readonly summary: string
   readonly createdAt: number
   readonly updatedAt: number
@@ -26,7 +26,7 @@ const decodeInfo = Schema.decodeUnknownEffect(Attention.Info)
 const toInfo = (row: AttentionRow) => decodeInfo(row).pipe(Effect.orDie)
 
 const columns = (sql: SqlClient.SqlClient) =>
-  sql`SELECT id, project_id, session_id, task_id, summary, created_at, updated_at, resolved_at FROM attention`
+  sql`SELECT id, project_id, session_id, issue_id, summary, created_at, updated_at, resolved_at FROM attention`
 
 export const attentionSql = (sql: SqlClient.SqlClient) => ({
   resolve: (projectId: string, ref: string) =>
@@ -72,14 +72,14 @@ export const openAttention = (
   input: {
     readonly projectId: string
     readonly sessionId?: string | undefined
-    readonly taskId?: Task.ID | undefined
+    readonly issueId?: Issue.ID | undefined
     readonly summary: string
     readonly actor: Sender
   },
 ) =>
   Effect.gen(function* () {
     const at = yield* Clock.currentTimeMillis
-    const task = input.taskId === undefined ? {} : { taskId: input.taskId }
+    const issue = input.issueId === undefined ? {} : { issueId: input.issueId }
 
     const [open] =
       input.sessionId === undefined
@@ -91,7 +91,7 @@ export const openAttention = (
       const attentionId = Attention.ID.make(open.id)
       yield* publish(
         ProjectEvent.AttentionUpdated,
-        { projectId: input.projectId, attentionId, ...task, summary: input.summary, actor: input.actor },
+        { projectId: input.projectId, attentionId, ...issue, summary: input.summary, actor: input.actor },
         { at },
       )
 
@@ -105,7 +105,7 @@ export const openAttention = (
         projectId: input.projectId,
         attentionId,
         ...(input.sessionId !== undefined && { sessionId: input.sessionId }),
-        ...task,
+        ...issue,
         summary: input.summary,
         actor: input.actor,
       },

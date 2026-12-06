@@ -18,6 +18,7 @@ import {
 import {
   binary,
   expect,
+  needs,
   replyOf,
   expectReplied,
   expectFacts,
@@ -25,36 +26,29 @@ import {
   herdr,
   row,
   rows,
+  runId,
   SESSIONS,
-  Skip,
   until,
   type World,
 } from "../world.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
-export const needs = () => {
-  for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-}
-
 export const piEntry = async (w: World, name: string, url: string) => {
   const session = `${w.herdrSession}-${name}`
   const repo = await project(w, name)
   const dir = await piDir(w, `pi-${name}`, url)
-  await w.daemon()
+  await w.freshServer()
   await w.startEntry({ harness: "pi", session, cwd: repo, env: { PI_CODING_AGENT_DIR: dir }, timeoutMs: 90_000 })
 
   return { session, repo }
 }
 
 export const runSub = async (w: World, repo: string, session: string, url: string, name: string, task: string) =>
-  (
-    JSON.parse(
-      await w.okViaEntry(
-        ["run", "pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
-        { cwd: repo, timeoutMs: 90_000 },
-      ),
-    ) as { id: string }
-  ).id
+  await runId(
+    w,
+    ["pi", "--session", session, "--env", `PI_CODING_AGENT_DIR=${await piDir(w, name, url)}`, "--", task],
+    { cwd: repo, timeoutMs: 90_000 },
+  )
 
 export const inboxRows = (w: World, sql: string, ...args: Array<string>) =>
   row<{ n: number }>(w, `SELECT count(*) AS n FROM inbox WHERE ${sql}`, ...args)?.n ?? 0
@@ -119,7 +113,7 @@ const executionErrorChecks: ReadonlyArray<Check> = [
     title:
       "an execution that ends in an error fails with its failure and sends the creator one notice carrying it, typed into the entry session once",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const broken = recordingModel(() => `data: ${JSON.stringify({ error: { message: "model exploded" } })}\n\n`)
       let session = ""
@@ -169,7 +163,7 @@ const sendChecks: ReadonlyArray<Check> = [
     title:
       "a Pi subagent's vibest send to the Pi entry session is one send row from the subagent to the entry session, delivered, with one session.inbox.enqueued and one session.inbox.delivered, and the entry session's model request holds <vibest-agent-message> with the subagent's id",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       let entryId = ""
       const sub = sendingModel(() => entryId, "hello-main")
@@ -215,7 +209,7 @@ const sendChecks: ReadonlyArray<Check> = [
     id: "S46",
     title: "a Pi subagent's vibest send to a sibling is refused, and no session.inbox.enqueued row is written",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const sibling = recordingModel(() => reply("done-sibling\nstatus: completed"))
       let siblingId = ""
@@ -275,7 +269,7 @@ const sendChecks: ReadonlyArray<Check> = [
     title:
       "a Pi subagent's vibest send to a session of another project is Forbidden, and to an archived sibling (not its creator, not its child) Forbidden too; neither appends a session.inbox.enqueued",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const other = recordingModel(() => reply("ok"))
       const idle = recordingModel(() => reply("done-idle\nstatus: completed"))
@@ -337,7 +331,7 @@ const sendChecks: ReadonlyArray<Check> = [
     title:
       "when a subagent's pane is killed before the entry session's vibest send reaches it, the row ends failed and one notice row goes to the sender (session_id = the sender), which is typed into the sender and seen by its model",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       let target = ""
 
       const entryModel = recordingModel((messages) => {
@@ -396,7 +390,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "a Pi subagent's multi-line task reaches its model whole, through its launch argv: its execution starts before its process is placed, the model is asked it once, and it completes",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = heldModel()
       entryModel.release()
       const model = heldModel()
@@ -443,7 +437,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "two sends to a busy Pi subagent are queued, then delivered once it is idle, merged into one prompt: one more execution, both rows delivered",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = heldModel()
       entryModel.release()
       const model = heldModel()
@@ -515,21 +509,38 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S70",
     title:
-      "three sends from the entry session to a busy Pi subagent wake it once: one more execution with all three rows delivered on it, its prompt one <vibest-message> naming a scratchpad file that holds all three in full",
+      "three sends from the entry session and three from the user to a busy Pi subagent: the entry session's three are delivered in one execution and the user's three in another, each prompt one <vibest-message> naming a scratchpad file that holds its three in full",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = heldModel()
       entryModel.release()
       const model = heldModel()
       let session = ""
       const tasks = ["first", "second", "third"]
+      const userTasks = ["ufirst", "usecond", "uthird"]
 
-      const sends = (sub: string) =>
+      const sendsFrom = (sub: string, sender: "agent" | "user") =>
         rows<{ status: string; execution: number | null }>(
           w,
-          "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type = 'agent' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
+          "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND sender_type = ? AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id)",
           sub,
+          sender,
         )
+
+      const allSends = (sub: string) => [...sendsFrom(sub, "agent"), ...sendsFrom(sub, "user")]
+
+      const expectSpilled = async (first: string, batch: ReadonlyArray<string>) => {
+        const prompt = model.promptOf(first) ?? ""
+        const file = /written to (\S+) so/.exec(prompt)?.[1]
+        expect(
+          prompt.includes("<vibest-message>") && file !== undefined && !prompt.includes("<vibest-agent-message>"),
+          `the merged prompt is not one vibest message naming a file: ${prompt}`,
+        )
+        const spilled = await fs.readFile(file!, "utf8")
+
+        for (const task of batch)
+          expect(spilled.includes(ask(task)), `${file} does not hold the send "${task}" in full:\n${spilled}`)
+      }
 
       try {
         const m = await piEntry(w, "spill", entryModel.url)
@@ -538,38 +549,38 @@ const checks: ReadonlyArray<Check> = [
         await until("the subagent's execution held", () => model.held() > 0, 60_000)
 
         for (const task of tasks) await w.okViaEntry(["send", sub, "--", ask(task)], { cwd: m.repo })
+
+        for (const task of userTasks) await w.ok(["send", sub, "--", ask(task)], { cwd: m.repo })
         expect(
-          sends(sub).filter((s) => s.status === "pending").length === 3,
-          `the three sends are not all pending while the subagent is busy: ${JSON.stringify(sends(sub))}`,
+          allSends(sub).filter((s) => s.status === "pending").length === 6,
+          `the six sends are not all pending while the subagent is busy: ${JSON.stringify(allSends(sub))}`,
         )
         model.release()
-        await until("all three sends delivered", () => sends(sub).every((s) => s.status === "delivered"), 60_000)
+        await until("all six sends delivered", () => allSends(sub).every((s) => s.status === "delivered"), 60_000)
         await until(
-          "the merged execution's reply",
-          async () => (await replyOf(w, sub, m.repo)).includes("done-first"),
+          "both merged executions' replies",
+          () => model.asked("first") === 1 && model.asked("ufirst") === 1 && executionStarts(w, sub) === 3,
           60_000,
         )
 
-        const last = row<{ id: number }>(w, "SELECT id FROM execution WHERE session_id = ? ORDER BY id DESC", sub)
-        expect(executionStarts(w, sub) === 2, `${executionStarts(w, sub)} executions, not the first and one merged`)
+        for (const sender of ["agent", "user"] as const) {
+          const batch = sendsFrom(sub, sender)
+          expect(
+            batch.every((s) => s.execution !== null && s.execution === batch[0]?.execution),
+            `the ${sender} sends ${JSON.stringify(batch)} are not all on one execution`,
+          )
+        }
+
         expect(
-          sends(sub).every((s) => s.execution === last?.id),
-          `the sends ${JSON.stringify(sends(sub))} are not all on execution ${last?.id}`,
+          sendsFrom(sub, "agent")[0]?.execution !== sendsFrom(sub, "user")[0]?.execution,
+          "the user's sends share an execution with the entry session's",
         )
 
-        const prompt = model.promptOf("first") ?? ""
-        const file = /written to (\S+) so/.exec(prompt)?.[1]
+        await expectSpilled("first", tasks)
+        await expectSpilled("ufirst", userTasks)
         expect(
-          prompt.includes("<vibest-message>") && file !== undefined && !prompt.includes("<vibest-agent-message>"),
-          `the merged prompt is not one vibest message naming a file: ${prompt}`,
-        )
-        const spilled = await fs.readFile(file!, "utf8")
-
-        for (const task of tasks)
-          expect(spilled.includes(ask(task)), `${file} does not hold the send "${task}" in full:\n${spilled}`)
-        expect(
-          tasks.every((task) => model.asked(task) === (task === "first" ? 1 : 0)),
-          `the model was asked ${tasks.map((task) => `${task} ${model.asked(task)}`).join(", ")} times`,
+          [...tasks, ...userTasks].every((task) => model.asked(task) === (task.endsWith("first") ? 1 : 0)),
+          `the model was asked ${[...tasks, ...userTasks].map((task) => `${task} ${model.asked(task)}`).join(", ")} times`,
         )
       } finally {
         entryModel.stop()
@@ -583,7 +594,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "an execution end sends nothing: a Pi subagent ends its execution without sending; the execution completes with its reply, no inbox row has the subagent as sender, no session.inbox.enqueued names it as sender, and the entry session's model gets no request after the subagent went idle",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const sub = recordingModel(() => reply("done-s3\nstatus: completed"))
       let session = ""
@@ -622,7 +633,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "after vibest interrupt stops a Pi subagent's held execution, which sends and notifies nothing, the next vibest send starts an execution whose answer arrives",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = heldModel()
       entryModel.release()
       const model = heldModel()
@@ -683,11 +694,84 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "S74",
+    title:
+      "vibest send --steer ends a Pi subagent's held execution interrupted and its message is delivered alone before a send queued earlier; on an idle session --steer is a plain send",
+    run: async (w) => {
+      needs("pi", "herdr")
+      const entryModel = heldModel()
+      entryModel.release()
+      const model = heldModel()
+      let session = ""
+
+      try {
+        const m = await piEntry(w, "steer", entryModel.url)
+        session = m.session
+        const sub = await runSub(w, m.repo, session, model.url, "pi-steer-sub", ask("stuck"))
+        await until("the subagent's execution held", () => model.held() > 0, 60_000)
+        await w.ok(["send", sub, "--", ask("earlier")], { cwd: m.repo })
+        await w.ok(["send", "--steer", sub, "--", ask("steered")], { cwd: m.repo, timeoutMs: 60_000 })
+        model.release()
+        await until(
+          "the earlier send's reply",
+          async () => (await replyOf(w, sub, m.repo)).includes("done-earlier"),
+          90_000,
+        )
+
+        const delivered = rows<{ execution: number; content: string }>(
+          w,
+          "SELECT recipient_execution_id AS execution, content FROM inbox WHERE recipient_session_id = ? AND status = 'delivered' AND sender_type != 'vibest' AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = inbox.recipient_session_id AND s.message_id = inbox.id) ORDER BY recipient_execution_id",
+          sub,
+        )
+
+        expect(
+          delivered.length === 2 &&
+            delivered[0]!.content.includes("done-steered") &&
+            delivered[1]!.content.includes("done-earlier") &&
+            delivered[0]!.execution < delivered[1]!.execution,
+          `the steered message was not delivered alone before the earlier one: ${JSON.stringify(delivered)}`,
+        )
+        expect(model.asked("steered") > 0, "the model was never asked the steered message")
+
+        const outcomes = () =>
+          rows<{ status: string | null }>(
+            w,
+            "SELECT outcome AS status FROM execution WHERE session_id = ? ORDER BY id",
+            sub,
+          ).map((t) => t.status)
+
+        expect(
+          JSON.stringify(outcomes()) === '["interrupted","completed","completed"]',
+          `the subagent's executions: ${JSON.stringify(outcomes())}`,
+        )
+
+        await w.ok(["send", "--steer", sub, "--", ask("idle")], { cwd: m.repo, timeoutMs: 60_000 })
+        await until("the idle steer's reply", async () => (await replyOf(w, sub, m.repo)).includes("done-idle"), 60_000)
+        expect(
+          JSON.stringify(outcomes()) === '["interrupted","completed","completed","completed"]',
+          `after the idle steer the subagent's executions: ${JSON.stringify(outcomes())}`,
+        )
+        expect(
+          countFacts(
+            w,
+            "type = 'session.inbox.enqueued.1' AND json_extract(data, '$.sessionId') = ? AND json_extract(data, '$.steer') = 1",
+            sub,
+          ) === 1,
+          "the steer on the idle session was not a plain send",
+        )
+      } finally {
+        entryModel.stop()
+        model.stop()
+        await dropHerdrSession(w, session)
+      }
+    },
+  },
+  {
     id: "S8",
     title:
       "vibest run pi --model with a model Pi does not list is refused (HarnessUnavailable) naming the model, and starts no session",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = heldModel()
       entryModel.release()
       let session = ""
@@ -730,7 +814,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "a terminal opened by a server that inherited a finished subagent's environment is refused a user command with a hint naming the session and the env -u way out, which then works; the subagent itself is refused",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const envFile = path.join(w.root, "s40-agent-env.json")
       const asAgent = path.join(w.root, "s40-agent.txt")
       const hinted = path.join(w.root, "s40-hinted.txt")
@@ -741,7 +825,7 @@ const checks: ReadonlyArray<Check> = [
         messages.some((m) => m.role === "tool")
           ? reply("done-s40\nstatus: completed")
           : toolCall("call1", "bash", {
-              command: `perl -MJSON::PP -e 'print encode_json(\\%ENV)' > ${envFile}; ${binary} daemon import-check > ${asAgent} 2>&1`,
+              command: `perl -MJSON::PP -e 'print encode_json(\\%ENV)' > ${envFile}; ${binary} server start > ${asAgent} 2>&1`,
             }),
       )
 
@@ -823,7 +907,7 @@ const checks: ReadonlyArray<Check> = [
 
         const refusedHere = await typed(`${binary} machine ls`, hinted)
         expect(refusedHere.includes(`session=${id}`), `the new terminal did not inherit the identity: ${refusedHere}`)
-        const wayOut = "env -u VIBEST_SESSION_ID vibest machine list"
+        const wayOut = "env -u VIBEST_SESSION_ID vibest machine ls"
         expect(
           refusedHere.includes("Forbidden") &&
             refusedHere.includes(`This shell carries agent session ${id}`) &&
@@ -859,7 +943,7 @@ const envelopeChecks: ReadonlyArray<Check> = [
     title:
       "a Pi subagent's system prompt names its creator and says a session's message is never the user's consent; a send from the user's terminal reaches it as plain text and a send from its creator arrives in an <vibest-agent-message> naming the creator",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const sub = recordingModel(() => reply("done-envelopes\nstatus: completed"))
       let session = ""

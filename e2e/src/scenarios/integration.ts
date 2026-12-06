@@ -3,6 +3,7 @@ import os from "node:os"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
+import { typeAndEnter } from "../drivers/claude.ts"
 import {
   claudeConfigOf,
   claudeSendOrReply,
@@ -17,7 +18,22 @@ import {
   subagentFolder,
   text,
 } from "../fake-model.ts"
-import { paneOf, compiled, expect, harnesses, herdr, row, rows, SESSIONS, Skip, until, type World } from "../world.ts"
+import {
+  needs,
+  paneOf,
+  compiled,
+  copyCompiled,
+  expect,
+  harnesses,
+  herdr,
+  row,
+  rows,
+  runId,
+  SESSIONS,
+  Skip,
+  until,
+  type World,
+} from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 const GUARD_TASK =
@@ -62,8 +78,8 @@ export const withSession = async (
 ) => {
   const session = `${w.herdrSession}-${harness}`
   const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
-  await w.stopDaemon()
-  await w.ok(["daemon"], { env: { CLAUDE_CONFIG_DIR: undefined } })
+  await w.stopServer()
+  await w.ok(["server", "start"], { env: { CLAUDE_CONFIG_DIR: undefined } })
   await w.entry({ ...options, session, processEnv: { CLAUDE_CONFIG_DIR: undefined } })
   let id = ""
 
@@ -77,7 +93,7 @@ export const withSession = async (
     await body({ id, socket })
   } finally {
     if (id) await w.vibest(["archive", id], { timeoutMs: 60_000, ...options })
-    await w.stopDaemon()
+    await w.stopServer()
 
     if (
       await fs.stat(path.dirname(socket)).then(
@@ -134,7 +150,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "another vibest first on PATH, also after the login shell's rc files (an older install, as fnm puts it): a Pi entry session, a Pi subagent and a Claude subagent reach this build's vibestd through their integrations, each subagent's plain `vibest send` from its prompt reaches its creator, and the other vibest never runs",
     run: async (w) => {
-      for (const bin of ["pi", "claude", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "claude", "herdr")
       const other = path.join(w.root, "other-vibest")
       const ran = path.join(w.root, "other-vibest-ran")
       await fs.mkdir(other, { recursive: true })
@@ -172,14 +188,10 @@ const checks: ReadonlyArray<Check> = [
         await w.entry({ session, processEnv: env })
 
         const run = async (flags: ReadonlyArray<string>) =>
-          (
-            JSON.parse(
-              await w.okViaEntry(["run", ...flags, "--session", session, "--", "Answer once."], {
-                env,
-                timeoutMs: 120_000,
-              }),
-            ) as { id: string }
-          ).id
+          await runId(w, [...flags, "--session", session, "--", "Answer once."], {
+            env,
+            timeoutMs: 120_000,
+          })
 
         const subs = [
           await run(["pi", "--env", piEnv]),
@@ -220,7 +232,7 @@ const checks: ReadonlyArray<Check> = [
       } finally {
         pi.stop()
         claude.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await dropHerdrSession(w, session)
       }
     },
@@ -241,6 +253,9 @@ const checks: ReadonlyArray<Check> = [
         "agy/vibest/hooks.json",
         "agy/vibest/hook.sh",
         "agy/vibest/skills/mcp/SKILL.md",
+        "grok/plugin.json",
+        "grok/hooks/hooks.json",
+        "grok/hooks/vibest.sh",
         ...["pi", "claude", "cursor"].flatMap((h) => [
           `${h}/skills/delegate/SKILL.md`,
           `${h}/skills/pipeline/SKILL.md`,
@@ -253,30 +268,23 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "I2",
     title:
-      "vibest finds its embedded plugins standalone without VIBEST_HARNESSES or sibling harnesses/; an explicit missing VIBEST_HARNESSES refuses each harness and says why",
+      "vibest finds its embedded plugins standalone without VIBEST_HARNESSES or sibling harnesses/; a VIBEST_HARNESSES left pointing at a removed directory is ignored",
     run: async (w) => {
       const beside = await w.vibest(["doctor"], { env: { VIBEST_HARNESSES: undefined }, timeoutMs: 120_000 })
 
       for (const h of ["pi", "claude"])
         expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(beside.stdout), `${h}:\n${beside.stdout}`)
-      const solo = path.join(w.root, "solo", "bin")
-      await fs.mkdir(solo, { recursive: true })
-      await fs.copyFile(compiled, path.join(solo, "vibest"))
-      await fs.chmod(path.join(solo, "vibest"), 0o755)
+      const soloBin = await copyCompiled(path.join(w.root, "solo"))
       const home = path.join(w.root, "solo-home")
       await fs.mkdir(home)
 
-      const standalone = await w.run(w.repository, [path.join(solo, "vibest"), "doctor"], {
+      const standalone = await w.run(w.repository, [soloBin, "doctor"], {
         env: { VIBEST_HARNESSES: undefined, VIBEST_HOME: home },
         timeoutMs: 120_000,
       })
 
       for (const h of ["pi", "claude"])
         expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(standalone.stdout), `${h}:\n${standalone.stdout}`)
-      expect(
-        await Bun.file(path.join(home, "herdr-plugin", "herdr-plugin.toml")).exists(),
-        `missing ${path.join(home, "herdr-plugin", "herdr-plugin.toml")}`,
-      )
 
       const pid = JSON.parse(await fs.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "{}")) as {
         pid?: number
@@ -292,7 +300,7 @@ const checks: ReadonlyArray<Check> = [
       const badHome = path.join(w.root, "bad-home")
       await fs.mkdir(badHome)
 
-      const refused = await w.run(w.repository, [path.join(solo, "vibest"), "doctor"], {
+      const stale = await w.run(w.repository, [soloBin, "doctor"], {
         env: { VIBEST_HARNESSES: missing, VIBEST_HOME: badHome },
         timeoutMs: 120_000,
       })
@@ -308,16 +316,13 @@ const checks: ReadonlyArray<Check> = [
       }
 
       for (const h of ["pi", "claude"])
-        expect(
-          new RegExp(`^  ✗ ${h} +vibest's ${h} plugin is missing: ${path.join(missing, h)}$`, "m").test(refused.stdout),
-          `${h}:\n${refused.stdout}`,
-        )
+        expect(!new RegExp(`^  . ${h} .*plugin`, "m").test(stale.stdout), `${h}:\n${stale.stdout}`)
     },
   },
   {
     id: "I15",
     title:
-      "the built vibest, outside any repository with a fresh VIBEST_HOME and no vibestd, prints grouped root help with paths and agent guidance, and lists, prints and locates its built-in skills",
+      "the built vibest, outside any repository with a fresh VIBEST_HOME and no vibestd, prints root help with paths and agent guidance, and lists, prints and locates its built-in skills",
     run: async (w) => {
       const outside = await fs.mkdtemp(path.join(os.tmpdir(), "vbe-i15-"))
       const home = path.join(outside, "home")
@@ -327,16 +332,19 @@ const checks: ReadonlyArray<Check> = [
         const help = await vibest("--help")
         expect(help.code === 0, `--help exited ${help.code}: ${help.stderr}`)
 
-        for (const heading of ["Sessions:", "Project:", "Agents & Tools:", "System:", "PATHS", "FOR AI AGENTS"])
-          expect(help.stdout.includes(heading), `--help lacks ${heading}:\n${help.stdout}`)
-        expect(/^ {2}run +Start a session on a task and print its id$/m.test(help.stdout), help.stdout)
-        expect(/^ {2}skill +Built-in skills/m.test(help.stdout), help.stdout)
-        expect(!/^ {2}(connect|herdr)\b/m.test(help.stdout), `connect or herdr listed:\n${help.stdout}`)
-        expect(help.stdout.includes("vibest skill get core"), help.stdout)
+        for (const fact of [
+          "Start a session on a task and print its id",
+          "Built-in skills: list and read them",
+          "PATHS",
+          "FOR AI AGENTS",
+          "vibest skill get core",
+        ])
+          expect(help.stdout.includes(fact), `--help lacks ${fact}:\n${help.stdout}`)
+        expect(!help.stdout.includes("Not for direct use"), `connect listed:\n${help.stdout}`)
 
-        const [list, ls] = [await vibest("skill", "list"), await vibest("skill", "ls")]
-        expect(list.code === 0 && ls.stdout === list.stdout, `skill list/ls: ${list.stderr}${ls.stderr}`)
-        const names = (JSON.parse(list.stdout) as Array<{ name: string }>).map((skill) => skill.name)
+        const ls = await vibest("skill", "ls")
+        expect(ls.code === 0, `skill ls: ${ls.stderr}`)
+        const names = (JSON.parse(ls.stdout) as Array<{ name: string }>).map((skill) => skill.name)
         expect(names.join() === "core,delegate,mcp,pipeline", `skills: ${names.join()}`)
 
         const core = await vibest("skill", "get", "core")
@@ -344,10 +352,6 @@ const checks: ReadonlyArray<Check> = [
           core.code === 0 && core.stdout.startsWith("---\nname: core\n"),
           `skill get core: ${core.stdout}${core.stderr}`,
         )
-
-        const dir = (await vibest("skill", "path", "core")).stdout.trim()
-        expect(await Bun.file(path.join(dir, "SKILL.md")).exists(), `skill path core: ${dir}`)
-        expect(dir.startsWith(path.join(home, "cache", "assets")), `not the embedded skills: ${dir}`)
 
         const traversal = await vibest("skill", "get", "../core")
         expect(
@@ -366,7 +370,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "Pi: vibest run pi (fake model) loads the built extension, which refuses direct vibest.sock calls via vibest.guard, and the reply lands as the execution's reply",
     run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr")
       const ran = path.join(w.root, "pi-guard-ran.txt")
       const results: Array<string> = []
 
@@ -390,7 +394,7 @@ const checks: ReadonlyArray<Check> = [
         await withSession(w, "pi", ["--env", env], "guard and result", async ({ id }) => {
           await until("the session's result", async () => (await executionState(w, id)) === "completed", 120_000)
           expect(
-            results.some((r) => r.includes("vibest.sock is the vibestd daemon socket")),
+            results.some((r) => r.includes("vibest.sock is vibestd's socket")),
             `the vibest.sock call was not refused: ${JSON.stringify(results)}`,
           )
           expect(!(await Bun.file(ran).exists()), "the refused vibest.sock call ran: pi-guard-ran.txt exists")
@@ -483,7 +487,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "Claude (fake model): every main-loop execution end is the plugin's turn.complete: an answer is the execution's reply, Esc in the pane and `vibest interrupt` are each one interrupted execution with no text and no notice, also while a background shell keeps the terminal working; I4: vibest's plugin loads beside a plugin the user installed",
     run: async (w) => {
-      for (const bin of ["herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("herdr", "claude")
       const HOLD = "Keep working on this until you are stopped."
       const BACKGROUND = "Start a background shell, then keep working until you are stopped."
       let held = 0
@@ -512,6 +516,13 @@ const checks: ReadonlyArray<Check> = [
           expect(await Bun.file(besideRan).exists(), "I4: the installed plugin's SessionStart hook did not run")
           const aborted = async () => (await ends(w, id)).filter((e) => e.interrupted).length
 
+          const delivered = async () =>
+            row<{ n: number }>(
+              w,
+              "SELECT count(*) AS n FROM inbox WHERE recipient_session_id = ? AND status = 'delivering'",
+              id,
+            )?.n === 0
+
           await w.ok(["send", id, HOLD])
           await until("the held execution at the model", () => held === 1, 60_000)
           await until("the held execution open", settled("open"), 60_000)
@@ -527,7 +538,7 @@ const checks: ReadonlyArray<Check> = [
             second?.status === "interrupted" && second.id !== first!.id && second.message === "",
             `Esc result: ${JSON.stringify(second)}`,
           )
-          expect((await aborted()) === 1, `execution ends: ${JSON.stringify(await ends(w, id)).slice(0, 1000)}`)
+          await until("the Esc execution's turn.complete", async () => (await aborted()) === 1, 30_000)
 
           const notices = () =>
             row<{ n: number }>(
@@ -539,6 +550,7 @@ const checks: ReadonlyArray<Check> = [
           await w.ok(["send", id, HOLD])
           await until("the second held execution at the model", () => held === 2, 60_000)
           await until("the second held execution open", settled("open"), 60_000)
+          await until("the message after the Esc delivered", delivered, 30_000)
           await w.ok(["interrupt", id], { timeoutMs: 60_000 })
           await until("the interrupted execution's turn.complete", async () => (await aborted()) === 2, 30_000)
           await until("the execution interrupted", settled("interrupted"), 30_000)
@@ -551,6 +563,7 @@ const checks: ReadonlyArray<Check> = [
           await w.ok(["send", id, BACKGROUND])
           await until("the background execution held at the model", () => held === 3, 60_000)
           await until("the background execution open", settled("open"), 60_000)
+          await until("the message after vibest interrupt delivered", delivered, 30_000)
           await w.ok(["interrupt", id], { timeoutMs: 60_000 })
           await until("the background execution's turn.complete", async () => (await aborted()) === 3, 30_000)
           await until("the background execution interrupted", settled("interrupted"), 30_000)
@@ -572,7 +585,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "Claude subagent (fake model) takes its messages when idle: a send is one inbox row delivered into one execution of its own, a send made while an execution runs waits and then opens the next execution, each execution has its own reply",
     run: async (w) => {
-      for (const bin of ["herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("herdr", "claude")
       let release: () => void = () => undefined
       const gate = new Promise<void>((resolve) => (release = resolve))
       let holding = false
@@ -656,16 +669,142 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "S53-queued",
+    covers: ["S2"],
+    title:
+      "Claude subagent (fake model) with a typed prompt queued behind its running execution: a message sent while that typed turn runs waits for it, then opens its own execution with its full text once; the typed turn and every execution keep their own reply, and nothing ends not_started or lost",
+    run: async (w) => {
+      for (const bin of ["herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      let releaseFirst: () => void = () => undefined
+      let releaseTyped: () => void = () => undefined
+      const first = new Promise<void>((resolve) => (releaseFirst = resolve))
+      const typedGate = new Promise<void>((resolve) => (releaseTyped = resolve))
+      let firstHeld = false
+      let typedHeld = false
+      const marker = `QUEUED-MARKER-${crypto.randomUUID()}`
+
+      const model = fakeAnthropic((r) => {
+        if (r.tools.length === 0 || subagentFolder(r.system) === undefined) return "ok"
+        const last = text(lastUser(r))
+
+        if (last.includes("FIRST-HOLD")) {
+          firstHeld = true
+
+          return first.then((): Step => "status: completed\nsummary: first-answer")
+        }
+
+        if (last.includes("TYPED-ASK")) {
+          typedHeld = true
+
+          return typedGate.then((): Step => "status: completed\nsummary: typed-answer")
+        }
+
+        if (last.includes("THIRD-ASK")) return "status: completed\nsummary: third-answer"
+
+        if (last.includes("FOURTH-ASK")) return "status: completed\nsummary: fourth-answer"
+
+        return "status: completed\nsummary: e2e answer"
+      })
+
+      try {
+        const flags = await claudeEnv(w, "queued", model.url)
+        await withSession(w, "claude", envArgs(flags), "Answer once.", async ({ id, socket }) => {
+          const settled = (want: string) => async () => (await executionState(w, id)) === want
+          const reply = (want: string) => async () => (await latest(w, id))?.message.includes(want) === true
+          await until("the task's result", settled("completed"), 120_000)
+          await w.ok(["send", id, "FIRST-HOLD"])
+          await until("the first send held at the model", () => firstHeld, 60_000)
+          await until("its execution open", settled("open"), 60_000)
+
+          const pane = paneOf(w, id)!
+          const env = { HERDR_SOCKET_PATH: socket }
+          const screen = async () => (await w.run(w.root, ["herdr", "pane", "read", pane], { env })).stdout
+
+          await typeAndEnter(
+            screen,
+            {
+              text: (typed: string) => w.run(w.root, ["herdr", "pane", "send-text", pane, typed], { env }),
+              enter: () => w.run(w.root, ["herdr", "pane", "send-keys", pane, "enter"], { env }),
+            },
+            "TYPED-ASK",
+          )
+          await Bun.sleep(3_000)
+          releaseFirst()
+          await until("the typed prompt's turn held at the model", () => typedHeld, 60_000)
+          await w.ok(["send", id, `THIRD-ASK\nsecond line\n${marker}`])
+          await Bun.sleep(35_000)
+          releaseTyped()
+          await until("the third send's reply", reply("third-answer"), 120_000)
+          await w.ok(["send", id, "FOURTH-ASK"])
+          await until("the fourth send's reply", reply("fourth-answer"), 120_000)
+
+          const executions = rows<{ id: number; outcome: string; reply: string | null }>(
+            w,
+            "SELECT id, outcome, reply FROM execution WHERE session_id = ? ORDER BY id",
+            id,
+          )
+
+          const replies = ["e2e answer", "first-answer", "typed-answer", "third-answer", "fourth-answer"]
+
+          expect(
+            executions.length === replies.length &&
+              executions.every((e, i) => e.outcome === "completed" && (e.reply ?? "").includes(replies[i]!)),
+            `executions: ${JSON.stringify(executions)}`,
+          )
+
+          const notices = row<{ n: number }>(
+            w,
+            "SELECT count(*) AS n FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest'",
+            id,
+          )
+
+          expect(notices?.n === 0, `notices about the subagent: ${JSON.stringify(notices)}`)
+
+          const third = row<{ status: string; execution: number | null }>(
+            w,
+            "SELECT status, recipient_execution_id AS execution FROM inbox WHERE recipient_session_id = ? AND content LIKE '%THIRD-ASK%'",
+            id,
+          )
+
+          expect(
+            third?.status === "delivered" && third.execution === executions[3]!.id,
+            `the third send: ${JSON.stringify(third)}`,
+          )
+
+          const sinceAnswer = (r: (typeof model.requests)[number]) =>
+            JSON.stringify(r.messages.slice(r.messages.findLastIndex((m) => m.role === "assistant") + 1))
+
+          const thirdTurn = model.requests.find((r) => text(lastUser(r)).includes("THIRD-ASK"))
+          const typedTurns = model.requests.filter((r) => text(lastUser(r)).includes("TYPED-ASK"))
+
+          expect(
+            thirdTurn !== undefined && sinceAnswer(thirdTurn).split(marker).length === 2,
+            `the third send's full text in its own turn: ${thirdTurn === undefined ? "no request" : sinceAnswer(thirdTurn).slice(0, 2000)}`,
+          )
+          expect(
+            typedTurns.every((r) => !sinceAnswer(r).includes(marker)),
+            "the third send's full text reached the typed prompt's turn",
+          )
+        })
+      } finally {
+        releaseFirst()
+        releaseTyped()
+        model.stop()
+      }
+    },
+  },
+  {
     id: "I9",
     covers: ["R7"],
     title:
       "Claude whose --settings only grants its project folder (fake model): vibest.guard refuses VIBEST_SESSION_ID tampering and direct vibest.sock requests, while allowing ordinary commands and reading its own project folder",
     run: async (w) => {
-      for (const bin of ["herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("herdr", "claude")
 
       type Info = { directory: string; preferences: string; memories: string; artifacts: string }
 
-      const own = await w.json<Info>(["project", "get"])
+      await w.ok(["server", "start"])
+      const own = await w.api<Info>("/api/project/info")
       await fs.mkdir(own.artifacts, { recursive: true })
       await fs.writeFile(path.join(own.artifacts, "guard-ok.md"), "ok-own\n")
       const ran = path.join(w.root, "guard-ran.txt")
@@ -673,7 +812,7 @@ const checks: ReadonlyArray<Check> = [
       const identityReason =
         "vibest runs with the agent's own VIBEST_SESSION_ID; a command that changes or clears it is refused."
 
-      const hookReason = "vibest.sock is the vibestd daemon socket, not for agent commands."
+      const hookReason = "vibest.sock is vibestd's socket, not for agent commands."
 
       const calls = (): ReadonlyArray<{ step: Exclude<Step, string>; reason?: string }> => [
         {

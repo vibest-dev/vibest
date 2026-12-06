@@ -3,7 +3,6 @@ import fs from "node:fs"
 import path from "node:path"
 
 import { NodeFileSystem, NodePath } from "@effect/platform-node-shared"
-import * as NodeSocket from "@effect/platform-node-shared/NodeSocket"
 import { afterAll, assert, beforeAll, describe, it } from "@effect/vitest"
 import type * as VibestPlugin from "@vibest/plugin/effect"
 import { runtimeContract } from "@vibest/plugin/testing"
@@ -29,7 +28,7 @@ const rexBin = REX_CANDIDATES.find(
   (bin) => bin !== undefined && bin !== "" && fs.existsSync(bin) && revisionOf(bin) >= MIN_API_REVISION,
 )
 
-const root = rexBin === undefined ? "" : fs.mkdtempSync("/tmp/vbrex-")
+const root = rexBin === undefined ? "" : fs.mkdtempSync("/tmp/vb rex-")
 const socket = path.join(root, "server.sock")
 const zdotdir = path.join(root, "z")
 const serverPid: Array<number> = []
@@ -71,7 +70,7 @@ const withRuntime = <A, E>(
 ) =>
   Effect.gen(function* () {
     const runtime = yield* make({
-      connect: connect((endpoint) => NodeSocket.makeNet({ path: endpoint }), at),
+      connect: connect(at),
       socket: at,
       scope: yield* Effect.scope,
       shell: "/bin/zsh",

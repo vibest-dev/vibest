@@ -11,12 +11,13 @@ registered once in `~/.gemini/config/plugins.json` by `vibest harness setup agy`
 - **the execution end**: `Stop` posts to `POST /api/hook/agy/execution-end`; the execution completes, or fails with
   agy's `error`. agy's `Stop` carries no answer, so there is no reply text: `vibest peek` shows it.
 - **the tool guard**: `PreToolUse` posts to `POST /api/hook/agy/guard`; vibestd answers in agy's shape and
-  a refused call does not run. When vibestd is unreachable, `hook.sh` answers `deny` itself.
+  a refused call does not run. When the post fails, `hook.sh` answers `deny` itself, with the reason (`vibestd unreachable`, an HTTP status, or why `$VIBEST_CLI` could not run).
 - **the first message**: a process vibest starts (a new session, or a resume after its terminal is gone) gets its first
   message as `agy --prompt-interactive <message>`, so agy takes it once it is ready itself: herdr-core has no state for
   agy that could say so. While it waits, vibest's startup step accepts agy's folder trust dialog.
-- **typed messages**: later messages are typed into agy, and empties the input box first (`ctrl+e`, then `ctrl+u` 40
-  times): a draft you left there unsent is cleared.
+- **typed messages**: later messages are typed into agy without clearing the input box, so a draft you left there is
+  not erased; the clear keys (`ctrl+e`, then `ctrl+u` 40 times) are sent only after vibest interrupts an execution it
+  typed.
 - **agy's own subagents** run their own conversations in the same process and fire the same hooks; only the first
   conversation the process reports goes to vibestd.
 
@@ -43,7 +44,7 @@ Outside a vibest agent (no `VIBEST_SESSION_ID`) the hooks report nothing.
 ## Use
 
 Run `vibest harness setup agy` (or `vibest onboard`) once: it shows the entry it adds to
-`~/.gemini/config/plugins.json` (replacing the `harnesses/agy/.agents/plugins` entry an older vibest added) and writes it only when you answer `y`. Until then `vibest harness list` shows agy
+`~/.gemini/config/plugins.json` (replacing the `harnesses/agy/.agents/plugins` entry an older vibest added) and writes it only when you answer `y`. Until then `vibest harness ls` shows agy
 unavailable. The plugin ships inside `@vibest/cli` (`harnesses/agy`, written by its build from `src/plugin.ts`), and
 the registered path does not change across updates. Outside a vibest session (no `VIBEST_SESSION_ID`) its hooks report
 nothing and allow every tool call; vibest's skills are still listed in every agy session.

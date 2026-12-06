@@ -13,28 +13,24 @@ import { ProjectStore } from "@vibest/core/project/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import { liveDaemon } from "@vibest/runtime-herdr/commands"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
-import * as Server from "@vibest/server/server"
 import {
   authed,
   FakeGit,
   FakeRuntime,
   runVibest,
   stopRecorded,
-  testLayer,
   type TestServices,
   until,
   writeEnd,
   projectOf,
 } from "@vibest/testkit/fakes"
+import { test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { Cause, Effect, Exit, FileSystem, Layer, Option, Path, type Scope } from "effect"
 import { TestClock } from "effect/testing"
 
 import * as Platform from "#platform"
-
-import { clients } from "../src/client.ts"
 
 const scopedRealPathTempDirectory = (prefix: string) =>
   Effect.gen(function* () {
@@ -203,14 +199,8 @@ describe("multi-repository project", () => {
   )
 })
 
-const served = Server.layer.pipe(
-  Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-  Layer.provideMerge(Project.layer),
-  Layer.provideMerge(testLayer()),
-)
-
 const sessionTest = <E>(name: string, program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>) =>
-  it.effect(name, () => program.pipe(Effect.provide(served)), 30_000)
+  rpcTest(name, program, undefined, 30_000)
 
 describe("multi-repository isolated workspace", () => {
   sessionTest(
@@ -300,7 +290,7 @@ describe("multi-repository isolated workspace", () => {
         { agent: "coordinator" },
       )
 
-      const spawned = yield* runVibest(
+      const ran = yield* runVibest(
         root,
         {
           HOME: layout.home,
@@ -312,8 +302,8 @@ describe("multi-repository isolated workspace", () => {
         ["run", "--runtime", "herdr", "pi", "--", "do it"],
       )
 
-      assert.strictEqual(spawned.code, 0, spawned.stderr)
-      const { id } = JSON.parse(spawned.stdout) as { id: string }
+      assert.strictEqual(ran.code, 0, ran.stderr)
+      const { id } = JSON.parse(ran.stdout) as { id: string }
       yield* until(
         sessionStore.getSession(id),
         (w) => !!w && ((w.process?.placedAt ?? null) !== null || exitedAt(w) !== null),
@@ -385,7 +375,7 @@ describe("multi-repository isolated workspace", () => {
       const { id } = yield* authed(
         raw,
         sessionHeaders({ sessionId, repositoryRoot: app, projectId: String(projectId) }),
-      )["server.session"]["session.spawn"]({
+      )["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -402,7 +392,7 @@ describe("multi-repository isolated workspace", () => {
   )
 
   sessionTest(
-    "resume after the entry session pane is gone uses the project path, and herdr runs lists that project",
+    "resume after the entry session pane is gone uses the project path, and session.list from a worktree lists that project",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -432,7 +422,7 @@ describe("multi-repository isolated workspace", () => {
       const { id } = yield* authed(
         raw,
         sessionHeaders({ sessionId, repositoryRoot: workspace, projectId: String(projectId) }),
-      )["server.session"]["session.spawn"]({
+      )["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "do it" },
       })
 
@@ -441,10 +431,12 @@ describe("multi-repository isolated workspace", () => {
       assert.isUndefined(yield* projectStore.projectAt(workspace))
       assert.strictEqual((yield* herdr.callsTo("open"))[0]!.project, root)
 
-      const listed = yield* liveDaemon(clients).list(workspace)
+      const listed = (yield* authed(raw, cliHeaders(workspace))["server.session"]["session.list"]({ query: {} }))
+        .sessions
+
       assert.deepStrictEqual(listed.map((session) => session.agent).sort(), ["coordinator", "general"])
       assert.deepStrictEqual(
-        (yield* liveDaemon(clients).list(root)).map((session) => session.id).sort(),
+        (yield* cli["server.session"]["session.list"]({ query: {} })).sessions.map((session) => session.id).sort(),
         listed.map((session) => session.id).sort(),
       )
 
@@ -455,7 +447,10 @@ describe("multi-repository isolated workspace", () => {
       yield* sessions.check(id)
       yield* until(sessionStore.getSession(id), (row) => (row ? exitedAt(row) : undefined) != null)
       const before = (yield* herdr.callsTo("open")).length
+      const gone = yield* herdr.hold("run", id)
       yield* sessions.send(id, "again")
+      yield* gone.reached
+      yield* gone.release("not_found")
       const places = yield* until(herdr.callsTo("open"), (calls) => calls.length > before)
       assert.strictEqual(places.at(-1)!.project, root)
       assert.strictEqual((yield* herdr.callsTo("present")).at(-1)!.info.project, "combo")

@@ -7,7 +7,7 @@ import { Effect, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
 import * as CallerChecks from "./caller.ts"
-import { actorOf } from "./task.ts"
+import { actorOf } from "./issue.ts"
 
 export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attention", (handlers) =>
   Effect.gen(function* () {
@@ -49,9 +49,6 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       )
       .handle("attention.list", ({ query }) =>
         scope("attention.list").pipe(Effect.flatMap((project) => attention.list(project.id, query.all === true))),
-      )
-      .handle("attention.get", ({ params }) =>
-        scope("attention.get").pipe(Effect.flatMap((project) => attention.get(project.id, params.ref))),
       )
   }),
 )

@@ -28,6 +28,7 @@ import {
   projectOf,
   entryPending,
 } from "@vibest/testkit/fakes"
+import { test as rpcTest } from "@vibest/testkit/rpc-helpers"
 import { ConfigProvider, Effect, Exit, FileSystem, Layer, Path, type Schema, Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -60,19 +61,15 @@ class UserMessageComponent {
   }
 }
 
-const pulling = () => testLayer({ harnesses: [{ ...PI, delivery: "pull" as const }, CLAUDE, CURSOR] })
+const pulled = { harnesses: [{ ...PI, delivery: "pull" as const }, CLAUDE, CURSOR] }
 
-const served = Server.layer.pipe(
-  Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-  Layer.provideMerge(Project.layer),
-  Layer.provideMerge(pulling()),
-)
+const pulling = () => testLayer(pulled)
 
 const test = <E>(
   name: string,
   program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>,
   timeout?: number,
-) => it.effect(name, () => program.pipe(Effect.scoped, Effect.provide(served)), timeout)
+) => rpcTest(name, Effect.scoped(program), pulled, timeout)
 
 const session = (env: Record<string, string>, withPresentation = false) =>
   Effect.gen(function* () {
@@ -169,19 +166,14 @@ const tuiStart = {
 
 const finishExecution = (
   s: { readonly emit: (event: string, e?: FakeEvent, ctx?: FakeContext) => Effect.Effect<ReadonlyArray<FakeAnswer>> },
-  execution: number,
+  ids: ReadonlyArray<number>,
 ) =>
   Effect.gen(function* () {
-    yield* s.emit(
-      "message_start",
-      { message: { role: "custom", customType: "vibest", details: { execution } } },
-      tuiStart,
-    )
+    yield* s.emit("message_start", { message: { role: "custom", customType: "vibest", details: { ids } } }, tuiStart)
     yield* s.emit("agent_end", { messages: [] }, tuiStart)
     yield* s.emit("agent_settled", { aborted: false }, tuiStart)
   })
 
-const executionOf = (message: SentMessage) => (message.details as { execution: number }).execution
 const idsOf = (message: SentMessage) => (message.details as { ids: ReadonlyArray<number> }).ids
 
 const executionEnd = (mode: string, sessionId: string, notes: Array<string> = []) => ({
@@ -271,7 +263,6 @@ describe("pi-vibest", () => {
           content: noticeEnvelope("survives the gap"),
           display: true,
           details: {
-            execution: executionOf(s.messages[0]!.message),
             ids: idsOf(s.messages[0]!.message),
             detail: [{ sender: { type: "vibest" }, message: "survives the gap" }],
           },
@@ -357,7 +348,7 @@ describe("pi-vibest", () => {
         const contents = Effect.sync(() => s.messages.map((m) => (m.message as { content: string }).content))
         yield* report("first")
         yield* until(contents, (c) => c.length === 1)
-        yield* finishExecution(s, executionOf(s.messages[0]!.message))
+        yield* finishExecution(s, idsOf(s.messages[0]!.message))
         yield* Scope.close(first, Exit.void)
         yield* Layer.build(vibestd)
         yield* report("second")
@@ -488,7 +479,7 @@ describe("pi-vibest", () => {
       const bash = (command: string) => s.emit("tool_call", { toolName: "bash", input: { command } }, { cwd: "/" })
       assert.deepStrictEqual(yield* bash("/opt/vibest/bin/vibest run pi 'Fix it.\nKeep $HOME as text.'"), [undefined])
       assert.deepStrictEqual(yield* bash("vibest send abcd1234-abcd-4abc-8abc-abcd1234abcd 'more'"), [undefined])
-      assert.deepStrictEqual(yield* bash("/opt/vibest/bin/vibest daemon"), [undefined])
+      assert.deepStrictEqual(yield* bash("/opt/vibest/bin/vibest server start"), [undefined])
       assert.deepStrictEqual(yield* bash("jq . a.json > /tmp/b"), [undefined])
       assert.deepStrictEqual(yield* bash("VIBEST_SESSION_ID= vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd"), [
         {
@@ -501,7 +492,7 @@ describe("pi-vibest", () => {
         [
           {
             block: true,
-            reason: "vibest.sock is the vibestd daemon socket, not for agent commands.",
+            reason: "vibest.sock is vibestd's socket, not for agent commands.",
           },
         ],
       )
@@ -517,7 +508,7 @@ describe("pi-vibest", () => {
         Effect.sync(() => s.messages.length),
         (n) => n === 1,
       )
-      yield* finishExecution(s, executionOf(s.messages[0]!.message))
+      yield* finishExecution(s, idsOf(s.messages[0]!.message))
       yield* inboxStore.insertNoticeTo(coord.sessionId, "<vibest-agent-message>two</vibest-agent-message>")
       yield* until(
         Effect.sync(() => s.messages.length),
@@ -534,7 +525,7 @@ describe("pi-vibest", () => {
           [noticeEnvelope("<vibest-agent-message>two</vibest-agent-message>"), true, { triggerTurn: true }],
         ],
       )
-      assert.notStrictEqual(executionOf(s.messages[0]!.message), executionOf(s.messages[1]!.message))
+      assert.notDeepEqual(idsOf(s.messages[0]!.message), idsOf(s.messages[1]!.message))
       assert.deepStrictEqual(yield* entryPending(sessionStore, inboxStore, yield* projectOf("r")), [])
     }),
   )
@@ -682,7 +673,9 @@ describe("pi-vibest", () => {
       yield* sessionStore.insertSession({ id: id2, ...idleRow("pi") }, project)
       const initial = (yield* sessionStore.startExecution(id2, 1)).execution
       yield* sessionStore.closeExecution(id2, initial, "lost", { failure: { message: "gone" } })
-      const pulled = (yield* sessionStore.startExecution(id2, 2)).execution
+      const inboxStore = yield* InboxStore.Service
+      yield* inboxStore.insertSend(id2, "pulled question")
+      const claimed = (yield* inboxStore.takeInbox(id2, undefined))!.map((row) => row.id)
       const process2 = (yield* sessionStore.currentProcessId(id2))!
       yield* sessionStore.patchLive(id2, { ready: 1 })
 
@@ -698,7 +691,7 @@ describe("pi-vibest", () => {
       yield* s2.emit("session_start", { reason: "startup" }, tuiStart)
       yield* s2.emit(
         "message_start",
-        { message: { role: "custom", customType: "vibest", details: { execution: pulled } } },
+        { message: { role: "custom", customType: "vibest", details: { ids: claimed } } },
         tuiStart,
       )
       yield* s2.emit(
@@ -709,8 +702,8 @@ describe("pi-vibest", () => {
       yield* s2.emit("agent_settled", { aborted: false }, tuiStart)
       yield* until(
         sql<{ outcome: string | null; reply: string | null }>`SELECT outcome, reply FROM execution
-          WHERE session_id = ${id2} AND id = ${pulled}`.pipe(Effect.orDie),
-        (rows) => rows[0]?.outcome === "completed",
+          WHERE session_id = ${id2} AND id > ${initial}`.pipe(Effect.orDie),
+        (rows) => rows[0]?.outcome === "completed" && rows[0]?.reply === "pulled reply",
       )
       assert.strictEqual(
         (yield* sql<{

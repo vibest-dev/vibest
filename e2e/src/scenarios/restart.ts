@@ -16,22 +16,23 @@ import {
   usageLimitedModel,
 } from "../fake-model.ts"
 import {
+  needs,
   paneOf,
   alive,
   binary,
-  checkout,
   expect,
   expectFacts,
   harnesses,
   herdr,
-  readDb,
+  row,
   rows,
+  runId,
   SESSIONS,
-  Skip,
   EXECUTIONS,
   until,
   type World,
 } from "../world.ts"
+import { buildPackagedVibest } from "../world/packaged.ts"
 import { piShadow } from "../world/shadow.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
@@ -52,9 +53,8 @@ const ensureRuntime = (args: ReadonlyArray<string>): ReadonlyArray<string> => {
 
 export const oldInstall = async (w: World, name: string) => {
   const old = path.join(w.root, `${name}-old`)
-  const oldBin = path.join(old, "bin", "vibest")
   const oldHarnesses = path.join(old, "harnesses")
-  await fs.mkdir(path.dirname(oldBin), { recursive: true })
+  await fs.mkdir(old, { recursive: true })
   await fs.cp(harnesses, oldHarnesses, { recursive: true })
 
   const patch = async (file: string, from: RegExp, to: string) => {
@@ -71,31 +71,25 @@ export const oldInstall = async (w: World, name: string) => {
     `pluginVersion: "${OLD}"`,
   )
 
-  const built = await w.run(path.join(checkout, "packages", "cli"), [
-    process.execPath,
-    "script/build.ts",
-    oldBin,
-    `bun-${process.platform}-${process.arch}`,
-    "--no-bytecode",
-    "--prebuilt-harnesses",
-    oldHarnesses,
-  ])
-
-  expect(built.code === 0, `oldInstall build exited ${built.code}: ${built.stdout}${built.stderr}`)
-  await fs.chmod(oldBin, 0o755)
-
-  if (process.platform === "darwin") {
-    const signed = await w.run(old, ["codesign", "--force", "-s", "-", oldBin])
-    expect(signed.code === 0, `codesign: ${signed.stdout}${signed.stderr}`)
-  }
-
+  const oldBin = await buildPackagedVibest(w, old, { harnessesDir: oldHarnesses })
   const bin = path.join(w.root, `${name}-bin`)
   await fs.mkdir(bin, { recursive: true })
   const wrapper = path.join(bin, "vibest")
   const point = (target: string) => fs.writeFile(wrapper, `#!/bin/sh\nexec '${target}' "$@"\n`, { mode: 0o755 })
   await point(oldBin)
 
-  return { old: OLD, wrapper, point, env: { PATH: `${bin}:${w.env().PATH}` } }
+  const env = { PATH: `${bin}:${w.env().PATH}` }
+
+  const restart = async (cwd: string) => {
+    const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "server", "restart"]
+    const r = await w.run(cwd, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
+    const out = r.stdout.replace(/\r/g, "")
+    expect(r.code === 0, `vibest server restart exited ${r.code}: ${out}${r.stderr}`)
+
+    return out
+  }
+
+  return { old: OLD, wrapper, point, env, restart }
 }
 
 const usageLimited = async (
@@ -110,7 +104,7 @@ const usageLimited = async (
     readonly log: () => Promise<string>
   }) => Promise<void>,
 ) => {
-  for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+  needs("pi", "herdr")
   const model = usageLimitedModel(o.limited)
   const session = `${w.herdrSession}-${o.name}`
 
@@ -128,25 +122,13 @@ const usageLimited = async (
     const env = { PI_CODING_AGENT_DIR: agentDir }
     await w.entry({ cwd: repo, session, processEnv: env })
 
-    const id = (
-      JSON.parse(
-        await w.okViaEntry(["run", "pi", "--provider", "first", "--model", "m", "--session", session, ask("limit")], {
-          cwd: repo,
-          env,
-          timeoutMs: 120_000,
-        }),
-      ) as { id: string }
-    ).id
+    const id = await runId(w, ["pi", "--provider", "first", "--model", "m", "--session", session, ask("limit")], {
+      cwd: repo,
+      env,
+      timeoutMs: 120_000,
+    })
 
-    const read = <A>(sql: string) => {
-      const db = readDb(path.join(w.vibestHome, "vibest.db"))
-
-      try {
-        return db.query<A, [string]>(sql).all(id)
-      } finally {
-        db.close()
-      }
-    }
+    const read = <A>(sql: string) => rows<A>(w, sql, id)
 
     await body({
       id,
@@ -170,9 +152,9 @@ const checks: ReadonlyArray<Check> = [
     id: "U2",
     covers: ["D8"],
     title:
-      "vibest update: vibestd hands over; No keeps an old Pi entry session mid-execution (its old protocol is told to run vibest update), Yes restarts its Pi subagent in its pane and then it in its pane on the same session and conversation, its inbox continues the execution, and messages still arrive",
+      "vibest update: vibestd is replaced; No keeps an old Pi entry session mid-execution (its old protocol is told to run vibest update), Yes restarts its Pi subagent in its pane and then it in its pane on the same session and conversation, its inbox continues the execution, and messages still arrive",
     run: async (w) => {
-      for (const bin of ["pi", "herdr", "python3"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
       const session = `${w.herdrSession}-restart`
 
@@ -185,19 +167,8 @@ const checks: ReadonlyArray<Check> = [
         const viaEntry = (args: ReadonlyArray<string>) =>
           w.okViaEntry(ensureRuntime(args), { cwd: repo, env, bin: wrapper })
 
-        const read = (where: string, arg: string) => {
-          const db = readDb(path.join(w.vibestHome, "vibest.db"))
-
-          try {
-            return db
-              .query<Row, [string]>(
-                `SELECT s.id, s.harness_session_id, s.pid, s.version FROM ${SESSIONS} s WHERE ${where}`,
-              )
-              .get(arg)
-          } finally {
-            db.close()
-          }
-        }
+        const read = (where: string, arg: string) =>
+          row<Row>(w, `SELECT s.id, s.harness_session_id, s.pid, s.version FROM ${SESSIONS} s WHERE ${where}`, arg)
 
         const entryId = () =>
           read(`s.agent_type = 'coordinator' AND s.ended_at IS NULL AND s.directory LIKE ?`, `%/${path.basename(repo)}`)
@@ -219,7 +190,7 @@ const checks: ReadonlyArray<Check> = [
         const result = (marker: string) => (m: ReadonlyArray<string>) =>
           m.at(-1)!.includes("<vibest-agent-message>") && m.at(-1)!.includes(marker)
 
-        await w.stopDaemon()
+        await w.stopServer()
         await w.startEntry({
           harness: "pi",
           session,
@@ -252,7 +223,7 @@ const checks: ReadonlyArray<Check> = [
           60_000,
         )
         const before = entryId()!
-        const daemonBefore = await w.daemonPid()
+        const serverBefore = await w.serverPid()
 
         const address = async () =>
           (
@@ -277,10 +248,10 @@ const checks: ReadonlyArray<Check> = [
         }
 
         const no = await update("n")
-        expect(no.includes("vibestd handed over; agents kept running"), `vibestd was not handed over: ${no}`)
+        expect(no.includes("vibestd replaced; agents kept running"), `vibestd was not replaced: ${no}`)
         expect(no.includes("They keep the old integration"), `No did not keep the agent: ${no}`)
-        const daemonAfter = await w.daemonPid()
-        expect(daemonAfter !== undefined && daemonAfter !== daemonBefore, `vibestd ${daemonBefore} -> ${daemonAfter}`)
+        const serverAfter = await w.serverPid()
+        expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
         const kept = entryId()
         expect(
           kept?.pid === before.pid && alive(before.pid!),
@@ -311,7 +282,7 @@ const checks: ReadonlyArray<Check> = [
           yes.includes("Restarting ") && yes.includes(before.id) && yes.includes(zero),
           `the agents were not handed to vibestd for a restart: ${yes}`,
         )
-        expect((await w.daemonPid()) === daemonAfter, `vibestd changed again on the second update: ${yes}`)
+        expect((await w.serverPid()) === serverAfter, `vibestd changed again on the second update: ${yes}`)
         await until(
           "the subagent restarted on this integration",
           () => {
@@ -327,7 +298,7 @@ const checks: ReadonlyArray<Check> = [
           `the subagent's conversation changed: ${subBefore.harness_session_id} -> ${subRow(zero)?.harness_session_id}`,
         )
         expect(paneOf(w, zero) === subPane, `the subagent's pane changed: ${subPane} -> ${paneOf(w, zero)}`)
-        let after = null as ReturnType<typeof entryId>
+        let after = undefined as ReturnType<typeof entryId>
         await until(
           "the entry session restarted on this integration",
           () => {
@@ -385,16 +356,16 @@ const checks: ReadonlyArray<Check> = [
     id: "U6",
     covers: ["D7"],
     title:
-      "vibest daemon restart onto another vibest: Yes to both questions replaces vibestd and restarts an old Pi subagent in place, in the same pane on the same conversation, as a new process; a late execution end from the old process is dropped",
+      "vibest server restart onto another vibest: Yes to both questions replaces vibestd and restarts an old Pi subagent in place, in the same pane on the same conversation, as a new process; a late execution end from the old process is dropped",
     run: async (w) => {
-      for (const bin of ["pi", "herdr", "python3"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr", "python3")
       const model = holdsSlowMessageModel()
       const session = `${w.herdrSession}-drestart`
 
       try {
         const repo = await project(w, "drestart")
         const agentDir = await piDir(w, "pi-drestart", model.url)
-        const { old, wrapper, point, env } = await oldInstall(w, "drestart")
+        const { old, wrapper, point, env, restart } = await oldInstall(w, "drestart")
 
         const ok = async (args: ReadonlyArray<string>) => {
           const r = await w.run(repo, [wrapper, ...ensureRuntime(args)], { env, timeoutMs: 60_000 })
@@ -406,22 +377,11 @@ const checks: ReadonlyArray<Check> = [
         const viaEntry = (args: ReadonlyArray<string>) =>
           w.okViaEntry(ensureRuntime(args), { cwd: repo, env, bin: wrapper })
 
-        const row = (id: string) => {
-          const db = readDb(path.join(w.vibestHome, "vibest.db"))
+        const sessionRow = (id: string) =>
+          row<Row>(w, `SELECT s.id, s.harness_session_id, s.pid, s.version FROM ${SESSIONS} s WHERE s.id = ?`, id)
 
-          try {
-            return db
-              .query<Row, [string]>(
-                `SELECT s.id, s.harness_session_id, s.pid, s.version FROM ${SESSIONS} s WHERE s.id = ?`,
-              )
-              .get(id)
-          } finally {
-            db.close()
-          }
-        }
-
-        await w.stopDaemon()
-        await ok(["daemon"])
+        await w.stopServer()
+        await ok(["server", "start"])
         await w.entry({ cwd: repo, session, processEnv: env })
 
         const id = (
@@ -433,26 +393,23 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "the subagent reports the old integration and its conversation",
           () => {
-            const r = row(id)
+            const r = sessionRow(id)
 
             return r?.version === old && r.pid !== null && r.harness_session_id !== null
           },
           120_000,
         )
-        const before = row(id)!
+        const before = sessionRow(id)!
 
         const processOf = () =>
           rows<{ process: number }>(w, "SELECT process_id AS process FROM session WHERE id = ?", id)[0]?.process
 
         const oldProcess = processOf()
         const pane = paneOf(w, id)
-        const daemonBefore = await w.daemonPid()
+        const serverBefore = await w.serverPid()
 
         await point(binary)
-        const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "daemon", "restart"]
-        const r = await w.run(repo, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
-        const out = r.stdout.replace(/\r/g, "")
-        expect(r.code === 0, `vibest daemon restart exited ${r.code}: ${out}${r.stderr}`)
+        const out = await restart(repo)
         expect(
           /Restart (it|these \d+ agents) in place and continue (its conversation|their conversations)\? \[Y\/n\]/.test(
             out,
@@ -461,12 +418,12 @@ const checks: ReadonlyArray<Check> = [
             out.includes(id),
           `the subagent was not offered for a restart: ${out}`,
         )
-        const daemonAfter = await w.daemonPid()
-        expect(daemonAfter !== undefined && daemonAfter !== daemonBefore, `vibestd ${daemonBefore} -> ${daemonAfter}`)
+        const serverAfter = await w.serverPid()
+        expect(serverAfter !== undefined && serverAfter !== serverBefore, `vibestd ${serverBefore} -> ${serverAfter}`)
         await until(
           "the subagent restarted on this integration",
           () => {
-            const now = row(id)
+            const now = sessionRow(id)
 
             return now?.pid != null && now.pid !== before.pid && now.version !== old && now.version !== null
           },
@@ -474,8 +431,8 @@ const checks: ReadonlyArray<Check> = [
         )
         expect(!alive(before.pid!), `the subagent's old harness ${before.pid} still runs`)
         expect(
-          row(id)?.harness_session_id === before.harness_session_id,
-          `the conversation changed: ${before.harness_session_id} -> ${row(id)?.harness_session_id}`,
+          sessionRow(id)?.harness_session_id === before.harness_session_id,
+          `the conversation changed: ${before.harness_session_id} -> ${sessionRow(id)?.harness_session_id}`,
         )
         expect(paneOf(w, id) === pane, `the subagent's pane changed: ${pane} -> ${paneOf(w, id)}`)
         expect(processOf() !== oldProcess, `the restarted subagent is still process ${oldProcess}`)
@@ -529,9 +486,9 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-claude",
     covers: ["D7"],
     title:
-      "vibest daemon restart onto another vibest restarts an old Claude subagent in place during its first execution: it resumes the same conversation in the same pane and completes the execution",
+      "vibest server restart onto another vibest restarts an old Claude subagent in place during its first execution: it resumes the same conversation in the same pane and completes the execution",
     run: async (w) => {
-      for (const bin of ["claude", "pi", "herdr", "python3"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("claude", "pi", "herdr", "python3")
       const TASK = "first-execution-of-u6-claude"
       const DONE = "done-u6-claude"
       const CONTINUE = "continue the interrupted work"
@@ -555,7 +512,7 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         const repo = await project(w, "crestart")
-        const { old, wrapper, point, env } = await oldInstall(w, "crestart")
+        const { old, wrapper, point, env, restart } = await oldInstall(w, "crestart")
 
         const ok = async (args: ReadonlyArray<string>) => {
           const r = await w.run(repo, [wrapper, ...ensureRuntime(args)], { env, timeoutMs: 60_000 })
@@ -564,22 +521,11 @@ const checks: ReadonlyArray<Check> = [
           return r.stdout
         }
 
-        const row = (id: string) => {
-          const db = readDb(path.join(w.vibestHome, "vibest.db"))
+        const sessionRow = (id: string) =>
+          row<Row>(w, `SELECT s.id, s.harness_session_id, s.pid, s.version FROM ${SESSIONS} s WHERE s.id = ?`, id)
 
-          try {
-            return db
-              .query<Row, [string]>(
-                `SELECT s.id, s.harness_session_id, s.pid, s.version FROM ${SESSIONS} s WHERE s.id = ?`,
-              )
-              .get(id)
-          } finally {
-            db.close()
-          }
-        }
-
-        await w.stopDaemon()
-        await ok(["daemon"])
+        await w.stopServer()
+        await ok(["server", "start"])
         await w.entry({ cwd: repo, session, processEnv: env })
 
         const id = (
@@ -609,20 +555,17 @@ const checks: ReadonlyArray<Check> = [
         await until(
           "the Claude subagent on the old integration, mid-way through its first execution",
           () => {
-            const r = row(id)
+            const r = sessionRow(id)
 
             return r?.version === old && r.pid !== null && r.harness_session_id !== null && held > 0 && accepted()
           },
           120_000,
         )
-        const before = row(id)!
+        const before = sessionRow(id)!
         const pane = paneOf(w, id)
 
         await point(binary)
-        const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "daemon", "restart"]
-        const r = await w.run(repo, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
-        const out = r.stdout.replace(/\r/g, "")
-        expect(r.code === 0, `vibest daemon restart exited ${r.code}: ${out}${r.stderr}`)
+        const out = await restart(repo)
         expect(
           out.includes("Restarting ") && out.includes(id),
           `the Claude subagent was not offered for a restart: ${out}`,
@@ -645,7 +588,7 @@ const checks: ReadonlyArray<Check> = [
             `${e.message}; its executions: ${JSON.stringify(outcomes())}\nvibestd.log:\n${log.slice(-4000)}`,
           )
         })
-        const after = row(id)
+        const after = sessionRow(id)
         expect(
           after?.pid != null && after.pid !== before.pid && after.version !== old,
           `the subagent did not restart on this integration: ${JSON.stringify(after)}`,
@@ -676,7 +619,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "vibest update run by a Claude entry session (fake model) is refused: the tool result says it is for the user, the session keeps running on the same process and conversation, and nothing is installed or restarted",
     run: async (w) => {
-      for (const bin of ["herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("herdr", "claude")
       const session = `${w.herdrSession}-cupdate`
       const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
       const UPDATE = "Run vibest update --yes now."
@@ -715,22 +658,13 @@ const checks: ReadonlyArray<Check> = [
           version: string | null
         }
 
-        const entryId = () => {
-          const db = readDb(path.join(w.vibestHome, "vibest.db"))
-
-          try {
-            return (
-              db
-                .query<EntryRow, [string]>(
-                  `SELECT id, harness_session_id AS conversation, runtime, pid, version
+        const entryId = () =>
+          row<EntryRow>(
+            w,
+            `SELECT id, harness_session_id AS conversation, runtime, pid, version
                    FROM ${SESSIONS} s WHERE agent_type = 'coordinator' AND ended_at IS NULL AND directory = ?`,
-                )
-                .get(repo) ?? undefined
-            )
-          } finally {
-            db.close()
-          }
-        }
+            repo,
+          )
 
         const pane = () => ((JSON.parse(entryId()?.runtime ?? "{}") as { id?: string }).id ?? "").split("/")[1] ?? ""
 
@@ -747,8 +681,8 @@ const checks: ReadonlyArray<Check> = [
           throw new Error(`${e.message}; row ${JSON.stringify(entryId())}; screen:\n${await screen()}\n${await log()}`)
         }
 
-        await w.stopDaemon()
-        await vibest(["daemon"])
+        await w.stopServer()
+        await vibest(["server", "start"])
         await w.startEntry({
           harness: "claude",
           session,
@@ -803,35 +737,19 @@ const checks: ReadonlyArray<Check> = [
         w,
         { name: "limit", limited: (p) => p.startsWith("/v1/") },
         async ({ id, seen, row, status, pane: paneNow, log }) => {
-          const notices = () => {
-            const db = readDb(path.join(w.vibestHome, "vibest.db"))
+          const notices = () =>
+            rows<{ content: string }>(
+              w,
+              `SELECT content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest' ORDER BY id`,
+              id,
+            ).map((r) => r.content)
 
-            try {
-              return db
-                .query<{ content: string }, [string]>(
-                  `SELECT content FROM inbox WHERE about_session_id = ? AND sender_type = 'vibest' ORDER BY id`,
-                )
-                .all(id)
-                .map((r) => r.content)
-            } finally {
-              db.close()
-            }
-          }
-
-          const kinds = () => {
-            const db = readDb(path.join(w.vibestHome, "vibest.db"))
-
-            try {
-              return db
-                .query<{ kind: string | null }, [string]>(
-                  `SELECT failure_kind AS kind FROM execution WHERE session_id = ? ORDER BY id`,
-                )
-                .all(id)
-                .map((r) => r.kind)
-            } finally {
-              db.close()
-            }
-          }
+          const kinds = () =>
+            rows<{ kind: string | null }>(
+              w,
+              `SELECT failure_kind AS kind FROM execution WHERE session_id = ? ORDER BY id`,
+              id,
+            ).map((r) => r.kind)
 
           const fail = async (e: Error) => {
             throw new Error(

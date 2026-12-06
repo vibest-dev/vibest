@@ -1,67 +1,18 @@
 import childProcess from "node:child_process"
 import fs from "node:fs"
-import http from "node:http"
 import os from "node:os"
 import path from "node:path"
 
 import { PROTOCOL } from "@vibest/schema/version"
-import { afterAll, assert, beforeAll, describe, it } from "vitest"
+import { hookServer } from "@vibest/testkit/hook-server"
+import { assert, describe, it } from "vitest"
 
 import pkg from "../package.json" with { type: "json" }
 import { files } from "../src/plugin.ts"
 
-interface Recorded {
-  readonly method: string
-  readonly path: string
-  readonly headers: http.IncomingHttpHeaders
-  readonly body: string
-}
-
 describe("@vibest/harness-cursor", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-cursor-"))
-
-  for (const [name, text] of Object.entries(files)) {
-    fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
-    fs.writeFileSync(path.join(dir, name), text)
-  }
-
-  const sockPath = path.join(dir, "vibest.sock")
-  const recorded: Array<Recorded> = []
-
-  let responder: (req: Recorded) => { readonly status: number; readonly body?: string } = () => ({
-    status: 204,
-  })
-
-  const server = http.createServer((req, res) => {
-    const chunks: Array<Buffer> = []
-    req.on("data", (chunk: Buffer) => chunks.push(chunk))
-    req.on("end", () => {
-      const entry: Recorded = {
-        method: req.method ?? "",
-        path: req.url ?? "",
-        headers: req.headers,
-        body: Buffer.concat(chunks).toString("utf8"),
-      }
-
-      recorded.push(entry)
-      const reply = responder(entry)
-      res.writeHead(reply.status, reply.body === undefined ? {} : { "content-type": "application/json" })
-      res.end(reply.body ?? "")
-    })
-  })
-
-  beforeAll(
-    () =>
-      new Promise<void>((resolve, reject) => {
-        server.once("error", reject)
-        server.listen(sockPath, () => resolve())
-      }),
-  )
-
-  afterAll(async () => {
-    await new Promise<void>((resolve) => server.close(() => resolve()))
-    fs.rmSync(dir, { recursive: true, force: true })
-  })
+  const { dir, recorded, respond } = hookServer(files, "vibest-cursor-")
+  const cli = path.join(import.meta.dirname, "../../cli/dist/vibest")
 
   const run = (event: string, env: Record<string, string>, stdin = "{}", index = 0) =>
     new Promise<{ readonly code: number; readonly stdout: string; readonly stderr: string }>((resolve, reject) => {
@@ -69,7 +20,7 @@ describe("@vibest/harness-cursor", () => {
 
       const child = childProcess.spawn("sh", ["-c", hooks[event]![index]!.command], {
         cwd: dir,
-        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", VIBEST_HOME: dir, ...env },
+        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", VIBEST_HOME: dir, VIBEST_CLI: cli, ...env },
         stdio: ["pipe", "pipe", "pipe"],
       })
 
@@ -96,7 +47,7 @@ describe("@vibest/harness-cursor", () => {
 
   it("posts preToolUse to /api/hook/cursor/guard with full headers and returns allow or deny", async () => {
     recorded.length = 0
-    responder = () => ({ status: 200, body: '{"permission":"allow"}' })
+    respond(() => ({ status: 200, body: '{"permission":"allow"}' }))
     const allowBody = '{"tool_name":"Shell","tool_input":{"command":"git status"}}'
     const allowed = await run("preToolUse", agent, allowBody)
     assert.deepStrictEqual(allowed, { code: 0, stdout: '{"permission":"allow"}', stderr: "" })
@@ -113,7 +64,7 @@ describe("@vibest/harness-cursor", () => {
 
     recorded.length = 0
     const deny = '{"permission":"deny","user_message":"no","agent_message":"no"}'
-    responder = () => ({ status: 200, body: deny })
+    respond(() => ({ status: 200, body: deny }))
     const denied = await run("preToolUse", agent, '{"tool_name":"Shell"}')
     assert.deepStrictEqual(denied, { code: 0, stdout: deny, stderr: "" })
   })
@@ -121,24 +72,24 @@ describe("@vibest/harness-cursor", () => {
   it("retries guard on HTTP 503 during handover and fails closed when vibestd is unreachable or rejects", async () => {
     recorded.length = 0
     let attempts = 0
-    responder = () => {
+    respond(() => {
       attempts++
 
       return attempts < 3
         ? { status: 503, body: '{"error":"stopping"}' }
         : { status: 200, body: '{"permission":"allow"}' }
-    }
+    })
 
     const recovered = await run("preToolUse", agent, '{"tool_name":"Shell"}')
     assert.deepStrictEqual(recovered, { code: 0, stdout: '{"permission":"allow"}', stderr: "" })
     assert.strictEqual(recorded.length, 3)
 
     recorded.length = 0
-    responder = () => ({ status: 409, body: '{"error":"protocol mismatch"}' })
+    respond(() => ({ status: 409, body: '{"error":"protocol mismatch"}' }))
     const mismatch = await run("preToolUse", agent, '{"tool_name":"Shell"}')
     assert.strictEqual(mismatch.code, 2)
     assert.strictEqual(mismatch.stdout, "")
-    assert.include(mismatch.stderr, "vibest guard failed")
+    assert.strictEqual(mismatch.stderr, "vibest harness hook failed (HTTP 409); the tool call is refused.")
     assert.strictEqual(recorded.length, 1)
 
     const missingHome = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-cursor-missing-"))
@@ -147,6 +98,7 @@ describe("@vibest/harness-cursor", () => {
       const unreachable = await run("preToolUse", { ...agent, VIBEST_HOME: missingHome }, '{"tool_name":"Shell"}')
       assert.strictEqual(unreachable.code, 2)
       assert.strictEqual(unreachable.stdout, "")
+      assert.strictEqual(unreachable.stderr, "vibestd unreachable; the tool call is refused.")
       assert.include(fs.readFileSync(path.join(missingHome, "vibestd.log"), "utf8"), "did not reach vibestd")
     } finally {
       fs.rmSync(missingHome, { recursive: true, force: true })
@@ -161,7 +113,7 @@ describe("@vibest/harness-cursor", () => {
     )
 
     recorded.length = 0
-    responder = () => ({ status: 204 })
+    respond(() => ({ status: 204 }))
     const start = '{"hook_event_name":"sessionStart","conversation_id":"c1"}'
     assert.strictEqual((await run("sessionStart", agent, start, 0)).code, 0)
     assert.strictEqual((await run("sessionStart", agent, start, 1)).code, 0)

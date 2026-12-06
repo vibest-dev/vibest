@@ -16,6 +16,7 @@ import { Headers, HttpServerRequest } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 
 import { VIBEST_NAMESPACE } from "../codemode/vibest-api-tools.ts"
+import { agentOutput } from "./agent-output.ts"
 import * as CallerChecks from "./caller.ts"
 
 const FORWARDED_CALLER_HEADERS = [
@@ -76,7 +77,7 @@ export const CodeModeHandler = HttpApiBuilder.group(VibestApi, "server.codemode"
             ...(allowedExternalServers !== undefined && { allowedExternalServers }),
           })
 
-          return yield* toolOutput.truncateExecutionResult(result)
+          return yield* toolOutput.truncateExecutionResult(result, yield* agentOutput)
         }),
       )
       .handle("codemode.declarations", ({ query }) =>

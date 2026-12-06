@@ -4,7 +4,7 @@ import path from "node:path"
 import { Predicate, type Schema } from "effect"
 
 import type { Check } from "../check.ts"
-import { binary, checkout, expect, row, Skip, until, type World } from "../world.ts"
+import { binary, checkout, expect, needs, row, until, type World } from "../world.ts"
 import { piShadow } from "../world/shadow.ts"
 
 type Reply = string | { tool: string; input: Schema.JsonObject } | { error: string }
@@ -155,7 +155,7 @@ const statusCore = async (
     readonly worker: (harness: string, flags?: Array<string>) => Promise<string>
   }) => Promise<void>,
 ) => {
-  for (const bin of ["hc", harness, "python3"]) if (!Bun.which(bin)) throw new Skip(bin + " not on PATH")
+  needs("hc", harness, "python3")
   const model = fakeModel()
   const home = path.join(w.root, "home")
 
@@ -255,11 +255,11 @@ const statusCore = async (
     return launched.id
   }
 
-  await w.stopDaemon()
+  await w.stopServer()
 
   try {
     await hc("server", "start")
-    await w.ok(["daemon"], { env })
+    await w.ok(["server", "start"], { env })
     w.ownRuntimes.add("hc")
     await w.entry({
       runtime: "hc",
@@ -271,10 +271,7 @@ const statusCore = async (
     await fs.copyFile(path.join(checkout, "e2e/src/fixtures/status-runtime.ts"), plugin)
     await until(
       "the status-fixture plugin active",
-      async () =>
-        (await w.json<Array<{ id: string; status: string }>>(["plugin", "list"], { env })).some(
-          (p) => p.id === "status-fixture" && p.status === "active",
-        ),
+      async () => (await w.activePlugins({ env })).includes("status-fixture"),
       30_000,
     )
     await body({
@@ -300,7 +297,7 @@ const statusCore = async (
   } finally {
     await w.writeEvidence(path.join(evidence, `${id}-status.json`), JSON.stringify({ model: model.stages }, null, 2))
     model.stop()
-    await w.stopDaemon()
+    await w.stopServer()
     await hc("server", "stop").catch((error) => console.error("Failed to stop isolated herdr-core:", error))
     await w.copyEvidence(path.join(w.root, "status-output"), path.join(evidence, `${id}-pty`))
     await fs.rm(plugin)

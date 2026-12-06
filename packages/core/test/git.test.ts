@@ -1,8 +1,4 @@
 import { assert, describe, it, layer } from "@effect/vitest"
-import { Bus } from "@vibest/core/bus"
-import { Database } from "@vibest/core/database/database"
-import type { NewSession } from "@vibest/core/database/rows"
-import { InboxStore } from "@vibest/core/inbox/store"
 import {
   createIsolatedWorktrees,
   createProject,
@@ -12,16 +8,13 @@ import {
 } from "@vibest/core/project/create"
 import { locateProject, moveProjectHere, resolveProject } from "@vibest/core/project/identity"
 import { ProjectStore } from "@vibest/core/project/store"
-import { Projectors } from "@vibest/core/reactor"
-import { RemoteStore } from "@vibest/core/remote/store"
-import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { copyIncluded, gitState, mainCheckout } from "@vibest/core/worktree"
 import { Git, GIT_CONCURRENCY } from "@vibest/core/worktree/git"
-import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
+import { database, session } from "@vibest/testkit/unit-helpers"
 import { Cause, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, Predicate, type Scope, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
@@ -117,34 +110,6 @@ const failure = <A, E extends { message: string }, R>(effect: Effect.Effect<A, E
     return Option.isSome(error) ? error.value.message : assert.fail(`not a failure: ${exit.cause}`)
   })
 
-const database = (filename: string) =>
-  Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
-    Layer.provideMerge(Database.layer),
-    Layer.provide(Projectors.layer),
-    Layer.provide(Bus.layer),
-    Layer.provide(SessionLive.layer),
-    Layer.provide(Platform.sqlite(filename)),
-  )
-
-const session = (id: string): Omit<NewSession, "projectId"> => ({
-  id,
-  agent: "general",
-  name: "n",
-  harnessId: "pi",
-  provider: null,
-  model: null,
-  harnessSessionId: null,
-  runtime: RUNTIME,
-  terminal: { id: "default" },
-  status: "unknown",
-  startedAt: null,
-  exitedAt: null,
-  executionState: "none",
-  executionPromptedAt: 0,
-  createdAt: 1,
-  lastActive: 1,
-})
-
 describe("git, the live layer: worktree add and remove", () => {
   test(
     "the main checkout from anywhere inside, a linked worktree included; add lists it, remove deletes it, git refuses a dirty one",
@@ -229,7 +194,7 @@ describe("git, the live layer: worktree add and remove", () => {
 
 describe("git, the live layer: reading a worktree's git state", () => {
   test(
-    "takes no index lock, so a spawn's git worktree add at that moment does not fail on index.lock",
+    "takes no index lock, so a run's git worktree add at that moment does not fail on index.lock",
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -505,18 +470,7 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
           const repo = path.join(dir, "a", "repo")
           yield* fs.makeDirectory(repo, { recursive: true })
           yield* sh(repo, "init", "-q", "-b", "main")
-          yield* sh(
-            repo,
-            "-c",
-            "user.email=t@example.com",
-            "-c",
-            "user.name=t",
-            "commit",
-            "-q",
-            "--allow-empty",
-            "-m",
-            "i",
-          )
+          yield* sh(repo, "commit", "-q", "--allow-empty", "-m", "i")
           yield* sh(repo, "remote", "add", "origin", "git@github.com:O/R.git")
           const first = yield* resolve(repo)
           yield* db.session.insertSession(session("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), first.id, { cwd: repo })
@@ -629,18 +583,7 @@ layer(live)("git, the live layer: state, paths, included files and its worktree 
           const repo = path.join(dir, "a", "repo")
           yield* fs.makeDirectory(repo, { recursive: true })
           yield* sh(repo, "init", "-q", "-b", "main")
-          yield* sh(
-            repo,
-            "-c",
-            "user.email=t@example.com",
-            "-c",
-            "user.name=t",
-            "commit",
-            "-q",
-            "--allow-empty",
-            "-m",
-            "i",
-          )
+          yield* sh(repo, "commit", "-q", "--allow-empty", "-m", "i")
           yield* sh(repo, "remote", "add", "origin", "git@github.com:O/R.git")
           const first = yield* resolve(repo)
           const ours = layout.allocationWorktree("repo", "ab12")

@@ -2,27 +2,15 @@ import fs from "node:fs/promises"
 
 import { SqliteClient } from "@effect/sql-sqlite-bun"
 import { assert, describe, it } from "@effect/vitest"
-import { Bus } from "@vibest/core/bus"
-import { Database, SQL_NAMES } from "@vibest/core/database/database"
+import { SQL_NAMES } from "@vibest/core/database/database"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { ProjectStore } from "@vibest/core/project/store"
-import { Projectors } from "@vibest/core/reactor"
-import { RemoteStore } from "@vibest/core/remote/store"
-import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { projectOf, tempDirectory } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
+import { databaseWithSql } from "@vibest/testkit/unit-helpers"
 import { Cause, Context, Deferred, Effect, Exit, Fiber, Layer, Option } from "effect"
 import { SqlClient } from "effect/sql"
-
-const database = (filename: string) =>
-  Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
-    Layer.provideMerge(Database.layer),
-    Layer.provide(Projectors.layer),
-    Layer.provide(Bus.layer),
-    Layer.provide(SessionLive.layer),
-    Layer.provideMerge(Platform.sqlite(filename)),
-  )
 
 const modeOf = (path: string) => Effect.promise(async () => (await fs.stat(path)).mode & 0o777)
 
@@ -37,7 +25,7 @@ describe("SQLite", () => {
     () =>
       Effect.gen(function* () {
         const file = `${yield* tempDirectory("vibest-sqlite-mode-")}/vibest.db`
-        const modesWhileOpen = modes(file).pipe(Effect.provide(database(file)))
+        const modesWhileOpen = modes(file).pipe(Effect.provide(databaseWithSql(file)))
         assert.deepStrictEqual(yield* modesWhileOpen, { db: 0o600, wal: 0o600, shm: 0o600 })
         yield* Effect.gen(function* () {
           const walHolder = Context.get(
@@ -130,14 +118,14 @@ describe("SQLite", () => {
             )
           }
         }
-      }).pipe(Effect.provide(database(file)))
+      }).pipe(Effect.provide(databaseWithSql(file)))
     }).pipe(Effect.provide(Platform.services)),
   )
 
   it.effect("two creates of one never-seen directory are the same project", () =>
     Effect.gen(function* () {
       const file = `${yield* tempDirectory("vibest-sqlite-project-")}/vibest.db`
-      const open = database(file)
+      const open = databaseWithSql(file)
       const createFileFirst = Effect.void.pipe(Effect.provide(open))
       yield* createFileFirst
       const dir = `${file}-repo`
@@ -186,13 +174,13 @@ describe("a vibestd restart", () => {
         assert.deepStrictEqual(yield* db.inbox.claim(sessionId, [row!.id]), [row!.id])
 
         return row!.id
-      }).pipe(Effect.provide(database(file)))
+      }).pipe(Effect.provide(databaseWithSql(file)))
 
       const statuses = yield* Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient
 
         return yield* sql<{ id: number; status: string }>`SELECT id, status FROM inbox WHERE id = ${id}`
-      }).pipe(Effect.provide(database(file)))
+      }).pipe(Effect.provide(databaseWithSql(file)))
 
       assert.deepStrictEqual(
         statuses.map((r) => r.status),

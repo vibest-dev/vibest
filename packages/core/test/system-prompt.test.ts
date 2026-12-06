@@ -54,9 +54,9 @@ describe("systemPrompt: the definition body first, then facts that name the chan
     assert.include(prompt, "a worktree that only you use")
   })
 
-  it("a worktree shared with an earlier session says so with its session id", () => {
-    const prompt = facts({ sharer: "ses_e123456789ab4cde8f01234567" })
-    assert.include(prompt, "shared with session ses_e123456789ab4cde8f01234567")
+  it("a directory another session started in names that session", () => {
+    const prompt = facts({ earlier: "ses_e123456789ab4cde8f01234567" })
+    assert.include(prompt, "the one session ses_e123456789ab4cde8f01234567 started in")
   })
 
   it("every session is told what the two envelopes and the unwrapped text mean", () => {
@@ -83,7 +83,7 @@ describe("systemPrompt: the definition body first, then facts that name the chan
 
     assert.include(
       prompt,
-      "Configured MCP servers in this workspace: context7 (remote), team_kb (local) (inspect tools with `vibest mcp list <server>` or `vibest mcp search <query>`; batch multi-tool calls with `vibest mcp exec`).",
+      "Configured MCP servers in this workspace: context7 (remote), team_kb (local) (inspect tools with `vibest mcp ls <server>` or `vibest mcp search <query>`; batch multi-tool calls with `vibest mcp exec`).",
     )
   })
 
@@ -174,7 +174,6 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
         assert.include(prompt, "Prefer short diffs.")
         assert.include(prompt, "# Project memories\n\n")
         assert.include(prompt, "memories/MEMORY.md")
-        assert.include(prompt, "vibest project search <query> --kind memories")
         assert.include(prompt, curated)
         assert.notInclude(prompt, "# Project instructions")
         assert.notInclude(prompt, "instructions.md")
@@ -478,38 +477,38 @@ describe("projectText: preferences.md and the curated memories/MEMORY.md index i
 })
 
 describe("session facts show the project board", () => {
-  const task = (number: number, status: string, sessions: ReadonlyArray<string> = []) => ({
+  const issue = (number: number, status: string, sessions: ReadonlyArray<string> = []) => ({
     number,
-    title: `task ${number}`,
+    title: `issue ${number}`,
     status,
     sessions,
   })
 
-  it("names the session's own task with the command to keep its status, lists active tasks one per line capped at 15, and counts open attention", () => {
-    const tasks = [
-      task(1, "done", ["a"]),
-      task(2, "backlog"),
-      task(3, "in_progress", ["a"]),
-      ...Array.from({ length: 16 }, (_, i) => task(10 + i, "todo")),
+  it("names the session's own issue with the command to keep its status, lists active issues one per line capped at 15, and counts open attention", () => {
+    const issues = [
+      issue(1, "done", ["a"]),
+      issue(2, "backlog"),
+      issue(3, "in_progress", ["a"]),
+      ...Array.from({ length: 16 }, (_, i) => issue(10 + i, "todo")),
     ]
 
-    const prompt = facts({ board: boardOf("a", tasks, 2) })
+    const prompt = facts({ board: boardOf("a", issues, 2) })
 
     assert.include(
       prompt,
-      "- Task: T-3 (task 3). Keep its status current with `vibest task update 3 --status in_progress|blocked|in_review`",
+      "- Issue: I-3 (issue 3). Keep its status current with `vibest issue update 3 --status in_progress|blocked|in_review`",
     )
-    assert.include(prompt, "\n  - T-3 [in_progress] task 3\n  - T-10 [todo] task 10\n")
-    assert.include(prompt, "  - T-23 [todo] task 23\n  - and 2 more\n")
-    assert.notInclude(prompt, "T-1 ")
-    assert.notInclude(prompt, "T-2 ")
-    assert.include(prompt, "Open attention items waiting on the user: 2 (`vibest attention list`).")
+    assert.include(prompt, "\n  - I-3 [in_progress] issue 3\n  - I-10 [todo] issue 10\n")
+    assert.include(prompt, "  - I-23 [todo] issue 23\n  - and 2 more\n")
+    assert.notInclude(prompt, "I-1 ")
+    assert.notInclude(prompt, "I-2 ")
+    assert.include(prompt, "Open attention items waiting on the user: 2 (`vibest attention ls`).")
   })
 
-  it("an empty board adds no task, board or attention facts", () => {
-    const prompt = facts({ board: boardOf("a", [task(1, "done", ["a"])], 0) })
-    assert.notInclude(prompt, "Task:")
-    assert.notInclude(prompt, "Active project tasks")
+  it("an empty board adds no issue, board or attention facts", () => {
+    const prompt = facts({ board: boardOf("a", [issue(1, "done", ["a"])], 0) })
+    assert.notInclude(prompt, "Issue:")
+    assert.notInclude(prompt, "Active project issues")
     assert.notInclude(prompt, "Open attention items")
   })
 
@@ -518,7 +517,7 @@ describe("session facts show the project board", () => {
     const revision = promptRevision(base)
 
     assert.strictEqual(
-      promptRevision({ ...base, preferences: "p", memories: "m", board: boardOf("a", [task(1, "todo", ["a"])], 3) }),
+      promptRevision({ ...base, preferences: "p", memories: "m", board: boardOf("a", [issue(1, "todo", ["a"])], 3) }),
       revision,
     )
     assert.notStrictEqual(promptRevision({ ...base, system: "NEW BODY\n" }), revision)

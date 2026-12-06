@@ -1,0 +1,270 @@
+import fs from "node:fs/promises"
+import path from "node:path"
+
+import type { Check } from "../check.ts"
+import { ask } from "../fake-model.ts"
+import { alive, expect, row, until } from "../world.ts"
+import { setup, stopVibestd, type Setup } from "./machines.ts"
+
+type Listed = { id: string; state?: string }
+
+const exists = (file: string) =>
+  fs.access(file).then(
+    () => true,
+    () => false,
+  )
+
+const slowStart = (held: string) =>
+  `ctx.session.hook("start.before", (e) => e.prompt.includes("done-slow") ? Effect.sync(() => fs.appendFileSync(${JSON.stringify(held)}, "held\\n")).pipe(Effect.andThen(Effect.sleep("4 seconds"))) : Effect.void)`
+
+const checks: ReadonlyArray<Check> = [
+  {
+    id: "M16-link",
+    title:
+      "the link to mb is cut while B's session.start.before plugin holds a new session: run --machine still prints the shared id with a note that mb did not take it yet, A's ls shows it waiting for machine, and after the link is back B has exactly one session with that id, whose first message and a later send each arrive once",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        const held = path.join(w.root, "slow-start.log")
+        await s.bPlugin("slow-start", slowStart(held))
+        await s.okA(["machine", "add", "mb", "b-host"])
+        const running = w.viaEntry(["run", "--machine", "mb", "pi", "--", ask("slowlink")], { env: s.aEnv, asIs: true })
+        await until("B's plugin holds the start", () => exists(held), 120_000)
+        await s.cut()
+        const ran = await running
+        expect(ran.code === 0, `run --machine while the link was cut: ${ran.code} ${ran.stdout}`)
+        const printed = JSON.parse(ran.stdout) as { id: string; machine?: string; notes?: Array<string> }
+        expect(
+          printed.machine === "mb" && printed.notes?.some((n) => n.includes("mb did not take it yet")) === true,
+          `run --machine printed ${ran.stdout}`,
+        )
+        const waiting = await s.listedOnA(printed.id)
+        expect(
+          waiting.length === 1 && waiting[0]!.state === "waiting for machine",
+          `A's ls while mb is away: ${JSON.stringify(waiting)}`,
+        )
+        await s.reconnect()
+        await until("B has the session", () => s!.copiesOnB(printed.id) === 1, 60_000)
+        await until("the first notice", () => s!.notices(printed.id, "slowlink") === 1, 120_000)
+        await s.okA(["send", printed.id, "--", ask("slowsend")])
+        await until("the sent message's notice", () => s!.notices(printed.id, "slowsend") === 1, 120_000)
+        await Bun.sleep(2_000)
+        expect(
+          s.copiesOnB(printed.id) === 1 &&
+            s.notices(printed.id, "slowlink") === 1 &&
+            s.notices(printed.id, "slowsend") === 1,
+          "a second session or a repeated notice",
+        )
+        const listed = await s.listedOnA(printed.id)
+        expect(
+          listed.length === 1 && listed[0]!.state !== "waiting for machine",
+          `A's ls after mb confirmed: ${JSON.stringify(listed)}`,
+        )
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+  {
+    id: "M16-restart",
+    title:
+      "A's vibestd stops while B's session.start.before plugin holds a new session: once A is started again the run prints the shared id, B has exactly one session with that id, and its first message and a later send each arrive once",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        const held = path.join(w.root, "slow-start.log")
+        await s.bPlugin("slow-start", slowStart(held))
+        await s.okA(["machine", "add", "mb", "b-host"])
+
+        const running = w.viaEntry(["run", "--machine", "mb", "pi", "--", ask("slowrestart")], {
+          env: s.aEnv,
+          asIs: true,
+        })
+
+        await until("B's plugin holds the start", () => exists(held), 120_000)
+        await w.stopServer()
+        await s.okA(["server", "start"])
+        const ran = await running
+        expect(ran.code === 0, `run --machine across A's restart: ${ran.code} ${ran.stdout}`)
+        const id = (JSON.parse(ran.stdout) as { id: string }).id
+        await until("B has the session", () => s!.copiesOnB(id) === 1, 60_000)
+        await until("the first notice", () => s!.notices(id, "slowrestart") === 1, 120_000)
+        await s.okA(["send", id, "--", ask("slowsendtwo")])
+        await until("the sent message's notice", () => s!.notices(id, "slowsendtwo") === 1, 120_000)
+        await Bun.sleep(2_000)
+        const onA = row<{ n: number }>(w, "SELECT count(*) AS n FROM session WHERE machine = 'mb'")?.n
+        expect(
+          onA === 1 &&
+            s.copiesOnB(id) === 1 &&
+            s.notices(id, "slowrestart") === 1 &&
+            s.notices(id, "slowsendtwo") === 1,
+          `${onA} sessions on A for mb, a second session on B or a repeated notice`,
+        )
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+  {
+    id: "M17",
+    title:
+      "B refuses a run --machine at a commit of A it does not have: run exits 0 with the id and a note naming the commit, A's entry session gets one notice with the reason, A's ls shows the session as refused, and B starts nothing",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        await s.okA(["machine", "add", "mb", "b-host"])
+        await fs.writeFile(path.join(w.repository, "local.txt"), "only on A\n")
+
+        for (const argv of [
+          ["git", "add", "."],
+          ["git", "commit", "-q", "-m", "local"],
+        ])
+          expect((await w.run(w.repository, argv)).code === 0, argv.join(" "))
+        const commit = (await w.run(w.repository, ["git", "rev-parse", "HEAD"])).stdout.trim()
+        await s.refusedByB("mrefused", commit, "push it and fetch it there")
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+  {
+    id: "M18",
+    title:
+      "with concurrency [{ max: 1 }] on B, a second run --machine waits on B for a slot; it still waits after B's vibestd restarts and A reconnects, starts once the first is archived from A, and its message arrives on A once",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        await fs.writeFile(path.join(s.bEnv.VIBEST_HOME, "vibest.json"), JSON.stringify({ concurrency: [{ max: 1 }] }))
+        await until(
+          "B's vibest doctor to report the limit",
+          async () => /at most 1 live harness process/.test(await s!.okB(["doctor"])),
+          30_000,
+        )
+        await s.okA(["machine", "add", "mb", "b-host"])
+        const first = await s.run("quietslot")
+        await until(
+          "B's first execution completed",
+          () =>
+            s!.bDb<{ n: number }>(
+              "SELECT count(*) AS n FROM execution WHERE session_id = ? AND outcome = 'completed'",
+              first,
+            )?.n === 1,
+          120_000,
+        )
+        const second = await s.run("mqueued")
+
+        const stateOnB = async () =>
+          (JSON.parse(await s!.okB(["ls"])) as { sessions: Array<Listed> }).sessions.find((r) => r.id === second)?.state
+
+        await until("the second waits for a slot on B", async () => (await stateOnB()) === "waiting for a slot", 30_000)
+
+        const pidOfB = async () =>
+          (
+            JSON.parse(
+              (await fs.readFile(path.join(s!.bEnv.VIBEST_HOME, "vibestd.pid"), "utf8").catch(() => "")) || "{}",
+            ) as {
+              pid?: number
+            }
+          ).pid
+
+        const before = await pidOfB()
+        await stopVibestd(s.bEnv.VIBEST_HOME)
+        await until(
+          "B's vibestd back and mb connected",
+          async () => {
+            const pid = await pidOfB()
+
+            return pid !== undefined && pid !== before && alive(pid) && (await s!.machineState()) === "connected"
+          },
+          60_000,
+        )
+        expect((await stateOnB()) === "waiting for a slot", `the second after B's restart: ${await stateOnB()}`)
+        expect(!s.subs.asked("mqueued"), "the second started before a slot was free")
+        await s.okA(["archive", first])
+        await until("the second's notice", () => s!.notices(second, "mqueued") === 1, 120_000)
+        await Bun.sleep(2_000)
+        expect(s.notices(second, "mqueued") === 1, "the second's notice repeated")
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+  {
+    id: "M19",
+    title:
+      "vibest archive of a session on mb while mb is not connected archives it on A at once; B's copy stays until mb is back and is archived then",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        await s.okA(["machine", "add", "mb", "b-host"])
+        const id = await s.run("marchived")
+        await until("the first notice", () => s!.notices(id, "marchived") === 1, 120_000)
+        await s.cut()
+        await s.okA(["archive", id])
+        const endedOnA = row<{ ended: number | null }>(w, "SELECT ended_at AS ended FROM session WHERE id = ?", id)
+        expect(endedOnA?.ended !== null && endedOnA !== undefined, `A's row after archive: ${JSON.stringify(endedOnA)}`)
+
+        const endedOnB = () =>
+          s!.bDb<{ ended: number | null }>("SELECT ended_at AS ended FROM session WHERE id = ?", id)
+
+        expect(endedOnB()?.ended === null, `B archived its copy while away: ${JSON.stringify(endedOnB())}`)
+        await s.reconnect()
+        await until("B archived its copy", () => (endedOnB()?.ended ?? null) !== null, 60_000)
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+  {
+    id: "M20",
+    title:
+      "vibest handoff <id> --machine local for a session on mb is refused with a non-zero exit saying a handoff to another machine is not supported yet; A still records it on mb and mb's process keeps running",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        await s.okA(["machine", "add", "mb", "b-host"])
+        const id = await s.run("mhandoff")
+        await until("the first notice", () => s!.notices(id, "mhandoff") === 1, 120_000)
+        await until(
+          "B's process runs",
+          () =>
+            s!.bDb<{ n: number }>("SELECT count(*) AS n FROM process WHERE session_id = ? AND ended_at IS NULL", id)
+              ?.n === 1,
+          30_000,
+        )
+        const refused = await s.onA(["handoff", id, "--machine", "local"])
+        expect(
+          refused.code !== 0 &&
+            `${refused.stdout}${refused.stderr}`.includes("a handoff to another machine is not supported yet"),
+          `handoff --machine local answered ${refused.code}: ${refused.stdout}${refused.stderr}`,
+        )
+
+        const here = row<{ machine: string }>(w, "SELECT machine FROM session WHERE id = ?", id)
+        expect(here?.machine === "mb", `A's row after the refused handoff: ${JSON.stringify(here)}`)
+
+        const running = s.bDb<{ n: number }>(
+          "SELECT count(*) AS n FROM process WHERE session_id = ? AND ended_at IS NULL",
+          id,
+        )?.n
+
+        expect(running === 1, `${running} live processes on mb after the refused handoff`)
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+]
+
+export default checks

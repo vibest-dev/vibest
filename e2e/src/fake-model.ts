@@ -108,6 +108,20 @@ export const taskIn = (r: AnthropicRequest) =>
 export const piDir = (w: World, name: string, url: string) =>
   piShadow(path.join(w.root, name), w.profile, { fake: { baseUrl: url } })
 
+export const fakePi = async (w: World, name: string) => {
+  const model = heldModel()
+  model.release()
+
+  const dir = await piShadow(
+    path.join(w.root, `pi-${name}`),
+    w.profile,
+    { first: { baseUrl: model.url, models: ["m", "m2"] }, second: { baseUrl: model.url, models: ["m", "m2"] } },
+    { provider: "first", model: "m" },
+  )
+
+  return { model, dir }
+}
+
 export const delegatingModel = (sub: string, options: { readonly heldMs?: number } = {}) => {
   const seen: Array<string> = []
   const answered: Array<{ readonly marker: string; readonly from: number; readonly to: number }> = []
@@ -264,7 +278,12 @@ export const holdsSlowMessageModel = () => {
       const last = text(messages.at(-1))
       const system = text(messages.find((m) => m.role === "system" || m.role === "developer"))
 
-      if (creatorIn(system) === undefined && last.includes("<vibest-agent-message>") && last.includes("done-slow"))
+      const holds =
+        creatorIn(system) === undefined
+          ? last.includes("<vibest-agent-message>") && last.includes("done-slow")
+          : last.includes("done-held")
+
+      if (holds)
         return new Response(
           new ReadableStream({
             start: (c) =>

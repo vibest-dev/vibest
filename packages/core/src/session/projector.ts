@@ -26,10 +26,21 @@ export const layer = Layer.effectDiscard(
       const origin = data.origin
 
       return sql`INSERT INTO session (id, project_id, parent_session_id, agent, name, directory, origin_remote,
-          origin_project, origin_session, created_at, active_at, message_id)
+          origin_project, origin_session, created_at, active_at, message_id, harness, provider, model, runtime, machine,
+          start)
         VALUES (${data.sessionId}, ${data.project}, ${data.parent ?? null}, ${data.agent}, ${data.name},
           ${data.directory}, ${origin?.remote ?? null}, ${origin?.project ?? null}, ${origin?.session ?? null},
-          ${event.created}, ${origin === undefined ? null : event.created}, ${data.messageId ?? null})`
+          ${event.created}, ${origin === undefined ? null : event.created}, ${data.messageId ?? null}, ${data.harness},
+          ${data.provider ?? null}, ${data.model ?? null}, ${data.runtime}, ${data.machine},
+          ${data.start === undefined ? null : JSON.stringify(data.start)})`
+    })
+    yield* bus.project(SessionEvent.Handoff, (event) => {
+      const { data } = event
+
+      return sql`UPDATE session SET harness = ${data.harness}, provider = ${data.provider ?? null},
+          model = ${data.model ?? null}, runtime = ${data.runtime}, machine = ${data.machine},
+          process_id = coalesce(${data.process ?? null}, process_id)
+        WHERE id = ${data.sessionId}`
     })
     yield* bus.project(
       SessionEvent.Renamed,
@@ -63,13 +74,27 @@ export const layer = Layer.effectDiscard(
       active((event) => {
         const { data } = event
 
+        const live = sql<{ n: number }>`SELECT count(*) AS n FROM process
+          WHERE session_id = ${data.sessionId} AND ended_at IS NULL`.pipe(
+          Effect.flatMap(([row]) =>
+            (row?.n ?? 0) > (data.candidate === true ? 1 : 0)
+              ? Effect.die(new Error(`${data.sessionId} already has a live process`))
+              : Effect.void,
+          ),
+        )
+
         return Effect.andThen(
-          sql`INSERT INTO process (id, session_id, harness, provider, model, routing, harness_session_id, runtime, terminal,
+          live,
+          Effect.andThen(
+            sql`INSERT INTO process (id, session_id, harness, provider, model, routing, harness_session_id, runtime, terminal,
               pid, started_at, placed_at)
             VALUES (${data.processId}, ${data.sessionId}, ${data.harness}, ${data.provider ?? null}, ${data.model ?? null},
               ${data.routing === undefined ? null : JSON.stringify(data.routing)}, ${data.resume ?? null}, ${data.runtime},
               ${data.terminal === undefined ? null : canonicalTarget(data.terminal)}, ${data.pid ?? null}, ${event.created}, ${data.terminal === undefined ? null : event.created})`,
-          sql`UPDATE session SET process_id = ${data.processId} WHERE id = ${data.sessionId}`,
+            data.candidate === true
+              ? Effect.void
+              : sql`UPDATE session SET process_id = ${data.processId} WHERE id = ${data.sessionId}`,
+          ),
         )
       }),
     )
@@ -81,7 +106,9 @@ export const layer = Layer.effectDiscard(
         return sql`UPDATE process SET terminal = ${data.terminal === undefined ? sql`terminal` : canonicalTarget(data.terminal)},
             placed_at = ${data.terminal === undefined ? sql`placed_at` : sql`coalesce(placed_at, ${event.created})`},
             pid = coalesce(${data.pid ?? null}, pid),
-            harness_session_id = coalesce(${data.conversation ?? null}, harness_session_id)
+            harness_session_id = coalesce(${data.conversation ?? null}, harness_session_id),
+            integration_version = coalesce(${data.integration?.version ?? null}, integration_version),
+            integration_protocol = coalesce(${data.integration?.protocol ?? null}, integration_protocol)
           WHERE session_id = ${data.sessionId} AND id = ${data.processId}`
       }),
     )
@@ -193,16 +220,19 @@ export const layer = Layer.effectDiscard(
         readonly requestId?: string | undefined
         readonly transferId?: string | undefined
         readonly aboutSessionId?: string | undefined
+        readonly steer?: true | undefined
       },
+      at: number,
     ) => {
       const sender = senderColumns(row.sender)
 
       return sql`INSERT INTO inbox (recipient_session_id, id, sender_type, sender_session_id, sender_agent, sender_title,
           sender_machine, sender_plugin, sender_key, about_session_id, content, request_id, transfer_id, status,
-          sender_execution_id)
+          sender_execution_id, steer, enqueued_at)
         VALUES (${session}, ${id}, ${sender.type}, ${sender.session}, ${sender.agent}, ${sender.title},
           ${sender.machine}, ${sender.plugin}, ${senderKey(row.sender)}, ${row.aboutSessionId ?? null}, ${row.content},
-          ${row.requestId ?? null}, ${row.transferId ?? null}, ${row.status}, ${row.senderExecutionId ?? null})`
+          ${row.requestId ?? null}, ${row.transferId ?? null}, ${row.status}, ${row.senderExecutionId ?? null},
+          ${row.steer === true ? 1 : 0}, ${at})`
     }
 
     yield* bus.project(
@@ -216,7 +246,9 @@ export const layer = Layer.effectDiscard(
     )
     yield* bus.project(
       SessionEvent.InboxEnqueued,
-      active((event) => inboxRow(event.data.sessionId, event.data.messageId, { ...event.data, status: "pending" })),
+      active((event) =>
+        inboxRow(event.data.sessionId, event.data.messageId, { ...event.data, status: "pending" }, event.created),
+      ),
     )
     yield* bus.project(
       SessionEvent.InboxDelivering,

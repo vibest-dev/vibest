@@ -2,11 +2,11 @@
 # Install vibest: curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh
 # The newest stable release; with --beta (sh -s -- --beta), the newest release of either channel, beta or stable.
 #
-# Each version unpacks into its own directory, ~/.local/share/vibest/versions/<version>/ (a single self-contained
-# bin/vibest binary that extracts harness plugins and herdr-plugin/ into ~/.vibest/cache/assets/<version>-<hash>/ on
-# daemon startup), and ~/.local/bin/vibest links to the newest. A running vibestd and its sessions keep the version they
-# started from; the one before the newest and any a running process still uses are kept, older ones are removed. Nothing
-# outside these paths is written.
+# Each version unpacks into its own directory, ~/.local/share/vibest/versions/<version>/ (bin/vibest entrypoint paired
+# with libexec/vibestd, which extracts harness plugins and skills into ~/.vibest/cache/assets/<version>-<hash>/
+# on vibestd startup), and ~/.local/bin/vibest links to the newest. A running vibestd and its sessions keep the version
+# they started from; the one before the newest and any a running process still uses are kept, older ones are removed.
+# Nothing outside these paths is written.
 #   VIBEST_DOWNLOAD_URL  the archives of one release, installed whatever the channel
 #   VIBEST_RELEASES_URL  where the releases are listed (default: https://github.com/vibest-dev/vibest/releases)
 #   VIBEST_INSTALL       instead of ~/.local/share/vibest

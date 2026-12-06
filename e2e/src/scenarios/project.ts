@@ -14,7 +14,7 @@ import {
   subagentFolder,
   type Step,
 } from "../fake-model.ts"
-import { replyOf, binary, expect, herdr, paneOf, row, Skip, until } from "../world.ts"
+import { needs, replyOf, binary, expect, row, runId, until } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 type Info = { directory: string; preferences: string; notes: string; memories: string; artifacts: string }
@@ -37,29 +37,11 @@ const filesExecution =
 
 const checks: ReadonlyArray<Check> = [
   {
-    id: "P2",
-    covers: ["P1"],
-    title: "project search finds text in memories and artifacts files, as kind/path:line: text",
-    run: async (w) => {
-      const info = await w.json<Info>(["project", "get"])
-
-      for (const kind of ["memories", "artifacts"] as const) {
-        await fs.mkdir(path.join(info[kind], "e2e"), { recursive: true })
-        await fs.writeFile(path.join(info[kind], "e2e", `${kind}.md`), `# ${kind}\nneedle-${kind}\n`)
-        const { hits } = await w.json<{ hits: Array<string> }>(["project", "search", `needle-${kind}`, "--kind", kind])
-        expect(
-          hits.some((h) => h.startsWith(`${kind}/e2e/${kind}.md:2:`)),
-          `${kind}: search ${JSON.stringify(hits)}`,
-        )
-      }
-    },
-  },
-  {
     id: "P8",
     title:
       "a Pi entry session, a Pi subagent and a Claude subagent (fake models) each write and read artifacts/<who>.md in the project folder without a permission prompt, and sessions receive bootstrapped or curated memories/MEMORY.md without unindexed topic bodies",
     run: async (w) => {
-      for (const bin of ["pi", "herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr", "claude")
       const results: Record<string, Array<string>> = {}
       const dirs: Record<string, string> = {}
       const systems: Record<string, string> = {}
@@ -99,8 +81,8 @@ const checks: ReadonlyArray<Check> = [
       try {
         const repo = await newRepository(w, "files")
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-files", pi.url)}`
-        await w.daemon()
-        const info = await w.json<Info>(["project", "get"], { cwd: repo })
+        await w.freshServer()
+        const info = await w.api<Info>("/api/project/info", repo)
         await fs.mkdir(info.memories, { recursive: true })
         await fs.writeFile(
           path.join(info.memories, "legacy.md"),
@@ -123,14 +105,10 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(path.join(info.memories, "unindexed.md"), "UNINDEXED_SUMMARY_P8\nUNINDEXED_BODY_P8\n")
 
         const run = async (args: ReadonlyArray<string>) =>
-          (
-            JSON.parse(
-              await w.okViaEntry(["run", ...args, "--session", session, "--", "Work in the project folder."], {
-                cwd: repo,
-                timeoutMs: 60_000,
-              }),
-            ) as { id: string }
-          ).id
+          await runId(w, [...args, "--session", session, "--", "Work in the project folder."], {
+            cwd: repo,
+            timeoutMs: 60_000,
+          })
 
         const subs = {
           pi: await run(["pi", "--env", env]),
@@ -173,9 +151,7 @@ const checks: ReadonlyArray<Check> = [
         for (const sub of ["pi", "claude"] as const) {
           const sys = systems[sub] ?? ""
           expect(
-            sys.includes("# Project memories") &&
-              sys.includes("vibest project search <query> --kind memories") &&
-              sys.includes("- memories/curated.md — curated-index-entry-p8"),
+            sys.includes("# Project memories") && sys.includes("- memories/curated.md — curated-index-entry-p8"),
             `${sub} system prompt missing curated MEMORY.md: ${sys}`,
           )
 
@@ -211,7 +187,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "a moved checkout: vibest project move <old directory> keeps the project id, its repository path, memories and sessions at the new place, and repairs the worktree vibest run made; an unknown old directory is refused",
     run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr")
 
       const sh = async (cwd: string, ...argv: Array<string>) => {
         const r = await w.run(cwd, argv)
@@ -226,7 +202,8 @@ const checks: ReadonlyArray<Check> = [
       await sh(before, "git", "commit", "-q", "--allow-empty", "-m", "init")
       await sh(before, "git", "remote", "add", "origin", "git@example.com:e2e/p7.git")
       const old = await fs.realpath(before)
-      const info = await w.json<Info>(["project", "get"], { cwd: old })
+      await w.ok(["server", "start"])
+      const info = await w.api<Info>("/api/project/info", old)
       await fs.mkdir(info.memories, { recursive: true })
       await fs.writeFile(path.join(info.memories, "a.md"), "kept across the move\n")
       const project = row<{ id: string }>(w, "SELECT project_id AS id FROM project_repository WHERE path = ?", old)
@@ -237,16 +214,14 @@ const checks: ReadonlyArray<Check> = [
       let vibestOwnWorktree = ""
 
       try {
-        await w.daemon()
+        await w.freshServer()
         await w.entry({ cwd: old, session })
         const pi = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-p7", model.url)}`
 
-        const { id } = JSON.parse(
-          await w.okViaEntry(["run", "pi", "--session", session, "--env", pi, "--", ask("p7")], {
-            cwd: old,
-            timeoutMs: 90_000,
-          }),
-        ) as { id: string }
+        const id = await runId(w, ["pi", "--session", session, "--env", pi, "--", ask("p7")], {
+          cwd: old,
+          timeoutMs: 90_000,
+        })
 
         await until("the subagent's answer", async () => (await replyOf(w, id, old)).includes("done-p7"), 90_000)
         vibestOwnWorktree = row<{ d: string }>(w, "SELECT directory AS d FROM session WHERE id = ?", id)?.d ?? ""
@@ -278,7 +253,7 @@ const checks: ReadonlyArray<Check> = [
         row<{ d: string }>(w, "SELECT directory AS d FROM project WHERE id = ?", project!.id)?.d === moved,
         "project.directory is not the new place",
       )
-      const now = await w.json<Info>(["project", "get"], { cwd: moved })
+      const now = await w.api<Info>("/api/project/info", moved)
       expect(now.directory === info.directory, `the project folder is now ${now.directory}, was ${info.directory}`)
       const listed = (await w.json<{ sessions: Array<{ worktree: string }> }>(["ls", "--all"], { cwd: moved })).sessions
       expect(
@@ -296,7 +271,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "vibest ls outside a project lists that project's entry session, and from a git repository that is no project lists nothing, without the CLI running git",
     run: async (w) => {
-      for (const bin of ["pi", "herdr", "git"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr", "git")
       await w.startEntry({ harness: "pi", env: { PI_CODING_AGENT_DIR: w.config.pi } })
       const outside = await fs.mkdtemp(path.join(w.root, "outside-"))
       const log = path.join(w.root, "git-calls")
@@ -323,49 +298,6 @@ const checks: ReadonlyArray<Check> = [
       expect(init.code === 0, init.stderr)
       const none = (JSON.parse(await w.ok(["ls"], { cwd: repo, env })) as { sessions: Array<unknown> }).sessions
       expect(none.length === 0, `ls in a repository that is no project: ${JSON.stringify(none)}`)
-    },
-  },
-
-  {
-    id: "S38",
-    title: "herdr open-entry focuses the entry session's pane through vibestd",
-    run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-      await w.startEntry({ harness: "pi", env: { PI_CODING_AGENT_DIR: w.config.pi } })
-      const context = JSON.stringify({ workspace_cwd: w.repository })
-      const focused = await w.ok(["herdr", "open-entry"], { env: { HERDR_PLUGIN_CONTEXT_JSON: context } })
-      expect(focused.startsWith("focused "), `open-entry: ${focused}`)
-      const socket = path.join(w.home, ".config", "herdr", "sessions", w.herdrSession, "herdr.sock")
-
-      const panes = async () =>
-        ((await herdr(socket, "pane.list", {})) as { panes: Array<{ pane_id: string }> }).panes.map((p) => p.pane_id)
-
-      const entry = (await w.entryOf(w.repository))!
-      await until(
-        "the entry session ready",
-        () =>
-          row<{ ready: number | null }>(
-            w,
-            "SELECT ready_at AS ready FROM process WHERE session_id = ? ORDER BY id DESC LIMIT 1",
-            entry,
-          )?.ready != null,
-        30_000,
-      )
-      const entryPane = paneOf(w, entry)!
-      const before = new Set(await panes())
-      await herdr(socket, "pane.close", { pane_id: entryPane })
-      await until("the entry session pane closed", async () => !(await panes()).includes(entryPane), 15_000)
-
-      const opened = await w.ok(["herdr", "open-entry"], {
-        env: { HERDR_PLUGIN_CONTEXT_JSON: context, HERDR_SOCKET_PATH: socket },
-      })
-
-      expect(opened.startsWith("opened "), `open-entry after quit: ${opened}`)
-      const after = await panes()
-      expect(
-        after.some((id) => !before.has(id)),
-        `no new pane in ${after.join(",")}`,
-      )
     },
   },
   {
@@ -424,27 +356,28 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "P12",
     title:
-      "vibest project archive hides a project from project list (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive until --force archives it",
+      "vibest project archive hides a project from project ls (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive until --force archives it",
     run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr")
 
       type Listed = Array<{ id: string; directory: string; archivedAt: number | null }>
 
       const repo = await fs.realpath(await newRepository(w, "p12"))
-      const info = await w.json<Info>(["project", "get"], { cwd: repo })
+      await w.ok(["server", "start"])
+      const info = await w.api<Info>("/api/project/info", repo)
       await fs.mkdir(info.memories, { recursive: true })
       await fs.writeFile(path.join(info.memories, "kept.md"), "kept across the archive\n")
-      const [project] = (await w.json<Listed>(["project", "list"])).filter((p) => p.directory === repo)
-      expect(project !== undefined, "project list does not show the new project")
+      const [project] = (await w.json<Listed>(["project", "ls"])).filter((p) => p.directory === repo)
+      expect(project !== undefined, "project ls does not show the new project")
 
       const archived = await w.json<{ id: string; archivedSessions: Array<string> }>(["project", "archive"], {
         cwd: repo,
       })
 
       expect(archived.id === project!.id, JSON.stringify(archived))
-      expect(!(await w.json<Listed>(["project", "list"])).some((p) => p.id === project!.id), "archived project listed")
-      const all = (await w.json<Listed>(["project", "list", "--all"])).find((p) => p.id === project!.id)
-      expect(all !== undefined && all.archivedAt !== null, `project list --all: ${JSON.stringify(all)}`)
+      expect(!(await w.json<Listed>(["project", "ls"])).some((p) => p.id === project!.id), "archived project listed")
+      const all = (await w.json<Listed>(["project", "ls", "--all"])).find((p) => p.id === project!.id)
+      expect(all !== undefined && all.archivedAt !== null, `project ls --all: ${JSON.stringify(all)}`)
       expect(
         (await fs.readFile(path.join(info.memories, "kept.md"), "utf8")) === "kept across the archive\n",
         "the project folder changed",
@@ -454,12 +387,12 @@ const checks: ReadonlyArray<Check> = [
 
       try {
         await w.entry({ cwd: repo, session })
-        const back = (await w.json<Listed>(["project", "list"])).find((p) => p.id === project!.id)
+        const back = (await w.json<Listed>(["project", "ls"])).find((p) => p.id === project!.id)
         expect(back?.archivedAt === null, `vibest in the directory did not bring it back: ${JSON.stringify(back)}`)
 
         const refused = await w.vibest(["project", "archive", project!.id], { cwd: repo })
         expect(
-          refused.code !== 0 && refused.stderr.includes("not archived"),
+          refused.code !== 0 && refused.stderr.includes("live sessions"),
           `archive with a live session: ${refused.code} ${refused.stderr}`,
         )
 
@@ -469,7 +402,7 @@ const checks: ReadonlyArray<Check> = [
         })
 
         expect(forced.archivedSessions.length === 1, JSON.stringify(forced))
-        expect(!(await w.json<Listed>(["project", "list"])).some((p) => p.id === project!.id), "forced archive listed")
+        expect(!(await w.json<Listed>(["project", "ls"])).some((p) => p.id === project!.id), "forced archive listed")
       } finally {
         await dropHerdrSession(w, session)
       }

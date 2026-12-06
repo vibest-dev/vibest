@@ -1,9 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Agents } from "@vibest/core/agent/registry"
 import { harnessIdOf } from "@vibest/core/database/rows"
-import { Builtins, makePlugins, PluginLoader, Plugins } from "@vibest/core/plugin"
-import { Hooks } from "@vibest/core/plugin/hooks"
-import { Concurrency } from "@vibest/core/runtime/concurrency"
+import { makePlugins, PluginLoader, Plugins } from "@vibest/core/plugin"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { mainCheckout } from "@vibest/core/worktree"
@@ -17,7 +15,6 @@ import {
   type Registration,
 } from "@vibest/plugin/effect"
 import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
-import { Layout } from "@vibest/schema/layout"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
@@ -25,10 +22,12 @@ import { runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testk
 import { until, yieldToIo } from "@vibest/testkit/observe"
 import * as Platform from "@vibest/testkit/platform"
 import { makeRepository, testLayer, type TestOptions, type TestServices } from "@vibest/testkit/session"
-import { Context, Effect, Fiber, FileSystem, Layer, Option, Path, type Scope, Stream } from "effect"
+import { Effect, Fiber, FileSystem, Layer, Option, Path, type Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
-const spawnInput = (repo: string, extra: { harness?: "pi" | "claude"; model?: string; prompt?: string } = {}) =>
+import { event, supervise } from "./plugin-host.ts"
+
+const runInput = (repo: string, extra: { harness?: "pi" | "claude"; model?: string; prompt?: string } = {}) =>
   Effect.map(projectOf(repo), (projectId) => ({
     machine: { id: "local" },
     agent: "general",
@@ -59,7 +58,7 @@ const sessionRowsAndRuntimeOpens = Effect.gen(function* () {
   return { rows: (yield* sessionStore.listSessions()).length, starts: (yield* herdr.callsTo("open")).length }
 })
 
-describe("plugins: spawn hook", () => {
+describe("plugins: start hook", () => {
   test(
     "P5/P8: the event has the resolved root; writes reach the row and the launch args",
     Effect.gen(function* () {
@@ -69,8 +68,8 @@ describe("plugins: spawn hook", () => {
       const nested = `${repo}/sub`
       yield* (yield* FileSystem.FileSystem).makeDirectory(nested)
 
-      const s = yield* (yield* Session.Service).spawn(
-        yield* spawnInput(yield* mainCheckout(nested), { prompt: "research: how does the cache work?" }),
+      const s = yield* (yield* Session.Service).run(
+        yield* runInput(yield* mainCheckout(nested), { prompt: "research: how does the cache work?" }),
       )
 
       assert.strictEqual(s.harness, "claude")
@@ -107,16 +106,14 @@ describe("plugins: spawn hook", () => {
     Effect.gen(function* () {
       const repo = yield* makeRepository
 
-      const spawning = yield* Effect.forkChild(
-        (yield* Session.Service).spawn(yield* spawnInput(repo, { harness: "pi" })),
-      )
+      const starting = yield* Effect.forkChild((yield* Session.Service).run(yield* runInput(repo, { harness: "pi" })))
 
       yield* until(
         Effect.sync(() => stuckHookEntered.value),
         (x) => x,
       )
       yield* TestClock.adjust("5 seconds")
-      const error = yield* Effect.flip(Fiber.join(spawning))
+      const error = yield* Effect.flip(Fiber.join(starting))
       assert.strictEqual(error._tag, "SessionRefused")
       assert.deepInclude(error, { plugin: "stuck", reason: "plugin stuck timed out after 5s" })
       assert.deepStrictEqual(yield* sessionRowsAndRuntimeOpens, { rows: 0, starts: 0 })
@@ -138,7 +135,7 @@ describe("plugins: spawn hook", () => {
     "a plugin can rewrite the prompt the session receives",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const s = yield* (yield* Session.Service).spawn(yield* spawnInput(yield* makeRepository, { harness: "pi" }))
+      const s = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository, { harness: "pi" }))
       assert.deepStrictEqual(s.trace.at(-1)!.changes, [
         { field: "prompt", from: "do it", to: "do it\n\nRun the tests first." },
       ])
@@ -152,7 +149,7 @@ describe("plugins: spawn hook", () => {
     "a JS plugin that returns undefined for the prompt or the machine changes neither; its other fields apply",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const s = yield* (yield* Session.Service).spawn(yield* spawnInput(yield* makeRepository, { harness: "pi" }))
+      const s = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository, { harness: "pi" }))
       assert.deepStrictEqual(s.trace.at(-1)!.changes, [{ field: "model", to: "m" }])
       yield* until(herdr.callsTo("open"), (c) => c.length > 0)
       assert.include((yield* herdr.callsTo("open"))[0]!.argv.at(-1), "do it")
@@ -170,12 +167,12 @@ describe("plugins: spawn hook", () => {
     "P8/P14: an unknown harness written by a plugin is refused, naming it; one that unsets the harness leaves NoHarnessChosen",
     Effect.gen(function* () {
       const repo = yield* makeRepository
-      const error = yield* Effect.flip((yield* Session.Service).spawn(yield* spawnInput(repo)))
+      const error = yield* Effect.flip((yield* Session.Service).run(yield* runInput(repo)))
       assert.strictEqual(error._tag, "HarnessUnavailable")
       assert.include(error.message, "vim")
       assert.include(error.message, "editor")
       assert.deepStrictEqual(yield* sessionRowsAndRuntimeOpens, { rows: 0, starts: 0 })
-      const unset = yield* Effect.flip((yield* Session.Service).spawn(yield* spawnInput(repo, { prompt: "unset" })))
+      const unset = yield* Effect.flip((yield* Session.Service).run(yield* runInput(repo, { prompt: "unset" })))
       assert.strictEqual(unset._tag, "NoHarnessChosen")
       assert.include(unset.message, "no harness to inherit")
     }),
@@ -193,7 +190,7 @@ describe("plugins: spawn hook", () => {
       assert.include(byId("broken")[0]!.error, "setup boom")
       assert.deepInclude(byId("ok")[0], { id: "ok", status: "active", calls: 0 })
       assert.deepInclude(byId("ok")[1], { id: "ok", status: "failed", error: "Duplicate plugin ID: ok" })
-      yield* (yield* Session.Service).spawn(yield* spawnInput(yield* makeRepository, { harness: "pi" }))
+      yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository, { harness: "pi" }))
       assert.deepInclude(
         (yield* plugins.list).find((q) => q.id === "ok")!,
         { calls: 1, changed: 1, crashed: 0 },
@@ -224,7 +221,7 @@ describe("plugins: spawn hook", () => {
   test(
     "old and unknown hook names fail the plugin's setup instead of running at startup",
     Effect.gen(function* () {
-      const s = yield* (yield* Session.Service).spawn(yield* spawnInput(yield* makeRepository, { harness: "pi" }))
+      const s = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository, { harness: "pi" }))
       assert.deepStrictEqual(
         s.trace.map((t) => [t.plugin, t.outcome]),
         [
@@ -248,15 +245,15 @@ describe("plugins: spawn hook", () => {
         ],
       )
       const supported = "session.start.before, session.tool.execute.before"
-      assert.include(listed[3]!.error, `unsupported hook "session.session.spawn"; supported: ${supported}`)
-      assert.include(listed[4]!.error, `unsupported hook "session.worker.spawn"`)
+      assert.include(listed[3]!.error, `unsupported hook "session.session.launch"; supported: ${supported}`)
+      assert.include(listed[4]!.error, `unsupported hook "session.worker.launch"`)
       assert.include(listed[5]!.error, `unsupported hook "session.session.start"`)
       assert.include(listed[6]!.error, `unsupported hook "session.toString"`)
     }),
     {
       plugins: [
-        stale("session", "session.spawn"),
-        stale("worker", "worker.spawn"),
+        stale("session", "session.launch"),
+        stale("worker", "worker.launch"),
         stale("typo", "session.start"),
         stale("proto", "toString"),
         write("current", () => ({ model: "m" })),
@@ -392,42 +389,10 @@ export default Plugin.define({ id: ${JSON.stringify(id)}, effect: (ctx) => ctx.s
 `
 
 const loaded = (dir: string) =>
-  Plugins.layer.pipe(
-    Layer.provide(Layer.succeed(PluginLoader, { ...Platform.makePluginLoader(), prepare: Effect.void })),
-    Layer.provide(Layer.succeed(Builtins, [])),
-    Layer.provide(subscriptionsLayer),
-    Layer.provide(harnessesLayer()),
-    Layer.provide(Layer.effect(Layout, Layout.make(dir))),
-    Layer.provide(runtimesLayer),
-    Layer.provide(Agents.layer),
-    Layer.provide(memoryPluginHost),
-    Layer.provide(Hooks.layer),
-    Layer.provide(Concurrency.layer),
-    Layer.build,
-    Effect.map(Context.get(Plugins.Service)),
-  )
+  supervise(dir, Layer.succeed(PluginLoader, { ...Platform.makePluginLoader(), prepare: Effect.void }), [])
 
 const settledAfterLoad = (dir: string) =>
   loaded(dir).pipe(Effect.tap((plugins) => until(plugins.settled, (activated) => activated)))
-
-const event = {
-  project: "/r",
-  agent: "general",
-  parentSessionId: undefined,
-  prompt: "p",
-  harness: undefined,
-  provider: undefined,
-  model: undefined,
-  machine: { id: "local" },
-  runtime: undefined,
-  parentRuntime: undefined,
-  machines: [],
-  harnesses: [
-    { harness: "pi", available: true },
-    { harness: "claude", available: true },
-    { harness: "cursor", available: true },
-  ],
-}
 
 const loadingFixture = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
@@ -543,8 +508,8 @@ describe("plugins: event.subscribe", () => {
       const repo = yield* makeRepository
       const sessions = yield* Session.Service
       yield* yieldToIo
-      yield* sessions.spawn(yield* spawnInput(repo, { harness: "pi" }))
-      const second = yield* sessions.spawn(yield* spawnInput(repo, { harness: "pi" }))
+      yield* sessions.run(yield* runInput(repo, { harness: "pi" }))
+      const second = yield* sessions.run(yield* runInput(repo, { harness: "pi" }))
       assert.deepStrictEqual(held, [])
       release()
       yield* until(

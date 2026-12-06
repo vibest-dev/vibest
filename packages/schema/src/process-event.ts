@@ -10,6 +10,7 @@ const Text = Schema.NonEmptyString
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
 const Base = { sessionId: Text, processId: PositiveInt }
+const Integration = Schema.Struct({ version: Text, protocol: Schema.Int })
 const options = { durable: { aggregate: "sessionId", version: 1 } } as const
 
 export const Started = Event.durable({
@@ -25,6 +26,7 @@ export const Started = Event.durable({
     runtime: Text,
     terminal: optional(TerminalTarget),
     pid: optional(PositiveInt),
+    candidate: optional(Schema.Literal(true)),
   },
 })
 
@@ -38,6 +40,7 @@ export const Updated = Event.durable({
     terminal: optional(TerminalTarget),
     pid: optional(PositiveInt),
     conversation: optional(Text),
+    integration: optional(Integration),
   },
 })
 
@@ -49,7 +52,7 @@ export const Ready = Event.durable({
   schema: {
     ...Base,
     pid: optional(PositiveInt),
-    integration: optional(Schema.Struct({ version: Text, protocol: Schema.Int })),
+    integration: optional(Integration),
   },
 })
 
@@ -62,6 +65,7 @@ export const Ended = Event.durable({
     ...Base,
     reason: ProcessEndReason,
     by: optional(Sender),
+    failure: optional(Text),
   },
 })
 

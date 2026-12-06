@@ -21,6 +21,17 @@ const MACHINE = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 const ITEM = "7c1e2d3f-4a5b-4c6d-9e7f-8a9b0c1d2e3f"
 const ITEM_2 = "2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e"
 
+const mainCreated = {
+  sessionId: MAIN,
+  project: P,
+  agent: "main",
+  name: "main",
+  directory: "",
+  harness: "claude",
+  runtime: "herdr",
+  machine: "",
+} as const
+
 const memory = () => Layer.fresh(Projectors.replay.pipe(Layer.provideMerge(memorySqlite)))
 
 const ledger = Effect.gen(function* () {
@@ -55,7 +66,16 @@ const story = Effect.gen(function* () {
       )
       yield* emit(
         SessionEvent.Created,
-        { sessionId: MAIN, project: P, agent: "main", name: "main", directory: "" },
+        {
+          sessionId: MAIN,
+          project: P,
+          agent: "main",
+          name: "main",
+          directory: "",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
+        },
         { at: 210 },
       )
       yield* emit(SessionEvent.DirectoryChanged, { sessionId: MAIN, directory: "/w/app" }, { at: 212 })
@@ -86,7 +106,17 @@ const story = Effect.gen(function* () {
 
       yield* emit(
         SessionEvent.Created,
-        { sessionId: SUB, project: P, agent: "subagent", name: "tests", directory: "/w/app/wt", parent: MAIN },
+        {
+          sessionId: SUB,
+          project: P,
+          agent: "subagent",
+          name: "tests",
+          directory: "/w/app/wt",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
+          parent: MAIN,
+        },
         { at: 300 },
       )
 
@@ -185,6 +215,9 @@ const story = Effect.gen(function* () {
           agent: "subagent",
           name: "remote",
           directory: "/src/app",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
           origin: { remote: PEER, project: OTHER_PROJECT, session: MAIN },
         },
         { at: 500 },
@@ -462,6 +495,9 @@ describe("projectors", () => {
             agent: "subagent",
             name: "s",
             directory: "",
+            harness: "claude",
+            runtime: "herdr",
+            machine: "",
           })
 
           const id = 1
@@ -763,13 +799,7 @@ describe("bus", () => {
       yield* bus.transaction(
         Effect.gen(function* () {
           yield* bus.publish(ProjectEvent.Created, { projectId: P, repositories: [] })
-          yield* bus.publish(SessionEvent.Created, {
-            sessionId: MAIN,
-            project: P,
-            agent: "main",
-            name: "main",
-            directory: "",
-          })
+          yield* bus.publish(SessionEvent.Created, mainCreated)
           yield* bus.publish(SessionEvent.Renamed, { sessionId: MAIN, name: "again" })
         }),
       )
@@ -786,13 +816,7 @@ describe("bus", () => {
       yield* bus.transaction(
         Effect.gen(function* () {
           yield* bus.publish(ProjectEvent.Created, { projectId: P, repositories: [] })
-          yield* bus.publish(SessionEvent.Created, {
-            sessionId: MAIN,
-            project: P,
-            agent: "main",
-            name: "main",
-            directory: "",
-          })
+          yield* bus.publish(SessionEvent.Created, mainCreated)
           yield* bus.publish(SessionEvent.InboxEnqueued, {
             sessionId: MAIN,
             messageId: 1,
@@ -833,13 +857,7 @@ describe("bus", () => {
       yield* bus.transaction(
         Effect.gen(function* () {
           yield* bus.publish(ProjectEvent.Created, { projectId: P, repositories: [] })
-          yield* bus.publish(SessionEvent.Created, {
-            sessionId: MAIN,
-            project: P,
-            agent: "main",
-            name: "main",
-            directory: "",
-          })
+          yield* bus.publish(SessionEvent.Created, mainCreated)
           yield* bus.publish(ProcessEvent.Started, {
             sessionId: MAIN,
             processId: 1,
