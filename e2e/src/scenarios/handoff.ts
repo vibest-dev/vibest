@@ -130,7 +130,7 @@ const checks: ReadonlyArray<Check> = [
 
         const refused = await s.handoff(id, "--harness", "pi", "--model", "s72-no-such-model")
         expect(
-          refused.code !== 0 && refused.stderr.includes("pi"),
+          refused.code !== 0 && refused.stderr.includes("s72-no-such-model"),
           `a handoff to an unlisted Pi model answered ${refused.code}: ${refused.stdout}${refused.stderr}`,
         )
         const live = processes(w, id).filter((p) => p.ended === null)

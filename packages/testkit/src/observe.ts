@@ -65,16 +65,19 @@ export const writeEnd = (id: string, harness: string, payload: Schema.JsonObject
 
     const bound = Predicate.isNumber(named) || harness !== "pi" ? named : yield* sessionStore.openExecution(id)
 
+    const grokStop = () => {
+      const event = { hook_event_name: "Stop", reason: "end_turn", ...payload }
+
+      return "lastAssistantMessage" in payload || !Predicate.isString(payload.text)
+        ? event
+        : { ...event, lastAssistantMessage: payload.text }
+    }
+
     const withHook =
       harness === "agy" && payload.hookEventName === undefined
         ? { hookEventName: "Stop", ...payload }
         : harness === "grok" && payload.hook_event_name === undefined
-          ? {
-              hook_event_name: "Stop",
-              reason: "end_turn",
-              ...payload,
-              lastAssistantMessage: Predicate.isString(payload.text) ? payload.text : "",
-            }
+          ? grokStop()
           : (harness === "pi" || harness.endsWith("-pi")) && payload.type === undefined
             ? { type: "agent_settled", ...payload }
             : payload

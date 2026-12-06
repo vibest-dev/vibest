@@ -24,12 +24,6 @@ const claudeStatus = JSON.stringify({
   email: "a@b.c",
 })
 
-const claudeBody = {
-  five_hour: { utilization: 4, resets_at: "2026-10-31T17:20:00.296129+00:00" },
-  seven_day: { utilization: 100, resets_at: "2026-11-01T21:00:00.296147+00:00" },
-  seven_day_opus: null,
-}
-
 interface Spawned {
   readonly command: string
   readonly args: ReadonlyArray<string>
@@ -53,13 +47,9 @@ const fakeMachine = (options: {
   readonly installed: ReadonlyArray<string>
   readonly commands: Readonly<Record<string, string>>
   readonly commandsThatNeverExit?: ReadonlyArray<string>
-  readonly http?: Readonly<Record<string, { readonly status: number; readonly body: unknown }>>
-  readonly httpHang?: ReadonlyArray<string>
   readonly home: string
-  readonly fileSystem?: FileSystem.FileSystem
 }) => {
   const spawned: Array<Spawned> = []
-  const requests: Array<{ readonly url: string; readonly authorization: string | undefined }> = []
   const logs: Array<unknown> = []
   const hanging = new Set(options.commandsThatNeverExit ?? [])
 
@@ -131,7 +121,7 @@ const fakeMachine = (options: {
       ),
     )
 
-  return { spawned, requests, logs, layer: fakes, provide }
+  return { spawned, logs, layer: fakes, provide }
 }
 
 const home = Effect.gen(function* () {
@@ -140,7 +130,7 @@ const home = Effect.gen(function* () {
   return yield* fs.makeTempDirectoryScoped({ prefix: "vibest-subs-" })
 }).pipe(Effect.provide(Platform.services), Effect.orDie)
 
-describe("subscription polls and the subscription list over fake CLIs and HTTP: nothing touches the network", () => {
+describe("subscription polls and the subscription list over fake CLIs", () => {
   it.effect("Claude reports its login with no usage limits", () =>
     Effect.gen(function* () {
       const dir = yield* home
@@ -168,7 +158,6 @@ describe("subscription polls and the subscription list over fake CLIs and HTTP: 
         installed: ["claude", "pi"],
         commands,
         home: dir,
-        http: { "https://api.anthropic.com/api/oauth/usage": { status: 200, body: claudeBody } },
       })
 
       const listed = yield* fake.provide(
@@ -206,7 +195,6 @@ describe("subscription polls and the subscription list over fake CLIs and HTTP: 
           ["pi", "example-proxy", "api-key", undefined, undefined, 7],
         ],
       )
-      assert.deepStrictEqual(fake.requests, [])
 
       for (const spawn of fake.spawned) assert.strictEqual(spawn.stdin, "ignore", spawn.command)
       assert.deepStrictEqual(
@@ -228,7 +216,6 @@ describe("subscription polls and the subscription list over fake CLIs and HTTP: 
         installed: ["claude"],
         home: dir,
         commands: { "claude auth status --json": claudeStatus },
-        http: { "https://api.anthropic.com/api/oauth/usage": { status: 200, body: claudeBody } },
       })
 
       const listed = yield* fresh.provide(
@@ -246,14 +233,12 @@ describe("subscription polls and the subscription list over fake CLIs and HTTP: 
 
       assert.deepStrictEqual(listed.find((row) => row.harness === "claude")?.limits, [])
       assert.strictEqual(listed.find((row) => row.harness === "claude")?.error, undefined)
-      assert.deepStrictEqual(fresh.requests, [])
       assert.notInclude(JSON.stringify({ logs: fresh.logs, listed }), CLAUDE_SECRET)
 
       const denied = fakeMachine({
         installed: ["claude"],
         home: dir,
         commands: { "claude auth status --json": claudeStatus },
-        http: { "https://api.anthropic.com/api/oauth/usage": { status: 401, body: { error: CLAUDE_SECRET } } },
       })
 
       const kept = yield* denied.provide(
@@ -272,7 +257,6 @@ describe("subscription polls and the subscription list over fake CLIs and HTTP: 
       assert.strictEqual(kept.error, undefined)
       assert.deepStrictEqual(kept.limits, [])
       assert.strictEqual(kept.account.plan, "max")
-      assert.deepStrictEqual(denied.requests, [])
       assert.notInclude(JSON.stringify(kept) + JSON.stringify(denied.logs), CLAUDE_SECRET)
 
       const hung = fakeMachine({
@@ -299,7 +283,6 @@ describe("subscription polls and the subscription list over fake CLIs and HTTP: 
 
       assert.strictEqual(row.error, "claude auth status failed")
       assert.strictEqual(row.limits[0]?.percent, 8)
-      assert.strictEqual(hung.requests.length, 0)
     }).pipe(Effect.provide(Platform.services)),
   )
 

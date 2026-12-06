@@ -13,7 +13,6 @@
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/plugin-harnesses"
   },
   "dependencies": {
-    "@effect/platform-node-shared": "catalog:",
     "@vibest/plugin": "workspace:*",
     "@vibest/schema": "workspace:*",
     "effect": "catalog:"

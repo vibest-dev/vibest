@@ -130,7 +130,6 @@ export const AGY: HarnessDefinition = {
       reply: "",
       ...(conversation !== undefined && conversation !== "" && { conversation }),
       ...(error !== "" && { failure: error }),
-      ...(Predicate.isNumber(event.execution) && { execution: event.execution }),
     }
   },
   userPrompt: (event) => (event.hookEventName === "PreInvocation" ? { activity: true } : undefined),
@@ -164,7 +163,6 @@ export const GROK: HarnessDefinition = {
       reply: Predicate.isString(event.lastAssistantMessage) ? event.lastAssistantMessage : "",
       ...(error !== "" && { failure: error }),
       ...(conversation !== undefined && conversation !== "" && { conversation }),
-      ...(Predicate.isNumber(event.execution) && { execution: event.execution }),
     }
   },
   userPrompt: (event) =>

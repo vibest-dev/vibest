@@ -21,8 +21,8 @@ name: Release
 # (the linux-x64 curl archive and every npm tarball), checks the tarballs and records the SHA-256 of every file;
 # typecheck and test run the unit gates; e2e runs every E2E check of the gate on the curl install (the archive) of
 # build's exact bytes, one job per functional suite of areas, and e2e-npm the install and launch checks on the npm install (the tarballs). darwin
-# (macos-latest) builds the darwin-arm64 curl archive on the same commit (its npm install takes build's exact tarballs) and checks
-# the same tarballs; it records the SHA-256 of the archive. publish waits for every job and for the owner's approval
+# (macos-latest) builds the darwin-arm64 archive on the same commit and keeps it, checks build's tarballs, then checks that
+# archive with --version and --help and records its SHA-256. It installs nothing and runs no E2E check. publish waits for every job and for the owner's approval
 # (environment `release`), checks those hashes, tags that commit v<version> (GITHUB_TOKEN; no ruleset covers tags),
 # publishes exactly those npm tarballs and makes the GitHub Release from exactly those archives (notes from
 # release_notes, else CHANGELOG.md when it has this version, else GitHub's). Nothing is rebuilt after verify checked it.
@@ -85,7 +85,6 @@ env:
   HC_SHA256: 3054ec3992ce80c5715d721caa9dcefa6056721d15dc113f4750afce763ba5df # herdr-core-linux-x86_64.tar.gz
   PI_VERSION: 1.5.0 # @earendil-works/pi-coding-agent
   CLAUDE_VERSION: 2.1.322 # @anthropic-ai/claude-code
-  CURSOR_VERSION: 2026.11.05-86047df
   # Every workspace package moves together: workspace:* resolves to it, and the binary and plugins embed it. A run sets
   # the release version in each, in its own checkout.
   VERSIONED: packages/*/package.json skills/package.json tools/tsconfig/package.json tools/verify/package.json
@@ -488,10 +487,9 @@ jobs:
           retention-days: 7
       - uses: ./.github/actions/tree-unchanged
 
-  # On a GitHub-hosted arm64 Mac: build the darwin-arm64 archive on the same commit (Linux excludes it):
-  # its curl install from the darwin-arm64 archive it builds and keeps, its npm install from build's exact tarballs
-  # (@vibest/cli and the cross-compiled @vibest/cli-darwin-arm64, not repacked). Then build's tarballs are checked again
-  # here, with the darwin-arm64 binary installed and run.
+  # On a GitHub-hosted arm64 Mac: build the darwin-arm64 archive on the same commit (Linux excludes it) and keep it,
+  # check build's npm tarballs again, then check the archive with --version and --help and record its SHA-256.
+  # No curl install, no npm install, and no E2E check: those run on Linux.
   darwin:
     needs: [plan, build, rust-darwin]
     if: >-
