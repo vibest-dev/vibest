@@ -839,8 +839,6 @@ export const followProjects = (groups: readonly ProjectGroup[], cx: Context): vo
   }
 }
 
-const seenSent = new Set<string>()
-
 const drawnTerminals = (): Set<string> => {
   const f = activeFocus()
 
@@ -851,7 +849,7 @@ const drawnTerminals = (): Set<string> => {
   return new Set([...inTab, ...[f.shown].filter((t): t is string => t !== null)])
 }
 
-export const seeFinished = (sessions: readonly VibestSession[]): void => {
+export const seeFinished = (sessions: readonly VibestSession[], seenSent: Set<string>): void => {
   const drawn = drawnTerminals()
 
   for (const s of sessions) {

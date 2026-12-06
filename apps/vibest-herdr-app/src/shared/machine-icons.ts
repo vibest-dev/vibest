@@ -9,19 +9,13 @@ const CHOSEN = "vibest.machine-icons"
 
 type Kinds = Readonly<Record<string, MachineKind>>
 
-const noKinds: Kinds = {}
-const read = { raw: "", kinds: noKinds }
+const parsed = (key: string): Kinds => {
+  const raw = String(shared(key) ?? "")
 
-export const machineKinds = (): Kinds => {
-  const raw = String(shared(KINDS) ?? "")
-
-  if (raw !== read.raw) {
-    read.raw = raw
-    read.kinds = raw === "" ? {} : JSON.parse(raw)
-  }
-
-  return read.kinds
+  return raw === "" ? {} : JSON.parse(raw)
 }
+
+export const machineKinds = (): Kinds => parsed(KINDS)
 
 export const publishKinds = (kinds: Kinds): void => {
   setShared(KINDS, JSON.stringify(kinds))
@@ -57,18 +51,7 @@ export const KIND_LABELS: Readonly<Record<MachineKind, string>> = {
   "mac-studio": "Workstation",
 }
 
-const chosenRead = { raw: "", kinds: noKinds }
-
-export const chosenKinds = (): Kinds => {
-  const raw = String(shared(CHOSEN) ?? "")
-
-  if (raw !== chosenRead.raw) {
-    chosenRead.raw = raw
-    chosenRead.kinds = raw === "" ? {} : JSON.parse(raw)
-  }
-
-  return chosenRead.kinds
-}
+export const chosenKinds = (): Kinds => parsed(CHOSEN)
 
 export const restoreChosenKinds = (): void => {
   setShared(CHOSEN, localStorage.getItem(CHOSEN) ?? "")

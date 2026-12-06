@@ -61,6 +61,7 @@ export default class Projects extends View implements ProjectsUi {
   marks: Record<string, MarkChoice>
   favicons: Map<string, string | null>
   probed: Set<string>
+  seenSent: Set<string>
   pendingArchiveKey: string | null = null
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -70,6 +71,7 @@ export default class Projects extends View implements ProjectsUi {
     this.marks = savedMarks()
     this.favicons = new Map()
     this.probed = new Set()
+    this.seenSent = new Set()
     this.pendingArchiveKey = null
     this.feed = new SharedVibestState()
     this.cx = cx
@@ -243,7 +245,7 @@ export default class Projects extends View implements ProjectsUi {
       this.probeKinds(machines().flatMap((m) => (m.name === null ? [] : [m.name])))
       followProjects(groups, this.cx)
       this.findFavicons(groups)
-      seeFinished(state.sessions)
+      seeFinished(state.sessions, this.seenSent)
 
       const action = consumeProjectArchiveAction()
 

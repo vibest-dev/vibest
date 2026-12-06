@@ -14,7 +14,6 @@ import {
   activateProjectTab,
   closeProjectTab,
   type CloseProjectTabResult,
-  EMPTY_PROJECT_TABS,
   entryTabKey,
   type LiveProjectSession,
   type LiveProjectTerminal,
@@ -43,8 +42,6 @@ interface SyncState {
 }
 
 const EMPTY_SYNC: SyncState = { pendingFullKey: null, pendingUntil: 0, observedFullKey: null }
-const tabsCache = { raw: "", value: EMPTY_PROJECT_TABS }
-const syncCache = { raw: "", value: EMPTY_SYNC }
 
 const fullKeyOf = (projectKey: string, tabKey: string): string => `${projectKey}\0${tabKey}`
 
@@ -65,25 +62,15 @@ export const terminalTabTitle = (pane: PaneInfo | undefined, fallback = "Termina
 const readSyncState = (): SyncState => {
   const raw = String(shared(SYNC_KEY) ?? "")
 
-  if (raw !== syncCache.raw) {
-    syncCache.raw = raw
+  if (raw === "") return EMPTY_SYNC
 
-    try {
-      const parsed: Partial<SyncState> | null = raw === "" ? null : JSON.parse(raw)
+  const parsed: Partial<SyncState> = JSON.parse(raw)
 
-      syncCache.value = parsed
-        ? {
-            pendingFullKey: parsed.pendingFullKey ? String(parsed.pendingFullKey) : null,
-            pendingUntil: Number(parsed.pendingUntil ?? 0),
-            observedFullKey: parsed.observedFullKey ? String(parsed.observedFullKey) : null,
-          }
-        : EMPTY_SYNC
-    } catch {
-      syncCache.value = EMPTY_SYNC
-    }
+  return {
+    pendingFullKey: parsed.pendingFullKey ? String(parsed.pendingFullKey) : null,
+    pendingUntil: Number(parsed.pendingUntil ?? 0),
+    observedFullKey: parsed.observedFullKey ? String(parsed.observedFullKey) : null,
   }
-
-  return syncCache.value
 }
 
 const writeSyncState = (next: SyncState): void => {
@@ -115,14 +102,8 @@ export const protectTerminalTab = (terminal: string, durationMs = SPAWN_PROTECT_
 
 export const readProjectTabs = (): ProjectTabsState => {
   const fromShared = shared(PROJECT_TABS_KEY)
-  const raw = fromShared ? String(fromShared) : (localStorage.getItem(PROJECT_TABS_KEY) ?? "")
 
-  if (raw !== tabsCache.raw) {
-    tabsCache.raw = raw
-    tabsCache.value = parseProjectTabs(raw)
-  }
-
-  return tabsCache.value
+  return parseProjectTabs(fromShared ? String(fromShared) : (localStorage.getItem(PROJECT_TABS_KEY) ?? ""))
 }
 
 export const writeProjectTabs = (next: ProjectTabsState): void => {
