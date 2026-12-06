@@ -1,7 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { PROTOCOL } from "@vibest/schema/version"
 import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
 
@@ -904,8 +903,6 @@ export const renderRust = (): string => {
     "use std::collections::BTreeMap;",
     "",
     "use serde::{Deserialize, Serialize};",
-    "",
-    `pub const PROTOCOL: u32 = ${PROTOCOL};`,
     "",
     emitHeaderConstants(),
     "",

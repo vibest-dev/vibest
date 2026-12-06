@@ -513,6 +513,9 @@ mod tests {
             compare_versions("0.3.0-beta.10", "0.3.0-beta.2"),
             Ordering::Greater
         );
+        assert_eq!(compare_versions("0.2.0-1", "0.2.0-alpha"), Ordering::Less);
+        assert_eq!(compare_versions("v1.0.0", "v1.0.1"), Ordering::Less);
+        assert_eq!(compare_versions("not-a-version", "1.0.0"), Ordering::Equal);
         assert!(is_outdated(Some("0.1.0-beta.3"), Some("0.1.0")));
         assert!(!is_outdated(Some("0.1.0"), Some("0.1.0")));
         assert!(!is_outdated(Some("0.2.0"), Some("0.1.0")));
@@ -548,5 +551,51 @@ mod tests {
         );
         assert_eq!(update_notice_message("0.2.0", Some("0.2.0"), false), None);
         assert_eq!(update_notice_message("0.1.0", Some("0.2.0"), true), None);
+    }
+
+    fn probe_versions() -> Vec<String> {
+        let cores = ["0", "1", "01", "2", "10", "v1", "x"];
+        let prereleases = [
+            "", "-1", "-2", "-alpha", "-beta.1", "-beta.10", "-beta.2", "-dev", "-0", "-01",
+            "-a.b", "-a..b", "+build", "-rc.1+b", "-", ".", " ",
+        ];
+        let mut versions: Vec<String> = [
+            "",
+            "not-a-version",
+            "1.0",
+            "1",
+            " 1.0.0",
+            "1.0.0 ",
+            "vibest v1.2.3",
+        ]
+        .map(String::from)
+        .to_vec();
+        for major in cores {
+            for minor in ["0", "2", "10"] {
+                for patch in ["0", "1", "3"] {
+                    for prerelease in prereleases {
+                        versions.push(format!("{major}.{minor}.{patch}{prerelease}"));
+                    }
+                }
+            }
+        }
+        versions
+    }
+
+    #[test]
+    fn compare_versions_gives_the_recorded_half_result_for_every_probe_pair() {
+        let versions = probe_versions();
+        let mut digest: u64 = 0xcbf2_9ce4_8422_2325;
+        let mut counts = [0usize; 3];
+        for left in &versions {
+            for right in &versions {
+                let order = compare_versions(left, right);
+                counts[(order as i8 + 1) as usize] += 1;
+                digest = (digest ^ (order as i8 + 1) as u64).wrapping_mul(0x0100_0000_01b3);
+            }
+        }
+        assert_eq!(versions.len() * versions.len(), 1_162_084);
+        assert_eq!(counts, [421_967, 318_150, 421_967]);
+        assert_eq!(digest, 0xb399_fe97_5e97_9cbd);
     }
 }
