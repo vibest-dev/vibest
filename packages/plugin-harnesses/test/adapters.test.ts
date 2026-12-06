@@ -1,14 +1,19 @@
 import childProcess from "node:child_process"
+import fs from "node:fs"
+import os from "node:os"
+import path from "node:path"
 
 import { assert, describe, it } from "@effect/vitest"
 import { Harness } from "@vibest/plugin/effect"
 import type { Schema } from "effect"
 
-import { agy, agyModels } from "../src/agy.ts"
+import { agy as agyWith, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { cursor, cursorModels } from "../src/cursor.ts"
 import { grok, grokModels } from "../src/grok.ts"
 import { pi, piModels } from "../src/pi.ts"
+
+const agy = agyWith((file) => fs.readFileSync(file, "utf8"))
 
 const ADAPTERS = { pi, claude, cursor }
 
@@ -159,16 +164,48 @@ describe("HarnessAdapter", () => {
       ])
   })
 
-  it("agy's execution ends at the Stop of a turn that does not continue, failed when agy names an error", () => {
-    const stop = { hookEventName: "Stop", conversationId: "c1", continuationActive: false, error: "" }
-    assert.deepStrictEqual(agy.executionEnd!(stop), { reply: "", conversation: "c1" })
-    assert.deepStrictEqual(agy.executionEnd!({ ...stop, error: "quota" }), {
-      reply: "",
-      conversation: "c1",
-      failure: "quota",
-    })
-    assert.isUndefined(agy.executionEnd!({ ...stop, continuationActive: true }))
-    assert.isUndefined(agy.executionEnd!({ hookEventName: "PreInvocation", conversationId: "c1" }))
+  it("agy's execution ends at the Stop of a turn that does not continue, failed when agy names an error, with the reply from the transcript that Stop names", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-agy-stop-"))
+    const transcript = path.join(dir, "transcript.jsonl")
+
+    fs.writeFileSync(
+      transcript,
+      [
+        JSON.stringify({ source: "USER_EXPLICIT", type: "USER_INPUT", status: "DONE", content: "ask" }),
+        JSON.stringify({ source: "MODEL", type: "PLANNER_RESPONSE", status: "DONE", content: "stop-marker" }),
+        "",
+      ].join("\n"),
+    )
+
+    const stop = {
+      hookEventName: "Stop",
+      conversationId: "c1",
+      rootConversationId: "c1",
+      continuationActive: false,
+      error: "",
+      transcriptPath: transcript,
+    }
+
+    try {
+      assert.deepStrictEqual(agy.executionEnd!(stop), { reply: "stop-marker", conversation: "c1" })
+      assert.deepStrictEqual(agy.executionEnd!({ ...stop, transcriptPath: "transcript.jsonl" }), {
+        reply: "",
+        conversation: "c1",
+      })
+      assert.deepStrictEqual(agy.executionEnd!({ ...stop, transcriptPath: path.join(dir, "missing.jsonl") }), {
+        reply: "",
+        conversation: "c1",
+      })
+      assert.deepStrictEqual(agy.executionEnd!({ ...stop, error: "quota" }), {
+        reply: "stop-marker",
+        conversation: "c1",
+        failure: "quota",
+      })
+      assert.isUndefined(agy.executionEnd!({ ...stop, continuationActive: true }))
+      assert.isUndefined(agy.executionEnd!({ hookEventName: "PreInvocation", conversationId: "c1" }))
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   })
 
   it("agy's tool calls reach the guard in the shape it reads; a tool it has no rule for is not asked", () => {
