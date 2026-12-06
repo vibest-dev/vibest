@@ -1,5 +1,5 @@
 {
   "extends": "@vibest/tsconfig/neutral.json",
   "include": ["src"],
-  "exclude": ["src/**/*.node.ts", "src/index.ts"]
+  "exclude": ["src/**/*.node.ts"]
 }

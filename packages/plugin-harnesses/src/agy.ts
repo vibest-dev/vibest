@@ -50,22 +50,32 @@ export const replyAfterLastUserInput = (transcript: string): string => {
       continue
     }
 
-    if (seenUser && step.source === "MODEL" && step.type === "PLANNER_RESPONSE" && step.status === "DONE")
-      reply = Predicate.isString(step.content) ? step.content : ""
+    if (seenUser && step.source === "MODEL" && step.type === "PLANNER_RESPONSE") {
+      const calls = step.tool_calls
+      reply =
+        step.status === "DONE" && !(Array.isArray(calls) && calls.length > 0) && Predicate.isString(step.content)
+          ? step.content
+          : ""
+    }
   }
 
   return seenUser ? reply : ""
 }
 
-const stoppedChild = (event: Schema.JsonObject) => {
-  const root = event.rootConversationId
-  const conversation = agyConversation(event)
+const transcriptOf = (event: Schema.JsonObject, readTranscript: (file: string) => string) => {
+  const named = event.transcriptPath
 
-  return Predicate.isString(root) && root !== "" && conversation !== undefined && root !== conversation
+  if (!Predicate.isString(named) || !named.startsWith("/")) return ""
+
+  try {
+    return readTranscript(named)
+  } catch {
+    return ""
+  }
 }
 
-export const agyExecutionEnd = (event: Schema.JsonObject) => {
-  if (event.hookEventName !== "Stop" || event.continuationActive === true || stoppedChild(event)) return undefined
+const agyExecutionEnd = (event: Schema.JsonObject) => {
+  if (event.hookEventName !== "Stop" || event.continuationActive === true) return undefined
   const error = Predicate.isString(event.error) ? event.error : ""
   const conversation = agyConversation(event)
 
@@ -144,7 +154,7 @@ export const agySetup: Harness.Setup = {
   },
 }
 
-export const agy: Harness.HarnessDefinition = {
+const agyDefinition: Harness.HarnessDefinition = {
   id: "agy",
   binary: "agy",
   delivery: "typed",
@@ -172,3 +182,14 @@ export const agy: Harness.HarnessDefinition = {
   guardCall: agyGuardCall,
   guardAnswer: (reason) => (reason ? { decision: "deny", reason } : { decision: "allow" }),
 }
+
+export const agy = (readTranscript: (file: string) => string): Harness.HarnessDefinition => ({
+  ...agyDefinition,
+  executionEnd: (event) => {
+    const end = agyExecutionEnd(event)
+
+    return end === undefined
+      ? undefined
+      : { ...end, reply: replyAfterLastUserInput(transcriptOf(event, readTranscript)) }
+  },
+})

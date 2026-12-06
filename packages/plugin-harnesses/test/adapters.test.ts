@@ -7,12 +7,13 @@ import { assert, describe, it } from "@effect/vitest"
 import { Harness } from "@vibest/plugin/effect"
 import type { Schema } from "effect"
 
-import { agy } from "../src/agy-transcript.node.ts"
-import { agyModels } from "../src/agy.ts"
+import { agy as agyWith, agyModels } from "../src/agy.ts"
 import { claude, claudeMenuKey, claudeModels } from "../src/claude.ts"
 import { cursor, cursorModels } from "../src/cursor.ts"
 import { grok, grokModels } from "../src/grok.ts"
 import { pi, piModels } from "../src/pi.ts"
+
+const agy = agyWith((file) => fs.readFileSync(file, "utf8"))
 
 const ADAPTERS = { pi, claude, cursor }
 
@@ -187,6 +188,10 @@ describe("HarnessAdapter", () => {
 
     try {
       assert.deepStrictEqual(agy.executionEnd!(stop), { reply: "stop-marker", conversation: "c1" })
+      assert.deepStrictEqual(agy.executionEnd!({ ...stop, transcriptPath: "transcript.jsonl" }), {
+        reply: "",
+        conversation: "c1",
+      })
       assert.deepStrictEqual(agy.executionEnd!({ ...stop, transcriptPath: path.join(dir, "missing.jsonl") }), {
         reply: "",
         conversation: "c1",
@@ -198,7 +203,6 @@ describe("HarnessAdapter", () => {
       })
       assert.isUndefined(agy.executionEnd!({ ...stop, continuationActive: true }))
       assert.isUndefined(agy.executionEnd!({ hookEventName: "PreInvocation", conversationId: "c1" }))
-      assert.isUndefined(agy.executionEnd!({ ...stop, conversationId: "child" }))
     } finally {
       fs.rmSync(dir, { recursive: true, force: true })
     }

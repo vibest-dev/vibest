@@ -448,7 +448,7 @@ export const replacements: LayerNode.Replacements = [
       name: "vibest/Builtins",
       layer: Layer.effect(
         Builtins,
-        Effect.flatMap(Layout, (layout) => pre(layout.home, parseJsonc)),
+        Effect.flatMap(Layout, (layout) => pre(layout.home, parseJsonc, (file) => fs.readFileSync(file, "utf8"))),
       ),
       deps: [
         PlatformNode.fileSystem,

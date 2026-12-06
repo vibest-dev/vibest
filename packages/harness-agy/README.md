@@ -11,8 +11,7 @@ registered once in `~/.gemini/config/plugins.json` by `vibest harness setup agy`
 - **the execution end**: `Stop` posts to `POST /api/hook/agy/execution-end`; the execution completes, or fails with
   agy's `error`. The reply is the transcript step that `Stop` names (`transcriptPath`), read by vibestd on the machine
   where agy ran. It is empty when the file is missing or not in the shape vibest knows (an agy format change shows as no
-  reply), and `vibest peek` still shows the terminal. A subagent `Stop` (`conversationId` different from
-  `rootConversationId`) is not posted, so it does not end the session or fill its reply.
+  reply), and `vibest peek` still shows the terminal.
 - **the tool guard**: `PreToolUse` posts to `POST /api/hook/agy/guard`; vibestd answers in agy's shape and
   a refused call does not run. When the post fails, `hook.sh` answers `deny` itself, with the reason (`vibestd unreachable`, an HTTP status, or why `$VIBEST_CLI` could not run).
 - **the first message**: a process vibest starts (a new session, or a resume after its terminal is gone) gets its first
