@@ -30,6 +30,16 @@ that session as well as to send to it, and reaches only sessions on this machine
 send, a session waiting for a free slot keeps its place, and on a session with no live process it is plain pending
 input, which starts or resumes the session.
 
+## S80. A typed message keeps the person's draft
+
+A harness that takes messages typed into its input box (Cursor, agy, grok) gets nothing cleared before a message: with
+text the person typed sitting unsent in the box, `vibest send` delivers the message, the text is not erased, and the
+message arrives. On herdr-core the message waits behind the draft only for the core's own hold after the person's last
+key; a draft left longer is submitted together with the message (on herdr and Rex, which have no hold, at once).
+The harness's clear keys are sent only right after `vibest interrupt` of an execution vibest typed, to remove the
+prompt the harness drew back (I10). Check `S80` types the draft through an attached herdr-core client into a typed
+harness definition running a real Pi, and reads the screen and what the model received.
+
 ## S53. A Claude session takes its messages when idle
 
 A Claude session takes a send when it is idle: the send is one inbox row delivered into one execution of its own, a send
