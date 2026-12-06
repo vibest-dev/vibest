@@ -16,7 +16,6 @@ import { SessionEvent, type SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
 
-import { definitionLaunch } from "../agent/launch.ts"
 import { Agents, unknownAgent } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
 import { type NewSession, type SessionRow, harnessIdOf, limitText, runtimeOf, archived } from "../database/rows.ts"
@@ -296,23 +295,14 @@ export const make = Effect.gen(function* () {
 
       if (senderId === undefined) return yield* new NoCallingSession()
       const root = input.root
-      const namedAgent = input.agent
-      const namedDefinition = namedAgent === undefined ? undefined : agents.find(namedAgent)
-
-      if (namedAgent !== undefined && namedDefinition === undefined) return yield* unknownAgent(namedAgent, agents)
-
-      const ownLaunch = namedDefinition === undefined ? undefined : definitionLaunch(namedDefinition, input)
 
       const parent =
         input.parentSessionId === undefined ? undefined : yield* sessionStore.getSession(input.parentSessionId)
 
       const parentRuntime = parent === undefined ? undefined : runtimeOf(parent) || undefined
 
-      const from =
-        namedAgent === undefined || input.harness !== undefined || ownLaunch !== undefined ? undefined : parent
-
       const inherit =
-        namedAgent === undefined && input.harness === undefined && parent !== undefined
+        input.harness === undefined && parent !== undefined
           ? {
               harness: harnessIdOf(parent),
               provider: parent.process?.provider ?? undefined,
@@ -348,13 +338,13 @@ export const make = Effect.gen(function* () {
       const decision = yield* plugins.start(
         {
           project: root,
-          agent: namedAgent,
-          parentSessionId: input.parentSessionId ?? input.origin?.reportTo,
+          agent: input.agent,
+          parentSessionId: input.parentSessionId,
           prompt: secrets.redact(input.prompt),
           files,
-          harness: ownLaunch?.choice.harness ?? input.harness ?? (from === undefined ? undefined : harnessIdOf(from)),
-          provider: ownLaunch?.choice.provider ?? input.provider ?? from?.process?.provider ?? undefined,
-          model: ownLaunch?.choice.model ?? input.model ?? from?.process?.model ?? undefined,
+          harness: input.harness,
+          provider: input.provider,
+          model: input.model,
           harnesses: yield* harnessOptions.pipe(
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
@@ -365,15 +355,10 @@ export const make = Effect.gen(function* () {
           machines: yield* machinesListing,
           ...(boundIssue !== undefined && { issues: [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }] }),
         },
-        ownLaunch?.decidedBy,
         inherit,
       )
 
-      const agent = decision.agent ?? namedAgent
-
-      if (agent === undefined || agents.find(agent) === undefined) return yield* unknownAgent(agent ?? "", agents)
-
-      const { provider, model } = decision
+      const { agent, provider, model } = decision
 
       const runnableHere = harnessCatalog.pipe(
         Effect.provideService(Harness.Service, harness),
@@ -393,13 +378,9 @@ export const make = Effect.gen(function* () {
         if (rt.splits !== true) return yield* refuseSplit(`${rt.id} has no split`)
       }
 
-      const inheritedSource = from ?? (inherit === undefined ? undefined : parent)
-
       const inheritedFrom =
-        inheritedSource !== undefined &&
-        Object.keys(decision.decidedBy).length === 0 &&
-        decision.harness === harnessIdOf(inheritedSource)
-          ? inheritedSource.id
+        inherit !== undefined && Object.keys(decision.decidedBy).length === 0 && decision.harness === inherit.harness
+          ? parent?.id
           : undefined
 
       const routed = (e: HarnessUnavailable) =>

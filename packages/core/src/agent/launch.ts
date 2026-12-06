@@ -29,7 +29,7 @@ export interface LaunchChoice {
   readonly model?: string | undefined
 }
 
-const LAUNCH_FIELDS = ["harness", "provider", "model"] as const
+export const LAUNCH_FIELDS = ["harness", "provider", "model"] as const
 
 export const definitionLaunch = (definition: AgentDefinition, named: LaunchChoice) => {
   if (named.harness !== undefined || definition.harness === undefined) return undefined

@@ -28,16 +28,17 @@ const event = (patch: Partial<StartInput> = {}): StartInput => ({
   ...patch,
 })
 
-const started = (input: StartInput, replaceCoordinator = false) =>
-  makePlugins([
-    { source: "builtin:vibest.agent", revision: "1", options: {}, plugin: agentPlugin },
-    {
-      source: "builtin:vibest.harness-default",
-      revision: "1",
-      options: {},
-      plugin: harnessDefaultPlugin(),
-    },
-  ]).pipe(
+const agentCandidate = { source: "builtin:vibest.agent", revision: "1", options: {}, plugin: agentPlugin }
+
+const harnessCandidate = {
+  source: "builtin:vibest.harness-default",
+  revision: "1",
+  options: {},
+  plugin: harnessDefaultPlugin(),
+}
+
+const started = (input: StartInput, replaceCoordinator = false, agentLast = false) =>
+  makePlugins(agentLast ? [harnessCandidate, agentCandidate] : [agentCandidate, harnessCandidate]).pipe(
     Effect.tap(() =>
       replaceCoordinator
         ? Effect.flatMap(Agents.Service, (agents) =>
@@ -66,25 +67,27 @@ describe("vibest.agent default", () => {
     Effect.gen(function* () {
       const entry = yield* started(event())
       const spawned = yield* started(event({ parentSessionId: "ses_parent", prompt: "do the work" }))
-      const named = yield* started(event({ agent: "reviewer" }))
+      const named = yield* started(event({ agent: "general" }))
 
       assert.strictEqual(entry.agent, "coordinator")
       assert.strictEqual(entry.harness, "claude")
       assert.strictEqual(entry.decidedBy.agent, undefined)
       assert.strictEqual(entry.decidedBy.harness, "vibest.harness-default")
       assert.strictEqual(spawned.agent, "general")
-      assert.strictEqual(named.agent, "reviewer")
+      assert.strictEqual(named.agent, "general")
     }),
   )
 
-  it.effect("a file that replaces the default agent still chooses its harness", () =>
+  it.effect("a file that replaces the default agent chooses its harness whichever plugin runs first", () =>
     Effect.gen(function* () {
-      const decision = yield* started(event(), true)
+      for (const agentLast of [false, true]) {
+        const decision = yield* started(event(), true, agentLast)
 
-      assert.strictEqual(decision.agent, "coordinator")
-      assert.strictEqual(decision.harness, "pi")
-      assert.strictEqual(decision.decidedBy.harness, "agent:coordinator")
-      assert.strictEqual(decision.decidedBy.agent, undefined)
+        assert.strictEqual(decision.agent, "coordinator")
+        assert.strictEqual(decision.harness, "pi")
+        assert.strictEqual(decision.decidedBy.harness, "agent:coordinator")
+        assert.strictEqual(decision.decidedBy.agent, undefined)
+      }
     }),
   )
 })

@@ -90,13 +90,13 @@ export interface HarnessOption {
 
 interface SessionContext {
   readonly project: string
-  agent: string | undefined
   readonly parentSessionId: string | undefined
   readonly harnesses: ReadonlyArray<HarnessOption>
   readonly subscriptions: ReadonlyArray<Subscription>
 }
 
 export interface SessionStartBefore extends SessionContext {
+  agent: string | undefined
   prompt: string
   readonly files: ReadonlyArray<string>
   harness: string | undefined

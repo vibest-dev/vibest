@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Agents } from "@vibest/core/agent/registry"
 import { harnessIdOf } from "@vibest/core/database/rows"
 import { makePlugins, PluginLoader, Plugins } from "@vibest/core/plugin"
 import { Session } from "@vibest/core/session"
@@ -15,6 +14,7 @@ import {
   type Registration,
 } from "@vibest/plugin/effect"
 import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
+import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
@@ -290,7 +290,7 @@ describe("plugins: start hook", () => {
       Effect.provide(subscriptionsLayer),
       Effect.provide(harnessesLayer()),
       Effect.provide(runtimesLayer),
-      Effect.provide(Agents.layer),
+      Effect.provide(agentsLayer),
       Effect.provide(memoryPluginHost),
     ),
   )
@@ -322,7 +322,7 @@ describe("plugins: start hook", () => {
       Effect.provide(subscriptionsLayer),
       Effect.provide(harnessesLayer()),
       Effect.provide(runtimesLayer),
-      Effect.provide(Agents.layer),
+      Effect.provide(agentsLayer),
       Effect.provide(memoryPluginHost),
     ),
   )
@@ -369,7 +369,7 @@ describe("plugins: start hook", () => {
         Effect.provide(subscriptionsLayer),
         Effect.provide(harnessesLayer()),
         Effect.provide(runtimesLayer),
-        Effect.provide(Agents.layer),
+        Effect.provide(agentsLayer),
         Effect.provide(memoryPluginHost),
       ),
   )

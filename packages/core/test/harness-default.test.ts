@@ -1,10 +1,10 @@
 import { assert, describe, it } from "@effect/vitest"
+import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/testkit/harnesses"
 import { Effect } from "effect"
 
 import { harnessDefaultPlugin } from "../../plugin-builtins/src/harness-default.ts"
-import { Agents } from "../src/agent/registry.ts"
 import { makePlugins } from "../src/plugin.ts"
 
 const event = (harness: string | undefined, claude: boolean) => ({
@@ -40,9 +40,9 @@ const chosen = (harness: string | undefined, claude: boolean, saved?: string) =>
     Effect.provide(subscriptionsLayer),
     Effect.provide(harnessesLayer()),
     Effect.provide(runtimesLayer),
-    Effect.provide(Agents.layer),
+    Effect.provide(agentsLayer),
     Effect.provide(memoryPluginHost),
-    Effect.provide(Agents.layer),
+    Effect.provide(agentsLayer),
     Effect.scoped,
   )
 

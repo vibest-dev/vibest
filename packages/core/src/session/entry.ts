@@ -15,7 +15,6 @@ import { KeyedMutex } from "@vibest/util/keyed-mutex"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Context, Duration, Effect, Exit, FileSystem, Layer, Option, Path, Schema } from "effect"
 
-import { definitionLaunch } from "../agent/launch.ts"
 import * as Launch from "../agent/launch.ts"
 import { Agents, unknownAgent } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
@@ -144,17 +143,14 @@ const make = Effect.gen(function* () {
       )
     const id = isNew ? requested.id : current.agent
 
-    if (id === undefined) return Effect.succeed({ id, definition: undefined, isNew })
-    const definition = agents.find(id)
-
-    return definition === undefined ? Effect.fail(unknownAgent(id, agents)) : Effect.succeed({ id, definition, isNew })
+    return id === undefined || agents.find(id) !== undefined
+      ? Effect.succeed(id)
+      : Effect.fail(unknownAgent(id, agents))
   }
-
-  type Chosen = Effect.Success<ReturnType<typeof rootAgent>>
 
   const decide = (input: {
     readonly root: string
-    readonly agent: Chosen
+    readonly agent: string | undefined
     readonly current: SessionRow | undefined
     readonly harness: string | undefined
     readonly provider: string | undefined
@@ -163,31 +159,20 @@ const make = Effect.gen(function* () {
     readonly runtime: string | undefined
   }) =>
     Effect.gen(function* () {
-      const ownLaunch =
-        input.agent.isNew && input.agent.definition !== undefined
-          ? definitionLaunch(input.agent.definition, input)
-          : undefined
-
-      return yield* plugins.start(
-        {
-          project: input.root,
-          agent: input.agent.id,
-          parentSessionId: undefined,
-          prompt: "",
-          harness:
-            ownLaunch?.choice.harness ??
-            input.harness ??
-            (input.current === undefined ? undefined : harnessIdOf(input.current)),
-          provider: ownLaunch?.choice.provider ?? input.provider,
-          model: ownLaunch?.choice.model ?? input.model,
-          harnesses: yield* withHarness(startableOptions),
-          machine: { id: input.machine },
-          runtime: input.runtime,
-          parentRuntime: input.current === undefined ? undefined : placedTerminal(input.current)?.runtime,
-          machines: yield* machinesListing(runtimes, harnessIds()).pipe(Effect.orElseSucceed(() => [])),
-        },
-        ownLaunch?.decidedBy,
-      )
+      return yield* plugins.start({
+        project: input.root,
+        agent: input.agent,
+        parentSessionId: undefined,
+        prompt: "",
+        harness: input.harness ?? (input.current === undefined ? undefined : harnessIdOf(input.current)),
+        provider: input.provider,
+        model: input.model,
+        harnesses: yield* withHarness(startableOptions),
+        machine: { id: input.machine },
+        runtime: input.runtime,
+        parentRuntime: input.current === undefined ? undefined : placedTerminal(input.current)?.runtime,
+        machines: yield* machinesListing(runtimes, harnessIds()).pipe(Effect.orElseSucceed(() => [])),
+      })
     })
 
   const runningOf = (session: SessionRow | undefined, terminal: TerminalTarget | undefined) =>
@@ -301,11 +286,7 @@ const make = Effect.gen(function* () {
       runtime: input.runtime,
     })
 
-    const agent = decision.agent ?? chosenAgent.id
-
-    if (agent === undefined) return yield* new LaunchFailed({ message: "no agent was chosen" })
-
-    if (agents.find(agent) === undefined) return yield* unknownAgent(agent, agents)
+    const { agent } = decision
 
     if (decision.runtime === undefined) {
       const loaded = (yield* runtimes.all).map((h) => h.id)
@@ -488,12 +469,7 @@ const make = Effect.gen(function* () {
     const rt = yield* runtimes.route(kind)
     yield* runtimes.online(rt)
     const chosenHarness = decision.harness
-    const agent = decision.agent ?? chosenAgent.id
-
-    if (agent === undefined) return yield* new LaunchFailed({ message: "no agent was chosen" })
-
-    if (agents.find(agent) === undefined) return yield* unknownAgent(agent, agents)
-
+    const { agent } = decision
     const routing = routingOf(decision, chosenHarness)
 
     return yield* projectLocked.withLock(projectId)(
