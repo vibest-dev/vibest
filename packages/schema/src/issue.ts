@@ -1,0 +1,103 @@
+import { Schema } from "effect"
+
+import { PositiveInt } from "./event.ts"
+import { ProjectId, SessionId } from "./id.ts"
+
+export * as Issue from "./issue.ts"
+
+export const ID = Schema.String.check(Schema.isStartingWith("iss_")).pipe(
+  Schema.brand("Issue.ID"),
+  Schema.annotate({ identifier: "IssueId" }),
+)
+
+export type ID = typeof ID.Type
+
+export const Status = Schema.Literals([
+  "backlog",
+  "todo",
+  "in_progress",
+  "in_review",
+  "blocked",
+  "done",
+  "canceled",
+]).annotate({ identifier: "IssueStatus" })
+
+export type Status = typeof Status.Type
+
+export const CLOSED: ReadonlySet<Status> = new Set(["done", "canceled"])
+
+const ARTIFACTS_FOLDER = "artifacts/"
+
+const URL_REF = /^https?:\/\/\S+$/i
+
+const unsafeCharacter = (c: string) => c === "\\" || c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f
+
+const isUrl = (value: string) => URL_REF.test(value) && !Array.from(value).some(unsafeCharacter)
+
+const isArtifactPath = (value: string) =>
+  value.startsWith(ARTIFACTS_FOLDER) &&
+  value.length > ARTIFACTS_FOLDER.length &&
+  !Array.from(value).some(unsafeCharacter) &&
+  !value.split("/").includes("..")
+
+export const isArtifactRef = (value: string) => isArtifactPath(value) || isUrl(value)
+
+export const Info = Schema.Struct({
+  id: ID,
+  projectId: ProjectId,
+  number: PositiveInt,
+  title: Schema.NonEmptyString,
+  status: Status,
+  sessions: Schema.Array(SessionId),
+  artifacts: Schema.Array(Schema.NonEmptyString),
+  createdAt: Schema.Number,
+  updatedAt: Schema.Number,
+}).annotate({ identifier: "IssueInfo" })
+
+export type Info = typeof Info.Type
+
+export const CreateInput = Schema.Struct({
+  title: Schema.String,
+  status: Schema.optionalKey(Status),
+  sessions: Schema.optionalKey(Schema.Array(Schema.String)),
+  artifacts: Schema.optionalKey(Schema.Array(Schema.String)),
+}).annotate({ identifier: "IssueCreateInput" })
+
+export type CreateInput = typeof CreateInput.Type
+
+export const UpdateInput = Schema.Struct({
+  title: Schema.optionalKey(Schema.String),
+  status: Schema.optionalKey(Status),
+  addSessions: Schema.optionalKey(Schema.Array(Schema.String)),
+  removeSessions: Schema.optionalKey(Schema.Array(Schema.String)),
+  addArtifacts: Schema.optionalKey(Schema.Array(Schema.String)),
+  removeArtifacts: Schema.optionalKey(Schema.Array(Schema.String)),
+}).annotate({ identifier: "IssueUpdateInput" })
+
+export type UpdateInput = typeof UpdateInput.Type
+
+export class NoSuchIssue extends Schema.TaggedError<NoSuchIssue>()(
+  "NoSuchIssue",
+  { ref: Schema.String },
+  { httpApiStatus: 404 },
+) {
+  override get message() {
+    return `no issue ${this.ref} in this project`
+  }
+}
+
+export class AmbiguousIssue extends Schema.TaggedError<AmbiguousIssue>()(
+  "AmbiguousIssue",
+  { prefix: Schema.String, matches: Schema.Array(Schema.String) },
+  { httpApiStatus: 409 },
+) {
+  override get message() {
+    return `${this.prefix} matches ${this.matches.join(", ")}; retry with more characters of the issue id`
+  }
+}
+
+export class InvalidIssue extends Schema.TaggedError<InvalidIssue>()(
+  "InvalidIssue",
+  { message: Schema.String },
+  { httpApiStatus: 422 },
+) {}

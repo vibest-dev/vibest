@@ -1,20 +1,14 @@
 import type { AgentStatus } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Context, Deferred, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
+import { Context, Effect, HashMap, Layer, Option, Ref, SynchronizedRef } from "effect"
 
 export * as SessionLive from "./live.ts"
-
-export interface Restarted {
-  readonly id: string
-  readonly projectId: string
-  readonly ok: boolean
-  readonly message: string
-}
 
 export interface Tracked {
   readonly endedAt: Ref.Ref<number | undefined>
   readonly blockedNotified: Ref.Ref<boolean>
   readonly prompting: Ref.Ref<boolean>
+  readonly typedByVibest: Ref.Ref<number | undefined>
   readonly stopping: Ref.Ref<boolean>
   readonly launchRechecked: Ref.Ref<boolean>
   readonly forgetOnRelease: Ref.Ref<boolean>
@@ -24,6 +18,7 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
   endedAt: Ref.make<number | undefined>(undefined),
   blockedNotified: Ref.make(false),
   prompting: Ref.make(false),
+  typedByVibest: Ref.make<number | undefined>(undefined),
   stopping: Ref.make(false),
   launchRechecked: Ref.make(false),
   forgetOnRelease: Ref.make(false),
@@ -32,8 +27,7 @@ const newTracked: Effect.Effect<Tracked> = Effect.all({
 export const make = Effect.gen(function* () {
   const tracked = yield* SynchronizedRef.make(HashMap.empty<string, Tracked>())
   const statuses = new Map<string, AgentStatus>()
-  const restarting = new Set<string>()
-  const restartOwners = new Map<string, Deferred.Deferred<Restarted>>()
+  const handing = new Set<string>()
 
   const track = Effect.fn("SessionLive.track")((id: string) =>
     SynchronizedRef.modifyEffect(tracked, (map) =>
@@ -111,41 +105,6 @@ export const make = Effect.gen(function* () {
     Effect.sync(() => statuses.get(id) ?? "unknown"),
   )
 
-  const isRestarting = Effect.fn("SessionLive.restarting.has")((id: string) => Effect.sync(() => restarting.has(id)))
-
-  const markRestarting = Effect.fn("SessionLive.restarting.mark")((id: string) =>
-    Effect.sync(() => {
-      restarting.add(id)
-    }),
-  )
-
-  const clearRestarting = Effect.fn("SessionLive.restarting.clear")((id: string) =>
-    Effect.sync(() => {
-      restarting.delete(id)
-    }),
-  )
-
-  const ownRestart = Effect.fn("SessionLive.restarting.own")((id: string, restart: Effect.Effect<Restarted>) =>
-    Effect.uninterruptibleMask((restore) =>
-      Effect.suspend(() => {
-        const owner = restartOwners.get(id)
-
-        if (owner !== undefined) return restore(Deferred.await(owner))
-        const done = Deferred.makeUnsafe<Restarted>()
-        restartOwners.set(id, done)
-
-        return restore(restart).pipe(
-          Effect.onExit((exit) =>
-            Effect.sync(() => {
-              restartOwners.delete(id)
-              Deferred.doneUnsafe(done, exit)
-            }),
-          ),
-        )
-      }),
-    ),
-  )
-
   const isPrompting = (id: string) =>
     SynchronizedRef.get(tracked).pipe(
       Effect.flatMap((map) =>
@@ -156,8 +115,27 @@ export const make = Effect.gen(function* () {
       ),
     )
 
+  const beginHandoff = Effect.fn("SessionLive.beginHandoff")((id: string) =>
+    Effect.sync(() => {
+      if (handing.has(id)) return false
+      handing.add(id)
+
+      return true
+    }),
+  )
+
+  const endHandoff = Effect.fn("SessionLive.endHandoff")((id: string) =>
+    Effect.sync(() => {
+      handing.delete(id)
+    }),
+  )
+
   const size = Effect.gen(function* () {
-    return { tracked: HashMap.size(yield* SynchronizedRef.get(tracked)), statuses: statuses.size }
+    return {
+      tracked: HashMap.size(yield* SynchronizedRef.get(tracked)),
+      statuses: statuses.size,
+      handing: handing.size,
+    }
   })
 
   return {
@@ -170,8 +148,9 @@ export const make = Effect.gen(function* () {
     setStatus,
     forgetProcess,
     ended,
+    beginHandoff,
+    endHandoff,
     size,
-    restarting: { has: isRestarting, mark: markRestarting, clear: clearRestarting, own: ownRestart },
   }
 })
 

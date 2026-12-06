@@ -15,7 +15,7 @@ const listed = (w: World) => w.json<Array<Listed>>(["harness", "ls"], { timeoutM
 const checks: ReadonlyArray<Check> = [
   {
     id: "H4",
-    title: "Cursor discovery and daemon subscriptions never spawn with a temporary macOS HOME",
+    title: "Cursor discovery and vibestd subscriptions never spawn with a temporary macOS HOME",
     run: async (w) => {
       if (process.platform !== "darwin") throw new Skip("macOS keychain safety")
       const home = path.join(w.root, "cursor-home")
@@ -47,7 +47,7 @@ const checks: ReadonlyArray<Check> = [
       )
 
       expect(ssh.code === 0, "temporary HOME inherited SSH session variables")
-      await w.stopDaemon()
+      await w.stopServer()
 
       try {
         await until(
@@ -76,7 +76,7 @@ const checks: ReadonlyArray<Check> = [
         expect(refused.includes("Refusing to start Cursor"), refused)
         expect(!(await Bun.file(marker).exists()), "Cursor started with an empty Library/Keychains directory")
       } finally {
-        await w.stopDaemon()
+        await w.stopServer()
       }
     },
   },
@@ -90,7 +90,7 @@ const checks: ReadonlyArray<Check> = [
         ["cursor", "agy", "grok"].every((h) => all.some((e) => e.harness === h)),
         `entries: ${JSON.stringify(all)}`,
       )
-      await w.stopDaemon()
+      await w.stopServer()
       const bin = path.join(w.root, "no-harness-bin")
       await fs.mkdir(bin, { recursive: true })
       const node = Bun.which("node")
@@ -114,7 +114,7 @@ const checks: ReadonlyArray<Check> = [
           )
         }
       } finally {
-        await w.stopDaemon()
+        await w.stopServer()
       }
     },
   },

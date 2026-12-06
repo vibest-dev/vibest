@@ -2,7 +2,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { expect, harnesses, herdr, row, rows, SESSIONS, Skip, until, type World } from "../world.ts"
+import { expect, harnesses, herdr, row, rows, runId, runtimeOf, SESSIONS, Skip, until, type World } from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 
@@ -79,37 +79,13 @@ const hookEvidence = async (w: World, file: string) =>
 export const hcKey = (c: string) =>
   c === " " ? "space" : c === ":" ? "shift+;" : /[A-Z]/.test(c) ? `shift+${c.toLowerCase()}` : c
 
-export const cursorWorld = async (w: World, runtime: Runtime, name: string, entry: "pi" | "cursor" = "pi") => {
-  await requireCursor(w, runtime)
-  const logged = await loggingHarnesses(w)
-  const repo = await project(w, name)
-  const daemonEnv = { CLAUDE_CONFIG_DIR: undefined, VIBEST_HARNESSES: logged }
-  const session = `${w.herdrSession}-${name}`
-  const herdrSocket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
-  await w.stopDaemon()
-  const core = runtime === "hc" ? await isolatedCore(w, w.config.pi, name) : undefined
-
-  if (core) w.ownRuntimes.add("hc")
-
-  const placement = core
-    ? { runtime: "hc", extra: ["--runtime", "hc"], hc: { run: core.hc }, name: `${name}-entry` }
-    : { session }
-
-  if (entry === "pi") await w.entry({ cwd: repo, processEnv: daemonEnv, ...placement })
-  else {
-    await w.ok(["daemon"], { cwd: repo, env: daemonEnv })
-    await w.startEntry({ harness: "cursor", cwd: repo, processEnv: daemonEnv, timeoutMs: 120_000, ...placement })
-  }
-
-  const runtimeOf = (id: string) =>
-    (
-      JSON.parse(row<{ r: string }>(w, `SELECT runtime AS r FROM ${SESSIONS} s WHERE id = ?`, id)?.r ?? "{}") as {
-        id?: string
-      }
-    ).id ?? ""
-
+export const terminalControls = (
+  w: World,
+  core: Awaited<ReturnType<typeof isolatedCore>> | undefined,
+  herdrSocket: string,
+) => {
   const terminalOf = (id: string) => {
-    const at = runtimeOf(id)
+    const at = runtimeOf(w, id).id ?? ""
 
     return core ? (at.split("@")[0] ?? "") : (at.split("/")[1] ?? "")
   }
@@ -139,6 +115,33 @@ export const cursorWorld = async (w: World, runtime: Runtime, name: string, entr
       expect(r.code === 0, `hc keys: ${r.stderr}${r.stdout}`)
     } else await herdr(herdrSocket, "pane.send_keys", { pane_id: terminalOf(id), keys })
   }
+
+  return { terminalOf, screen, typeText, pressKeys }
+}
+
+export const cursorWorld = async (w: World, runtime: Runtime, name: string, entry: "pi" | "cursor" = "pi") => {
+  await requireCursor(w, runtime)
+  const logged = await loggingHarnesses(w)
+  const repo = await project(w, name)
+  const serverEnv = { CLAUDE_CONFIG_DIR: undefined, VIBEST_HARNESSES: logged }
+  const session = `${w.herdrSession}-${name}`
+  const herdrSocket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
+  await w.stopServer()
+  const core = runtime === "hc" ? await isolatedCore(w, w.config.pi, name) : undefined
+
+  if (core) w.ownRuntimes.add("hc")
+
+  const placement = core
+    ? { runtime: "hc", extra: ["--runtime", "hc"], hc: { run: core.hc }, name: `${name}-entry` }
+    : { session }
+
+  if (entry === "pi") await w.entry({ cwd: repo, processEnv: serverEnv, ...placement })
+  else {
+    await w.ok(["server", "start"], { cwd: repo, env: serverEnv })
+    await w.startEntry({ harness: "cursor", cwd: repo, processEnv: serverEnv, timeoutMs: 120_000, ...placement })
+  }
+
+  const { terminalOf, screen, typeText, pressKeys } = terminalControls(w, core, herdrSocket)
 
   const freshScreen = async () => {
     const command = `cd '${repo}' && cursor-agent --trust`
@@ -171,14 +174,10 @@ export const cursorWorld = async (w: World, runtime: Runtime, name: string, entr
   }
 
   const start = async (task: string, ...flags: Array<string>) =>
-    (
-      JSON.parse(
-        await w.okViaEntry(
-          ["run", "cursor", "--runtime", runtime, ...(core ? [] : ["--session", session]), ...flags, "--", task],
-          { cwd: repo, timeoutMs: 120_000 },
-        ),
-      ) as { id: string }
-    ).id
+    await runId(w, ["cursor", "--runtime", runtime, ...(core ? [] : ["--session", session]), ...flags, "--", task], {
+      cwd: repo,
+      timeoutMs: 120_000,
+    })
 
   const listed = async (id: string) =>
     (await w.json<{ sessions: Array<Listed> }>(["ls"], { cwd: repo })).sessions.find((e) => e.id === id)
@@ -194,7 +193,7 @@ export const cursorWorld = async (w: World, runtime: Runtime, name: string, entr
 
   const close = async (ids: ReadonlyArray<string>) => {
     for (const id of ids) await w.vibest(["archive", id], { cwd: repo, timeoutMs: 60_000 })
-    await w.stopDaemon()
+    await w.stopServer()
 
     if (core) await core.stop()
     else await dropHerdrSession(w, session)
@@ -228,7 +227,7 @@ const LONG_TASK = "Run this shell command exactly: sleep 120. Then reply with ex
 const reports = (runtime: Runtime): Check => ({
   id: `I10-${runtime}`,
   tier: "agent",
-  title: `Cursor (real model) on ${runtime === "hc" ? "herdr-core" : "herdr"}: its first task is in its launch argv, vibest ls shows it working during an execution and idle after it, an execution that speaks, runs a tool and answers is exactly one completed execution carrying the reply, a message sent while unsent text sits in its input box clears that text and is delivered, vibest interrupt ends the next one interrupted with no notice, after an interrupt right after a typed submission the next message is delivered alone, and the plugin never writes to the terminal; its hook events and screens are recorded`,
+  title: `Cursor (real model) on ${runtime === "hc" ? "herdr-core" : "herdr"}: its first task is in its launch argv, vibest ls shows it working during an execution and idle after it, an execution that speaks, runs a tool and answers is exactly one completed execution carrying the reply, a message sent while unsent text sits in its input box is delivered and that text is not erased, vibest interrupt ends the next one interrupted with no notice, after an interrupt right after a typed submission the next message is delivered alone, and the plugin never writes to the terminal; its hook events and screens are recorded`,
   run: async (w, evidence) => {
     const c = await cursorWorld(w, runtime, `i10${runtime}`)
     const ids: Array<string> = []
@@ -286,8 +285,8 @@ const reports = (runtime: Runtime): Check => ({
       const overDraft = await c.screen(id)
       keep("a message sent while text was in the box", overDraft)
       expect(
-        !overDraft.includes("draft text left in the box"),
-        `the draft was not cleared before the message was typed:\n${overDraft}`,
+        overDraft.includes("draft text left in the box"),
+        `the draft was erased when the message was typed:\n${overDraft}`,
       )
       await Bun.sleep(3_000)
       await w.ok(["interrupt", id], { cwd: c.repo, timeoutMs: 60_000 })
@@ -496,7 +495,7 @@ const conversationAtStart: Check = {
 const entryTakesMessages = (runtime: Runtime): Check => ({
   id: `I14-${runtime}`,
   tier: "agent",
-  title: `Cursor (real model) as the entry session on ${runtime === "hc" ? "herdr-core" : "herdr"}: a message sent while it is idle with an empty box is typed and answered as its execution; one sent while the user's unsent text sits in the box clears that text and is typed and answered alone; one sent while it works on a prompt typed in its pane is typed only after that work ends, each reply on its own execution`,
+  title: `Cursor (real model) as the entry session on ${runtime === "hc" ? "herdr-core" : "herdr"}: a message sent while it is idle with an empty box is typed and answered as its execution; one sent while the user's unsent text sits in the box is typed and answered, and that text is not erased; one sent while it works on a prompt typed in its pane is typed only after that work ends, each reply on its own execution`,
   run: async (w, evidence) => {
     const c = await cursorWorld(w, runtime, "i14", "cursor")
     const screens: Array<string> = []
@@ -529,7 +528,7 @@ const entryTakesMessages = (runtime: Runtime): Check => ({
       await answered("i14-one")
       keep("after the first message", await c.screen(entry))
 
-      await c.typeText(entry, "Reply with exactly: i14-draft")
+      await c.typeText(entry, "a note the user left i14-draft")
       await Bun.sleep(1_500)
       keep("text in the box", await c.screen(entry))
       await w.ok(["send", entry, "--", "Reply with exactly: i14-two"], { cwd: c.repo })
@@ -544,12 +543,12 @@ const entryTakesMessages = (runtime: Runtime): Check => ({
       ).map((r) => r.content)
 
       expect(
-        handed.length === 1 && handed[0]!.includes("i14-two") && !(two.reply ?? "").includes("i14-draft"),
-        `the message was not typed alone: ${JSON.stringify({ two, handed })}`,
+        handed.length === 1 && handed[0]!.includes("i14-two"),
+        `the message was not handed to its execution: ${JSON.stringify({ two, handed })}`,
       )
       const afterTwo = await c.screen(entry)
       keep("after a message sent while text was in the box", afterTwo)
-      expect(!afterTwo.includes("i14-draft"), `the draft was not cleared before the message:\n${afterTwo}`)
+      expect(afterTwo.includes("i14-draft"), `the draft was erased when the message was typed:\n${afterTwo}`)
 
       await c.typeText(entry, "Run this shell command exactly: sleep 25. Then reply with exactly: i14-slept")
       await Bun.sleep(1_000)

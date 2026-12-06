@@ -6,10 +6,10 @@ import { open } from "@vibest/core/database/migration"
 import { inspectSchema, PROJECT_ID_MIGRATION_ID } from "@vibest/core/database/schema.sql"
 import { Projectors } from "@vibest/core/reactor"
 import { Attention } from "@vibest/schema/attention"
+import { Issue } from "@vibest/schema/issue"
 import { Layout } from "@vibest/schema/layout"
 import { ProjectEvent } from "@vibest/schema/project-event"
 import { SessionEvent } from "@vibest/schema/session-event"
-import { Task } from "@vibest/schema/task"
 import { memorySqlite } from "@vibest/testkit/bun"
 import { tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, FileSystem, Layer, Path } from "effect"
@@ -21,7 +21,7 @@ const UUID_PROJECT = "0b3f6a6e-8a52-4c1d-9b1e-2f6c1a7d9e10"
 const SHA_PROJECT = "3f786850e387550fdab836ed7e6dc881de23001b"
 const LEAD = "ses_fffffffffff0AAAAAAAAAAAAAA"
 const WORKER = "ses_fffffffffff1BBBBBBBBBBBBBB"
-const TASK = Task.ID.make("tsk_000000000001CCCCCCCCCCCCCC")
+const ISSUE = Issue.ID.make("iss_000000000001CCCCCCCCCCCCCC")
 const ATTENTION = Attention.ID.make("att_000000000001DDDDDDDDDDDDDD")
 const AUTOMATION = "aut_000000000001EEEEEEEEEEEEEE"
 const PROJECT_ID = /^prj_[0-9a-f]{12}[0-9A-Za-z]{14}$/
@@ -48,12 +48,31 @@ const seedOldLedger = Effect.gen(function* () {
       )
       yield* bus.publish(
         SessionEvent.Created,
-        { sessionId: LEAD, project: UUID_PROJECT, agent: "lead", name: "lead", directory: "/p" },
+        {
+          sessionId: LEAD,
+          project: UUID_PROJECT,
+          agent: "lead",
+          name: "lead",
+          directory: "/p",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
+        },
         { at: 2100 },
       )
       yield* bus.publish(
         SessionEvent.Created,
-        { sessionId: WORKER, project: SHA_PROJECT, agent: "general", name: "worker", directory: "/q", parent: LEAD },
+        {
+          sessionId: WORKER,
+          project: SHA_PROJECT,
+          agent: "general",
+          name: "worker",
+          directory: "/q",
+          harness: "claude",
+          runtime: "herdr",
+          machine: "",
+          parent: LEAD,
+        },
         { at: 2200 },
       )
       yield* bus.publish(
@@ -67,10 +86,10 @@ const seedOldLedger = Effect.gen(function* () {
         { at: 2300 },
       )
       yield* bus.publish(
-        ProjectEvent.TaskCreated,
+        ProjectEvent.IssueCreated,
         {
           projectId: UUID_PROJECT,
-          taskId: TASK,
+          issueId: ISSUE,
           number: 1,
           title: "ship",
           status: "todo",
@@ -168,7 +187,7 @@ describe("20261130000000_project_id", () => {
           { id: WORKER, project: second },
           { id: LEAD, project: first },
         ])
-        assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM task`, [{ project: first }])
+        assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM issue`, [{ project: first }])
         assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM attention`, [{ project: second }])
         assert.deepStrictEqual(yield* sql`SELECT project_id AS project FROM automation`, [{ project: first }])
         assert.deepStrictEqual(yield* sql`SELECT content FROM inbox`, [

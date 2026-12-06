@@ -26,8 +26,6 @@ export const cliEnv = (vibest: ReadonlyArray<string>, harness: string) =>
         }),
       )
 
-export const hasNewline = (args: ReadonlyArray<string>) => args.some((a) => /[\r\n]/.test(a))
-
 export const MODELS_TTL = Duration.minutes(5)
 const MODEL_CACHE_CAPACITY = 32
 

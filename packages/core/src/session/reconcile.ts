@@ -24,7 +24,6 @@ import { Processes } from "../runtime/processes.ts"
 import {
   agentState,
   alive,
-  paneTail,
   reportedWhenUnknown,
   Runtimes,
   screenTail,
@@ -35,11 +34,10 @@ import { Archive } from "./archive.ts"
 import { Delivery } from "./delivery.ts"
 import { CONFIRM_TIMEOUT, HOOK_GRACE } from "./executions.ts"
 import { Exits } from "./exits.ts"
+import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
-import { Placement } from "./placement.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
-import { Starts } from "./starts.ts"
 import { SessionStore } from "./store.ts"
 
 export * as Reconcile from "./reconcile.ts"
@@ -56,13 +54,12 @@ export const make = Effect.gen(function* () {
   const inbox = yield* Inbox.Service
   const processes = yield* Processes.Service
   const sessionLive = yield* SessionLive.Service
-  const { restarting, track } = sessionLive
+  const { track } = sessionLive
   const locks = yield* SessionLocks.Service
   const { deliverQueued } = yield* Delivery.Service
   const exits = yield* Exits.Service
   const { finishArchive } = yield* Archive.Service
-  const { notice, republish } = yield* Placement.Service
-  const starts = yield* Starts.Service
+  const { notice, republish, inherited } = yield* Launcher.Service
   const scope = yield* Effect.scope
   const reactor = yield* Reactor.make
   const { locked } = locks
@@ -76,6 +73,7 @@ export const make = Effect.gen(function* () {
         if (!sessionEnded(yield* sessionStore.getSession(id))) return
         yield* reactor.cancel(`grace:${id}`)
         yield* reactor.cancel(`miss:${id}`)
+        yield* reactor.cancel(`claim:${id}`)
         yield* sessionLive.forget(id)
       }),
     )
@@ -83,14 +81,19 @@ export const make = Effect.gen(function* () {
   const check = Effect.fn("Reconcile.check")(function* (id: string, bound?: number) {
     const session = yield* sessionStore.getSession(id)
 
-    if (!session || archived(session) || (bound !== undefined && session.process?.id !== bound)) return
+    if (
+      !session ||
+      archived(session) ||
+      session.process === null ||
+      (session.process.placedAt === null && !inherited(id, session.process.id)) ||
+      (bound !== undefined && session.process.id !== bound)
+    )
+      return
 
     if (yield* sessionStore.sessionMoving(session.id)) return
     const open = executionStateOf(session) === "open"
 
     if (!open && exitedAt(session) !== null) return
-
-    if (yield* restarting.has(id)) return
     const routed = yield* live(session).pipe(Effect.option)
 
     if (Option.isNone(routed)) return yield* live(session)
@@ -150,17 +153,11 @@ export const make = Effect.gen(function* () {
     const awaitingReady = adapter.ready === "integration" && readyAt === null
     const unconfirmed = Duration.toMillis(CONFIRM_TIMEOUT) - (now - Math.max(executionStartedAt(session), readyAt ?? 0))
 
-    const pulledUnaccepted =
-      !worked &&
-      execution !== undefined &&
-      inbox.pulls(harnessIdOf(session)) &&
-      (yield* inboxStore.hasUnacceptedPulledBatch(id, execution))
-
-    const unstarted = !worked && ((idle && !awaitingReady) || pulledUnaccepted)
+    const unstarted = !worked && idle && !awaitingReady
 
     if (unstarted && unconfirmed <= 0) {
       if (execution === undefined) return
-      const message = `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (if it starts late, that reply is not collected)${terminalShows(id, yield* screenTail(h, terminal))}`
+      const message = yield* notStarted(session)
 
       if (yield* sessionStore.closeExecution(id, execution, "not_started", { failure: { message }, notice: message }))
         yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
@@ -195,7 +192,6 @@ export const make = Effect.gen(function* () {
     if (grace > 0) return yield* reactor.arm(`grace:${id}`, Duration.millis(grace), checkSession(id))
 
     if (execution === undefined) return
-    yield* Effect.logInfo(`lost ${id}: terminal tail\n${yield* paneTail(h, terminal)}`)
     const failure = `the harness stopped without its end hook (a usage limit?)`
     yield* sessionStore.closeExecution(id, execution, "lost", {
       failure: { message: failure },
@@ -206,9 +202,7 @@ export const make = Effect.gen(function* () {
   const checkSession = (id: string, bound?: number): Effect.Effect<unknown, unknown> => locked(id)(check(id, bound))
 
   const checkLocked = Effect.fn("Reconcile.check")((id: string, bound?: number): Effect.Effect<void> =>
-    Effect.flatMap(starts.isWaiting(id), (waiting) =>
-      waiting ? Effect.void : logged(`check ${id}`)(checkSession(id, bound)),
-    ),
+    logged(`check ${id}`)(checkSession(id, bound)),
   )
 
   const wakes = yield* RunCoordinator.make<string, number | undefined>({
@@ -216,15 +210,8 @@ export const make = Effect.gen(function* () {
     merge: (pending, next) => (pending === undefined || next === undefined ? undefined : Math.max(pending, next)),
   })
 
-  const onTerminal = (processes: ReadonlyArray<BoundProcess>, _working: boolean) =>
-    Effect.forEach(
-      processes,
-      ({ sessionId, process }) =>
-        Effect.gen(function* () {
-          yield* wakes.wake(sessionId, process)
-        }),
-      { discard: true },
-    )
+  const onTerminal = (processes: ReadonlyArray<BoundProcess>) =>
+    Effect.forEach(processes, ({ sessionId, process }) => wakes.wake(sessionId, process), { discard: true })
 
   let reconciles = 0
 
@@ -250,9 +237,75 @@ export const make = Effect.gen(function* () {
       reconciles++
     })
 
+  const endStrays = Effect.gen(function* () {
+    for (const stray of yield* sessionStore.strayProcesses) {
+      if (!inherited(stray.sessionId, stray.process)) continue
+      const terminal = stray.terminal
+
+      const closed =
+        terminal === null ||
+        (yield* runtimes.route(stray.runtime).pipe(
+          Effect.flatMap((h) => h.close(terminal)),
+          Effect.as(true),
+          Effect.catch((e) => Effect.succeed(Predicate.isTagged(e, "RuntimeError") && e.code === "not_found")),
+        ))
+
+      if (!closed) continue
+      yield* sessionStore.endOther(
+        stray.sessionId,
+        stray.process,
+        stray.candidate ? "launch_failed" : "handoff",
+        stray.candidate ? "vibestd restarted before the handoff finished" : undefined,
+      )
+    }
+  })
+
   const checkFailed = (id: string) =>
     Effect.forkIn(locked(id, true)(check(id)).pipe(logged(`check ${id}`)), scope).pipe(Effect.asVoid)
 
+  const notStarted = (session: SessionRow) =>
+    Effect.gen(function* () {
+      const terminal = terminalOf(session)?.target
+      const routed = yield* live(session).pipe(Effect.option)
+
+      const shows =
+        terminal === undefined || Option.isNone(routed)
+          ? ""
+          : terminalShows(session.id, yield* screenTail(routed.value, terminal))
+
+      return `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (if it starts late, that reply is not collected)${shows}`
+    })
+
+  const claimExpiry = (id: string): Effect.Effect<unknown, unknown> =>
+    Effect.gen(function* () {
+      const session = yield* sessionStore.getSession(id)
+
+      if (session === undefined || !inbox.pulls(harnessIdOf(session)) || executionStateOf(session) === "open") return
+
+      if ((yield* inboxStore.claimed(id)).length > 0) yield* sessionStore.expireClaim(id, yield* notStarted(session))
+    })
+
+  const armClaim = (id: string) => reactor.arm(`claim:${id}`, CONFIRM_TIMEOUT, claimExpiry(id))
+
+  const armClaims = Effect.gen(function* () {
+    for (const id of yield* inboxStore.claimants) yield* armClaim(id)
+  })
+
+  yield* reactor.on([SessionEvent.InboxDelivering], (event) =>
+    event.data.execution === undefined ? armClaim(event.data.sessionId) : Effect.void,
+  )
+  yield* reactor.on(
+    [
+      SessionEvent.ExecutionSucceeded,
+      SessionEvent.ExecutionFailed,
+      SessionEvent.ExecutionInterrupted,
+      SessionEvent.ExecutionUnresolved,
+    ],
+    (event) =>
+      Effect.gen(function* () {
+        if ((yield* inboxStore.claimed(event.data.sessionId)).length > 0) yield* armClaim(event.data.sessionId)
+      }),
+  )
   yield* reactor.on([SessionEvent.ExecutionFailed], (event) => checkFailed(event.data.sessionId))
   yield* reactor.on([SessionEvent.InboxDelivered], (event) =>
     reactor.arm(`miss:${event.data.sessionId}`, CONFIRM_TIMEOUT, checkSession(event.data.sessionId)),
@@ -271,14 +324,22 @@ export const make = Effect.gen(function* () {
       yield* reactor.arm(`miss:${id}`, Duration.millis(Math.max(left, 0)), checkSession(id))
     }),
   )
-  yield* reactor.on([TerminalState], (event) => onTerminal(event.data.processes, event.data.state === "working"))
-  yield* reactor.on([TerminalExited], (event) => onTerminal(event.data.processes, false))
+  yield* reactor.on([TerminalState], (event) => onTerminal(event.data.processes))
+  yield* reactor.on([TerminalExited], (event) => onTerminal(event.data.processes))
   yield* reactor.on([ProcessEvent.Ended], (event) => forgetIfDone(event.data.sessionId))
   yield* reactor.on([RuntimeReset], (event) =>
     republish().pipe(Effect.andThen(reconcile({ runtime: event.data.runtime }))),
   )
 
-  yield* Effect.forkIn(republish().pipe(Effect.andThen(reconcile("all")), logged("reconcile")), scope)
+  yield* Effect.forkIn(
+    endStrays.pipe(
+      Effect.andThen(armClaims),
+      Effect.andThen(republish()),
+      Effect.andThen(reconcile("all")),
+      logged("reconcile"),
+    ),
+    scope,
+  )
 
   return { check: checkLocked, reconciles: Effect.sync(() => reconciles) }
 })
@@ -301,11 +362,10 @@ export const node = LayerNode.make({
     Exits.node,
     Harnesses.node,
     Inbox.node,
-    Placement.node,
+    Launcher.node,
     Processes.node,
     Runtimes.node,
     SessionLive.node,
     SessionLocks.node,
-    Starts.node,
   ],
 })

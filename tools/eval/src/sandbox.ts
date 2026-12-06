@@ -7,7 +7,8 @@ import path from "node:path"
 
 import { Predicate, Schema } from "effect"
 
-import { parsePiTranscript, parseVibestHttpLogs, redactSecrets } from "./metrics.ts"
+import { PROTOCOL } from "../../../packages/schema/src/version.ts"
+import { parsePiTranscript, parseRequestCounts, redactSecrets } from "./metrics.ts"
 import type { CommandResult, EvalCliOptions, StoryRunReport, StorySpec } from "./types.ts"
 
 const isJsonObject = Schema.is(Schema.JsonObject)
@@ -289,10 +290,10 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
 
     if (hcStart.code !== 0) throw new Error(`hc server start failed (${story.id}): ${hcStart.stderr}${hcStart.stdout}`)
 
-    const daemonStart = await runVibest(["daemon"])
+    const serverStart = await runVibest(["server", "start"])
 
-    if (daemonStart.code !== 0)
-      throw new Error(`vibest daemon failed (${story.id}): ${daemonStart.stderr}${daemonStart.stdout}`)
+    if (serverStart.code !== 0)
+      throw new Error(`vibest server start failed (${story.id}): ${serverStart.stderr}${serverStart.stdout}`)
 
     for (const seedCmd of setupRes.seedCommands ?? []) {
       const seeded = await runVibest(seedCmd)
@@ -409,11 +410,20 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       void 0
     }
 
-    const logText = await fsPromises.readFile(path.join(vibestHome, "vibestd.log"), "utf8").catch(() => "")
-    const httpLogs = parseVibestHttpLogs(logText)
+    const requests = await runShell(worldRoot, [
+      "curl",
+      "-s",
+      "--unix-socket",
+      path.join(vibestHome, "vibest.sock"),
+      "-H",
+      `vibest-protocol: ${PROTOCOL}`,
+      "http://vibestd/api/server/requests",
+    ])
+
+    const httpRequests = parseRequestCounts(requests.stdout)
     const spillFiles = await fsPromises.readdir(path.join(vibestHome, "tool-output")).catch(() => [])
     const jsonlDocs = await collectJsonlFiles(path.join(piDir, "sessions"))
-    const { turns, metrics } = parsePiTranscript(jsonlDocs, httpLogs, spillFiles)
+    const { turns, metrics } = parsePiTranscript(jsonlDocs, httpRequests, spillFiles)
 
     const checks = await story.grade({
       worldRoot,
@@ -425,7 +435,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       replyText,
       metrics,
       turns,
-      httpLogs,
+      httpRequests,
       runVibest,
       runShell,
     })
@@ -460,7 +470,7 @@ export const runStoryEval = async (story: StorySpec, opts: EvalCliOptions): Prom
       metrics,
       replyText,
       turns,
-      httpLogs,
+      httpRequests,
     }
   } finally {
     await teardownStory?.().catch(() => undefined)

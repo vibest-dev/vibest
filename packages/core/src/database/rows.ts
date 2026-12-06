@@ -66,6 +66,14 @@ export const LastExecution = Schema.Struct({
   failure: Schema.NullOr(Schema.Struct({ message: Schema.String, kind: Schema.optional(Schema.Literal("limit")) })),
 })
 
+export const SessionChoice = Schema.Struct({
+  harness: Schema.String,
+  provider: Schema.NullOr(Schema.String),
+  model: Schema.NullOr(Schema.String),
+  runtime: Schema.String,
+  machine: Schema.String,
+})
+
 export const SessionRow = Schema.Struct({
   id: Schema.String,
   projectId: Schema.String,
@@ -76,6 +84,7 @@ export const SessionRow = Schema.Struct({
   lastActive: Schema.Number,
   endedAt: Schema.NullOr(Schema.Number),
   parentId: Schema.NullOr(Schema.String),
+  choice: SessionChoice,
   process: Schema.NullOr(SessionProcess),
   openExecution: Schema.NullOr(OpenExecution),
   lastExecution: Schema.NullOr(LastExecution),
@@ -112,19 +121,6 @@ export const placedTerminal = (row: Pick<SessionRow, "process">): Terminal | und
     : { runtime: process.runtime, target: process.terminal }
 }
 
-export const startOf = (row: Pick<SessionRow, "process">): ProcessStart => {
-  const process = row.process
-
-  return {
-    harness: process?.harness ?? "",
-    ...(process?.provider && { provider: process.provider }),
-    ...(process?.model && { model: process.model }),
-    ...(process?.routing && { routing: process.routing }),
-    runtime: process?.runtime ?? "",
-    ...(process?.harnessSessionId && { resume: process.harnessSessionId }),
-  }
-}
-
 export const pidOf = (row: Pick<SessionRow, "process">) => row.process?.pid ?? undefined
 
 export const reportedOf = (row: SessionRow | undefined) =>
@@ -147,7 +143,7 @@ export type NewInboxRow = {
   readonly message: string
 }
 
-export type SpawnedBefore = {
+export type RunBefore = {
   readonly id: string
   readonly harness: string
   readonly provider: string | undefined
@@ -229,6 +225,7 @@ export type InboxSql = SenderSql & {
   readonly sessionId: string
   readonly content: string
   readonly status: string
+  readonly steer: number
 }
 
 export type ExecutionEnd = {
@@ -271,6 +268,7 @@ export const toInbox = (row: InboxSql) => {
     recipient: row.sessionId,
     message: row.content,
     status: row.status,
+    ...(row.steer === 1 && { steer: true as const }),
   }
 }
 

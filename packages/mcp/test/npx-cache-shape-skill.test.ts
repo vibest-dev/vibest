@@ -1,8 +1,8 @@
 import fs from "node:fs"
-import os from "node:os"
 import path from "node:path"
 
 import { BunServices } from "@effect/platform-bun"
+import { Spill } from "@vibest/core/spill"
 import { ToolOutput } from "@vibest/core/tool-output"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp } from "@vibest/schema/mcp"
@@ -12,22 +12,13 @@ import { describe, expect, it } from "vitest"
 
 import { McpMetadataCache } from "../src/metadata-cache.ts"
 import { NpxResolver } from "../src/npx-resolver.ts"
+import { noSecrets, withTempDirAsync } from "./support.ts"
 
 const decodeServerName = Schema.decodeUnknownSync(Mcp.ServerName)
 
-const withTempDirAsync = async <A>(fn: (dir: string) => Promise<A>): Promise<A> => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-mcp-unit-"))
-
-  try {
-    return await fn(dir)
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
-  }
-}
-
 describe("NpxResolver", () => {
   it("resolves cached _npx JS binary directly, caches in vibestHome, and invalidates on exact semver mismatch", async () => {
-    await withTempDirAsync(async (root) => {
+    await withTempDirAsync("vibest-mcp-unit-", async (root) => {
       const vibestHome = path.join(root, "vibest-home")
       const npmCache = path.join(root, "npm-cache")
       const pkgDir = path.join(npmCache, "_npx", "hash123", "node_modules", "@acme", "mcp-demo")
@@ -84,7 +75,7 @@ describe("NpxResolver", () => {
 
 describe("McpMetadataCache", () => {
   it("never persists private, ttlMs:0, or unfixed-cwd local servers to disk, while persisting shared entries", async () => {
-    await withTempDirAsync(async (vibestHome) => {
+    await withTempDirAsync("vibest-mcp-unit-", async (vibestHome) => {
       await Effect.runPromise(
         Effect.gen(function* () {
           const store = yield* McpMetadataCache.make(vibestHome)
@@ -186,12 +177,19 @@ describe("SchemaType unified schemaToType", () => {
 })
 
 describe("ToolOutput unified exit guard", () => {
-  it("truncates oversized call results and resource reads into scratchpadDir with grapheme-safe UTF-8 boundaries", async () => {
-    await withTempDirAsync(async (root) => {
-      const scratchpadDir = path.join(root, "scratchpad")
+  it("truncates oversized call results and resource reads into the project scratchpad with grapheme-safe UTF-8 boundaries", async () => {
+    await withTempDirAsync("vibest-mcp-unit-", async (root) => {
       const hugeText = "A".repeat(4096)
-      const layoutLayer = Layer.effect(Layout, Layout.make(root)).pipe(Layer.provide(BunServices.layer))
-      const toolOutputLayer = ToolOutput.layer.pipe(Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer)))
+      const scratchpadDir = path.join(root, "scratch", "prj_test", "scratchpad")
+
+      const layoutLayer = Layer.effect(Layout, Layout.make(root, path.join(root, "scratch"))).pipe(
+        Layer.provide(BunServices.layer),
+      )
+
+      const toolOutputLayer = ToolOutput.layer.pipe(
+        Layer.provideMerge(Spill.layer),
+        Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer, noSecrets)),
+      )
 
       await Effect.runPromise(
         Effect.gen(function* () {
@@ -202,11 +200,11 @@ describe("ToolOutput unified exit guard", () => {
             tool: "list_issues",
             result: { isError: false, content: [{ type: "text", text: hugeText }] },
             maxBytes: 1024,
-            scratchpadDir,
+            projectId: "prj_test",
           })
 
           expect(guardedCall.truncated).toBe(true)
-          expect(guardedCall.outputFile).toBeDefined()
+          expect(path.dirname(guardedCall.outputFile!)).toBe(scratchpadDir)
           expect(fs.readFileSync(guardedCall.outputFile!, "utf8")).toBe(hugeText)
           const markerBlock = guardedCall.content.find((block) => block.type === "text" && block.text.includes("saved"))
           expect(markerBlock?.type).toBe("text")
@@ -223,7 +221,7 @@ describe("ToolOutput unified exit guard", () => {
               contents: [{ uri: "skill://pdf-processing/SKILL.md", mimeType: "text/markdown", text: hugeText }],
             },
             maxBytes: 1024,
-            scratchpadDir,
+            projectId: "prj_test",
           })
 
           expect(guardedResource.truncated).toBe(true)
@@ -240,14 +238,18 @@ describe("ToolOutput unified exit guard", () => {
     })
   })
 
-  it("saves binary media blocks to 0o600 files and cleans up tool_* files older than 7 days", async () => {
-    await withTempDirAsync(async (root) => {
+  it("saves binary media blocks to 0o600 files and cleans up spill_* files older than 7 days, in project scratchpads too", async () => {
+    await withTempDirAsync("vibest-mcp-unit-", async (root) => {
       const toolOutputDir = path.join(root, ToolOutput.DIRECTORY)
+      const projectDir = path.join(root, "scratch", "prj_idle", "scratchpad")
       fs.mkdirSync(toolOutputDir, { recursive: true, mode: 0o700 })
+      fs.mkdirSync(projectDir, { recursive: true, mode: 0o700 })
+      const projectOld = path.join(projectDir, "spill_18000000000_old00000_expired.txt")
+      fs.writeFileSync(projectOld, "old", "utf8")
 
-      const oldFile = path.join(toolOutputDir, "tool_old_expired.txt")
-      const recentFile = path.join(toolOutputDir, "tool_recent_keep.txt")
-      const otherFile = path.join(toolOutputDir, "unrelated_keep.txt")
+      const oldFile = path.join(toolOutputDir, "spill_18000000000_old00000_expired.txt")
+      const recentFile = path.join(toolOutputDir, "spill_18000000000_recent00_keep.txt")
+      const otherFile = path.join(toolOutputDir, "spill_notes.md")
       fs.writeFileSync(oldFile, "old", "utf8")
       fs.writeFileSync(recentFile, "recent", "utf8")
       fs.writeFileSync(otherFile, "other", "utf8")
@@ -258,18 +260,20 @@ describe("ToolOutput unified exit guard", () => {
       fs.utimesSync(oldFile, eightDaysAgo, eightDaysAgo)
       fs.utimesSync(recentFile, oneDayAgo, oneDayAgo)
       fs.utimesSync(otherFile, thirtyDaysAgo, thirtyDaysAgo)
+      fs.utimesSync(projectOld, eightDaysAgo, eightDaysAgo)
 
-      const layoutLayer = Layer.effect(Layout, Layout.make(root)).pipe(Layer.provide(BunServices.layer))
-      const toolOutputLayer = ToolOutput.layer.pipe(Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer)))
+      const layoutLayer = Layer.effect(Layout, Layout.make(root, path.join(root, "scratch"))).pipe(
+        Layer.provide(BunServices.layer),
+      )
+
+      const toolOutputLayer = ToolOutput.layer.pipe(
+        Layer.provideMerge(Spill.layer),
+        Layer.provide(Layer.mergeAll(BunServices.layer, layoutLayer, noSecrets)),
+      )
 
       await Effect.runPromise(
         Effect.gen(function* () {
           const toolOutput = yield* ToolOutput.Service
-          yield* toolOutput.cleanup()
-
-          expect(fs.existsSync(oldFile)).toBe(false)
-          expect(fs.existsSync(recentFile)).toBe(true)
-          expect(fs.existsSync(otherFile)).toBe(true)
 
           const rawBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 
@@ -283,7 +287,25 @@ describe("ToolOutput unified exit guard", () => {
           })
 
           expect(mediaResult.outputFile).toBeDefined()
+          yield* (yield* Spill.Service).cleanup(toolOutputDir)
+          expect(fs.existsSync(oldFile)).toBe(false)
+          expect(fs.existsSync(recentFile)).toBe(true)
+          expect(fs.existsSync(otherFile)).toBe(true)
+
+          for (let tries = 0; tries < 100 && fs.existsSync(projectOld); tries++) yield* Effect.sleep(20)
+          expect(fs.existsSync(projectOld)).toBe(false)
           expect(mediaResult.outputFile!.endsWith(".png")).toBe(true)
+
+          const longNamed = yield* toolOutput.truncateCallResult({
+            server: "s".repeat(200),
+            tool: "t".repeat(200),
+            result: {
+              isError: false,
+              content: [{ type: "media", mimeType: "image/png", data: rawBytes.toString("base64") }],
+            },
+          })
+
+          expect(longNamed.outputFile).toBeDefined()
           expect(Buffer.compare(fs.readFileSync(mediaResult.outputFile!), rawBytes)).toBe(0)
 
           if (process.platform !== "win32") {

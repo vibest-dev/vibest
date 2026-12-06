@@ -3,9 +3,9 @@ import { SessionStore } from "@vibest/core/session/store"
 import { Plugin } from "@vibest/plugin/effect"
 import { KIND as RUNTIME } from "@vibest/runtime-herdr/terminal-runtime"
 import { Layout } from "@vibest/schema/layout"
-import * as Server from "@vibest/server/server"
-import { makeRepository, projectOf, runVibest, testLayer } from "@vibest/testkit/fakes"
-import { Effect, FileSystem, Layer, Path } from "effect"
+import { makeRepository, projectOf, runVibest } from "@vibest/testkit/fakes"
+import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
+import { Effect, FileSystem, Path } from "effect"
 
 import * as Platform from "#platform"
 
@@ -29,11 +29,6 @@ const capture = Plugin.define({
     ),
 })
 
-const served = Server.layer.pipe(
-  Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-  Layer.provideMerge(testLayer({ plugins: [capture] })),
-)
-
 const agentEnv = (home: string, sessionId: string, projectId: string) => ({
   HOME: home,
   VIBEST_HOME: home,
@@ -44,7 +39,7 @@ const agentEnv = (home: string, sessionId: string, projectId: string) => ({
 
 describe("vibest run --file", () => {
   it.effect(
-    "each --file is copied into the session's files folder, two of one name both kept, and the task ends with one line naming the copies",
+    "each --file is copied into the session's files folder, two of one name both kept, and the task text stays as given, the copies passed beside it",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -70,7 +65,7 @@ describe("vibest run --file", () => {
 
         const env = agentEnv(layout.home, entry.sessionId, String(entry.projectId))
 
-        const spawned = yield* runVibest(repo, env, [
+        const ran = yield* runVibest(repo, env, [
           "run",
           "--runtime",
           "herdr",
@@ -84,16 +79,16 @@ describe("vibest run --file", () => {
           "do the task",
         ])
 
-        assert.strictEqual(spawned.code, 0, spawned.stderr)
-        const { id } = JSON.parse(spawned.stdout) as { id: string }
+        assert.strictEqual(ran.code, 0, ran.stderr)
+        const { id } = JSON.parse(ran.stdout) as { id: string }
         const folder = path.join(layout.sessionFolder(String(entry.projectId), id), "files")
         const copies = ["task.md", "task-2.md", "data.bin"].map((name) => path.join(folder, name))
         assert.deepStrictEqual(seen.files, copies)
-        assert.strictEqual(seen.prompt, `do the task\n\nAttached files: ${copies.join(", ")}`)
+        assert.strictEqual(seen.prompt, "do the task")
         assert.strictEqual(yield* fs.readFileString(copies[0]!), "first\n")
         assert.strictEqual(yield* fs.readFileString(copies[1]!), "second\n")
         assert.deepStrictEqual([...(yield* fs.readFile(copies[2]!))], [0x68, 0x00, 0xff])
-      }).pipe(Effect.provide(served)),
+      }).pipe(Effect.provide(servedOnTestLayer({ plugins: [capture] }))),
     30_000,
   )
 

@@ -3,20 +3,20 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { ask, heldModel, piDir } from "../fake-model.ts"
-import { expect, herdr, row, SESSIONS, Skip, until, vibestd, type World } from "../world.ts"
+import { expect, herdr, needs, row, runId, SESSIONS, until, vibestd, type World } from "../world.ts"
 import { curl, dropHerdrSession, project } from "./inbox.ts"
 
 export const piProject = async (w: World, name: string) => {
-  for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+  needs("pi", "herdr")
   const model = heldModel()
   const session = `${w.herdrSession}-${name}`
   const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
-  const env = {}
   const repo = await project(w, name)
   const pi = `PI_CODING_AGENT_DIR=${await piDir(w, `pi-${name}`, model.url)}`
-  const startDaemon = () => w.ok(["daemon"], { env })
-  await w.stopDaemon()
-  await startDaemon()
+  const env = { PI_CODING_AGENT_DIR: pi.slice("PI_CODING_AGENT_DIR=".length) }
+  const startServer = () => w.ok(["server", "start"], { env })
+  await w.stopServer()
+  await startServer()
   await w.startEntry({
     harness: "pi",
     session,
@@ -40,15 +40,11 @@ export const piProject = async (w: World, name: string) => {
   )
 
   const runSub = async (task: string, ...flags: Array<string>) =>
-    (
-      JSON.parse(
-        await w.okViaEntry(["run", "pi", "--session", session, "--env", pi, ...flags, "--", ask(task)], {
-          cwd: repo,
-          env,
-          timeoutMs: 90_000,
-        }),
-      ) as { id: string }
-    ).id
+    await runId(w, ["pi", "--session", session, "--env", pi, ...flags, "--", ask(task)], {
+      cwd: repo,
+      env,
+      timeoutMs: 90_000,
+    })
 
   const pane = (id: string) => {
     const runtime = q<{ r: string | null }>(`SELECT runtime AS r FROM ${SESSIONS} s WHERE id = ?`, id)?.r
@@ -106,7 +102,7 @@ export const piProject = async (w: World, name: string) => {
     socket,
     repo,
     env,
-    startDaemon,
+    startServer,
     runSub,
     vibestSend,
     pane,
@@ -268,8 +264,8 @@ const checks: ReadonlyArray<Check> = [
 
         const a = await p.runSub("a")
         await until("(a) held", () => p.model.held() > 0, 60_000)
-        const restart = await w.tty(["daemon", "restart"], "y\n", { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
-        expect(restart.code === 0, `vibest daemon restart exited ${restart.code}: ${restart.stderr}${restart.stdout}`)
+        const restart = await w.tty(["server", "restart"], "y\n", { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
+        expect(restart.code === 0, `vibest server restart exited ${restart.code}: ${restart.stderr}${restart.stdout}`)
         p.model.releaseOne()
         await one(a, "(a)")
         const b = await p.runSub("b")
@@ -281,9 +277,9 @@ const checks: ReadonlyArray<Check> = [
           async () => (await p.log()).slice(from).includes(`execution end ${b}`),
           30_000,
         )
-        const pid = await w.daemonPid()
-        await w.killDaemon(pid)
-        await p.startDaemon()
+        const pid = await w.serverPid()
+        await w.killServer(pid)
+        await p.startServer()
         await one(b, "(b)")
       } finally {
         await p.close()
@@ -293,7 +289,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S24",
     title:
-      "vibestd killed (kill -9) after a take the harness never accepted (the Pi subagent and its pane's shell are stopped, so the shell keeps no job control over it, and curl takes for it): the next vibestd ends that execution not_started, leaves the row delivering with one notice, and does not deliver it again",
+      "vibestd killed (kill -9) after a take the harness never accepted (the Pi subagent and its pane's shell are stopped, so the shell keeps no job control over it, and curl takes for it): the take opens no execution; the next vibestd ends the claim in a not_started execution, leaves the row delivering with one notice, and does not deliver it again",
     run: async (w) => {
       const p = await piProject(w, "s24")
       let shell: number | undefined
@@ -320,24 +316,22 @@ const checks: ReadonlyArray<Check> = [
         expect(taken.status === 200, `take answered ${taken.status}: ${JSON.stringify(taken.body)}`)
         expect(p.sendRow(sub, message)?.status === "delivering", "the taken row is not delivering")
 
-        const open = row<{ id: number; accepted: number | null }>(
-          w,
-          "SELECT id, started_at AS accepted FROM execution WHERE session_id = ? AND outcome IS NULL",
-          sub,
-        )
-
-        expect(open !== undefined && open.accepted === null, `the taken execution: ${JSON.stringify(open)}`)
-        await w.killDaemon(await w.daemonPid())
-        await p.startDaemon()
+        const open = row<{ id: number }>(w, "SELECT id FROM execution WHERE session_id = ? AND outcome IS NULL", sub)
+        expect(open === undefined, `the take opened execution ${JSON.stringify(open)}`)
+        await w.killServer(await w.serverPid())
+        await p.startServer()
         await until(
-          "the execution ends not_started",
+          "the claim ends in a not_started execution that holds its row",
           () =>
-            row<{ o: string | null }>(
-              w,
-              "SELECT outcome AS o FROM execution WHERE id = ? AND session_id = ?",
-              open!.id,
-              sub,
-            )?.o === "not_started",
+            JSON.stringify(
+              row<{ o: string | null; held: number }>(
+                w,
+                `SELECT t.outcome AS o, (SELECT count(*) FROM inbox m WHERE m.recipient_session_id = t.session_id
+                  AND m.recipient_execution_id = t.id AND m.status = 'delivering') AS held
+                  FROM execution t WHERE t.session_id = ? ORDER BY t.id DESC LIMIT 1`,
+                sub,
+              ),
+            ) === JSON.stringify({ o: "not_started", held: 1 }),
           60_000,
         )
         await until(
@@ -396,7 +390,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S28",
     title:
-      "vibestd killed (kill -9) while a subagent's start has no terminal yet: the next vibestd ends it launch_failed with one notice; its worktree is removed, or kept with the reason when the harness's tab survived",
+      "vibestd killed (kill -9) while a subagent's start has no terminal yet: the next vibestd ends it launch_failed with one notice to its creator; the session is not archived and keeps its worktree",
     run: async (w) => {
       const p = await piProject(w, "s28")
 
@@ -414,12 +408,12 @@ const checks: ReadonlyArray<Check> = [
         let sub = ""
 
         for (let attempt = 1; sub === "" && attempt <= killWindowTries; attempt++) {
-          const daemon = await w.daemonPid()
+          const vibestd = await w.serverPid()
           const id = await p.runSub(`cut${attempt}`)
           const now = startTerminal(id)
 
           if (now?.t === "" && now.ended === 0) {
-            await w.killDaemon(daemon)
+            await w.killServer(vibestd)
             sub = id
           } else await until(`${id} idle`, () => p.idle(id), 60_000)
         }
@@ -427,7 +421,7 @@ const checks: ReadonlyArray<Check> = [
         expect(sub !== "", "every try opened its terminal before vibestd could be killed")
         const worktree = row<{ d: string }>(w, "SELECT directory AS d FROM session WHERE id = ?", sub)?.d ?? ""
         expect(worktree !== "", `no worktree recorded for ${sub}`)
-        await p.startDaemon()
+        await p.startServer()
         await until("the cut-off start's notice", () => p.notices(sub, "never finished starting") === 1, 30_000)
 
         const end = row<{ reason: string }>(
@@ -450,10 +444,15 @@ const checks: ReadonlyArray<Check> = [
           () => false,
         )
 
-        expect(
-          kept ? text.includes("has its working directory in it") : text.includes("its worktree was removed"),
-          `worktree ${kept ? "kept" : "removed"}, notice: ${text}`,
+        expect(kept && text.includes("its worktree is kept"), `worktree ${kept ? "kept" : "removed"}, notice: ${text}`)
+
+        const archivedRow = row<{ ended: number }>(
+          w,
+          "SELECT ended_at IS NOT NULL AS ended FROM session WHERE id = ?",
+          sub,
         )
+
+        expect(archivedRow?.ended === 0, `${sub} was archived`)
         await nothingMoreComesWithin(2_000)
         expect(p.notices(sub, "never finished starting") === 1, "more than one notice")
       } finally {
@@ -469,7 +468,7 @@ const checks: ReadonlyArray<Check> = [
       const p = await piProject(w, "s29")
 
       try {
-        const daemon = await w.daemonPid()
+        const vibestd = await w.serverPid()
         const sub = await p.runSub("t1")
 
         const placed = () =>
@@ -481,8 +480,8 @@ const checks: ReadonlyArray<Check> = [
 
         for (const deadline = Date.now() + 60_000; !placed(); await Bun.sleep(1))
           expect(Date.now() < deadline, `${sub}: its terminal never opened`)
-        await w.killDaemon(daemon)
-        await p.startDaemon()
+        await w.killServer(vibestd)
+        await p.startServer()
         p.model.release()
         await until("its one execution ended", () => p.executionEnds(sub) === 1, 60_000)
         await nothingMoreComesWithin(3_000)
@@ -536,16 +535,16 @@ const checks: ReadonlyArray<Check> = [
           const tab = p.pane(id)
           const dir = row<{ d: string }>(w, "SELECT directory AS d FROM session WHERE id = ?", id)?.d ?? ""
           expect(tab !== "" && dir !== "", `no pane or worktree recorded for ${id}`)
-          const daemon = await w.daemonPid()
+          const vibestd = await w.serverPid()
           const archiving = w.vibest(["archive", id], { cwd: p.repo, env: p.env, timeoutMs: 60_000 })
 
           for (const deadline = Date.now() + 60_000; !marked(id); await Bun.sleep(1))
             expect(Date.now() < deadline, `${id}: vibest archive never set its mark`)
-          await w.killDaemon(daemon)
+          await w.killServer(vibestd)
           await archiving
 
           if (!processEnded(id)) [sub, pane, worktree] = [id, tab, dir]
-          await p.startDaemon()
+          await p.startServer()
         }
 
         expect(sub !== "", "every try finished the archive before vibestd was killed")

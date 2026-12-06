@@ -259,25 +259,6 @@ export const CallResult = Schema.Struct({
 
 export type CallResult = typeof CallResult.Type
 
-export const AuthStartResult = Schema.Struct({
-  server: ServerName,
-  authorizationUrl: Schema.String,
-  state: Schema.String,
-  expiresAt: Schema.Number,
-  callbackUrl: Schema.optional(Schema.String),
-}).annotate({ identifier: "McpAuthStartResult" })
-
-export type AuthStartResult = typeof AuthStartResult.Type
-
-export const AuthCompleteResult = Schema.Struct({
-  server: ServerName,
-  authenticated: Schema.Boolean,
-  scope: Schema.optional(Schema.String),
-  expiresAt: Schema.optional(Schema.Number),
-}).annotate({ identifier: "McpAuthCompleteResult" })
-
-export type AuthCompleteResult = typeof AuthCompleteResult.Type
-
 export const SkillResource = Schema.Struct({
   uri: Schema.String,
   digest: Schema.optional(Schema.String),

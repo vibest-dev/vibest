@@ -4,11 +4,27 @@ import { messageOf } from "@vibest/schema/error"
 import { SessionRefused, type Change, PluginInfo, PluginsNotActive, TraceEntry } from "@vibest/schema/plugin"
 import { Bounded } from "@vibest/util/bounded"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Clock, Context, Duration, Effect, Exit, Latch, Layer, Option, Predicate, Queue, Scope, Stream } from "effect"
+import {
+  Cause,
+  Clock,
+  Context,
+  Duration,
+  Effect,
+  Exit,
+  Latch,
+  Layer,
+  Option,
+  Predicate,
+  Queue,
+  Scope,
+  Stream,
+} from "effect"
 
 import { definitionLaunch } from "./agent/launch.ts"
 import { Agents } from "./agent/registry.ts"
 import { Bus } from "./bus.ts"
+import { Admission } from "./dispatch/admission.ts"
+import { HandoffPort } from "./dispatch/handoff-port.ts"
 import { PlatformNode } from "./effect/platform.ts"
 import { Harnesses } from "./harness/registry.ts"
 import { Subscriptions } from "./harness/subscriptions.ts"
@@ -21,12 +37,11 @@ import {
   type StartInput,
   type MachineHook,
   type PluginNote,
-  type SpawnDecision,
+  type RunDecision,
 } from "./plugin/service.ts"
 import { type AnyPlugin, type Candidate, keyOf, openSources, PluginLoader, pluginLoaderNode } from "./plugin/sources.ts"
 import { supervise } from "./plugin/supervisor.ts"
 import { logFailure } from "./reactor.ts"
-import { Concurrency } from "./runtime/concurrency.ts"
 import { machinesListing, Runtimes } from "./runtime/registry.ts"
 import { Archive } from "./session/archive.ts"
 import { Sends } from "./session/sends.ts"
@@ -42,7 +57,7 @@ export { DEBOUNCE, RECHECK } from "./plugin/supervisor.ts"
 
 export { errorMessage }
 
-export type { Interface, MachineHook, PluginNote, SpawnDecision, StartFallback, StartInput } from "./plugin/service.ts"
+export type { Interface, MachineHook, PluginNote, RunDecision, StartFallback, StartInput } from "./plugin/service.ts"
 
 export { Service } from "./plugin/service.ts"
 
@@ -178,7 +193,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
         Effect.flatMap((exit) =>
           Option.isNone(exit)
             ? Effect.logWarning(`plugin ${id}: teardown timed out; left to finish on its own`)
-            : Exit.isFailure(exit.value)
+            : Exit.isFailure(exit.value) && !Cause.hasInterruptsOnly(exit.value.cause)
               ? (level === "error" ? Effect.logError : Effect.logWarning)(
                   "failed to clean up plugin",
                   { "plugin.id": id },
@@ -231,7 +246,8 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           : undefined
 
       if (error === undefined) {
-        yield* Effect.log(`plugin ${plugin.id} loaded from ${candidate.source} (revision ${candidate.revision})`)
+        if (!candidate.source.startsWith("builtin:"))
+          yield* Effect.log(`plugin ${plugin.id} loaded from ${candidate.source} (revision ${candidate.revision})`)
 
         return running
       }
@@ -491,7 +507,7 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
           runtime: event.runtime,
           decidedBy,
           trace,
-        } satisfies SpawnDecision
+        } satisfies RunDecision
       })
     })
 
@@ -565,11 +581,8 @@ export const makeHost = (options: { readonly timeout?: Duration.Input } = {}) =>
     return { service: Service.of({ start, guard, list, settled, machine }), activate, holdNow, importing }
   })
 
-export const makePlugins = (
-  candidates: ReadonlyArray<Candidate>,
-  options: { readonly timeout?: Duration.Input } = {},
-) =>
-  makeHost(options).pipe(
+export const makePlugins = (candidates: ReadonlyArray<Candidate>) =>
+  makeHost().pipe(
     Effect.tap((host) => host.activate(candidates)),
     Effect.map((host) => host.service),
     Effect.provide(Hooks.layer),
@@ -580,7 +593,7 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     yield* (yield* PluginLoader).prepare
     const host = yield* makeHost()
-    const concurrency = yield* Concurrency.Service
+    const concurrency = yield* Admission.Service
     const opened = yield* openSources(DEFAULT_TIMEOUT)
 
     const sources = {
@@ -602,13 +615,14 @@ export const node = LayerNode.make({
     builtinsNode,
     Agents.node,
     Bus.node,
-    Concurrency.node,
+    Admission.node,
     Harnesses.node,
     Hooks.node,
     pluginLoaderNode,
     Runtimes.node,
     Sends.node,
     Archive.node,
+    HandoffPort.node,
     Subscriptions.node,
     Summaries.node,
     PlatformNode.digest,

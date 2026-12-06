@@ -12,6 +12,7 @@
     "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/core"
   },
   "dependencies": {
+    "@opencode/ai": "catalog:",
     "@vibest/plugin": "workspace:*",
     "@vibest/schema": "workspace:*",
     "@vibest/util": "workspace:*",

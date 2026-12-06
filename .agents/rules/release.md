@@ -8,53 +8,32 @@
    of one version, they do not tell each other apart. When the release line moves past it (a `0.0.3` beta, or the
    stable `0.0.2` itself), raise it on `main` in an ordinary pull request (`0.0.3-dev`); that is not a release.
 2. **The Release workflow** (`.github/workflows/release.yml`) is the only way to release, started by the owner on
-   `main` from the Actions page or with `gh workflow run release.yml -R vibest-dev/vibest --ref main`. It releases a
-   chosen known-good commit of `main` (`-f commit=<sha>`, which must be an ancestor of `main`; without it, the head of
-   `main`): every job builds, verifies, tags and publishes exactly that commit. The `plan` job computes the version
-   from the `v*` tags only. `-f bump=beta` (the default) is the next `x.y.z-beta.n` after the highest tag (after a
-   stable `x.y.z`, `x.y.(z+1)-beta.0`); `-f bump=patch|minor|major` is a stable `x.y.z` bumped from the highest stable
-   tag, or, with no stable yet, from the base version of the highest beta (`0.0.1-beta.20` with patch is `0.0.1`, with
-   minor `0.1.0`). `-f version=<x.y.z-beta.n|x.y.z>` overrides the bump with an exact version. Either way the version
-   must be newer than the newest release of either channel. A stable release needs notes, `-f release_notes=<markdown>`
-   or a CHANGELOG.md section `## <version>`, and `plan` refuses one without them; a beta's notes are optional. Each job
-   writes the version into every package.json of `VERSIONED` in its own checkout with bumpp (`bumpp --release <version>
-   <files> --no-commit --no-tag --no-push --yes`, a dev dependency at an exact version), never committing, tagging or
-   pushing, and checks that every one carries it. The run fails when the version is already tagged or on npm. It runs
-   the release gate on that tree: the whole of `pnpm verify --no-cache`,
-   the single entry for all verification, whose stages run as parallel jobs on GitHub-hosted runners. `build` packs once
-   (`--stage build,archive,pack`): the linux-x64 curl archive and every npm tarball, checks the tarballs, records the
-   SHA-256 of every file and keeps them. `typecheck` and `test` are jobs of their own. `e2e` runs every E2E check on
-   the curl install of that archive (`--stage e2e --leg curl <areas>`), one job per functional suite of E2E areas
-   (`e2e/test/suites.test.ts` proves the suites name every area of `e2e/src/main.ts` exactly once; a new area goes
-   into a suite), with `--elsewhere H4`; `e2e-npm`
-   runs the install and launch checks (`NPM_CHECKS` in `tools/verify/src/verify.ts`) on the npm install of those
-   tarballs (`--stage e2e --leg npm`). `ubuntu-latest` runs both, and `macos-latest` runs
-   `pnpm verify --no-cache H4`, the macOS-only check, on the same commit and version, installing build's tarballs.
-   Nothing is repacked, and `--no-cache` also forces turbo (`TURBO_FORCE`), so every check runs on every release. It
-   keeps what verify installed and checked, then waits for the owner's approval (environment
-   `release`). Only after the approval does it check those hashes, tag that commit `v<version>` (with
-   `GITHUB_TOKEN`), publish exactly those tarballs to npm under the channel's dist-tag, and make the GitHub Release from exactly
-   those archives. Nothing reads npm back after publishing (its reads lag behind a publish). Nothing is rebuilt or repacked after verify checked it. The release notes are
-   `release_notes` when given, else the CHANGELOG.md section of the version, else (a beta only) GitHub's generated
-   notes.
+   `main` from the Actions page or with `gh workflow run release.yml -R vibest-dev/vibest --ref main`. It releases one
+   known-good commit of `main` (`-f commit=<sha>`, an ancestor of `main`; without it, the head of `main`). The version
+   comes from the `v*` tags: `-f bump=beta` (the default) is the next beta, `-f bump=patch|minor|major` a stable
+   release, `-f version=<x.y.z-beta.n|x.y.z>` an exact one; a stable release needs notes (`-f release_notes=<markdown>`
+   or a CHANGELOG.md section `## <version>`). The workflow's jobs are the procedure: they run the whole of
+   `pnpm verify --no-cache` on that commit (its E2E suites name every area exactly once, `e2e/test/suites.test.ts`), wait
+   for the owner's approval (environment `release`), and only then tag that commit and publish exactly the files verify
+   checked. Nothing is rebuilt or repacked after verify, and nothing reads npm back after publishing (its reads lag
+   behind a publish).
 
    There is no local release or publish path: nobody tags or publishes from a machine.
 
-3. **Recovery.** A release that stopped partway is finished by re-running the failed publish job of the same run
-   ("Re-run failed jobs"; its artifacts are kept 90 days). It keeps a tag already on that commit, each package already
-   on npm with the same tarball integrity, and a published GitHub Release whose tag and assets match the checked files;
-   it uploads the missing assets of a draft, compares every asset with the checked file, then publishes it. Anything
+3. A release that stopped partway is finished by re-running the failed publish job of the same run
+   ("Re-run failed jobs"). It keeps a tag already on that commit, each package already
+   on npm with the same tarball integrity, and a published GitHub Release whose tag and assets match the checked files. Anything
    else (a tag on another commit, a different tarball, a different or extra asset) fails the job. Never start a new run
    to finish a release: it builds new bytes, and it refuses a version that is already tagged or on npm. Changed code
    needs a new version.
-4. **Channels: beta and stable.** The version decides the channel: `x.y.z-beta.n` is a beta, a plain `x.y.z` is
+4. The version decides the channel: `x.y.z-beta.n` is a beta, a plain `x.y.z` is
    stable, and the workflow refuses any other shape. A stable release is published under npm's `latest` and is a
    regular GitHub Release marked Latest; a beta is published under npm's `beta` (never moving `latest`) and is a GitHub
-   prerelease. GitHub's Latest is therefore always the newest stable. `install.sh` installs the newest stable (Latest)
+   prerelease. `install.sh` installs the newest stable (Latest)
    and fails, naming `--beta`, when there is none; `install.sh --beta` installs the newest release of either channel,
    read from the release list (`releases.atom`). `vibest update` follows the channel of the installed version: a stable
    updates to the newest stable only, a beta (and a build from `main`, `0.0.2-dev`) to the newest release of either
-   channel, so a beta user moves to a stable once it is newer; `--stable` and `--beta` choose explicitly. An npm install
+   channel, so a beta user moves to a stable once it is newer. An npm install
    reads the same from `@vibest/cli`'s dist-tags (`latest` for stable, the newer of `latest` and `beta` for either
    channel). Both channels stay in this same workflow file: npm trusted publishing binds each package to one workflow
    file name, `release.yml`, so the file is never renamed.
@@ -65,10 +44,8 @@
    with `-f dry_run=true` (every gate, then stop: nothing tagged or published) on any branch; a dry run only warns when
    the version is already released. Agents never approve the `release` environment, push `v*` tags, or publish to npm
    themselves.
-7. Only the owner's runs do anything: every job checks that the owner started the run and the attempt; anyone else's
-   run is skipped. A run that is not a dry run must be on `main`.
-8. The workflow's `VERSIONED` list names every workspace package.json that carries the version, the files bumpp writes;
-   a new package goes into it, and every file in it holds `0.0.2-dev` on `main`. bumpp gets the files, not `-r`: `-r`
+7. Only the owner's runs do anything: anyone else's run is skipped.
+8. A new package goes into the workflow's `VERSIONED` list, and every file in it holds `0.0.2-dev` on `main`. bumpp gets the files, not `-r`: `-r`
    would also rewrite the unreleased `tools/bench` and `e2e`.
 9. The gate is `pnpm verify` as it is: the workflow runs its stages (`--stage`, `--leg`, areas) in parallel jobs and
    replaces no part of it with other commands. Every stage, every leg and every area must run: a new area goes into

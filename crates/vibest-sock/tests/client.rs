@@ -1,86 +1,15 @@
-use std::collections::HashMap;
-use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::io::Write;
+use std::os::unix::net::UnixListener;
 use std::thread;
 use std::time::Duration;
 
 use vibest_sock::{Method, RequestError, VibestHeaders, delete, get, patch, post, put};
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(label: &str) -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = PathBuf::from(format!("/tmp/vs-it-{}-{label}-{id}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create temp dir");
-        Self(dir)
-    }
-
-    fn socket_path(&self) -> PathBuf {
-        self.0.join("vibest.sock")
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
-
-struct CapturedRequest {
-    request_line: String,
-    headers: HashMap<String, String>,
-    body: String,
-}
-
-fn read_http_request(stream: &mut UnixStream) -> CapturedRequest {
-    let mut reader = BufReader::new(stream);
-    let mut request_line = String::new();
-    reader
-        .read_line(&mut request_line)
-        .expect("read request line");
-    let request_line = request_line.trim_end_matches(['\r', '\n']).to_string();
-
-    let mut headers = HashMap::new();
-    loop {
-        let mut line = String::new();
-        reader.read_line(&mut line).expect("read header line");
-        let trimmed = line.trim_end_matches(['\r', '\n']);
-        if trimmed.is_empty() {
-            break;
-        }
-        if let Some((name, value)) = trimmed.split_once(':') {
-            headers.insert(name.trim().to_ascii_lowercase(), value.trim().to_string());
-        }
-    }
-
-    let content_length = headers
-        .get("content-length")
-        .and_then(|v| v.parse::<usize>().ok())
-        .unwrap_or(0);
-    let mut body_bytes = vec![0u8; content_length];
-    if content_length > 0 {
-        reader
-            .read_exact(&mut body_bytes)
-            .expect("read request body");
-    }
-
-    CapturedRequest {
-        request_line,
-        headers,
-        body: String::from_utf8(body_bytes).expect("utf8 body"),
-    }
-}
+use vibest_testkit::{TempDir, read_http_request};
 
 #[test]
 fn get_and_post_over_unix_listener() {
     let dir = TempDir::new("get-post");
-    let sock = dir.socket_path();
+    let sock = dir.join("vibest.sock");
     let listener = UnixListener::bind(&sock).expect("bind socket");
 
     let server = thread::spawn(move || {
@@ -129,7 +58,7 @@ fn get_and_post_over_unix_listener() {
 
     let post_resp = post(
         &sock,
-        "/api/task",
+        "/api/issue",
         &headers,
         br#"{"title":"ship"}"#,
         Duration::from_secs(2),
@@ -144,7 +73,7 @@ fn get_and_post_over_unix_listener() {
     assert_eq!(get_req.headers.get("content-length"), None);
     assert_eq!(
         get_req.headers.get("vibest-protocol").map(String::as_str),
-        Some("20")
+        Some("24")
     );
     assert_eq!(
         get_req.headers.get("vibest-caller").map(String::as_str),
@@ -155,14 +84,14 @@ fn get_and_post_over_unix_listener() {
         Some("%2Ftmp%2Fwork")
     );
 
-    assert_eq!(post_req.request_line, "POST /api/task HTTP/1.1");
+    assert_eq!(post_req.request_line, "POST /api/issue HTTP/1.1");
     assert_eq!(post_req.body, r#"{"title":"ship"}"#);
 }
 
 #[test]
 fn put_patch_and_delete_over_unix_listener() {
     let dir = TempDir::new("put-patch-del");
-    let sock = dir.socket_path();
+    let sock = dir.join("vibest.sock");
     let listener = UnixListener::bind(&sock).expect("bind socket");
 
     let server = thread::spawn(move || {
@@ -198,7 +127,7 @@ fn put_patch_and_delete_over_unix_listener() {
 
     let put_resp = put(
         &sock,
-        "/api/task/29",
+        "/api/issue/29",
         &[],
         br#"{"status":"in_review"}"#,
         Duration::from_secs(2),
@@ -209,7 +138,7 @@ fn put_patch_and_delete_over_unix_listener() {
 
     let patch_resp = patch(
         &sock,
-        "/api/task/29",
+        "/api/issue/29",
         &[],
         br#"{"status":"done"}"#,
         Duration::from_secs(2),
@@ -219,23 +148,23 @@ fn put_patch_and_delete_over_unix_listener() {
     assert_eq!(patch_resp.body, b"patched");
 
     let del_resp =
-        delete(&sock, "/api/task/29", &[], Duration::from_secs(2)).expect("DELETE should succeed");
+        delete(&sock, "/api/issue/29", &[], Duration::from_secs(2)).expect("DELETE should succeed");
     assert_eq!(del_resp.status, 204);
     assert!(del_resp.body.is_empty());
 
     let (put_req, patch_req, del_req) = server.join().expect("join server");
-    assert_eq!(put_req.request_line, "PUT /api/task/29 HTTP/1.1");
+    assert_eq!(put_req.request_line, "PUT /api/issue/29 HTTP/1.1");
     assert_eq!(put_req.body, r#"{"status":"in_review"}"#);
-    assert_eq!(patch_req.request_line, "PATCH /api/task/29 HTTP/1.1");
+    assert_eq!(patch_req.request_line, "PATCH /api/issue/29 HTTP/1.1");
     assert_eq!(patch_req.body, r#"{"status":"done"}"#);
-    assert_eq!(del_req.request_line, "DELETE /api/task/29 HTTP/1.1");
+    assert_eq!(del_req.request_line, "DELETE /api/issue/29 HTTP/1.1");
 }
 
 #[test]
 fn missing_socket_returns_unreachable_enoent() {
     let dir = TempDir::new("enoent");
     let err = get(
-        &dir.socket_path(),
+        &dir.join("vibest.sock"),
         "/api/daemon/ping",
         &[],
         Duration::from_secs(1),
@@ -252,7 +181,7 @@ fn missing_socket_returns_unreachable_enoent() {
 #[test]
 fn stale_socket_returns_unreachable_econnrefused() {
     let dir = TempDir::new("econnrefused");
-    let sock = dir.socket_path();
+    let sock = dir.join("vibest.sock");
     let listener = UnixListener::bind(&sock).expect("bind socket");
     drop(listener);
 
@@ -269,7 +198,7 @@ fn stale_socket_returns_unreachable_econnrefused() {
 #[test]
 fn slow_server_returns_timeout() {
     let dir = TempDir::new("timeout");
-    let sock = dir.socket_path();
+    let sock = dir.join("vibest.sock");
     let listener = UnixListener::bind(&sock).expect("bind socket");
 
     let server = thread::spawn(move || {
@@ -296,7 +225,7 @@ fn slow_server_returns_timeout() {
 #[test]
 fn peer_hangup_returns_io_econnreset() {
     let dir = TempDir::new("hangup");
-    let sock = dir.socket_path();
+    let sock = dir.join("vibest.sock");
     let listener = UnixListener::bind(&sock).expect("bind socket");
 
     let server = thread::spawn(move || {

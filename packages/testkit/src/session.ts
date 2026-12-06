@@ -5,6 +5,7 @@ import { AttentionStore } from "@vibest/core/attention/store"
 import { Bus } from "@vibest/core/bus"
 import { CodeMode } from "@vibest/core/codemode"
 import { Database } from "@vibest/core/database/database"
+import { HandoffPort } from "@vibest/core/dispatch/handoff-port"
 import { PlatformNode } from "@vibest/core/effect/platform"
 import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
@@ -12,6 +13,7 @@ import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { Identity } from "@vibest/core/identity"
 import { Inbox } from "@vibest/core/inbox"
 import { InboxStore } from "@vibest/core/inbox/store"
+import { IssueStore } from "@vibest/core/issue/store"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
 import { type Candidate, makeHost, Plugins } from "@vibest/core/plugin"
 import type { HarnessDefinition, RuntimeDefinition } from "@vibest/core/plugin/domains"
@@ -22,6 +24,7 @@ import { RemoteStore } from "@vibest/core/remote/store"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Runtimes, make as makeRuntimes } from "@vibest/core/runtime/registry"
+import { Secret } from "@vibest/core/secret/secret"
 import { Session } from "@vibest/core/session"
 import { Archive } from "@vibest/core/session/archive"
 import { SessionLive } from "@vibest/core/session/live"
@@ -29,19 +32,18 @@ import { Reconcile } from "@vibest/core/session/reconcile"
 import { Sends } from "@vibest/core/session/sends"
 import { SessionStore } from "@vibest/core/session/store"
 import { Summaries } from "@vibest/core/session/summaries"
-import { TaskStore } from "@vibest/core/task/store"
 import { Git } from "@vibest/core/worktree/git"
 import { Mcp } from "@vibest/mcp/index"
 import { agentPlugin } from "@vibest/plugin-builtins/agent"
 import { guardPlugin } from "@vibest/plugin-builtins/guard"
 import { runtimeChoicePlugin } from "@vibest/plugin-builtins/runtime-choice"
 import * as VibestPlugin from "@vibest/plugin/effect"
-import { NOT_CHECKED, type DaemonIdentity } from "@vibest/protocol/schemas"
+import { NOT_CHECKED, type ServerIdentity } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { MachineKind } from "@vibest/schema/machine"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
-import { DaemonHandlers } from "@vibest/server/handlers/daemon"
+import { ServerHandlers } from "@vibest/server/handlers/server"
 import { Kind } from "@vibest/server/machine/kind"
 import { Load } from "@vibest/server/machine/load"
 import { Machines } from "@vibest/server/machine/machines"
@@ -170,6 +172,7 @@ export const pluginsHost = (
       RemoteStore.node,
       Harnesses.node,
       Hooks.node,
+      HandoffPort.node,
       Runtimes.node,
       Sends.node,
       SessionLive.node,
@@ -246,7 +249,11 @@ const defaultSsh = Layer.succeed(RepositoryUrl.Service, { hostName: (alias) => E
 const defaultTransport = Layer.succeed(Machines.MachineTransport, noTransport)
 
 const sessionsDecorated = (
-  decorate: (sessions: Session.Interface, sessionStore: SessionStore.Interface) => Session.Interface,
+  decorate: (
+    sessions: Session.Interface,
+    sessionStore: SessionStore.Interface,
+    bus: Bus.Interface,
+  ) => Session.Interface,
 ) =>
   Session.node.replace(
     LayerNode.make({
@@ -254,10 +261,10 @@ const sessionsDecorated = (
       layer: Layer.effect(
         Session.Service,
         Effect.gen(function* () {
-          return decorate(yield* Session.make, yield* SessionStore.Service)
+          return decorate(yield* Session.make, yield* SessionStore.Service, yield* Bus.Service)
         }),
       ),
-      deps: Session.deps,
+      deps: [...Session.deps, Bus.node],
     }),
   )
 
@@ -339,8 +346,8 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       Runtimes.hostEnvNode,
       Identity.node,
       Kind.hostKindNode,
-      DaemonHandlers.identityNode,
-      DaemonHandlers.shutdownNode,
+      ServerHandlers.identityNode,
+      ServerHandlers.shutdownNode,
       fakeProcesses,
       Processes.node,
       fakeGit,
@@ -379,8 +386,8 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       ),
       Runtimes.hostEnvNode.replace(noHostEnv),
       Identity.node.replace(Layer.sync(Identity.Service, () => ({ id: randomId(), name: "test-host" }))),
-      DaemonHandlers.identityNode.replace(Layer.succeed(DaemonHandlers.Identity, {})),
-      DaemonHandlers.shutdownNode.replace(Layer.effect(DaemonHandlers.Shutdown, Deferred.make<void>())),
+      ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, {})),
+      ServerHandlers.shutdownNode.replace(Layer.effect(ServerHandlers.Shutdown, Deferred.make<void>())),
       ...replacements,
     ],
   )
@@ -409,8 +416,12 @@ export interface TestOptions extends FakeRuntimeOptions {
   readonly harnesses?: ReadonlyArray<HarnessDefinition>
   readonly sshHosts?: Readonly<Record<string, string>>
   readonly transport?: Machines.MachineTransport["Service"]
-  readonly sessions?: (sessions: Session.Interface, sessionStore: SessionStore.Interface) => Session.Interface
-  readonly identity?: DaemonIdentity
+  readonly sessions?: (
+    sessions: Session.Interface,
+    sessionStore: SessionStore.Interface,
+    bus: Bus.Interface,
+  ) => Session.Interface
+  readonly identity?: ServerIdentity
   readonly version?: string
   readonly machineKind?: MachineKind
 }
@@ -470,7 +481,7 @@ export const sessionFrom = (options: TestOptions = {}) =>
       Machines.machineTransportNode.replace(transportLayer(options.transport)),
       ...(options.identity === undefined
         ? []
-        : [DaemonHandlers.identityNode.replace(Layer.succeed(DaemonHandlers.Identity, options.identity))]),
+        : [ServerHandlers.identityNode.replace(Layer.succeed(ServerHandlers.Identity, options.identity))]),
       ...(options.machineKind === undefined
         ? []
         : [Kind.hostKindNode.replace(Layer.succeed(Kind.HostKind, { kind: options.machineKind }))]),
@@ -494,7 +505,8 @@ export const restartSessions = Effect.gen(function* () {
     SessionStore.node.replace(Layer.succeed(SessionStore.Service, yield* SessionStore.Service)),
     InboxStore.node.replace(Layer.succeed(InboxStore.Service, yield* InboxStore.Service)),
     RemoteStore.node.replace(Layer.succeed(RemoteStore.Service, yield* RemoteStore.Service)),
-    TaskStore.node.replace(Layer.succeed(TaskStore.Service, yield* TaskStore.Service)),
+    Identity.node.replace(Layer.succeed(Identity.Service, yield* Identity.Service)),
+    IssueStore.node.replace(Layer.succeed(IssueStore.Service, yield* IssueStore.Service)),
     AttentionStore.node.replace(Layer.succeed(AttentionStore.Service, yield* AttentionStore.Service)),
     Drain.node.replace(Layer.succeed(Drain.Service, yield* Drain.Service)),
     Git.node.replace(Layer.succeed(Git.Service, yield* Git.Service)),
@@ -504,6 +516,7 @@ export const restartSessions = Effect.gen(function* () {
     Plugins.node.replace(Layer.succeed(Plugins.Service, yield* Plugins.Service)),
     Processes.node.replace(Layer.succeed(Processes.Service, yield* Processes.Service)),
     Runtimes.node.replace(Layer.succeed(Runtimes.Service, yield* Runtimes.Service)),
+    Secret.node.replace(Layer.succeed(Secret.Service, yield* Secret.Service)),
     Subscriptions.node.replace(Layer.succeed(Subscriptions.Service, yield* Subscriptions.Service)),
     PlatformNode.childProcessSpawner.replace(
       Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, yield* ChildProcessSpawner.ChildProcessSpawner),

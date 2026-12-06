@@ -12,13 +12,13 @@ use tokio::process::Command;
 use tokio::task::JoinHandle;
 use vibest::commands::harness_setup::setup_harnesses;
 use vibest::commands::onboard::{
-    ChooseRuntimeOptions, attach_command, choose_runtime, connect_daemon_at, run_onboard_with,
+    ChooseRuntimeOptions, attach_command, choose_runtime, connect_server_at, run_onboard_with,
     save_setting_in, saved_setting_in, strip_jsonc,
 };
+use vibest_api::types::{HarnessListResponse, PROTOCOL, endpoints};
 use vibest_api::{CallerHeaders, Client};
-use vibest_api_types::{HarnessListResponse, PROTOCOL, endpoints};
 
-use self::fixture::{BIN, MockDaemon, MockUi, TempDir, env_in};
+use self::fixture::{BIN, MockServer, MockUi, TempDir, env_in};
 
 async fn start_installer_server(script: String) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0")
@@ -148,12 +148,12 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
     let (releases_url, installer_task) = start_installer_server(script).await;
     let env_cfg = env_in(&dir.0, &releases_url);
 
-    let started_for_daemon = started_flag.clone();
-    let daemon = MockDaemon::start(
+    let started_for_server = started_flag.clone();
+    let server = MockServer::start(
         &dir.0,
         Arc::new(move |_, path, _| {
             if path == "/api/runtime/doctor" {
-                let status = if started_for_daemon.exists() {
+                let status = if started_for_server.exists() {
                     "online"
                 } else {
                     "offline"
@@ -171,7 +171,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 
     let mut ui = MockUi::new(true, "y\n");
     let chosen = choose_runtime(
-        &daemon.client(),
+        &server.client(),
         &mut ui,
         &env_cfg,
         ChooseRuntimeOptions {
@@ -200,7 +200,7 @@ ln -s herdr-core "$HC_INSTALL_DIR/hc"
 #[tokio::test]
 async fn choose_runtime_decline_multi_pick_reuse_and_non_interactive() {
     let dir = TempDir::new("choose-rt");
-    let offline_daemon = MockDaemon::start(
+    let offline_server = MockServer::start(
         &dir.0,
         Arc::new(|_, path, _| {
             if path == "/api/runtime/doctor" {
@@ -218,7 +218,7 @@ async fn choose_runtime_decline_multi_pick_reuse_and_non_interactive() {
     let env_cfg = env_in(&dir.0, "http://127.0.0.1:1");
     let mut decline_ui = MockUi::new(true, "\n");
     let err = choose_runtime(
-        &offline_daemon.client(),
+        &offline_server.client(),
         &mut decline_ui,
         &env_cfg,
         ChooseRuntimeOptions {
@@ -232,7 +232,7 @@ async fn choose_runtime_decline_multi_pick_reuse_and_non_interactive() {
     assert!(!env_cfg.home.join("vibest.json").exists());
 
     let multi_dir = TempDir::new("multi-rt");
-    let multi_daemon = MockDaemon::start(
+    let multi_server = MockServer::start(
         &multi_dir.0,
         Arc::new(|_, path, _| {
             if path == "/api/runtime/doctor" {
@@ -255,7 +255,7 @@ async fn choose_runtime_decline_multi_pick_reuse_and_non_interactive() {
     let mut non_tty = MockUi::new(false, "");
     assert_eq!(
         choose_runtime(
-            &multi_daemon.client(),
+            &multi_server.client(),
             &mut non_tty,
             &multi_env,
             ChooseRuntimeOptions {
@@ -270,7 +270,7 @@ async fn choose_runtime_decline_multi_pick_reuse_and_non_interactive() {
 
     let mut pick_ui = MockUi::new(true, "2\n\n");
     let picked = choose_runtime(
-        &multi_daemon.client(),
+        &multi_server.client(),
         &mut pick_ui,
         &multi_env,
         ChooseRuntimeOptions {
@@ -288,7 +288,7 @@ async fn choose_runtime_decline_multi_pick_reuse_and_non_interactive() {
 
     let mut reuse_ui = MockUi::new(true, "");
     let reused = choose_runtime(
-        &multi_daemon.client(),
+        &multi_server.client(),
         &mut reuse_ui,
         &multi_env,
         ChooseRuntimeOptions {
@@ -307,7 +307,7 @@ async fn onboard_and_harness_setup_apply_diff_only_on_y_and_refuse_non_interacti
     let installed: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
     let installed_clone = Arc::clone(&installed);
 
-    let daemon = MockDaemon::start(
+    let server = MockServer::start(
         &dir.0,
         Arc::new(move |method, path, body| match (method, path) {
             ("POST", "/api/runtime/doctor") => (
@@ -347,7 +347,7 @@ async fn onboard_and_harness_setup_apply_diff_only_on_y_and_refuse_non_interacti
     for (answer, expected_calls) in [("n\n", 0usize), ("\n", 0), ("y\n", 1)] {
         installed.lock().expect("lock").clear();
         let mut ui = MockUi::new(true, answer);
-        setup_harnesses(&daemon.client(), &mut ui, None)
+        setup_harnesses(&server.client(), &mut ui, None)
             .await
             .expect("setup_harnesses");
         let calls = installed.lock().expect("lock");
@@ -368,21 +368,21 @@ async fn onboard_and_harness_setup_apply_diff_only_on_y_and_refuse_non_interacti
     }
 
     let mut non_tty = MockUi::new(false, "y\n");
-    let err = setup_harnesses(&daemon.client(), &mut non_tty, None)
+    let err = setup_harnesses(&server.client(), &mut non_tty, None)
         .await
         .expect_err("non-tty refused");
     assert!(err.contains("run vibest harness setup on an interactive terminal"));
 
     let env_cfg = env_in(&dir.0, "http://127.0.0.1:1");
     let mut onboard_non_tty = MockUi::new(false, "");
-    let onboard_err = run_onboard_with(&daemon.client(), &mut onboard_non_tty, &env_cfg)
+    let onboard_err = run_onboard_with(&server.client(), &mut onboard_non_tty, &env_cfg)
         .await
         .expect_err("non-tty onboard refused");
     assert!(onboard_err.contains("vibest onboard asks questions"));
 
     installed.lock().expect("lock").clear();
     let mut onboard_ui = MockUi::new(true, "y\n2\n");
-    run_onboard_with(&daemon.client(), &mut onboard_ui, &env_cfg)
+    run_onboard_with(&server.client(), &mut onboard_ui, &env_cfg)
         .await
         .expect("full onboard");
     assert_eq!(
@@ -410,7 +410,7 @@ async fn binary_user_only_refusals_and_no_setup_work_without_cli_fallback() {
             .args(argv)
             .env("VIBEST_HOME", &dir.0)
             .env("VIBEST_SESSION_ID", "ses_blocked")
-            .env("VIBEST_DAEMON_EXEC", &missing_cli)
+            .env("VIBEST_SERVER_EXEC", &missing_cli)
             .output()
             .await
             .expect("run vibest");
@@ -419,7 +419,7 @@ async fn binary_user_only_refusals_and_no_setup_work_without_cli_fallback() {
         assert!(String::from_utf8_lossy(&out.stderr).contains("Forbidden: an agent may not run"));
     }
 
-    let daemon = MockDaemon::start(
+    let server = MockServer::start(
         &dir.0,
         Arc::new(|method, path, _| match (method, path) {
             ("GET", "/api/daemon/ping") => (
@@ -436,11 +436,11 @@ async fn binary_user_only_refusals_and_no_setup_work_without_cli_fallback() {
         .args(["harness", "setup"])
         .env("VIBEST_HOME", &dir.0)
         .env_remove("VIBEST_SESSION_ID")
-        .env("VIBEST_DAEMON_EXEC", &missing_cli)
+        .env("VIBEST_SERVER_EXEC", &missing_cli)
         .output()
         .await
         .expect("run vibest harness setup");
-    drop(daemon);
+    drop(server);
 
     assert!(out.status.success(), "{out:?}");
     assert_eq!(
@@ -451,7 +451,7 @@ async fn binary_user_only_refusals_and_no_setup_work_without_cli_fallback() {
 }
 
 #[tokio::test]
-async fn connect_daemon_pings_without_caller_headers_and_does_not_swallow_http_errors() {
+async fn connect_server_pings_without_caller_headers_and_does_not_swallow_http_errors() {
     type RecordedHeaders = Vec<(String, Vec<(String, String)>)>;
     let dir = TempDir::new("ping-hdrs");
     let socket = dir.0.join("vibest.sock");
@@ -508,9 +508,9 @@ async fn connect_daemon_pings_without_caller_headers_and_does_not_swallow_http_e
         }
     });
 
-    let (client, ping) = connect_daemon_at(&socket, CallerHeaders::cli("/tmp/my-repo"), false)
+    let (client, ping) = connect_server_at(&socket, CallerHeaders::cli("/tmp/my-repo"), false)
         .await
-        .expect("connect_daemon_at");
+        .expect("connect_server_at");
     assert_eq!(ping.version, vibest::VERSION);
     let _: HarnessListResponse = client
         .get_json(endpoints::HARNESS_LIST.path)
@@ -539,12 +539,12 @@ async fn connect_daemon_pings_without_caller_headers_and_does_not_swallow_http_e
     );
 
     let err_dir = TempDir::new("ping-500");
-    let err_daemon = MockDaemon::start(
+    let err_server = MockServer::start(
         &err_dir.0,
         Arc::new(|_, _, _| (500, r#"{"message":"ping exploded"}"#.to_string())),
     )
     .await;
-    let err = connect_daemon_at(&err_daemon.socket, CallerHeaders::cli("/tmp/repo"), true)
+    let err = connect_server_at(&err_server.socket, CallerHeaders::cli("/tmp/repo"), true)
         .await
         .expect_err("500 ping must not be swallowed");
     assert!(err.contains("ping exploded"), "unexpected error: {err}");

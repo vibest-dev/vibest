@@ -46,10 +46,21 @@ export const envelope = (
     `</${tag}>`,
   ].join("\n")
 
-export const sessionEnvelope = (id: string, message: string, machine?: string) =>
+export const sessionEnvelope = (
+  id: string,
+  message: string,
+  {
+    machine,
+    attachments = [],
+  }: { readonly machine?: string | undefined; readonly attachments?: ReadonlyArray<string> } = {},
+) =>
   envelope(
     "vibest-agent-message",
-    [["session-id", id], ...(machine === undefined ? [] : ([["machine", machine]] as const))],
+    [
+      ["session-id", id],
+      ...(machine === undefined ? [] : ([["machine", machine]] as const)),
+      ...attachments.map((file) => ["attachment", file] as const),
+    ],
     ["message", message],
   )
 
@@ -64,7 +75,7 @@ export const envelopeFrom = (sender: Sender, message: string) => {
     case "plugin":
       return envelope("vibest-message", [["plugin", sender.plugin]], ["message", message])
     case "agent":
-      return sessionEnvelope(sender.session, message, sender.machine)
+      return sessionEnvelope(sender.session, message, { machine: sender.machine })
   }
 }
 
@@ -96,7 +107,6 @@ export type ObservedEnd = {
   readonly windows?: ReadonlyArray<string> | undefined
   readonly conversation: string | undefined
   readonly needsReady: boolean
-  readonly pulls?: boolean | undefined
   readonly execution?: number | undefined
 }
 
@@ -132,7 +142,6 @@ export const executionEndFrom = (
     limited: isUsageLimitError(failure),
     conversation: conversation !== undefined && PLAIN_ID_NOT_A_FLAG.test(conversation) ? conversation : undefined,
     needsReady: adapter.ready === "integration",
-    pulls: adapter.delivery === "pull",
     ...(observed.execution !== undefined && { execution: observed.execution }),
   }
 }

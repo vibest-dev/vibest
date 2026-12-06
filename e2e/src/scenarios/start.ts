@@ -7,8 +7,7 @@ import type { Schema } from "effect"
 import type { Check } from "../check.ts"
 import { answerFolderTrust } from "../drivers/claude.ts"
 import { claudeConfigOf, claudeEnv, fakeAnthropic, heldModel, piDir } from "../fake-model.ts"
-import { expect, fail, herdrPane, row, Skip, until } from "../world.ts"
-import { alive } from "../world/alive.ts"
+import { alive, expect, fail, herdrPane, needs, row, until } from "../world.ts"
 
 const herdr = (socket: string, method: string, params: Schema.JsonObject) =>
   new Promise<any>((resolve, reject) => {
@@ -55,7 +54,7 @@ const move = (harness: "claude" | "pi"): Check => ({
   id: harness === "claude" ? "S10" : "S10-pi",
   title: `a ${harness === "claude" ? "Claude" : "Pi"} entry session in terminal A; \`vibest\` in terminal B answered y: A's harness ends and A keeps its shell, B resumes the same conversation`,
   run: async (w) => {
-    for (const bin of ["herdr", harness]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+    needs("herdr", harness)
     const pi = heldModel()
     pi.release()
     const claude = fakeAnthropic(() => "ok")
@@ -65,7 +64,7 @@ const move = (harness: "claude" | "pi"): Check => ({
     const session = `${w.herdrSession}-move`
     const socket = path.join(w.home, ".config", "herdr", "sessions", session, "herdr.sock")
     const env = {}
-    await w.daemon({ env })
+    await w.freshServer({ env })
 
     try {
       await w.startEntry({
@@ -190,7 +189,7 @@ const move = (harness: "claude" | "pi"): Check => ({
     } finally {
       pi.stop()
       claude.stop()
-      await w.stopDaemon()
+      await w.stopServer()
 
       if (
         await fs.stat(path.dirname(socket)).then(

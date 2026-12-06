@@ -1,14 +1,12 @@
-mod common;
-
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use common::{TempDir, write_executable};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use tar::{Builder, EntryType, Header};
+use vibest_testkit::{TempDir, write_executable};
 use vibest_update::{
     FindingMark, UpdateError, extra_vibests_in_path, extract_tar_gz, install_versioned_layout,
     probe_binary_version, update_notice_from_env,
@@ -48,7 +46,7 @@ impl Drop for EnvGuard {
 
 #[test]
 fn extract_tar_gz_accepts_dot_root_dir_and_rejects_symlinks_hardlinks_and_traversal() {
-    let temp = TempDir::new("archive-security");
+    let temp = TempDir::new_in(&std::env::temp_dir(), "archive-security");
 
     let dot_root_archive = temp.path().join("dot-root.tar.gz");
     {
@@ -144,7 +142,7 @@ fn extract_tar_gz_accepts_dot_root_dir_and_rejects_symlinks_hardlinks_and_traver
 
 #[tokio::test]
 async fn versioned_install_probes_before_move_and_rolls_back_non_symlink_bin_and_metadata() {
-    let temp = TempDir::new("versioned-rollback");
+    let temp = TempDir::new_in(&std::env::temp_dir(), "versioned-rollback");
     let share_dir = temp.path().join("share");
     let bin_dir = temp.path().join("bin");
     fs::create_dir_all(&share_dir).unwrap();
@@ -232,21 +230,27 @@ async fn versioned_install_probes_before_move_and_rolls_back_non_symlink_bin_and
     let stage_v1_different = temp.path().join("stage-v1-different");
     write_executable(
         &stage_v1_different.join("bin/vibest"),
-        "#!/bin/sh\necho 'vibest v0.1.0-tampered'\n",
+        "#!/bin/sh\necho 'vibest v0.1.0-rebuilt'\n",
     );
-    let diff_err =
-        install_versioned_layout(&stage_v1_different, "0.1.0", &share_dir, &bin_dir, false)
-            .await
-            .unwrap_err();
-    assert!(matches!(
-        diff_err,
-        UpdateError::ExistingVersionDiffers { .. }
-    ));
+    install_versioned_layout(&stage_v1_different, "0.1.0", &share_dir, &bin_dir, false)
+        .await
+        .unwrap();
+    assert!(
+        fs::read_to_string(share_dir.join("versions/0.1.0/bin/vibest"))
+            .unwrap()
+            .contains("0.1.0-rebuilt")
+    );
+    assert!(!share_dir.join("versions/0.1.0/tsconfig.json").exists());
+    assert_eq!(
+        fs::read_dir(share_dir.join("versions")).unwrap().count(),
+        1,
+        "the replaced copy of 0.1.0 is left behind"
+    );
 }
 
 #[tokio::test]
 async fn probe_binary_version_rejects_nonzero_exit_even_with_semver_stdout() {
-    let temp = TempDir::new("probe-nonzero");
+    let temp = TempDir::new_in(&std::env::temp_dir(), "probe-nonzero");
     let failing_bin = temp.path().join("vibest");
     write_executable(
         &failing_bin,
@@ -280,7 +284,7 @@ fn update_notice_from_env_treats_empty_env_vars_as_unset() {
 
 #[tokio::test]
 async fn detects_shadowed_and_unreadable_vibest_binaries_on_path() {
-    let temp = TempDir::new("shadow");
+    let temp = TempDir::new_in(&std::env::temp_dir(), "shadow");
     let first_dir = temp.path().join("first");
     let alias_dir = temp.path().join("alias");
     let second_dir = temp.path().join("second");

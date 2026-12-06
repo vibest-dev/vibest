@@ -1,35 +1,19 @@
-import http from "node:http"
-
 import { assert, describe, it } from "@effect/vitest"
 import { EdgeChain, EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
-import { PROTOCOL } from "@vibest/schema/version"
 import { runVibest as vibest, tempDirectory } from "@vibest/testkit/fakes"
 import { Effect, FileSystem, Path, Schema } from "effect"
 
 import * as Platform from "#platform"
 
-import { VERSION } from "../src/version.ts"
+import { fakeVibestd, readBody, replyJson } from "./fake-vibestd.ts"
 
 const TIMEOUT = 30_000
 
 const decodeJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown))
 
-const readBody = (req: http.IncomingMessage) =>
-  new Promise<string>((resolve) => {
-    const chunks: Array<Buffer> = []
-    req.on("data", (chunk: Buffer) => chunks.push(chunk))
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")))
-  })
-
-const replyJson = (res: http.ServerResponse, body: Schema.Json, status = 200) => {
-  const text = JSON.stringify(body)
-  res.writeHead(status, { "content-type": "application/json", "content-length": String(Buffer.byteLength(text)) })
-  res.end(text)
-}
-
 describe("vibest CLI without vibestd", () => {
   it.effect(
-    "an agent's vibest does not start vibestd: it fails DaemonUnavailable and creates no home",
+    "an agent's vibest does not start vibestd: it fails ServerUnavailable and creates no home",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -39,7 +23,7 @@ describe("vibest CLI without vibestd", () => {
         const agent = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
         const r = yield* vibest(home, { HOME: home, VIBEST_HOME: vibestHome, ...agent }, ["ls"])
         assert.deepStrictEqual([r.code, r.stdout], [1, ""])
-        assert.match(r.stderr, /^DaemonUnavailable: vibestd is unreachable on .*; ask the user to check it/)
+        assert.match(r.stderr, /^ServerUnavailable: vibestd is unreachable on .*; ask the user to check it/)
         assert.isFalse(yield* fs.exists(vibestHome))
 
         for (const dir of [".claude", ".cursor", ".pi"]) assert.isFalse(yield* fs.exists(path.join(home, dir)), dir)
@@ -47,7 +31,7 @@ describe("vibest CLI without vibestd", () => {
     TIMEOUT,
   )
 
-  const fakeDaemon = (
+  const fakeServer = (
     capabilities: Record<string, boolean>,
     answer: (n: number) => Schema.JsonObject | undefined,
     load: "silent" | "unknown" = "silent",
@@ -56,12 +40,7 @@ describe("vibest CLI without vibestd", () => {
       const home = yield* tempDirectory("vibest-requests-")
       const sends: Array<{ id: string; request?: string }> = []
 
-      const server = http.createServer(async (req, res) => {
-        const url = new URL(req.url ?? "/", "http://vibest")
-
-        if (req.method === "GET" && url.pathname === "/api/daemon/ping")
-          return replyJson(res, { protocol: PROTOCOL, version: VERSION, runtimes: [], capabilities })
-
+      yield* fakeVibestd(home, capabilities, async (req, res, url) => {
         const sendMatch = /^\/api\/session\/([^/]+)\/send$/.exec(url.pathname)
 
         if (req.method === "POST" && sendMatch !== null) {
@@ -80,11 +59,6 @@ describe("vibest CLI without vibestd", () => {
         if (req.method === "GET" && url.pathname === "/api/machine/load" && load === "unknown")
           return replyJson(res, { error: "NotFound" }, 404)
       })
-
-      yield* Effect.acquireRelease(
-        Effect.callback<void>((resume) => void server.listen(`${home}/vibest.sock`, () => resume(Effect.void))),
-        () => Effect.sync(() => server.close()),
-      )
 
       const send = vibest(home, { HOME: home, VIBEST_HOME: home }, [
         "send",
@@ -108,12 +82,12 @@ describe("vibest CLI without vibestd", () => {
           [{ load: true }, "silent"],
           [{}, "unknown"],
         ] as const) {
-          const d = yield* fakeDaemon(capabilities, () => undefined, load)
+          const d = yield* fakeServer(capabilities, () => undefined, load)
           const r = yield* d.status.pipe(Effect.timeout("10 seconds"))
           assert.strictEqual(r.code, 0, `${load}: ${r.stderr}`)
-          const status = decodeJson(r.stdout) as { daemon: { status: string; load?: unknown } }
-          assert.strictEqual(status.daemon.status, "running", load)
-          assert.isUndefined(status.daemon.load, load)
+          const status = decodeJson(r.stdout) as { server: { status: string; load?: unknown } }
+          assert.strictEqual(status.server.status, "running", load)
+          assert.isUndefined(status.server.load, load)
         }
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     TIMEOUT,
@@ -122,7 +96,7 @@ describe("vibest CLI without vibestd", () => {
     "send whose connection drops after the request: sent once more with the same request id, the output unchanged",
     () =>
       Effect.gen(function* () {
-        const d = yield* fakeDaemon({ requests: true }, (n) => (n === 1 ? undefined : { id }))
+        const d = yield* fakeServer({ requests: true }, (n) => (n === 1 ? undefined : { id }))
         const r = yield* d.send
         assert.strictEqual(r.code, 0, r.stderr)
         assert.deepStrictEqual(decodeJson(r.stdout), { id, queued: true })
@@ -137,7 +111,7 @@ describe("vibest CLI without vibestd", () => {
     "send to a vibestd without request ids carries none and is not sent again when its connection drops",
     () =>
       Effect.gen(function* () {
-        const d = yield* fakeDaemon({ http: true, handoff: true }, (n) => (n === 1 ? undefined : { id }))
+        const d = yield* fakeServer({ http: true }, (n) => (n === 1 ? undefined : { id }))
         const r = yield* d.send
         assert.strictEqual(r.code, 1, r.stdout)
         assert.lengthOf(d.sends, 1)
@@ -148,7 +122,7 @@ describe("vibest CLI without vibestd", () => {
 })
 
 describe("vibest run links and vibest session link/unlink", () => {
-  type SpawnCall = {
+  type RunCall = {
     harness?: string | null
     prompt?: string
     from?: ReadonlyArray<{ id: string; machine?: string }>
@@ -159,33 +133,23 @@ describe("vibest run links and vibest session link/unlink", () => {
   type LinkCall = { method: "Session.Link" | "Session.Unlink"; spec: unknown }
 
   const agentEnv = { VIBEST_AGENT: "general", VIBEST_SESSION_ID: "abcd1234-abcd-4abc-8abc-abcd1234abcd" }
-  const spawnedId = "ses_11111111111111111111111111"
+  const runId = "ses_11111111111111111111111111"
 
-  const linkDaemon = () =>
+  const linkServer = () =>
     Effect.gen(function* () {
       const home = yield* tempDirectory("vibest-link-cli-")
-      const spawns: Array<SpawnCall> = []
+      const runs: Array<RunCall> = []
       const links: Array<LinkCall> = []
 
-      const server = http.createServer(async (req, res) => {
-        const url = new URL(req.url ?? "/", "http://vibest")
-
-        if (req.method === "GET" && url.pathname === "/api/daemon/ping")
-          return replyJson(res, {
-            protocol: PROTOCOL,
-            version: VERSION,
-            runtimes: [],
-            capabilities: { requests: true },
-          })
-
+      yield* fakeVibestd(home, { requests: true }, async (req, res, url) => {
         if (req.method === "GET" && url.pathname === "/api/harness") return replyJson(res, [])
 
-        if (req.method === "POST" && url.pathname === "/api/session/spawn") {
-          const params = JSON.parse((await readBody(req)) || "{}") as SpawnCall
-          spawns.push(params)
+        if (req.method === "POST" && url.pathname === "/api/session/run") {
+          const params = JSON.parse((await readBody(req)) || "{}") as RunCall
+          runs.push(params)
 
           return replyJson(res, {
-            id: spawnedId,
+            id: runId,
             harness: params.harness ?? "pi",
             decidedBy: {},
             trace: [],
@@ -203,22 +167,17 @@ describe("vibest run links and vibest session link/unlink", () => {
         }
       })
 
-      yield* Effect.acquireRelease(
-        Effect.callback<void>((resume) => void server.listen(`${home}/vibest.sock`, () => resume(Effect.void))),
-        () => Effect.sync(() => server.close()),
-      )
-
       const run = (args: ReadonlyArray<string>, extra: Record<string, string> = agentEnv) =>
         vibest(home, { HOME: home, VIBEST_HOME: home, ...extra }, args)
 
-      return { home, spawns, links, run }
+      return { home, runs, links, run }
     })
 
   it.effect(
     "passes repeatable --from, --to, and --with on vibest run",
     () =>
       Effect.gen(function* () {
-        const d = yield* linkDaemon()
+        const d = yield* linkServer()
 
         const r = yield* d.run([
           "run",
@@ -236,8 +195,8 @@ describe("vibest run links and vibest session link/unlink", () => {
         ])
 
         assert.strictEqual(r.code, 0, r.stderr)
-        assert.deepStrictEqual(JSON.parse(r.stdout), { id: spawnedId })
-        assert.deepInclude(d.spawns[0], {
+        assert.deepStrictEqual(JSON.parse(r.stdout), { id: runId })
+        assert.deepInclude(d.runs[0], {
           harness: "pi",
           prompt: "do work",
           from: [{ id: "aaaa1111" }, { id: "bbbb2222" }],
@@ -252,7 +211,7 @@ describe("vibest run links and vibest session link/unlink", () => {
     "parses vibest session link and unlink for mutual, directed, and chain modes",
     () =>
       Effect.gen(function* () {
-        const d = yield* linkDaemon()
+        const d = yield* linkServer()
 
         const mutual = yield* d.run(["session", "link", "a", "b", "c"])
         assert.strictEqual(mutual.code, 0, mutual.stderr)
@@ -294,24 +253,14 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
 
   type LaunchCall = { readonly focus?: boolean; readonly runtime?: string }
 
-  const entryDaemon = () =>
+  const entryServer = () =>
     Effect.gen(function* () {
       const home = yield* tempDirectory("vibest-entry-cli-")
       const attaches: Array<AttachCall> = []
       const launches: Array<LaunchCall> = []
       const claims: Array<unknown> = []
 
-      const server = http.createServer(async (req, res) => {
-        const url = new URL(req.url ?? "/", "http://vibest")
-
-        if (req.method === "GET" && url.pathname === "/api/daemon/ping")
-          return replyJson(res, {
-            protocol: PROTOCOL,
-            version: VERSION,
-            runtimes: [],
-            capabilities: { agents: true },
-          })
-
+      yield* fakeVibestd(home, { agents: true }, async (req, res, url) => {
         if (req.method === "POST" && url.pathname === "/api/session/attach") {
           const body = JSON.parse((await readBody(req)) || "{}") as AttachCall
           attaches.push(body)
@@ -354,11 +303,6 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
         }
       })
 
-      yield* Effect.acquireRelease(
-        Effect.callback<void>((resume) => void server.listen(`${home}/vibest.sock`, () => resume(Effect.void))),
-        () => Effect.sync(() => server.close()),
-      )
-
       const run = (args: ReadonlyArray<string>, extra: Record<string, string> = {}) =>
         vibest(home, { HOME: home, VIBEST_HOME: home, ...extra }, args)
 
@@ -369,7 +313,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
     "--detach and -d inside an hc terminal launch a background pane (focus: false) instead of claiming the terminal",
     () =>
       Effect.gen(function* () {
-        const d = yield* entryDaemon()
+        const d = yield* entryServer()
         const hcEnv = { HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/tmp/hc.sock" }
 
         for (const flag of ["--detach", "-d"]) {
@@ -393,7 +337,7 @@ describe("bare vibest --detach and non-TTY session.claim", () => {
     "non-TTY bare vibest without --detach on a terminal placement refuses before calling session.claim",
     () =>
       Effect.gen(function* () {
-        const d = yield* entryDaemon()
+        const d = yield* entryServer()
         const r = yield* d.run([], { HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/tmp/hc.sock" })
         assert.notStrictEqual(r.code, 0, r.stdout)
         assert.include(r.stderr, "LaunchFailed")

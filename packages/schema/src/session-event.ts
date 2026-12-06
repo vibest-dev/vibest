@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 
 import { Event, ExecutionFailure, ExecutionObservation, PositiveInt, Sender } from "./event.ts"
+import { Routing } from "./plugin.ts"
 
 export * as SessionEvent from "./session-event.ts"
 
@@ -8,6 +9,19 @@ const Text = Schema.NonEmptyString
 const optional = <S extends Schema.Top>(schema: S) => Schema.optionalKey(schema)
 
 const Base = { sessionId: Text }
+
+export const SessionStart = Schema.Struct({
+  project: optional(Text),
+  repository: optional(Text),
+  identity: optional(Text),
+  commit: optional(Text),
+  repositories: optional(
+    Schema.Array(Schema.Struct({ folder: Text, repository: Text, identity: optional(Text), commit: Text })),
+  ),
+})
+
+export type SessionStart = typeof SessionStart.Type
+
 const options = { durable: { aggregate: "sessionId", version: 1 } } as const
 
 export const Created = Event.durable({
@@ -22,6 +36,13 @@ export const Created = Event.durable({
     parent: optional(Text),
     origin: optional(Schema.Struct({ remote: Text, project: Text, session: optional(Text) })),
     messageId: optional(PositiveInt),
+    harness: Schema.String,
+    provider: optional(Text),
+    model: optional(Text),
+    runtime: Schema.String,
+    machine: Schema.String,
+    routing: optional(Routing),
+    start: optional(SessionStart),
   },
 })
 
@@ -182,6 +203,7 @@ export const InboxEnqueued = Event.durable({
     requestId: optional(Text),
     transferId: optional(Text),
     aboutSessionId: optional(Text),
+    steer: optional(Schema.Literal(true)),
   },
 })
 
@@ -235,8 +257,27 @@ export const InboxDropped = Event.durable({
 
 export type InboxDropped = Event.Payload<typeof InboxDropped>
 
+export const Handoff = Event.durable({
+  type: "session.handoff",
+  ...options,
+  schema: {
+    ...Base,
+    harness: Text,
+    provider: optional(Text),
+    model: optional(Text),
+    runtime: Schema.String,
+    machine: Schema.String,
+    routing: optional(Routing),
+    process: optional(PositiveInt),
+    by: Sender,
+  },
+})
+
+export type Handoff = Event.Payload<typeof Handoff>
+
 export const Public = Event.inventory(
   Created,
+  Handoff,
   Renamed,
   DirectoryChanged,
   Archived,

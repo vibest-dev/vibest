@@ -1,24 +1,24 @@
 use std::process::ExitCode;
 mod config;
-mod daemon;
 mod runtime;
+mod server;
 
 use std::path::PathBuf;
 
+use vibest_api::types::{HarnessListResponse, endpoints};
 use vibest_api::{Client, vibest_home};
-use vibest_api_types::{HarnessListResponse, endpoints};
 
 use crate::ask::{TerminalUi, Ui};
 use crate::caller::non_empty_env;
 use crate::commands::harness_setup::setup_harnesses;
 
 pub use self::config::{save_setting_in, saved_setting_in, strip_jsonc};
-pub use self::daemon::{
-    block_on, check_protocol, connect_daemon, connect_daemon_at, launch_failed, run_user_command,
-    run_user_daemon,
-};
 pub use self::runtime::{
     attach_command, available_runtimes, ensure_runtime, find_hc_in, install_hc, runtime_label,
+};
+pub use self::server::{
+    block_on, check_protocol, connect_server, connect_server_at, launch_failed, run_user_command,
+    run_user_server,
 };
 
 pub const HC_INSTALL_VERSION: &str = "0.1.22";

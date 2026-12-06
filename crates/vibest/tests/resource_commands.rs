@@ -2,57 +2,12 @@ mod common;
 
 use std::fs;
 use std::os::unix::net::UnixListener;
-use std::path::PathBuf;
-use std::process::Output;
 use std::thread;
 
-use common::{
-    CapturedRequest, TempDir, base_command, forbid_cli_script, read_http_request, run_with_stdin,
-    spawn_one_shot_server, stub_cli_script, write_executable,
-};
-
-struct ResourceHarness {
-    dir: TempDir,
-    stub: PathBuf,
-    sentinel: PathBuf,
-}
-
-impl ResourceHarness {
-    fn new(label: &str, passthrough: bool) -> Self {
-        let dir = TempDir::new(label);
-        let stub = dir.0.join("stub-cli");
-        let sentinel = dir.0.join("cli-invoked");
-        if passthrough {
-            write_executable(&stub, stub_cli_script());
-        } else {
-            write_executable(&stub, &forbid_cli_script(&sentinel));
-        }
-        Self {
-            dir,
-            stub,
-            sentinel,
-        }
-    }
-
-    fn mock(
-        &self,
-        args: &[&str],
-        status: &'static str,
-        body: &'static str,
-    ) -> (Output, CapturedRequest) {
-        let sock = self.dir.0.join("vibest.sock");
-        let _ = fs::remove_file(&sock);
-        let server = spawn_one_shot_server(&sock, status, body);
-        let out = base_command(&self.dir.0, &self.stub, &self.dir.0)
-            .args(args)
-            .output()
-            .expect("run vibest");
-        (out, server.join().expect("join server"))
-    }
-}
+use common::{Harness, base_command, read_http_request, run_with_stdin, spawn_one_shot_server};
 
 fn check_ok(
-    h: &ResourceHarness,
+    h: &Harness,
     cmd: &str,
     method: &str,
     route: &str,
@@ -60,7 +15,7 @@ fn check_ok(
     resp: &'static str,
 ) -> String {
     let args: Vec<&str> = cmd.split(' ').collect();
-    let (out, req) = h.mock(&args, "200 OK", resp);
+    let (out, req) = h.mock_one(&args, "200 OK", resp);
     assert!(out.status.success(), "{args:?} failed: {out:?}");
     assert_eq!((req.method.as_str(), req.route.as_str()), (method, route));
     assert_eq!(req.body, body, "cmd={cmd}");
@@ -74,14 +29,8 @@ fn check_ok(
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-fn check_err(
-    h: &ResourceHarness,
-    args: &[&str],
-    status: &'static str,
-    body: &'static str,
-    expected: &str,
-) {
-    let (out, _) = h.mock(args, status, body);
+fn check_err(h: &Harness, args: &[&str], status: &'static str, body: &'static str, expected: &str) {
+    let (out, _) = h.mock_one(args, status, body);
     assert_eq!(out.status.code(), Some(1), "args={args:?} out={out:?}");
     assert!(!h.sentinel.exists(), "must not fall back for {args:?}");
     assert!(out.stdout.is_empty());
@@ -89,36 +38,36 @@ fn check_err(
 }
 
 #[test]
-fn task_ls_get_create_update_match_http_contract_and_stdout() {
-    let h = ResourceHarness::new("task", false);
-    let list = r#"[{"id":"tsk_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}]"#;
-    let item = r#"{"id":"tsk_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}"#;
+fn issue_ls_get_create_update_match_http_contract_and_stdout() {
+    let h = Harness::new("issue", false);
+    let list = r#"[{"id":"iss_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}]"#;
+    let item = r#"{"id":"iss_1","projectId":"prj_1","number":1,"title":"Alpha","status":"todo","sessions":[],"artifacts":[],"createdAt":1,"updatedAt":1}"#;
 
     assert_eq!(
-        check_ok(&h, "task ls", "GET", "/api/task", "", list),
+        check_ok(&h, "issue ls", "GET", "/api/issue", "", list),
         format!("{list}\n")
     );
     assert_eq!(
         check_ok(
             &h,
-            "task ls --status in_progress",
+            "issue ls --status in_progress",
             "GET",
-            "/api/task?status=in_progress",
+            "/api/issue?status=in_progress",
             "",
             "[]"
         ),
         "[]\n"
     );
     assert_eq!(
-        check_ok(&h, "task get T-1", "GET", "/api/task/T-1", "", item),
+        check_ok(&h, "issue get I-1", "GET", "/api/issue/I-1", "", item),
         format!("{item}\n")
     );
     assert_eq!(
         check_ok(
             &h,
-            "task create Ship --status in_progress --session ses_1 --artifact artifacts/plan.md",
+            "issue create Ship --status in_progress --session ses_1 --artifact artifacts/plan.md",
             "POST",
-            "/api/task",
+            "/api/issue",
             r#"{"title":"Ship","status":"in_progress","sessions":["ses_1"],"artifacts":["artifacts/plan.md"]}"#,
             item,
         ),
@@ -127,9 +76,9 @@ fn task_ls_get_create_update_match_http_contract_and_stdout() {
     assert_eq!(
         check_ok(
             &h,
-            "task update 35 --title Updated --status=in_review --add-session ses_2 --remove-session ses_1 --add-artifact https://example.com --remove-artifact artifacts/old.md",
+            "issue update 35 --title Updated --status=in_review --add-session ses_2 --remove-session ses_1 --add-artifact https://example.com --remove-artifact artifacts/old.md",
             "PATCH",
-            "/api/task/35",
+            "/api/issue/35",
             r#"{"title":"Updated","status":"in_review","addSessions":["ses_2"],"removeSessions":["ses_1"],"addArtifacts":["https://example.com"],"removeArtifacts":["artifacts/old.md"]}"#,
             item,
         ),
@@ -139,9 +88,9 @@ fn task_ls_get_create_update_match_http_contract_and_stdout() {
 
 #[test]
 fn attention_ls_get_open_reply_resolve_and_empty_reply_guard() {
-    let h = ResourceHarness::new("attention", false);
-    let item = r#"{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","taskId":"tsk_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}"#;
-    let list = r#"[{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","taskId":"tsk_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}]"#;
+    let h = Harness::new("attention", false);
+    let item = r#"{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","issueId":"iss_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}"#;
+    let list = r#"[{"id":"att_1","projectId":"prj_1","sessionId":"ses_1","issueId":"iss_1","summary":"Review","createdAt":1,"updatedAt":1,"resolvedAt":null}]"#;
 
     assert_eq!(
         check_ok(
@@ -168,10 +117,10 @@ fn attention_ls_get_open_reply_resolve_and_empty_reply_guard() {
     assert_eq!(
         check_ok(
             &h,
-            "attention open Review --task 35",
+            "attention open Review --issue 35",
             "POST",
             "/api/attention",
-            r#"{"summary":"Review","task":"35"}"#,
+            r#"{"summary":"Review","issue":"35"}"#,
             item,
         ),
         format!("{item}\n")
@@ -225,7 +174,7 @@ fn attention_ls_get_open_reply_resolve_and_empty_reply_guard() {
 
 #[test]
 fn attention_reply_reads_stdin_and_rejects_blank_stdin() {
-    let h = ResourceHarness::new("attention-stdin", false);
+    let h = Harness::new("attention-stdin", false);
     let item = r#"{"id":"att_1","projectId":"prj_1","summary":"Need decision","status":"answered","createdAt":1,"updatedAt":2}"#;
 
     let sock = h.dir.0.join("vibest.sock");
@@ -263,7 +212,7 @@ fn attention_reply_reads_stdin_and_rejects_blank_stdin() {
 
 #[test]
 fn resource_lists_harness_and_agent_match_queries_and_transforms() {
-    let h = ResourceHarness::new("resources", false);
+    let h = Harness::new("resources", false);
     let harness_raw = r#"[{"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"opus","name":"Opus","default":true}],"version":"2.0.1","minVersion":"2.0.0"},{"harness":"pi","binary":"pi","problem":"missing","models":[]}]"#;
     assert_eq!(
         check_ok(
@@ -297,27 +246,27 @@ fn resource_lists_harness_and_agent_match_queries_and_transforms() {
 
 #[test]
 fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() {
-    let h = ResourceHarness::new("mutating-err", false);
+    let h = Harness::new("mutating-err", false);
     check_err(
         &h,
-        &["task", "create", ""],
+        &["issue", "create", ""],
         "422 Unprocessable Entity",
-        r#"{"_tag":"InvalidTask","message":"title must not be empty"}"#,
-        "InvalidTask: title must not be empty\n",
+        r#"{"_tag":"InvalidIssue","message":"title must not be empty"}"#,
+        "InvalidIssue: title must not be empty\n",
     );
     check_err(
         &h,
-        &["task", "update", "T-99", "--status", "done"],
+        &["issue", "update", "I-99", "--status", "done"],
         "404 Not Found",
-        r#"{"_tag":"NoSuchTask","ref":"T-99"}"#,
-        "NoSuchTask: no task T-99 in this project\n",
+        r#"{"_tag":"NoSuchIssue","ref":"I-99"}"#,
+        "NoSuchIssue: no issue I-99 in this project\n",
     );
     check_err(
         &h,
-        &["task", "update", "tsk_a", "--status", "done"],
+        &["issue", "update", "iss_a", "--status", "done"],
         "409 Conflict",
-        r#"{"_tag":"AmbiguousTask","prefix":"tsk_a","matches":["tsk_a1","tsk_a2"]}"#,
-        "AmbiguousTask: tsk_a matches tsk_a1, tsk_a2; retry with more characters of the task id\n",
+        r#"{"_tag":"AmbiguousIssue","prefix":"iss_a","matches":["iss_a1","iss_a2"]}"#,
+        "AmbiguousIssue: iss_a matches iss_a1, iss_a2; retry with more characters of the issue id\n",
     );
     check_err(
         &h,
@@ -338,7 +287,7 @@ fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() 
         &["attention", "reply", "att_1", "yes"],
         "503 Service Unavailable",
         r#"{"_tag":"DaemonStopping","method":"attention.reply"}"#,
-        "DaemonStopping: vibestd is stopping to be replaced; attention.reply was not run and nothing was recorded. Run it again once vibestd is back (vibest status)\n",
+        "DaemonStopping: vibestd is stopping to be replaced; attention.reply was not run and nothing was recorded. Run it again once vibestd is back (vibest server status)\n",
     );
     check_err(
         &h,
@@ -349,7 +298,7 @@ fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() 
     );
     check_err(
         &h,
-        &["task", "create", "bad"],
+        &["issue", "create", "bad"],
         "400 Bad Request",
         "plain bad request",
         "HTTP 400: plain bad request\n",
@@ -363,7 +312,7 @@ fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() 
         let _ = read_http_request(&mut stream);
     });
     let dropped = base_command(&h.dir.0, &h.stub, &h.dir.0)
-        .args(["task", "create", "no-retry-on-reset"])
+        .args(["issue", "create", "no-retry-on-reset"])
         .output()
         .expect("reset test");
     drop_server.join().expect("join drop server");
@@ -379,16 +328,16 @@ fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() 
         ),
         (
             "409 Conflict",
-            r#"{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest update","method":"task.create","callerProtocol":"20"}"#,
+            r#"{"_tag":"ProtocolRejected","protocol":21,"version":"9.0.0","message":"mismatch","action":"vibest update","method":"issue.create","callerProtocol":"20"}"#,
             "9.0.0",
         ),
     ] {
-        let (out, _) = h.mock(&["task", "create", "hello"], status, body);
+        let (out, _) = h.mock_one(&["issue", "create", "hello"], status, body);
         assert_eq!(out.status.code(), Some(1), "{status}: {out:?}");
         assert!(out.stdout.is_empty());
         let stderr = String::from_utf8_lossy(&out.stderr);
         assert!(
-            stderr.starts_with("IncompatibleDaemon: "),
+            stderr.starts_with("IncompatibleServer: "),
             "stderr={stderr}"
         );
         assert!(stderr.contains(expected_version), "stderr={stderr}");
@@ -398,10 +347,10 @@ fn mutating_commands_format_4xx_5xx_disconnect_and_protocol_mismatch_natively() 
 
 #[test]
 fn usage_errors_and_unreachable_agent_are_handled_natively() {
-    let h = ResourceHarness::new("usage-and-agent", false);
+    let h = Harness::new("usage-and-agent", false);
     let usage_commands = [
-        "task ls --status bogus",
-        "task create --bogus title",
+        "issue ls --status bogus",
+        "issue create --bogus title",
         "attention ls -a",
         "attention resolve -a",
         "harness ls -m mini",
@@ -414,20 +363,21 @@ fn usage_errors_and_unreachable_agent_are_handled_natively() {
             .output()
             .expect("run native usage error");
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {out:?}");
-        assert!(String::from_utf8_lossy(&out.stdout).contains("USAGE\n  vibest"));
-        assert!(String::from_utf8_lossy(&out.stderr).starts_with("\nERROR\n"));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.starts_with("error: "), "{argv:?}: {stderr}");
+        assert!(stderr.contains("Usage: vibest"), "{argv:?}: {stderr}");
         assert!(!h.sentinel.exists());
     }
 
     let agent_stopped = base_command(&h.dir.0, &h.stub, &h.dir.0)
-        .args(["task", "ls"])
+        .args(["issue", "ls"])
         .env("VIBEST_SESSION_ID", "ses_agent1")
         .output()
-        .expect("run stopped agent task ls");
+        .expect("run stopped agent issue ls");
     assert_eq!(agent_stopped.status.code(), Some(1));
     assert!(
         String::from_utf8_lossy(&agent_stopped.stderr)
-            .starts_with("DaemonUnavailable: vibestd is unreachable on ")
+            .starts_with("ServerUnavailable: vibestd is unreachable on ")
     );
     assert!(!h.sentinel.exists());
 }

@@ -6,8 +6,10 @@ One machine's vibestd (A) can run agents on another machine (B) over ssh. Design
 ## M1. Adding a machine and running on it
 
 `vibest machine add` records B, B records A as a remote, and a second name for the same B is refused. `vibest run
---machine`, run by A's session, starts a session on B and none on A; A's session gets one message (`<session-id>` session id and `<machine>` tag) with what the session sent, and nothing stays
-waiting on B. `send`, `result`, `peek`, `ls`, `stop` and `archive` (with `--machine <machine>`) reach the session on B. Each checkout is known by one remote, chosen the same way on
+--machine`, run by A's session, records the session on A as running on B and starts it on B under the same session id;
+A's session gets one message (`<session-id>` session id and `<machine>` tag) with what the session sent, and nothing stays
+waiting on B. `send`, `result`, `peek`, `interrupt` and `stop` take the session id alone and reach the session on B;
+`ls` lists it once, with its machine. Each checkout is known by one remote, chosen the same way on
 both machines (the GitHub CLI default, then `upstream`, then `origin`, then the others by name; network URLs only),
 and the same repository matches across URL forms and ssh aliases for any host; a checkout with no such remote is refused
 naming it.
@@ -15,7 +17,7 @@ naming it.
 ## M8. A remote execution end sends nothing
 
 When an execution ends on B without the session sending anything, B queues nothing for A, A's session gets no notice, and
-`vibest result <id> --machine <machine>` on A returns the execution's reply.
+`vibest result <id>` on A returns the execution's reply.
 
 ## M2. Messages survive a lost connection
 
@@ -26,7 +28,7 @@ meanwhile `vibest ls` shows the machine as not connected.
 
 Two machines using the same B are two peers, and each gets only its own messages and sessions. A session on A
 reaches on B only the sessions it started, and B refuses a forwarded call that does not say whether the user or a session
-made it, and a `vibest run --machine` that no session made.
+made it.
 
 ## M4. Removing and re-adding a machine
 
@@ -42,23 +44,23 @@ own message.
 
 `vibest run --machine` from a project of several repositories (a folder of git repositories) starts the session in B's
 one project that holds exactly those repositories, in one worktree with A's folder names, each repository detached at
-A's commit. B lacking one of the repositories is refused naming it and `vibest project add`; B lacking a commit is
-refused naming the checkout and the commit; several such projects on B are listed and refused; nothing is started
-for a refused run. A reads the folder at each run, so a repository cloned beside a running project is included. Folder
+A's commit. B lacking one of the repositories refuses naming it and `vibest project add`; B lacking a commit
+refuses naming the checkout and the commit; several such projects on B are listed and refused; nothing is started on
+B for a refused run, and A handles the refusal as in M17. A reads the folder at each run, so a repository cloned beside a running project is included. Folder
 names that would collide on B's file system are refused. A single-repository project runs as in M1, at A's commit
 even when B keeps that checkout inside a project folder.
 
-## M12. A B too old for several repositories
+## M12. A B on an older protocol
 
-A `vibest run --machine` from a project of several repositories to a B whose vibest predates repository lists (or speaks an older protocol) is
-refused on A with `run vibest update on <B>`; B starts nothing.
+A `vibest run --machine` to a B whose vibest speaks an older protocol is refused on A with `run vibest update on <B>`;
+A records nothing and B starts nothing.
 
 ## M13. Choosing B's project
 
-When B has several projects holding A's repositories, `vibest run --machine` is refused listing each with its id and
+When B has several projects holding A's repositories, B refuses `vibest run --machine` listing each with its id and
 folder and saying to pass `--project`. `vibest run --machine <B> --project <id, id prefix or folder name>` runs in
 that project, which must still hold exactly A's repositories at A's commits; another project's URL spelling does not
-affect it. A CLI whose local vibestd predates `--project` refuses it with `run vibest update` and B starts nothing.
+affect it.
 
 ## M14. Cloning a project
 
@@ -92,3 +94,36 @@ typed there gives one message notice; `vibest ls` adds a removed entry back and 
 ## M15. Machine kind
 
 Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `desktop`, `laptop`, `mac-mini`, `mac-studio`) once in memory at startup (`VIBEST_MACHINE_KIND` overrides detection when set to a valid kind), without persisting it to the database. Clients read the local machine's kind from `watch.subscribe` (`Snapshot.machineKind`), `daemon.ping`, and `vibest status`, and read each remote machine's kind (reported over `remote.hello`) from `watch.subscribe` (`Snapshot.machines` / `Machine`), `vibest machine ls`, and `vibest ls` (`machines`); a remote machine that has not yet connected omits `kind`.
+
+## M16. One session id on both machines
+
+`vibest run --machine <B>` writes A's session row (on machine B, with the commit and folders to start from), its links
+and its first input in one step, then sends the session to B, which keeps a copy under the same id; `--issue` works as
+it does here. A `vibest run --machine` while B is not connected is refused at once and records nothing. When B created
+the session but the connection dropped before A heard back, or A's vibestd stopped while sending it, the run (or A's next
+start) still answers with the session id, `vibest ls` shows it as `waiting for machine` until B confirms, and A sends
+it again on the next connection: there is only ever one session with that id, and a message sent to it arrives once.
+`send`, `interrupt`, `peek`, `result` and `stop` fail while B is not connected.
+
+## M17. B refuses a session
+
+When B refuses a session (a missing commit or repository, no project, an unknown agent, a runtime it lacks), A marks
+the session's first input failed with B's reason, the session that ran `vibest run` gets one notice saying so, and
+`vibest ls` shows the session as `refused`. A does not send it to B again; it can be archived.
+
+## M18. B restarts with a session waiting
+
+A session on B that waits to start (for a slot) when B's vibestd restarts starts after B is back, without A sending it
+again, and its message arrives on A once.
+
+## M19. Archiving while B is away
+
+`vibest archive <id>` for a session on B works while B is not connected: A archives it at once and, when B connects,
+B archives its copy. On each connection A also sends the ids of its sessions on B, and B archives any copy from A
+that A no longer has on B.
+
+## M20. No handoff to another machine yet
+
+`vibest handoff <id> --machine <other>` for a session that runs on one machine and would move to another is refused
+with a non-zero exit saying a handoff to another machine is not supported yet; the session stays where it runs and its
+process keeps running. A handoff on the machine the session runs on (another harness, provider or model) works.

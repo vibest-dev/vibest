@@ -29,7 +29,7 @@ export const make = Effect.gen(function* () {
   return {
     machines: listMachines(sql).pipe(Effect.orDie),
 
-    machineNamed: Effect.fn("RemoteStore.machineNamed")((name: string) => machineNamed(name).pipe(Effect.orDie)),
+    machineNamed: Effect.fn("RemoteStore.machineNamed")(machineNamed, Effect.orDie),
 
     machineWithRemote: Effect.fn("RemoteStore.machineWithRemote")((id: string) =>
       sql<MachineRow>`SELECT ${machineColumns} FROM machine WHERE remote_id = ${id}`.pipe(
@@ -96,21 +96,17 @@ export const make = Effect.gen(function* () {
 
             const heir = route.alive === 1 ? { local: item.recipient } : yield* nearestAlive(sql, item.recipient)
 
+            const sender = item.kind === "send" ? { type: "agent" as const, ...item.from } : { type: "vibest" as const }
+
             const noticeSender = item.from.machine ? `${item.sender} (on ${item.from.machine})` : item.sender
 
             const content =
               item.kind === "send"
-                ? sessionEnvelope(item.from.session, item.content, item.from.machine)
+                ? sessionEnvelope(item.from.session, item.content, { machine: item.from.machine })
                 : noticeEnvelope(`${noticeSender}: ${item.content}`)
 
             if (heir !== undefined && "remote" in heir) {
-              const [leg] = yield* sql<{
-                session: string
-              }>`SELECT session_id AS session FROM outbox WHERE id = ${item.id}`
-
-              if (leg !== undefined && leg.session === item.recipient) return "duplicate" as const
-
-              const id = leg === undefined ? item.id : randomId()
+              const id = forwarded === undefined ? item.id : randomId()
 
               const queued = yield* queueForRemote(sql, publish, heir.remote, heir.session, {
                 id,
@@ -125,7 +121,7 @@ export const make = Effect.gen(function* () {
               if (id !== item.id) {
                 const receipt = yield* queueInbox(sql, publish, {
                   recipient: item.recipient,
-                  sender: item.kind === "send" ? { type: "agent", ...item.from } : { type: "vibest" },
+                  sender,
                   content,
                   transfer: item.id,
                 })
@@ -149,7 +145,7 @@ export const make = Effect.gen(function* () {
             if (target === undefined) {
               const queued = yield* queueInbox(sql, publish, {
                 recipient: item.recipient,
-                sender: item.kind === "send" ? { type: "agent", ...item.from } : { type: "vibest" },
+                sender,
                 content,
                 transfer: item.id,
               })
@@ -163,7 +159,7 @@ export const make = Effect.gen(function* () {
 
             yield* queueInbox(sql, publish, {
               recipient: target,
-              sender: item.kind === "send" ? { type: "agent", ...item.from } : { type: "vibest" },
+              sender,
               content,
               transfer: item.id,
             })

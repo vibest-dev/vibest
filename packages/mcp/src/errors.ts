@@ -27,11 +27,6 @@ export class SecretResolutionError extends Schema.TaggedError<SecretResolutionEr
   message: Schema.String,
 }) {}
 
-export class VaultError extends Schema.TaggedError<VaultError>()("MCP.VaultError", {
-  operation: Schema.Literals(["read", "write", "remove", "unlock"]),
-  message: Schema.String,
-}) {}
-
 export class OAuthFlowError extends Schema.TaggedError<OAuthFlowError>()("MCP.OAuthFlowError", {
   server: Schema.String,
   message: Schema.String,

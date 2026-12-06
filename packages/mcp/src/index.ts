@@ -1,6 +1,9 @@
 import { Bus } from "@vibest/core/bus"
 import { PlatformNode } from "@vibest/core/effect/platform"
+import { Integrations } from "@vibest/core/integration/integration"
 import { Mcp as CoreMcp } from "@vibest/core/mcp"
+import { Credential } from "@vibest/core/provider/credential"
+import { Secret } from "@vibest/core/secret/secret"
 import { Layout } from "@vibest/schema/layout"
 import { Mcp as McpSchema } from "@vibest/schema/mcp"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
@@ -22,6 +25,7 @@ import {
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
+import { McpCredential } from "./credential.ts"
 import {
   cachedToolsFor,
   emitStatus,
@@ -38,13 +42,14 @@ import { decodeServerName, parseServerName, verifySkillDigest } from "./helpers.
 import { McpMetadataCache } from "./metadata-cache.ts"
 import { McpOAuth } from "./oauth.ts"
 import { McpPool } from "./pool.ts"
-import { McpVault } from "./vault.ts"
 
 export * as Mcp from "./index.ts"
 
 export { McpClient } from "./client.ts"
 
 export { McpConnection } from "./connection.ts"
+
+export { McpCredential } from "./credential.ts"
 
 export * from "./errors.ts"
 
@@ -60,13 +65,57 @@ export { McpSecrets } from "./secrets.ts"
 
 export { McpStdio } from "./stdio.ts"
 
-export { McpVault } from "./vault.ts"
-
 const STARTUP_GRACE_MS = 2_000
 
 export interface Options {
   readonly clientInfo?: { readonly name: string; readonly version: string } | undefined
 }
+
+type LiveClient = NonNullable<ServerEntry["connection"]["client"]>
+
+const toolCallError = (server: string, tool: string) => (error: { readonly message: string }) =>
+  new McpSchema.ToolCallError({ server, tool, message: error.message })
+
+const enabled = (entry: ServerEntry, server: string, tool: string): Effect.Effect<void, McpSchema.ToolCallError> =>
+  entry.config.disabled
+    ? Effect.fail(toolCallError(server, tool)({ message: `MCP server "${server}" is disabled` }))
+    : Effect.void
+
+const connected = (
+  entry: ServerEntry,
+  server: string,
+  tool: string,
+): Effect.Effect<LiveClient, McpSchema.ToolCallError> => {
+  const client = entry.connection.client
+
+  return client
+    ? Effect.succeed(client)
+    : Effect.fail(toolCallError(server, tool)({ message: `MCP server "${server}" is not connected` }))
+}
+
+const usable = (
+  entry: ServerEntry,
+  server: string,
+  tool: string,
+): Effect.Effect<LiveClient, McpSchema.ToolCallError | McpSchema.AuthError> =>
+  Effect.gen(function* () {
+    yield* enabled(entry, server, tool)
+    const client = entry.connection.client
+
+    if (client) return client
+
+    if (entry.status.status === "needs_auth") {
+      return yield* new McpSchema.AuthError({
+        server,
+        message: entry.status.error,
+        ...(entry.status.requiredScope !== undefined && { requiredScope: entry.status.requiredScope }),
+      })
+    }
+
+    const reason = entry.status.status === "failed" ? entry.status.error : "not connected"
+
+    return yield* toolCallError(server, tool)({ message: `MCP server "${server}" failed to connect: ${reason}` })
+  })
 
 export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const layout = yield* Layout
@@ -76,11 +125,12 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   const fetch = yield* FetchHttpClient.Fetch
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const pool = yield* McpPool.Service
-  const vault = yield* McpVault.Service
+  const credentials = yield* Credential.Service
+  const secrets = yield* Secret.Service
+  const integrations = yield* Integrations.Service
   const metadataCache = yield* McpMetadataCache.Service
   const root = yield* Effect.scope
-  const authManager = yield* McpOAuth.makeAuthManager()
-  yield* Scope.addFinalizer(root, authManager.closeAll.pipe(Effect.ignore))
+  const authorize = yield* McpOAuth.makeAuthorizer()
   const servers = yield* Scope.fork(root, "parallel")
   const fork = yield* FiberSet.makeRuntime<never, void, never>()
   const callbacks = yield* FiberSet.makeRuntime<never, void, never>()
@@ -99,7 +149,8 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     fetch,
     spawner,
     pool,
-    vault,
+    credentials,
+    secrets,
     metadataCache,
     servers,
     locks,
@@ -113,6 +164,30 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     lastStatus,
     clientInfo: options?.clientInfo,
   }
+
+  const signsIn = (config: McpSchema.ServerConfig): config is McpSchema.RemoteServerConfig =>
+    config.type === "remote" && config.oauth !== false && config.bearerToken === undefined && URL.canParse(config.url)
+
+  yield* integrations.register(
+    loadConfiguredServers(ctx).pipe(
+      Effect.map((configured) =>
+        Object.entries(configured).flatMap(([name, config]) => {
+          if (!signsIn(config)) return []
+          const id = McpCredential.integrationID(name, config.url)
+
+          return [
+            {
+              id,
+              name,
+              metadata: { source: "mcp", server: name },
+              methods: [{ id: McpCredential.methodID(name, config.url), type: "oauth" as const, label: "OAuth" }],
+              authorize: authorize(name, config),
+            },
+          ]
+        }),
+      ),
+    ),
+  )
 
   const transition = <E>(effect: Effect.Effect<void, E>) =>
     Effect.forkIn(effect, root, { startImmediately: true }).pipe(Effect.flatMap(Fiber.join))
@@ -419,48 +494,13 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     readonly directory?: string | undefined
   }): Effect.fn.Return<McpSchema.CallResult, McpSchema.NotFoundError | McpSchema.ToolCallError | McpSchema.AuthError> {
     return yield* withActiveEntry(input.server, input.directory, (entry) =>
-      Effect.gen(function* () {
-        if (entry.config.disabled) {
-          return yield* new McpSchema.ToolCallError({
-            server: input.server,
-            tool: input.tool,
-            message: `MCP server "${input.server}" is disabled`,
-          })
-        }
-
-        const client = entry.connection.client
-
-        if (!client) {
-          if (entry.status.status === "needs_auth") {
-            return yield* new McpSchema.AuthError({
-              server: input.server,
-              message: entry.status.error,
-              ...(entry.status.requiredScope !== undefined && { requiredScope: entry.status.requiredScope }),
-            })
-          }
-
-          const reason = entry.status.status === "failed" ? entry.status.error : "not connected"
-
-          return yield* new McpSchema.ToolCallError({
-            server: input.server,
-            tool: input.tool,
-            message: `MCP server "${input.server}" failed to connect: ${reason}`,
-          })
-        }
-
-        return yield* entry.connection
-          .recovering(client, (liveClient) => liveClient.callTool({ name: input.tool, args: input.args }))
-          .pipe(
-            Effect.mapError(
-              (error) =>
-                new McpSchema.ToolCallError({
-                  server: input.server,
-                  tool: input.tool,
-                  message: error.message,
-                }),
-            ),
-          )
-      }),
+      usable(entry, input.server, input.tool).pipe(
+        Effect.flatMap((client) =>
+          entry.connection
+            .recovering(client, (liveClient) => liveClient.callTool({ name: input.tool, args: input.args }))
+            .pipe(Effect.mapError(toolCallError(input.server, input.tool))),
+        ),
+      ),
     )
   })
 
@@ -470,28 +510,11 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   ): Effect.fn.Return<ReadonlyArray<McpSchema.EventType>, McpSchema.NotFoundError | McpSchema.ToolCallError> {
     return yield* withActiveEntry(rawServer, directory, (entry) =>
       Effect.gen(function* () {
-        const client = entry.connection.client
-
-        if (!client) {
-          return yield* new McpSchema.ToolCallError({
-            server: rawServer,
-            tool: "events/list",
-            message: `MCP server "${rawServer}" is not connected`,
-          })
-        }
+        const client = yield* connected(entry, rawServer, "events/list")
 
         if (!client.events) return []
 
-        return yield* client.events.list().pipe(
-          Effect.mapError(
-            (error) =>
-              new McpSchema.ToolCallError({
-                server: rawServer,
-                tool: "events/list",
-                message: error.message,
-              }),
-          ),
-        )
+        return yield* client.events.list().pipe(Effect.mapError(toolCallError(rawServer, "events/list")))
       }),
     )
   })
@@ -508,30 +531,14 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
       Effect.gen(function* () {
         const entry = yield* acquireActiveEntry(input.server, input.directory)
 
-        if (entry.config.disabled) {
-          return yield* new McpSchema.ToolCallError({
-            server: input.server,
-            tool: "events/stream",
-            message: `MCP server "${input.server}" is disabled`,
-          })
-        }
-
-        const client = entry.connection.client
-
-        if (!client) {
-          return yield* new McpSchema.ToolCallError({
-            server: input.server,
-            tool: "events/stream",
-            message: `MCP server "${input.server}" is not connected`,
-          })
-        }
+        yield* enabled(entry, input.server, "events/stream")
+        const client = yield* connected(entry, input.server, "events/stream")
 
         if (!client.events) {
-          return yield* new McpSchema.ToolCallError({
-            server: input.server,
-            tool: "events/stream",
-            message: `MCP server "${input.server}" does not advertise io.modelcontextprotocol/events`,
-          })
+          return yield* toolCallError(
+            input.server,
+            "events/stream",
+          )({ message: `MCP server "${input.server}" does not advertise io.modelcontextprotocol/events` })
         }
 
         yield* entry.connection.pinStream()
@@ -543,16 +550,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
             ...(input.cursor !== undefined && { cursor: input.cursor }),
             ...(input.maxAgeMs !== undefined && { maxAgeMs: input.maxAgeMs }),
           })
-          .pipe(
-            Stream.mapError(
-              (error) =>
-                new McpSchema.ToolCallError({
-                  server: input.server,
-                  tool: "events/stream",
-                  message: error.message,
-                }),
-            ),
-          )
+          .pipe(Stream.mapError(toolCallError(input.server, "events/stream")))
       }),
     )
 
@@ -562,28 +560,11 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   ): Effect.fn.Return<ReadonlyArray<McpSchema.SkillEntry>, McpSchema.NotFoundError | McpSchema.ToolCallError> {
     return yield* withActiveEntry(rawServer, directory, (entry) =>
       Effect.gen(function* () {
-        const client = entry.connection.client
-
-        if (!client) {
-          return yield* new McpSchema.ToolCallError({
-            server: rawServer,
-            tool: "skills/list",
-            message: `MCP server "${rawServer}" is not connected`,
-          })
-        }
+        const client = yield* connected(entry, rawServer, "skills/list")
 
         if (!client.skills) return []
 
-        return yield* client.skills.list().pipe(
-          Effect.mapError(
-            (error) =>
-              new McpSchema.ToolCallError({
-                server: rawServer,
-                tool: "skills/list",
-                message: error.message,
-              }),
-          ),
-        )
+        return yield* client.skills.list().pipe(Effect.mapError(toolCallError(rawServer, "skills/list")))
       }),
     )
   })
@@ -598,33 +579,7 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
   > {
     return yield* withActiveEntry(input.server, input.directory, (entry) =>
       Effect.gen(function* () {
-        if (entry.config.disabled) {
-          return yield* new McpSchema.ToolCallError({
-            server: input.server,
-            tool: "resources/read",
-            message: `MCP server "${input.server}" is disabled`,
-          })
-        }
-
-        const client = entry.connection.client
-
-        if (!client) {
-          if (entry.status.status === "needs_auth") {
-            return yield* new McpSchema.AuthError({
-              server: input.server,
-              message: entry.status.error,
-              ...(entry.status.requiredScope !== undefined && { requiredScope: entry.status.requiredScope }),
-            })
-          }
-
-          const reason = entry.status.status === "failed" ? entry.status.error : "not connected"
-
-          return yield* new McpSchema.ToolCallError({
-            server: input.server,
-            tool: "resources/read",
-            message: `MCP server "${input.server}" failed to connect: ${reason}`,
-          })
-        }
+        const client = yield* usable(entry, input.server, "resources/read")
 
         let expectedDigest: string | undefined
 
@@ -643,23 +598,13 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
 
         const raw = yield* entry.connection
           .recovering(client, (liveClient) => liveClient.readResource({ uri: input.uri }))
-          .pipe(
-            Effect.mapError(
-              (error) =>
-                new McpSchema.ToolCallError({
-                  server: input.server,
-                  tool: "resources/read",
-                  message: error.message,
-                }),
-            ),
-          )
+          .pipe(Effect.mapError(toolCallError(input.server, "resources/read")))
 
         if (!raw || raw.contents.length === 0) {
-          return yield* new McpSchema.ToolCallError({
-            server: input.server,
-            tool: "resources/read",
-            message: `MCP resource not found: ${input.uri}`,
-          })
+          return yield* toolCallError(
+            input.server,
+            "resources/read",
+          )({ message: `MCP resource not found: ${input.uri}` })
         }
 
         const contents: Array<McpSchema.ResourceContent> = raw.contents.map((item) => ({
@@ -678,72 +623,6 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     )
   })
 
-  const requireRemote = Effect.fn("Mcp.requireRemote")(function* (
-    rawServer: string,
-  ): Effect.fn.Return<
-    { readonly name: McpSchema.ServerName; readonly config: McpSchema.RemoteServerConfig },
-    McpSchema.NotFoundError | McpSchema.AuthError
-  > {
-    const resolved = yield* resolveConfigured(rawServer)
-
-    if (resolved.config.type !== "remote") {
-      return yield* new McpSchema.AuthError({
-        server: rawServer,
-        message: `MCP server "${rawServer}" is a local server and does not use OAuth`,
-      })
-    }
-
-    return { name: resolved.name, config: resolved.config }
-  })
-
-  const authStart = Effect.fn("Mcp.authStart")(function* (
-    rawServer: string,
-  ): Effect.fn.Return<McpSchema.AuthStartResult, McpSchema.NotFoundError | McpSchema.AuthError> {
-    const { name, config } = yield* requireRemote(rawServer)
-
-    return yield* authManager
-      .authStart(name, config)
-      .pipe(Effect.mapError((error) => new McpSchema.AuthError({ server: rawServer, message: error.message })))
-  })
-
-  const authComplete = Effect.fn("Mcp.authComplete")(function* (
-    rawServer: string,
-    redirectUrlOrCode: string,
-    state?: string,
-  ): Effect.fn.Return<McpSchema.AuthCompleteResult, McpSchema.NotFoundError | McpSchema.AuthError> {
-    yield* requireRemote(rawServer)
-
-    return yield* authManager
-      .authComplete(rawServer, redirectUrlOrCode, state)
-      .pipe(Effect.mapError((error) => new McpSchema.AuthError({ server: rawServer, message: error.message })))
-  })
-
-  const authSetToken = Effect.fn("Mcp.authSetToken")(function* (
-    rawServer: string,
-    input: {
-      readonly accessToken: string
-      readonly refreshToken?: string | undefined
-      readonly expiresAt?: number | undefined
-      readonly scope?: string | undefined
-    },
-  ): Effect.fn.Return<McpSchema.AuthCompleteResult, McpSchema.NotFoundError | McpSchema.AuthError> {
-    const { name, config } = yield* requireRemote(rawServer)
-
-    return yield* authManager
-      .setToken(name, config, input.accessToken, input.refreshToken, input.expiresAt, input.scope)
-      .pipe(Effect.mapError((error) => new McpSchema.AuthError({ server: rawServer, message: error.message })))
-  })
-
-  const authLogout = Effect.fn("Mcp.authLogout")(function* (
-    rawServer: string,
-  ): Effect.fn.Return<void, McpSchema.NotFoundError | McpSchema.AuthError> {
-    const { name, config } = yield* requireRemote(rawServer)
-    yield* authManager
-      .logout(name, config)
-      .pipe(Effect.mapError((error) => new McpSchema.AuthError({ server: rawServer, message: error.message })))
-    yield* metadataCache.invalidate(name)
-  })
-
   return CoreMcp.Service.of({
     awaitStartup,
     list,
@@ -759,10 +638,6 @@ export const make = Effect.fn("Mcp.make")(function* (options?: Options) {
     eventStream,
     skills,
     read,
-    authStart,
-    authComplete,
-    authSetToken,
-    authLogout,
   })
 })
 
@@ -779,7 +654,9 @@ export const node = LayerNode.make({
     PlatformNode.fetch,
     Bus.node,
     McpPool.node,
-    McpVault.node,
+    Credential.node,
+    Secret.node,
+    Integrations.node,
     McpMetadataCache.node,
   ],
 })

@@ -11,7 +11,7 @@ import { sessionHeaders } from "@vibest/protocol/protocol"
 import { Layout } from "@vibest/schema/layout"
 import * as Server from "@vibest/server/server"
 import { HARNESSES, makeRepository, testLayer } from "@vibest/testkit/fakes"
-import { spawnWorking } from "@vibest/testkit/sessions-helpers"
+import { runWorking } from "@vibest/testkit/sessions-helpers"
 import { ConfigProvider, Effect, Exit, Layer } from "effect"
 
 import * as Platform from "#platform"
@@ -83,7 +83,7 @@ describe("vibest.guard shell rules", () => {
       "VIBEST_SESSION_ID=; vibest ls",
       "sh -c 'env -u VIBEST_SESSION_ID vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd'",
       "echo $(VIBEST_SESSION_ID= vibest archive abcd1234-abcd-4abc-8abc-abcd1234abcd)",
-      "nohup env -i vibest daemon restart",
+      "nohup env -i vibest server restart",
       "echo a | VIBEST_SESSION_ID= xargs vibest archive",
     ])
       assert.strictEqual(
@@ -109,11 +109,7 @@ describe("vibest.guard shell rules", () => {
       "bash -c 'curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/ready'",
       "x=$(curl --unix-socket ~/.vibest/vibest.sock http://vibest/api/hook/ready)",
     ])
-      assert.strictEqual(
-        shellRefusal(command),
-        "vibest.sock is the vibestd daemon socket, not for agent commands.",
-        command,
-      )
+      assert.strictEqual(shellRefusal(command), "vibest.sock is vibestd's socket, not for agent commands.", command)
   })
 
   it("refuses vibest harness hook, however it is wrapped or spelled", () => {
@@ -297,7 +293,7 @@ describe("HTTP guard through vibestd", () => {
       Effect.gen(function* () {
         const layout = yield* Layout
         const repo = yield* makeRepository
-        const { id } = yield* spawnWorking(repo, "cursor")
+        const { id } = yield* runWorking(repo, "cursor")
         const identity = (yield* (yield* SessionStore.Service).sessionIdentity(id))!
 
         const guard = (command: string) =>
@@ -337,7 +333,7 @@ describe("HTTP guard through vibestd", () => {
         const refused = yield* guard('curl --unix-socket "$VIBEST_HOME/vibest.sock" http://vibest/api/hook/ready')
         assert.strictEqual(refused.status, 200)
 
-        const reason = "vibest.sock is the vibestd daemon socket, not for agent commands."
+        const reason = "vibest.sock is vibestd's socket, not for agent commands."
 
         assert.deepStrictEqual(refused.body, {
           permission: "deny",

@@ -1,0 +1,94 @@
+import { expect, test } from "bun:test"
+import fs from "node:fs/promises"
+import path from "node:path"
+
+const features = path.join(import.meta.dirname, "../../docs/features")
+const main = path.join(import.meta.dirname, "../src/main.ts")
+
+const definitions = async () =>
+  (
+    await Promise.all(
+      (await fs.readdir(features)).map(async (file) =>
+        [...(await fs.readFile(path.join(features, file), "utf8")).matchAll(/^#{2,} ([A-Z]+\d+)\. /gm)].map((m) => ({
+          id: m[1]!,
+          file,
+        })),
+      ),
+    )
+  ).flat()
+
+test("every capability id in docs/features is defined once", async () => {
+  const all = await definitions()
+  const repeated = all.filter((d) => all.filter((other) => other.id === d.id).length > 1)
+
+  expect(repeated).toEqual([])
+})
+
+test("every E2E check names a capability that docs/features defines", async () => {
+  const defined = new Set((await definitions()).map((d) => d.id))
+
+  const listed = JSON.parse(Bun.spawnSync(["bun", main, "--list"]).stdout.toString()) as Array<{
+    id: string
+    covers: ReadonlyArray<string>
+  }>
+
+  const named = listed.flatMap((check) => [check.id, ...check.covers])
+
+  expect(named.filter((id) => !defined.has(id.split("-")[0]!))).toEqual([])
+})
+
+const rootOf = (id: string) => id.split("-")[0]!
+
+const skippedOnGate = new Set(["H16", "U18-npm", "U18-npm-prefix", "U18-pnpm", "U18-bun", "U20"])
+
+const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
+  ["D9", "the npm leg of pnpm verify (U18-npm)"],
+  ["H9", "agent tier"],
+  ["H10", "agent tier"],
+  ["H11", "agent tier"],
+  ["H12", "agent tier"],
+  ["H13", "agent tier"],
+  ["H14", "agent tier"],
+  ["H16", "needs grok installed"],
+  ["H17", "agent tier"],
+  ["I5", "agent tier"],
+  ["I10", "agent tier"],
+  ["I12", "agent tier"],
+  ["I13", "agent tier"],
+  ["I14", "agent tier"],
+  ["I16", "agent tier (H17)"],
+  ["RX3", "agent tier"],
+  ["RX4", "agent tier"],
+  ["U13", "packages/cli/test/install-sh.test.ts"],
+  ["U18", "the npm leg of pnpm verify"],
+  ["U20", "the npm leg of pnpm verify"],
+]
+
+test("every capability id has a gate check that is not skipped, or is listed with where it is proven", async () => {
+  const defined = new Set((await definitions()).map((d) => d.id))
+
+  const listed = JSON.parse(Bun.spawnSync(["bun", main, "--list"]).stdout.toString()) as Array<{
+    id: string
+    tier?: string
+    covers: ReadonlyArray<string>
+  }>
+
+  const covered = new Set<string>()
+
+  for (const check of listed) {
+    if ((check.tier ?? "gate") !== "gate" || skippedOnGate.has(check.id)) continue
+    covered.add(rootOf(check.id))
+
+    for (const id of check.covers) covered.add(rootOf(id))
+  }
+
+  const elsewhere = new Map(provenElsewhere)
+  const missing = [...defined].filter((id) => !covered.has(id) && !elsewhere.has(id))
+  const countedTwice = [...elsewhere.keys()].filter((id) => covered.has(id))
+  const unknown = [...elsewhere.keys()].filter((id) => !defined.has(id))
+
+  expect(missing).toEqual([])
+  expect(countedTwice).toEqual([])
+  expect(unknown).toEqual([])
+  expect(new Set(provenElsewhere.map(([id]) => id)).size).toBe(provenElsewhere.length)
+})

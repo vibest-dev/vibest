@@ -4,30 +4,12 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::Duration;
 
+use vibest_testkit::TempDir;
+
 const BIN: &str = env!("CARGO_BIN_EXE_vibest");
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(label: &str) -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = PathBuf::from(format!("/tmp/vb-it-{}-{label}-{id}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create temp dir");
-        Self(dir)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 fn write_executable(path: &Path, content: &str) {
     if let Some(parent) = path.parent() {
@@ -95,7 +77,7 @@ fn version_flags_print_exact_version_without_execing_cli() {
     for flag in ["--version", "-v"] {
         let out = Command::new(BIN)
             .arg(flag)
-            .env("VIBEST_DAEMON_EXEC", &missing_cli)
+            .env("VIBEST_SERVER_EXEC", &missing_cli)
             .output()
             .expect("run vibest");
 
@@ -114,19 +96,19 @@ fn help_flags_render_natively_without_execing_cli() {
         &["--help"][..],
         &["-h"],
         &["ls", "--help"],
-        &["task", "update", "-h"],
+        &["issue", "update", "-h"],
         &["mcp", "rm", "--help"],
         &["connect", "--help"],
     ] {
         let out = Command::new(BIN)
             .args(argv)
-            .env("VIBEST_DAEMON_EXEC", &missing_cli)
+            .env("VIBEST_SERVER_EXEC", &missing_cli)
             .output()
             .expect("run vibest help");
 
         assert!(out.status.success(), "{argv:?} failed: {:?}", out);
         let stdout = String::from_utf8_lossy(&out.stdout);
-        assert!(stdout.contains("USAGE\n  vibest"), "{argv:?}: {stdout}");
+        assert!(stdout.contains("Usage: vibest"), "{argv:?}: {stdout}");
         assert!(out.stderr.is_empty());
     }
 }
@@ -136,41 +118,41 @@ fn usage_errors_render_natively_with_exit_2_without_execing_cli() {
     let dir = TempDir::new("usage-native");
     let missing_cli = dir.0.join("does-not-exist");
 
-    for (argv, expected_usage, expected_stderr) in [
+    for (argv, problem, suggestion) in [
         (
             &["skill", "list"][..],
-            "  vibest skill <subcommand> [flags]",
-            "\nERROR\n  Unknown subcommand \"list\" for \"vibest skill\"\n\n  Did you mean this?\n    ls\n",
+            "unrecognized subcommand 'list'",
+            Some("'ls'"),
         ),
         (
             &["ls", "--al"],
-            "  vibest ls [flags]",
-            "\nERROR\n  Unrecognized flag: --al in command vibest ls\n\n  Did you mean this?\n    --all\n    -a\n",
+            "unexpected argument '--al'",
+            Some("'--all'"),
         ),
+        (&["--help", "--help"], "cannot be used multiple times", None),
+        (&["peek", "-n", "abc"], "invalid value 'abc'", None),
         (
-            &["--help", "--help"],
-            "  vibest <subcommand> [flags]",
-            "\nERROR\n  Invalid value for flag --help: \"2 occurrences\". Expected: at most 1 value\n",
-        ),
-        (
-            &["peek", "-n", "abc"],
-            "  vibest peek [flags] <id>",
-            "\nERROR\n  Missing required argument: id\n",
+            &["peek", "-n", "5"],
+            "required arguments were not provided",
+            None,
         ),
     ] {
         let out = Command::new(BIN)
             .args(argv)
-            .env("VIBEST_DAEMON_EXEC", &missing_cli)
+            .env("VIBEST_SERVER_EXEC", &missing_cli)
             .env_remove("NO_COLOR")
             .env_remove("FORCE_COLOR")
             .output()
             .expect("run vibest usage error");
 
         assert_eq!(out.status.code(), Some(2), "{argv:?}: {:?}", out);
-        let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
-        assert!(stdout.contains(expected_usage), "{argv:?} stdout: {stdout}");
-        assert_eq!(stderr, expected_stderr, "{argv:?} stderr mismatch");
+        assert!(stderr.contains(problem), "{argv:?} stderr: {stderr}");
+        assert!(stderr.contains("\nUsage: "), "{argv:?} stderr: {stderr}");
+        if let Some(suggestion) = suggestion {
+            assert!(stderr.contains(suggestion), "{argv:?} stderr: {stderr}");
+        }
+        assert!(!stderr.contains('\u{1b}'), "{argv:?} coloured a pipe");
     }
 }
 
@@ -182,7 +164,7 @@ fn closed_stdout_pipe_exits_cleanly_without_panic() {
     for argv in [&["--help"][..], &["completion", "fish"]] {
         let mut child = Command::new(BIN)
             .args(argv)
-            .env("VIBEST_DAEMON_EXEC", &missing_cli)
+            .env("VIBEST_SERVER_EXEC", &missing_cli)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
@@ -217,40 +199,34 @@ fn closed_stdout_pipe_exits_cleanly_without_panic() {
 }
 
 #[test]
-fn daemon_commands_exec_vibestd_with_exact_argv_and_vibest_cli() {
-    let dir = TempDir::new("daemon-exec");
-    let stub = dir.0.join("stub-daemon");
+fn server_commands_exec_vibestd_with_exact_argv_and_vibest_cli() {
+    let dir = TempDir::new("server-exec");
+    let stub = dir.0.join("stub-server");
     write_executable(&stub, stub_cli_script());
     let expected_cli = canonical_bin();
 
-    let cases: &[&[&str]] = &[
-        &["daemon", "--foreground"],
-        &["daemon", "--foreground", "--import"],
-    ];
+    let cases: &[&[&str]] = &[&["daemon", "--foreground"]];
 
     for argv in cases {
         let out = run_output(
             Command::new(BIN)
                 .args(*argv)
                 .env_remove("VIBEST_CLI")
-                .env("VIBEST_DAEMON_EXEC", &stub),
+                .env("VIBEST_SERVER_EXEC", &stub),
         );
 
         assert!(out.status.success(), "{argv:?} failed: {:?}", out);
         let stdout = String::from_utf8_lossy(&out.stdout);
         let lines: Vec<&str> = stdout.lines().collect();
         assert_eq!(lines[0], format!("CLI:{}", expected_cli.display()));
-        assert_eq!(lines[1], format!("ARGC:{}", argv.len()));
-        for (idx, expected_arg) in argv.iter().enumerate() {
-            assert_eq!(lines[2 + idx], format!("ARG:{expected_arg}"));
-        }
+        assert_eq!(lines[1], "ARGC:0");
     }
 
     let preserved = run_output(
         Command::new(BIN)
             .args(["daemon", "--foreground"])
             .env("VIBEST_CLI", "/custom/bin/vibest")
-            .env("VIBEST_DAEMON_EXEC", &stub),
+            .env("VIBEST_SERVER_EXEC", &stub),
     );
     assert!(preserved.status.success());
     let stdout = String::from_utf8_lossy(&preserved.stdout);
@@ -312,7 +288,7 @@ fn harness_hook_fast_path_hits_unix_socket_without_execing_cli() {
         .env("VIBEST_HOME", &dir.0)
         .env("VIBEST_SESSION_ID", "ses_hook")
         .env("VIBEST_PROJECT_ID", "prj_hook")
-        .env("VIBEST_DAEMON_EXEC", &stub)
+        .env("VIBEST_SERVER_EXEC", &stub)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -357,7 +333,7 @@ fn connect_fast_path_speaks_vbhttp01_directly_without_execing_cli() {
         .arg("connect")
         .env("VIBEST_HOME", &dir.0)
         .env_remove("VIBEST_SESSION_ID")
-        .env("VIBEST_DAEMON_EXEC", &stub)
+        .env("VIBEST_SERVER_EXEC", &stub)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -396,14 +372,14 @@ fn connect_fast_path_speaks_vbhttp01_directly_without_execing_cli() {
 }
 
 #[test]
-fn connect_autostarts_daemon_on_unavailable_and_reports_failure_with_clean_stdout() {
+fn connect_autostarts_server_on_unavailable_and_reports_failure_with_clean_stdout() {
     let dir = TempDir::new("connect-autostart");
-    let record = dir.0.join("daemon-started");
-    let stub = dir.0.join("stub-daemon");
+    let record = dir.0.join("server-started");
+    let stub = dir.0.join("stub-server");
     write_executable(
         &stub,
         &format!(
-            "#!/bin/sh\nprintf '%s\\n' \"$*\" > '{}'\necho 'BootFailed: mock daemon declined to bind'\nexit 1\n",
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" > '{}'\necho 'BootFailed: mock server declined to bind'\nexit 1\n",
             record.display()
         ),
     );
@@ -414,16 +390,16 @@ fn connect_autostarts_daemon_on_unavailable_and_reports_failure_with_clean_stdou
             .env("VIBEST_HOME", &dir.0)
             .env_remove("VIBEST_SESSION_ID")
             .env_remove("VIBEST_CLI")
-            .env("VIBEST_DAEMON_EXEC", &stub),
+            .env("VIBEST_SERVER_EXEC", &stub),
     );
 
     assert_eq!(out.status.code(), Some(1));
     assert!(out.stdout.is_empty());
-    let recorded = fs::read_to_string(&record).expect("daemon should have been spawned");
-    assert_eq!(recorded.trim(), "daemon --foreground");
+    let recorded = fs::read_to_string(&record).expect("server should have been spawned");
+    assert_eq!(recorded.trim(), "");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("BootFailed: mock daemon declined to bind"),
+        stderr.contains("BootFailed: mock server declined to bind"),
         "stderr={stderr}"
     );
 }
@@ -442,7 +418,7 @@ fn connect_refuses_agent_session_without_execing_cli() {
         .arg("connect")
         .env("VIBEST_HOME", &dir.0)
         .env("VIBEST_SESSION_ID", "ses_blocked")
-        .env("VIBEST_DAEMON_EXEC", &stub)
+        .env("VIBEST_SERVER_EXEC", &stub)
         .output()
         .expect("run vibest connect as agent");
 
@@ -468,7 +444,7 @@ fn symlinked_bin_resolves_packaged_libexec_vibestd() {
         Command::new(&usr_link)
             .args(["daemon", "--foreground"])
             .env_remove("VIBEST_CLI")
-            .env_remove("VIBEST_DAEMON_EXEC"),
+            .env_remove("VIBEST_SERVER_EXEC"),
     );
 
     assert!(out.status.success(), "symlink run failed: {:?}", out);
@@ -476,18 +452,16 @@ fn symlinked_bin_resolves_packaged_libexec_vibestd() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     let lines: Vec<&str> = stdout.lines().collect();
     assert_eq!(lines[0], format!("CLI:{}", expected_cli.display()));
-    assert_eq!(lines[1], "ARGC:2");
-    assert_eq!(lines[2], "ARG:daemon");
-    assert_eq!(lines[3], "ARG:--foreground");
+    assert_eq!(lines[1], "ARGC:0");
 }
 
 #[test]
-fn exec_daemon_preserves_canonical_bin_path_as_argv0_in_packaged_layout() {
+fn exec_server_preserves_canonical_bin_path_as_argv0_in_packaged_layout() {
     let dir = TempDir::new("argv0");
     let pkg_bin = dir.0.join("pkg").join("bin").join("vibest");
     let pkg_libexec = dir.0.join("pkg").join("libexec").join("vibestd");
     let usr_link = dir.0.join("usr-bin").join("vibest");
-    let script = dir.0.join("daemon");
+    let script = dir.0.join("probe.sh");
 
     fs::create_dir_all(pkg_libexec.parent().expect("pkg libexec parent"))
         .expect("mkdir pkg/libexec");
@@ -501,8 +475,9 @@ fn exec_daemon_preserves_canonical_bin_path_as_argv0_in_packaged_layout() {
         Command::new(&usr_link)
             .args(["daemon", "--foreground"])
             .current_dir(&dir.0)
+            .stdin(fs::File::open(&script).expect("open probe script"))
             .env_remove("VIBEST_CLI")
-            .env_remove("VIBEST_DAEMON_EXEC"),
+            .env_remove("VIBEST_SERVER_EXEC"),
     );
 
     assert!(out.status.success(), "argv0 run failed: {:?}", out);
@@ -527,7 +502,7 @@ fn missing_vibestd_exits_127_with_clear_error() {
     let out = run_output(
         Command::new(BIN)
             .args(["daemon", "--foreground"])
-            .env("VIBEST_DAEMON_EXEC", &missing),
+            .env("VIBEST_SERVER_EXEC", &missing),
     );
 
     assert_eq!(out.status.code(), Some(127));
@@ -590,7 +565,7 @@ fn wave_5_1b_commands_handle_local_checks_natively_without_execing_cli() {
     ] {
         let mut cmd = Command::new(BIN);
         cmd.args(argv)
-            .env("VIBEST_DAEMON_EXEC", &missing)
+            .env("VIBEST_SERVER_EXEC", &missing)
             .env_remove("VIBEST_SESSION_ID");
         if let Some((k, v)) = extra_env {
             cmd.env(k, v);
@@ -601,6 +576,41 @@ fn wave_5_1b_commands_handle_local_checks_natively_without_execing_cli() {
         assert!(
             stderr.starts_with(expected_prefix),
             "argv={argv:?}, expected prefix {expected_prefix:?}, got {stderr:?}"
+        );
+    }
+}
+
+#[test]
+fn an_argument_that_is_not_utf8_exits_2_before_any_fast_path() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let home = TempDir::new("non-utf8");
+    let bad = OsStr::from_bytes(b"\xff");
+    let cases: [&[&OsStr]; 7] = [
+        &[OsStr::new("daemon"), OsStr::new("--foreground"), bad],
+        &[OsStr::new("connect"), bad],
+        &[OsStr::new("harness"), OsStr::new("hook"), bad],
+        &[OsStr::new("-v"), bad],
+        &[OsStr::new("ls"), bad],
+        &[bad, OsStr::new("--help")],
+        &[OsStr::new("send"), OsStr::new("ses_1"), bad],
+    ];
+    for argv in cases {
+        let out = run_output(
+            Command::new(BIN)
+                .args(argv)
+                .env("VIBEST_HOME", home.path())
+                .env("VIBEST_SERVER_EXEC", "/usr/bin/true")
+                .env_remove("VIBEST_SESSION_ID")
+                .stdin(Stdio::null()),
+        );
+        assert_eq!(out.status.code(), Some(2), "{argv:?}: {out:?}");
+        assert!(out.stdout.is_empty(), "{argv:?}: {out:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stderr),
+            "vibest: arguments must be valid UTF-8\n",
+            "{argv:?}"
         );
     }
 }

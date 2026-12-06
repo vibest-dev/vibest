@@ -1,9 +1,10 @@
 import crypto from "node:crypto"
 
 import type { AuthProvider, FetchLike, Implementation } from "@modelcontextprotocol/client"
+import { Secret } from "@vibest/core/secret/secret"
 import type { Mcp } from "@vibest/schema/mcp"
 import { KeyedMutex } from "@vibest/util/keyed-mutex"
-import { Cause, Duration, Effect, Exit, FileSystem, Path, Scope } from "effect"
+import { Cause, Effect, Exit, FileSystem, Path, Scope } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { ChildProcessSpawner } from "effect/process"
 
@@ -31,17 +32,16 @@ export interface Input {
   readonly config: Mcp.ServerConfig
   readonly directory: string
   readonly vibestHome?: string | undefined
-  readonly npmCacheDir?: string | undefined
   readonly shared?: boolean | undefined
   readonly clientInfo?: Implementation | undefined
   readonly mcpEvents?: boolean | undefined
-  readonly eventStreamIdleTimeout?: Duration.Input | undefined
   readonly authProvider: Effect.Effect<AuthProvider | undefined>
   readonly baseFetch?: FetchLike | undefined
   readonly fetch: typeof globalThis.fetch
   readonly fs: FileSystem.FileSystem
   readonly path: Path.Path
   readonly spawner: ChildProcessSpawner.ChildProcessSpawner["Service"]
+  readonly secrets: Secret.Interface
   readonly scope: Scope.Scope
   readonly lock: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>
   readonly callbacks: (effect: Effect.Effect<void>) => void
@@ -177,13 +177,11 @@ export const make = (input: Input): Connection => {
         config,
         directory: input.directory,
         vibestHome: input.vibestHome,
-        npmCacheDir: input.npmCacheDir,
         authProvider,
         baseFetch: input.baseFetch,
         clientInfo: input.clientInfo,
         roots: !input.shared,
         events: input.mcpEvents,
-        eventStreamIdleTimeout: input.eventStreamIdleTimeout,
       }).pipe(
         Effect.flatMap(
           (
@@ -200,6 +198,7 @@ export const make = (input: Input): Connection => {
               : client.tools().pipe(Effect.map((listed) => ({ client, listed }))),
         ),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, input.spawner),
+        Effect.provideService(Secret.Service, input.secrets),
         Effect.provideService(FileSystem.FileSystem, input.fs),
         Effect.provideService(Path.Path, input.path),
         Effect.provideService(FetchHttpClient.Fetch, input.fetch),

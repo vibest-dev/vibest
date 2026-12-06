@@ -6,113 +6,44 @@ import path from "node:path"
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders, connect, HttpConnector } from "@vibest/client/client"
 import { Layout } from "@vibest/schema/layout"
-import * as Server from "@vibest/server/server"
-import { authed, makeRepository, testLayer } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
-import { Effect, Layer } from "effect"
+import { fakeMcpScript } from "@vibest/testkit/fake-mcp"
+import { authed, makeRepository } from "@vibest/testkit/fakes"
+import { servedOnTestLayer } from "@vibest/testkit/rpc-helpers"
+import { Effect } from "effect"
 import { HttpClient } from "effect/http"
 
 import { VibestApiTools } from "../src/codemode/vibest-api-tools.ts"
 
-const FAKE_ISSUES_MCP = `
-import readline from "node:readline"
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
-const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
-rl.on("line", (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (msg.method === "initialize") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        protocolVersion: msg.params?.protocolVersion ?? "2025-03-26",
-        capabilities: { tools: {} },
-        serverInfo: { name: "issues-mcp", version: "1.0.0" },
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/list") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        tools: [
-          {
-            name: "list_issues",
-            description: "List issues",
-            inputSchema: { type: "object", properties: { state: { type: "string" } }, required: ["state"] },
-          },
-        ],
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/call" && msg.params?.name === "list_issues") {
-    const items = [
+const FAKE_ISSUES_MCP = fakeMcpScript({
+  capabilities: { tools: {} },
+  serverInfo: { name: "issues-mcp", version: "1.0.0" },
+  tools: [
+    {
+      name: "list_issues",
+      description: "List issues",
+      inputSchema: { type: "object", properties: { state: { type: "string" } }, required: ["state"] },
+      call: `const items = [
       { id: 1, title: "Fix QuickJS", priority: "high", state: "open" },
       { id: 2, title: "Update docs", priority: "low", state: "open" },
       { id: 3, title: "Old bug", priority: "high", state: "closed" },
     ].filter((i) => i.state === (msg.params.arguments?.state ?? "open"))
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: { content: [{ type: "text", text: JSON.stringify(items) }] },
-    })
-  }
+    return JSON.stringify(items)`,
+    },
+  ],
 })
-`
 
-const FAKE_NOTIFY_MCP = `
-import readline from "node:readline"
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
-const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
-rl.on("line", (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (msg.method === "initialize") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        protocolVersion: msg.params?.protocolVersion ?? "2025-03-26",
-        capabilities: { tools: {} },
-        serverInfo: { name: "notify-mcp", version: "1.0.0" },
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/list") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        tools: [
-          {
-            name: "summarize",
-            description: "Summarize a title",
-            inputSchema: { type: "object", properties: { title: { type: "string" } }, required: ["title"] },
-          },
-        ],
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/call" && msg.params?.name === "summarize") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: { content: [{ type: "text", text: JSON.stringify({ tag: "ALERT:" + String(msg.params.arguments?.title) }) }] },
-    })
-  }
+const FAKE_NOTIFY_MCP = fakeMcpScript({
+  capabilities: { tools: {} },
+  serverInfo: { name: "notify-mcp", version: "1.0.0" },
+  tools: [
+    {
+      name: "summarize",
+      description: "Summarize a title",
+      inputSchema: { type: "object", properties: { title: { type: "string" } }, required: ["title"] },
+      call: `return JSON.stringify({ tag: "ALERT:" + String(msg.params.arguments?.title) })`,
+    },
+  ],
 })
-`
-
-const served = Server.layer.pipe(
-  Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-  Layer.provideMerge(testLayer()),
-)
 
 describe("vibestd /api/codemode endpoints", () => {
   it.effect(
@@ -130,7 +61,7 @@ describe("vibestd /api/codemode endpoints", () => {
           const rawClient = yield* connect(layout.socket)
           const client = authed(rawClient, cliHeaders(workDir))
 
-          const ping = yield* rawClient["server.daemon"]["daemon.ping"]()
+          const ping = yield* rawClient["server.server"]["daemon.ping"]()
           assert.strictEqual(ping.capabilities?.codemode, true)
 
           yield* client["server.mcp"]["mcp.add"]({
@@ -215,7 +146,7 @@ describe("vibestd /api/codemode endpoints", () => {
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served)),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 
@@ -276,7 +207,7 @@ describe("vibestd /api/codemode endpoints", () => {
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served)),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 
@@ -293,27 +224,12 @@ describe("vibestd /api/codemode endpoints", () => {
 
         fs.writeFileSync(
           skillMcpScript,
-          `
-import readline from "node:readline"
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
-const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
-const body = ${JSON.stringify(skillBody)}
-const digest = ${JSON.stringify(skillDigest)}
-rl.on("line", (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (msg.method === "initialize") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        protocolVersion: msg.params?.protocolVersion ?? "2025-03-26",
-        capabilities: { resources: {}, extensions: { "io.modelcontextprotocol/skills": {} } },
-        serverInfo: { name: "skill-mcp", version: "1.0.0" },
-      },
-    })
-    return
-  }
+          fakeMcpScript({
+            prelude: `const body = ${JSON.stringify(skillBody)}
+const digest = ${JSON.stringify(skillDigest)}`,
+            capabilities: { resources: {}, extensions: { "io.modelcontextprotocol/skills": {} } },
+            serverInfo: { name: "skill-mcp", version: "1.0.0" },
+            handlers: `
   if (msg.method === "skills/list") {
     send({
       jsonrpc: "2.0",
@@ -337,9 +253,8 @@ rl.on("line", (line) => {
       id: msg.id,
       result: { contents: [{ uri: msg.params?.uri, mimeType: "text/markdown", text: body }] },
     })
-  }
-})
-`,
+  }`,
+          }),
           "utf8",
         )
 
@@ -413,7 +328,7 @@ rl.on("line", (line) => {
             skillText: skillBody,
           })
         }
-      }).pipe(Effect.provide(served)),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 
@@ -427,49 +342,23 @@ rl.on("line", (line) => {
 
         fs.writeFileSync(
           bigScript,
-          `
-import readline from "node:readline"
-const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity })
-const send = (msg) => process.stdout.write(JSON.stringify(msg) + "\\n")
-const items = Array.from({ length: 1500 }, (_, i) => ({
+          fakeMcpScript({
+            prelude: `const items = Array.from({ length: 1500 }, (_, i) => ({
   id: i + 1,
   tag: i === 42 || i === 1337 ? "critical" : "normal",
   payload: "x".repeat(48),
-}))
-rl.on("line", (line) => {
-  if (!line.trim()) return
-  const msg = JSON.parse(line)
-  if (msg.method === "initialize") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        protocolVersion: msg.params?.protocolVersion ?? "2025-03-26",
-        capabilities: { tools: {} },
-        serverInfo: { name: "big-mcp", version: "1.0.0" },
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/list") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: {
-        tools: [{ name: "dump_items", description: "Return 1500 items", inputSchema: { type: "object", properties: {} } }],
-      },
-    })
-    return
-  }
-  if (msg.method === "tools/call" && msg.params?.name === "dump_items") {
-    send({
-      jsonrpc: "2.0",
-      id: msg.id,
-      result: { content: [{ type: "text", text: JSON.stringify(items) }] },
-    })
-  }
-})
-`,
+}))`,
+            capabilities: { tools: {} },
+            serverInfo: { name: "big-mcp", version: "1.0.0" },
+            tools: [
+              {
+                name: "dump_items",
+                description: "Return 1500 items",
+                inputSchema: { type: "object", properties: {} },
+                call: `return JSON.stringify(items)`,
+              },
+            ],
+          }),
           "utf8",
         )
 
@@ -534,7 +423,7 @@ rl.on("line", (line) => {
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served)),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 
@@ -552,7 +441,7 @@ rl.on("line", (line) => {
             path.join(layout.home, "vibest.json"),
             JSON.stringify({
               codemode: {
-                vibest: ["session.list", "session.spawn", "session.send", "daemon.stop", "automation.remove"],
+                vibest: ["session.list", "session.run", "session.send", "daemon.stop", "automation.remove"],
               },
             }),
             "utf8",
@@ -624,7 +513,7 @@ rl.on("line", (line) => {
         } finally {
           fs.rmSync(workDir, { recursive: true, force: true })
         }
-      }).pipe(Effect.provide(served)),
+      }).pipe(Effect.provide(servedOnTestLayer())),
     30_000,
   )
 })

@@ -6,13 +6,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command as ProcessCommand, Stdio};
 use std::time::{Duration, Instant};
 
+use vibest_api::types::{RuntimeDoctorRequest, RuntimeDoctorResponse, endpoints};
 use vibest_api::{ApiError, Client};
-use vibest_api_types::{RuntimeDoctorRequest, RuntimeDoctorResponse, endpoints};
 use vibest_update::build_http_client;
 
 use crate::ask::Ui;
 
-use super::daemon::launch_failed;
+use super::server::launch_failed;
 use super::{HC, OnboardEnv};
 
 const HC_BINARIES: &[&str] = &["hc", "herdr-core"];

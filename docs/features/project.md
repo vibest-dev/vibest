@@ -33,18 +33,20 @@ its one-line entry in `memories/MEMORY.md`, updating or removing stale entries i
 `vibest project create` makes a Project through vibestd, from relative paths too: both folders exist afterwards. An
 agent may not create one, and a directory that is not empty is kept as it was.
 
-## P10. Tasks
+## P10. Issues
 
-`vibest task create` numbers a Project's tasks T-1, T-2, … with a status (`todo` unless told), the sessions working on
-them and their artifacts; `vibest task update` changes them, from the user or from an agent, and `vibest task ls`
-shows them by number. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
+`vibest issue create` numbers a Project's issues I-1, I-2, … with a status (`todo` unless told), the sessions working on
+them and their artifacts; `vibest issue update` changes them, from the user or from an agent, and `vibest issue ls`
+shows them by number. `vibest run --issue <n>` puts the new session on the issue as it is created; without it the new
+session is on no issue. `vibest issue get <n>` lists the issue's sessions the way `vibest ls --issue <n>` does, each with
+the issues it is on and its state. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
 `artifacts/` is refused.
 
 ## P11. Attention queue
 
 An agent asks the user with `vibest attention open <summary>`; asking again while its item is open updates that item,
 so the queue holds one item per agent. Only the user can `vibest attention reply`: the reply reaches the agent as the
-user's message and resolves the item. An agent can withdraw only its own item. An item also resolves when the user sends that agent a message or types into its terminal, when its task
+user's message and resolves the item. An agent can withdraw only its own item. An item also resolves when the user sends that agent a message or types into its terminal, when its issue
 becomes done or canceled, and when its agent is archived; `vibest attention ls --all` shows resolved items with
 when they were resolved.
 
@@ -66,6 +68,6 @@ nothing, and the CLI runs no git to find that out.
 `vibest project archive` hides a Project: `vibest project ls` no longer shows it (`--all` does, with `archivedAt`),
 its active automations are paused, exited unarchived sessions are archived (keeping any worktree that has changes), and
 its repository and Project folder stay byte-identical. It is refused while the Project has a live session; `--force`
-archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory brings back the same Project with its memories, tasks and history. When vibestd starts,
+archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory brings back the same Project with its memories, issues and history. When vibestd starts,
 a Project whose directory is gone (its parent still there) and that has no live session is archived the same way. An
 agent may not archive or list Projects.

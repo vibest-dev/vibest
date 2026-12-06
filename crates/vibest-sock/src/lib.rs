@@ -7,12 +7,20 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub use http::{
-    Method, RequestError, Response, delete, get, is_valid_route, parse_response, patch, post, put,
-    request,
+    Method, RequestError, Response, delete, get, is_valid_header_name, is_valid_header_value,
+    is_valid_route, patch, post, put, request,
 };
-pub use timestamp::{format_utc_iso8601, utc_now_iso};
+pub use timestamp::utc_now_iso;
 
 include!(concat!(env!("OUT_DIR"), "/protocol.rs"));
+
+pub fn non_empty_env(name: &str) -> Option<String> {
+    env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+pub fn agent_session_from_env() -> Option<String> {
+    non_empty_env("VIBEST_SESSION_ID")
+}
 
 pub fn vibest_home() -> PathBuf {
     match env::var_os("VIBEST_HOME") {
@@ -32,7 +40,7 @@ pub fn log_path_in(vibest_home: &Path) -> PathBuf {
     vibest_home.join("vibestd.log")
 }
 
-pub fn append_daemon_log(vibest_home: &Path, line: &str) {
+pub fn append_server_log(vibest_home: &Path, line: &str) {
     if let Ok(mut file) = OpenOptions::new()
         .create(true)
         .append(true)
@@ -126,26 +134,7 @@ impl VibestHeaders {
 mod tests {
     use super::*;
     use std::fs;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    struct TempDir(PathBuf);
-
-    impl TempDir {
-        fn new(label: &str) -> Self {
-            static COUNTER: AtomicUsize = AtomicUsize::new(0);
-            let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-            let dir = PathBuf::from(format!("/tmp/vs-unit-{}-{label}-{id}", std::process::id()));
-            let _ = fs::remove_dir_all(&dir);
-            fs::create_dir_all(&dir).expect("create temp dir");
-            Self(dir)
-        }
-    }
-
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = fs::remove_dir_all(&self.0);
-        }
-    }
+    use vibest_testkit::TempDir;
 
     #[test]
     fn protocol_matches_typescript_schema() {
@@ -187,7 +176,7 @@ mod tests {
             repository: Some("/tmp/my repo".to_string()),
         };
         let headers = full.to_headers();
-        assert_eq!(header_value(&headers, "vibest-protocol"), Some("20"));
+        assert_eq!(header_value(&headers, "vibest-protocol"), Some("24"));
         assert_eq!(header_value(&headers, "vibest-caller"), Some("session"));
         assert_eq!(header_value(&headers, "vibest-session-id"), Some("ses_1"));
         assert_eq!(header_value(&headers, "vibest-project-id"), Some("prj_2"));
@@ -210,7 +199,7 @@ mod tests {
         let minimal_headers = minimal.to_headers();
         assert_eq!(
             header_value(&minimal_headers, "vibest-protocol"),
-            Some("20")
+            Some("24")
         );
         assert_eq!(header_value(&minimal_headers, "vibest-caller"), Some("cli"));
         assert_eq!(header_value(&minimal_headers, "vibest-session-id"), None);
@@ -223,10 +212,10 @@ mod tests {
     }
 
     #[test]
-    fn append_daemon_log_creates_and_appends_with_newlines() {
+    fn append_server_log_creates_and_appends_with_newlines() {
         let dir = TempDir::new("log");
-        append_daemon_log(&dir.0, "first line");
-        append_daemon_log(&dir.0, "second line\n");
+        append_server_log(&dir.0, "first line");
+        append_server_log(&dir.0, "second line\n");
         let content = fs::read_to_string(log_path_in(&dir.0)).expect("read vibestd.log");
         assert_eq!(content, "first line\nsecond line\n");
     }

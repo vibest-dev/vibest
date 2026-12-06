@@ -411,9 +411,11 @@ jobs:
           - { name: exits-hc, areas: exits hc rex terminal-status }
           - { name: machines, areas: machines }
           - { name: agents-plugins, areas: agents plugins }
+          - { name: providers, areas: providers codemode automation }
+          - { name: secrets, areas: auth secrets }
           - { name: harnesses, areas: harness integration routing agy }
           - { name: update-restart, areas: update restart }
-          - { name: daemon-project, areas: daemon project }
+          - { name: server-project, areas: server project }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -576,6 +578,12 @@ jobs:
           listed=$(cat SHA256SUMS-linux SHA256SUMS-darwin | sed 's/^[0-9a-f]*  //' | LC_ALL=C sort)
           found=$(find npm github -type f | LC_ALL=C sort)
           if [ "$listed" != "$found" ]; then echo "::error::the artifacts hold files no job checked"; diff <(echo "$listed") <(echo "$found"); exit 1; fi
+      # vibest update installs an archive only when its SHA-256 is the one SHA256SUMS lists (docs/features/update.md U15).
+      - name: SHA256SUMS
+        run: |
+          cd "$RUNNER_TEMP/release/github"
+          shasum -a 256 vibest-*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
 
       # The commit the gates ran on, with GITHUB_TOKEN: nothing is pushed to a branch. CHANGELOG.md comes from it too.
       - uses: actions/checkout@v7

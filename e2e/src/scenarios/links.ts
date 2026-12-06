@@ -3,8 +3,8 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { piDir, reply, text, toolCall } from "../fake-model.ts"
-import { binary, expect, row, until, type World } from "../world.ts"
-import { needs, piEntry, recordingModel, seen } from "./delivery.ts"
+import { binary, expect, needs, row, until, type World } from "../world.ts"
+import { piEntry, recordingModel, seen } from "./delivery.ts"
 import { dropHerdrSession } from "./inbox.ts"
 
 const ORDER = /RUN: ([\s\S]*?) :NUR/
@@ -31,9 +31,9 @@ const inboxFrom = (w: World, sender: string) =>
 const S67: Check = {
   id: "S67",
   title:
-    "vibest run --with links sessions at spawn and names the linked target in the system prompt; vibest session link and unlink control directed messaging between siblings; unlinked and archived targets are refused",
+    "vibest run --with links sessions at run and names the linked target in the system prompt; vibest session link and unlink control directed messaging between siblings; unlinked and archived targets are refused",
   run: async (w) => {
-    needs()
+    needs("pi", "herdr")
     const entryModel = recordingModel(() => reply("ok"))
     const models: Array<Ordered> = []
     let session = ""

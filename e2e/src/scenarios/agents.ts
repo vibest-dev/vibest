@@ -2,9 +2,8 @@ import fs from "node:fs/promises"
 import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { ask, heldModel } from "../fake-model.ts"
-import { expect, herdr, readDb, replyOf, Skip, until, type World } from "../world.ts"
-import { piShadow } from "../world/shadow.ts"
+import { ask, fakePi } from "../fake-model.ts"
+import { expect, herdr, needs, replyOf, rows, until, type World } from "../world.ts"
 
 type Listed = {
   agents: Array<{
@@ -30,27 +29,9 @@ type Entry = {
 
 const GENERAL_START = "You are an agent executing a task assigned to you."
 
-const needs = (...bins: Array<string>) => {
-  for (const bin of bins) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
-}
-
-const fakePi = async (w: World, name: string) => {
-  const model = heldModel()
-  model.release()
-
-  const dir = await piShadow(
-    path.join(w.root, `pi-${name}`),
-    w.profile,
-    { first: { baseUrl: model.url, models: ["m", "m2"] }, second: { baseUrl: model.url, models: ["m", "m2"] } },
-    { provider: "first", model: "m" },
-  )
-
-  return { model, dir }
-}
-
 const withEntry = async (w: World, name: string) => {
   const pi = await fakePi(w, name)
-  await w.daemon({ env: { PI_CODING_AGENT_DIR: pi.dir } })
+  await w.freshServer({ env: { PI_CODING_AGENT_DIR: pi.dir } })
   await w.entry({ processEnv: { PI_CODING_AGENT_DIR: pi.dir } })
 
   return pi
@@ -212,7 +193,7 @@ const checks: ReadonlyArray<Check> = [
       const { model } = await withEntry(w, "file")
 
       try {
-        const pid = await w.daemonPid()
+        const pid = await w.serverPid()
 
         const file = await writeAgent(
           w,
@@ -223,7 +204,7 @@ const checks: ReadonlyArray<Check> = [
         await listed(w, "reviewer listed", (l) =>
           l.agents.some((a) => a.id === "reviewer" && a.plugin === "vibest.agent-files"),
         )
-        expect((await w.daemonPid()) === pid, "vibestd restarted to list the file")
+        expect((await w.serverPid()) === pid, "vibestd restarted to list the file")
         const id = await runId(w, ["--agent", "reviewer", "pi", "--", ask("reviewer")])
         await resultOf(w, id, "reviewer")
         expect((await entry(w, id))?.agent === "reviewer", `the session's agent: ${JSON.stringify(await entry(w, id))}`)
@@ -363,7 +344,7 @@ const checks: ReadonlyArray<Check> = [
           "lead.md",
           "---\ndescription: leads the work\nharness: pi\nprovider: first\n---\nLEAD-MARK\n",
         )
-        await w.daemon({ env })
+        await w.freshServer({ env })
         await listed(w, "lead listed", (l) => l.agents.some((a) => a.id === "lead"))
         await w.startEntry({ extra: ["--agent", "lead"], env, timeoutMs: 90_000 })
         let lead: Entry | undefined
@@ -377,19 +358,12 @@ const checks: ReadonlyArray<Check> = [
           `entry session: ${JSON.stringify(lead)}`,
         )
 
-        const processes = () => {
-          const db = readDb(path.join(w.vibestHome, "vibest.db"))
-
-          try {
-            return db
-              .query<{ readyAt: number | null; endedAt: number | null }, [string]>(
-                "SELECT ready_at AS readyAt, ended_at AS endedAt FROM process WHERE session_id = ? ORDER BY id",
-              )
-              .all(lead!.id)
-          } finally {
-            db.close()
-          }
-        }
+        const processes = () =>
+          rows<{ readyAt: number | null; endedAt: number | null }>(
+            w,
+            "SELECT ready_at AS readyAt, ended_at AS endedAt FROM process WHERE session_id = ? ORDER BY id",
+            lead!.id,
+          )
 
         await until("the entry session ready", () => processes().some((p) => p.readyAt !== null), 60_000)
         const other = await w.vibest(["--detach", "--agent", "general"], { env, timeoutMs: 60_000 })
@@ -449,7 +423,7 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
-    id: "S68",
+    id: "S75",
     title:
       "an agent file's mcpServers scopes Session facts and vibestd MCP routing while Claude Code inline objects and unconfigured names produce non-blocking warnings",
     run: async (w) => {

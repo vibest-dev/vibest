@@ -14,7 +14,7 @@ import {
   subagentFolder,
   type Step,
 } from "../fake-model.ts"
-import { replyOf, binary, expect, row, Skip, until } from "../world.ts"
+import { needs, replyOf, binary, expect, row, runId, until } from "../world.ts"
 import { dropHerdrSession, project as newRepository } from "./inbox.ts"
 
 type Info = { directory: string; preferences: string; notes: string; memories: string; artifacts: string }
@@ -41,7 +41,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "a Pi entry session, a Pi subagent and a Claude subagent (fake models) each write and read artifacts/<who>.md in the project folder without a permission prompt, and sessions receive bootstrapped or curated memories/MEMORY.md without unindexed topic bodies",
     run: async (w) => {
-      for (const bin of ["pi", "herdr", "claude"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr", "claude")
       const results: Record<string, Array<string>> = {}
       const dirs: Record<string, string> = {}
       const systems: Record<string, string> = {}
@@ -81,7 +81,7 @@ const checks: ReadonlyArray<Check> = [
       try {
         const repo = await newRepository(w, "files")
         const env = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-files", pi.url)}`
-        await w.daemon()
+        await w.freshServer()
         const info = await w.api<Info>("/api/project/info", repo)
         await fs.mkdir(info.memories, { recursive: true })
         await fs.writeFile(
@@ -105,14 +105,10 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(path.join(info.memories, "unindexed.md"), "UNINDEXED_SUMMARY_P8\nUNINDEXED_BODY_P8\n")
 
         const run = async (args: ReadonlyArray<string>) =>
-          (
-            JSON.parse(
-              await w.okViaEntry(["run", ...args, "--session", session, "--", "Work in the project folder."], {
-                cwd: repo,
-                timeoutMs: 60_000,
-              }),
-            ) as { id: string }
-          ).id
+          await runId(w, [...args, "--session", session, "--", "Work in the project folder."], {
+            cwd: repo,
+            timeoutMs: 60_000,
+          })
 
         const subs = {
           pi: await run(["pi", "--env", env]),
@@ -191,7 +187,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "a moved checkout: vibest project move <old directory> keeps the project id, its repository path, memories and sessions at the new place, and repairs the worktree vibest run made; an unknown old directory is refused",
     run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr")
 
       const sh = async (cwd: string, ...argv: Array<string>) => {
         const r = await w.run(cwd, argv)
@@ -206,7 +202,7 @@ const checks: ReadonlyArray<Check> = [
       await sh(before, "git", "commit", "-q", "--allow-empty", "-m", "init")
       await sh(before, "git", "remote", "add", "origin", "git@example.com:e2e/p7.git")
       const old = await fs.realpath(before)
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
       const info = await w.api<Info>("/api/project/info", old)
       await fs.mkdir(info.memories, { recursive: true })
       await fs.writeFile(path.join(info.memories, "a.md"), "kept across the move\n")
@@ -218,16 +214,14 @@ const checks: ReadonlyArray<Check> = [
       let vibestOwnWorktree = ""
 
       try {
-        await w.daemon()
+        await w.freshServer()
         await w.entry({ cwd: old, session })
         const pi = `PI_CODING_AGENT_DIR=${await piDir(w, "pi-p7", model.url)}`
 
-        const { id } = JSON.parse(
-          await w.okViaEntry(["run", "pi", "--session", session, "--env", pi, "--", ask("p7")], {
-            cwd: old,
-            timeoutMs: 90_000,
-          }),
-        ) as { id: string }
+        const id = await runId(w, ["pi", "--session", session, "--env", pi, "--", ask("p7")], {
+          cwd: old,
+          timeoutMs: 90_000,
+        })
 
         await until("the subagent's answer", async () => (await replyOf(w, id, old)).includes("done-p7"), 90_000)
         vibestOwnWorktree = row<{ d: string }>(w, "SELECT directory AS d FROM session WHERE id = ?", id)?.d ?? ""
@@ -277,7 +271,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "vibest ls outside a project lists that project's entry session, and from a git repository that is no project lists nothing, without the CLI running git",
     run: async (w) => {
-      for (const bin of ["pi", "herdr", "git"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr", "git")
       await w.startEntry({ harness: "pi", env: { PI_CODING_AGENT_DIR: w.config.pi } })
       const outside = await fs.mkdtemp(path.join(w.root, "outside-"))
       const log = path.join(w.root, "git-calls")
@@ -364,12 +358,12 @@ const checks: ReadonlyArray<Check> = [
     title:
       "vibest project archive hides a project from project ls (--all shows it with archivedAt) and keeps its project folder; vibest in its directory brings it back; a live session refuses the archive until --force archives it",
     run: async (w) => {
-      for (const bin of ["pi", "herdr"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "herdr")
 
       type Listed = Array<{ id: string; directory: string; archivedAt: number | null }>
 
       const repo = await fs.realpath(await newRepository(w, "p12"))
-      await w.ok(["daemon"])
+      await w.ok(["server", "start"])
       const info = await w.api<Info>("/api/project/info", repo)
       await fs.mkdir(info.memories, { recursive: true })
       await fs.writeFile(path.join(info.memories, "kept.md"), "kept across the archive\n")

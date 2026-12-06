@@ -16,9 +16,9 @@ vibest's integration for [Cursor's CLI](https://cursor.com/cli) (`cursor-agent`)
 - **the execution end**: `afterAgentResponse` posts to `POST /api/hook/cursor/execution-end`; vibestd writes the session's
   result and shows it idle. Cursor does not run a plugin's `stop` hook.
 
-- **typed messages**: Cursor cannot take messages through its hooks, so vibestd types them, and empties the input box
-  with `ctrl+u` right before each one. Text you left in the box unsent is cleared, as is a prompt Cursor drew back
-  after an interrupt.
+- **typed messages**: Cursor cannot take messages through its hooks, so vibestd types them without clearing the input
+  box first. After `vibest interrupt` of an execution vibest typed, it sends `ctrl+u` to remove the prompt Cursor drew
+  back.
 
 ## Limits (cursor-agent 2026.11.13)
 
@@ -30,7 +30,9 @@ vibest's integration for [Cursor's CLI](https://cursor.com/cli) (`cursor-agent`)
 - No permission, question or login wait is reported, so a Cursor session is never shown blocked on herdr-core. Sessions
   start with `--force`, so Cursor's own approval dialog does not hold them; vibest's guard still refuses what vibest
   forbids.
-- A draft you leave in a vibest session's input box is cleared when vibest types the next message there.
+- A draft you leave in a vibest session's input box is not erased, but a message vibest types there is added to it and
+  submitted with it: on herdr-core once the core stops holding the message (it holds it while you type), on herdr at
+  once.
 - On herdr-core, after you stop your own prompt with Ctrl+C before Cursor answers, its execution stays open, so a
   queued message waits until the next response or `vibest interrupt`.
 

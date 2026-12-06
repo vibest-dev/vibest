@@ -5,7 +5,6 @@ import { Clock, Context, Effect, Layer, Option, Path } from "effect"
 import * as Guard from "../agent/guard.ts"
 import { terminalOf } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { InboxStore } from "../inbox/store.ts"
 import { Plugins } from "../plugin.ts"
 import type { HarnessDefinition } from "../plugin/domains.ts"
 import { alive, Runtimes } from "../runtime/registry.ts"
@@ -25,7 +24,6 @@ export type HookCaller = {
 
 const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
-  const inboxStore = yield* InboxStore.Service
   const sessions = yield* Session.Service
   const harnesses = yield* Harnesses.Service
   const plugins = yield* Plugins.Service
@@ -39,8 +37,7 @@ const make = Effect.gen(function* () {
       const event = definition.conversationOf === undefined ? undefined : jsonObject(raw)
       const conversation = event && definition.conversationOf?.(event)
 
-      if (conversation && (yield* sessionStore.noteConversation(who.id, conversation, who.process)))
-        yield* Effect.logInfo(`session ${who.id} is in conversation ${conversation}`)
+      if (conversation) yield* sessionStore.noteConversation(who.id, conversation, who.process)
     })
 
   const terminalClosed = (who: HookCaller) =>
@@ -94,15 +91,19 @@ const make = Effect.gen(function* () {
 
     if (prompt === undefined) return
 
+    if ("ids" in prompt) {
+      if (prompt.refused) return yield* sessions.typeTaken(who.id, prompt.ids)
+      const execution = yield* sessionStore.acceptClaim(who.id, prompt.ids)
+
+      if (execution === undefined) return
+      yield* sessionStore.setStatus(who.id, "working")
+
+      return { execution }
+    }
+
     if ("execution" in prompt) {
-      if (prompt.refused) return yield* sessions.typeTaken(who.id, prompt.execution)
-
-      if (yield* sessionStore.acceptExecution(who.id, prompt.execution)) {
-        if (prompt.ids !== undefined && prompt.ids.length > 0)
-          yield* inboxStore.confirmBatch(who.id, prompt.execution, prompt.ids)
-
+      if (yield* sessionStore.acceptExecution(who.id, prompt.execution))
         yield* sessionStore.setStatus(who.id, "working")
-      }
 
       return
     }
@@ -171,7 +172,6 @@ export const node = LayerNode.make({
   layer,
   deps: [
     SessionStore.node,
-    InboxStore.node,
     Harnesses.node,
     Plugins.node,
     Runtimes.node,

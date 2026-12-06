@@ -13,7 +13,7 @@ export type StartInput = Omit<VibestPlugin.SessionStartBefore, "subscriptions" |
   readonly files?: ReadonlyArray<string>
 }
 
-export interface SpawnDecision extends Routing {
+export interface RunDecision extends Routing {
   readonly prompt: string
   readonly agent: string | undefined
   readonly harness: string | undefined
@@ -34,7 +34,7 @@ export interface Interface {
     input: StartInput,
     decidedBy?: Readonly<Record<string, string>>,
     fallback?: StartFallback,
-  ) => Effect.Effect<SpawnDecision, SessionRefused | PluginsNotActive>
+  ) => Effect.Effect<RunDecision, SessionRefused | PluginsNotActive>
   readonly guard: (event: VibestPlugin.SessionToolExecuteBefore) => Effect.Effect<string | undefined>
   readonly list: Effect.Effect<ReadonlyArray<PluginInfo>>
   readonly settled: Effect.Effect<boolean>

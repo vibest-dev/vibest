@@ -19,7 +19,7 @@ const sleepSync = (ms: number) => {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 }
 
-const stopIsolatedDaemon = (vibestHome: string) => {
+const stopIsolatedServer = (vibestHome: string) => {
   const pidFile = path.join(vibestHome, "vibestd.pid")
 
   if (!fs.existsSync(pidFile)) return
@@ -68,7 +68,7 @@ describe("compiled vibest binary CodeMode", () => {
       expect(parsed.ok).toBe(true)
       expect(parsed.value).toBe(42)
     } finally {
-      stopIsolatedDaemon(vibestHome)
+      stopIsolatedServer(vibestHome)
       fs.rmSync(vibestHome, { recursive: true, force: true })
     }
   }, 45_000)

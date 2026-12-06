@@ -1,54 +1,13 @@
 mod common;
 
 use std::fs;
-use std::path::PathBuf;
-use std::process::Command;
 
-use common::{
-    TempDir, base_command, forbid_cli_script, spawn_one_shot_server, spawn_scripted_server,
-    write_executable,
-};
+use common::{Harness, spawn_one_shot_server, spawn_scripted_server};
 use serde_json::Value;
 
-struct TestEnv {
-    _dir: TempDir,
-    home: PathBuf,
-    workdir: PathBuf,
-    sentinel: PathBuf,
-    stub: PathBuf,
-}
-
-impl TestEnv {
-    fn setup(label: &str) -> Self {
-        let dir = TempDir::new(label);
-        let home = dir.0.join("home");
-        let workdir = dir.0.join("workdir");
-        let sentinel = dir.0.join("cli-was-invoked");
-        let stub = dir.0.join("stub-cli");
-        fs::create_dir_all(&home).expect("mkdir home");
-        fs::create_dir_all(&workdir).expect("mkdir workdir");
-        write_executable(&stub, &forbid_cli_script(&sentinel));
-        Self {
-            _dir: dir,
-            home,
-            workdir,
-            sentinel,
-            stub,
-        }
-    }
-
-    fn cmd(&self) -> Command {
-        base_command(&self.home, &self.stub, &self.workdir)
-    }
-
-    fn sock(&self) -> PathBuf {
-        self.home.join("vibest.sock")
-    }
-}
-
 #[test]
-fn skill_ls_and_get_execute_natively_without_execing_cli_or_daemon() {
-    let env = TestEnv::setup("skill-native");
+fn skill_ls_and_get_execute_natively_without_execing_cli_or_server() {
+    let env = Harness::with_home_and_workdir("skill-native");
 
     let ls_out = env
         .cmd()
@@ -103,7 +62,7 @@ fn skill_ls_and_get_execute_natively_without_execing_cli_or_daemon() {
 
 #[test]
 fn completion_renders_supported_shells_and_rejects_invalid_natively() {
-    let env = TestEnv::setup("completion-native");
+    let env = Harness::with_home_and_workdir("completion-native");
 
     for (shell, opening) in [
         ("bash", "###-begin-vibest-completions-###\n"),
@@ -131,18 +90,18 @@ fn completion_renders_supported_shells_and_rejects_invalid_natively() {
             .output()
             .expect("run invalid completion");
         assert_eq!(out.status.code(), Some(2), "{invalid:?}: {:?}", out);
-        assert!(String::from_utf8_lossy(&out.stderr).contains("ERROR"));
+        assert!(String::from_utf8_lossy(&out.stderr).contains("error: "));
     }
     assert!(!env.sentinel.exists());
 }
 
 #[test]
-fn status_reports_not_running_natively_without_starting_daemon() {
-    let env = TestEnv::setup("status-stopped");
+fn status_reports_not_running_natively_without_starting_server() {
+    let env = Harness::with_home_and_workdir("status-stopped");
 
     let out = env
         .cmd()
-        .arg("status")
+        .args(["status"])
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
         .expect("run vibest status");
@@ -152,18 +111,18 @@ fn status_reports_not_running_natively_without_starting_daemon() {
 
     let parsed: Value = serde_json::from_slice(&out.stdout).expect("parse status json");
     assert_eq!(parsed["client"]["version"], vibest::VERSION);
-    assert_eq!(parsed["daemon"]["status"], "not running");
+    assert_eq!(parsed["server"]["status"], "not running");
     assert_eq!(
-        parsed["daemon"]["socket"],
-        env.sock().to_string_lossy().as_ref()
+        parsed["server"]["socket"],
+        env.sock.to_string_lossy().as_ref()
     );
     assert!(parsed["runtimes"].is_null());
 }
 
 #[test]
-fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
-    let env = TestEnv::setup("status-running");
-    let sock = env.sock();
+fn status_reports_running_server_load_recorded_pid_and_update_notice() {
+    let env = Harness::with_home_and_workdir("status-running");
+    let sock = env.sock.clone();
     fs::write(
         env.home.join("vibestd.pid"),
         format!(
@@ -188,7 +147,7 @@ fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
 
     let out = env
         .cmd()
-        .arg("status")
+        .args(["status"])
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
         .expect("run vibest status");
@@ -212,26 +171,26 @@ fn status_reports_running_daemon_load_recorded_pid_and_update_notice() {
     );
 
     let parsed: Value = serde_json::from_slice(&out.stdout).expect("parse status json");
-    assert_eq!(parsed["daemon"]["status"], "running");
-    assert_eq!(parsed["daemon"]["pid"], 4242);
-    assert_eq!(parsed["daemon"]["recordedPid"], 4242);
-    assert_eq!(parsed["daemon"]["sameVersion"], true);
-    assert_eq!(parsed["daemon"]["load"]["cpu"]["count"], 8);
+    assert_eq!(parsed["server"]["status"], "running");
+    assert_eq!(parsed["server"]["pid"], 4242);
+    assert_eq!(parsed["server"]["recordedPid"], 4242);
+    assert_eq!(parsed["server"]["sameVersion"], true);
+    assert_eq!(parsed["server"]["load"]["cpu"]["count"], 8);
     assert_eq!(parsed["runtimes"][0]["kind"], "hc");
 }
 
 #[test]
 fn status_omits_load_when_capability_absent_and_suppresses_notice_in_session() {
-    let env = TestEnv::setup("status-no-load");
+    let env = Harness::with_home_and_workdir("status-no-load");
     let server = spawn_one_shot_server(
-        &env.sock(),
+        &env.sock,
         "200 OK",
-        r#"{"protocol":20,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
+        r#"{"protocol":24,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
     );
 
     let out = env
         .cmd()
-        .arg("status")
+        .args(["status"])
         .env("VIBEST_SESSION_ID", "ses_test")
         .env_remove("VIBEST_NO_UPDATE_CHECK")
         .output()
@@ -244,24 +203,24 @@ fn status_omits_load_when_capability_absent_and_suppresses_notice_in_session() {
     assert!(!env.sentinel.exists());
 
     let parsed: Value = serde_json::from_slice(&out.stdout).expect("parse status json");
-    assert_eq!(parsed["daemon"]["status"], "running");
-    assert_eq!(parsed["daemon"]["sameVersion"], false);
-    assert!(parsed["daemon"]["recordedPid"].is_null());
-    assert!(parsed["daemon"].get("load").is_none());
+    assert_eq!(parsed["server"]["status"], "running");
+    assert_eq!(parsed["server"]["sameVersion"], false);
+    assert!(parsed["server"]["recordedPid"].is_null());
+    assert!(parsed["server"].get("load").is_none());
 }
 
 #[test]
 fn status_empty_suppression_env_vars_do_not_suppress_update_notice() {
-    let env = TestEnv::setup("status-empty-env");
+    let env = Harness::with_home_and_workdir("status-empty-env");
     let server = spawn_one_shot_server(
-        &env.sock(),
+        &env.sock,
         "200 OK",
-        r#"{"protocol":20,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
+        r#"{"protocol":24,"version":"0.0.0","update":{"checked":1,"latest":"99.0.0","checking":false},"capabilities":{"load":false}}"#,
     );
 
     let out = env
         .cmd()
-        .arg("status")
+        .args(["status"])
         .env("VIBEST_SESSION_ID", "")
         .env("VIBEST_NO_UPDATE_CHECK", "")
         .output()

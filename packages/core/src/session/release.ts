@@ -31,7 +31,6 @@ export const stopAgent = (
     readonly pid: number | undefined
     readonly detach: Effect.Effect<boolean>
     readonly reattach: Effect.Effect<void>
-    readonly wait: Duration.Duration
   },
 ) =>
   Effect.gen(function* () {
@@ -71,7 +70,7 @@ export const stopAgent = (
                     ? Option.some(true)
                     : Option.none(),
                 ),
-              input.wait,
+              HARNESS_EXIT_WAIT,
               gone,
             ))
 
@@ -218,7 +217,7 @@ export const make = Effect.gen(function* () {
         yield* sessionStore.endProcess(id, "archived")
       }
 
-      let shared = false
+      let keptForAnother = false
       const g = exists ? yield* gitState(worktree) : undefined
       const multiGit = exists ? yield* workspaceGit(worktree).pipe(Effect.orDie) : undefined
 
@@ -242,11 +241,11 @@ export const make = Effect.gen(function* () {
         const sharing = (live: ReadonlyArray<string>) =>
           live.length > 0 ? `worktree kept: session ${live.join(", ")} still works in it` : undefined
 
-        const liveSharers = sessionStore.liveSharers(id)
-        const early = sharing(yield* liveSharers)
+        const othersLive = sessionStore.othersLiveInDirectory(id)
+        const early = sharing(yield* othersLive)
 
         if (early) {
-          shared = true
+          keptForAnother = true
 
           return early
         }
@@ -256,10 +255,10 @@ export const make = Effect.gen(function* () {
             const state = yield* gitState(path)
 
             if (!state?.saved) return { stop: false, reason: `worktree kept: ${state?.why ?? "git cannot read it"}` }
-            const again = sharing(yield* liveSharers)
+            const again = sharing(yield* othersLive)
 
             if (again) {
-              shared = true
+              keptForAnother = true
 
               return { stop: true, reason: again }
             }
@@ -321,7 +320,7 @@ export const make = Effect.gen(function* () {
         if (kept !== undefined) reasons.push(kept)
       }
 
-      if ((tree !== "kept" || shared || !managedWorktree) && processState === "exited") {
+      if ((tree !== "kept" || keptForAnother || !managedWorktree) && processState === "exited") {
         yield* removeSystemPrompt(id)
       }
 

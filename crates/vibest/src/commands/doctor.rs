@@ -4,11 +4,14 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use vibest_api::{ApiError, Client, DaemonOptions, ensure_daemon, socket_path_in, vibest_home};
-use vibest_api_types::{
-    AgentListResponse, DaemonConcurrencyResponse, HarnessListResponse, PROTOCOL, PingResult,
-    PluginListResponseItem, PluginListResponseItemStatus, RuntimeDoctorRequest,
-    RuntimeDoctorResponse, capabilities, endpoints,
+use vibest_api::types::{
+    AgentListResponse, CodemodeDeclarationsQuery, CodemodeDeclarationsResponse,
+    HarnessListResponse, PROTOCOL, PingResult, PluginListResponseItem,
+    PluginListResponseItemStatus, RuntimeDoctorRequest, RuntimeDoctorResponse,
+    ServerConcurrencyResponse, ServerRequestsResponse, capabilities, endpoints,
+};
+use vibest_api::{
+    ApiError, CallerHeaders, Client, ServerOptions, ensure_server, socket_path_in, vibest_home,
 };
 use vibest_update::{Finding, FindingMark, extra_vibests, is_outdated, update_notice_from_env};
 
@@ -17,7 +20,7 @@ pub use self::format::{
     runtime_sections,
 };
 use crate::VERSION;
-use crate::commands::daemon::{block_on, ping_pid, ping_protocol};
+use crate::commands::server::{block_on, ping_pid, ping_protocol};
 use crate::rpc::{write_stderr_line, write_stdout_line};
 
 const DOCTOR_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
@@ -47,18 +50,18 @@ fn format_number(value: f64) -> String {
 
 fn start_error_message(error: ApiError) -> String {
     match error {
-        ApiError::DaemonUnavailable { message, .. } => message,
+        ApiError::ServerUnavailable { message, .. } => message,
         other => other.to_string(),
     }
 }
 
-async fn check_daemon(home: &Path, client: &Client) -> (Vec<Finding>, Option<PingResult>) {
+async fn check_server(home: &Path, client: &Client) -> (Vec<Finding>, Option<PingResult>) {
     let mut findings = Vec::new();
     let mut ping = client.ping().await.ok();
 
     if ping.is_none() {
-        let start_result = match DaemonOptions::from_env() {
-            Ok(options) => ensure_daemon(&options).await,
+        let start_result = match ServerOptions::from_env() {
+            Ok(options) => ensure_server(&options).await,
             Err(error) => Err(error),
         };
         match start_result {
@@ -92,7 +95,7 @@ async fn check_daemon(home: &Path, client: &Client) -> (Vec<Finding>, Option<Pin
                     "running {}{pid_suffix}, a build this vibest {VERSION} cannot talk to; runtimes and plugins are not checked",
                     info.version
                 ),
-                fix: Some("vibest daemon restart".to_string()),
+                fix: Some("vibest server restart".to_string()),
             });
         } else {
             findings.push(Finding {
@@ -104,7 +107,7 @@ async fn check_daemon(home: &Path, client: &Client) -> (Vec<Finding>, Option<Pin
                 findings.push(Finding {
                     mark: FindingMark::Note,
                     text: format!(
-                        "this vibest is {VERSION}; to run it instead: vibest daemon restart"
+                        "this vibest is {VERSION}; to run it instead: vibest server restart"
                     ),
                     fix: None,
                 });
@@ -113,6 +116,25 @@ async fn check_daemon(home: &Path, client: &Client) -> (Vec<Finding>, Option<Pin
     }
 
     (findings, ping)
+}
+
+const REQUEST_ROWS: usize = 10;
+
+fn request_findings(rows: &ServerRequestsResponse) -> Vec<Finding> {
+    rows.iter()
+        .take(REQUEST_ROWS)
+        .map(|row| Finding {
+            mark: FindingMark::Note,
+            text: format!(
+                "{:>7}  {} {} {}",
+                format_number(row.count),
+                row.method,
+                row.route,
+                format_number(row.status)
+            ),
+            fix: None,
+        })
+        .collect()
 }
 
 fn plugin_findings(loaded: Option<&[PluginListResponseItem]>) -> Vec<Finding> {
@@ -254,13 +276,13 @@ async fn run_async() -> ExitCode {
         });
     }
 
-    let (daemon_findings, ping) = check_daemon(&home, &client).await;
+    let (server_findings, ping) = check_server(&home, &client).await;
     let talks = ping
         .as_ref()
         .is_some_and(|info| ping_protocol(info) == Some(PROTOCOL));
     sections.push(DoctorSection {
         title: "Background service (vibestd)".to_string(),
-        findings: daemon_findings,
+        findings: server_findings,
     });
 
     let (harness_section, usable, width) = check_harnesses(&client, ping.as_ref(), talks).await;
@@ -274,7 +296,7 @@ async fn run_async() -> ExitCode {
             .copied()
             == Some(true);
 
-        let (runtimes, concurrency, agents_listing, loaded) = tokio::join!(
+        let (runtimes, concurrency, agents_listing, loaded, codemode, requests) = tokio::join!(
             async {
                 client
                     .post_json::<RuntimeDoctorRequest, RuntimeDoctorResponse>(
@@ -286,7 +308,7 @@ async fn run_async() -> ExitCode {
             },
             async {
                 client
-                    .get_json::<DaemonConcurrencyResponse>(endpoints::DAEMON_CONCURRENCY.path)
+                    .get_json::<ServerConcurrencyResponse>(endpoints::SERVER_CONCURRENCY.path)
                     .await
                     .ok()
             },
@@ -303,6 +325,28 @@ async fn run_async() -> ExitCode {
             async {
                 client
                     .get_json::<Vec<PluginListResponseItem>>(endpoints::PLUGIN_LIST.path)
+                    .await
+                    .ok()
+            },
+            async {
+                let cwd = std::env::current_dir()
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .unwrap_or_else(|_| ".".to_string());
+                client
+                    .with_headers(CallerHeaders::cli(cwd))
+                    .get_json_query::<_, CodemodeDeclarationsResponse>(
+                        endpoints::CODEMODE_DECLARATIONS.path,
+                        &CodemodeDeclarationsQuery {
+                            directory: None,
+                            server: Some("vibest".to_string()),
+                        },
+                    )
+                    .await
+                    .ok()
+            },
+            async {
+                client
+                    .get_json::<ServerRequestsResponse>(endpoints::SERVER_REQUESTS.path)
                     .await
                     .ok()
             },
@@ -361,6 +405,24 @@ async fn run_async() -> ExitCode {
             }
         }
 
+        let codemode_problems = codemode
+            .map(|declared| declared.problems)
+            .unwrap_or_default();
+        if !codemode_problems.is_empty() {
+            let config_path = home.join("vibest.json");
+            sections.push(DoctorSection {
+                title: "CodeMode (vibest.json)".to_string(),
+                findings: codemode_problems
+                    .into_iter()
+                    .map(|problem| Finding {
+                        mark: FindingMark::Problem,
+                        text: problem,
+                        fix: Some(format!("fix codemode.vibest in {}", config_path.display())),
+                    })
+                    .collect(),
+            });
+        }
+
         sections.push(DoctorSection {
             title: "Agent definitions".to_string(),
             findings: agent_definition_findings(has_agents, agents_listing.as_ref()),
@@ -370,6 +432,13 @@ async fn run_async() -> ExitCode {
             title: "Plugins".to_string(),
             findings: plugin_findings(loaded.as_deref()),
         });
+
+        if let Some(rows) = requests.filter(|rows| !rows.is_empty()) {
+            sections.push(DoctorSection {
+                title: "Requests since vibestd started (most frequent)".to_string(),
+                findings: request_findings(&rows),
+            });
+        }
     }
 
     write_stdout_line(&render_report(VERSION, &sections));

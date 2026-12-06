@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest"
 
-import { parsePiTranscript, parseVibestHttpLogs, redactSecrets } from "../src/metrics.ts"
+import { parsePiTranscript, parseRequestCounts, redactSecrets } from "../src/metrics.ts"
 import { renderHtmlReport, renderMarkdownReport } from "../src/report.ts"
 import { ALL_STORIES, computeExpectedReconciliation, FORBIDDEN_HINT_PATTERNS } from "../src/stories.ts"
 import type { SuiteReport } from "../src/types.ts"
@@ -68,13 +68,15 @@ describe("@vibest/eval zero-hint real user stories", () => {
       }),
     ].join("\n")
 
-    const sampleHttp = [
-      'timestamp=2026-11-26T20:00:01.100Z level=INFO message="Sent HTTP response" http.span=12 http.method=GET http.url=/api/mcp http.status=200',
-      'timestamp=2026-11-26T20:00:02.250Z level=INFO message="Sent HTTP response" http.span=840 http.method=POST http.url=/api/codemode/execute http.status=200',
-    ].join("\n")
+    const httpRequests = parseRequestCounts(
+      JSON.stringify([
+        { method: "GET", route: "/api/mcp", status: 200, count: 1 },
+        { method: "POST", route: "/api/codemode/execute", status: 200, count: 2 },
+        { method: "GET", route: "/api/daemon/ping", status: 200, count: 9 },
+      ]),
+    )
 
-    const httpLogs = parseVibestHttpLogs(sampleHttp)
-    const parsed = parsePiTranscript([sampleJsonl], httpLogs, ["tool_1_out.txt"])
+    const parsed = parsePiTranscript([sampleJsonl], httpRequests, ["tool_1_out.txt"])
 
     assert.strictEqual(parsed.metrics.assistantTurns, 1)
     assert.strictEqual(parsed.metrics.mcpSkillRead, true)
@@ -82,7 +84,8 @@ describe("@vibest/eval zero-hint real user stories", () => {
     assert.strictEqual(parsed.metrics.codeModeExecCalls, 1)
     assert.strictEqual(parsed.metrics.totalTokens, 5380)
     assert.strictEqual(parsed.metrics.httpMcpCalls, 1)
-    assert.strictEqual(parsed.metrics.httpCodeModeCalls, 1)
+    assert.strictEqual(parsed.metrics.httpCodeModeCalls, 2)
+    assert.strictEqual(parsed.metrics.httpRequestsTotal, 3)
     assert.notInclude(parsed.turns[0]!.thinking, "sk-secret1234567890abcd")
     assert.include(parsed.turns[0]!.toolCalls[0]!.resultPreview ?? "", "Bearer [REDACTED]")
     assert.include(redactSecrets('{"apiKey":"abc123456789"}'), "[REDACTED]")
@@ -123,7 +126,7 @@ describe("@vibest/eval zero-hint real user stories", () => {
           metrics: parsed.metrics,
           replyText: "Done",
           turns: parsed.turns,
-          httpLogs,
+          httpRequests,
         },
       ],
     }

@@ -18,4 +18,5 @@ tar = "0.4"
 tokio = { version = "1", features = ["fs", "io-util", "process", "rt", "time"] }
 
 [dev-dependencies]
+vibest-testkit = { path = "../vibest-testkit" }
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }

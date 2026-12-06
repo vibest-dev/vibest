@@ -4,7 +4,6 @@ import { assert, describe, it } from "@effect/vitest"
 import { Agents } from "@vibest/core/agent/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import {
-  Builtins,
   type Candidate,
   DEBOUNCE,
   makeHost,
@@ -14,26 +13,14 @@ import {
   RECHECK,
 } from "@vibest/core/plugin"
 import { Hooks } from "@vibest/core/plugin/hooks"
-import { Concurrency } from "@vibest/core/runtime/concurrency"
 import { Plugin } from "@vibest/plugin/effect"
-import { Layout } from "@vibest/schema/layout"
 import { memoryPluginHost } from "@vibest/testkit/bun"
-import { runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testkit/harnesses"
+import { runtimesLayer, harnessesLayer } from "@vibest/testkit/harnesses"
 import * as Platform from "@vibest/testkit/platform"
-import {
-  Clock,
-  Context,
-  Duration,
-  Deferred,
-  Effect,
-  Fiber,
-  FileSystem,
-  Layer,
-  Path,
-  Schedule,
-  type Schema,
-} from "effect"
+import { Clock, Duration, Deferred, Effect, Fiber, FileSystem, Layer, Path, Schedule } from "effect"
 import { TestClock } from "effect/testing"
+
+import { candidate, event, host, supervise as supervisePlugins } from "./plugin-host.ts"
 
 const events: Array<string> = []
 
@@ -49,53 +36,12 @@ const logged = (id: string, tag: string, setup: Effect.Effect<void> = Effect.voi
       }),
   })
 
-const candidate = (
-  source: string,
-  revision: string,
-  plugin: Candidate["plugin"],
-  options: Schema.JsonObject = {},
-): Candidate => ({ source, revision, options, plugin })
-
 const a1 = candidate("a", "1", logged("a", "a1"))
 const a2 = candidate("a", "2", logged("a", "a2"))
 const b1 = candidate("b", "1", logged("b", "b1"))
 const c1 = candidate("c", "1", logged("c", "c1"))
 
-const event = {
-  project: "/r",
-  agent: "general",
-  parentSessionId: undefined,
-  prompt: "p",
-  harness: undefined,
-  provider: undefined,
-  model: undefined,
-  machine: { id: "local" },
-  runtime: undefined,
-  parentRuntime: undefined,
-  machines: [],
-  harnesses: [
-    { harness: "pi", available: true },
-    { harness: "claude", available: true },
-    { harness: "cursor", available: true },
-  ],
-}
-
 const takeEvents = Effect.sync(() => events.splice(0))
-
-const host = <A, E>(
-  f: (host: Effect.Success<ReturnType<typeof makeHost>>) => Effect.Effect<A, E>,
-  timeout?: Duration.Input,
-) =>
-  makeHost(timeout === undefined ? {} : { timeout }).pipe(
-    Effect.flatMap(f),
-    Effect.scoped,
-    Effect.provide(subscriptionsLayer),
-    Effect.provide(harnessesLayer()),
-    Effect.provide(runtimesLayer),
-    Effect.provide(Agents.layer),
-    Effect.provide(memoryPluginHost),
-    Effect.provide(Hooks.layer),
-  )
 
 describe("plugins: activation", () => {
   it.effect(
@@ -175,12 +121,12 @@ describe("plugins: activation", () => {
 
         yield* h.activate([candidate("slow", "1", slow)])
         yield* takeEvents
-        const spawning = yield* Effect.forkChild(h.service.start(event))
+        const starting = yield* Effect.forkChild(h.service.start(event))
         yield* Deferred.await(entered)
         yield* h.activate([])
         assert.deepStrictEqual(yield* takeEvents, ["close slow"])
         yield* Deferred.succeed(gate, undefined)
-        assert.strictEqual((yield* Fiber.join(spawning)).model, "slow")
+        assert.strictEqual((yield* Fiber.join(starting)).model, "slow")
       }),
     ),
   )
@@ -368,20 +314,7 @@ const packageHome = Effect.gen(function* () {
 })
 
 const supervise = (dir: string, builtins: ReadonlyArray<Candidate> = []) =>
-  Plugins.layer.pipe(
-    Layer.provide(Layer.sync(PluginLoader, makeLoader)),
-    Layer.provide(Layer.succeed(Builtins, builtins)),
-    Layer.provide(subscriptionsLayer),
-    Layer.provide(harnessesLayer()),
-    Layer.provide(Layer.effect(Layout, Layout.make(dir))),
-    Layer.provide(runtimesLayer),
-    Layer.provide(Agents.layer),
-    Layer.provide(memoryPluginHost),
-    Layer.provide(Hooks.layer),
-    Layer.provide(Concurrency.layer),
-    Layer.build,
-    Effect.map(Context.get(Plugins.Service)),
-  )
+  supervisePlugins(dir, Layer.sync(PluginLoader, makeLoader), builtins)
 
 const eventually = <A, E, R>(f: Effect.Effect<A, E, R>, done: (a: A) => boolean, what: string) =>
   f.pipe(
@@ -616,11 +549,11 @@ describe("plugins: supervisor", () => {
         yield* untilSignal(() => entered.value, "a's setup to start")
         yield* fs.writeFileString(path.join(dir, "plugins", "z.ts"), pluginFile("z", "pending-z", `"z2"`))
         yield* watchSees(path.join(dir, "plugins"), "z.ts")
-        const spawning = yield* Effect.forkChild(plugins.start(event))
+        const starting = yield* Effect.forkChild(plugins.start(event))
         yield* TestClock.adjust("6 seconds")
-        assert.isUndefined(spawning.pollUnsafe(), "readiness opened on the pre-change activation")
+        assert.isUndefined(starting.pollUnsafe(), "readiness opened on the pre-change activation")
         yield* TestClock.adjust("200 millis")
-        const s = yield* TestClock.withLive(Fiber.join(spawning).pipe(Effect.timeout(fsEventsDeliveryUnderLoad)))
+        const s = yield* TestClock.withLive(Fiber.join(starting).pipe(Effect.timeout(fsEventsDeliveryUnderLoad)))
         assert.strictEqual(s.model, "z2")
         assert.deepStrictEqual(
           s.trace.map((t) => t.plugin),

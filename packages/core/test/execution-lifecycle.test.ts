@@ -1,30 +1,15 @@
 import { assert, describe, it } from "@effect/vitest"
 import { Bus } from "@vibest/core/bus"
-import { Database } from "@vibest/core/database/database"
 import { InboxStore } from "@vibest/core/inbox/store"
-import { ProjectStore } from "@vibest/core/project/store"
-import { Projectors } from "@vibest/core/reactor"
-import { RemoteStore } from "@vibest/core/remote/store"
-import { SessionLive } from "@vibest/core/session/live"
 import { SessionStore } from "@vibest/core/session/store"
 import { MachineEvent } from "@vibest/schema/machine-event"
 import { SessionEvent } from "@vibest/schema/session-event"
 import { projectOf } from "@vibest/testkit/fakes"
-import * as Platform from "@vibest/testkit/platform"
-import { session } from "@vibest/testkit/unit-helpers"
-import { Effect, Layer } from "effect"
+import { databaseWithBusAndSql, session } from "@vibest/testkit/unit-helpers"
+import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
 
 const S = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-
-const memoryDb = () =>
-  Layer.mergeAll(ProjectStore.layer, SessionStore.layer, InboxStore.layer, RemoteStore.layer).pipe(
-    Layer.provideMerge(Database.layer),
-    Layer.provide(Projectors.layer),
-    Layer.provideMerge(Bus.layer),
-    Layer.provide(SessionLive.layer),
-    Layer.provideMerge(Platform.sqlite(":memory:")),
-  )
 
 const withSession = Effect.gen(function* () {
   const db = { session: yield* SessionStore.Service, inbox: yield* InboxStore.Service }
@@ -84,7 +69,7 @@ describe("execution lifecycle", () => {
           ?.outcome,
         "not_started",
       )
-    }).pipe(Effect.provide(memoryDb())),
+    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
   )
 
   it.effect("a stop that is not confirmed is not an interrupt, and a late report stays on the earlier execution", () =>
@@ -104,7 +89,7 @@ describe("execution lifecycle", () => {
           ?.n,
         0,
       )
-    }).pipe(Effect.provide(memoryDb())),
+    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
   )
 
   it.effect(
@@ -161,7 +146,7 @@ describe("execution lifecycle", () => {
             ?.n,
           2,
         )
-      }).pipe(Effect.provide(memoryDb())),
+      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
   )
 
   it.effect("a repeated end is idempotent, and a queued send still counts after its outbox row is deleted", () =>
@@ -215,7 +200,7 @@ describe("execution lifecycle", () => {
         (yield* sql<{ n: number }>`SELECT count(*) AS n FROM outbox WHERE session_id = ${S} AND kind = 'send'`)[0]?.n,
         1,
       )
-    }).pipe(Effect.provide(memoryDb())),
+    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
   )
 
   it.effect("a lost execution's delayed answer does not complete the successor or allocate another", () =>
@@ -262,7 +247,7 @@ describe("execution lifecycle", () => {
         }>`SELECT started_at AS started FROM execution WHERE session_id = ${S} AND id = ${second}`)[0]?.started,
         null,
       )
-    }).pipe(Effect.provide(memoryDb())),
+    }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
   )
 
   it.effect(
@@ -345,6 +330,6 @@ describe("execution lifecycle", () => {
           (yield* sql<{ n: number }>`SELECT count(*) AS n FROM event WHERE aggregate_id = ${S}`)[0]?.n,
           eventsBeforeReplay,
         )
-      }).pipe(Effect.provide(memoryDb())),
+      }).pipe(Effect.provide(databaseWithBusAndSql(":memory:"))),
   )
 })

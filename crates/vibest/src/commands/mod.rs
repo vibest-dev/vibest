@@ -1,25 +1,20 @@
-pub mod api_bridge;
-pub mod attention;
+pub mod auth;
 pub mod automation;
 pub mod catalog;
-pub mod daemon;
 pub mod default;
 pub mod doctor;
 pub mod harness_setup;
-pub mod ls;
 pub mod machine;
 pub mod mcp;
 pub mod onboard;
-pub mod peek;
 pub mod project;
 pub mod resources;
-pub mod result;
 pub mod run;
-pub mod session_actions;
+pub mod secret;
+pub mod server;
 pub mod session_links;
 pub mod skill;
 pub mod status;
-pub mod task;
 pub mod update;
 
 use std::io::{self, Read};
@@ -28,155 +23,23 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
-use vibest_sock::{Method, encode_uri_component, get};
+use vibest_api::{Method, encode_uri_component};
 
-use crate::parse::{ParsedCommand, Values, parse_command};
-use crate::rpc::{RpcOutcome, request_json, write_stderr_line};
+use crate::caller::CallerContext;
+use crate::rpc::{block_on, call_ignoring_answer, write_stderr_line};
 
 const PING_TIMEOUT: Duration = Duration::from_secs(1);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Command {
-    Ls {
-        all: bool,
-    },
-    Result {
-        id: String,
-        machine: Option<String>,
-    },
-    Peek {
-        id: String,
-        machine: Option<String>,
-        lines: Option<i64>,
-    },
-    Project(project::ProjectCommand),
-    Run(Box<run::RunCommand>),
-    Send {
-        id: String,
-        machine: Option<String>,
-        message: String,
-    },
-    Interrupt {
-        id: String,
-        machine: Option<String>,
-    },
-    Stop {
-        id: String,
-        machine: Option<String>,
-    },
-    Archive {
-        id: String,
-        machine: Option<String>,
-        keep_worktree: bool,
-    },
-    SessionLink(session_links::SessionLinkCommand),
-    Automation(automation::AutomationCommand),
-    Mcp(mcp::McpCommand),
-    Machine(machine::MachineCommand),
-    Task(task::TaskCommand),
-    Attention(attention::AttentionCommand),
-    Resource(resources::ResourceCommand),
-    Catalog(catalog::CatalogCommand),
-    Skill(skill::SkillCommand),
-    Status,
-    Default(default::DefaultCommand),
-    Onboard,
-    HarnessSetup {
-        harness: Option<String>,
-    },
-    Daemon(daemon::DaemonCommand),
-    Doctor,
-    Update(update::UpdateCommand),
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum Format {
+    #[default]
+    Default,
+    Json,
 }
 
-pub fn from_parsed(parsed: &ParsedCommand) -> Option<Command> {
-    from_parsed_with_args(parsed, &[])
-}
-
-pub fn from_parsed_with_args(parsed: &ParsedCommand, args: &[&str]) -> Option<Command> {
-    let names = parsed.subcommand_names();
-    let values = &parsed.values;
-    match names.as_slice() {
-        [] => Some(Command::Default(default::from_values(values))),
-        ["ls"] => Some(Command::Ls {
-            all: values.flag_bool("all"),
-        }),
-        ["result"] => result::from_values(values),
-        ["peek"] => peek::from_values(values),
-        ["project", sub] => project::from_values(sub, values).map(Command::Project),
-        ["run"] => run::from_values(values).map(|cmd| Command::Run(Box::new(cmd))),
-        ["send"] => session_actions::send_from_values(values),
-        ["interrupt"] => session_actions::interrupt_from_values(values),
-        ["stop"] => session_actions::stop_from_values(values),
-        ["archive"] => session_actions::archive_from_values(values),
-        ["session", sub] => session_links::from_values(sub, values, args).map(Command::SessionLink),
-        ["automation", sub] => automation::from_values(sub, values).map(Command::Automation),
-        ["mcp", sub] => mcp::from_values(sub, values).map(Command::Mcp),
-        ["mcp", "auth", sub] => mcp::from_auth_values(sub, values).map(Command::Mcp),
-        ["machine", sub] => machine::from_values(sub, values).map(Command::Machine),
-        ["task", sub] => task::from_values(sub, values).map(Command::Task),
-        ["attention", sub] => attention::from_values(sub, values).map(Command::Attention),
-        [group @ ("harness" | "agent"), "ls"] => {
-            resources::from_values(group, values).map(Command::Resource)
-        }
-        ["harness", "models"] => {
-            catalog::from_values("harness", "models", values).map(Command::Catalog)
-        }
-        ["skill", sub] => skill::from_values(sub, values).map(Command::Skill),
-        ["status"] => Some(Command::Status),
-        ["onboard"] => Some(Command::Onboard),
-        ["harness", "setup"] => Some(Command::HarnessSetup {
-            harness: values.arg_string("harness"),
-        }),
-        ["daemon"] => daemon::from_values(None, values).map(Command::Daemon),
-        ["daemon", sub] => daemon::from_values(Some(sub), values).map(Command::Daemon),
-        ["doctor"] => Some(Command::Doctor),
-        ["update"] => update::from_values(values).map(Command::Update),
-        _ => None,
-    }
-}
-
-pub fn parse(args: &[&str]) -> Option<Command> {
-    from_parsed_with_args(&parse_command(args)?, args)
-}
-
-pub fn run(command: &Command) -> ExitCode {
-    match command {
-        Command::Ls { all } => ls::run(*all),
-        Command::Result { id, machine } => result::run(id, machine.as_deref()),
-        Command::Peek { id, machine, lines } => peek::run(id, machine.as_deref(), *lines),
-        Command::Project(cmd) => project::run(cmd),
-        Command::Run(cmd) => run::run(cmd),
-        Command::Send {
-            id,
-            machine,
-            message,
-        } => session_actions::run_send(id, machine.as_deref(), message),
-        Command::Interrupt { id, machine } => {
-            session_actions::run_interrupt(id, machine.as_deref())
-        }
-        Command::Stop { id, machine } => session_actions::run_stop(id, machine.as_deref()),
-        Command::Archive {
-            id,
-            machine,
-            keep_worktree,
-        } => session_actions::run_archive(id, machine.as_deref(), *keep_worktree),
-        Command::SessionLink(cmd) => session_links::run(cmd),
-        Command::Automation(cmd) => automation::run(cmd),
-        Command::Mcp(cmd) => mcp::run(cmd),
-        Command::Machine(cmd) => machine::run(cmd),
-        Command::Task(cmd) => task::run(cmd),
-        Command::Attention(cmd) => attention::run(cmd),
-        Command::Resource(cmd) => resources::run(cmd),
-        Command::Catalog(cmd) => catalog::run(cmd),
-        Command::Skill(cmd) => skill::run(cmd),
-        Command::Status => status::run(),
-        Command::Default(cmd) => default::run(cmd),
-        Command::Onboard => onboard::run(),
-        Command::HarnessSetup { harness } => harness_setup::run_setup(harness.as_deref()),
-        Command::Daemon(cmd) => daemon::run(cmd),
-        Command::Doctor => doctor::run(),
-        Command::Update(cmd) => update::run(cmd),
+impl Format {
+    pub fn is_json(self) -> bool {
+        self == Self::Json
     }
 }
 
@@ -227,15 +90,20 @@ pub(crate) fn resolve_lexical_path(cwd: &Path, raw: &str) -> PathBuf {
     out
 }
 
-pub(crate) fn non_empty_id(values: &Values) -> Option<String> {
-    values.arg_string("id").filter(|id| !id.is_empty())
+pub fn current_directory() -> Option<String> {
+    std::env::current_dir().ok()?.to_str().map(str::to_owned)
 }
 
-pub(crate) fn non_empty_machine(values: &Values) -> Option<Option<String>> {
-    match values.flag_string("machine") {
-        Some(name) if name.is_empty() => None,
-        other => Some(other),
-    }
+pub fn resolve_from_cwd(raw: &str) -> Option<String> {
+    let cwd = std::env::current_dir().ok()?;
+    resolve_lexical_path(&cwd, raw).to_str().map(str::to_owned)
+}
+
+pub fn is_project_prefix(value: &str) -> bool {
+    let Some(rest) = value.strip_prefix("prj_") else {
+        return false;
+    };
+    (8..=26).contains(&rest.len()) && rest.bytes().all(|byte| byte.is_ascii_alphanumeric())
 }
 
 pub(crate) fn strip_null_fields(obj: &mut Map<String, Value>, keys: &[&str]) {
@@ -247,7 +115,7 @@ pub(crate) fn strip_null_fields(obj: &mut Map<String, Value>, keys: &[&str]) {
 }
 
 pub(crate) fn probe_ping(socket: &Path) -> Option<Map<String, Value>> {
-    let response = get(socket, "/api/daemon/ping", &[], PING_TIMEOUT).ok()?;
+    let response = vibest_sock::get(socket, "/api/daemon/ping", &[], PING_TIMEOUT).ok()?;
     if !response.is_success() {
         return None;
     }
@@ -262,18 +130,17 @@ pub(crate) fn execute_mutating_void<F>(method: Method, route: &str, on_success: 
 where
     F: FnOnce() -> Option<()>,
 {
-    match request_json(method, route, None) {
-        RpcOutcome::Success(_) => match on_success() {
-            Some(()) => ExitCode::SUCCESS,
-            None => {
-                write_stderr_line("InvalidResponse: failed to encode output");
-                ExitCode::FAILURE
-            }
-        },
-        RpcOutcome::ApiFailure { stderr_line } => {
-            write_stderr_line(&stderr_line);
-            ExitCode::FAILURE
-        }
+    let answered = match CallerContext::from_env() {
+        Some(caller) => block_on(call_ignoring_answer(&caller, method, route, None)),
+        None => Err("IoError: could not determine current directory".to_string()),
+    };
+    if let Err(line) = answered {
+        write_stderr_line(&line);
+        return ExitCode::FAILURE;
+    }
+    match on_success() {
+        Some(()) => ExitCode::SUCCESS,
+        None => ExitCode::FAILURE,
     }
 }
 
@@ -290,4 +157,39 @@ pub(crate) fn build_query(base: &str, params: &[(&str, Option<&str>)]) -> String
         }
     }
     route
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_path_matches_node_path_resolve() {
+        let cwd = Path::new("/Users/dinq/work/repo");
+        let resolve = |raw: &str| resolve_lexical_path(cwd, raw).to_str().map(str::to_owned);
+        assert_eq!(resolve(".").as_deref(), Some("/Users/dinq/work/repo"));
+        assert_eq!(resolve("").as_deref(), Some("/Users/dinq/work/repo"));
+        assert_eq!(resolve("..").as_deref(), Some("/Users/dinq/work"));
+        assert_eq!(
+            resolve("../other/sub/").as_deref(),
+            Some("/Users/dinq/work/other/sub")
+        );
+        assert_eq!(resolve("/abs/path/").as_deref(), Some("/abs/path"));
+        assert_eq!(
+            resolve("/abs/../clean/./dir/").as_deref(),
+            Some("/clean/dir")
+        );
+        assert_eq!(resolve("/").as_deref(), Some("/"));
+        assert_eq!(resolve("/../..").as_deref(), Some("/"));
+    }
+
+    #[test]
+    fn is_project_prefix_matches_schema_regex() {
+        assert!(is_project_prefix("prj_12345678"));
+        assert!(is_project_prefix("prj_1234567890abcdef1234567890"));
+        assert!(!is_project_prefix("prj_1234567"));
+        assert!(!is_project_prefix("prj_1234567890abcdef12345678901"));
+        assert!(!is_project_prefix("prj_1234-678"));
+        assert!(!is_project_prefix("./prj_12345678"));
+    }
 }

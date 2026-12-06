@@ -11,7 +11,7 @@ Each harness's plugin is part of the vibest install, and there is nothing to ins
 
 ## I2. The binary finds its embedded plugins
 
-The compiled vibest binary embeds all harness plugins and built-in skills inside itself and materializes them to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` on daemon startup, so a standalone copied binary runs `vibest doctor` cleanly without `VIBEST_HARNESSES` or a sibling `harnesses/` folder. A `VIBEST_HARNESSES` left pointing at a directory that no longer exists (for example by an older npm launcher before `vibest update`) is ignored, and vibestd uses the embedded plugins.
+The compiled vibest binary embeds all harness plugins and built-in skills inside itself and materializes them to `<VIBEST_HOME>/cache/assets/<version>-<hash>/` on vibestd startup, so a standalone copied binary runs `vibest doctor` cleanly without `VIBEST_HARNESSES` or a sibling `harnesses/` folder. A `VIBEST_HARNESSES` left pointing at a directory that no longer exists (for example by an older npm launcher before `vibest update`) is ignored, and vibestd uses the embedded plugins.
 
 ## I3. Pi runs vibest's extension
 
@@ -47,7 +47,7 @@ Claude starts without a settings file; vibest's plugin guards each tool call ins
 
 A real cursor-agent on the user's login reports to vibestd on herdr and on herdr-core: its first task is in its launch
 argv, `vibest ls` shows it working during an execution and idle after it, `vibest result` carries
-the reply, a message sent while the user's unsent text sits in its input box clears that text and is delivered, `vibest
+the reply, a message sent while the user's unsent text sits in its input box is delivered and that text is not erased, `vibest
 interrupt` ends the execution as interrupted with no notice (also when it lands right after vibest typed a message, and
 the next message is then delivered alone), and the plugin never writes to the terminal.
 
@@ -81,7 +81,7 @@ first reply, `vibest send` reopens it on that conversation and the reply arrives
 
 With Cursor as the entry session (`vibest --harness cursor`), on herdr and on herdr-core, a message sent to it while it
 is idle with an empty input box is typed into Cursor and answered as an execution of the entry session. A message sent
-while the user's unsent text sits in the box clears that text and is typed and answered alone. A message sent while Cursor works on a prompt the user typed in its pane is typed
+while the user's unsent text sits in the box is typed and answered, and that text is not erased. A message sent while Cursor works on a prompt the user typed in its pane is typed
 only after that work ends, and each reply is on its own execution.
 
 Checks `I14-herdr` and `I14-hc` (tier `agent`) script this on the user's Cursor login.

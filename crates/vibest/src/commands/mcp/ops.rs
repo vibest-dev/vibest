@@ -4,18 +4,15 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use serde_json::Value;
-use vibest_api::{DEFAULT_TIMEOUT, encode_uri_component};
-use vibest_api_types::{
+use vibest_api::types::{
     CodeModeExecuteRequest, CodeModeExecutionLimits, McpCallRequest, McpExposureMode,
     McpReadRequest, McpSearchQuery, McpServerConfig, endpoints,
 };
+use vibest_api::{DEFAULT_TIMEOUT, encode_uri_component};
 
-use crate::commands::api_bridge::{
-    current_directory, resolve_from_cwd, run_vibest, write_transformed_json,
-};
 use crate::commands::mcp::{transform_server_info, transform_tool_list};
-use crate::commands::strip_null_fields;
-use crate::rpc::write_stderr_line;
+use crate::commands::{current_directory, resolve_from_cwd, strip_null_fields};
+use crate::rpc::{run_vibest, write_stderr_line, write_transformed_json};
 
 const READ_RESULT_OPTIONAL_FIELDS: [&str; 2] = ["truncated", "outputFile"];
 const RESOURCE_CONTENT_OPTIONAL_FIELDS: [&str; 3] = ["mimeType", "text", "blob"];
@@ -25,14 +22,35 @@ const EXEC_RESULT_OPTIONAL_FIELDS: [&str; 2] = ["truncated", "outputFile"];
 const EXEC_ERROR_OPTIONAL_FIELDS: [&str; 2] = ["name", "stack"];
 const MAX_CODEMODE_TIMEOUT_MS: i64 = 300_000;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
 pub struct McpAddOptions {
+    #[arg(help = "Server name", allow_negative_numbers = true)]
     pub server: String,
+    #[arg(
+        last = true,
+        value_name = "COMMAND",
+        help = "Local MCP server command and arguments after -- (for example: vibest mcp add fs -- npx -y @modelcontextprotocol/server-filesystem /dir)"
+    )]
     pub args: Vec<String>,
+    #[arg(long, help = "Remote MCP server URL")]
     pub url: Option<String>,
+    #[arg(long, help = "Working directory for a local MCP server")]
     pub cwd: Option<String>,
+    #[arg(
+        long,
+        value_parser = ["skill", "router", "direct"],
+        help = "Tool exposure mode: skill, router, or direct (default skill)"
+    )]
     pub exposure: Option<String>,
+    #[arg(long, help = "Bearer token or !command for a remote MCP server")]
     pub bearer_token: Option<String>,
+    #[arg(
+        long,
+        value_parser = crate::endpoint::integer,
+        allow_negative_numbers = true,
+        value_name = "integer",
+        help = "Idle timeout in milliseconds before scale-to-zero eviction"
+    )]
     pub idle_timeout: Option<i64>,
 }
 
@@ -153,7 +171,6 @@ pub fn run_read(server: &str, uri: &str) -> ExitCode {
         uri: uri.to_string(),
         directory: Some(directory),
         max_bytes: None,
-        scratchpad_dir: None,
     };
     run_vibest(|client, _| async move {
         let raw: Value = client.post_json(&route, &payload).await?;
@@ -226,7 +243,6 @@ pub fn run_call(raw_server: &str, raw_tool: Option<&str>, raw_json: Option<&str>
         arguments,
         directory: Some(directory),
         max_bytes: None,
-        scratchpad_dir: None,
     };
     run_vibest(|client, _| async move {
         let raw: Value = client.post_json(&route, &payload).await?;

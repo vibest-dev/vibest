@@ -1,7 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { PROTOCOL } from "@vibest/schema/version"
 import { Predicate, Schema } from "effect"
 import { OpenApi } from "effect/http-api"
 
@@ -27,7 +26,7 @@ import {
 } from "../src/protocol.ts"
 
 const PACKAGE_DIR = path.join(import.meta.dirname, "..")
-export const GENERATED_RS = path.resolve(PACKAGE_DIR, "../../crates/vibest-api-types/src/generated.rs")
+export const GENERATED_RS = path.resolve(PACKAGE_DIR, "../../crates/vibest-api/src/types/generated.rs")
 
 const COMPONENT_REF_PREFIX = "#/components/schemas/"
 
@@ -125,6 +124,8 @@ const JsonSchemaCodec: Schema.Codec<JsonSchemaNode> = Schema.Struct({
 })
 
 const decodeSchemaNode = Schema.decodeUnknownSync(JsonSchemaCodec)
+
+const rustTypeName = (component: string): string => component.replaceAll(".", "")
 
 const asciiCompare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
 
@@ -433,50 +434,51 @@ const emitStringEnum = (state: EmitterState, name: string, values: ReadonlyArray
   state.blocks.push(lines.join("\n"))
 }
 
+const RUSTFMT_STRUCT_VARIANT_WIDTH = 35
+
 const emitDiscriminatedEnum = (state: EmitterState, name: string, union: DiscriminatedUnion): void => {
+  const variants = union.variants.map((variant) => {
+    const variantName = toPascalCase(variant.tagValue)
+    const props = variant.schema.properties ?? {}
+    const renamed = variantName !== variant.tagValue
+    const hasFields = Object.keys(props).some((key) => key !== union.tagKey)
+
+    const fieldLines = hasFields
+      ? emitStructFields(
+          state,
+          `${name}${variantName}`,
+          props,
+          variant.schema.required,
+          union.tagKey,
+          "        ",
+          false,
+        )
+      : []
+
+    const fields = fieldLines.map((line) => line.trim().replace(/,$/, ""))
+
+    const fits =
+      fields.every((field) => !field.startsWith("#")) && fields.join(", ").length <= RUSTFMT_STRUCT_VARIANT_WIDTH
+
+    return { variant, variantName, renamed, hasFields, fieldLines, fields, fits }
+  })
+
+  const multiLine = variants.some((v) => v.renamed || (v.hasFields && !v.fits))
+  const singleLine = variants.some((v) => !v.renamed && (!v.hasFields || v.fits))
+  const vertical = multiLine && singleLine
+
   const lines: Array<string> = [
     "#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]",
     `#[serde(tag = ${JSON.stringify(union.tagKey)})]`,
     `pub enum ${name} {`,
   ]
 
-  for (const variant of union.variants) {
-    const variantName = toPascalCase(variant.tagValue)
-    const props = variant.schema.properties ?? {}
-    const remainingKeys = Object.keys(props).filter((key) => key !== union.tagKey)
+  for (const { variant, variantName, renamed, hasFields, fieldLines, fields, fits } of variants) {
+    if (renamed) lines.push(`    #[serde(rename = ${JSON.stringify(variant.tagValue)})]`)
 
-    if (variantName !== variant.tagValue) {
-      lines.push(`    #[serde(rename = ${JSON.stringify(variant.tagValue)})]`)
-    }
-
-    if (remainingKeys.length === 0) {
-      lines.push(`    ${variantName},`)
-    } else {
-      const fieldLines = emitStructFields(
-        state,
-        `${name}${variantName}`,
-        props,
-        variant.schema.required,
-        union.tagKey,
-        "        ",
-        false,
-      )
-
-      if (fieldLines.length === 1) {
-        const single = fieldLines[0]!.trim().replace(/,$/, "")
-        const inline = `    ${variantName} { ${single} },`
-
-        if (inline.length <= 35) {
-          lines.push(inline)
-          continue
-        }
-      }
-
-      lines.push(`    ${variantName} {`)
-
-      for (const line of fieldLines) lines.push(line)
-      lines.push("    },")
-    }
+    if (!hasFields) lines.push(`    ${variantName},`)
+    else if (fits && !vertical) lines.push(`    ${variantName} { ${fields.join(", ")} },`)
+    else lines.push(`    ${variantName} {`, ...fieldLines, "    },")
   }
 
   lines.push("}")
@@ -568,7 +570,7 @@ const emitNamedSchema = (state: EmitterState, name: string, rawNode: JsonSchemaN
   }
 
   if (inner.$ref !== undefined && inner.$ref.startsWith(COMPONENT_REF_PREFIX)) {
-    const target = inner.$ref.slice(COMPONENT_REF_PREFIX.length)
+    const target = rustTypeName(inner.$ref.slice(COMPONENT_REF_PREFIX.length))
     state.blocks.push(`pub type ${name} = ${target};`)
 
     return
@@ -610,7 +612,7 @@ const resolveTypeExpr = (state: EmitterState, rawNode: JsonSchemaNode, hintName:
   const node = unwrapSingleAnyOf(rawNode)
 
   if (node.$ref !== undefined && node.$ref.startsWith(COMPONENT_REF_PREFIX)) {
-    return node.$ref.slice(COMPONENT_REF_PREFIX.length)
+    return rustTypeName(node.$ref.slice(COMPONENT_REF_PREFIX.length))
   }
 
   if (isEmptySchema(node)) return "serde_json::Value"
@@ -824,12 +826,12 @@ export const renderRust = (): string => {
 
   const state: EmitterState = {
     components: componentMap,
-    declared: new Set(componentNames),
+    declared: new Set(componentNames.map(rustTypeName)),
     blocks: [],
   }
 
   for (const name of componentNames) {
-    emitNamedSchema(state, name, componentMap.get(name)!)
+    emitNamedSchema(state, rustTypeName(name), componentMap.get(name)!)
   }
 
   const endpoints: Array<EndpointInfo> = []
@@ -901,8 +903,6 @@ export const renderRust = (): string => {
     "use std::collections::BTreeMap;",
     "",
     "use serde::{Deserialize, Serialize};",
-    "",
-    `pub const PROTOCOL: u32 = ${PROTOCOL};`,
     "",
     emitHeaderConstants(),
     "",

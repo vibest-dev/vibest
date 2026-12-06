@@ -11,31 +11,14 @@ import {
   parseIoregProductName,
   probeMachineKind,
 } from "@vibest/server/machine/kind"
+import { fakeHandle } from "@vibest/testkit/fake-handle"
 import { until, untilVirtual } from "@vibest/testkit/fakes"
 import { Net, repoStack } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { Effect, FileSystem, Layer, Predicate, Sink, Stream } from "effect"
+import { Effect, FileSystem, Layer, Predicate, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 const isSnapshot = (e: WatchEvent): e is Extract<WatchEvent, { _tag: "Snapshot" }> => Predicate.isTagged(e, "Snapshot")
-
-const makeHandle = (stdout: string) => {
-  const bytes = Stream.make(new TextEncoder().encode(stdout))
-
-  return ChildProcessSpawner.makeHandle({
-    pid: ChildProcessSpawner.ProcessId(1),
-    exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
-    isRunning: Effect.succeed(false),
-    kill: () => Effect.void,
-    unref: Effect.succeed(Effect.void),
-    stdin: Sink.drain,
-    stdout: bytes,
-    stderr: Stream.empty,
-    all: bytes,
-    getInputFd: () => Sink.drain,
-    getOutputFd: () => Stream.empty,
-  })
-}
 
 const makeSpawner = (responses: Readonly<Record<string, string>>, calls: Array<string>) =>
   Layer.succeed(
@@ -45,7 +28,7 @@ const makeSpawner = (responses: Readonly<Record<string, string>>, calls: Array<s
       const rendered = [command.command, ...command.args].join(" ")
       calls.push(rendered)
 
-      return Effect.succeed(makeHandle(responses[rendered] ?? ""))
+      return Effect.succeed(fakeHandle(Stream.make(new TextEncoder().encode(responses[rendered] ?? ""))))
     }),
   )
 
@@ -263,7 +246,7 @@ describe("machine kind across daemon.ping, watch snapshot, machine.list, and pee
       net.route("b-host", b.layout.socket)
       net.fail("offline-host", 255, "ssh: connect to host offline-host port 22: Connection refused")
 
-      const pingA = yield* a.cli(a.raw["server.daemon"]["daemon.ping"]())
+      const pingA = yield* a.cli(a.raw["server.server"]["daemon.ping"]())
       assert.strictEqual(pingA.machineKind, "mac-mini")
 
       const added = yield* a.cli(

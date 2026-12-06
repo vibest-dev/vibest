@@ -118,7 +118,7 @@ interface RenderContext {
   expansions: number
 }
 
-const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext, indent: string): string => {
+const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext): string => {
   if (!isJsonObject(schema)) return "unknown"
 
   if (Predicate.isString(schema.$ref)) {
@@ -132,7 +132,7 @@ const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext, inden
     const nextRefs = new Set(ctx.activeRefs)
     nextRefs.add(ref)
 
-    return renderSchema(target, { root: ctx.root, activeRefs: nextRefs, expansions: ctx.expansions }, indent)
+    return renderSchema(target, { root: ctx.root, activeRefs: nextRefs, expansions: ctx.expansions })
   }
 
   if (Object.hasOwn(schema, "const")) {
@@ -143,16 +143,12 @@ const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext, inden
     return schema.enum.map(renderLiteral).join(" | ")
   }
 
-  if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
-    return schema.oneOf.map((entry) => renderSchema(entry, ctx, indent)).join(" | ")
-  }
-
-  if (Array.isArray(schema.anyOf) && schema.anyOf.length > 0) {
-    return schema.anyOf.map((entry) => renderSchema(entry, ctx, indent)).join(" | ")
+  for (const union of [schema.oneOf, schema.anyOf]) {
+    if (Array.isArray(union) && union.length > 0) return union.map((entry) => renderSchema(entry, ctx)).join(" | ")
   }
 
   if (Array.isArray(schema.allOf) && schema.allOf.length > 0) {
-    return schema.allOf.map((entry) => renderSchema(entry, ctx, indent)).join(" & ")
+    return schema.allOf.map((entry) => renderSchema(entry, ctx)).join(" & ")
   }
 
   if (Array.isArray(schema.type) && schema.type.length > 0) {
@@ -165,19 +161,19 @@ const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext, inden
 
   if (schema.type === "array" || schema.items !== undefined || schema.prefixItems !== undefined) {
     if (Array.isArray(schema.prefixItems) && schema.prefixItems.length > 0) {
-      const tupleParts = schema.prefixItems.map((entry) => renderSchema(entry, ctx, indent))
+      const tupleParts = schema.prefixItems.map((entry) => renderSchema(entry, ctx))
 
       return `[${tupleParts.join(", ")}]`
     }
 
     if (Array.isArray(schema.items)) {
-      const tupleParts = schema.items.map((entry) => renderSchema(entry, ctx, indent))
+      const tupleParts = schema.items.map((entry) => renderSchema(entry, ctx))
 
       return `[${tupleParts.join(", ")}]`
     }
 
     if (schema.items !== undefined) {
-      const inner = renderSchema(schema.items, ctx, indent)
+      const inner = renderSchema(schema.items, ctx)
 
       return inner.includes(" | ") || inner.includes(" & ") ? `(${inner})[]` : `${inner}[]`
     }
@@ -196,29 +192,21 @@ const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext, inden
 
     const entries = props ? Object.entries(props) : []
     const lines: Array<string> = []
-    const childIndent = indent.length > 0 ? `${indent}  ` : ""
 
     for (const [key, value] of entries) {
       const optional = requiredSet.has(key) ? "" : "?"
-      const valueType = renderSchema(value, ctx, childIndent)
-
-      if (indent.length > 0) {
-        lines.push(`${childIndent}${formatPropertyKey(key)}${optional}: ${valueType};`)
-      } else {
-        lines.push(`${formatPropertyKey(key)}${optional}: ${valueType};`)
-      }
+      lines.push(`${formatPropertyKey(key)}${optional}: ${renderSchema(value, ctx)};`)
     }
 
     if (isJsonObject(schema.additionalProperties)) {
-      const extraType = renderSchema(schema.additionalProperties, ctx, childIndent)
-      lines.push(indent.length > 0 ? `${childIndent}[key: string]: ${extraType};` : `[key: string]: ${extraType};`)
+      lines.push(`[key: string]: ${renderSchema(schema.additionalProperties, ctx)};`)
     } else if (schema.additionalProperties === true && lines.length === 0) {
       return "Record<string, unknown>"
     }
 
     if (lines.length === 0) return "{}"
 
-    return indent.length > 0 ? `{\n${lines.join("\n")}\n${indent}}` : `{ ${lines.join(" ")} }`
+    return `{ ${lines.join(" ")} }`
   }
 
   if (Predicate.isString(schema.type)) {
@@ -228,15 +216,15 @@ const renderSchema = (schema: Schema.Json | undefined, ctx: RenderContext, inden
   return "unknown"
 }
 
-export const schemaToType = (schema: Schema.Json | undefined, indent = ""): string => {
+export const schemaToType = (schema: Schema.Json | undefined): string => {
   if (!isJsonObject(schema)) return "unknown"
 
-  return renderSchema(schema, { root: schema, activeRefs: new Set(), expansions: 0 }, indent)
+  return renderSchema(schema, { root: schema, activeRefs: new Set(), expansions: 0 })
 }
 
 export const renderToolSignature = (inputSchema: Schema.JsonObject | undefined): string => {
   if (!isJsonObject(inputSchema)) return "Record<string, unknown>"
-  const rendered = schemaToType(inputSchema, "")
+  const rendered = schemaToType(inputSchema)
 
   return rendered === "unknown" ? "Record<string, unknown>" : rendered
 }

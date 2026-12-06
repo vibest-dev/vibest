@@ -3,12 +3,13 @@ import net from "node:net"
 import { readPing, withHeaders as withRequestHeaders } from "@vibest/client/client"
 import { App } from "@vibest/core/app"
 import { Processes } from "@vibest/core/runtime/processes"
+import { Secret } from "@vibest/core/secret/secret"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
 import { NOT_CHECKED } from "@vibest/protocol/schemas"
 import { Identifier } from "@vibest/schema/identifier"
 import { Layout } from "@vibest/schema/layout"
-import { readDaemonInfo } from "@vibest/server/daemon"
+import { readServerInfo } from "@vibest/server/serve"
 import { UpdateCheck } from "@vibest/server/update-check"
 import { Effect, FileSystem, Layer, Option, Predicate, type Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
@@ -44,7 +45,7 @@ export {
 
 export const TEST_HERDR = "herdr"
 
-const RUNTIME_DEFAULT_ENDPOINTS = new Set(["session.spawn", "session.launch", "session.claim"])
+const RUNTIME_DEFAULT_ENDPOINTS = new Set(["session.run", "session.launch", "session.claim"])
 
 export const authed = <C extends object>(client: C, headers: Record<string, string>): C => {
   const wrapped = { ...client }
@@ -103,31 +104,32 @@ export const PATH_WITHOUT_HARNESS_CLIS = "/usr/bin:/bin"
 const mainTs = `${import.meta.dirname}/../../cli/src/main.ts`
 const vibestBin = `${import.meta.dirname}/../../cli/dist/vibest`
 
-const isDaemonEntry = (args: ReadonlyArray<string>) => args[0] === "daemon" && args.includes("--foreground")
-
-export const noteRecorded = (daemonInfo: string) =>
+export const noteRecorded = (serverInfo: string) =>
   Effect.gen(function* () {
-    const running = Option.getOrUndefined(yield* readDaemonInfo(daemonInfo))
+    const running = Option.getOrUndefined(yield* readServerInfo(serverInfo))
 
     if (!running) return
     const live = commandOf(running.pid).trim()
-
-    if (!live.includes("daemon --foreground")) return
     const recorded = running.command ?? []
-    const marker = recorded.length > 0 && recorded.every((part) => live.includes(part)) ? recorded.join(" ") : live
 
-    if (marker === "" || /[\t\n]/.test(marker)) return
+    if (recorded.length === 0 || !recorded.every((part) => live.includes(part))) return
+    const marker = recorded.join(" ")
+
+    if (/[\t\n]/.test(marker)) return
     note(running.pid, marker)
   }).pipe(Effect.ignore)
 
-export const runVibest = (cwd: string, env: Record<string, string>, args: ReadonlyArray<string>, stdin = "") =>
+const run = (
+  cwd: string,
+  env: Record<string, string>,
+  program: string,
+  args: ReadonlyArray<string>,
+  stdin: string,
+  vibestd: boolean,
+) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const daemonEntry = isDaemonEntry(args)
-
-    const command = daemonEntry
-      ? yield* withStdin(stdin, process.execPath, [mainTs, ...args])
-      : yield* withStdin(stdin, vibestBin, args)
+    const command = yield* withStdin(stdin, program, args)
 
     const handle = yield* spawner.spawn(
       ChildProcess.make("sh", command, {
@@ -143,7 +145,7 @@ export const runVibest = (cwd: string, env: Record<string, string>, args: Readon
       }),
     )
 
-    if (daemonEntry) note(Number(handle.pid), mainTs)
+    if (vibestd) note(Number(handle.pid), mainTs)
     const text = (s: Stream.Stream<Uint8Array, unknown>) => Stream.mkString(Stream.decodeText(s))
 
     const [stdout, stderr, code] = yield* Effect.all([text(handle.stdout), text(handle.stderr), handle.exitCode], {
@@ -154,6 +156,25 @@ export const runVibest = (cwd: string, env: Record<string, string>, args: Readon
 
     return { stdout, stderr, code }
   }).pipe(Effect.scoped, Effect.orDie)
+
+export const runVibest = (cwd: string, env: Record<string, string>, args: ReadonlyArray<string>, stdin = "") =>
+  run(cwd, env, vibestBin, args, stdin, false)
+
+export const runVibestd = (cwd: string, env: Record<string, string>) =>
+  run(cwd, env, process.execPath, [mainTs], "", true)
+
+export const inertSecret = Secret.Service.of({
+  list: Effect.die("unused"),
+  reveal: () => Effect.die("unused"),
+  set: () => Effect.die("unused"),
+  remove: () => Effect.die("unused"),
+  known: Effect.die("unused"),
+  redact: (text) => text,
+  redactJson: (text) => text,
+  resolve: Effect.succeed,
+  read: () => Effect.die("unused"),
+  write: () => Effect.die("unused"),
+})
 
 export const processesOn = (platform: Processes.ProcessPlatform["Service"]) =>
   Processes.layer.pipe(Layer.provide(Layer.succeed(Processes.ProcessPlatform, platform)))
@@ -197,19 +218,19 @@ export const pingOf = (socket: string) =>
     return yield* Effect.die(new Error(`no Ping answer on ${socket}`))
   })
 
-export const recordedInfo = (daemonInfo: string, instance: string | undefined) =>
+export const recordedInfo = (serverInfo: string, instance: string | undefined) =>
   Effect.gen(function* () {
     for (let attempt = 0; attempt < 200; attempt++) {
-      const info = yield* readDaemonInfo(daemonInfo)
+      const info = yield* readServerInfo(serverInfo)
 
       if (Option.isSome(info) && info.value.instance === instance) return info.value
       yield* Effect.sleep("50 millis")
     }
 
-    return yield* Effect.die(new Error(`${daemonInfo} never recorded vibestd ${instance}`))
+    return yield* Effect.die(new Error(`${serverInfo} never recorded vibestd ${instance}`))
   })
 
-const endDaemonPid = async (pid: number) => {
+const endServerPid = async (pid: number) => {
   try {
     process.kill(pid, "SIGTERM")
   } catch (e) {
@@ -233,20 +254,18 @@ const endDaemonPid = async (pid: number) => {
 const ours = (pid: number, recorded: ReadonlyArray<string> | undefined) => {
   const live = commandOf(pid)
 
-  if (!live.includes("daemon --foreground")) return false
-
-  if (recorded !== undefined && recorded.every((part) => live.includes(part))) return true
+  if (recorded !== undefined && recorded.length > 0 && recorded.every((part) => live.includes(part))) return true
 
   return live.includes(mainTs)
 }
 
-export const stopRecorded = (daemonInfo: string) =>
+export const stopRecorded = (serverInfo: string) =>
   Effect.gen(function* () {
-    yield* noteRecorded(daemonInfo)
-    const running = Option.getOrUndefined(yield* readDaemonInfo(daemonInfo))
+    yield* noteRecorded(serverInfo)
+    const running = Option.getOrUndefined(yield* readServerInfo(serverInfo))
 
     if (!running || !ours(running.pid, running.command)) return
-    yield* Effect.promise(() => endDaemonPid(running.pid))
+    yield* Effect.promise(() => endServerPid(running.pid))
   }).pipe(Effect.ignore)
 
 export type Line = Schema.JsonObject

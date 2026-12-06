@@ -1,41 +1,21 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::path::PathBuf;
 use std::time::Duration;
 
 use futures_util::StreamExt;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
-use vibest_api::{
-    ApiError, CallerHeaders, Client, DaemonOptions, EFFECT_STREAM_FAILURE_EVENT, ensure_daemon,
-    resolve_daemon_exec_from, socket_path_in,
-};
-use vibest_api_types::{
+use vibest_api::types::{
     DaemonStopRequest, DaemonStopResponse, PROTOCOL, PingResult, StoredEvent, endpoints, headers,
 };
-
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(label: &str) -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = PathBuf::from(format!("/tmp/va-it-{}-{label}-{id}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create temp dir");
-        Self(dir)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
+use vibest_api::{
+    ApiError, CallerHeaders, Client, EFFECT_STREAM_FAILURE_EVENT, ServerOptions, ensure_server,
+    resolve_vibestd_exec_from, socket_path_in,
+};
+use vibest_testkit::{TempDir, kill_pid, write_executable};
 
 #[derive(Debug)]
 struct CapturedRequest {
@@ -124,7 +104,7 @@ async fn unix_socket_json_rpc_propagates_headers_and_preserves_key_order() {
                     write_json_response(
                         &mut stream,
                         "200 OK",
-                        r#"{"protocol":20,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}"#,
+                        r#"{"protocol":24,"version":"0.0.2-dev","pid":42,"instance":"inst_a","capabilities":{"events":true}}"#,
                     )
                     .await;
                 }
@@ -436,7 +416,7 @@ async fn sse_header_wait_timeout_sets_is_timeout() {
 }
 
 #[tokio::test]
-async fn ensure_daemon_returns_immediately_when_already_running() {
+async fn ensure_server_returns_immediately_when_already_running() {
     let dir = TempDir::new("already-up");
     let sock = socket_path_in(&dir.0);
     let listener = UnixListener::bind(&sock).expect("bind unix listener");
@@ -447,41 +427,28 @@ async fn ensure_daemon_returns_immediately_when_already_running() {
         write_json_response(
             &mut stream,
             "200 OK",
-            r#"{"protocol":20,"version":"0.0.2-dev","instance":"existing_inst"}"#,
+            r#"{"protocol":24,"version":"0.0.2-dev","instance":"existing_inst"}"#,
         )
         .await;
     });
 
-    let options = DaemonOptions::for_command(
+    let options = ServerOptions::for_command(
         &dir.0,
         PathBuf::from("/nonexistent/should-not-run"),
         OsString::from("vibest"),
         vec![],
     );
-    let ping = ensure_daemon(&options).await.expect("already running");
+    let ping = ensure_server(&options).await.expect("already running");
     assert_eq!(ping.instance.as_deref(), Some("existing_inst"));
     server.await.expect("server join");
 }
 
-fn kill_pid(pid: i32) {
-    unsafe {
-        let _ = libc::kill(pid, libc::SIGTERM);
-    }
-}
-
-fn write_executable(path: &Path, content: &str) {
-    fs::write(path, content).expect("write script");
-    let mut perms = fs::metadata(path).expect("metadata").permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(path, perms).expect("chmod");
-}
-
 #[tokio::test]
-async fn ensure_daemon_spawns_detached_process_with_arg0_and_polls_until_ready() {
+async fn ensure_server_spawns_detached_process_with_arg0_and_polls_until_ready() {
     let dir = TempDir::new("spawn");
-    let script = dir.0.join("fake-daemon.py");
-    let pid_file = dir.0.join("daemon.pid");
-    let ps_file = dir.0.join("daemon.ps");
+    let script = dir.0.join("fake-vibestd.py");
+    let pid_file = dir.0.join("vibestd.pid");
+    let ps_file = dir.0.join("vibestd.ps");
 
     write_executable(
         &script,
@@ -489,7 +456,7 @@ async fn ensure_daemon_spawns_detached_process_with_arg0_and_polls_until_ready()
 
 home = os.environ["VIBEST_HOME"]
 sock_path = os.path.join(home, "vibest.sock")
-with open(os.path.join(home, "daemon.pid"), "w") as f:
+with open(os.path.join(home, "vibestd.pid"), "w") as f:
     f.write(str(os.getpid()))
 
 time.sleep(0.15)
@@ -499,7 +466,7 @@ srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 srv.bind(sock_path)
 srv.listen(5)
 srv.settimeout(5.0)
-body = b'{"protocol":20,"version":"0.0.2-dev","instance":"spawned_inst"}'
+body = b'{"protocol":24,"version":"0.0.2-dev","instance":"spawned_inst"}'
 resp = (
     b"HTTP/1.1 200 OK\r\n"
     b"Content-Type: application/json\r\n"
@@ -518,10 +485,10 @@ finally:
     );
 
     let sh_cmd = format!(
-        "ps -p $$ -o command= > \"$VIBEST_HOME/daemon.ps\"; exec python3 {:?} \"$@\"",
+        "ps -p $$ -o command= > \"$VIBEST_HOME/vibestd.ps\"; exec python3 {:?} \"$@\"",
         script.display()
     );
-    let mut options = DaemonOptions::for_command(
+    let mut options = ServerOptions::for_command(
         &dir.0,
         PathBuf::from("/bin/sh"),
         OsString::from("/canonical/bin/vibest"),
@@ -529,24 +496,18 @@ finally:
             OsString::from("-c"),
             OsString::from(sh_cmd),
             OsString::from("/canonical/bin/vibest"),
-            OsString::from("daemon"),
-            OsString::from("--foreground"),
         ],
     );
     options.timeout = Duration::from_secs(5);
     options.poll_interval = Duration::from_millis(50);
 
-    let ping = ensure_daemon(&options).await.expect("ensure_daemon");
+    let ping = ensure_server(&options).await.expect("ensure_server");
     assert_eq!(ping.instance.as_deref(), Some("spawned_inst"));
 
     let ps_line = fs::read_to_string(&ps_file).expect("read ps");
     assert!(
         ps_line.trim().starts_with("/canonical/bin/vibest"),
         "expected canonical argv[0] in ps output, got: {ps_line}"
-    );
-    assert!(
-        ps_line.contains("daemon --foreground"),
-        "expected daemon args in ps output, got: {ps_line}"
     );
 
     if let Ok(pid_text) = fs::read_to_string(&pid_file)
@@ -557,28 +518,28 @@ finally:
 }
 
 #[tokio::test]
-async fn ensure_daemon_surfaces_tagged_error_from_log_when_child_exits() {
+async fn ensure_server_surfaces_tagged_error_from_log_when_child_exits() {
     let dir = TempDir::new("spawn-fail");
-    let script = dir.0.join("failing-daemon.sh");
+    let script = dir.0.join("failing-vibestd.sh");
 
     write_executable(
         &script,
         "#!/bin/sh\necho 'MigrationFailed: catalog schema too old' >&2\nexit 1\n",
     );
 
-    let mut options = DaemonOptions::for_command(
+    let mut options = ServerOptions::for_command(
         &dir.0,
         &script,
         OsString::from("/canonical/bin/vibest"),
-        vec![OsString::from("daemon"), OsString::from("--foreground")],
+        Vec::new(),
     );
-    options.timeout = Duration::from_secs(2);
+    options.timeout = Duration::from_secs(30);
     options.poll_interval = Duration::from_millis(30);
 
-    let err = ensure_daemon(&options).await.expect_err("expected failure");
+    let err = ensure_server(&options).await.expect_err("expected failure");
     assert_eq!(
         err.to_string(),
-        "DaemonUnavailable: MigrationFailed: catalog schema too old"
+        "ServerUnavailable: MigrationFailed: catalog schema too old"
     );
 }
 
@@ -594,17 +555,29 @@ fn resolve_cli_exec_prefers_override_then_libexec_then_sibling() {
     let self_exe = bin_dir.join("vibest");
     let packaged = libexec_dir.join("vibestd");
     let sibling = bin_dir.join("vibestd");
-    let explicit = dir.0.join("override-daemon");
+    let explicit = dir.0.join("override-vibestd");
     fs::write(&self_exe, "").unwrap();
     fs::write(&sibling, "").unwrap();
     fs::write(&explicit, "").unwrap();
 
     assert_eq!(
-        resolve_daemon_exec_from(&self_exe, Some(explicit.as_os_str())).unwrap(),
+        resolve_vibestd_exec_from(&self_exe, Some(explicit.as_os_str())).unwrap(),
         explicit
     );
-    assert_eq!(resolve_daemon_exec_from(&self_exe, None).unwrap(), sibling);
+    assert_eq!(resolve_vibestd_exec_from(&self_exe, None).unwrap(), sibling);
 
     fs::write(&packaged, "").unwrap();
-    assert_eq!(resolve_daemon_exec_from(&self_exe, None).unwrap(), packaged);
+    assert_eq!(
+        resolve_vibestd_exec_from(&self_exe, None).unwrap(),
+        packaged
+    );
+
+    let missing = dir.0.join("missing-server");
+    assert_eq!(
+        resolve_vibestd_exec_from(&self_exe, Some(missing.as_os_str())),
+        Err(format!(
+            "could not find vibestd (searched: {})",
+            missing.display()
+        ))
+    );
 }

@@ -196,9 +196,10 @@ const one = async (n: number) => {
 
     const directory = await fs.realpath(repo)
     await Effect.runPromise(seed(path.join(home, "vibest.db"), directory, n))
-    const started = await run(directory, [binary, "daemon"], env)
+    const started = await run(directory, [binary, "server", "start"], env)
 
-    if (started.code !== 0) throw new Error(`vibest daemon exited ${started.code}: ${started.stderr || started.stdout}`)
+    if (started.code !== 0)
+      throw new Error(`vibest server start exited ${started.code}: ${started.stderr || started.stdout}`)
     await Bun.sleep(idleMs)
     const ls = await time(directory, ["ls"], env, n)
     const pid = decodePidFile(await fs.readFile(path.join(home, "vibestd.pid"), "utf8")).pid

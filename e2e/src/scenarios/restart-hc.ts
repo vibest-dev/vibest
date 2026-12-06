@@ -3,7 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { ask, creatorIn, holdsSlowMessageModel, piDir } from "../fake-model.ts"
-import { alive, binary, expect, readDb, rows, SESSIONS, Skip, until } from "../world.ts"
+import { alive, binary, expect, needs, row, rows, SESSIONS, until } from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
 import { oldInstall, type Row } from "./restart.ts"
@@ -13,34 +13,27 @@ const checks: ReadonlyArray<Check> = [
     id: "U6-hc",
     covers: ["D7"],
     title:
-      "vibest daemon restart onto another vibest restarts an old Pi entry session in place in its herdr-core terminal, on the same session and conversation as a new process, restarts its subagent too, both show idle once their harnesses report ready, and a subagent result still reaches it",
+      "vibest server restart onto another vibest restarts an old Pi entry session in place in its herdr-core terminal, on the same session and conversation as a new process, restarts its subagent too, both show idle once their harnesses report ready, and a subagent result still reaches it",
     run: async (w) => {
-      for (const bin of ["pi", "hc", "python3"]) if (!Bun.which(bin)) throw new Skip(`${bin} not on PATH`)
+      needs("pi", "hc", "python3")
       const model = holdsSlowMessageModel()
       w.ownRuntimes.add("hc")
-      await w.stopDaemon()
+      await w.stopServer()
       const agentDir = await piDir(w, "pi-hc-restart", model.url)
       const core = await isolatedCore(w, agentDir, "hc-restart")
 
       try {
         const repo = await project(w, "hc-restart")
-        const { old, wrapper, point, env } = await oldInstall(w, "hc-restart")
+        const { old, wrapper, point, env, restart } = await oldInstall(w, "hc-restart")
         const piEnv = `PI_CODING_AGENT_DIR=${agentDir}`
 
-        const entry = () => {
-          const db = readDb(path.join(w.vibestHome, "vibest.db"))
-
-          try {
-            return db
-              .query<Row, [string]>(
-                `SELECT s.id, s.harness_session_id, s.pid, s.version FROM ${SESSIONS} s
+        const entry = () =>
+          row<Row>(
+            w,
+            `SELECT s.id, s.harness_session_id, s.pid, s.version FROM ${SESSIONS} s
                  WHERE s.agent_type = 'coordinator' AND s.ended_at IS NULL AND s.directory = ?`,
-              )
-              .get(repo)
-          } finally {
-            db.close()
-          }
-        }
+            repo,
+          )
 
         const reached = (what: string, marker: string) =>
           until(
@@ -96,10 +89,7 @@ const checks: ReadonlyArray<Check> = [
         const before = entry()!
 
         await point(binary)
-        const pty = ["python3", "-I", path.join(import.meta.dirname, "..", "terminal.py"), wrapper, "daemon", "restart"]
-        const r = await w.run(repo, pty, { env, stdin: "y\ny\n", timeoutMs: 180_000 })
-        const out = r.stdout.replace(/\r/g, "")
-        expect(r.code === 0, `vibest daemon restart exited ${r.code}: ${out}${r.stderr}`)
+        const out = await restart(repo)
         expect(
           out.includes("Restarting ") && out.includes(before.id),
           `the entry session was not offered for a restart: ${out}`,
@@ -160,7 +150,7 @@ const checks: ReadonlyArray<Check> = [
         )
       } finally {
         model.stop()
-        await w.stopDaemon()
+        await w.stopServer()
         await core.stop()
       }
     },

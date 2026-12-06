@@ -12,20 +12,33 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   the person submitted (`composer`, or `bridge` for Remote Control).
 - `tool.call` posts each tool call, a subagent's included, to `/api/hook/claude/guard` and returns `{ deny }` when vibest
   refuses it. It tries for 2 s, then again after 100, 300 and 900 ms; when nothing answers, the call is refused.
-- The **inbox**: from `session.start`, a session asks `/api/inbox/take` every second while it is idle (after `session.start`
-  and `turn.complete`, never while an execution runs). A batch comes with its execution id,
+- The **inbox**: while the session is idle, the module asks `/api/inbox/wait`; vibestd holds that request until a batch can be
+  taken or 25 s pass (under Claude Code's 30 s fetch limit), and the module asks again at once, so an idle session makes two
+  or three requests a minute. When the answer is `ready` and the session is still idle, it takes the batch with
+  `/api/inbox/take`. Idle comes from the turn lifecycle: no main-loop turn between `turn.start` and `turn.complete`, and no
+  prompt the person typed over a running turn that has not started its own turn yet. Such a prompt is reported when its
+  turn starts (matched by its text in `turn.start`), so its execution and reply are its own; an Esc (`aborted`) puts
+  queued prompts back in the box and forgets them, and a queued prompt whose turn has not started 5 s after the turn it
+  waited behind ended (the person took it back to edit) is forgotten too. A prompt typed while idle holds the inbox from
+  its submit until its turn has started, so no batch is taken while that prompt is still entering. Reports to vibestd go out one at a time, retries
+  included, so a turn's end always arrives before the next prompt. The module claims a batch only while idle, so a claimed batch never waits
+  behind a queued turn. A batch comes with its row ids,
   the two-line form (`Message from @General · <title> (<id>)` then the first line; a notice is `Message from Vibest`, a user send is `Message from You`) and its full text. The line is submitted with
   `$.prompt.submit` from the AbovePrompt `ui.render` hook, one batch per draw, and this module's own `prompt.submit`
-  hook attaches the full text as context. This module's own `prompt.submit` hook reports the batch's execution as accepted
-  (`PromptSubmit` with `origin: "vibest"` and the execution id) before the prompt goes on; a
-  `drop` puts the batch back at the front of the queue. The submit has to come from inside a hook's call stack: a
+  hook attaches the full text as context. This module's own `prompt.submit` hook reports the batch accepted
+  (`PromptSubmit` with `origin: "vibest"` and the row ids) before the prompt goes on, or, for a batch submitted over a
+  running turn, when its own turn starts; vibestd answers the execution the batch opened, and the turn's end report
+  names it. A
+  `drop` (Claude refuses a plugin's submit after the person pressed Esc, until someone types) is reported with
+  `refused: true`; vibestd then types the batch's text into the pane, and the `composer` prompt that ends with that
+  text (after any draft Claude put back) is reported as that batch, like a submit of its own. The submit has to come from inside a hook's call stack: a
   submit from a clock callback would skip this module's own `prompt.submit` hook as re-entry. The render hook awaits
   the submit before it returns: Claude Code reads the call against the hooks still running when it arrives, and under
   load a hook that returned at once had often settled first, so its own `prompt.submit` hook was skipped the same way
   and the line went out without its full text. Full texts wait for `prompt.submit` for at most the last 100 lines. When the submitted text already ends with the full content, that content is not attached again. Using the AbovePrompt render hook as a place to submit from is undocumented; E2E covers it.
 
 Reports (execution end, prompt) retry in the background after 1, 2, 4, 8, 15 and 30 s while vibestd does not take them.
-A failed report never blocks or continues a stopped execution. Five failed polls in a row put "vibestd unreachable" on the
+A failed report never blocks or continues a stopped execution. Five failed waits in a row put "vibestd unreachable" on the
 status line. `Session.Ready` goes with Claude Code's own pid, read as the `$PPID` of a command the module runs, since
 a restart signals that process. A failed hook is skipped unless its handler answers, so outside vibest every listener
 answers with a pass. The tool arguments sent to the guard are the `tool.call` input without its reserved keys
@@ -78,7 +91,7 @@ load guards nothing: vibest's `--settings` only grants the project folder, so th
 module runs.
 
 **`/clear`.** Claude Code 2.1.316 changes `$.session.id()` on `/clear`, fires `session.end` for the old id and no new
-`session.start`; the poll timer keeps running. The plugin therefore has no `session.end` handler and sends the
+`session.start`; the wait loop keeps running. The plugin therefore has no `session.end` handler and sends the
 current id on every request, and vibestd records the new id on the next request.
 
 **Loading gate.** Claude Code statically analyzes a hooks module before loading it: `register` stays a top-level
@@ -98,9 +111,9 @@ The pin is anthropics/claude-code `2eff7a8d21c80be48904f62ebdea36d945d7b504`, `m
 under Anthropic's commercial terms. This repository does not assert permission to redistribute it, and a missing or
 unverified cache fails typecheck instead of skipping the plugin project. The cache was not produced by running Claude or `/plugin-types`.
 
-The listeners are `session.start`, `ui.render` (AbovePrompt), `turn.complete`, `prompt.submit` and `tool.call`. Native
+The listeners are `session.start`, `turn.start`, `ui.render` (AbovePrompt), `turn.complete`, `prompt.submit` and `tool.call`. Native
 calls stay in `register` or the top-level `nativeHost`: `$.http.fetch`, `$.session.cwd`, `$.session.id`, `$.env.get`,
-`$.prompt.submit`, `$.clock.every`, `$.clock.after`, `$.ui.invalidate`, `$.ui.status`.
+`$.prompt.submit`, `$.clock.after`, `$.ui.invalidate`, `$.ui.status`.
 
 Hooks modules are early access and may change between releases. `claude plugin validate` and `claude plugin test` have
 not been run on this revision. The E2E check I4 loads it with `--plugin-dir` into a real Claude: the guard refuses and the

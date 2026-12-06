@@ -128,11 +128,11 @@ fn is_tchar(b: u8) -> bool {
         )
 }
 
-fn is_valid_header_name(name: &str) -> bool {
+pub fn is_valid_header_name(name: &str) -> bool {
     !name.is_empty() && name.bytes().all(is_tchar)
 }
 
-fn is_valid_header_value(value: &str) -> bool {
+pub fn is_valid_header_value(value: &str) -> bool {
     !value.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0)
 }
 
@@ -277,7 +277,7 @@ fn decode_chunked(mut rest: &[u8]) -> Result<Vec<u8>, RequestError> {
     }
 }
 
-pub fn parse_response(mut buf: &[u8]) -> Result<Response, RequestError> {
+fn parse_response(mut buf: &[u8]) -> Result<Response, RequestError> {
     loop {
         let head_end = buf
             .windows(4)
@@ -639,14 +639,14 @@ mod tests {
             ("X-Custom".to_string(), "ok".to_string()),
         ];
 
-        let encoded = encode_request(Method::Patch, "/api/task/29", &headers, b"abc")
+        let encoded = encode_request(Method::Patch, "/api/issue/29", &headers, b"abc")
             .expect("encode request");
         let text = String::from_utf8(encoded).expect("utf8 request");
 
         assert_eq!(
             text,
             concat!(
-                "PATCH /api/task/29 HTTP/1.1\r\n",
+                "PATCH /api/issue/29 HTTP/1.1\r\n",
                 "Host: vibest.local\r\n",
                 "X-Custom: ok\r\n",
                 "content-length: 3\r\n",

@@ -44,6 +44,7 @@ export const InboxRow = Schema.Struct({
   recipient: Schema.NullOr(Schema.String),
   message: Schema.String,
   status: InboxStatus,
+  steer: Schema.optionalKey(Schema.Literal(true)),
 })
 
 export type InboxRow = typeof InboxRow.Type
@@ -95,13 +96,14 @@ export const formatDelivery = (detail: ReadonlyArray<Detail>) =>
     .join("\n\n")
 
 export const Taken = Schema.Struct({
-  execution: Schema.Number,
   ids: Schema.Array(Schema.Number),
   content: Schema.String,
   detail: Schema.Array(Detail),
 })
 
 export type Taken = typeof Taken.Type
+
+export const Accepted = Schema.Struct({ execution: Schema.Number })
 
 export type HarnessId = string
 
@@ -188,6 +190,15 @@ export class SessionBusy extends Schema.TaggedError<SessionBusy>()(
   { httpApiStatus: 409 },
 ) {}
 
+export class HandoffRefused extends Schema.TaggedError<HandoffRefused>()(
+  "HandoffRefused",
+  {
+    id: Schema.String,
+    message: Schema.String,
+  },
+  { httpApiStatus: 422 },
+) {}
+
 export class NotReady extends Schema.TaggedError<NotReady>()(
   "NotReady",
   {
@@ -259,7 +270,7 @@ export class NotInRepository extends Schema.TaggedError<NotInRepository>()(
   }
 }
 
-export const describeSpawn = (s: {
+export const describeRun = (s: {
   harness: string
   provider?: string | undefined
   model?: string | undefined
@@ -325,3 +336,10 @@ export const AgentListing = Schema.Struct({
 })
 
 export type AgentListing = typeof AgentListing.Type
+
+export const parseExecution = (raw: string | undefined) => {
+  if (raw === undefined || !/^[1-9]\d*$/.test(raw)) return undefined
+  const parsed = Number(raw)
+
+  return Number.isSafeInteger(parsed) ? parsed : undefined
+}

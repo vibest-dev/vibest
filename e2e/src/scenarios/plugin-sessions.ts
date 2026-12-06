@@ -3,19 +3,9 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { ask, heldModel, reply } from "../fake-model.ts"
-import { expect, rows, until, type World } from "../world.ts"
+import { expect, needs, rows, until, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
-import {
-  entryIdOf,
-  inboxRows,
-  lastExecution,
-  needs,
-  piEntry,
-  recordingModel,
-  runSub,
-  seen,
-  sendingModel,
-} from "./delivery.ts"
+import { entryIdOf, inboxRows, lastExecution, piEntry, recordingModel, runSub, seen, sendingModel } from "./delivery.ts"
 import { dropHerdrSession } from "./inbox.ts"
 
 const sessionProbe = (log: string) => `import fs from "node:fs"
@@ -85,7 +75,7 @@ const pluginSessionChecks: ReadonlyArray<Check> = [
     title:
       "a plugin's ctx.session.get and list show a subagent's parent and latest execution with how many messages it sent (0 when it only replied, 1 after one vibest send); ctx.session.send queues one message from the plugin per request, which the entry session's model sees naming the plugin, and one to an archived subagent goes to the session that started it",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const quietModel = recordingModel(() => reply("done-quiet\nstatus: completed"))
       let entryId = ""
@@ -193,7 +183,7 @@ const reminderChecks: ReadonlyArray<Check> = [
     title:
       "the shipped report-reminder plugin, once its id vibest.report-reminder is added to vibest.json, sends a subagent's creator one message from the plugin when an execution completes without the subagent sending; one that sent gets none; nothing is sent while it is not loaded, and an execution that ended then is reported once when it loads and once across a vibestd restart",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const quietModel = recordingModel(() => reply("done-quiet\nstatus: completed"))
       let entryId = ""
@@ -237,9 +227,9 @@ const reminderChecks: ReadonlyArray<Check> = [
         await active(false)
         const gap = await runSub(w, m.repo, session, quietModel.url, "pi-reminder-gap", "reply only")
         await completed(w, gap)
-        await w.stopDaemon()
+        await w.stopServer()
         await configurePlugins(w, (list) => [...list, REMINDER])
-        await w.ok(["daemon"], { cwd: m.repo })
+        await w.ok(["server", "start"], { cwd: m.repo })
         await active(true)
         await until(
           "the execution that ended while it was unloaded reported",
@@ -280,7 +270,7 @@ const idleStopChecks: ReadonlyArray<Check> = [
     title:
       "the shipped idle-stop plugin, once vibest.idle-stop is added to vibest.json with a short idleMinutes, stops a subagent idle that long, recorded as stopped by the plugin, and sends its creator one message from the plugin saying how to resume or archive it; a subagent with an open execution and the entry session keep running",
     run: async (w) => {
-      needs()
+      needs("pi", "herdr")
       const entryModel = recordingModel(() => reply("ok"))
       const quietModel = recordingModel(() => reply("done-quiet\nstatus: completed"))
       const busyModel = heldModel()

@@ -8,6 +8,7 @@ import { HttpConnector } from "@vibest/client/unix-http"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Bus } from "@vibest/core/bus"
 import { SQL_NAMES } from "@vibest/core/database/database"
+import { HandoffPort } from "@vibest/core/dispatch/handoff-port"
 import { Archive } from "@vibest/core/session/archive"
 import { Sends } from "@vibest/core/session/sends"
 import { Summaries } from "@vibest/core/session/summaries"
@@ -55,9 +56,9 @@ export const memoryPluginHost = Layer.mergeAll(
     relay: () => noSessions,
   }),
   Layer.succeed(Archive.Service, {
-    undoCutOffStart: () => noSessions,
     archive: () => noSessions,
     stop: () => noSessions,
     finishArchive: () => noSessions,
   }),
+  HandoffPort.layer,
 )

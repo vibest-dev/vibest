@@ -1,45 +1,14 @@
 mod common;
 
 use std::fs;
-use std::io::Write;
 use std::os::unix::net::UnixListener;
-use std::path::PathBuf;
 use std::process::Output;
 use std::thread;
 
-use common::{
-    CapturedRequest, TempDir, base_command, forbid_cli_script, read_http_request,
-    spawn_scripted_server, write_executable,
-};
+use common::{CapturedRequest, Harness, ping, read_http_request, write_http};
 use serde_json::{Value, json};
 
-struct ApiHarness {
-    dir: TempDir,
-    stub: PathBuf,
-    sentinel: PathBuf,
-}
-
-impl ApiHarness {
-    fn new(label: &str) -> Self {
-        let dir = TempDir::new(label);
-        let stub = dir.0.join("stub-cli");
-        let sentinel = dir.0.join("cli-invoked");
-        write_executable(&stub, &forbid_cli_script(&sentinel));
-        Self {
-            dir,
-            stub,
-            sentinel,
-        }
-    }
-
-    fn run_args(&self, args: &[&str], extra_env: &[(&str, &str)]) -> Output {
-        let mut cmd = base_command(&self.dir.0, &self.stub, &self.dir.0);
-        for (k, v) in extra_env {
-            cmd.env(k, v);
-        }
-        cmd.args(args).output().expect("run vibest")
-    }
-
+impl Harness {
     fn mock_call(
         &self,
         args: &[&str],
@@ -49,7 +18,7 @@ impl ApiHarness {
         let (out, mut reqs) = self.mock_script(
             args,
             vec![
-                Some(("200 OK", ping_ok(true))),
+                Some(("200 OK", ping("0.0.1", r#""projectClone":true"#))),
                 Some((status, body.to_string())),
             ],
         );
@@ -57,38 +26,11 @@ impl ApiHarness {
         assert_eq!(reqs[0].route, "/api/daemon/ping");
         (out, reqs.remove(1))
     }
-
-    fn mock_script(
-        &self,
-        args: &[&str],
-        steps: Vec<Option<(&'static str, String)>>,
-    ) -> (Output, Vec<CapturedRequest>) {
-        let sock = self.dir.0.join("vibest.sock");
-        let _ = fs::remove_file(&sock);
-        let server = spawn_scripted_server(&sock, steps);
-        let out = self.run_args(args, &[]);
-        (out, server.join().expect("join scripted server"))
-    }
-}
-
-fn ping_ok(project_clone: bool) -> String {
-    format!(
-        r#"{{"protocol":{},"version":"0.0.1","capabilities":{{"projectClone":{project_clone}}}}}"#,
-        vibest_api_types::PROTOCOL
-    )
-}
-
-fn write_http(stream: &mut impl Write, status: &str, content_type: &str, body: &str) {
-    let resp = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    stream.write_all(resp.as_bytes()).expect("write http");
 }
 
 #[test]
 fn project_create_add_move_and_archive_match_contract() {
-    let h = ApiHarness::new("project-ops");
+    let h = Harness::new("project-ops", false);
     let canonical_dir = fs::canonicalize(&h.dir.0).expect("canonical");
 
     for sub in ["create", "add", "move", "archive"] {
@@ -190,11 +132,11 @@ fn project_create_add_move_and_archive_match_contract() {
 
 #[test]
 fn project_clone_streams_sse_progress_and_handles_capability_and_failures() {
-    let h = ApiHarness::new("project-clone");
+    let h = Harness::new("project-clone", false);
 
     let (no_cap, reqs) = h.mock_script(
         &["project", "clone", "https://example.com/repo.git"],
-        vec![Some(("200 OK", ping_ok(false)))],
+        vec![Some(("200 OK", ping("0.0.1", r#""projectClone":false"#)))],
     );
     assert_eq!(no_cap.status.code(), Some(1));
     assert_eq!(reqs.len(), 1);
@@ -209,7 +151,12 @@ fn project_clone_streams_sse_progress_and_handles_capability_and_failures() {
     let server = thread::spawn(move || {
         let (mut s1, _) = listener.accept().expect("accept ping");
         let _ = read_http_request(&mut s1);
-        write_http(&mut s1, "200 OK", "application/json", &ping_ok(true));
+        write_http(
+            &mut s1,
+            "200 OK",
+            "application/json",
+            &ping("0.0.1", r#""projectClone":true"#),
+        );
 
         let (mut s2, _) = listener.accept().expect("accept clone");
         let clone_req = read_http_request(&mut s2);
@@ -258,7 +205,12 @@ fn project_clone_streams_sse_progress_and_handles_capability_and_failures() {
     let server = thread::spawn(move || {
         let (mut s1, _) = listener.accept().expect("accept ping");
         let _ = read_http_request(&mut s1);
-        write_http(&mut s1, "200 OK", "application/json", &ping_ok(true));
+        write_http(
+            &mut s1,
+            "200 OK",
+            "application/json",
+            &ping("0.0.1", r#""projectClone":true"#),
+        );
 
         let (mut s2, _) = listener.accept().expect("accept clone fail");
         let _ = read_http_request(&mut s2);
@@ -281,8 +233,8 @@ fn project_clone_streams_sse_progress_and_handles_capability_and_failures() {
 }
 
 #[test]
-fn mcp_ops_and_auth_commands_match_contract() {
-    let h = ApiHarness::new("mcp-ops");
+fn mcp_ops_commands_match_contract() {
+    let h = Harness::new("mcp-ops", false);
 
     let (out, req) = h.mock_call(
         &["mcp", "add", "fs", "--cwd", "/work", "--", "npx", "-y", "srv"],
@@ -365,78 +317,12 @@ fn mcp_ops_and_auth_commands_match_contract() {
     assert_eq!(exec_body["servers"], json!(["fs"]));
     assert_eq!(exec_body["limits"]["timeoutMs"], 5000);
 
-    let (out, req) = h.mock_call(
-        &["mcp", "auth", "start", "gh"],
-        "200 OK",
-        r#"{"server":"gh","authorizationUrl":"https://auth.example","state":"s1","expiresAt":1700000000000,"callbackUrl":null}"#,
-    );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(
-        (req.method.as_str(), req.route.as_str()),
-        ("POST", "/api/mcp/gh/auth/start")
-    );
-    assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        "{\"server\":\"gh\",\"authorizationUrl\":\"https://auth.example\",\"state\":\"s1\",\"expiresAt\":1700000000000}\n"
-    );
-
-    let (out, req) = h.mock_call(
-        &["mcp", "auth", "complete", "gh", "code_1", "--state", "s1"],
-        "200 OK",
-        r#"{"server":"gh","authenticated":true,"scope":"read","expiresAt":null}"#,
-    );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(
-        (req.method.as_str(), req.route.as_str()),
-        ("POST", "/api/mcp/gh/auth/complete")
-    );
-    assert_eq!(req.body, r#"{"redirectUrlOrCode":"code_1","state":"s1"}"#);
-    assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        "{\"server\":\"gh\",\"authenticated\":true,\"scope\":\"read\"}\n"
-    );
-
-    let (out, req) = h.mock_call(
-        &[
-            "mcp",
-            "auth",
-            "set-token",
-            "gh",
-            "tok_1",
-            "--refresh-token",
-            "ref_1",
-            "--scope",
-            "repo",
-        ],
-        "200 OK",
-        r#"{"server":"gh","authenticated":true,"scope":"repo"}"#,
-    );
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(
-        (req.method.as_str(), req.route.as_str()),
-        ("POST", "/api/mcp/gh/auth/token")
-    );
-    assert_eq!(
-        req.body,
-        r#"{"accessToken":"tok_1","refreshToken":"ref_1","scope":"repo"}"#
-    );
-
-    let (out, req) = h.mock_call(&["mcp", "auth", "logout", "gh"], "204 No Content", "");
-    assert!(out.status.success(), "{out:?}");
-    assert_eq!(
-        (req.method.as_str(), req.route.as_str()),
-        ("DELETE", "/api/mcp/gh/auth")
-    );
-    assert_eq!(
-        String::from_utf8_lossy(&out.stdout),
-        "{\"loggedOut\":\"gh\"}\n"
-    );
     assert!(!h.sentinel.exists());
 }
 
 #[test]
 fn automation_create_get_run_now_and_machine_add_match_contract() {
-    let h = ApiHarness::new("auto-machine");
+    let h = Harness::new("auto-machine", false);
     let item = r#"{"id":"aut_1","name":"job","projectId":"prj_1","directory":"/tmp","trigger":{"type":"every","every":"1h"},"tz":"UTC","action":{"type":"prompt","prompt":"hi"},"status":"active","runCount":0,"failures":0,"createdAt":1,"updatedAt":1}"#;
 
     let (out, req) = h.mock_call(

@@ -10,10 +10,10 @@ Plan → the user agrees → implement → review until the reviewer approves �
 ## 1. Plan
 
 ```
-vibest run [<harness>] --title 'Plan <topic>' -- 'Write an implementation plan for: <goal, paths, constraints>. Read the code. Send me the approach, the files to change, the steps, how to verify, and open questions. Do not modify files.'
+vibest run [<harness>] --issue <n> --title 'Plan <topic>' -- 'Write an implementation plan for: <goal, paths, constraints>. Read the code. Send me the approach, the files to change, the steps, how to verify, and open questions. Do not modify files.'
 ```
 
-Create the task first: `vibest task create 'Pipeline: <topic>' --status in_progress` prints its number `<n>`; run `vibest task update <n> --add-session <planner id>` once it runs. Its session id (`id`, e.g. `ses_dd76e9ebaffeNVCBHFjryFYsB0`) is `<planner id>` (for another machine, pass `--machine <machine>`, never `<machine>/<id>`). Tell the user the plan is being written and end your execution.
+Create the issue first: `vibest issue create 'Pipeline: <topic>' --status in_progress` prints its number `<n>`; `--issue <n>` puts each session of the pipeline on it. Its session id (`id`, e.g. `ses_dd76e9ebaffeNVCBHFjryFYsB0`) is `<planner id>`. Tell the user the plan is being written and end your execution.
 
 ## 2. Agree
 
@@ -21,24 +21,24 @@ Show the plan in full, including open questions. Do not implement until the user
 
 ## 3. Implement
 
-Save the agreed plan, verbatim, with your file tool as `$VIBEST_PROJECT_DIR/artifacts/pipeline-<topic>-plan.md` (a new file name if that one exists), and link it: `vibest task update <n> --add-artifact artifacts/pipeline-<topic>-plan.md`. Then:
+Save the agreed plan, verbatim, with your file tool as `$VIBEST_PROJECT_DIR/artifacts/pipeline-<topic>-plan.md` (a new file name if that one exists), and link it: `vibest issue update <n> --add-artifact artifacts/pipeline-<topic>-plan.md`. Then:
 
 ```
-vibest run [<harness>] --title 'Implement <topic>' --file <absolute plan path> -- 'Implement the attached plan exactly. Run the tests and typecheck, commit on a branch, push, and send me the branch and hash. Do not open a pull request.'
+vibest run [<harness>] --issue <n> --title 'Implement <topic>' --file <absolute plan path> -- 'Implement the attached plan exactly. Run the tests and typecheck, commit on a branch, push, and send me the branch and hash. Do not open a pull request.'
 ```
 
-Its session id is `<implementer id>` (`vibest task update <n> --add-session <implementer id>`). The absolute plan path is the value of VIBEST_PROJECT_DIR (`echo $VIBEST_PROJECT_DIR`) plus `/artifacts/` and the file name; vibest copies the file for the session and ends its task with a line naming the copy. When it sends its message, check the diff and the tests yourself before review.
+Its session id is `<implementer id>`. The absolute plan path is the value of VIBEST_PROJECT_DIR (`echo $VIBEST_PROJECT_DIR`) plus `/artifacts/` and the file name; vibest copies the file for the session and names the copy in an `<attachment>` tag of the task's message, outside the task text. When it sends its message, check the diff and the tests yourself before review.
 
 ## 4. Review
 
-`--share` shares the implementer's worktree: a pane split off the implementer's pane. Archiving the reviewer never removes that worktree.
+`--worktree` uses the implementer's directory and `--split` opens a pane beside the implementer's. Archiving the reviewer never removes that directory.
 Read-only here is the prompt you pass, plus the shared-worktree git rule the session already has: no commit, and nothing that moves HEAD, a branch, or the index.
 
 ```
-vibest run [<harness>] --title 'Review <topic>' --share <implementer id> -- 'Review the change on this branch against the plan at <absolute plan path>. Run git diff main...HEAD. Do not modify files, commit, or move HEAD. Look for bugs, missing tests, and departures from the plan; run the tests. Send me a message that starts with "verdict: approve" or "verdict: changes requested", then each comment with file and line.'
+vibest run [<harness>] --issue <n> --title 'Review <topic>' --worktree <implementer id> --split <implementer id> -- 'Review the change on this branch against the plan at <absolute plan path>. Run git diff main...HEAD. Do not modify files, commit, or move HEAD. Look for bugs, missing tests, and departures from the plan; run the tests. Send me a message that starts with "verdict: approve" or "verdict: changes requested", then each comment with file and line.'
 ```
 
-Its session id is `<reviewer id>`. Set `vibest task update <n> --status in_review`.
+Its session id is `<reviewer id>`. Set `vibest issue update <n> --status in_review`.
 
 ## 5. Until approval
 
@@ -54,4 +54,4 @@ One line to the user per review: the number, the verdict, what is being fixed.
 vibest send <implementer id> -- 'The review approved the change. Open a pull request against main with gh pr create. Title: <title>. Body: the plan, the change, and how it was verified. Send me the URL.'
 ```
 
-Give the user the URL, add it to the task (`--add-artifact <url>`), and set `--status done` once it is merged. Then `vibest archive <reviewer id>`. Keep the implementer until the user is done; follow-ups are `vibest send <implementer id> -- '<message>'`.
+Give the user the URL, add it to the issue (`--add-artifact <url>`), and set `--status done` once it is merged. Then `vibest archive <reviewer id>`. Keep the implementer until the user is done; follow-ups are `vibest send <implementer id> -- '<message>'`.

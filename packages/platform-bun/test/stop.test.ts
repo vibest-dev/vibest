@@ -1,5 +1,5 @@
-import { assert, describe, it } from "@effect/vitest"
-import { cliHeaders, connect, protocolHeaders } from "@vibest/client/client"
+import { assert, describe } from "@effect/vitest"
+import { cliHeaders, protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { executionStateOf } from "@vibest/core/database/rows"
 import { Inbox } from "@vibest/core/inbox"
@@ -9,9 +9,7 @@ import { Drain } from "@vibest/core/runtime/drain"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
-import { Layout } from "@vibest/schema/layout"
-import { DaemonHandlers } from "@vibest/server/handlers/daemon"
-import * as Server from "@vibest/server/server"
+import { ServerHandlers } from "@vibest/server/handlers/server"
 import {
   authed,
   CLAUDE,
@@ -20,34 +18,23 @@ import {
   PI,
   FakeProcesses,
   makeRepository,
-  testLayer,
   type TestOptions,
   type TestServices,
   until,
   untilVirtual,
   writeEnd,
 } from "@vibest/testkit/fakes"
-import { asEntry } from "@vibest/testkit/rpc-helpers"
-import { Cause, Deferred, Effect, Exit, Fiber, Layer, Option, type Schema, type Scope, Stream } from "effect"
-
-import * as Platform from "#platform"
+import { asEntry, client, test as rpcTest } from "@vibest/testkit/rpc-helpers"
+import { Cause, Deferred, Effect, Exit, Fiber, Option, type Schema, type Scope, Stream } from "effect"
 
 const INSTANCE = "00000000-0000-4000-8000-000000000001"
-
-const serve = (options: TestOptions = {}) =>
-  Server.layer.pipe(
-    Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-    Layer.provideMerge(Project.layer),
-    Layer.provideMerge(testLayer({ ...options, identity: { instance: INSTANCE } })),
-  )
 
 const test = <E>(
   name: string,
   program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>,
-  options?: TestOptions,
-) => it.effect(name, () => program.pipe(Effect.provide(serve(options))))
+  options: TestOptions = {},
+) => rpcTest(name, program, { ...options, identity: { instance: INSTANCE } })
 
-const client = Effect.flatMap(Layout, (layout) => connect(layout.socket))
 const cli = (repo: string) => Effect.map(client, (c) => authed(c, cliHeaders(repo)))
 
 const errorOf = <A, E>(exit: Exit.Exit<A, E>) =>
@@ -59,7 +46,7 @@ const tagOf = <A, E extends { readonly _tag: string }>(exit: Exit.Exit<A, E>) =>
 const stopFromCli = (repo: string) =>
   Effect.gen(function* () {
     const exit = yield* Effect.exit(
-      (yield* cli(repo))["server.daemon"]["daemon.stop"]({ payload: { instance: INSTANCE } }),
+      (yield* cli(repo))["server.server"]["daemon.stop"]({ payload: { instance: INSTANCE } }),
     )
 
     if (Exit.isSuccess(exit)) return "accepted" as const
@@ -68,7 +55,7 @@ const stopFromCli = (repo: string) =>
     return e?._tag === "DaemonBusy" ? e.blockers : (e?._tag ?? "defect")
   })
 
-const shutdownDone = Effect.flatMap(DaemonHandlers.Shutdown, Deferred.isDone)
+const shutdownDone = Effect.flatMap(ServerHandlers.Shutdown, Deferred.isDone)
 const draining = Effect.flatMap(Drain.Service, (d) => until(d.phase, (p) => p === "draining"))
 
 const stopOnceIdle = (repo: string) =>
@@ -103,7 +90,7 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
     if (harness === "claude") yield* sessionStore.noteConversation(sessionId, "claude-session")
     const c = authed(raw, sessionHeaders({ sessionId, repositoryRoot: repo, projectId: String(projectId) }))
 
-    const { id: worker } = yield* c["server.session"]["session.spawn"]({
+    const { id: worker } = yield* c["server.session"]["session.run"]({
       payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
     })
 
@@ -123,7 +110,7 @@ const idleMainWithWorker = (repo: string, harness: "pi" | "claude") =>
     }
   })
 
-describe("Daemon.Stop over a real unix socket: only vibestd's own operations block it; agents keep running and queued messages stay for the next vibestd", () => {
+describe("daemon.stop over a real unix socket: only vibestd's own operations block it; agents keep running and queued messages stay for the next vibestd", () => {
   test(
     "the command line only, for this vibestd's instance; once accepted, no change is admitted, settlement included",
     Effect.gen(function* () {
@@ -133,13 +120,13 @@ describe("Daemon.Stop over a real unix socket: only vibestd's own operations blo
       assert.strictEqual(
         tagOf(
           yield* Effect.exit(
-            authed(raw, cliHeaders(repo))["server.daemon"]["daemon.stop"]({ payload: { instance: "another" } }),
+            authed(raw, cliHeaders(repo))["server.server"]["daemon.stop"]({ payload: { instance: "another" } }),
           ),
         ),
         "WrongInstance",
       )
       assert.strictEqual(
-        tagOf(yield* Effect.exit(c["server.daemon"]["daemon.stop"]({ payload: { instance: INSTANCE } }))),
+        tagOf(yield* Effect.exit(c["server.server"]["daemon.stop"]({ payload: { instance: INSTANCE } }))),
         "Forbidden",
       )
       assert.isFalse(yield* shutdownDone)
@@ -150,7 +137,7 @@ describe("Daemon.Stop over a real unix socket: only vibestd's own operations blo
       assert.strictEqual(
         tagOf(
           yield* Effect.exit(
-            user["server.session"]["session.spawn"]({
+            user["server.session"]["session.run"]({
               payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "x" },
             }),
           ),
@@ -231,7 +218,7 @@ describe("Daemon.Stop over a real unix socket: only vibestd's own operations blo
       const spawner = yield* asEntry(yield* client, repo)
       const held = yield* herdr.hold("open")
 
-      const { id } = yield* spawner["server.session"]["session.spawn"]({
+      const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: "work" },
       })
 
@@ -250,7 +237,7 @@ describe("Daemon.Stop over a real unix socket: only vibestd's own operations blo
         "DaemonStopping",
       )
       const refused = yield* joinAdvancingClock(stopping)
-      assert.include(JSON.stringify(refused), `spawn ${id}`)
+      assert.include(JSON.stringify(refused), `start ${id}`)
       assert.strictEqual(yield* (yield* Drain.Service).phase, "open")
       assert.isFalse(yield* shutdownDone)
       yield* held.release()
@@ -265,7 +252,7 @@ describe("Daemon.Stop over a real unix socket: only vibestd's own operations blo
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
       const held = yield* herdr.hold("open")
-      yield* (yield* asEntry(yield* client, repo))["server.session"]["session.spawn"]({
+      yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -288,7 +275,7 @@ describe("Daemon.Stop over a real unix socket: only vibestd's own operations blo
       const repo = yield* makeRepository
       const raw = yield* client
 
-      const { id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.spawn"]({
+      const { id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},
@@ -352,7 +339,7 @@ describe("Daemon.Stop over a real unix socket: only vibestd's own operations blo
       const sessions = yield* Session.Service
       const repo = yield* makeRepository
 
-      const { id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.spawn"]({
+      const { id } = yield* (yield* asEntry(yield* client, repo))["server.session"]["session.run"]({
         payload: {
           agent: "general",
           callerEnv: {},

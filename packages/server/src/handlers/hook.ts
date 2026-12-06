@@ -1,4 +1,4 @@
-import { Integration } from "@vibest/core/harness/integration"
+import { type HookCaller, Integration } from "@vibest/core/harness/integration"
 import { Harnesses, unprovided } from "@vibest/core/harness/registry"
 import { guardInputOf } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
@@ -38,6 +38,23 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
         return { row, adapter }
       })
 
+    const reported = <E>(
+      harness: string,
+      request: HttpServerRequest.HttpServerRequest,
+      report: (who: HookCaller, body: string) => Effect.Effect<unknown, E>,
+    ) =>
+      Effect.gen(function* () {
+        const read = reader(request.headers)
+        const id = read(SESSION_HEADER)
+
+        if (id === undefined) return HttpServerResponse.empty({ status: 204 })
+        yield* noteOpen(sessionStore, read, id)
+        const body = yield* request.text.pipe(Effect.orElseSucceed(() => ""))
+        const answer = yield* report({ id, harness, process: processOf(read) }, body)
+
+        return answer === undefined ? HttpServerResponse.empty({ status: 204 }) : HttpServerResponse.jsonUnsafe(answer)
+      })
+
     return handlers
       .handle("hook.ready", ({ payload: { pid, conversation } }) =>
         Effect.gen(function* () {
@@ -60,31 +77,9 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
           return current === undefined ? {} : { process: current }
         }),
       )
-      .handleRaw("hook.prompt", ({ params: { harness }, request }) =>
-        Effect.gen(function* () {
-          const read = reader(request.headers)
-          const id = read(SESSION_HEADER)
-
-          if (id === undefined) return HttpServerResponse.empty({ status: 204 })
-          yield* noteOpen(sessionStore, read, id)
-          const body = yield* request.text.pipe(Effect.orElseSucceed(() => ""))
-          yield* integration.prompt({ id, harness, process: processOf(read) }, body)
-
-          return HttpServerResponse.empty({ status: 204 })
-        }),
-      )
+      .handleRaw("hook.prompt", ({ params: { harness }, request }) => reported(harness, request, integration.prompt))
       .handleRaw("hook.executionEnd", ({ params: { harness }, request }) =>
-        Effect.gen(function* () {
-          const read = reader(request.headers)
-          const id = read(SESSION_HEADER)
-
-          if (id === undefined) return HttpServerResponse.empty({ status: 204 })
-          yield* noteOpen(sessionStore, read, id)
-          const body = yield* request.text.pipe(Effect.orElseSucceed(() => ""))
-          yield* integration.executionEnd({ id, harness, process: processOf(read) }, body)
-
-          return HttpServerResponse.empty({ status: 204 })
-        }),
+        reported(harness, request, integration.executionEnd),
       )
       .handleRaw("hook.guard", ({ params: { harness }, request }) =>
         Effect.gen(function* () {

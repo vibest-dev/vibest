@@ -2,24 +2,28 @@ import { NoSuchSession } from "@vibest/schema/session"
 import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, HttpApiSchema, OpenApi } from "effect/http-api"
 
+import { described } from "../endpoint.ts"
 import { Forbidden } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 import { BooleanFromQuery, NonNegativeIntFromQuery, StoredEvent } from "../schemas.ts"
 
-export const EventGroup = HttpApiGroup.make("server.event")
-  .add(
-    HttpApiEndpoint.get("event.subscribe", "/api/event", {
-      query: Schema.Struct({
-        session: Schema.optional(Schema.String),
-        after: Schema.optional(NonNegativeIntFromQuery),
-        follow: Schema.optional(BooleanFromQuery),
-      }),
-      success: HttpApiSchema.StreamSse({ data: StoredEvent, keepAlive: "15 seconds" }),
-      error: [Forbidden, NoSuchSession],
-    })
-      .middleware(UserMiddleware)
-      .annotateMerge(OpenApi.annotations({ identifier: "event.subscribe", summary: "Subscribe to event log" })),
-  )
+const endpoints = HttpApiGroup.make("server.event").add(
+  HttpApiEndpoint.get("event.subscribe", "/api/event", {
+    query: Schema.Struct({
+      session: Schema.optional(Schema.String),
+      after: Schema.optional(NonNegativeIntFromQuery),
+      follow: Schema.optional(BooleanFromQuery),
+    }),
+    success: HttpApiSchema.StreamSse({ data: StoredEvent, keepAlive: "15 seconds" }),
+    error: [Forbidden, NoSuchSession],
+  })
+    .middleware(UserMiddleware)
+    .pipe(described("Subscribe to event log", "user")),
+)
+
+export type EventEndpoint = HttpApiGroup.Endpoints<typeof endpoints>
+
+export const EventGroup = endpoints
   .middleware(CallerMiddleware)
   .middleware(ProtocolMiddleware)
   .annotateMerge(OpenApi.annotations({ title: "event" }))

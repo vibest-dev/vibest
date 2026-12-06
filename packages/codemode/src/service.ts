@@ -1,8 +1,9 @@
 import { CodeMode } from "@vibest/schema/codemode"
 import { SchemaType } from "@vibest/util/schema-type"
 import { Context, Effect, Layer, Option, Predicate, Result, type Schema } from "effect"
-import { Host, parseProgram, Runtime, type Diagnostic, type Json } from "psychoscript/effect"
+import { Host, Runtime, type Diagnostic, type Json } from "psychoscript/effect"
 
+import { checkToolCalls } from "./check.ts"
 import { renderDeclarations, type DeclarationTool } from "./declarations.ts"
 
 export * as CodeModeRuntime from "./service.ts"
@@ -67,7 +68,7 @@ export interface ExecuteInput {
 
 export interface Interface {
   readonly execute: (input: ExecuteInput) => Effect.Effect<CodeMode.ExecutionResult>
-  readonly checkSyntax: (code: string) => Result.Result<void, string>
+  readonly checkToolCalls: typeof checkToolCalls
   readonly renderDeclarations: (tools: ReadonlyArray<DeclarationTool>) => string
 }
 
@@ -77,14 +78,6 @@ const clampLimit = (value: number | undefined, fallback: number, max: number): n
   if (value === undefined || !Number.isFinite(value)) return fallback
 
   return Math.min(max, Math.max(1, Math.floor(value)))
-}
-
-export const checkSyntax = (code: string): Result.Result<void, string> => {
-  const parsed = parseProgram(code)
-
-  if (!parsed.ok) return Result.fail(parsed.error.message)
-
-  return Result.succeed(undefined)
 }
 
 const mapErrorKind = (kind: string): CodeMode.ErrorKind => {
@@ -259,18 +252,21 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
             const toolPath = `${server}.${toolName}`
             const startedAt = performance.now()
 
+            const record = (status: "ok" | "error") =>
+              calls.push({
+                server,
+                tool: toolName,
+                path: toolPath,
+                status,
+                durationMs: Math.max(0, performance.now() - startedAt),
+              })
+
             if (input.allowTool) {
               const decision = input.allowTool(toolPath)
 
               if (Result.isFailure(decision)) {
                 policyViolation = decision.failure
-                calls.push({
-                  server,
-                  tool: toolName,
-                  path: toolPath,
-                  status: "error",
-                  durationMs: Math.max(0, performance.now() - startedAt),
-                })
+                record("error")
 
                 return yield* Effect.fail(Host.fail("ForbiddenTool", decision.failure))
               }
@@ -280,13 +276,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 
             if (toolCallCount > maxToolCalls) {
               toolLimitViolation = `Execution exceeded maximum tool calls limit (${maxToolCalls})`
-              calls.push({
-                server,
-                tool: toolName,
-                path: toolPath,
-                status: "error",
-                durationMs: Math.max(0, performance.now() - startedAt),
-              })
+              record("error")
 
               return yield* Effect.fail(Host.fail("ToolCallLimit", toolLimitViolation))
             }
@@ -294,13 +284,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
             const argsOption = rawArgs === undefined ? Option.some(undefined) : CodeMode.decodeJsonOption(rawArgs)
 
             if (Option.isNone(argsOption)) {
-              calls.push({
-                server,
-                tool: toolName,
-                path: toolPath,
-                status: "error",
-                durationMs: Math.max(0, performance.now() - startedAt),
-              })
+              record("error")
 
               return yield* Effect.fail(Host.fail("TypeError", "Tool arguments are not valid JSON"))
             }
@@ -310,15 +294,14 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
               : input.callTool!(server, toolName, argsOption.value)
 
             const outcome = yield* Effect.result(callEffect)
-            const durationMs = Math.max(0, performance.now() - startedAt)
 
             if (Result.isFailure(outcome)) {
-              calls.push({ server, tool: toolName, path: toolPath, status: "error", durationMs })
+              record("error")
 
               return yield* Effect.fail(Host.fail("ToolError", outcome.failure.message))
             }
 
-            calls.push({ server, tool: toolName, path: toolPath, status: "ok", durationMs })
+            record("ok")
 
             return outcome.success
           }),
@@ -433,7 +416,7 @@ const execute = Effect.fn("CodeModeRuntime.execute")(function* (
 export const make = (): Effect.Effect<Interface> =>
   Effect.succeed({
     execute,
-    checkSyntax,
+    checkToolCalls,
     renderDeclarations,
   })
 

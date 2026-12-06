@@ -92,7 +92,7 @@ const EXIT_WAIT = Duration.seconds(1)
 export const REPAIR_PAUSE = Duration.seconds(30)
 
 const cannotShow = (name: string, kind: string) =>
-  `${name}'s ${kind} agents cannot be shown here; vibest peek <id> --machine ${name} reads them`
+  `${name}'s ${kind} agents cannot be shown here; vibest peek <id> reads them`
 
 const shownKind = (here: ReadonlyArray<{ readonly id: string; readonly name?: string }>, kind: string) =>
   here.find((runtime) => runtime.id === kind)?.name ?? kind
@@ -458,7 +458,7 @@ const make = Effect.gen(function* () {
       )
 
       const failed = (e: { readonly message: string }) => new MachineDown({ message: e.message })
-      const ping = yield* opening(client["server.daemon"]["daemon.ping"]()).pipe(Effect.mapError(failed))
+      const ping = yield* opening(client["server.server"]["daemon.ping"]()).pipe(Effect.mapError(failed))
 
       if (ping.protocol !== PROTOCOL)
         return yield* new MachineDown({
@@ -480,11 +480,14 @@ const make = Effect.gen(function* () {
       }
     })
 
+  const ack = (link: Link, id: string) =>
+    withHeaders(link.client["server.remote"]["remote.ack"]({ payload: { ids: [id] } }), remoteHeaders(self.id))
+
   const receive = (row: MachineRow, link: Link, item: OutboxItem) =>
     Effect.gen(function* () {
       const name = (yield* remoteStore.nameForRemote(row.remoteId)) ?? row.name
       const sender = item.session
-      const content = `${item.content}${item.cut ? `… (full text: vibest result ${sender} --machine ${name})` : ""}`
+      const content = `${item.content}${item.cut ? `… (full text: vibest result ${sender})` : ""}`
       const from = { machine: name, ...(item.from ?? { session: item.session }) }
       const sep = item.recipient.indexOf(":")
 
@@ -509,10 +512,7 @@ const make = Effect.gen(function* () {
           )
 
           if (Predicate.isTagged(outcome, "Success")) {
-            yield* withHeaders(
-              link.client["server.remote"]["remote.ack"]({ payload: { ids: [item.id] } }),
-              remoteHeaders(self.id),
-            )
+            yield* ack(link, item.id)
 
             return
           }
@@ -521,10 +521,7 @@ const make = Effect.gen(function* () {
 
           if (Predicate.isTagged(err, "NoSuchSession") || Predicate.isTagged(err, "Forbidden")) {
             yield* Effect.logWarning(`${name}: dropped relayed ${item.kind} for ${targetSessionId}: ${err.message}`)
-            yield* withHeaders(
-              link.client["server.remote"]["remote.ack"]({ payload: { ids: [item.id] } }),
-              remoteHeaders(self.id),
-            )
+            yield* ack(link, item.id)
 
             return
           }
@@ -538,10 +535,7 @@ const make = Effect.gen(function* () {
 
         if (targetMachine !== undefined) return
         yield* Effect.logWarning(`${name}: dropped a ${item.kind} for unknown remote ${targetRemoteId}`)
-        yield* withHeaders(
-          link.client["server.remote"]["remote.ack"]({ payload: { ids: [item.id] } }),
-          remoteHeaders(self.id),
-        )
+        yield* ack(link, item.id)
 
         return
       }
@@ -559,10 +553,7 @@ const make = Effect.gen(function* () {
         yield* Effect.logWarning(
           `${name}: dropped a ${item.kind} for session ${item.recipient}, which this vibestd does not have`,
         )
-      yield* withHeaders(
-        link.client["server.remote"]["remote.ack"]({ payload: { ids: [item.id] } }),
-        remoteHeaders(self.id),
-      )
+      yield* ack(link, item.id)
     })
 
   type First = {
@@ -757,6 +748,41 @@ const make = Effect.gen(function* () {
       })
     })
 
+  type Needs = { readonly capability: string; readonly message: string }
+
+  const gate = (name: string, link: Link, needs: Needs | undefined) =>
+    needs === undefined || link.capabilities[needs.capability] === true
+      ? Effect.succeed(link)
+      : Effect.fail(new MachineIncompatible({ machine: name, message: needs.message }))
+
+  const askLink = <A, E>(
+    link: Link,
+    f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
+    project?: string,
+    by?: string,
+  ) => link.call(withHeaders(f(link.client), remoteHeaders(self.id, project, by)))
+
+  const link = Effect.fn("Machines.link")(function* (name: string) {
+    if ((yield* remoteStore.machineNamed(name)) === undefined)
+      return yield* new UnknownMachine({
+        machine: name,
+        machines: (yield* remoteStore.machines).map((row) => row.name),
+      })
+    const entry = entries.get(name)
+
+    if (entry?.state === "connected" && entry.link !== undefined) return entry.link
+
+    return yield* unavailable(name, entry)
+  })
+
+  const capable = (name: string, needs?: Needs) => Effect.flatMap(link(name), (found) => gate(name, found, needs))
+
+  const ask = <A, E>(
+    name: string,
+    f: (client: PipeClient) => Effect.Effect<A, E | LineError>,
+    options: { readonly project?: string; readonly by?: string; readonly needs?: Needs } = {},
+  ) => Effect.flatMap(capable(name, options.needs), (found) => askLink(found, f, options.project, options.by))
+
   return {
     add: Effect.fn("Machines.add")(function* (name: string, target: string) {
       const problem = nameProblem(name) ?? targetProblem(target)
@@ -890,50 +916,27 @@ const make = Effect.gen(function* () {
     }),
 
     reading: Effect.fn("Machines.reading")(function* (name: string) {
-      const row = yield* remoteStore.machineNamed(name)
+      const link = yield* capable(name, {
+        capability: "load",
+        message: `${name} runs a vibestd that cannot read its load; run vibest update there`,
+      })
 
-      if (row === undefined)
-        return yield* new UnknownMachine({
-          machine: name,
-          machines: (yield* remoteStore.machines).map((known) => known.name),
-        })
-      const entry = entries.get(name)
-      const link = entry?.state === "connected" ? entry.link : undefined
-
-      if (link === undefined) return yield* unavailable(name, entry)
-
-      if (link.capabilities.load !== true)
-        return yield* new MachineIncompatible({
-          machine: name,
-          message: `${name} runs a vibestd that cannot read its load; run vibest update there`,
-        })
-
-      return yield* link
-        .call(withHeaders(link.client["server.machine"]["machine.load"]({ query: {} }), remoteHeaders(self.id)))
-        .pipe(
-          Effect.catchTag("NoSuchSession", (e) =>
-            Effect.fail(new MachineUnavailable({ machine: name, message: e.message })),
-          ),
-          Effect.timeoutOrElse({
-            duration: LOAD_TIMEOUT,
-            orElse: () =>
-              Effect.fail(new MachineUnavailable({ machine: name, message: `${name} did not answer in 3 s` })),
-          }),
-        )
+      return yield* askLink(link, (client) => client["server.machine"]["machine.load"]({ query: {} })).pipe(
+        Effect.catchTag("NoSuchSession", (e) =>
+          Effect.fail(new MachineUnavailable({ machine: name, message: e.message })),
+        ),
+        Effect.timeoutOrElse({
+          duration: LOAD_TIMEOUT,
+          orElse: () =>
+            Effect.fail(new MachineUnavailable({ machine: name, message: `${name} did not answer in 3 s` })),
+        }),
+      )
     }),
 
-    link: Effect.fn("Machines.link")(function* (name: string) {
-      if ((yield* remoteStore.machineNamed(name)) === undefined)
-        return yield* new UnknownMachine({
-          machine: name,
-          machines: (yield* remoteStore.machines).map((row) => row.name),
-        })
-      const entry = entries.get(name)
-
-      if (entry?.state === "connected" && entry.link !== undefined) return entry.link
-
-      return yield* unavailable(name, entry)
-    }),
+    link,
+    ask,
+    askLink,
+    capable,
   }
 })
 

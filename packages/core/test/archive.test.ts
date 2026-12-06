@@ -42,7 +42,7 @@ const workingSession = Effect.gen(function* () {
   const herdr = yield* FakeRuntime
   const repo = yield* makeRepository
 
-  const { id } = yield* sessions.spawn({
+  const { id } = yield* sessions.run({
     agent: "general",
     machine: { id: "local" },
     root: repo,
@@ -63,7 +63,7 @@ const workingSession = Effect.gen(function* () {
   const row = (yield* sessionStore.getSession(id))!
   const worktree = yield* sessionStore.sessionDirectory(row.id)
 
-  if (worktree === undefined) return yield* Effect.die(`spawned ${id} has no worktree path`)
+  if (worktree === undefined) return yield* Effect.die(`session ${id} has no worktree path`)
 
   return { id, repo, pane, sessions, sessionStore, herdr, worktree, rules: yield* systemPromptFile(id) }
 })
@@ -335,7 +335,7 @@ describe.concurrent("vibest archive: process proof", () => {
       assert.lengthOf(
         (yield* herdr.callsTo("send")).filter((c: { keys?: ReadonlyArray<string> }) => c.keys),
         1,
-        "one key press, the interrupt; the spawn's prompt text is a send without keys",
+        "one key press, the interrupt; the run's prompt text is a send without keys",
       )
       const row = (yield* sessionStore.getSession(id))!
       assert.strictEqual(row.status, "unknown")
@@ -510,6 +510,21 @@ describe.concurrent("Processes", () => {
   })
 
   layer(Platform.services)((it) => {
+    const probingProcesses = Effect.gen(function* () {
+      return yield* Processes.Service
+    }).pipe(
+      Effect.provide(
+        processesOn({
+          liveness: Platform.liveness,
+          terminate: () => {
+            throw new Error("this test must not signal a process")
+          },
+          pid: 1,
+          uid: undefined,
+        }),
+      ),
+    )
+
     it.effect(
       "ps names the recorded process, the shell that parents it and that process's child, and not the shell's other child",
       () =>
@@ -520,20 +535,7 @@ describe.concurrent("Processes", () => {
           const sleepPid = Number((yield* shell.stdout.pipe(Stream.decodeText, Stream.take(1), Stream.mkString)).trim())
           const shellPid = Number(shell.pid)
 
-          const processes = yield* Effect.gen(function* () {
-            return yield* Processes.Service
-          }).pipe(
-            Effect.provide(
-              processesOn({
-                liveness: Platform.liveness,
-                terminate: () => {
-                  throw new Error("this test must not signal a process")
-                },
-                pid: 1,
-                uid: undefined,
-              }),
-            ),
-          )
+          const processes = yield* probingProcesses
 
           const tree = yield* processes.tree(sleepPid)
           assert.deepStrictEqual(
@@ -580,20 +582,7 @@ describe.concurrent("Processes", () => {
           yield* Effect.addFinalizer(() => child.kill().pipe(Effect.ignore))
           const pid = Number(child.pid)
 
-          const processes = yield* Effect.gen(function* () {
-            return yield* Processes.Service
-          }).pipe(
-            Effect.provide(
-              processesOn({
-                liveness: Platform.liveness,
-                terminate: () => {
-                  throw new Error("this test must not signal a process")
-                },
-                pid: 1,
-                uid: undefined,
-              }),
-            ),
-          )
+          const processes = yield* probingProcesses
 
           assert.strictEqual(yield* processes.liveness(pid), "alive")
 

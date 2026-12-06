@@ -16,11 +16,11 @@ use vibest::commands::default::{
     caller_env_from_os, resolve_running, run_default_with,
 };
 use vibest::commands::onboard::saved_setting_in;
-use vibest_api_types::{
+use vibest_api::types::{
     DaemonPingResponseUpdate, PROTOCOL, PingResult, SessionAttachResponseRunning,
 };
 
-use self::fixture::{BIN, MockDaemon, MockUi, TempDir, env_in};
+use self::fixture::{BIN, MockServer, MockUi, TempDir, env_in};
 
 fn sample_ping(agents_cap: bool, latest_update: Option<&str>) -> PingResult {
     let mut caps = BTreeMap::new();
@@ -105,7 +105,7 @@ async fn default_attach_to_claim_flow_moves_session_chdirs_and_prints_notices() 
     let seen: Arc<Mutex<Vec<(String, Value)>>> = Arc::new(Mutex::new(Vec::new()));
     let seen_clone = Arc::clone(&seen);
 
-    let daemon = MockDaemon::start(
+    let server = MockServer::start(
         &dir.0,
         Arc::new(move |_, path, body| {
             let parsed: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
@@ -165,7 +165,7 @@ async fn default_attach_to_claim_flow_moves_session_chdirs_and_prints_notices() 
     let mut ui = MockUi::new(true, "1\n");
 
     let outcome = run_default_with(
-        &daemon.client(),
+        &server.client(),
         &ping,
         &DefaultCommand::default(),
         &mut ui,
@@ -215,7 +215,7 @@ async fn default_attach_to_launch_flow_handles_detach_and_hc_attach_command() {
     fs::write(&hc_path, "#!/bin/sh\n").expect("write hc");
     fs::set_permissions(&hc_path, fs::Permissions::from_mode(0o755)).expect("chmod hc");
 
-    let daemon = MockDaemon::start(
+    let server = MockServer::start(
         &dir.0,
         Arc::new(|_, path, _| match path {
             "/api/session/attach" => (
@@ -262,7 +262,7 @@ async fn default_attach_to_launch_flow_handles_detach_and_hc_attach_command() {
         ..DefaultCommand::default()
     };
     let detach_outcome =
-        run_default_with(&daemon.client(), &ping, &detach_cmd, &mut detach_ui, &ctx)
+        run_default_with(&server.client(), &ping, &detach_cmd, &mut detach_ui, &ctx)
             .await
             .expect("detach succeeds");
     assert_eq!(detach_outcome, EntryOutcome::Done);
@@ -281,7 +281,7 @@ async fn default_attach_to_launch_flow_handles_detach_and_hc_attach_command() {
 
     let mut attach_ui = MockUi::new(true, "");
     let attach_outcome = run_default_with(
-        &daemon.client(),
+        &server.client(),
         &ping,
         &DefaultCommand::default(),
         &mut attach_ui,
@@ -311,7 +311,7 @@ async fn default_no_runtime_detected_falls_back_to_choose_runtime_and_harness() 
     let launch_payloads: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
     let launch_clone = Arc::clone(&launch_payloads);
 
-    let daemon = MockDaemon::start(
+    let server = MockServer::start(
         &dir.0,
         Arc::new(move |method, path, body| match (method, path) {
             ("POST", "/api/session/attach") => {
@@ -384,7 +384,7 @@ async fn default_no_runtime_detected_falls_back_to_choose_runtime_and_harness() 
 
     let mut non_tty = MockUi::new(false, "");
     let err = run_default_with(
-        &daemon.client(),
+        &server.client(),
         &ping,
         &DefaultCommand::default(),
         &mut non_tty,
@@ -396,7 +396,7 @@ async fn default_no_runtime_detected_falls_back_to_choose_runtime_and_harness() 
 
     let mut ui = MockUi::new(true, "2\ny\n2\ny\n");
     let outcome = run_default_with(
-        &daemon.client(),
+        &server.client(),
         &ping,
         &DefaultCommand::default(),
         &mut ui,
@@ -422,7 +422,7 @@ async fn default_no_runtime_detected_falls_back_to_choose_runtime_and_harness() 
 #[tokio::test]
 async fn default_refusals_and_binary_execution_without_cli_fallback() {
     let dir = TempDir::new("refusals");
-    let daemon = MockDaemon::start(
+    let server = MockServer::start(
         &dir.0,
         Arc::new(|method, path, _| match (method, path) {
             ("GET", "/api/daemon/ping") => (
@@ -457,7 +457,7 @@ async fn default_refusals_and_binary_execution_without_cli_fallback() {
 
     let no_agent_ping = sample_ping(false, None);
     let agent_err = run_default_with(
-        &daemon.client(),
+        &server.client(),
         &no_agent_ping,
         &DefaultCommand {
             agent: Some("reviewer".to_string()),
@@ -472,7 +472,7 @@ async fn default_refusals_and_binary_execution_without_cli_fallback() {
 
     let ok_ping = sample_ping(true, None);
     let session_err = run_default_with(
-        &daemon.client(),
+        &server.client(),
         &ok_ping,
         &DefaultCommand {
             session: Some("work".to_string()),
@@ -486,7 +486,7 @@ async fn default_refusals_and_binary_execution_without_cli_fallback() {
     assert!(session_err.contains("--session work names a runtime's session"));
 
     let tty_err = run_default_with(
-        &daemon.client(),
+        &server.client(),
         &ok_ping,
         &DefaultCommand::default(),
         &mut MockUi::new(false, ""),
@@ -500,7 +500,7 @@ async fn default_refusals_and_binary_execution_without_cli_fallback() {
     let agent_out = Command::new(BIN)
         .env("VIBEST_HOME", &dir.0)
         .env("VIBEST_SESSION_ID", "ses_agent")
-        .env("VIBEST_DAEMON_EXEC", &missing_cli)
+        .env("VIBEST_SERVER_EXEC", &missing_cli)
         .output()
         .await
         .expect("run vibest as agent");
@@ -515,7 +515,7 @@ async fn default_refusals_and_binary_execution_without_cli_fallback() {
         .env("VIBEST_HOME", &dir.0)
         .env_remove("VIBEST_SESSION_ID")
         .env("VIBEST_NO_UPDATE_CHECK", "1")
-        .env("VIBEST_DAEMON_EXEC", &missing_cli)
+        .env("VIBEST_SERVER_EXEC", &missing_cli)
         .output()
         .await
         .expect("run bare vibest non-interactive");

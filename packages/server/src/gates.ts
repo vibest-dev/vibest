@@ -18,7 +18,6 @@ import {
 } from "@vibest/protocol/middleware"
 import {
   CALLER_HEADER,
-  CWD_HEADER,
   HARNESS_HEADER,
   HARNESS_SESSION_HEADER,
   PLUGIN_VERSION_HEADER,
@@ -31,7 +30,6 @@ import {
   REMOTE_HEADER,
   REMOTE_PROJECT_HEADER,
   REPOSITORY_HEADER,
-  RUNTIME_HEADER,
   SESSION_HEADER,
 } from "@vibest/protocol/protocol"
 import { ID, SessionPrefix } from "@vibest/schema/id"
@@ -91,8 +89,7 @@ const noteConversation = (sessionStore: SessionStore.Interface, read: Read, row:
 
     if (!conversation || read(HARNESS_HEADER) !== row.harness) return
 
-    if (yield* sessionStore.noteConversation(row.id, conversation, processOf(read)))
-      yield* Effect.logInfo(`session ${row.id} is in conversation ${conversation}`)
+    yield* sessionStore.noteConversation(row.id, conversation, processOf(read))
   })
 
 type IdentityRow = NonNullable<Effect.Success<ReturnType<SessionStore.Interface["sessionIdentity"]>>>
@@ -236,14 +233,6 @@ export const integrationOf = (read: Read) => {
   return { version, protocol: Number.isFinite(protocol) ? protocol : 0 }
 }
 
-const safeDecodeUri = (value: string) => {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
-
 const noteIntegration = (sessionStore: SessionStore.Interface, read: Read): Effect.Effect<void> =>
   Effect.gen(function* () {
     const sessionId = read(SESSION_HEADER)
@@ -251,16 +240,7 @@ const noteIntegration = (sessionStore: SessionStore.Interface, read: Read): Effe
 
     if (!sessionId || !integration) return
 
-    if (yield* sessionStore.noteIntegration(sessionId, integration, processOf(read)))
-      yield* Effect.logInfo(
-        `session ${sessionId} runs integration ${integration.version} (protocol ${integration.protocol})`,
-      ).pipe(
-        Effect.annotateLogs({
-          harness: read(HARNESS_HEADER) ?? "",
-          cwd: safeDecodeUri(read(CWD_HEADER) ?? ""),
-          runtime: read(RUNTIME_HEADER) ?? "",
-        }),
-      )
+    yield* sessionStore.noteIntegration(sessionId, integration, processOf(read))
   })
 
 export const ProtocolMiddlewareLive = Layer.effect(
@@ -305,6 +285,13 @@ export const CallerMiddlewareLive = Layer.effect(
 )
 
 export const userRefused = (method: string) => `only the user runs ${method}`
+
+export const askedHere = (method: string, things: string) =>
+  Effect.flatMap(HttpServerRequest.HttpServerRequest, (request) =>
+    reader(request.headers)(CALLER_HEADER) === "remote"
+      ? Effect.fail(new Forbidden({ method, message: `a remote asks for this machine's ${things} only` }))
+      : Effect.void,
+  )
 
 export const CallerGuardsLive = Layer.mergeAll(
   Layer.succeed(

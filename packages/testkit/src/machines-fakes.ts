@@ -3,34 +3,27 @@ import stream from "node:stream"
 import { cliHeaders, connect, withHeaders } from "@vibest/client/client"
 import { stdioSocket } from "@vibest/client/pipe"
 import type { SocketConnector } from "@vibest/client/socket-connector"
+import type { Bus } from "@vibest/core/bus"
 import { senderOfRow, type SenderSql } from "@vibest/core/database/rows"
 import { Identity } from "@vibest/core/identity"
 import { InboxStore } from "@vibest/core/inbox/store"
-import { Project } from "@vibest/core/project"
 import { ProjectStore } from "@vibest/core/project/store"
 import { RemoteStore } from "@vibest/core/remote/store"
-import type { SpawnInput, Session } from "@vibest/core/session"
+import type { RunInput, Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import * as Platform from "@vibest/platform-bun/bun"
 import { servePipe } from "@vibest/platform-bun/pipe-server"
 import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { Sender } from "@vibest/schema/event"
-import { randomId } from "@vibest/schema/id"
 import { Layout } from "@vibest/schema/layout"
 import type { Machines } from "@vibest/server/machine/machines"
-import * as Server from "@vibest/server/server"
 import { Cause, Clock, Deferred, Effect, Exit, Layer, Option, Predicate, Schema, Stream } from "effect"
 import * as Socket from "effect/socket/Socket"
 import { SqlClient } from "effect/sql"
 
-import { FakeGit, newSessionId, tempDirectory, testLayer, type TestOptions, until } from "./fakes.ts"
+import { FakeGit, newSessionId, tempDirectory, type TestOptions, until } from "./fakes.ts"
+import { served } from "./rpc-helpers.ts"
 
-export const served = (options?: TestOptions) =>
-  Server.layer.pipe(
-    Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
-    Layer.provideMerge(Project.layer),
-    Layer.provideMerge(testLayer(options)),
-  )
+export { served }
 
 type Pipes = {
   readonly cut: Effect.Effect<void>
@@ -156,36 +149,47 @@ export const peerSession = {
   executionPromptedAt: 0,
 }
 
-export const fakeSpawns =
-  (spawns: Array<SpawnInput>, terminal: (input: SpawnInput, id: string) => string = () => "") =>
-  (sessions: Session.Interface, sessionStore: SessionStore.Interface) => ({
+export const fakeRuns =
+  (runs: Array<RunInput>, terminal: (input: RunInput, id: string) => string = () => "") =>
+  (sessions: Session.Interface, sessionStore: SessionStore.Interface, bus: Bus.Interface) => ({
     ...sessions,
-    spawn: (input: SpawnInput) =>
+    run: (input: RunInput) =>
       Effect.gen(function* () {
-        spawns.push(input)
-        const id = newSessionId()
+        runs.push(input)
+        const id = input.id ?? newSessionId()
         const at = yield* Clock.currentTimeMillis
         const t = terminal(input, id)
 
-        const inserted = yield* sessionStore.insertSession(
-          {
-            ...peerSession,
-            id,
-            name: input.name,
-            createdAt: at,
-            lastActive: at,
-            runtime: input.runtime ?? peerSession.runtime,
-            terminal: t === "" ? null : { id: t },
-          },
-          input.projectId,
-          {
-            cwd: input.root,
-            task: input.prompt,
-            parentSessionId: input.parentSessionId,
-            request: input.request,
-            origin: input.origin,
-          },
-        )
+        const inserted = yield* bus
+          .transaction(
+            Effect.gen(function* () {
+              const written = yield* sessionStore.insertSession(
+                {
+                  ...peerSession,
+                  id,
+                  name: input.name,
+                  createdAt: at,
+                  lastActive: at,
+                  runtime: input.runtime ?? peerSession.runtime,
+                  terminal: t === "" ? null : { id: t },
+                },
+                input.projectId,
+                {
+                  cwd: input.root,
+                  task: input.prompt,
+                  parentSessionId: input.parentSessionId,
+                  request: input.request,
+                  origin: input.origin,
+                },
+              )
+
+              if (written === true && t === "")
+                yield* sessionStore.startProcess(id, { harness: "pi", runtime: input.runtime ?? peerSession.runtime })
+
+              return written
+            }),
+          )
+          .pipe(Effect.orDie)
 
         const before = Predicate.isObject(inserted) && "id" in inserted ? inserted : undefined
 
@@ -208,11 +212,11 @@ export const REPOSITORY = { origin: REMOTE, head: COMMIT, commits: [COMMIT] }
 
 export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE) =>
   Effect.gen(function* () {
-    const spawns: Array<SpawnInput> = []
+    const runs: Array<RunInput> = []
     const transport = net === undefined ? {} : { transport: net.transport() }
 
     const context = yield* Layer.build(
-      served({ ...transport, ...options, sessions: options.sessions ?? fakeSpawns(spawns) }),
+      served({ ...transport, ...options, sessions: options.sessions ?? fakeRuns(runs) }),
     )
 
     const run = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provideContext(effect, context)
@@ -249,14 +253,23 @@ export const repoStack = (net?: Net, options: TestOptions = {}, remote = REMOTE)
         })
       })
 
-    const spawn = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, request = randomId()) =>
-      call(
-        raw["server.remote"]["remote.spawn"]({
-          payload: { agent: "general", repository: REMOTE, commit: COMMIT, prompt: "do it", request },
-        }),
+    const sync = (call: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E>, session = newSessionId()) =>
+      Effect.map(
+        call(
+          raw["server.remote"]["remote.sessionSync"]({
+            payload: {
+              session,
+              agent: "general",
+              name: "do it",
+              start: { repository: REMOTE, commit: COMMIT },
+              prompt: "do it",
+            },
+          }),
+        ),
+        (answer) => ({ ...answer, session }),
       )
 
-    return { run, db, raw, cli, as, spawn, spawns, directory, project, layout, id: (yield* run(Identity.Service)).id }
+    return { run, db, raw, cli, as, sync, runs, directory, project, layout, id: (yield* run(Identity.Service)).id }
   })
 
 export const entryOn = (stack: Effect.Success<ReturnType<typeof repoStack>>) =>

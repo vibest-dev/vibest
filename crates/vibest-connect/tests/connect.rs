@@ -1,8 +1,7 @@
 use std::collections::HashMap;
-use std::fs;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, RwLock, mpsc};
@@ -10,6 +9,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use vibest_connect::{ConnectError, serve_pipe};
+use vibest_testkit::TempDir;
 
 const PIPE_MAGIC: &[u8; 8] = b"VBHTTP01";
 const FRAME_REQ_HEAD: u8 = 1;
@@ -23,33 +23,6 @@ const FRAME_PING: u8 = 8;
 const FRAME_PONG: u8 = 9;
 
 static SPAWN_GATE: RwLock<()> = RwLock::new(());
-
-struct TempHome(PathBuf);
-
-impl TempHome {
-    fn new(name: &str) -> Self {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
-        let id = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let dir = PathBuf::from(format!("/tmp/vc-it-{}-{name}-{id}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).expect("create temp VIBEST_HOME");
-        Self(dir)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-
-    fn socket_path(&self) -> PathBuf {
-        self.0.join("vibest.sock")
-    }
-}
-
-impl Drop for TempHome {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
-    }
-}
 
 fn wire_frame(kind: u8, stream_id: u32, payload: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(9 + payload.len());
@@ -188,7 +161,7 @@ fn read_http_request(stream: &mut UnixStream) -> Option<ParsedHttpRequest> {
 }
 
 struct TestPipe {
-    home: TempHome,
+    home: TempDir,
     stop: Arc<AtomicBool>,
     server: Option<JoinHandle<()>>,
     child: Child,
@@ -201,8 +174,8 @@ impl TestPipe {
     where
         F: Fn(UnixStream, Arc<AtomicBool>) + Send + Sync + 'static,
     {
-        let home = TempHome::new(name);
-        let listener = UnixListener::bind(home.socket_path()).expect("bind");
+        let home = TempDir::new(name);
+        let listener = UnixListener::bind(home.join("vibest.sock")).expect("bind");
         let stop = Arc::new(AtomicBool::new(false));
         let server_stop = Arc::clone(&stop);
         let handler = Arc::new(on_conn);
@@ -314,12 +287,12 @@ impl Drop for TestPipe {
 }
 
 #[test]
-fn missing_socket_returns_daemon_unavailable_without_stdout() {
-    let home = TempHome::new("enoent");
+fn missing_socket_returns_server_unavailable_without_stdout() {
+    let home = TempDir::new("enoent");
     let mut stdout = Vec::new();
-    match serve_pipe(&home.socket_path(), &b""[..], &mut stdout) {
-        Err(ConnectError::DaemonUnavailable(err)) => assert_eq!(err.kind(), ErrorKind::NotFound),
-        other => panic!("expected DaemonUnavailable(NotFound), got {other:?}"),
+    match serve_pipe(&home.join("vibest.sock"), &b""[..], &mut stdout) {
+        Err(ConnectError::ServerUnavailable(err)) => assert_eq!(err.kind(), ErrorKind::NotFound),
+        other => panic!("expected ServerUnavailable(NotFound), got {other:?}"),
     }
     assert!(stdout.is_empty());
 
@@ -332,20 +305,20 @@ fn missing_socket_returns_daemon_unavailable_without_stdout() {
 }
 
 #[test]
-fn stale_socket_returns_daemon_unavailable_without_stdout() {
-    let home = TempHome::new("econnrefused");
+fn stale_socket_returns_server_unavailable_without_stdout() {
+    let home = TempDir::new("econnrefused");
     {
         let _guard = SPAWN_GATE.write().expect("spawn gate write");
-        let listener = UnixListener::bind(home.socket_path()).expect("bind");
+        let listener = UnixListener::bind(home.join("vibest.sock")).expect("bind");
         drop(listener);
     }
 
     let mut stdout = Vec::new();
-    match serve_pipe(&home.socket_path(), &b""[..], &mut stdout) {
-        Err(ConnectError::DaemonUnavailable(err)) => {
+    match serve_pipe(&home.join("vibest.sock"), &b""[..], &mut stdout) {
+        Err(ConnectError::ServerUnavailable(err)) => {
             assert_eq!(err.kind(), ErrorKind::ConnectionRefused);
         }
-        other => panic!("expected DaemonUnavailable(ConnectionRefused), got {other:?}"),
+        other => panic!("expected ServerUnavailable(ConnectionRefused), got {other:?}"),
     }
     assert!(stdout.is_empty());
 
@@ -358,7 +331,7 @@ fn stale_socket_returns_daemon_unavailable_without_stdout() {
 
 #[test]
 fn agent_session_env_is_refused_without_stdout() {
-    let home = TempHome::new("agent-refused");
+    let home = TempDir::new("agent-refused");
     let output = spawn_connect(home.path(), &[], &[("VIBEST_SESSION_ID", "ses_agent_123")])
         .wait_with_output()
         .expect("wait");
@@ -375,7 +348,7 @@ fn agent_session_env_is_refused_without_stdout() {
 
 #[test]
 fn extra_cli_args_exit_2_without_stdout() {
-    let home = TempHome::new("usage");
+    let home = TempDir::new("usage");
     let output = spawn_connect(home.path(), &["--help"], &[])
         .wait_with_output()
         .expect("wait");

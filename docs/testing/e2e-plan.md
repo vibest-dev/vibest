@@ -32,7 +32,7 @@ copy of the user's settings; only the model is fake.
 
 Every process a test or a check starts that could outlive it is recorded in the run's reap file
 (`<tmpdir>/vibest-reap-<run pid>` or `vibest-reap-e2e-<run pid>`, `tools/reap.ts`) with its command and start time:
-herdr servers, vibestd daemons, herdr-core cores and, under `pnpm test`, every Bun process a test starts (vitest's setup
+herdr servers, vibestd servers, herdr-core cores and, under `pnpm test`, every Bun process a test starts (vitest's setup
 puts `--preload=tools/reap-preload.ts` into `BUN_OPTIONS`; `bun run` refuses `--preload <path>` with a space, so a
 vibestd started from source records itself before it runs). A core's row names its `hc hold` children, which keep its
 terminals and outlive a core ended by a signal: the run's detached watcher records each of them as a row of its own
@@ -54,7 +54,7 @@ run (tools/verify/README.md).
 
 | Feature       | Check                                                                                                                                               |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Daemon        | `vibest status` auto-start, `daemon restart`, the lock against a second daemon, `update` replacement with agents working (they keep running)        |
+| Server        | `vibest status` auto-start, `server restart`, the lock against a second vibestd, `update` replacement with agents working (they keep running)       |
 | Protocol      | an old protocol header is refused; caller roles (`VIBEST_AGENT`, `VIBEST_SESSION_ID`) are checked                                                   |
 | Project store | the project folder vibestd names; agents write and read the project folder with file tools, another project refused                                 |
 | Plugins       | the plugin list shows a routing plugin; edit it on disk and see the reload; a refusing plugin blocks `run`                                          |
@@ -66,19 +66,19 @@ run (tools/verify/README.md).
 login smoke (I5). Prompts are deterministic:
 "create `out-<nonce>.txt` containing `<nonce>`, then reply `DONE-<nonce>`".
 
-| #   | Scenario                                                                         | Pass when                                                                                             |
-| --- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| 1   | `run` in a new worktree                                                          | pane exists, row `working` → `idle`, file in the worktree, `result` holds `DONE-<nonce>` as its reply |
-| 2   | `send` a follow-up                                                               | delivered once (confirm-after-send), execution `completed`                                            |
-| 3   | `report` from the worker                                                         | the entry session inbox gets it; same-sender messages merge                                           |
-| 4   | `interrupt` mid-execution                                                        | execution `interrupted`, pane alive, next `send` works                                                |
-| 5   | `--share`, `--in-parent`, `--name`, `--model`, `--provider`, `--detach`, `--env` | each flag visible in the row and the pane                                                             |
-| 6   | `archive` clean                                                                  | pane closed with PID proof, worktree removed, branch kept                                             |
-| 7   | `archive` dirty / unpushed / `--keep-worktree`                                   | worktree kept, `reasons` names why                                                                    |
-| 9   | Self-heal                                                                        | kill the daemon mid-execution, restart: execution ends `lost` or resumes; no blind replay             |
-| 10  | Startup failure                                                                  | bad model: a failed result with the error, no screen text; `vibest peek <id>` shows the pane          |
-| 11  | Limits                                                                           | `concurrency` max 2: the second subagent waits to start until the first is archived                   |
-| 12  | Entry session                                                                    | `vibest` in the parent workspace, resume after its pane closes, system prompt file written            |
+| #   | Scenario                                                                                       | Pass when                                                                                             |
+| --- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| 1   | `run` in a new worktree                                                                        | pane exists, row `working` → `idle`, file in the worktree, `result` holds `DONE-<nonce>` as its reply |
+| 2   | `send` a follow-up                                                                             | delivered once (confirm-after-send), execution `completed`                                            |
+| 3   | `report` from the worker                                                                       | the entry session inbox gets it; same-sender messages merge                                           |
+| 4   | `interrupt` mid-execution                                                                      | execution `interrupted`, pane alive, next `send` works                                                |
+| 5   | `--worktree`, `--split`, `--in-parent`, `--name`, `--model`, `--provider`, `--detach`, `--env` | each flag visible in the row and the pane                                                             |
+| 6   | `archive` clean                                                                                | pane closed with PID proof, worktree removed, branch kept                                             |
+| 7   | `archive` dirty / unpushed / `--keep-worktree`                                                 | worktree kept, `reasons` names why                                                                    |
+| 9   | Self-heal                                                                                      | kill vibestd mid-execution, restart: execution ends `lost` or resumes; no blind replay                |
+| 10  | Startup failure                                                                                | bad model: a failed result with the error, no screen text; `vibest peek <id>` shows the pane          |
+| 11  | Limits                                                                                         | `concurrency` max 2: the second subagent waits to start until the first is archived                   |
+| 12  | Entry session                                                                                  | `vibest` in the parent workspace, resume after its pane closes, system prompt file written            |
 
 The pattern-level stories that combine these rows are in [e2e-user-stories.md](e2e-user-stories.md).
 
@@ -122,7 +122,7 @@ recorded. A skipped check is reported as skipped, never as passed. A failed chec
 passing one removes it. A herdr server whose socket is inside the world is stopped before that remove, including one
 whose config directory is in the world rather than ~/.config/herdr/sessions. The next run removes a kept world older
 than a day, and that world's herdr sessions with it. The world's own vibestd is stopped first, only when its pid file
-names a vibest daemon whose socket is inside that world. A herdr session that is still running keeps its world.
+names a vibest server start whose socket is inside that world. A herdr session that is still running keeps its world.
 
 Checks that run an execution use a fake model (`e2e/src/fake-model.ts`): a local Anthropic Messages server for Claude
 (the shadow `CLAUDE_CONFIG_DIR`, `ANTHROPIC_BASE_URL` and the fake `ANTHROPIC_API_KEY` passed as vibest's own `--env`)
@@ -186,8 +186,8 @@ What the checks that drive real herdr panes rely on:
 ### Kill windows
 
 S24, S28 and S29 kill vibestd inside a window. S24: while the row is `delivering`, from its claim until the session
-is seen to start the execution. S28: after `vibest run` answers, which it does once the row is stored; the start then makes
-the worktree and opens the terminal. S29: at the first look for the harness's ready report. A try that misses its window (the task linked, or the session archived, before
+is seen to start the execution. S28: after `vibest run` answers, which it does once the worktree is made and the row is stored; the start then
+opens the terminal. S29: at the first look for the harness's ready report. A try that misses its window (the task linked, or the session archived, before
 the kill) is not the case, so S24, S28, S29 and S30 try again, up to five times. S30 kills vibestd once `vibest archive`
 has stored its mark, before it closes anything. S27's process outside the pane works in the worktree: closing the pane does not
 end it.
@@ -242,7 +242,7 @@ a real model. No script can prove these, so the verifying agent does them by han
 - I5, I10, I12, I13 and I14 need the user's own Cursor login (`pnpm e2e --tier agent I5 I10 I12 I13 I14` runs their
   scripts on it, I10 and I14 as `-herdr` and `-hc`). Cursor cannot run on a fake model: `cursor-agent --endpoint` speaks Cursor's own backend protocol, not a
   model API a fake can answer, and a real model cannot be held between hook events.
-- S39 depends on timing: the Claude plugin polls every second and the Pi stream claims each message as it is queued, so
+- S39 depends on timing: the Claude plugin takes a batch as soon as vibestd answers its held wait and the Pi stream claims each message as it is queued, so
   whether two reports share one delivery depends on when they are queued.
 - S13 has no assertion: S25 only records how long a status change takes to reach vibestd, so the verifying
   agent checks by hand that the change arrives without waiting for the next poll.
@@ -260,8 +260,8 @@ Notes on particular checks:
   inherited SSH session variables, which H4 checks in a spawned process.
 - The guard rules themselves are `guard.test.ts`; when vibestd is unreachable or rejects a guard call,
   the harness hook script fails closed (`plugin.test.ts`). Cursor's and agy's deny and allow answers through vibestd are
-  `guard.test.ts` and `http.test.ts`; a stop refused with each unsettled daemon operation or delivery named (D7, and D8, whose handoff
-  drains the same way) is `stop.test.ts`; an entry session restarting through
+  `guard.test.ts` and `http.test.ts`; a stop refused with each unsettled vibestd operation or delivery named (D7, and D8, whose update
+  stops vibestd the same way) is `stop.test.ts`; an entry session restarting through
   `VIBEST_CLI` (I11) is `restart.test.ts`.
 - The machines checks run two vibest homes on one host: A's vibestd dials B through a fake `ssh` first on its PATH,
   which runs the line with B's environment; agents on both sides run in isolated hc cores on fake models.

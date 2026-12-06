@@ -22,14 +22,14 @@ export const IntFromQuery = Schema.FiniteFromString.check(Schema.isInt())
 
 export const NonNegativeIntFromQuery = Schema.FiniteFromString.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))
 
-export const DaemonIdentity = Schema.Struct({
+export const ServerIdentity = Schema.Struct({
   pid: Schema.optional(Schema.Number),
   instance: Schema.optional(Schema.String),
   command: Schema.optional(Schema.Array(Schema.String)),
   startedAt: Schema.optional(Schema.Number),
 })
 
-export type DaemonIdentity = typeof DaemonIdentity.Type
+export type ServerIdentity = typeof ServerIdentity.Type
 
 export const RuntimeStatus = Schema.Struct({
   kind: Schema.String,
@@ -70,7 +70,7 @@ export const PingResult = Schema.Struct({
   machineKind: Schema.optional(MachineKind),
   runtimes: Schema.optional(Schema.Array(RuntimeStatus)),
   update: Schema.optional(UpdateStatus),
-  ...DaemonIdentity.fields,
+  ...ServerIdentity.fields,
   capabilities: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),
 })
 
@@ -84,10 +84,24 @@ export const GitInfo = Schema.Struct({
   unknown: Schema.optional(Schema.String),
 })
 
+export const SessionState = Schema.Literals([
+  "waiting for a slot",
+  "waiting for machine",
+  "running",
+  "idle",
+  "stopped",
+  "refused",
+  "archived",
+]).annotate({ identifier: "SessionState" })
+
+export type SessionState = typeof SessionState.Type
+
 export const SessionInfo = Schema.Struct({
   id: SessionId,
   name: Schema.String,
   agent: Schema.String,
+  issues: Schema.Array(Schema.String),
+  state: SessionState,
   harness: Schema.String,
   provider: Schema.NullOr(Schema.String),
   model: Schema.NullOr(Schema.String),
@@ -105,7 +119,6 @@ export const SessionInfo = Schema.Struct({
   createdAt: Schema.Number,
   lastActive: Schema.Number,
   task: Schema.NullOr(Schema.String),
-  waitingToStart: Schema.optional(Schema.Literal(true)),
   latest: Schema.NullOr(
     Schema.Struct({
       status: MessageStatus,

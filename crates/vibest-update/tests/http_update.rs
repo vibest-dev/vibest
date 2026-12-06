@@ -1,5 +1,3 @@
-mod common;
-
 use std::collections::HashMap;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -7,17 +5,17 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use common::TempDir;
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use tar::{Builder, EntryType, Header};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use vibest_testkit::TempDir;
 use vibest_update::{
-    Channel, DownloadProgress, InstallMethod, PackageManager, ReleaseConfig, UpdateError,
-    build_http_client, download_and_verify, download_file, download_with_optional_checksum,
-    extract_tar_gz, find_target, install_versioned_layout, probe_binary_version,
-    resolve_curl_release, resolve_latest, resolve_npm_latest, sha256_bytes,
+    Channel, Checksum, DownloadProgress, InstallMethod, PackageManager, ReleaseConfig, UpdateError,
+    build_http_client, download_and_verify, download_file, extract_tar_gz, find_target,
+    install_versioned_layout, probe_binary_version, resolve_curl_release, resolve_latest,
+    resolve_npm_latest, sha256_bytes,
 };
 
 async fn spawn_mock_server(routes: HashMap<String, (u16, String, Vec<u8>)>) -> String {
@@ -88,7 +86,7 @@ fn build_release_tar_gz(version: &str) -> Vec<u8> {
     let vibest_script = format!(
         "#!/bin/sh\nif [ \"${{1:-}}\" = \"--version\" ]; then echo 'vibest v{version}'; exit 0; fi\necho 'ok'\n"
     );
-    let libexec_daemon = format!("#!/bin/sh\necho 'daemon-{version}'\n");
+    let libexec_vibestd = format!("#!/bin/sh\necho 'server-{version}'\n");
 
     let encoder = GzEncoder::new(Vec::new(), Compression::default());
     let mut builder = Builder::new(encoder);
@@ -97,7 +95,7 @@ fn build_release_tar_gz(version: &str) -> Vec<u8> {
     append_file(
         &mut builder,
         "libexec/vibestd",
-        libexec_daemon.as_bytes(),
+        libexec_vibestd.as_bytes(),
         0o755,
     );
 
@@ -147,10 +145,10 @@ async fn end_to_end_download_verify_extract_and_install() {
     assert_eq!(release.version, "0.2.0");
     assert_eq!(release.tag, "v0.2.0");
 
-    let temp = TempDir::new("e2e");
+    let temp = TempDir::new_in(&std::env::temp_dir(), "e2e");
     let archive_path = temp.path().join(&release.archive_name);
     let mut progress_events: Vec<DownloadProgress> = Vec::new();
-    let downloaded = download_and_verify(
+    let (downloaded, checksum) = download_and_verify(
         &client,
         &release.archive_url,
         &release.checksums_url,
@@ -160,6 +158,7 @@ async fn end_to_end_download_verify_extract_and_install() {
     )
     .await
     .unwrap();
+    assert_eq!(checksum, Checksum::Verified);
 
     assert_eq!(downloaded.bytes, archive_bytes.len() as u64);
     assert_eq!(downloaded.sha256, archive_sha);
@@ -230,7 +229,7 @@ async fn rejects_corrupted_checksum_and_removes_partial_files_on_error() {
 
     let base_url = spawn_mock_server(routes).await;
     let client = build_http_client(Duration::from_secs(10)).unwrap();
-    let temp = TempDir::new("bad-sha");
+    let temp = TempDir::new_in(&std::env::temp_dir(), "bad-sha");
     let dest = temp.path().join(target.archive_name());
 
     let err = download_and_verify(
@@ -245,6 +244,19 @@ async fn rejects_corrupted_checksum_and_removes_partial_files_on_error() {
     .unwrap_err();
     assert!(matches!(err, UpdateError::ChecksumMismatch { .. }));
     assert!(!dest.exists());
+
+    let (_, unpublished) = download_and_verify(
+        &client,
+        &format!("{base_url}/v0.3.0/{}", target.archive_name()),
+        &format!("{base_url}/v0.3.0/NO_SHA256SUMS"),
+        &target.archive_name(),
+        &dest,
+        |_| {},
+    )
+    .await
+    .unwrap();
+    assert_eq!(unpublished, Checksum::Unpublished);
+    assert!(dest.exists());
 
     let truncated_url = spawn_truncated_body_server().await;
     let partial_dest = temp.path().join("truncated.tar.gz");
@@ -344,80 +356,4 @@ async fn resolves_beta_atom_pinned_url_npm_dist_tags_and_rejects_dev_checkout() 
     .await
     .unwrap_err();
     assert!(matches!(dev_err, UpdateError::UnsupportedInstallMethod));
-}
-
-#[tokio::test]
-async fn optional_checksum_downloads_on_404_and_fails_on_500_or_mismatch() {
-    let target = find_target("darwin-arm64").unwrap();
-    let archive_bytes = build_release_tar_gz("0.5.0");
-    let archive_sha = sha256_bytes(&archive_bytes);
-
-    let mut routes = HashMap::new();
-    routes.insert(
-        format!("/no-sha/{}", target.archive_name()),
-        (200, "application/gzip".to_string(), archive_bytes.clone()),
-    );
-    routes.insert(
-        format!("/err-sha/{}", target.archive_name()),
-        (200, "application/gzip".to_string(), archive_bytes.clone()),
-    );
-    routes.insert(
-        "/err-sha/SHA256SUMS".to_string(),
-        (500, "text/plain".to_string(), b"server error".to_vec()),
-    );
-    routes.insert(
-        format!("/bad-sha/{}", target.archive_name()),
-        (200, "application/gzip".to_string(), archive_bytes),
-    );
-    routes.insert(
-        "/bad-sha/SHA256SUMS".to_string(),
-        (
-            200,
-            "text/plain".to_string(),
-            format!("{}  {}\n", "f".repeat(64), target.archive_name()).into_bytes(),
-        ),
-    );
-
-    let base_url = spawn_mock_server(routes).await;
-    let client = build_http_client(Duration::from_secs(10)).unwrap();
-    let temp = TempDir::new("opt-sha");
-
-    let ok_dest = temp.path().join("no-sha.tar.gz");
-    let downloaded = download_with_optional_checksum(
-        &client,
-        &format!("{base_url}/no-sha/{}", target.archive_name()),
-        &format!("{base_url}/no-sha/SHA256SUMS"),
-        &target.archive_name(),
-        &ok_dest,
-        |_| {},
-    )
-    .await
-    .unwrap();
-    assert_eq!(downloaded.sha256, archive_sha);
-
-    let err_500 = download_with_optional_checksum(
-        &client,
-        &format!("{base_url}/err-sha/{}", target.archive_name()),
-        &format!("{base_url}/err-sha/SHA256SUMS"),
-        &target.archive_name(),
-        &temp.path().join("err-sha.tar.gz"),
-        |_| {},
-    )
-    .await
-    .unwrap_err();
-    assert!(matches!(err_500, UpdateError::Http { .. }));
-
-    let bad_dest = temp.path().join("bad-sha.tar.gz");
-    let err_bad = download_with_optional_checksum(
-        &client,
-        &format!("{base_url}/bad-sha/{}", target.archive_name()),
-        &format!("{base_url}/bad-sha/SHA256SUMS"),
-        &target.archive_name(),
-        &bad_dest,
-        |_| {},
-    )
-    .await
-    .unwrap_err();
-    assert!(matches!(err_bad, UpdateError::ChecksumMismatch { .. }));
-    assert!(!bad_dest.exists());
 }

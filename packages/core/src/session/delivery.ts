@@ -13,7 +13,6 @@ import {
   exitedAt,
   executionStateOf,
   archived,
-  startOf,
 } from "../database/rows.ts"
 import { Harnesses } from "../harness/registry.ts"
 import { Inbox } from "../inbox.ts"
@@ -33,13 +32,12 @@ import {
 } from "../runtime/registry.ts"
 import { busy, Executions, HANDOFF_UNPROVED, HOOK_GRACE, STOP_WAIT } from "./executions.ts"
 import { Exits } from "./exits.ts"
+import { Launcher } from "./launcher.ts"
 import { SessionLive } from "./live.ts"
 import { SessionLocks } from "./locks.ts"
-import { Placement } from "./placement.ts"
 import { RunCoordinator } from "./run-coordinator.ts"
 import { Sends } from "./sends.ts"
-import { Starts } from "./starts.ts"
-import { SessionStore } from "./store.ts"
+import { SessionStore, requireSession } from "./store.ts"
 
 export * as Delivery from "./delivery.ts"
 
@@ -57,10 +55,9 @@ export const make = Effect.gen(function* () {
   const locks = yield* SessionLocks.Service
   const { prompt, interruptAgent } = yield* Executions.Service
   const exits = yield* Exits.Service
-  const { notice, resume, taskInput } = yield* Placement.Service
+  const { notice, start, taskInput } = yield* Launcher.Service
   const { send, admit } = yield* Sends.Service
   const reactor = yield* Reactor.make
-  const starts = yield* Starts.Service
   const { locked } = locks
   const { undelivered } = inbox
 
@@ -73,7 +70,7 @@ export const make = Effect.gen(function* () {
       onHandover: Effect.Effect<void>,
     ) => Effect.Effect<
       string | undefined,
-      Effect.Error<ReturnType<typeof prompt>> | Effect.Error<ReturnType<typeof resume>>
+      Effect.Error<ReturnType<typeof prompt>> | Effect.Error<ReturnType<typeof start>>
     >,
   ) {
     const into =
@@ -88,11 +85,7 @@ export const make = Effect.gen(function* () {
     if (task !== undefined) {
       const first = yield* taskInput(session, task.content)
 
-      const notStarted = yield* into(first.text, first.onHandover).pipe(
-        Effect.catchTag("HandoffRejected", (e) =>
-          undelivered(session, [{ id: task.id, message: task.content }], e.message).pipe(Effect.as(undefined)),
-        ),
-      )
+      const notStarted = yield* into(first.text, first.onHandover)
 
       if (notStarted === HANDOFF_UNPROVED) return
 
@@ -134,11 +127,6 @@ export const make = Effect.gen(function* () {
         return inboxStore.setInboxStatus(session.id, claimed, "delivered", "delivering", handedInto)
       }),
       Effect.catchTags({
-        HandoffRejected: (e) => {
-          const rows = batch.filter((r) => claimed.includes(r.id))
-
-          return rows.length === 0 ? Effect.fail(e) : undelivered(session, rows, e.message)
-        },
         RuntimeError: (e) => {
           const rows = batch.filter((r) => claimed.includes(r.id))
 
@@ -176,47 +164,8 @@ export const make = Effect.gen(function* () {
     )
   })
 
-  const getRow = (id: string) =>
-    sessionStore
-      .getSession(id)
-      .pipe(
-        Effect.flatMap((session) =>
-          session ? Effect.succeed(session) : Effect.fail(new NoSuchSession({ id, message: `no session ${id}` })),
-        ),
-      )
-
-  const resumeAdmitted = (id: string) =>
-    Effect.gen(function* () {
-      const admitted = (yield* sessionStore.getSession(id))?.process?.id
-
-      return yield* Effect.gen(function* () {
-        const session = yield* getRow(id)
-
-        if (archived(session)) return
-        const h = yield* runtimes.route(runtimeOf(session))
-
-        return yield* deliverQueued(h, session, terminalOf(session)?.target, (text, onHandover) =>
-          resume(h, session, { text, onHandover }),
-        )
-      }).pipe(
-        Effect.ensuring(
-          sessionStore
-            .getSession(id)
-            .pipe(
-              Effect.flatMap((now) =>
-                now?.process?.id === admitted && (now?.process?.placedAt ?? null) === null
-                  ? sessionStore.endProcess(id, "launch_failed", admitted)
-                  : Effect.void,
-              ),
-            ),
-        ),
-      )
-    })
-
-  const relaunch = (id: string) => locked(id)(resumeAdmitted(id)).pipe(Reactor.logFailure(`relaunch ${id}`))
-
   const deliver = Effect.fn("Delivery.deliver")(function* (id: string) {
-    const session = yield* getRow(id)
+    const session = yield* requireSession(sessionStore, id)
 
     if (archived(session)) return yield* new NoSuchSession({ id, message: `${id} was archived; run a new session` })
 
@@ -226,8 +175,9 @@ export const make = Effect.gen(function* () {
       (localRoot && exitedAt(session) === null && inbox.pulls(harnessIdOf(session))) ||
       executionStateOf(session) === "open" ||
       session.status === "blocked" ||
-      ((session.process?.placedAt ?? null) === null && exitedAt(session) === null) ||
-      (yield* sessionLive.restarting.has(id))
+      session.process === null ||
+      session.process.placedAt === null ||
+      exitedAt(session) !== null
     )
       return
     const h = yield* runtimes.route(runtimeOf(session))
@@ -237,25 +187,8 @@ export const make = Effect.gen(function* () {
 
     if (state !== undefined && busy(state)) return
 
-    if (state === undefined && (terminal === undefined || !(yield* alive(h, terminal)))) {
-      if (exitedAt(session) === null) return yield* exits.settle(h, id, session.process?.id)
-
-      if (localRoot) return
-
-      if ((yield* inboxStore.pendingInbox(id)).length === 0) return
-
-      if (!(yield* harnesses.get(harnessIdOf(session))).ownSessionId && !(session.process?.harnessSessionId ?? null))
-        return yield* new NoSuchSession({
-          id,
-          message: `${id} exited before the runtime reported its session id; spawn a new session`,
-        })
-
-      const start = startOf(session)
-
-      if (!(yield* starts.admit(id, start))) return yield* starts.wait({ id, start, launch: relaunch(id) })
-
-      return yield* resumeAdmitted(id)
-    }
+    if (state === undefined && (terminal === undefined || !(yield* alive(h, terminal))))
+      return yield* exits.settle(h, id, session.process.id)
 
     const fresh = (yield* sessionStore.getSession(id)) ?? session
     const freshTerminal = terminalOf(fresh)?.target
@@ -304,29 +237,17 @@ export const make = Effect.gen(function* () {
     merge: (pending, next) => ({ rows: new Set([...pending.rows, ...next.rows]), ended: pending.ended || next.ended }),
   })
 
-  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string) {
-    const known = yield* getRow(id)
-
-    if (yield* starts.remove(id)) {
-      if (known.process === null) {
-        yield* sessionStore.endUnstarted(id, "not_started")
-
-        return { message: `${id} was waiting for a free slot; it will not start` }
-      }
-
-      return {
-        message: `${id} was waiting for a free slot to resume; it stays stopped until another message or the next vibestd start delivers its pending ones`,
-      }
-    }
+  const interrupt = Effect.fn("Delivery.interrupt")(function* (id: string, only?: number) {
+    const known = yield* requireSession(sessionStore, id)
 
     return yield* locked(id)(
       Effect.gen(function* () {
-        const session = yield* getRow(id)
+        const session = yield* requireSession(sessionStore, id)
         const h = yield* runtimes.route(runtimeOf(session))
         const terminal = terminalOf(session)?.target
         const execution = yield* sessionStore.openExecution(id)
 
-        if (execution === undefined)
+        if (execution === undefined || (only !== undefined && execution !== only))
           return {
             message: `${id} is not working; its execution had already finished and its reply is recorded`,
           }
@@ -386,30 +307,22 @@ export const make = Effect.gen(function* () {
   ) {
     const now = at ?? (yield* Clock.currentTimeMillis)
     const prompting = yield* Ref.get((yield* sessionLive.track(id)).prompting)
-    const activity = text.trim() === ""
-    yield* sessionStore.startObserved(
-      id,
-      prompting || activity ? undefined : text,
-      now,
-      process,
-      !prompting && activity,
-    )
+    yield* sessionStore.startObserved(id, prompting || text.trim() === "" ? undefined : text, now, process)
   })
 
-  const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: string, execution: number) {
+  const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: string, ids: ReadonlyArray<number>) {
     yield* locks.withLock(id)(
       Effect.gen(function* () {
         const session = yield* sessionStore.getSession(id)
 
-        if (session === undefined) return
-        const rows = yield* inboxStore.unacceptedBatch(id, execution)
+        if (session === undefined || (yield* inboxStore.claimed(id, ids)).length === 0) return
+        const text = yield* inbox.claimRetype(id)
 
-        if (rows === undefined || rows.length === 0 || !(yield* inbox.claimRetype(id, execution))) return
+        if (text === undefined) return
         const h = yield* runtimes.route(runtimeOf(session))
         const terminal = terminalOf(session)?.target
 
-        if (terminal !== undefined)
-          yield* h.send(terminal, { text: yield* inbox.render(session, rows) }).pipe(Effect.ignore)
+        if (terminal !== undefined) yield* h.send(terminal, { text }).pipe(Effect.ignore)
       }).pipe(Effect.catchTag("NoRuntime", () => Effect.void)),
     )
   })
@@ -421,29 +334,6 @@ export const make = Effect.gen(function* () {
   yield* reactor.on([SessionEvent.InboxEnqueued], (event) =>
     wakes.wake(event.data.sessionId, { rows: new Set([event.data.messageId]), ended: false }),
   )
-
-  for (const id of yield* sessionStore.unstartedRuns()) {
-    const session = yield* sessionStore.getSession(id)
-
-    if (session !== undefined && (yield* inboxStore.untakenTask(id)) !== undefined)
-      yield* sessionStore.endUnstarted(
-        id,
-        "not_started",
-        `${id} (${session.name}) did not start: vibestd restarted while it was waiting for a free slot; run it again`,
-      )
-  }
-
-  for (const id of yield* inboxStore.pendingRecipients()) {
-    const session = yield* sessionStore.getSession(id)
-
-    if (
-      session !== undefined &&
-      !archived(session) &&
-      exitedAt(session) !== null &&
-      !(isRoot(session) && !(yield* sessionStore.startedByRemote(id)))
-    )
-      yield* wakes.wake(id, { rows: new Set(), ended: true })
-  }
 
   return { deliverQueued, send, admit, interrupt, userPrompt, typeTaken }
 })
@@ -465,11 +355,10 @@ export const node = LayerNode.make({
     Exits.node,
     Harnesses.node,
     Inbox.node,
-    Placement.node,
+    Launcher.node,
     Runtimes.node,
     SessionLive.node,
     SessionLocks.node,
     Sends.node,
-    Starts.node,
   ],
 })

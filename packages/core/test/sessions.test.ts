@@ -1,6 +1,6 @@
 import { assert, describe } from "@effect/vitest"
 import { Bus, TerminalExited } from "@vibest/core/bus"
-import { executionStateOf, exitedAt, startOf } from "@vibest/core/database/rows"
+import { executionStateOf, exitedAt } from "@vibest/core/database/rows"
 import { Integration } from "@vibest/core/harness/integration"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
@@ -23,9 +23,10 @@ import { makeRepository } from "@vibest/testkit/session"
 import {
   entryOfProject,
   idleSession,
+  nextProcess,
   sessionWorktree,
-  spawnInput,
-  spawnWorking,
+  runInput,
+  runWorking,
   test,
   sqlNotices,
 } from "@vibest/testkit/sessions-helpers"
@@ -71,7 +72,7 @@ describe.concurrent("Session", () => {
     "a session's in-memory flags, lock and live status go once it ends; resumed, its next execution ends as any execution does; archived, they go again with no check of its own",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore, entryId } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore, entryId } = yield* runWorking(yield* makeRepository)
       yield* settleEntry(sessions, entryId)
       const entryStatuses = (yield* (yield* SessionLive.Service).size).statuses - 1
       assert.deepInclude(yield* sessions.inMemory, { tracked: 2, locks: 0 })
@@ -83,7 +84,7 @@ describe.concurrent("Session", () => {
       assert.strictEqual((yield* (yield* SessionLive.Service).size).statuses, entryStatuses)
       yield* until(sessions.inMemory, atMostEntryTracked)
       yield* sessions.send(id, "next")
-      yield* until(herdr.callsTo("open"), (calls) => calls.some((c) => c.argv.at(-1)?.includes("next") === true))
+      yield* until(herdr.callsTo("run"), (calls) => calls.some((c) => c.argv.at(-1)?.includes("next") === true))
       yield* sessions.check(id)
       const open = (yield* sessionStore.getSession(id))!
       assert.strictEqual(executionStateOf(open), "open")
@@ -107,7 +108,7 @@ describe.concurrent("Session", () => {
     "a check woken for a process that is not the session's current one leaves the session alone",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository)
       const current = (yield* sessionStore.getSession(id))!.process!.id
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       yield* sessions.check(id, current - 1)
@@ -121,7 +122,7 @@ describe.concurrent("Session", () => {
     "a check that read the session before it started a new process does not end the new one",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository)
       const stateHeld = yield* herdr.hold("state", id)
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
       const checking = yield* Effect.forkChild(sessions.check(id))
@@ -130,8 +131,7 @@ describe.concurrent("Session", () => {
       yield* stateHeld.release()
       yield* processHeld.reached
       const old = (yield* sessionStore.getSession(id))!
-      yield* sessionStore.endProcess(id, "restart")
-      yield* sessionStore.startProcess(id, startOf(old))
+      yield* nextProcess(id)
       yield* processHeld.release()
       yield* Fiber.join(checking)
       const now = (yield* sessionStore.getSession(id))!.process!
@@ -173,7 +173,7 @@ describe.concurrent("Session", () => {
       const entryId = yield* entryOfProject(yield* makeRepository)
       yield* (yield* FakeRuntime).seedAgent("test/coord")
       const address = { id: "test/coord" }
-      const next = yield* sessionStore.restartProcess(entryId)
+      const next = yield* nextProcess(entryId)
       const processes = yield* sessionStore.processesAt(RUNTIME, address)
       assert.deepStrictEqual(processes, [{ sessionId: entryId, process: next! }])
       yield* bus.publish(TerminalExited, { runtime: RUNTIME, terminal: address, processes })
@@ -192,12 +192,12 @@ describe.concurrent("Session", () => {
     Effect.gen(function* () {
       const { id, sessionStore } = yield* idleSession(yield* makeRepository)
       const integration = yield* Integration.Service
-      yield* sessionStore.restartProcess(id)
+      yield* nextProcess(id)
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "unknown")
       yield* integration.ready(id, 4343)
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "idle")
 
-      yield* sessionStore.restartProcess(id)
+      yield* nextProcess(id)
       yield* sessionStore.setStatus(id, "blocked")
       yield* integration.ready(id, 4344)
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "blocked")
@@ -247,7 +247,7 @@ describe.concurrent("Session", () => {
     "an entry session's exit, recorded while a newer process of it started, leaves the messages queued for the newer process",
     Effect.gen(function* () {
       const runtime = yield* FakeRuntime
-      const { id, sessions, sessionStore, inboxStore, entryId, row } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore, inboxStore, entryId, row } = yield* runWorking(yield* makeRepository)
       const target = { id: "test/coord" }
       yield* runtime.updateAgent("test/coord", (agent) => ({ ...agent, alive: false }))
       const held = yield* runtime.hold("present", id)
@@ -283,7 +283,7 @@ describe.concurrent("Session", () => {
     "a delivery waiting on the exit does not resume once that exit has failed the queued send",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore, inboxStore } = yield* spawnWorking(yield* makeRepository)
+      const { id, sessions, sessionStore, inboxStore } = yield* runWorking(yield* makeRepository)
       const opens = () => Effect.map(herdr.callsTo("open"), (calls) => calls.length)
       const before = yield* opens()
       const stateHeld = yield* herdr.hold("state", id)
@@ -315,13 +315,13 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "spawn without a harness and nothing to inherit is NoHarnessChosen",
+    "run without a harness and nothing to inherit is NoHarnessChosen",
     Effect.gen(function* () {
       const repo = yield* makeRepository
-      const { parentSessionId: _, ...input } = yield* spawnInput(repo)
+      const { parentSessionId: _, ...input } = yield* runInput(repo)
 
       const error = yield* Effect.flip(
-        (yield* Session.Service).spawn({
+        (yield* Session.Service).run({
           ...input,
           harness: undefined,
           origin: { remote: "a".repeat(32), project: "p", reportTo: "origin-session" },
@@ -340,9 +340,7 @@ describe.concurrent("Session", () => {
       const repo = yield* makeRepository
       const parent = yield* entryOfProject(repo)
 
-      const error = yield* Effect.flip(
-        (yield* Session.Service).spawn({ ...(yield* spawnInput(repo)), harness: undefined }),
-      )
+      const error = yield* Effect.flip((yield* Session.Service).run({ ...(yield* runInput(repo)), harness: undefined }))
 
       assert.strictEqual(error._tag, "HarnessUnavailable")
       assert.include(error.message, `(inherited from ${parent})`)
@@ -356,8 +354,8 @@ describe.concurrent("Session", () => {
     "a git read that fails marks that session unknown and still lists the others",
     Effect.gen(function* () {
       const repo = yield* makeRepository
-      const broken = yield* spawnWorking(repo)
-      const fine = yield* spawnWorking(repo)
+      const broken = yield* runWorking(repo)
+      const fine = yield* runWorking(repo)
       yield* (yield* FakeGit).checkout(yield* sessionWorktree(broken.id), { stateError: "worktree unreadable" })
       const listed = yield* broken.sessions.list()
       const failed = listed.find((row) => row.id === broken.id)

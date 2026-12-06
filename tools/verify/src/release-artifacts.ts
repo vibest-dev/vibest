@@ -109,7 +109,7 @@ for (const tgz of fs.readdirSync(packs).filter((f) => f.endsWith(".tgz"))) {
 
   if (manifest.name.startsWith("@vibest/cli-")) {
     has("bin/vibest", "entrypoint binary")
-    has("libexec/vibestd", "daemon runtime binary")
+    has("libexec/vibestd", "vibestd binary")
   }
 
   if (manifest.name === "@vibest/plugin") {
@@ -176,9 +176,9 @@ else {
   if (second !== `vibest v${version}`)
     errors.push(`installed vibest --version (2nd) printed "${second}", not "vibest v${version}"`)
 
-  if (!helpFirst.includes("USAGE")) errors.push("installed vibest --help (1st) did not print USAGE")
+  if (!helpFirst.includes("Usage:")) errors.push("installed vibest --help (1st) did not print Usage:")
 
-  if (!helpSecond.includes("USAGE")) errors.push("installed vibest --help (2nd) did not print USAGE")
+  if (!helpSecond.includes("Usage:")) errors.push("installed vibest --help (2nd) did not print Usage:")
 }
 
 {

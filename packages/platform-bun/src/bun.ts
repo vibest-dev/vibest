@@ -32,10 +32,10 @@ import * as VibestPluginHost from "@vibest/plugin/host"
 import { messageOf } from "@vibest/schema/error"
 import { Layout, UserUid } from "@vibest/schema/layout"
 import { VibestApiTools } from "@vibest/server/codemode/vibest-api-tools"
-import { type Host, LockFailed } from "@vibest/server/daemon"
 import { Kind } from "@vibest/server/machine/kind"
 import { Load } from "@vibest/server/machine/load"
 import { Machines } from "@vibest/server/machine/machines"
+import { type Host, LockFailed } from "@vibest/server/serve"
 import * as Server from "@vibest/server/server"
 import * as Ui from "@vibest/server/ui"
 import { UpdateCheck } from "@vibest/server/update-check"
@@ -62,7 +62,6 @@ import { SqlError } from "effect/sql"
 
 import { layer as hostKind } from "./host-kind.ts"
 import { layer as hostSample } from "./host-sample.ts"
-import { trimLog } from "./log-file.ts"
 import { graph, pluginLoads, packageName, watch } from "./plugin-source.ts"
 
 const readOnDemand = (handle: fsPromises.FileHandle) =>
@@ -291,7 +290,6 @@ const processes: Processes.ProcessPlatform["Service"] = {
 }
 
 const LIBC_SPEC = {
-  dup2: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
   flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
 } as const
 
@@ -312,35 +310,11 @@ const openLibc = () => {
 
 const LOCK_EX_NB = 2 | 4
 
-export const captureDaemonLog = (file: string) =>
-  Effect.sync(() => {
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    const fd = fs.openSync(file, "a")
-
-    try {
-      const libc = openLibc()
-
-      if (libc.dup2(fd, 1) === -1 || libc.dup2(fd, 2) === -1) throw new Error(`dup2 ${file} failed`)
-    } finally {
-      fs.closeSync(fd)
-    }
-  })
-
 export const restoreNormalJitPolicy = Effect.sync(() => {
   const unsafe = Bun.unsafe
 
   if (Predicate.hasProperty(unsafe, "setJITPolicy") && Predicate.isFunction(unsafe.setJITPolicy)) unsafe.setJITPolicy(1)
 })
-
-export const trimDaemonLog: Host["trimLog"] = (file) =>
-  Effect.sync(() => {
-    try {
-      trimLog(file)
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e)
-      fs.writeSync(2, `log trim failed: ${message}\n`)
-    }
-  })
 
 const lockFailed = (file: string) => (cause: unknown) => new LockFailed({ file, message: messageOf(cause) })
 
@@ -562,9 +536,8 @@ const onSignals: Host["onSignals"] = (onSignal) =>
     (off) => Effect.sync(off),
   ).pipe(Effect.asVoid)
 
-export const daemon: Host = {
+export const server: Host = {
   lock,
-  trimLog: trimDaemonLog,
   onSignals,
   exit: (code) => Effect.sync(() => process.exit(code)),
 }
