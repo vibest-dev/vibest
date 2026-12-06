@@ -384,7 +384,11 @@ const checks: ReadonlyArray<Check> = [
         if (creatorIn(system) === undefined) return reply("ok")
         const task = text(messages.find((m) => m.role === "user"))
 
-        return task.includes("rex-split") ? reply("split-ok") : sendOrReply(messages, REPORT)
+        if (task.includes("rex-split")) return reply("split-ok")
+
+        if (messages.some((m) => text(m).includes("rex-again"))) return reply("followup-noted")
+
+        return sendOrReply(messages, REPORT)
       })
 
       const rex = await rexServer(w, { PI_CODING_AGENT_DIR: await piDir(w, "pi-rx1", model.url) })
@@ -459,7 +463,10 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const peeked = await w.ok(["peek", first.id], { env: rex.env })
-        expect(peeked.includes("rex-again"), `peek did not read the session's block: ${peeked.slice(-800)}`)
+        expect(
+          peeked.includes("rex-again") && peeked.includes("followup-noted"),
+          `peek did not read the session's block: ${peeked.slice(-800)}`,
+        )
 
         const doctor = await w.vibest(["doctor"], { env: rex.env })
         expect(
