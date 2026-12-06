@@ -58,7 +58,7 @@ describe("vibest.harness-default", () => {
   it.effect("a saved defaultHarness comes before claude, and only when it is available", () =>
     Effect.gen(function* () {
       assert.strictEqual(yield* chosen(undefined, true, "pi"), "pi")
-      assert.strictEqual(yield* chosen(undefined, true, "cursor"), "claude")
+      assert.strictEqual(yield* chosen(undefined, true, "missing"), "claude")
       assert.strictEqual(yield* chosen("claude", true, "pi"), "claude")
     }),
   )

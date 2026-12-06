@@ -390,15 +390,6 @@ importers:
         specifier: 4.1.7
         version: 4.1.7
 
-  packages/harness-cursor:
-    devDependencies:
-      '@vibest/schema':
-        specifier: workspace:*
-        version: link:../schema
-      '@vibest/testkit':
-        specifier: workspace:*
-        version: link:../testkit
-
   packages/harness-grok:
     devDependencies:
       '@vibest/schema':

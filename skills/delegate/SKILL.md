@@ -19,7 +19,7 @@ vibest run [<harness>] [--agent <id>] [--issue <n>] --title '<Title>' -- '<self-
 
 - `--env KEY=VALUE` goes to this start only and is never saved: a run that would wait for a free slot is refused, and a later resume starts without it. Use `vibest secret` placeholders for anything the session needs again.
 - `--agent <id>`: pick the agent whose description fits the piece of work (your session facts list them; `vibest agent ls` is the current list). Without it the session is `general`.
-- Leave `<harness>` out to use the agent's own harness when it has one, else your own harness, provider and model; name one (`pi`, `claude`, `cursor`, or any harness a plugin adds; `vibest harness ls`) to switch.
+- Leave `<harness>` out to use the agent's own harness when it has one, else your own harness, provider and model; name one (`pi`, `claude`, `agy`, `grok`, or any harness a plugin adds; `vibest harness ls`) to switch.
 - Always pass `--title`: three to six words, verb first, first letter capitalised, no kebab-case, saying what is done rather than how ("Fix login redirect loop"). The user's language is fine.
 - Each session gets its own new worktree.
 - Several `vibest run` commands in one message start in parallel.

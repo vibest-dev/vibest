@@ -83,9 +83,8 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S72",
     title:
-      "vibest handoff: a Claude subagent mid-execution handed to a Cursor model Cursor does not list is refused with a non-zero exit, and the same Claude process keeps and completes its execution with its id, links and inbox unchanged; handed to Pi it switches, Pi gets a handoff input from vibest's records, the existing links still deliver, and a second handoff while one runs is refused",
+      "vibest handoff: a Claude subagent mid-execution handed to a Pi model Pi does not list is refused with a non-zero exit, and the same Claude process keeps and completes its execution with its id, links and inbox unchanged; handed to Pi it switches, Pi gets a handoff input from vibest's records, the existing links still deliver, and a second handoff while one runs is refused",
     run: async (w) => {
-      if (!Bun.which("cursor-agent")) throw new Skip("cursor-agent not on PATH")
       let release: () => void = () => undefined
       const gate = new Promise<void>((resolve) => (release = resolve))
 
@@ -129,10 +128,10 @@ const checks: ReadonlyArray<Check> = [
 
         const execution = openExecution(w, id)!.id
 
-        const refused = await s.handoff(id, "--harness", "cursor", "--model", "s72-no-such-model")
+        const refused = await s.handoff(id, "--harness", "pi", "--model", "s72-no-such-model")
         expect(
-          refused.code !== 0 && refused.stderr.includes("cursor"),
-          `a handoff to an unlisted Cursor model answered ${refused.code}: ${refused.stdout}${refused.stderr}`,
+          refused.code !== 0 && refused.stderr.includes("pi"),
+          `a handoff to an unlisted Pi model answered ${refused.code}: ${refused.stdout}${refused.stderr}`,
         )
         const live = processes(w, id).filter((p) => p.ended === null)
 

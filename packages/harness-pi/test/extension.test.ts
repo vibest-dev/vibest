@@ -18,7 +18,7 @@ import {
   savedSession,
   tempDirectory,
   CLAUDE,
-  CURSOR,
+  AGY,
   PI,
   testLayer,
   EXECUTIONS,
@@ -61,7 +61,7 @@ class UserMessageComponent {
   }
 }
 
-const pulled = { harnesses: [{ ...PI, delivery: "pull" as const }, CLAUDE, CURSOR] }
+const pulled = { harnesses: [{ ...PI, delivery: "pull" as const }, CLAUDE, AGY] }
 
 const pulling = () => testLayer(pulled)
 

@@ -3,17 +3,14 @@ import { Harness } from "@vibest/core/harness"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { makePlugins } from "@vibest/core/plugin"
-import { claude, claudePlugin, cursor, pi, piPlugin } from "@vibest/plugin-harnesses"
-import { keychainProblem } from "@vibest/plugin-harnesses/cursor"
-import { cursorSubscription } from "@vibest/plugin-harnesses/subscriptions/cursor"
+import { claude, claudePlugin, pi, piPlugin } from "@vibest/plugin-harnesses"
 import { type Harness as HarnessTypes, Plugin } from "@vibest/plugin/effect"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { fakeHandle } from "@vibest/testkit/fake-handle"
 import { agentsLayer, runtimesLayer, subscriptionsLayer, harnessesLayer } from "@vibest/testkit/fakes"
 import * as Platform from "@vibest/testkit/platform"
-import { ConfigProvider, Context, Effect, Fiber, FileSystem, Layer, Logger, Option, Path, Stream } from "effect"
-import { Headers, HttpClient, HttpClientResponse } from "effect/http"
+import { ConfigProvider, Context, Effect, Fiber, FileSystem, Layer, Logger, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { TestClock } from "effect/testing"
 
@@ -31,11 +28,6 @@ const claudeBody = {
   five_hour: { utilization: 4, resets_at: "2026-10-31T17:20:00.296129+00:00" },
   seven_day: { utilization: 100, resets_at: "2026-11-01T21:00:00.296147+00:00" },
   seven_day_opus: null,
-}
-
-const cursorBody = {
-  billingCycleEnd: "1794886804000",
-  planUsage: { totalPercentUsed: 35.891, autoPercentUsed: 36.289, apiPercentUsed: 23.94, limit: 40000 },
 }
 
 interface Spawned {
@@ -82,29 +74,6 @@ const fakeMachine = (options: {
     )
   })
 
-  const http = HttpClient.make((request) => {
-    requests.push({
-      url: request.url,
-      authorization: Option.getOrUndefined(Headers.get(request.headers, "authorization")),
-    })
-
-    if ((options.httpHang ?? []).includes(request.url)) return Effect.never
-    const hit = options.http?.[request.url] ?? { status: 599, body: {} }
-
-    return Effect.succeed(
-      HttpClientResponse.fromWeb(request, new Response(JSON.stringify(hit.body), { status: hit.status })),
-    )
-  })
-
-  const machine = Layer.mergeAll(
-    Layer.succeed(HttpClient.HttpClient, http),
-    Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
-    options.fileSystem === undefined ? Layer.empty : Layer.succeed(FileSystem.FileSystem, options.fileSystem),
-  )
-
-  const onMachine = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    effect.pipe(Effect.provide(machine), Effect.provide(Platform.services), Effect.orDie)
-
   const registered = (assembled: typeof claudePlugin) =>
     Effect.gen(function* () {
       const plugin = yield* assembled
@@ -141,14 +110,8 @@ const fakeMachine = (options: {
       return added[0]!
     }).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
 
-  const cursorDefinition = {
-    ...cursor,
-    subscription: (dir: string) =>
-      onMachine(Effect.flatMap(keychainProblem(dir), (problem) => cursorSubscription(spawner)(dir, problem))),
-  }
-
   const definitions = Effect.all([registered(claudePlugin), registered(piPlugin)]).pipe(
-    Effect.map(([claudeDefinition, piDefinition]) => [claudeDefinition, cursorDefinition, piDefinition]),
+    Effect.map(([claudeDefinition, piDefinition]) => [claudeDefinition, piDefinition]),
   )
 
   const fakes = Subscriptions.testLayer.pipe(
@@ -177,22 +140,13 @@ const home = Effect.gen(function* () {
   return yield* fs.makeTempDirectoryScoped({ prefix: "vibest-subs-" })
 }).pipe(Effect.provide(Platform.services), Effect.orDie)
 
-describe("subscription polls and the subscription list over fake CLIs, keychain and HTTP: nothing touches the network", () => {
-  it.effect("Claude and Cursor report their logins with no usage limits", () =>
+describe("subscription polls and the subscription list over fake CLIs and HTTP: nothing touches the network", () => {
+  it.effect("Claude reports its login with no usage limits", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem
-      const path = yield* Path.Path
       const dir = yield* home
-      yield* fs.makeDirectory(path.join(dir, "Library", "Keychains"), { recursive: true })
-      yield* fs.writeFileString(
-        path.join(dir, "Library", "Keychains", "login.keychain-db"),
-        "fake keychain; no real CLI",
-      )
 
       const commands = {
         "claude auth status --json": claudeStatus,
-        "cursor-agent status --format json": JSON.stringify({ isAuthenticated: true }),
-        "cursor-agent about --format json": JSON.stringify({ subscriptionTier: "Ultra" }),
         "pi --list-models": ["provider model", "example-proxy m", "custom-proxy c", "anthropic a"].join("\n"),
         "pi auth check --provider example-proxy --json --no-refresh": JSON.stringify({
           status: "ready",
@@ -211,7 +165,7 @@ describe("subscription polls and the subscription list over fake CLIs, keychain 
       }
 
       const fake = fakeMachine({
-        installed: ["claude", "cursor", "pi"],
+        installed: ["claude", "pi"],
         commands,
         home: dir,
         http: { "https://api.anthropic.com/api/oauth/usage": { status: 200, body: claudeBody } },
@@ -223,10 +177,6 @@ describe("subscription polls and the subscription list over fake CLIs, keychain 
           yield* subs.report({
             harness: "claude",
             limits: [{ window: "5h", percent: 1, status: "available", resetTime: null }],
-          })
-          yield* subs.report({
-            harness: "cursor",
-            limits: [{ window: "monthly", percent: 2, status: "available", resetTime: null }],
           })
           yield* subs.report({
             harness: "pi",
@@ -251,7 +201,6 @@ describe("subscription polls and the subscription list over fake CLIs, keychain 
         ]),
         [
           ["claude", "", "subscription", "max", undefined, undefined],
-          ["cursor", "", "subscription", "Ultra", undefined, undefined],
           ["pi", "anthropic", "none", undefined, undefined, undefined],
           ["pi", "custom-proxy", "none", undefined, undefined, undefined],
           ["pi", "example-proxy", "api-key", undefined, undefined, 7],
@@ -274,29 +223,12 @@ describe("subscription polls and the subscription list over fake CLIs, keychain 
   it.effect("a poll reports no usage limits and replaces a plugin's limits; a hung CLI keeps the last limits", () =>
     Effect.gen(function* () {
       const dir = yield* home
-      const fs = yield* FileSystem.FileSystem
-      yield* fs.makeDirectory(`${dir}/Library/Keychains`, { recursive: true })
-      yield* fs.writeFileString(`${dir}/Library/Keychains/login.keychain-db`, "fake keychain; no real CLI")
 
       const fresh = fakeMachine({
-        installed: ["claude", "cursor"],
+        installed: ["claude"],
         home: dir,
-        commands: {
-          "claude auth status --json": claudeStatus,
-          "cursor-agent status --format json": JSON.stringify({ isAuthenticated: true }),
-          "cursor-agent about --format json": JSON.stringify({ subscriptionTier: "Ultra" }),
-        },
-        http: {
-          "https://api.anthropic.com/api/oauth/usage": { status: 200, body: claudeBody },
-          "https://api2.cursor.sh/aiserver.v1.DashboardService/GetCurrentPeriodUsage": {
-            status: 200,
-            body: cursorBody,
-          },
-          "https://api2.cursor.sh/aiserver.v1.DashboardService/GetHardLimit": {
-            status: 200,
-            body: { noUsageBasedAllowed: true },
-          },
-        },
+        commands: { "claude auth status --json": claudeStatus },
+        http: { "https://api.anthropic.com/api/oauth/usage": { status: 200, body: claudeBody } },
       })
 
       const listed = yield* fresh.provide(
@@ -314,10 +246,6 @@ describe("subscription polls and the subscription list over fake CLIs, keychain 
 
       assert.deepStrictEqual(listed.find((row) => row.harness === "claude")?.limits, [])
       assert.strictEqual(listed.find((row) => row.harness === "claude")?.error, undefined)
-      const cursorRow = listed.find((row) => row.harness === "cursor")
-      assert.deepStrictEqual(cursorRow?.limits, [])
-      assert.strictEqual(cursorRow?.error, undefined)
-      assert.strictEqual(cursorRow?.account.plan, "Ultra")
       assert.deepStrictEqual(fresh.requests, [])
       assert.notInclude(JSON.stringify({ logs: fresh.logs, listed }), CLAUDE_SECRET)
 

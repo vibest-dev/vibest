@@ -12,7 +12,6 @@ const TOOLS = [
   ["hc", "--version"],
   ["claude", "--version"],
   ["pi", "--version"],
-  ["cursor-agent", "--version"],
   ["bun", "--version"],
   ["node", "--version"],
 ]

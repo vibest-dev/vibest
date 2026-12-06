@@ -37,6 +37,4 @@ export const runCli = (spawner: Spawner, command: string, args: ReadonlyArray<st
 
 export { claudeAccount } from "./claude.ts"
 
-export { cursorAccount } from "./cursor.ts"
-
 export { piAccount } from "./pi.ts"

@@ -21,7 +21,7 @@ name: Release
 # (the linux-x64 curl archive and every npm tarball), checks the tarballs and records the SHA-256 of every file;
 # typecheck and test run the unit gates; e2e runs every E2E check of the gate on the curl install (the archive) of
 # build's exact bytes, one job per functional suite of areas, and e2e-npm the install and launch checks on the npm install (the tarballs). darwin
-# (macos-latest) runs pnpm verify H4 on the same commit (keeping the darwin-arm64 curl archive it checked; its npm install takes build's exact tarballs) and checks
+# (macos-latest) builds the darwin-arm64 curl archive on the same commit (its npm install takes build's exact tarballs) and checks
 # the same tarballs; it records the SHA-256 of the archive. publish waits for every job and for the owner's approval
 # (environment `release`), checks those hashes, tags that commit v<version> (GITHUB_TOKEN; no ruleset covers tags),
 # publishes exactly those npm tarballs and makes the GitHub Release from exactly those archives (notes from
@@ -255,7 +255,7 @@ jobs:
   # this job builds once (build, archive, pack) and keeps the bytes that ship; typecheck and test are jobs of their own;
   # e2e runs every check of the gate on the curl install of those exact bytes, one job per functional suite; e2e-npm runs the
   # install and launch checks on their npm install.
-  # --no-cache everywhere, so every check runs. H4 is macOS-only: verify leaves it to the darwin job.
+  # --no-cache everywhere, so every check runs.
   build:
     needs: [plan, rust-darwin]
     if: >-
@@ -432,7 +432,7 @@ jobs:
 
       - uses: ./.github/actions/e2e-tools
       - run: >-
-          pnpm run verify --no-cache --elsewhere H4,RX1,RX2 --stage e2e
+          pnpm run verify --no-cache --elsewhere RX1,RX2 --stage e2e
           --leg curl --jobs 1
           --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
           ${{ matrix.suite.areas }}
@@ -488,7 +488,7 @@ jobs:
           retention-days: 7
       - uses: ./.github/actions/tree-unchanged
 
-  # On a GitHub-hosted arm64 Mac: pnpm verify H4 (the macOS-only check build's verify leaves to it) on the same commit:
+  # On a GitHub-hosted arm64 Mac: build the darwin-arm64 archive on the same commit (Linux excludes it):
   # its curl install from the darwin-arm64 archive it builds and keeps, its npm install from build's exact tarballs
   # (@vibest/cli and the cross-compiled @vibest/cli-darwin-arm64, not repacked). Then build's tarballs are checked again
   # here, with the darwin-arm64 binary installed and run.
@@ -520,7 +520,7 @@ jobs:
           version: ${{ env.VERSION }}
       - env:
           VIBEST_RUST_BINS_DIR: ${{ runner.temp }}/rust-bins
-        run: pnpm run verify --no-cache H4 --keep-archive "$RUNNER_TEMP/darwin/github" --packs "$RUNNER_TEMP/release/npm"
+        run: pnpm run verify --no-cache --stage build,archive --keep-archive "$RUNNER_TEMP/darwin/github"
       - name: Check the tarballs
         run: bun tools/verify/src/release-artifacts.ts "$VERSION" --from "$RUNNER_TEMP/release/npm"
       - name: Check the archive and record its hash

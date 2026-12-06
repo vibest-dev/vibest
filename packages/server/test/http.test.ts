@@ -13,8 +13,8 @@ import { PROTOCOL } from "@vibest/schema/version"
 import * as Server from "@vibest/server/server"
 import {
   VERSION,
+  AGY,
   CLAUDE,
-  CURSOR,
   FakeRuntime,
   PI,
   makeRepository,
@@ -27,10 +27,8 @@ import * as Platform from "@vibest/testkit/platform"
 import { nextProcess } from "@vibest/testkit/sessions-helpers"
 import { Effect, Layer, Predicate, type Schema, type Scope } from "effect"
 
-const AGY = {
-  ...CURSOR,
-  id: "agy",
-  binary: "agy",
+const agy = {
+  ...AGY,
   guardCall: (event: Schema.JsonObject) => {
     const toolCall = Predicate.isObject(event.toolCall) ? (event.toolCall as Schema.JsonObject) : undefined
 
@@ -50,7 +48,7 @@ const servedHttp = () =>
   Server.layer.pipe(
     Layer.provide(Layer.unwrap(Effect.map(Layout, (layout) => Platform.httpServer(layout.socket)))),
     Layer.provideMerge(Project.layer),
-    Layer.provideMerge(testLayer({ harnesses: [{ ...CLAUDE, delivery: "pull" }, PI, CURSOR, AGY] })),
+    Layer.provideMerge(testLayer({ harnesses: [{ ...CLAUDE, delivery: "pull" }, PI, agy] })),
   )
 
 const test = <E>(name: string, program: Effect.Effect<void, E, TestServices | Project.Service | Scope.Scope>) =>
@@ -213,21 +211,9 @@ describe("vibestd's unified HTTP API", () => {
   )
 
   test(
-    "/api/hook/<harness>/guard runs guardInputOf and formats allow/deny through adapter.guardAnswer for claude, cursor, and agy",
+    "/api/hook/<harness>/guard runs guardInputOf and formats allow/deny through adapter.guardAnswer for claude and agy",
     Effect.gen(function* () {
       const { call, key, repo, sessions, worker } = yield* project
-
-      const { id: cursorId } = yield* sessions.run({
-        agent: "general",
-        machine: { id: "local" },
-        root: repo,
-        parentSessionId: "creator",
-        projectId: key,
-        name: "Cursor guard",
-        prompt: "do it",
-        runtime: "herdr",
-        harness: "cursor",
-      })
 
       const { id: agyId } = yield* sessions.run({
         agent: "general",
@@ -259,25 +245,6 @@ describe("vibestd's unified HTTP API", () => {
       )
 
       assert.deepStrictEqual(claudeDeny, { status: 200, body: { deny: identityReason } })
-
-      const cursorAllow = yield* call(
-        "/api/hook/cursor/guard",
-        { sessionId: cursorId, harness: "cursor" },
-        JSON.stringify({ tool_name: "Shell", tool_input: { command: "git status" }, cwd: repo }),
-      )
-
-      assert.deepStrictEqual(cursorAllow, { status: 200, body: { permission: "allow" } })
-
-      const cursorDeny = yield* call(
-        "/api/hook/cursor/guard",
-        { sessionId: cursorId, harness: "cursor" },
-        JSON.stringify({ tool_name: "Shell", tool_input: { command: "VIBEST_SESSION_ID=other vibest ls" }, cwd: repo }),
-      )
-
-      assert.deepStrictEqual(cursorDeny, {
-        status: 200,
-        body: { permission: "deny", user_message: identityReason, agent_message: identityReason },
-      })
 
       const agyUnmapped = yield* call(
         "/api/hook/agy/guard",

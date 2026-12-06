@@ -4,10 +4,10 @@ import path from "node:path"
 import type { Check } from "../check.ts"
 import { compiled, expect, harnesses, herdr, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { useAgyBinary } from "../world/plugins.ts"
-import { terminalControls } from "./cursor.ts"
 import { isolatedCore } from "./hc.ts"
 import { dropHerdrSession, project } from "./inbox.ts"
 import { executionState, latest, withSession } from "./integration.ts"
+import { terminalControls } from "./terminal.ts"
 
 const binaryOf = () => process.env.VIBEST_E2E_AGY_BINARY ?? "agy"
 

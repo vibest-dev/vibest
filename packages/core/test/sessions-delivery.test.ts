@@ -8,7 +8,7 @@ import { unwrapped } from "@vibest/core/session/replies"
 import { SessionStore } from "@vibest/core/session/store"
 import { entryPending, projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { CURSOR, FIRST_IN_ARGV, PI } from "@vibest/testkit/harnesses"
+import { AGY, FIRST_IN_ARGV, PI } from "@vibest/testkit/harnesses"
 import { replyOf, settled, EXECUTIONS, until, untilVirtual, writeEnd, yieldToIo } from "@vibest/testkit/observe"
 import { makeRepository } from "@vibest/testkit/session"
 import {
@@ -462,16 +462,12 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "Cursor: herdr reports no session id, so the execution end's conversation id is kept and the session resumes with it",
+    "agy: herdr reports no session id, so the execution end's conversation id is kept and the session resumes with it",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "cursor")
+      const { id, sessions, sessionStore } = yield* runWorking(yield* makeRepository, "agy")
       assert.isNull((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null)
-      yield* writeEnd(id, "cursor", {
-        hook_event_name: "afterAgentResponse",
-        conversation_id: "c-123",
-        text: "status: completed",
-      })
+      yield* writeEnd(id, "agy", { conversationId: "c-123", text: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "c-123")
@@ -479,14 +475,14 @@ describe.concurrent("Session", () => {
       const current = (yield* sessionStore.currentProcessId(id))!
       yield* sessionStore.setStatus(id, "idle")
       yield* integration.prompt(
-        { id, harness: "cursor", process: current - 1 },
-        JSON.stringify({ hook_event_name: "afterAgentThought", conversation_id: "c-stale" }),
+        { id, harness: "agy", process: current - 1 },
+        JSON.stringify({ hookEventName: "PreInvocation", conversationId: "c-stale" }),
       )
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "idle")
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "c-123")
       yield* integration.prompt(
-        { id, harness: "cursor", process: current },
-        JSON.stringify({ hook_event_name: "afterAgentThought" }),
+        { id, harness: "agy", process: current },
+        JSON.stringify({ hookEventName: "PreInvocation" }),
       )
       assert.strictEqual((yield* sessionStore.getSession(id))!.status, "working")
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "c-123")
@@ -496,13 +492,8 @@ describe.concurrent("Session", () => {
       const starts = (yield* herdr.callsTo("run")).length
       yield* sessions.send(id, "next")
       const calls = yield* until(herdr.callsTo("run"), (c) => c.length > starts)
-      assert.deepStrictEqual(harnessArgv(calls.at(-1)!.argv).slice(0, 2), ["cursor-agent", "--resume=c-123"])
-      yield* writeEnd(
-        id,
-        "cursor",
-        { hook_event_name: "afterAgentResponse", conversation_id: "c-other", text: "status: completed" },
-        5000,
-      )
+      assert.deepStrictEqual(harnessArgv(calls.at(-1)!.argv).slice(0, 3), ["agy", "--conversation", "c-123"])
+      yield* writeEnd(id, "agy", { conversationId: "c-other", text: "status: completed" }, 5000)
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "c-other")
@@ -511,27 +502,23 @@ describe.concurrent("Session", () => {
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "h-9")
       const resumed = (yield* sessionStore.currentProcessId(id))!
       yield* integration.executionEnd(
-        { id, harness: "cursor", process: resumed },
-        JSON.stringify({
-          hook_event_name: "afterAgentResponse",
-          conversation_id: "c-123",
-          text: "status: completed",
-        }),
+        { id, harness: "agy", process: resumed },
+        JSON.stringify({ hookEventName: "Stop", conversationId: "c-123" }),
       )
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "c-123")
     }),
   )
 
   test(
-    "Cursor: a hook from an earlier process does not record its conversation id",
+    "agy: a hook from an earlier process does not record its conversation id",
     Effect.gen(function* () {
       const integration = yield* Integration.Service
-      const { id, sessionStore } = yield* runWorking(yield* makeRepository, "cursor")
+      const { id, sessionStore } = yield* runWorking(yield* makeRepository, "agy")
       const current = (yield* sessionStore.currentProcessId(id))!
-      const event = JSON.stringify({ hook_event_name: "beforeSubmitPrompt", conversation_id: "c-old", prompt: "x" })
-      yield* integration.prompt({ id, harness: "cursor", process: current - 1 }, event)
+      const event = JSON.stringify({ hookEventName: "PreInvocation", conversationId: "c-old" })
+      yield* integration.prompt({ id, harness: "agy", process: current - 1 }, event)
       assert.isNull((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null)
-      yield* integration.prompt({ id, harness: "cursor", process: current }, event)
+      yield* integration.prompt({ id, harness: "agy", process: current }, event)
       assert.strictEqual((yield* sessionStore.getSession(id))!.process?.harnessSessionId ?? null, "c-old")
     }),
   )
@@ -543,20 +530,20 @@ describe.concurrent("Session", () => {
       const sessions = yield* Session.Service
       const sessionStore = yield* SessionStore.Service
       const repo = yield* makeRepository
-      yield* herdr.seedAgent("test/cursor-entry")
+      yield* herdr.seedAgent("test/agy-entry")
 
       const { sessionId } = yield* sessionStore.startRoot(
         yield* projectOf(repo),
-        "cursor",
+        "agy",
         false,
-        { runtime: RUNTIME, target: { id: "test/cursor-entry" } },
+        { runtime: RUNTIME, target: { id: "test/agy-entry" } },
         { agent: "coordinator" },
       )
 
       yield* sessionStore.patchLive(sessionId, { ready: yield* Clock.currentTimeMillis })
       yield* sessions.send(sessionId, "hello entry")
       yield* untilVirtual(herdr.callsTo("send"), (calls) =>
-        calls.some((c) => c.terminal === "test/cursor-entry" && c.text?.includes("hello entry") === true),
+        calls.some((c) => c.terminal === "test/agy-entry" && c.text?.includes("hello entry") === true),
       )
     }),
   )
@@ -566,32 +553,32 @@ describe.concurrent("Session", () => {
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
-      const { id, sessions } = yield* runWorking(repo, "cursor")
-      const cursorTerminal = (yield* herdr.terminalOf(id))?.id
+      const { id, sessions } = yield* runWorking(repo, "grok")
+      const grokTerminal = (yield* herdr.terminalOf(id))?.id
 
       const keysTo = Effect.map(herdr.callsTo("send"), (calls) =>
-        calls.filter((c) => c.terminal === cursorTerminal).flatMap((c) => (c.keys === undefined ? [] : [c.keys])),
+        calls.filter((c) => c.terminal === grokTerminal).flatMap((c) => (c.keys === undefined ? [] : [c.keys])),
       )
 
       const first = yield* Effect.forkChild(sessions.interrupt(id))
       yield* untilVirtual(keysTo, (keys) => keys.length === 2)
-      yield* writeEnd(id, "cursor", { text: "" })
+      yield* writeEnd(id, "grok", { text: "" })
       yield* TestClock.adjust("20 seconds")
       yield* Fiber.join(first)
-      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+u"]])
+      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+a", "ctrl+k"]])
       yield* sessions.send(id, "next")
       yield* until(herdr.callsTo("send"), (calls) => calls.some((c) => c.text?.includes("next") === true))
-      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+u"]])
+      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+a", "ctrl+k"]])
       const typed = (yield* herdr.callsTo("send")).find((c) => c.text?.includes("next") === true)?.text
       yield* sessions.userPrompt(id, typed!)
       yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "working", seq: agent.seq + 1 }))
       const echoed = yield* Effect.forkChild(sessions.interrupt(id))
       yield* untilVirtual(keysTo, (keys) => keys.length >= 3)
-      yield* writeEnd(id, "cursor", { text: "" })
+      yield* writeEnd(id, "grok", { text: "" })
       yield* TestClock.adjust("20 seconds")
       yield* Fiber.join(echoed)
-      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+u"], ["ctrl+c"], ["ctrl+u"]])
-      yield* writeEnd(id, "cursor", { text: "status: completed" })
+      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+a", "ctrl+k"], ["ctrl+c"], ["ctrl+a", "ctrl+k"]])
+      yield* writeEnd(id, "grok", { text: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* settled
@@ -599,10 +586,16 @@ describe.concurrent("Session", () => {
       yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "working", seq: agent.seq + 1 }))
       const second = yield* Effect.forkChild(sessions.interrupt(id))
       yield* untilVirtual(keysTo, (keys) => keys.length === 5)
-      yield* writeEnd(id, "cursor", { text: "" })
+      yield* writeEnd(id, "grok", { text: "" })
       yield* TestClock.adjust("20 seconds")
       yield* Fiber.join(second)
-      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+u"], ["ctrl+c"], ["ctrl+u"], ["ctrl+c"]])
+      assert.deepStrictEqual(yield* keysTo, [
+        ["ctrl+c"],
+        ["ctrl+a", "ctrl+k"],
+        ["ctrl+c"],
+        ["ctrl+a", "ctrl+k"],
+        ["ctrl+c"],
+      ])
     }),
   )
 
@@ -617,8 +610,8 @@ describe.concurrent("Session", () => {
         Effect.gen(function* () {
           const who = { id: session, harness: FIRST_IN_ARGV.id }
           yield* herdr.updateAgent(session, (a) => ({ ...a, status: "unknown", registerPrompt: false }))
-          yield* integration.prompt(who, JSON.stringify({ hook_event_name: "afterAgentThought" }))
-          yield* integration.executionEnd(who, JSON.stringify({ hook_event_name: "afterAgentResponse", text: "done" }))
+          yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation" }))
+          yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
         }),
       )
       const { id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
@@ -654,8 +647,8 @@ describe.concurrent("Session", () => {
       yield* Ref.set(herdr.onStarted, (session) =>
         Effect.gen(function* () {
           const who = { id: session, harness: FIRST_IN_ARGV.id }
-          yield* integration.prompt(who, JSON.stringify({ hook_event_name: "afterAgentThought" }))
-          yield* integration.executionEnd(who, JSON.stringify({ hook_event_name: "afterAgentResponse", text: "done" }))
+          yield* integration.prompt(who, JSON.stringify({ hookEventName: "PreInvocation" }))
+          yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
         }),
       )
       const { id } = yield* sessions.run(yield* runInput(yield* makeRepository, "first"))
@@ -679,7 +672,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "Cursor on a runtime with no status for it: the task is in its launch argv; activity marks the session working without starting or delivering an execution, and an unkeyed end finishes the sole owned execution without faking started_at",
+    "agy on a runtime with no status for it: the task is in its launch argv; activity marks the session working without starting or delivering an execution, and an unkeyed end finishes the sole owned execution without faking started_at",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -688,15 +681,15 @@ describe.concurrent("Session", () => {
       yield* Ref.set(herdr.onStarted, (session) =>
         herdr.updateAgent(session, (a) => ({ ...a, status: "unknown", registerPrompt: false })),
       )
-      const { id } = yield* sessions.run(yield* runInput(repo, "cursor"))
+      const { id } = yield* sessions.run(yield* runInput(repo, "agy"))
       yield* until(sessionStore.getSession(id), (w) => !!w && (w.process?.placedAt ?? null) !== null)
 
       for (let i = 0; i < 20; i++) yield* untilVirtual(Effect.succeed(0), () => true)
       assert.deepStrictEqual(yield* herdr.callsTo("send"), [])
       assert.include((yield* herdr.callsTo("open"))[0]!.argv.at(-1)!, "do it")
       const integration = yield* Integration.Service
-      const who = { id, harness: CURSOR.id }
-      const thought = JSON.stringify({ hook_event_name: "afterAgentThought" })
+      const who = { id, harness: AGY.id }
+      const thought = JSON.stringify({ hookEventName: "PreInvocation" })
       const sql = yield* SqlClient.SqlClient
 
       const before = yield* sql<{
@@ -718,7 +711,7 @@ describe.concurrent("Session", () => {
           (SELECT count(*) FROM inbox WHERE recipient_session_id = ${id} AND status = 'delivered') AS delivered`
 
       assert.deepStrictEqual(after, before)
-      yield* integration.executionEnd(who, JSON.stringify({ hook_event_name: "afterAgentResponse", text: "done" }))
+      yield* integration.executionEnd(who, JSON.stringify({ hookEventName: "Stop" }))
       const finished = (yield* sessionStore.getSession(id))!
       assert.strictEqual(executionStateOf(finished), "completed")
       assert.strictEqual(finished.status, "idle")
@@ -812,8 +805,8 @@ describe.concurrent("Session", () => {
     "a session that cannot be resumed: each accepted message fails on its own, with its own notice",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
-      const { id, sessions, inboxStore } = yield* runWorking(yield* makeRepository, "cursor")
-      yield* writeEnd(id, "cursor", { text: "status: completed" })
+      const { id, sessions, inboxStore } = yield* runWorking(yield* makeRepository, "agy")
+      yield* writeEnd(id, "agy", { text: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
       yield* herdr.updateAgent(id, (a) => ({ ...a, alive: false }))
@@ -930,8 +923,8 @@ describe.concurrent("Session", () => {
       const integration = yield* Integration.Service
       const sql = yield* SqlClient.SqlClient
       const repo = yield* makeRepository
-      const { id, sessions, sessionStore, entryId } = yield* runWorking(repo, "cursor")
-      yield* writeEnd(id, "cursor", { text: "status: completed" })
+      const { id, sessions, sessionStore, entryId } = yield* runWorking(repo, "grok")
+      yield* writeEnd(id, "grok", { text: "status: completed" })
       yield* rt.endExecution(id)
       yield* sessions.check(id)
       yield* settled
@@ -943,8 +936,8 @@ describe.concurrent("Session", () => {
       const direct = "DIRECT unrelated concurrent input"
       yield* rt.runtime.send(terminal, { text: direct })
       yield* integration.prompt(
-        { id, harness: "cursor", process: yield* sessionStore.currentProcessId(id) },
-        JSON.stringify({ hook_event_name: "beforeSubmitPrompt", prompt: direct }),
+        { id, harness: "grok", process: yield* sessionStore.currentProcessId(id) },
+        JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: direct }),
       )
       yield* held.release("failed")
       yield* untilVirtual(sessions.inMemory, (memory) => memory.locks === 0)
@@ -958,7 +951,7 @@ describe.concurrent("Session", () => {
       assert.equal(row?.status, "failed")
       assert.equal(notices.filter((notice) => notice.recipient === entryId).length, 1)
     }),
-    { hooked: ["cursor"] },
+    { hooked: ["grok"] },
   )
 
   test(
@@ -966,8 +959,8 @@ describe.concurrent("Session", () => {
     Effect.gen(function* () {
       const rt = yield* FakeRuntime
       const repo = yield* makeRepository
-      const { id, sessions } = yield* runWorking(repo, "cursor")
-      yield* writeEnd(id, "cursor", { text: "status: completed" })
+      const { id, sessions } = yield* runWorking(repo, "agy")
+      yield* writeEnd(id, "agy", { text: "status: completed" })
       yield* rt.endExecution(id)
       yield* sessions.check(id)
       yield* settled
@@ -983,6 +976,6 @@ describe.concurrent("Session", () => {
       assert.equal(writes.filter((call) => call.keys?.includes("enter")).length, 0)
       assert.equal(writes.filter((call) => call.text === "SECOND NEXT").length, 1)
     }),
-    { hooked: ["cursor"] },
+    { hooked: ["agy"] },
   )
 })

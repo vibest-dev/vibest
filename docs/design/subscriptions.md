@@ -1,7 +1,7 @@
 # Subscriptions: where login and usage come from
 
 How the harness adapters fill a Subscription (architecture D10, §3, §8 Usage and Availability, §9), checked on
-one machine on 2026-10-31 against Claude Code 2.1.316, Pi 1.4.0 and cursor-agent 2026.10.22. Prototype parsers:
+one machine on 2026-10-31 against Claude Code 2.1.316 and Pi 1.4.0. Prototype parsers:
 `packages/core/src/subscriptions/` (not wired in). Answers open question 2 of the architecture: **an adapter
 capability per harness.** No shared source exists: herdr 0.9.5 has no `agent-quota` plugin installed
 (`~/.config/herdr/plugins.json` lists only `session-label`), and none was found in the local herdr checkouts.
@@ -19,8 +19,8 @@ interface Limit { window: string; percent: number /* 0–100 */; status: "availa
 ```
 
 - A Subscription is per `(harness, provider, machine)`. `provider` is empty for a single-login harness (Claude
-  Code, Cursor) and set for Pi (one login per provider).
-- The adapter reads the source; the pure parsers (`claudeAccount`, `cursorAccount`, …) turn it into this shape.
+  Code) and set for Pi (one login per provider).
+- The adapter reads the source; the pure parsers (`claudeAccount`, `piAccount`, …) turn it into this shape.
   A failed read never fails the Effect: it keeps the last Subscription and the core records its age in
   `time.update`. Plugins decide what a stale reading is worth.
 - Usage limits come only from official or CLI-provided sources. `limits: []` means unknown, not unlimited, and
@@ -33,8 +33,7 @@ interface Limit { window: string; percent: number /* 0–100 */; status: "availa
   reader waits at most the CLI timeout for it before it gets the stored rows. Nothing polls while nobody reads. A CLI
   read runs with stdin closed and stderr discarded, for at most 10 s. A defect in a poll is not a failed read either:
   the row stays, and its message carries no token.
-- vibest does not read a harness credential file or keychain item, and it does not call a usage API. Claude and
-  Cursor report a login and no usage limits. A plugin may report limits; the next poll of those two replaces them
+- vibest does not read a harness credential file or keychain item, and it does not call a usage API. Claude reports a login and no usage limits. A plugin may report limits; the next poll replaces them
   with `[]`.
 
 ## Claude Code
@@ -47,24 +46,6 @@ interface Limit { window: string; percent: number /* 0–100 */; status: "availa
 
 Failure modes: not signed in (`loggedIn: false`); API key, `apiKeyHelper`, Bedrock or Vertex (`authMethod` other
 than `claude.ai` is an API-key login, with no windows). A failed `claude auth status` keeps the last row.
-
-## Cursor (`cursor-agent`)
-
-|             | Source                                                                                                                      | Fields                                                                                 | Freshness                 | Status   |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------- | -------- |
-| Login       | `cursor-agent status --format json`                                                                                         | `isAuthenticated`, `status` (`authenticated`), `hasAccessToken`, `userInfo` (not kept) | live, network check, ~1 s | verified |
-| Plan        | `cursor-agent about --format json`                                                                                          | `subscriptionTier` (`Ultra`)                                                           | live                      | verified |
-| Usage, poll | none. vibest does not read Cursor's keychain access token or call `api2.cursor.sh`. `limits` stays `[]` (unknown, not full) | —                                                                                      | —                         | —        |
-| Usage, push | none from the adapter. A plugin may still report limits; the next poll replaces them with `[]`                              | —                                                                                      | —                         | —        |
-
-On macOS, both Cursor model discovery and subscription probes require a regular file at
-`HOME/Library/Keychains/login.keychain-db` before starting its CLI. An empty Keychains directory is not enough.
-A missing login keychain reports Cursor unavailable rather than starting its default-keychain
-write probe, which can open a system dialog even for `--version`. Child commands keep the inherited environment
-and use the checked HOME. This does not create, unlock or change a keychain, and does not detect a locked
-keychain or a process outside the login security session. The check only looks for that file; it does not read a keychain item.
-
-Failure modes: not signed in (`isAuthenticated: false`). A failed `cursor-agent status` keeps the last row.
 
 ## Pi
 
@@ -91,12 +72,11 @@ does not load (an extension's provider).
 | Harness     | Login                                                                                                                                   | Usage                                                            |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | Claude Code | `claude auth status --json`: verified                                                                                                   | none from the adapter (`[]` unknown, not full)                   |
-| Cursor      | `status` + `about --format json`: verified                                                                                              | none from the adapter (`[]` unknown, not full)                   |
 | Pi          | `pi --list-models`, then `pi auth check --json --no-refresh` per provider: verified (API-key providers), OAuth `authType` value assumed | none from the adapter (`[]` unknown); a plugin may report limits |
 
 Limits come only from official or CLI-provided sources; a harness with none keeps `limits: []` (unknown). One
-Subscription per `(harness, provider, machine)`: `provider` empty for Claude Code and Cursor, set for Pi. vibest
-does not read a harness token. Claude and Cursor keep `limits: []`.
+Subscription per `(harness, provider, machine)`: `provider` empty for Claude Code, set for Pi. vibest
+does not read a harness token. Claude keeps `limits: []`.
 
 Blockers before wiring in:
 

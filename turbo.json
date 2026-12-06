@@ -30,7 +30,6 @@
       "outputs": ["dist/**", "bin/vibest", "harnesses/**"]
     },
     "@vibest/harness-claude#build": { "cache": false },
-    "@vibest/harness-cursor#build": { "cache": false },
     "@vibest/harness-agy#build": { "cache": false },
     "@vibest/harness-grok#build": { "cache": false },
     "@vibest/harness-pi#build": { "cache": false },
@@ -55,10 +54,6 @@
       "outputs": []
     },
     "@vibest/harness-agy#test": {
-      "dependsOn": ["^typecheck", "@vibest/cli#build"],
-      "outputs": []
-    },
-    "@vibest/harness-cursor#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "outputs": []
     },
