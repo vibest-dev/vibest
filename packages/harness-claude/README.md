@@ -22,14 +22,16 @@ vibestd's unix socket `<VIBEST_HOME>/vibest.sock`; the plugin runs no `vibest` p
   waited behind ended (the person took it back to edit) is forgotten too. A prompt typed while idle holds the inbox from
   its submit until its turn has started, so no batch is taken while that prompt is still entering. Reports to vibestd go out one at a time, retries
   included, so a turn's end always arrives before the next prompt. The module claims a batch only while idle, so a claimed batch never waits
-  behind a queued turn. A batch comes with its execution id,
+  behind a queued turn. A batch comes with its row ids,
   the two-line form (`Message from @General · <title> (<id>)` then the first line; a notice is `Message from Vibest`, a user send is `Message from You`) and its full text. The line is submitted with
   `$.prompt.submit` from the AbovePrompt `ui.render` hook, one batch per draw, and this module's own `prompt.submit`
-  hook attaches the full text as context. This module's own `prompt.submit` hook reports the batch's execution as accepted
-  (`PromptSubmit` with `origin: "vibest"` and the execution id) before the prompt goes on. A
+  hook attaches the full text as context. This module's own `prompt.submit` hook reports the batch accepted
+  (`PromptSubmit` with `origin: "vibest"` and the row ids) before the prompt goes on, or, for a batch submitted over a
+  running turn, when its own turn starts; vibestd answers the execution the batch opened, and the turn's end report
+  names it. A
   `drop` (Claude refuses a plugin's submit after the person pressed Esc, until someone types) is reported with
   `refused: true`; vibestd then types the batch's text into the pane, and the `composer` prompt that ends with that
-  text (after any draft Claude put back) is reported as the batch's execution, like a submit of its own. The submit has to come from inside a hook's call stack: a
+  text (after any draft Claude put back) is reported as that batch, like a submit of its own. The submit has to come from inside a hook's call stack: a
   submit from a clock callback would skip this module's own `prompt.submit` hook as re-entry. The render hook awaits
   the submit before it returns: Claude Code reads the call against the hooks still running when it arrives, and under
   load a hook that returned at once had often settled first, so its own `prompt.submit` hook was skipped the same way

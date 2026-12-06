@@ -3648,6 +3648,11 @@ pub struct HookReadyResponse {
 
 pub type HookGuardResponse = serde_json::Value;
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HookPromptResponse {
+    pub execution: f64,
+}
+
 pub type InboxSubscribeEvent = ();
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3679,7 +3684,6 @@ pub struct InboxTakeResponseDetailItem {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InboxTakeResponse {
-    pub execution: f64,
     pub ids: Vec<f64>,
     pub content: String,
     pub detail: Vec<InboxTakeResponseDetailItem>,

@@ -266,7 +266,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H12",
     tier: "agent",
     title:
-      "agy (real) as the entry session on herdr: a message sent while it is idle is typed into agy and completes as its execution; a draft left in its input box is cleared and a message sent then arrives alone; a prompt typed in the pane opens an execution, and a message sent while it works waits for its Stop",
+      "agy (real) as the entry session on herdr: a message sent while it is idle is typed into agy and completes as its execution; a draft left in its input box is not erased and a message sent then arrives; a prompt typed in the pane opens an execution, and a message sent while it works waits for its Stop",
     run: async (w) => {
       const binary = await signedIn(w)
       await w.stopServer()
@@ -298,7 +298,7 @@ const checks: ReadonlyArray<Check> = [
         const before = a.executions(entry).length
         await answered(() => w.ok(["send", entry, "--", PONG(2)], { cwd: a.repo }))
         const afterDraft = await a.screen(entry)
-        expect(!afterDraft.includes("H12-DRAFT"), `the draft was not cleared:\n${afterDraft}`)
+        expect(afterDraft.includes("H12-DRAFT"), `the draft was erased:\n${afterDraft}`)
         expect(a.executions(entry).length === before + 1, `executions: ${JSON.stringify(a.executions(entry))}`)
 
         const handed = rows<{ content: string }>(

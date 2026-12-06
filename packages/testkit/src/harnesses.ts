@@ -42,10 +42,12 @@ export const PI: HarnessDefinition = {
     }
   },
   userPrompt: (event) => {
-    if (event.type === "accepted" && Predicate.isNumber(event.execution)) {
+    if (event.type === "accepted") {
       const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
 
-      return ids.length > 0 ? { execution: event.execution, ids } : { execution: event.execution }
+      if (ids.length > 0) return { ids }
+
+      return Predicate.isNumber(event.execution) ? { execution: event.execution } : undefined
     }
 
     return event.type !== "input" || !Predicate.isString(event.text) || event.text.trim() === ""
@@ -89,14 +91,12 @@ export const CLAUDE: HarnessDefinition = {
     return { reply, failure: "error: the execution ended on an API error", ...named }
   },
   userPrompt: (event) => {
-    if (event.hook_event_name === "PromptSubmit" && event.origin === "vibest" && Predicate.isNumber(event.execution)) {
+    if (event.hook_event_name === "PromptSubmit" && event.origin === "vibest") {
       const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
 
-      return {
-        execution: event.execution,
-        ...(event.refused === true && { refused: true as const }),
-        ...(ids.length > 0 && { ids }),
-      }
+      if (ids.length > 0) return { ids, ...(event.refused === true && { refused: true as const }) }
+
+      return Predicate.isNumber(event.execution) ? { execution: event.execution } : undefined
     }
 
     return event.hook_event_name !== "PromptSubmit" || !Predicate.isString(event.text) || !event.text.trim()

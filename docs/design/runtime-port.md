@@ -182,11 +182,18 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   the exit with the process bound, so it is recorded
   once the start releases the session lock instead of after the ready timeout. When a harness exits with an execution it never started working on, the exit notice to
   its creator says so and carries the last 10 lines of its terminal.
-- Empty input box before typing: when a harness definition gives `clearKeys`, vibestd sends them right before it types
-  a message (a first task, delivered messages, a retype), whatever the box holds: a draft the user left there is
-  cleared, as is a cancelled prompt the harness drew back after an interrupt (Cursor does when the interrupt lands
-  before it starts working). A harness that cannot take messages any other way trades the user's unsent draft for
-  messages that always arrive. Cursor's `clearKeys` is `ctrl+u`.
+- The input box is the person's: vibestd never clears it before it types a message (a first task, delivered messages,
+  a retype). A harness definition's `clearKeys` are sent in one case only: right after `interruptKeys`, once the
+  interrupt took, when vibest typed that execution's input itself (vibestd remembers, in memory, the execution it
+  opened with a launch prompt or typed a message or retype into; the harness echoing that text as a submitted prompt
+  does not change it), because the harness may draw the cancelled prompt back into the box (Cursor does when the
+  interrupt lands before it starts working). That text is vibest's own; from then on any text in the box is the
+  person's. Cursor's `clearKeys` is `ctrl+u`.
+- Known and accepted, not handled: on herdr-core a typed message waits behind a person's draft only for the core's own
+  hold (measured from the person's last key); a draft left unsent past it is submitted together with the delivered
+  message. On runtimes without a hold (herdr, Rex) the message is typed after whatever draft is in the box and
+  submitted with it. A draft a person types while an execution vibest typed is running is erased by the `clearKeys`
+  after vibest interrupts that execution.
 
 ### Terminal status ownership
 
@@ -233,7 +240,7 @@ into the guard's shape (`run_command` as `Bash`, `read_file` as `Read`, `write_f
 and the older names agy documents), and `deny` stops the call (agy shows the reason only in the expanded tool row). A
 failed post answers `deny` from `hook.sh` with the reason `vibest harness hook` gave, but the guard is fail-open where agy is: a hook agy cannot start, or one
 that passes its 30 s timeout, is skipped and the tool runs; and sessions run with `--dangerously-skip-permissions`, so
-nothing else asks first. agy's `clearKeys` are `ctrl+e` and then `ctrl+u` 40 times: `ctrl+u` empties the line before the
+nothing else asks first. agy's `clearKeys` (sent only after vibest interrupts an execution it typed) are `ctrl+e` and then `ctrl+u` 40 times: `ctrl+u` empties the line before the
 cursor and, at a line's start, joins it to the line above, so this empties a box of up to 20 lines whose cursor is on its
 last line (a long paste is one `[Pasted text]` line); Esc and Ctrl+C leave agy's box as it is.
 

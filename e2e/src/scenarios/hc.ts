@@ -68,6 +68,7 @@ export const isolatedCore = async (w: World, piAgentDir: string, tag: string) =>
   expect(started.code === 0, `hc server start: ${started.stderr}${started.stdout}`)
 
   return {
+    env,
     terminals: async () => {
       const listed = await hc("ls", "--all", "--json")
       expect(listed.code === 0, `hc ls: ${listed.stderr}`)

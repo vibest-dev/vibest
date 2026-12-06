@@ -73,6 +73,7 @@ export const make = Effect.gen(function* () {
         if (!sessionEnded(yield* sessionStore.getSession(id))) return
         yield* reactor.cancel(`grace:${id}`)
         yield* reactor.cancel(`miss:${id}`)
+        yield* reactor.cancel(`claim:${id}`)
         yield* sessionLive.forget(id)
       }),
     )
@@ -152,17 +153,11 @@ export const make = Effect.gen(function* () {
     const awaitingReady = adapter.ready === "integration" && readyAt === null
     const unconfirmed = Duration.toMillis(CONFIRM_TIMEOUT) - (now - Math.max(executionStartedAt(session), readyAt ?? 0))
 
-    const pulledUnaccepted =
-      !worked &&
-      execution !== undefined &&
-      inbox.pulls(harnessIdOf(session)) &&
-      (yield* inboxStore.hasUnacceptedPulledBatch(id, execution))
-
-    const unstarted = !worked && ((idle && !awaitingReady) || pulledUnaccepted)
+    const unstarted = !worked && idle && !awaitingReady
 
     if (unstarted && unconfirmed <= 0) {
       if (execution === undefined) return
-      const message = `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (if it starts late, that reply is not collected)${terminalShows(id, yield* screenTail(h, terminal))}`
+      const message = yield* notStarted(session)
 
       if (yield* sessionStore.closeExecution(id, execution, "not_started", { failure: { message }, notice: message }))
         yield* deliverQueued(h, { ...session, openExecution: null }, terminal)
@@ -268,6 +263,49 @@ export const make = Effect.gen(function* () {
   const checkFailed = (id: string) =>
     Effect.forkIn(locked(id, true)(check(id)).pipe(logged(`check ${id}`)), scope).pipe(Effect.asVoid)
 
+  const notStarted = (session: SessionRow) =>
+    Effect.gen(function* () {
+      const terminal = terminalOf(session)?.target
+      const routed = yield* live(session).pipe(Effect.option)
+
+      const shows =
+        terminal === undefined || Option.isNone(routed)
+          ? ""
+          : terminalShows(session.id, yield* screenTail(routed.value, terminal))
+
+      return `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (if it starts late, that reply is not collected)${shows}`
+    })
+
+  const claimExpiry = (id: string): Effect.Effect<unknown, unknown> =>
+    Effect.gen(function* () {
+      const session = yield* sessionStore.getSession(id)
+
+      if (session === undefined || !inbox.pulls(harnessIdOf(session)) || executionStateOf(session) === "open") return
+
+      if ((yield* inboxStore.claimed(id)).length > 0) yield* sessionStore.expireClaim(id, yield* notStarted(session))
+    })
+
+  const armClaim = (id: string) => reactor.arm(`claim:${id}`, CONFIRM_TIMEOUT, claimExpiry(id))
+
+  const armClaims = Effect.gen(function* () {
+    for (const id of yield* inboxStore.claimants) yield* armClaim(id)
+  })
+
+  yield* reactor.on([SessionEvent.InboxDelivering], (event) =>
+    event.data.execution === undefined ? armClaim(event.data.sessionId) : Effect.void,
+  )
+  yield* reactor.on(
+    [
+      SessionEvent.ExecutionSucceeded,
+      SessionEvent.ExecutionFailed,
+      SessionEvent.ExecutionInterrupted,
+      SessionEvent.ExecutionUnresolved,
+    ],
+    (event) =>
+      Effect.gen(function* () {
+        if ((yield* inboxStore.claimed(event.data.sessionId)).length > 0) yield* armClaim(event.data.sessionId)
+      }),
+  )
   yield* reactor.on([SessionEvent.ExecutionFailed], (event) => checkFailed(event.data.sessionId))
   yield* reactor.on([SessionEvent.InboxDelivered], (event) =>
     reactor.arm(`miss:${event.data.sessionId}`, CONFIRM_TIMEOUT, checkSession(event.data.sessionId)),
@@ -294,7 +332,12 @@ export const make = Effect.gen(function* () {
   )
 
   yield* Effect.forkIn(
-    endStrays.pipe(Effect.andThen(republish()), Effect.andThen(reconcile("all")), logged("reconcile")),
+    endStrays.pipe(
+      Effect.andThen(armClaims),
+      Effect.andThen(republish()),
+      Effect.andThen(reconcile("all")),
+      logged("reconcile"),
+    ),
     scope,
   )
 

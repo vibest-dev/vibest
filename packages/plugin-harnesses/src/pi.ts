@@ -86,10 +86,11 @@ export const pi: Harness.HarnessDefinition = {
   },
   userPrompt: (event) => {
     if (event.type === "accepted") {
-      if (!Predicate.isNumber(event.execution)) return undefined
       const ids = Array.isArray(event.ids) ? event.ids.filter(Predicate.isNumber) : []
 
-      return ids.length > 0 ? { execution: event.execution, ids } : { execution: event.execution }
+      if (ids.length > 0) return { ids }
+
+      return Predicate.isNumber(event.execution) ? { execution: event.execution } : undefined
     }
 
     if (event.source === VIBEST_DELIVERY_SOURCE || event.type !== "input") return undefined

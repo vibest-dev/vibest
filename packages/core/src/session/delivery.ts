@@ -85,11 +85,7 @@ export const make = Effect.gen(function* () {
     if (task !== undefined) {
       const first = yield* taskInput(session, task.content)
 
-      const notStarted = yield* into(first.text, first.onHandover).pipe(
-        Effect.catchTag("HandoffRejected", (e) =>
-          undelivered(session, [{ id: task.id, message: task.content }], e.message).pipe(Effect.as(undefined)),
-        ),
-      )
+      const notStarted = yield* into(first.text, first.onHandover)
 
       if (notStarted === HANDOFF_UNPROVED) return
 
@@ -131,11 +127,6 @@ export const make = Effect.gen(function* () {
         return inboxStore.setInboxStatus(session.id, claimed, "delivered", "delivering", handedInto)
       }),
       Effect.catchTags({
-        HandoffRejected: (e) => {
-          const rows = batch.filter((r) => claimed.includes(r.id))
-
-          return rows.length === 0 ? Effect.fail(e) : undelivered(session, rows, e.message)
-        },
         RuntimeError: (e) => {
           const rows = batch.filter((r) => claimed.includes(r.id))
 
@@ -319,16 +310,13 @@ export const make = Effect.gen(function* () {
     yield* sessionStore.startObserved(id, prompting || text.trim() === "" ? undefined : text, now, process)
   })
 
-  const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: string, execution: number) {
+  const typeTaken = Effect.fn("Delivery.typeTaken")(function* (id: string, ids: ReadonlyArray<number>) {
     yield* locks.withLock(id)(
       Effect.gen(function* () {
         const session = yield* sessionStore.getSession(id)
 
-        if (session === undefined) return
-        const rows = yield* inboxStore.unacceptedBatch(id, execution)
-
-        if (rows === undefined || rows.length === 0) return
-        const text = yield* inbox.claimRetype(id, execution)
+        if (session === undefined || (yield* inboxStore.claimed(id, ids)).length === 0) return
+        const text = yield* inbox.claimRetype(id)
 
         if (text === undefined) return
         const h = yield* runtimes.route(runtimeOf(session))

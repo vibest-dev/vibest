@@ -41,7 +41,7 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
     const reported = <E>(
       harness: string,
       request: HttpServerRequest.HttpServerRequest,
-      report: (who: HookCaller, body: string) => Effect.Effect<void, E>,
+      report: (who: HookCaller, body: string) => Effect.Effect<unknown, E>,
     ) =>
       Effect.gen(function* () {
         const read = reader(request.headers)
@@ -50,9 +50,9 @@ export const HookHandler = HttpApiBuilder.group(VibestApi, "server.hook", (handl
         if (id === undefined) return HttpServerResponse.empty({ status: 204 })
         yield* noteOpen(sessionStore, read, id)
         const body = yield* request.text.pipe(Effect.orElseSucceed(() => ""))
-        yield* report({ id, harness, process: processOf(read) }, body)
+        const answer = yield* report({ id, harness, process: processOf(read) }, body)
 
-        return HttpServerResponse.empty({ status: 204 })
+        return answer === undefined ? HttpServerResponse.empty({ status: 204 }) : HttpServerResponse.jsonUnsafe(answer)
       })
 
     return handlers

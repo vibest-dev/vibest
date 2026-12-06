@@ -725,7 +725,6 @@ export const sessionSql = (
     currentProcess: number,
     executionId?: number,
     needsReady = false,
-    pulls = false,
   ) =>
     Effect.gen(function* () {
       if (executionId !== undefined) {
@@ -784,20 +783,7 @@ export const sessionSql = (
 
       if (unresolvedEarlier) return { kind: "unmatched" as const }
 
-      if (active.started === null && active.typed === null) {
-        if (needsReady) return { kind: "unaccepted" as const }
-
-        if (pulls) {
-          const unacceptedPulled =
-            (yield* sql<{ ok: number }>`SELECT 1 AS ok FROM inbox m
-              WHERE m.recipient_session_id = ${id} AND m.status = 'delivering'
-                AND m.recipient_execution_id = ${active.id}
-                AND NOT EXISTS (SELECT 1 FROM session s WHERE s.id = m.recipient_session_id AND s.message_id = m.id)
-              LIMIT 1`).length > 0
-
-          if (unacceptedPulled) return { kind: "unaccepted" as const }
-        }
-      }
+      if (active.started === null && active.typed === null && needsReady) return { kind: "unaccepted" as const }
 
       const wrote = yield* finishExecution(id, active.id, end, at)
 

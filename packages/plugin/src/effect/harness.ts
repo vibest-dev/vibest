@@ -98,7 +98,8 @@ export interface HarnessDefinition {
     event: HarnessEvent,
   ) =>
     | { readonly text: string }
-    | { readonly execution: number; readonly refused?: true; readonly ids?: ReadonlyArray<number> }
+    | { readonly execution: number }
+    | { readonly ids: ReadonlyArray<number>; readonly refused?: true }
     | { readonly activity: true }
     | undefined
   readonly conversationOf?: (event: HarnessEvent) => string | undefined

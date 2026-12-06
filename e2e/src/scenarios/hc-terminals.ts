@@ -1,10 +1,61 @@
 import fs from "node:fs/promises"
+import path from "node:path"
 
 import type { Check } from "../check.ts"
-import { ask, holdsSlowMessageModel, piDir } from "../fake-model.ts"
+import { ask, holdsSlowMessageModel, type Message, piDir, reply, sseHeaders, text } from "../fake-model.ts"
 import { expect, needs, row, rows, SESSIONS, until } from "../world.ts"
 import { addressOf, isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
+
+const ATTACHED_TYPIST = `import os, pty, select, signal, struct, fcntl, termios, sys, time
+text = sys.argv[1]
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp(sys.argv[2], sys.argv[2:])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+def stop(_signal, _frame):
+    os.kill(pid, signal.SIGTERM)
+    sys.exit(0)
+signal.signal(signal.SIGTERM, stop)
+def drain(seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        ready, _, _ = select.select([fd], [], [], 0.05)
+        if ready:
+            try:
+                os.read(fd, 65536)
+            except OSError:
+                sys.exit(0)
+drain(2)
+for c in text:
+    os.write(fd, c.encode())
+    drain(0.05)
+while True:
+    drain(1)
+`
+
+const typedPiPlugin = (integration: string) => `import { Plugin } from "@vibest/plugin/effect"
+export default Plugin.define({
+  id: "e2e.typed-pi",
+  effect: (ctx) =>
+    ctx.harness.transform((editor) => {
+      editor.add({
+        id: "typed-pi",
+        binary: "pi",
+        integration: ${JSON.stringify(integration)},
+        ownSessionId: false,
+        systemPromptInPrompt: false,
+        interruptKeys: ["esc"],
+        delivery: "typed",
+        ready: "runtime",
+        promptArgs: ["--"],
+        clearKeys: ["ctrl+u"],
+        launchArgs: () => [],
+        models: { args: () => [], answer: () => [{ model: "m", default: true }] },
+      })
+    }),
+})
+`
 
 type Process = { terminal: string | null; pid: number | null; ready: number | null; ended: number | null }
 
@@ -181,6 +232,98 @@ const checks: ReadonlyArray<Check> = [
         )
       } finally {
         model.stop()
+        await w.stopServer()
+        await core.stop()
+      }
+    },
+  },
+  {
+    id: "S80",
+    title:
+      "herdr-core runtime: a message typed into a typed harness keeps the person's draft: with text the person typed through an attached client unsent in the input box, vibest send delivers the message, the draft's text is not erased, and the message arrives",
+    run: async (w) => {
+      needs("pi", "hc", "python3")
+      const prompts: Array<string> = []
+
+      const server = Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        idleTimeout: 0,
+        fetch: async (req) => {
+          const { messages = [] } = (await req.json()) as { messages?: Array<Message> }
+          prompts.push(text(messages.findLast((m) => m.role === "user")))
+
+          return new Response(reply("ok"), { headers: sseHeaders })
+        },
+      })
+
+      w.ownRuntimes.add("hc")
+      await w.stopServer()
+      const agentDir = await piDir(w, "pi-typed", `http://127.0.0.1:${server.port}`)
+      const core = await isolatedCore(w, agentDir, "hc-typed")
+      await fs.mkdir(path.join(w.vibestHome, "plugins"), { recursive: true })
+      await fs.writeFile(path.join(w.vibestHome, "plugins", "typed-pi.ts"), typedPiPlugin(w.root))
+      const typist = path.join(w.root, "attached-typist.py")
+      await fs.writeFile(typist, ATTACHED_TYPIST)
+      const terminal = "typed-entry"
+      let attached: ReturnType<typeof Bun.spawn> | undefined
+      const screen = async () => (await core.hc("read", terminal)).stdout
+
+      const failing = async (what: string, e: Error) => {
+        const log = await fs.readFile(`${w.vibestHome}/vibestd.log`, "utf8").catch(() => "")
+        throw new Error(
+          `${what}: ${e.message}\nthe model saw: ${JSON.stringify(prompts)}\nscreen:\n${await screen()}\nvibestd.log:\n${log.slice(-4000)}`,
+        )
+      }
+
+      try {
+        const repo = await project(w, "hc-typed")
+        await w
+          .startEntry({
+            harness: "typed-pi",
+            runtime: "hc",
+            cwd: repo,
+            env: { PI_CODING_AGENT_DIR: agentDir },
+            extra: ["--runtime", "hc"],
+            name: terminal,
+            hc: { run: core.hc },
+            timeoutMs: 60_000,
+          })
+          .catch((e: Error) => failing("entry", e))
+        let entry: string | undefined
+        await until(
+          "the typed entry session ready",
+          async () => {
+            entry = await w.entryOf(repo)
+
+            const listed = await w.json<{ sessions: Array<{ id: string; status: string }> }>(["ls"], { cwd: repo })
+
+            return entry !== undefined && listed.sessions.some((s) => s.id === entry && s.status === "idle")
+          },
+          90_000,
+        ).catch((e: Error) => failing("start", e))
+
+        attached = Bun.spawn(["python3", "-I", typist, "a draft the person left S80-DRAFT", "hc", "attach", terminal], {
+          env: w.env(core.env),
+          stdout: "ignore",
+          stderr: "ignore",
+        })
+        await until("the draft on screen", async () => (await screen()).includes("S80-DRAFT"), 30_000).catch(
+          (e: Error) => failing("draft", e),
+        )
+
+        await w.ok(["send", entry!, "--", "Reply with exactly: S80-MESSAGE"], { cwd: repo })
+        await until("the message at the model", () => prompts.some((p) => p.includes("S80-MESSAGE")), 150_000).catch(
+          (e: Error) => failing("delivery", e),
+        )
+        const after = await screen()
+        expect(
+          after.includes("S80-DRAFT") || prompts.some((p) => p.includes("S80-DRAFT")),
+          `the draft was erased: the model saw ${JSON.stringify(prompts)}\nscreen:\n${after}`,
+        )
+      } finally {
+        attached?.kill()
+        server.stop(true)
         await w.stopServer()
         await core.stop()
       }
