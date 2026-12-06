@@ -808,6 +808,7 @@ export const make = (deps: {
 
     return RuntimeApi.define({
       id: KIND,
+      splits: true,
       caller,
       terminal: RexTerminal,
       format: formatRexTerminal,

@@ -715,6 +715,7 @@ export const fromPool = (deps: PoolDeps): Effect.Effect<Runtime> =>
 
     return RuntimeApi.define({
       id: KIND,
+      splits: true,
       ...(deps.caller !== undefined && { caller: deps.caller }),
       ...(deps.link !== undefined && { link: deps.link }),
       ...(deps.locate !== undefined && { locate: deps.locate }),

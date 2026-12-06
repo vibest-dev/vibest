@@ -58,12 +58,17 @@ pub struct RunCommand {
     pub envs: Vec<(String, String)>,
     #[arg(
         long,
-        help = "A session id (ses_…), or a unique prefix of one. Run in its directory, on its runtime and machine, in a pane split from its pane, instead of a new worktree. The directory goes when the last live session in it is archived"
+        help = "Use that session's directory instead of a new worktree; --runtime and --session still place the pane, and --machine is refused because the directory stays on this machine"
     )]
-    pub share: Option<String>,
+    pub worktree: Option<String>,
     #[arg(
         long,
-        help = "The terminal runtime for this session. Default: the --share session's, otherwise its parent's"
+        help = "Open the pane as a split of that session's pane, in its runtime unless --runtime names the same one; --session, --machine, another runtime, and a runtime with no split are refused"
+    )]
+    pub split: Option<String>,
+    #[arg(
+        long,
+        help = "The terminal runtime for this session. Default: the --split session's, otherwise its parent's"
     )]
     pub runtime: Option<String>,
     #[arg(
@@ -190,7 +195,8 @@ fn build_run_request(
         agent: command.agent.clone(),
         caller_env,
         runtime_session: command.session.clone(),
-        share: command.share.clone(),
+        worktree: command.worktree.clone(),
+        split: command.split.clone(),
         runtime: command.runtime.clone(),
         request: request_id,
         machine: command.machine.clone(),

@@ -665,6 +665,101 @@ const checks: ReadonlyArray<Check> = [
       }
     },
   },
+  {
+    id: "S76",
+    covers: ["S77", "S78", "S79"],
+    title:
+      "hc: neither flag opens a new worktree and a new terminal; --split is refused because hc has no split; --worktree alone uses that session's directory and a new terminal; both is refused the same way",
+    run: async (w) => {
+      needs("pi", "hc")
+      const model = delegatingModel("pi")
+      w.ownRuntimes.add("hc")
+      await w.stopServer()
+      const piAgentDir = await piDir(w, "pi-place", model.url)
+      const env = `PI_CODING_AGENT_DIR=${piAgentDir}`
+      const core = await isolatedCore(w, piAgentDir, "place")
+
+      try {
+        const repo = await project(w, "place")
+        await w.startEntry({
+          harness: "pi",
+          runtime: "hc",
+          cwd: repo,
+          env: { PI_CODING_AGENT_DIR: piAgentDir },
+          processEnv: { CLAUDE_CONFIG_DIR: undefined },
+          extra: ["--runtime", "hc"],
+          name: "place-main",
+          hc: { run: core.hc },
+          timeoutMs: 60_000,
+        })
+        await entryIdInLs(w, repo, 60_000)
+
+        const directoryOf = (id: string) =>
+          row<{ directory: string }>(w, "SELECT directory FROM session WHERE id = ?", id)?.directory
+
+        const placed = async (id: string) => {
+          await until(
+            `session ${id} placed`,
+            () => {
+              const at = runtimeOf(w, id)
+
+              return at.kind === "hc" && (at.id ?? "") !== "" && directoryOf(id) !== undefined
+            },
+            90_000,
+          )
+
+          return { at: runtimeOf(w, id), directory: directoryOf(id)! }
+        }
+
+        const run = async (task: string, ...flags: Array<string>) =>
+          (
+            JSON.parse(
+              await w.okViaEntry(
+                ["run", "pi", "--runtime", "hc", "--env", env, "--title", task, ...flags, "--", ask(task)],
+                { cwd: repo, timeoutMs: 90_000 },
+              ),
+            ) as { id: string }
+          ).id
+
+        const first = await run("neither")
+        const a = await placed(first)
+        expect(a.directory !== repo && !a.directory.startsWith(`${repo}/`), `neither used ${a.directory}`)
+        const firstAddress = addressOf(a.at.id!)
+        expect(firstAddress !== "", "neither opened no terminal")
+
+        const refused = async (...flags: Array<string>) => {
+          const before = row<{ n: number }>(w, "SELECT count(*) AS n FROM session")?.n
+
+          const out = await w.viaEntry(
+            ["run", "pi", "--runtime", "hc", "--env", env, "--title", "refused", ...flags, "--", ask("refused")],
+            { cwd: repo, timeoutMs: 30_000 },
+          )
+
+          const said = `${out.stderr}${out.stdout}`
+
+          expect(out.code !== 0 && said.includes("hc has no split"), `split was not refused: ${said}`)
+
+          expect(
+            row<{ n: number }>(w, "SELECT count(*) AS n FROM session")?.n === before,
+            "a refused split recorded a session",
+          )
+        }
+
+        await refused("--split", first)
+
+        const joined = await run("joined", "--worktree", first)
+        const c = await placed(joined)
+        expect(c.directory === a.directory, `--worktree used ${c.directory}, not ${a.directory}`)
+        expect(addressOf(c.at.id!) !== firstAddress, "--worktree opened no new terminal")
+
+        await refused("--worktree", first, "--split", first)
+      } finally {
+        model.stop()
+        await w.stopServer()
+        await core.stop()
+      }
+    },
+  },
 ]
 
 export default checks

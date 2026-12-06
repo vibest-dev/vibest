@@ -39,10 +39,13 @@ terminals encode to equal JSON.
 Required: `id`, `status()`, `events` (exited, state, reset, and seen from a runtime with `seen`: core reads a
 runtime only when one arrives, and once at start and on a reset), and on terminals `open`, `send`, `read`, `process`, `close`. `open`'s input
 beside the placement (`project`, `cwd`, `argv`, `env`, `label`) carries `near` (beside that terminal when possible),
-`split` (a split beside `near` instead of a tab of its own, `vibest run --share`), `focus` (the user is waiting to
+`split` (a split beside `near` instead of a tab of its own, `vibest run --split`), `focus` (the user is waiting to
 see it), `target` (where the caller sits in this runtime, the value its own `caller.target` gave; herdr: the
 caller's herdr session or socket) and `remote` (another machine's vibestd started the agent, `remote.sessionSync`; herdr then opens it in its default
-session `default` and ignores `near`); each is the runtime's to honor as it can.
+session `default` and ignores `near`); each is the runtime's to honor as it can. `splits` is the dispatch-time side of
+that `split` input: set, the runtime can open beside another pane; left unset, dispatch refuses `--split <id>: <runtime> has no split`
+before a session row or worktree exists. A refusal from `open` would come after both. herdr and rex set it; hc does not, and
+`open`'s `split` is only reached when it is set.
 
 `name` is optional: the word a place uses for this runtime. A place reads `<name> <address>`, or `<name> (not placed)` when the address is empty, and a remote address keeps its `@machine`. With no `name`, the place uses `id`. herdr leaves `name` unset, so a place says `herdr`. herdr-core sets `herdr-core` and keeps id `hc` (`--runtime hc`, and the id stored on a row, do not change).
 
@@ -123,9 +126,11 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   vibestd never asks or installs. A terminal vibestd opened is marked `--in-parent` and already names `--runtime`; that name wins over
   another runtime's variables the shell inherited.
 - A subagent (`vibest run`) takes `--runtime <id>` on `session.run`. Without it, it runs in its parent's runtime. With
-  `--share` and no `--runtime`, it runs in the shared session's runtime on its machine instead: it shares that session's
-  worktree and splits a pane off it, so the default choice must not replace the shared session's. An explicit `--runtime` is kept,
-  and a shared session on another runtime or machine is still refused. The parent lookup includes the entry session, because
+  `--split` and no `--runtime`, it runs in that session's runtime instead, so the pane can open beside it. An explicit
+  `--runtime` that names another runtime is refused, and so are `--session` and `--machine`. A runtime that does not split,
+  such as hc, refuses `--split` and says so. `--worktree` does not choose
+  the runtime: `--runtime` and `--session` still place the pane, and `--machine` is refused because the directory stays on
+  this machine. The parent lookup includes the entry session, because
   `getSession` leaves the live entry row out. If the runtime that was chosen is not online, the start fails with the
   runtime's reason. No other fallback. A user plugin on `session.start.before` may still return a `runtime`. A runtime
   already set stands.

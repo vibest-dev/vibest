@@ -163,7 +163,7 @@ export const make = Effect.gen(function* () {
       system: definition.system,
       id: session.id,
       checkout,
-      sharer: yield* sessionStore.earlierSharer(session.id),
+      earlier: yield* sessionStore.earlierInDirectory(session.id),
       creator: creator === undefined ? undefined : { id: creator.id, label: creator.label, linked: creatorLinked },
       linkedTo: yield* sessionStore.linkedTargets(session.id, creator?.id),
       projectDir: layout.project(session.projectId),
@@ -465,20 +465,20 @@ export const make = Effect.gen(function* () {
     return yield* placing(h, session, input.reuse === true, launch, opening, input.candidate)
   }, provided)
 
-  const shareRow = (session: SessionRow, splitFrom: string) =>
+  const splitRow = (splitFrom: string) =>
     Effect.gen(function* () {
-      const sharedFrom = yield* sessionStore.getSession(splitFrom)
+      const beside = yield* sessionStore.getSession(splitFrom)
 
-      if (sharedFrom === undefined)
-        return yield* new NoSuchSession({ id: splitFrom, message: `--share ${splitFrom}: no session ${splitFrom}` })
+      if (beside === undefined)
+        return yield* new NoSuchSession({ id: splitFrom, message: `--split ${splitFrom}: no session ${splitFrom}` })
 
-      if (terminalOf(sharedFrom) === null)
+      if (terminalOf(beside) === null)
         return yield* new NoSuchSession({
           id: splitFrom,
-          message: `--share ${splitFrom}: it has no terminal in the runtime to open beside`,
+          message: `--split ${splitFrom}: it has no terminal in the runtime to open beside`,
         })
 
-      return sharedFrom
+      return beside
     })
 
   const storedDirectory = (projectId: string) =>
@@ -515,8 +515,8 @@ export const make = Effect.gen(function* () {
   const start = Effect.fn("Launcher.start")(
     function* (h: Runtime, session: SessionRow, first: FirstInput, now: StartNow = {}) {
       const { root, cwd } = yield* locate(session)
-      const sharedFrom = now.splitFrom === undefined ? undefined : yield* shareRow(session, now.splitFrom)
-      const near = sharedFrom === undefined ? undefined : terminalOf(sharedFrom)?.target
+      const beside = now.splitFrom === undefined ? undefined : yield* splitRow(now.splitFrom)
+      const near = beside === undefined ? undefined : terminalOf(beside)?.target
       yield* fs.makeDirectory(layout.artifacts(session.projectId), { recursive: true })
       const plan = yield* launching(session, first)
 
@@ -529,7 +529,7 @@ export const make = Effect.gen(function* () {
             beforeStart: plan.beforeStart,
             env: now.env,
             ...(near !== undefined && { near }),
-            ...(sharedFrom !== undefined && { split: true }),
+            ...(beside !== undefined && { split: true }),
             reuse: true,
           }),
           (terminal) => (isRoot(session) ? Effect.void : closeOwn(h, session, terminal).pipe(Effect.ignore)),

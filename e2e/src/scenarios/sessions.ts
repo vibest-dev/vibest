@@ -152,7 +152,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S1",
     title:
-      "vibest run pi --title --provider --model --env --session starts a Pi subagent in a new detached worktree of the repository at its HEAD, in that herdr session, on that provider and model, the --env value not stored; --share runs a second one in the same worktree",
+      "vibest run pi --title --provider --model --env --session starts a Pi subagent in a new detached worktree of the repository at its HEAD, in that herdr session, on that provider and model, the --env value not stored; --worktree and --split run a second one in the same worktree in a split pane",
     run: async (w) => {
       const p = await piProject(w, "s1")
       const second = heldModel()
@@ -207,14 +207,14 @@ const checks: ReadonlyArray<Check> = [
           expect(!bytes.includes(subDir), `${file} stores the --env value`)
         }
 
-        const b = await run("s1share", "--share", a)
-        await answered(w, p, b, "s1share")
-        const sharer = (await ls(w, p)).find((e) => e.id === b)
+        const b = await run("s1both", "--worktree", a, "--split", a)
+        await answered(w, p, b, "s1both")
+        const both = (await ls(w, p)).find((e) => e.id === b)
         expect(
-          sharer !== undefined &&
-            (await fs.realpath(sharer.worktree)) === worktree &&
-            sharer.terminal?.target.pane !== entry!.terminal?.target.pane,
-          `sharer: ${JSON.stringify(sharer)}, first: ${JSON.stringify(entry)}`,
+          both !== undefined &&
+            (await fs.realpath(both.worktree)) === worktree &&
+            both.terminal?.target.pane !== entry!.terminal?.target.pane,
+          `both: ${JSON.stringify(both)}, first: ${JSON.stringify(entry)}`,
         )
       } finally {
         second.stop()
@@ -306,7 +306,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "S6",
     title:
-      "vibest archive of a clean subagent closes its pane, its harness process exits and removes the worktree; uncommitted changes or commits on no branch keep it with the reason; a commit on a branch is kept in that branch and the worktree removed; --keep-worktree keeps a clean one; archiving a --share session while the first one lives finishes it with the shared worktree kept, and the reconcile after vibestd restarts posts no notice for it",
+      "vibest archive of a clean subagent closes its pane, its harness process exits and removes the worktree; uncommitted changes or commits on no branch keep it with the reason; a commit on a branch is kept in that branch and the worktree removed; --keep-worktree keeps a clean one; archiving a --worktree session while the first one lives finishes it with the directory kept, and the reconcile after vibestd restarts posts no notice for it",
     run: async (w) => {
       const p = await piProject(w, "s6")
 
@@ -372,17 +372,17 @@ const checks: ReadonlyArray<Check> = [
         )
 
         const implementer = await ready("implementer")
-        const reviewer = await p.runSub("reviewer", "--share", implementer.id)
+        const reviewer = await p.runSub("reviewer", "--worktree", implementer.id)
         await answered(w, p, reviewer, "reviewer")
         await until("reviewer idle", () => p.idle(reviewer), 30_000)
-        const sharedOut = await archive(w, p, reviewer)
+        const joinedOut = await archive(w, p, reviewer)
         expect(
-          sharedOut.pane === "closed" &&
-            sharedOut.processes === "exited" &&
-            sharedOut.worktree === "kept" &&
-            sharedOut.reasons.includes(`worktree kept: session ${implementer.id} still works in it`) &&
+          joinedOut.pane === "closed" &&
+            joinedOut.processes === "exited" &&
+            joinedOut.worktree === "kept" &&
+            joinedOut.reasons.includes(`worktree kept: session ${implementer.id} still works in it`) &&
             p.exited(reviewer),
-          `--share: ${JSON.stringify(sharedOut)}`,
+          `--worktree: ${JSON.stringify(joinedOut)}`,
         )
         const from = (await p.log()).length
         await w.stopServer()
@@ -392,7 +392,7 @@ const checks: ReadonlyArray<Check> = [
           async () => /reconcile all: \d+ live sessions/.test((await p.log()).slice(from)),
           30_000,
         )
-        expect(p.notices(reviewer, "") === 0, "a notice for the archived --share session")
+        expect(p.notices(reviewer, "") === 0, "a notice for the archived --worktree session")
         expect(
           (await ls(w, p)).some((e) => e.id === implementer.id) && (await exists(implementer.worktree)),
           "the implementer or its worktree is gone",
