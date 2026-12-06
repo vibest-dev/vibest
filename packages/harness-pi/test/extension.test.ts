@@ -1,7 +1,6 @@
 import net from "node:net"
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent"
-import { TuiAltScreen } from "@earendil-works/pi-tui"
 import { assert, describe, it } from "@effect/vitest"
 import { cliHeaders, connect } from "@vibest/client/client"
 import { InboxStore } from "@vibest/core/inbox/store"
@@ -33,10 +32,8 @@ import { ConfigProvider, Effect, Exit, FileSystem, Layer, Path, type Schema, Sco
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
-import { extension, services, skillsDir } from "../src/extension.ts"
+import { extension, services, skillsDir, vibestMessage } from "../src/extension.ts"
 import { Pi } from "../src/pi.ts"
-import toolGroups from "../src/tui/tool-groups.ts"
-import compactUserMessages from "../src/tui/user-message-padding.ts"
 
 type FakeEvent = Schema.JsonObject
 
@@ -55,12 +52,6 @@ type FakeHandler = (e: FakeEvent, ctx: FakeContext) => FakeAnswer | Promise<Fake
 
 type SentMessage = Parameters<ExtensionAPI["sendMessage"]>[0]
 
-class UserMessageComponent {
-  render() {
-    return []
-  }
-}
-
 const pulled = { harnesses: [{ ...PI, delivery: "pull" as const }, CLAUDE, CURSOR] }
 
 const pulling = () => testLayer(pulled)
@@ -71,7 +62,7 @@ const test = <E>(
   timeout?: number,
 ) => rpcTest(name, Effect.scoped(program), pulled, timeout)
 
-const session = (env: Record<string, string>, withPresentation = false) =>
+const session = (env: Record<string, string>) =>
   Effect.gen(function* () {
     const layout = yield* Layout
     const fs = yield* FileSystem.FileSystem
@@ -143,18 +134,10 @@ const session = (env: Record<string, string>, withPresentation = false) =>
       Pi.runMain(api, extension.pipe(Layer.provide(Layer.merge(services, noTty)), Layer.provide(config))),
     )
 
-    if (withPresentation) {
-      toolGroups(api)
-      compactUserMessages(api, { UserMessageComponent, TuiAltScreen })
-    }
-
     yield* Effect.addFinalizer(() => emit("session_shutdown"))
 
     return { handlers, messages, renderers, statuses, emit }
   })
-
-const lease = () =>
-  Object.getOwnPropertyDescriptor(UserMessageComponent.prototype, "vibestCompactUserMessagesLease")?.value
 
 const tuiStart = {
   mode: "tui",
@@ -207,6 +190,19 @@ const idleRow = <H extends "pi" | "claude">(harnessId: H) => ({
 })
 
 describe("pi-vibest", () => {
+  it("a delivered message renders its header; a message without detail is left to Pi", () => {
+    const shown = vibestMessage({
+      details: { detail: [{ sender: { type: "vibest" }, message: "w1 exited." }] },
+    })
+
+    if (shown === undefined) throw new Error("renderer returned nothing")
+    const lines = shown.render(80)
+    assert.ok(lines.some((line) => line.includes("Message from Vibest")))
+    assert.ok(lines.some((line) => line.includes("w1 exited.")))
+    assert.isUndefined(vibestMessage({ details: { ids: [1] } }))
+    assert.isUndefined(vibestMessage({}))
+  })
+
   it.effect(
     "Coordinator: while no vibestd answers it waits without starting one, then subscribes to the next vibestd",
     () =>
@@ -370,52 +366,26 @@ describe("pi-vibest", () => {
   )
 
   test(
-    "Session TUI: the essential extension alone leaves the TUI untouched; the presentation extension groups tools and holds the user-message lease, released at shutdown and taken again after a reload",
+    "the extension serves the session and does not register a tool renderer or tool-execution handlers",
     Effect.gen(function* () {
-      const render = UserMessageComponent.prototype.render
-      const paint = Object.getOwnPropertyDescriptor(TuiAltScreen.prototype, "doRender")?.value
+      const s = yield* session({
+        VIBEST_SESSION_ID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        VIBEST_CLI: "vibest",
+      })
 
-      for (const env of [
-        {
-          VIBEST_SESSION_ID: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
-          VIBEST_CLI: "vibest",
-        },
-      ]) {
-        for (const _load of ["startup", "reload"]) {
-          const essential = yield* session(env)
-          yield* essential.emit("session_start", { reason: "startup" }, tuiStart)
-          assert.strictEqual(essential.renderers.length, 0)
-          assert.isUndefined(lease())
-          yield* essential.emit("session_shutdown")
-          const s = yield* session(env, true)
-          assert.strictEqual(s.renderers.length, 1)
-          assert.isTrue(s.handlers.has("message_start") && s.handlers.has("tool_execution_end"))
-          assert.deepStrictEqual(
-            yield* s.emit("resources_discover", { type: "resources_discover", cwd: "/", reason: "startup" }),
-            [{ skillPaths: [skillsDir] }],
-          )
-          yield* s.emit("session_start", { reason: "startup" }, { ...tuiStart, mode: "rpc" })
-          assert.isUndefined(lease())
-          yield* s.emit("session_start", { reason: "startup" }, tuiStart)
-          const held = lease()
-          assert.isDefined(held)
-          assert.notStrictEqual(UserMessageComponent.prototype.render, render)
-          yield* s.emit("session_start", { reason: "new" }, tuiStart)
-          assert.strictEqual(lease().owners.size, 1)
-          yield* s.emit("session_shutdown")
-          assert.isUndefined(lease())
-          assert.strictEqual(UserMessageComponent.prototype.render, render)
-          assert.strictEqual(Object.getOwnPropertyDescriptor(TuiAltScreen.prototype, "doRender")?.value, paint)
-        }
-      }
+      yield* s.emit("session_start", { reason: "startup" }, tuiStart)
+      assert.strictEqual(s.renderers.length, 0)
+      assert.deepStrictEqual(
+        yield* s.emit("resources_discover", { type: "resources_discover", cwd: "/", reason: "startup" }),
+        [{ skillPaths: [skillsDir] }],
+      )
+      assert.isFalse(["tool_execution_start", "tool_execution_end", "message_update"].some((e) => s.handlers.has(e)))
     }),
   )
 
   test(
-    "Plain Pi, without VIBEST_SESSION_ID: no TUI handlers, no renderer, no lease; only session_shutdown",
+    "Plain Pi, without VIBEST_SESSION_ID: no handlers but session_shutdown, and no tool renderer",
     Effect.gen(function* () {
-      const render = UserMessageComponent.prototype.render
-
       for (const env of [{}, { VIBEST_AGENT: "general" }]) {
         const s = yield* session(env)
         assert.deepStrictEqual([...s.handlers.keys()], ["session_shutdown"])
@@ -434,9 +404,6 @@ describe("pi-vibest", () => {
             "agent_start",
           ].some((e) => s.handlers.has(e)),
         )
-        yield* s.emit("session_start", { reason: "startup" }, tuiStart)
-        assert.isUndefined(lease())
-        assert.strictEqual(UserMessageComponent.prototype.render, render)
       }
     }),
   )

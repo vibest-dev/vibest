@@ -83,7 +83,7 @@ login smoke (I5). Prompts are deterministic:
 The pattern-level stories that combine these rows are in [e2e-user-stories.md](e2e-user-stories.md).
 
 Claude only: the inbox bridge (`inbox attach/pull/ack/release`) delivers to a live Claude entry session without paste,
-and `integration stop` ends cleanly. Pi only: the entry session TUI (tool groups, user-message padding) renders in the pane.
+and `integration stop` ends cleanly.
 
 ## 3. Runner
 
