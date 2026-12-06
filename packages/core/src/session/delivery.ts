@@ -322,9 +322,7 @@ export const make = Effect.gen(function* () {
         const h = yield* runtimes.route(runtimeOf(session))
         const terminal = terminalOf(session)?.target
 
-        if (terminal === undefined) return
-        yield* Ref.set((yield* sessionLive.track(id)).typedByVibest, execution)
-        yield* h.send(terminal, { text }).pipe(Effect.ignore)
+        if (terminal !== undefined) yield* h.send(terminal, { text }).pipe(Effect.ignore)
       }).pipe(Effect.catchTag("NoRuntime", () => Effect.void)),
     )
   })
