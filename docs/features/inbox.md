@@ -72,8 +72,7 @@ conversation is cleared, and after the entry session is stopped and resumed in t
 
 ## S12. Pi entry session inbox and its screen
 
-A Pi entry session takes each message from a session when it is idle, in an execution of its own, also after a server restart; an execution of several tool calls
-shows on its screen as one collapsed group line.
+A Pi entry session takes each message from a session when it is idle, in an execution of its own, also after a server restart.
 
 ## S13. Status changes reach vibestd at once
 

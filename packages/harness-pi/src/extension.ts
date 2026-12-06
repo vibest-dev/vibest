@@ -2,6 +2,7 @@ import path from "node:path"
 import url from "node:url"
 
 import type { AgentEndEvent, ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent"
+import { Text } from "@earendil-works/pi-tui"
 import * as NodeChildProcessSpawner from "@effect/platform-node-shared/NodeChildProcessSpawner"
 import * as NodeFileSystem from "@effect/platform-node-shared/NodeFileSystem"
 import * as NodePath from "@effect/platform-node-shared/NodePath"
@@ -19,7 +20,7 @@ import {
 import { SocketConnector } from "@vibest/client/socket-connector"
 import { nodeUnixHttpClient } from "@vibest/client/unix-http.node"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { parseExecution } from "@vibest/schema/session"
+import { Detail, parseExecution } from "@vibest/schema/session"
 import {
   Cause,
   Config,
@@ -36,6 +37,7 @@ import {
   Stream,
 } from "effect"
 
+import { deliveryText } from "./delivery-text.ts"
 import { Pi } from "./pi.ts"
 import { VERSION } from "./version.ts"
 
@@ -50,6 +52,8 @@ const decodeGuardDeny = Schema.decodeUnknownOption(Schema.Struct({ deny: Schema.
 const decodeVibestDetails = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.Number) }))
 
 const decodeAccepted = Schema.decodeUnknownOption(Schema.Struct({ execution: Schema.Number }))
+
+const decodeDetail = Schema.decodeUnknownOption(Schema.Array(Detail))
 
 const guarded = (sessionId: string) =>
   Effect.gen(function* () {
@@ -380,4 +384,17 @@ export const services = Layer.mergeAll(
   vibestCommand,
 ).pipe(Layer.provideMerge(NodePath.layer))
 
-export default (api: ExtensionAPI) => Pi.runMain(api, extension.pipe(Layer.provide(services)))
+export const vibestMessage = (message: { readonly details?: unknown }) => {
+  const details = message.details
+
+  if (!Predicate.isObjectOrArray(details) || !Predicate.hasProperty(details, "detail")) return undefined
+  const detail = decodeDetail(details.detail)
+
+  return Option.isNone(detail) ? undefined : new Text(deliveryText(detail.value))
+}
+
+export default (api: ExtensionAPI) => {
+  api.registerMessageRenderer("vibest", vibestMessage)
+
+  return Pi.runMain(api, extension.pipe(Layer.provide(services)))
+}
