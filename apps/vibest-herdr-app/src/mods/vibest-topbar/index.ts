@@ -5,8 +5,8 @@ import { checking, machines, nextCommand, panes, run, spaces, window } from "her
 import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
-import { applyLayout, lightsShown, liveLayout, liveMetrics } from "../../shared/live-metrics.ts"
-import { CONTENT, LEFT_GUTTER, LIGHTS_INSET } from "../../shared/metrics.ts"
+import { lightsShown, liveLayout } from "../../shared/live-metrics.ts"
+import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
 import { isProjectTab, local, TAB_PREFIX } from "../../shared/project-space.ts"
 import { activeFocus, hydrateProjectTabs, readProjectTabs, syncProjectTabs } from "../../shared/project-tabs-store.ts"
@@ -151,7 +151,6 @@ export default class Topbar extends View {
 
   render(): Element {
     const tree = liveLayout()
-    const m = liveMetrics()
     const allSpaces = spaces()
     const start = checking() ? null : syncStartRequest(allSpaces)
     const allPanes = panes()
@@ -174,7 +173,6 @@ export default class Topbar extends View {
 
     if (!checking()) {
       publishSessionTerminals(live.sessions)
-      applyLayout()
       this.followPanel(vibestMode)
       processNewAction(this.cx)
       processContextAction(groups, live.sessions, this.cx)
@@ -219,8 +217,6 @@ export default class Topbar extends View {
       if (active.index >= 0) this.scroll.scroll_to_item(active.index)
     }
 
-    const gutter = findNode(tree, LEFT_GUTTER)
-    const gutterWidth = gutter && !gutter.hidden ? CONTENT : 0
     const activeTab = state.tabs.find((tab) => tab.kind !== "start" && tab.active)
 
     const defaultMachine =
@@ -291,9 +287,9 @@ export default class Topbar extends View {
       themeColors(),
       state,
       {
-        inset: lightsShown() && state.sidebarHidden ? LIGHTS_INSET - gutterWidth : 0,
+        inset: lightsShown() && state.sidebarHidden ? LIGHTS_INSET : 0,
         buttons: Boolean(window()?.buttons),
-        pad: m.pad,
+        pad: EDGE,
         panels: vibestMode,
       },
       ui,

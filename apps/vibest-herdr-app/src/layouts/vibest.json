@@ -74,15 +74,6 @@
       ]
     },
     {
-      "id": "left-gutter",
-      "type": "column",
-      "size": {
-        "px": 4
-      },
-      "hidden": true,
-      "children": []
-    },
-    {
       "id": "workspace",
       "type": "row",
       "background": "chrome",
@@ -90,9 +81,6 @@
         {
           "id": "workspace-main",
           "type": "column",
-          "size": {
-            "weight": 60
-          },
           "background": "chrome",
           "children": [
             {
@@ -138,7 +126,7 @@
                             "content": {
                               "mod": "vibest-pane"
                             },
-                            "height": 32,
+                            "height": 28,
                             "position": "top",
                             "reveal": "always"
                           }
@@ -163,14 +151,15 @@
               ]
             }
           ],
-          "resizable": false
+          "resizable": false,
+          "min": 320
         },
         {
           "id": "right-panel",
           "type": "column",
           "hidden": false,
           "size": {
-            "weight": 40
+            "px": 480
           },
           "min": 364,
           "max": 900,
@@ -192,14 +181,6 @@
               "type": "row",
               "padding": [4, 0],
               "children": [
-                {
-                  "id": "right-gap",
-                  "type": "column",
-                  "size": {
-                    "px": 4
-                  },
-                  "children": []
-                },
                 {
                   "id": "right-stack",
                   "type": "stack",
@@ -235,16 +216,19 @@
           "resizable": false
         }
       ],
-      "gap": 0
-    },
-    {
-      "id": "right-gutter",
-      "type": "column",
-      "size": {
-        "px": 4
-      },
-      "children": []
+      "gap": 0,
+      "divider": {
+        "width": 4,
+        "color": "#00000000",
+        "hover": "accent"
+      }
     }
   ],
-  "gap": 0
+  "gap": 0,
+  "padding": [0, 4],
+  "divider": {
+    "width": 4,
+    "color": "#00000000",
+    "hover": "accent"
+  }
 }

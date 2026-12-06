@@ -3,8 +3,8 @@ import { type Element, View } from "gpui-kit"
 import { run } from "herdr"
 
 import { iconButton } from "../../shared/icon-button.ts"
-import { lightsShown, liveMetrics } from "../../shared/live-metrics.ts"
-import { INSET, LIGHTS_INSET } from "../../shared/metrics.ts"
+import { lightsShown } from "../../shared/live-metrics.ts"
+import { EDGE, INSET, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { type Theme, themeColors } from "../../shared/theme-colors.ts"
 
 const header = (t: Theme): Element => {
@@ -12,7 +12,7 @@ const header = (t: Theme): Element => {
     .size_full()
     .pl(lightsShown() ? LIGHTS_INSET : INSET)
     .pr(16)
-    .pt(liveMetrics().pad)
+    .pt(EDGE)
     .items_center()
     .bg(t.chrome)
     .child(
