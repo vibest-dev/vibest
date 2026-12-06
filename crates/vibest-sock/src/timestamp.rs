@@ -7,7 +7,7 @@ pub fn utc_now_iso() -> String {
     format_utc_iso8601(since_epoch)
 }
 
-pub fn format_utc_iso8601(since_epoch: Duration) -> String {
+fn format_utc_iso8601(since_epoch: Duration) -> String {
     let total_secs = since_epoch.as_secs();
     let millis = since_epoch.subsec_millis();
     let days = (total_secs / 86_400) as i64;

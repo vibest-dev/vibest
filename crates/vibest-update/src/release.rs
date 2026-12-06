@@ -163,17 +163,107 @@ pub fn extract_version_from_output(output: &str) -> Option<String> {
     }
 }
 
-pub fn compare_versions(left: &str, right: &str) -> Ordering {
-    let parsed_left = Version::parse(left.strip_prefix('v').unwrap_or(left))
-        .ok()
-        .or_else(|| extract_first_semver(left).and_then(|s| Version::parse(&s).ok()));
-    let parsed_right = Version::parse(right.strip_prefix('v').unwrap_or(right))
-        .ok()
-        .or_else(|| extract_first_semver(right).and_then(|s| Version::parse(&s).ok()));
-    match (parsed_left, parsed_right) {
-        (Some(a), Some(b)) => a.cmp_precedence(&b),
-        _ => Ordering::Equal,
+fn take_u64(input: &str) -> Option<(u64, &str)> {
+    let len = input.bytes().take_while(u8::is_ascii_digit).count();
+    if len == 0 {
+        return None;
     }
+    let value = input[..len].parse::<u64>().ok()?;
+    Some((value, &input[len..]))
+}
+
+fn is_prerelease_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'-'
+}
+
+fn parse_semver(input: &str) -> Option<(u64, u64, u64, Option<&str>)> {
+    for (idx, ch) in input.char_indices() {
+        if !ch.is_ascii_digit() {
+            continue;
+        }
+        let Some((major, rest)) = take_u64(&input[idx..]) else {
+            continue;
+        };
+        let Some(rest) = rest.strip_prefix('.') else {
+            continue;
+        };
+        let Some((minor, rest)) = take_u64(rest) else {
+            continue;
+        };
+        let Some(rest) = rest.strip_prefix('.') else {
+            continue;
+        };
+        let Some((patch, rest)) = take_u64(rest) else {
+            continue;
+        };
+        let prerelease = rest.strip_prefix('-').and_then(|after_dash| {
+            let len = after_dash
+                .bytes()
+                .take_while(|byte| is_prerelease_byte(*byte))
+                .count();
+            (len > 0).then_some(&after_dash[..len])
+        });
+        return Some((major, minor, patch, prerelease));
+    }
+    None
+}
+
+fn is_numeric_identifier(ident: &str) -> bool {
+    !ident.is_empty() && ident.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+fn compare_identifiers(left: &str, right: &str) -> Ordering {
+    let left_numeric = is_numeric_identifier(left);
+    let right_numeric = is_numeric_identifier(right);
+    if left_numeric
+        && right_numeric
+        && let (Ok(a), Ok(b)) = (left.parse::<u128>(), right.parse::<u128>())
+    {
+        return a.cmp(&b);
+    }
+    if left_numeric != right_numeric {
+        return if left_numeric {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        };
+    }
+    left.cmp(right)
+}
+
+fn compare_prerelease(left: Option<&str>, right: Option<&str>) -> Ordering {
+    match (left, right) {
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(_), None) => Ordering::Less,
+        (Some(a), Some(b)) => {
+            let mut left_parts = a.split('.');
+            let mut right_parts = b.split('.');
+            loop {
+                match (left_parts.next(), right_parts.next()) {
+                    (Some(l), Some(r)) => {
+                        let order = compare_identifiers(l, r);
+                        if order != Ordering::Equal {
+                            return order;
+                        }
+                    }
+                    (Some(_), None) => return Ordering::Greater,
+                    (None, Some(_)) => return Ordering::Less,
+                    (None, None) => return Ordering::Equal,
+                }
+            }
+        }
+    }
+}
+
+pub fn compare_versions(left: &str, right: &str) -> Ordering {
+    let (Some(a), Some(b)) = (parse_semver(left), parse_semver(right)) else {
+        return Ordering::Equal;
+    };
+    a.0.cmp(&b.0)
+        .then_with(|| a.1.cmp(&b.1))
+        .then_with(|| a.2.cmp(&b.2))
+        .then_with(|| compare_prerelease(a.3, b.3))
 }
 
 pub fn is_outdated(installed: Option<&str>, latest: Option<&str>) -> bool {

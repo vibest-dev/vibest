@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 
 pub use http::{
     Method, RequestError, Response, delete, get, is_valid_header_name, is_valid_header_value,
-    is_valid_route, parse_response, patch, post, put, request,
+    is_valid_route, patch, post, put, request,
 };
-pub use timestamp::{format_utc_iso8601, utc_now_iso};
+pub use timestamp::utc_now_iso;
 
 include!(concat!(env!("OUT_DIR"), "/protocol.rs"));
 
