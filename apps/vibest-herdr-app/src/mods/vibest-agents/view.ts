@@ -38,7 +38,6 @@ export interface InspectorUi {
   readonly flipped: ReadonlySet<string>
   readonly replyingId: string | null
   readonly replySending: boolean
-  readonly replyError: string
   readonly replyInput: InputState
   readonly handle: FocusHandle
   focusPanel(cx: Context): void

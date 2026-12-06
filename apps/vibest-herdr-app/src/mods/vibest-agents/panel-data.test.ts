@@ -173,6 +173,13 @@ describe("reloading a project's issues", () => {
     loadedAt: 0,
   }
 
+  it("keeps the shown attention when a reply fails, and says why", () => {
+    const shown = loadedBundle(empty, { issues: [], attention: [item] }, 5)
+    const failed = failedBundle(shown, "attention a1 is already resolved")
+
+    expect([failed.attention, failed.issuesNote]).toEqual([[item], "attention a1 is already resolved"])
+  })
+
   it("keeps the shown issues and attention when a reload or a Dismiss fails, and says why", () => {
     const shown = loadedBundle(empty, { issues: [issue], attention: [item] }, 5)
     const failed = failedBundle({ ...shown, loading: true }, "vibest: timed out")

@@ -35,7 +35,6 @@ export default class Agents extends View {
   flipped: Set<string>
   replyingId: string | null
   replySending: boolean
-  replyError: string
   replyInput: InputState
   handle: FocusHandle
   inputFocused = false
@@ -55,7 +54,6 @@ export default class Agents extends View {
     this.flipped = new Set()
     this.replyingId = null
     this.replySending = false
-    this.replyError = ""
     this.bundles = new Map()
     this.inFlight = new Set()
     this.again = new Set()
@@ -124,36 +122,32 @@ export default class Agents extends View {
     })
   }
 
+  failed(member: MachineMember, message: string): void {
+    const key = memberKeyOf(member)
+
+    this.bundles.set(key, failedBundle(this.bundles.get(key) ?? emptyBundle(member), message))
+  }
+
   submitReply(id: string, cx: Context): void {
     const member = this.activeMember
     const message = this.replyInput.value().trim()
 
-    if (!member || this.replySending) return
-
-    if (message === "") {
-      this.replyError = "Enter a reply message."
-      cx.notify()
-
-      return
-    }
+    if (!member || this.replySending || message === "") return
 
     this.replySending = true
-    this.replyError = ""
     cx.notify()
 
     this.cx.spawn(async (task) => {
-      try {
-        await replyAttention(member.project.directory, id, message, member.machine)
-        this.replyingId = null
-        this.replyInput.set_value("")
-        this.replyError = ""
-        this.refreshMember(member)
-      } catch (err) {
-        this.replyError = err instanceof Error ? err.message : String(err)
-      } finally {
-        this.replySending = false
-        task.notify()
-      }
+      await replyAttention(member.project.directory, id, message, member.machine).then(
+        () => {
+          this.replyingId = null
+          this.replyInput.set_value("")
+          this.refreshMember(member)
+        },
+        (err: Error) => this.failed(member, err.message),
+      )
+      this.replySending = false
+      task.notify()
     })
   }
 
@@ -171,16 +165,11 @@ export default class Agents extends View {
           if (this.replyingId === id) {
             this.replyingId = null
             this.replyInput.set_value("")
-            this.replyError = ""
           }
 
           this.refreshMember(member)
         },
-        (err: Error) => {
-          const key = memberKeyOf(member)
-
-          this.bundles.set(key, failedBundle(this.bundles.get(key) ?? emptyBundle(member), err.message))
-        },
+        (err: Error) => this.failed(member, err.message),
       )
       this.replySending = false
       task.notify()
@@ -238,7 +227,6 @@ export default class Agents extends View {
 
       if (nextKey !== previousKey && this.replyingId !== null) {
         this.replyingId = null
-        this.replyError = ""
       }
 
       if (!existing || nextKey !== previousKey || member.project.changedAt !== this.seenChange) {
@@ -262,7 +250,6 @@ export default class Agents extends View {
       flipped: this.flipped,
       replyingId: this.replyingId,
       replySending: this.replySending,
-      replyError: this.replyError,
       replyInput: this.replyInput,
       handle: this.handle,
       focusPanel: (cx) => {
@@ -278,7 +265,6 @@ export default class Agents extends View {
       },
       toggleReply: (id, cx) => {
         this.replyingId = this.replyingId === id ? null : id
-        this.replyError = ""
         this.replyInput.set_value("")
 
         if (this.replyingId !== null) this.replyInput.focus()
