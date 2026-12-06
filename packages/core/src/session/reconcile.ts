@@ -276,35 +276,35 @@ export const make = Effect.gen(function* () {
       return `${sessionLabel(session)} did not start the execution it was sent; it is idle and takes queued messages again (if it starts late, that reply is not collected)${shows}`
     })
 
-  const claimExpiry = (id: string, since: number): Effect.Effect<unknown, unknown> =>
+  const claimExpiry = (id: string): Effect.Effect<unknown, unknown> =>
     Effect.gen(function* () {
       const session = yield* sessionStore.getSession(id)
 
-      if (session === undefined || !inbox.pulls(harnessIdOf(session)) || (yield* inboxStore.claimed(id)).length === 0)
-        return
+      if (session === undefined || !inbox.pulls(harnessIdOf(session)) || executionStateOf(session) === "open") return
 
-      if (executionStateOf(session) === "open")
-        return yield* reactor.arm(`claim:${id}`, CONFIRM_TIMEOUT, claimExpiry(id, since))
-      const idleSince = Math.max(since, session.lastExecution?.endedAt ?? 0)
-      const left = Duration.toMillis(CONFIRM_TIMEOUT) - ((yield* Clock.currentTimeMillis) - idleSince)
-
-      if (left > 0) return yield* reactor.arm(`claim:${id}`, Duration.millis(left), claimExpiry(id, since))
-      yield* sessionStore.expireClaim(id, yield* notStarted(session))
+      if ((yield* inboxStore.claimed(id)).length > 0) yield* sessionStore.expireClaim(id, yield* notStarted(session))
     })
 
-  const expireClaims = Effect.gen(function* () {
-    for (const id of yield* inboxStore.claimants) {
-      const session = yield* sessionStore.getSession(id)
+  const armClaim = (id: string) => reactor.arm(`claim:${id}`, CONFIRM_TIMEOUT, claimExpiry(id))
 
-      if (session !== undefined && inbox.pulls(harnessIdOf(session)))
-        yield* sessionStore.expireClaim(id, yield* notStarted(session))
-    }
+  const armClaims = Effect.gen(function* () {
+    for (const id of yield* inboxStore.claimants) yield* armClaim(id)
   })
 
   yield* reactor.on([SessionEvent.InboxDelivering], (event) =>
-    event.data.execution === undefined
-      ? reactor.arm(`claim:${event.data.sessionId}`, CONFIRM_TIMEOUT, claimExpiry(event.data.sessionId, event.created))
-      : Effect.void,
+    event.data.execution === undefined ? armClaim(event.data.sessionId) : Effect.void,
+  )
+  yield* reactor.on(
+    [
+      SessionEvent.ExecutionSucceeded,
+      SessionEvent.ExecutionFailed,
+      SessionEvent.ExecutionInterrupted,
+      SessionEvent.ExecutionUnresolved,
+    ],
+    (event) =>
+      Effect.gen(function* () {
+        if ((yield* inboxStore.claimed(event.data.sessionId)).length > 0) yield* armClaim(event.data.sessionId)
+      }),
   )
   yield* reactor.on([SessionEvent.ExecutionFailed], (event) => checkFailed(event.data.sessionId))
   yield* reactor.on([SessionEvent.InboxDelivered], (event) =>
@@ -333,7 +333,7 @@ export const make = Effect.gen(function* () {
 
   yield* Effect.forkIn(
     endStrays.pipe(
-      Effect.andThen(expireClaims),
+      Effect.andThen(armClaims),
       Effect.andThen(republish()),
       Effect.andThen(reconcile("all")),
       logged("reconcile"),

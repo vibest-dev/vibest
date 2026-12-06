@@ -150,6 +150,26 @@ describe.concurrent("an idle session takes its next batch", () => {
   )
 
   test(
+    "a claim outstanding while an execution is open when vibestd starts expires once that execution ends, and takes go on",
+    Effect.gen(function* () {
+      const { sessionStore, inboxStore, sessions, inbox, entryId, sender } = yield* entryAsked
+      const sql = yield* SqlClient.SqlClient
+      yield* sessions.userPrompt(entryId, "a typed question")
+      const typed = (yield* sessionStore.openExecution(entryId))!
+      yield* sql`UPDATE inbox SET status = 'delivering' WHERE recipient_session_id = ${entryId} AND status = 'pending'`
+      assert.lengthOf(yield* inboxStore.claimed(entryId), 1)
+      yield* restartSessions
+      yield* TestClock.adjust("1 second")
+      yield* sessionStore.closeExecution(entryId, typed, "completed", {})
+      yield* inboxStore.insertSend(entryId, "a second question", { type: "agent", session: sender })
+      yield* TestClock.adjust("9 seconds")
+      yield* notStarted(sessionStore, entryId)
+      assert.deepStrictEqual(yield* inboxStore.claimed(entryId), [])
+      assert.include((yield* inbox.take(entryId, undefined))?.content, "a second question")
+    }),
+  )
+
+  test(
     "a refusal reported again types the batch no second time, also through a rebuilt Session service",
     Effect.gen(function* () {
       const { sessions, inbox, entryId } = yield* entryAsked

@@ -87,6 +87,11 @@ export const layer = Layer.effect(
       (event) => wake(event.data.sessionId),
     )
     yield* reactor.on([SessionEvent.InboxEnqueued], (event) => wake(event.data.sessionId))
+    yield* reactor.on([SessionEvent.InboxDelivered, SessionEvent.InboxDelivering], (event) =>
+      Effect.sync(() => {
+        if (!("execution" in event.data) || event.data.execution !== undefined) handedOver.delete(event.data.sessionId)
+      }),
+    )
 
     const stream = (sessionId: string) =>
       Stream.unwrap(
