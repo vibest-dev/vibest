@@ -1,15 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { LOCAL } from "./vibest-model.ts"
-import {
-  applyFrame,
-  emptyState,
-  machineView,
-  pruneMachineViews,
-  type WatchEvent,
-  type WatchFrame,
-  withMachines,
-} from "./watch-state.ts"
+import { applyFrame, emptyState, type WatchFrame } from "./watch-state.ts"
 
 const wire = (text: string): WatchFrame => JSON.parse(text)
 
@@ -91,48 +83,5 @@ describe("applyFrame", () => {
     expect(up.machines).toEqual([{ name: "mini", state: "connected", reason: "" }])
     expect(applyFrame(up, wire(`{"result":[{"_tag":"MachineRemoved","name":"mini"}]}`)).machines).toEqual([])
     expect(applyFrame(up, wire(`{"error":{"_tag":"Forbidden"}}`)).note).toContain("Forbidden")
-  })
-})
-
-describe("machineView", () => {
-  const event: WatchEvent = JSON.parse(
-    `{"_tag":"Snapshot","machines":[],"projects":[${PROJECT},${PROJECT.replace("{", '{"machine":"other",')}],` +
-      `"sessions":[${SESSION("idle")},${SESSION("idle").replace("{", '{"machine":"other",')}]}`,
-  )
-
-  const view = machineView(event, "mac-mini")
-
-  it("keeps what the machine itself has, under its herdr name, with terminals addressed there", () => {
-    expect(view.projects.map((p) => [p.id, p.machine])).toEqual([["p1", "mac-mini"]])
-    expect(view.sessions.map((s) => [s.machine, s.terminal])).toEqual([["mac-mini", "mac-mini/t1r"]])
-  })
-
-  it("joins this machine's own state with each other machine's, and reports the ones that could not be read", () => {
-    const local = applyFrame(emptyState(""), wire(`{"result":[${JSON.stringify(event)}]}`))
-    const all = withMachines(local, { "mac-mini": view, old: { projects: [], sessions: [], reason: "too old" } })
-
-    expect(all.projects.map((p) => p.machine)).toEqual([LOCAL, "mac-mini"])
-    expect(all.sessions.map((s) => s.machine)).toEqual([LOCAL, "mac-mini"])
-    expect(all.machines).toEqual([
-      { name: "mac-mini", state: "connected", reason: "" },
-      { name: "old", state: "unreachable", reason: "too old" },
-    ])
-  })
-
-  it("drops stale empty views for unavailable or removed machines while keeping known projects", () => {
-    const pruned = pruneMachineViews(
-      {
-        "work.home": { projects: [], sessions: [], reason: "ssh: Operation timed out" },
-        "mac-mini": { ...view, reason: "offline" },
-        gone: { projects: [], sessions: [], reason: "old" },
-      },
-      [
-        { name: null, layout: "ok" },
-        { name: "work.home", layout: "unavailable" },
-        { name: "mac-mini", layout: "unavailable" },
-      ],
-    )
-
-    expect(Object.keys(pruned)).toEqual(["mac-mini"])
   })
 })

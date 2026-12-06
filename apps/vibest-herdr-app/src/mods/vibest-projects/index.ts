@@ -40,20 +40,9 @@ import {
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
-import {
-  archiveProject,
-  everywhere,
-  isUnsupportedRouteError,
-  keepKnown,
-  machineViews,
-  publishMachines,
-  readMachine,
-  VibestFeed,
-} from "../../shared/vibest-source.ts"
-import { type MachineView, pruneMachineViews } from "../../shared/watch-state.ts"
+import { archiveProject, isUnsupportedRouteError, VibestFeed } from "../../shared/vibest-source.ts"
 import { type ProjectsUi, ProjectsView } from "./view.ts"
 
-const MACHINES_MS = 30_000
 const HINT_MS = 2000
 const MARKS = "vibest.project-marks"
 const KINDS = "vibest.machine-kinds"
@@ -90,8 +79,6 @@ export default class Projects extends View implements ProjectsUi {
   cx: AsyncContext
   marks: Record<string, MarkChoice>
   favicons: Map<string, string | null>
-  views: Record<string, MachineView>
-  reading: Set<string>
   probed: Set<string>
   localArchived: Set<string>
   pendingArchiveKey: string | null = null
@@ -102,8 +89,6 @@ export default class Projects extends View implements ProjectsUi {
     this.ctrlAt = null
     this.marks = savedMarks()
     this.favicons = new Map()
-    this.views = machineViews()
-    this.reading = new Set()
     this.probed = new Set()
     this.localArchived = parseArchivedKeys(String(localStorage.getItem(ARCHIVED_KEY) ?? shared(ARCHIVED_KEY) ?? ""))
     this.pendingArchiveKey = null
@@ -121,8 +106,6 @@ export default class Projects extends View implements ProjectsUi {
     })
 
     publishKinds(JSON.parse(localStorage.getItem(KINDS) ?? "{}"))
-    this.readMachines()
-    cx.timer.every(MACHINES_MS, () => this.readMachines())
   }
 
   saveLocalArchived(): void {
@@ -155,12 +138,9 @@ export default class Projects extends View implements ProjectsUi {
     this.cx.spawn(async (task) => {
       let usedLocalFallback = false
       let daemonSucceeded = false
-      let hasRemote = false
       let errorMsg = ""
 
       for (const member of group.members) {
-        if (member.machine !== LOCAL) hasRemote = true
-
         try {
           await archiveProject(member.project.id, member.machine, true)
           daemonSucceeded = true
@@ -190,14 +170,12 @@ export default class Projects extends View implements ProjectsUi {
 
       if (startRequest()?.key === group.key) showTabs()
 
-      if (daemonSucceeded && hasRemote) this.readMachines()
-
       task.notify()
     })
   }
 
   command(name: string, cx: Context): void {
-    const state = everywhere(this.feed.state)
+    const state = this.feed.state
     const groups = projectGroups(state)
     const visible = visibleProjectGroups(groups, this.localArchived)
 
@@ -251,33 +229,6 @@ export default class Projects extends View implements ProjectsUi {
 
         publishKinds(kinds)
         localStorage.setItem(KINDS, JSON.stringify(kinds))
-      })
-    }
-  }
-
-  readMachines(): void {
-    const all = machines()
-    const names = all.flatMap((m) => (m.name === null ? [] : [m.name]))
-    const reachable = all.flatMap((m) => (m.name === null || m.layout === "unavailable" ? [] : [m.name]))
-
-    this.probeKinds(names)
-    const pruned = pruneMachineViews(this.views, all)
-
-    if (Object.keys(pruned).length !== Object.keys(this.views).length) {
-      this.views = pruned
-      publishMachines(this.views)
-    }
-
-    for (const name of reachable) {
-      if (this.reading.has(name)) continue
-
-      this.reading.add(name)
-      this.cx.spawn(async () => {
-        const view = await readMachine(name)
-
-        this.reading.delete(name)
-        this.views = pruneMachineViews({ ...this.views, [name]: keepKnown(this.views[name], view) }, machines())
-        publishMachines(this.views)
       })
     }
   }
@@ -341,7 +292,7 @@ export default class Projects extends View implements ProjectsUi {
   }
 
   render(): Element {
-    const state = everywhere(this.feed.state)
+    const state = this.feed.state
     const groups = projectGroups(state)
     const visible = visibleProjectGroups(groups, this.localArchived)
 
@@ -349,6 +300,7 @@ export default class Projects extends View implements ProjectsUi {
 
     if (!checking()) {
       publishSessionTerminals(state.sessions)
+      this.probeKinds(machines().flatMap((m) => (m.name === null ? [] : [m.name])))
       followProjects(groups, this.cx)
       this.findFavicons(visible)
       seeFinished(state.sessions)

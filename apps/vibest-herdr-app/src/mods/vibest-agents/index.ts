@@ -10,7 +10,6 @@ import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL, type VibestProject } from "../../shared/vibest-model.ts"
 import {
-  everywhere,
   projectSnapshot,
   replyAttention,
   resolveAttention,
@@ -248,7 +247,7 @@ export default class Agents extends View {
   }
 
   render(): Element {
-    const state = everywhere(this.feed.state)
+    const state = this.feed.state
     const groups = projectGroups(state)
     const chosen = shownGroup(groups, selected(groups))
     const focusedTarget = checking() ? null : focusedProjectTarget(readProjectTabs(), groups, state.sessions, panes())

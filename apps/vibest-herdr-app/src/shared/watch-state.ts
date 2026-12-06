@@ -122,55 +122,6 @@ const upsert = <T extends { readonly id: string; readonly machine: string }>(lis
     ? list.map((item) => (same(next.id, next.machine)(item) ? next : item))
     : [...list, next]
 
-export interface MachineView {
-  readonly projects: readonly VibestProject[]
-  readonly sessions: readonly VibestSession[]
-  readonly reason: string
-}
-
-export const machineView = (event: WatchEvent, name: string): MachineView => {
-  if (!("projects" in event)) return { projects: [], sessions: [], reason: "vibestd sent no snapshot" }
-
-  return {
-    projects: event.projects.flatMap((p) => (p.machine === undefined ? [project({ ...p, machine: name })] : [])),
-    sessions: event.sessions.flatMap((s) => (s.machine === undefined ? [session({ ...s, machine: name })] : [])),
-    reason: "",
-  }
-}
-
-export const withMachines = (local: VibestState, views: Readonly<Record<string, MachineView>>): VibestState => {
-  const all = Object.entries(views)
-
-  return {
-    projects: [...local.projects.filter((p) => p.machine === LOCAL), ...all.flatMap(([, v]) => v.projects)],
-    sessions: [...local.sessions.filter((s) => s.machine === LOCAL), ...all.flatMap(([, v]) => v.sessions)],
-    machines: all.map(([name, v]) => ({
-      name,
-      state: v.reason === "" ? "connected" : "unreachable",
-      reason: v.reason,
-    })),
-    note: local.note,
-  }
-}
-
-export const pruneMachineViews = (
-  views: Readonly<Record<string, MachineView>>,
-  reported: readonly { readonly name: string | null; readonly layout: string }[],
-): Record<string, MachineView> => {
-  const names = new Set(reported.flatMap((m) => (m.name === null ? [] : [m.name])))
-  const unavailable = new Set(reported.flatMap((m) => (m.name !== null && m.layout === "unavailable" ? [m.name] : [])))
-
-  return Object.fromEntries(
-    Object.entries(views).filter(([name, view]) => {
-      if (names.size > 0 && !names.has(name)) return false
-
-      if (unavailable.has(name) && view.projects.length === 0 && view.sessions.length === 0) return false
-
-      return true
-    }),
-  )
-}
-
 export const applyEvent = (state: VibestState, event: WatchEvent): VibestState => {
   if ("projects" in event) {
     return {

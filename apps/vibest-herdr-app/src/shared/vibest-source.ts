@@ -1,12 +1,12 @@
 import net from "net"
 
 import type { AsyncContext } from "gpui-kit"
-import { appHome, exec, home, readTextFile, setShared, shared } from "herdr"
+import { appHome, exec, home, readTextFile } from "herdr"
 
 import { REMOTE_READER } from "./remote-reader.ts"
 import { SseResponse } from "./sse.ts"
 import { LOCAL, type VibestState } from "./vibest-model.ts"
-import { applyFrame, emptyState, type MachineView, machineView, type WatchEvent, withMachines } from "./watch-state.ts"
+import { applyFrame, emptyState } from "./watch-state.ts"
 
 const RETRY_MS = 3000
 
@@ -282,48 +282,6 @@ export const projectSnapshot = async (directory: string, machine: string): Promi
     error: failed || (ran.code === 0 ? "" : ran.stderr.trim().split("\n").at(-1) || "vibest failed"),
   }
 }
-
-const MACHINES = "vibest.machines"
-
-type MachineViews = Readonly<Record<string, MachineView>>
-
-const noViews: MachineViews = {}
-const read = { raw: "", views: noViews }
-
-export const machineViews = (): MachineViews => {
-  const raw = String(shared(MACHINES) ?? localStorage.getItem(MACHINES) ?? "")
-
-  if (raw !== read.raw) {
-    read.raw = raw
-    read.views = raw === "" ? {} : JSON.parse(raw)
-  }
-
-  return read.views
-}
-
-export const everywhere = (local: VibestState): VibestState => withMachines(local, machineViews())
-
-export const readMachine = async (name: string): Promise<MachineView> => {
-  try {
-    const event = await there<WatchEvent>(name, "GET", "/api/watch", "")
-
-    return event ? machineView(event, name) : { projects: [], sessions: [], reason: "vibestd sent nothing" }
-  } catch (error) {
-    return { projects: [], sessions: [], reason: error instanceof Error ? error.message : String(error) }
-  }
-}
-
-export const publishMachines = (views: MachineViews): void => {
-  const raw = JSON.stringify(views)
-
-  if (raw === String(shared(MACHINES) ?? "")) return
-
-  setShared(MACHINES, raw)
-  localStorage.setItem(MACHINES, raw)
-}
-
-export const keepKnown = (known: MachineView | undefined, read: MachineView): MachineView =>
-  read.reason !== "" && known ? { ...known, reason: read.reason } : read
 
 const LAST = "vibest.last-state"
 

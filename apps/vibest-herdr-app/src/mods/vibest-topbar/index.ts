@@ -28,7 +28,7 @@ import {
   syncStartRequest,
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { everywhere, VibestFeed } from "../../shared/vibest-source.ts"
+import { VibestFeed } from "../../shared/vibest-source.ts"
 import { activeTopbarTab, topbarState, type TopbarTab } from "./topbar-state.ts"
 import { type TopbarUi, topbarView } from "./view.ts"
 
@@ -61,7 +61,7 @@ export default class Topbar extends View {
   }
 
   command(name: string, cx: Context): void {
-    const state = everywhere(this.feed.state)
+    const state = this.feed.state
     const groups = projectGroups(state)
 
     if (name === "new" || name === "new-menu") return this.openNewMenu(true)
@@ -81,7 +81,7 @@ export default class Topbar extends View {
     const tree = liveLayout()
     const allSpaces = spaces()
     const start = syncStartRequest(allSpaces)
-    const live = everywhere(this.feed.state)
+    const live = this.feed.state
     const groups = projectGroups(live)
     const tabs = readProjectTabs()
     const allPanes = panes()
@@ -154,7 +154,7 @@ export default class Topbar extends View {
     const allSpaces = spaces()
     const start = checking() ? null : syncStartRequest(allSpaces)
     const allPanes = panes()
-    const live = everywhere(this.feed.state)
+    const live = this.feed.state
     const groups = projectGroups(live)
 
     const synced = checking()
