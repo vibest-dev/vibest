@@ -115,7 +115,12 @@ export const make = Effect.gen(function* () {
     const key = adapter?.interruptKey
     const clearKeys = adapter?.clearKeys
     const stop = key === undefined ? Effect.void : h.send(terminal, { keys: [key] }).pipe(Effect.ignore)
-    const ownInput = clearKeys !== undefined && (yield* sessionStore.executionTypedByVibest(session.id))
+    const open = yield* sessionStore.openExecution(session.id)
+
+    const ownInput =
+      clearKeys !== undefined &&
+      open !== undefined &&
+      open === (yield* Ref.get((yield* track(session.id)).typedByVibest))
 
     const settledNow = agentState(h, terminal).pipe(
       Effect.map((seen) => {
@@ -147,7 +152,14 @@ export const make = Effect.gen(function* () {
       settledNow,
     ).pipe(Effect.provideService(Bus.Service, bus))
 
-    if (stopped && ownInput) yield* h.send(terminal, { keys: [...clearKeys] }).pipe(Effect.ignore)
+    if (stopped && ownInput)
+      yield* h
+        .send(terminal, { keys: [...clearKeys] })
+        .pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("clear keys not sent after the interrupt", { "session.id": session.id, error }),
+          ),
+        )
 
     return stopped
   })
@@ -187,6 +199,8 @@ export const make = Effect.gen(function* () {
 
     const missed = sessionStore.closeExecution(session.id, execution, "not_started")
 
+    yield* Ref.set(r.typedByVibest, execution)
+
     const send = Ref.set(r.prompting, true).pipe(
       Effect.andThen(h.send(terminal, { text })),
       Effect.ensuring(Ref.set(r.prompting, false)),
@@ -218,6 +232,7 @@ export const make = Effect.gen(function* () {
 
   const openFirst = Effect.fn("Executions.openFirst")(function* (id: string, onHandover: Effect.Effect<void>) {
     const { execution } = yield* Effect.flatMap(Clock.currentTimeMillis, (at) => sessionStore.startExecution(id, at))
+    yield* Ref.set((yield* track(id)).typedByVibest, execution)
     yield* onHandover
 
     return execution

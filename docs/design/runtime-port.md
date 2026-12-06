@@ -184,14 +184,16 @@ product keeps one instance per machine (one herdr session `vibest`, one rex serv
   its creator says so and carries the last 10 lines of its terminal.
 - The input box is the person's: vibestd never clears it before it types a message (a first task, delivered messages,
   a retype). A harness definition's `clearKeys` are sent in one case only: right after `interruptKey`, once the
-  interrupt took, when vibest typed that execution's input itself (vibest opened the execution and no prompt the person
-  typed was seen in it), because the harness may draw the cancelled prompt back into the box (Cursor does when the
+  interrupt took, when vibest typed that execution's input itself (vibestd remembers, in memory, the execution it
+  opened with a launch prompt or typed a message or retype into; the harness echoing that text as a submitted prompt
+  does not change it), because the harness may draw the cancelled prompt back into the box (Cursor does when the
   interrupt lands before it starts working). That text is vibest's own; from then on any text in the box is the
   person's. Cursor's `clearKeys` is `ctrl+u`.
 - Known and accepted, not handled: on herdr-core a typed message waits behind a person's draft only for the core's own
   hold (measured from the person's last key); a draft left unsent past it is submitted together with the delivered
   message. On runtimes without a hold (herdr, Rex) the message is typed after whatever draft is in the box and
-  submitted with it.
+  submitted with it. A draft a person types while an execution vibest typed is running is erased by the `clearKeys`
+  after vibest interrupts that execution.
 
 ### Terminal status ownership
 

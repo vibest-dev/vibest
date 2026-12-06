@@ -242,7 +242,7 @@ const checks: ReadonlyArray<Check> = [
     title:
       "herdr-core runtime: a message typed into a typed harness keeps the person's draft: with text the person typed through an attached client unsent in the input box, vibest send delivers the message, the draft's text is not erased, and the message arrives",
     run: async (w) => {
-      needs("pi", "hc")
+      needs("pi", "hc", "python3")
       const prompts: Array<string> = []
 
       const server = Bun.serve({
@@ -284,7 +284,6 @@ const checks: ReadonlyArray<Check> = [
             runtime: "hc",
             cwd: repo,
             env: { PI_CODING_AGENT_DIR: agentDir },
-            processEnv: { CLAUDE_CONFIG_DIR: undefined },
             extra: ["--runtime", "hc"],
             name: terminal,
             hc: { run: core.hc },

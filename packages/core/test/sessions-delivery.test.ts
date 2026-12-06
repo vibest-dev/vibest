@@ -562,7 +562,7 @@ describe.concurrent("Session", () => {
   )
 
   test(
-    "typed delivery presses no keys before a message, so a draft in the input box is kept; after vibest interrupts an execution it typed, the clear keys follow the interrupt key, and not after one the person typed",
+    "typed delivery presses no keys before a message, so a draft in the input box is kept; after vibest interrupts an execution it typed, even once the harness echoed its text as a submitted prompt, the clear keys follow the interrupt key, and not after one the person typed",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const repo = yield* makeRepository
@@ -582,6 +582,15 @@ describe.concurrent("Session", () => {
       yield* sessions.send(id, "next")
       yield* until(herdr.callsTo("send"), (calls) => calls.some((c) => c.text?.includes("next") === true))
       assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+u"]])
+      const typed = (yield* herdr.callsTo("send")).find((c) => c.text?.includes("next") === true)?.text
+      yield* sessions.userPrompt(id, typed!)
+      yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "working", seq: agent.seq + 1 }))
+      const echoed = yield* Effect.forkChild(sessions.interrupt(id))
+      yield* untilVirtual(keysTo, (keys) => keys.length >= 3)
+      yield* writeEnd(id, "cursor", { text: "" })
+      yield* TestClock.adjust("20 seconds")
+      yield* Fiber.join(echoed)
+      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+u"], ["ctrl+c"], ["ctrl+u"]])
       yield* writeEnd(id, "cursor", { text: "status: completed" })
       yield* herdr.endExecution(id)
       yield* sessions.check(id)
@@ -589,11 +598,11 @@ describe.concurrent("Session", () => {
       yield* sessions.userPrompt(id, "typed by the person")
       yield* herdr.updateAgent(id, (agent) => ({ ...agent, status: "working", seq: agent.seq + 1 }))
       const second = yield* Effect.forkChild(sessions.interrupt(id))
-      yield* untilVirtual(keysTo, (keys) => keys.length === 3)
+      yield* untilVirtual(keysTo, (keys) => keys.length === 5)
       yield* writeEnd(id, "cursor", { text: "" })
       yield* TestClock.adjust("20 seconds")
       yield* Fiber.join(second)
-      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+u"], ["ctrl+c"]])
+      assert.deepStrictEqual(yield* keysTo, [["ctrl+c"], ["ctrl+u"], ["ctrl+c"], ["ctrl+u"], ["ctrl+c"]])
     }),
   )
 
