@@ -817,6 +817,19 @@ export const make = Effect.gen(function* () {
       }).pipe(Effect.orDie),
     ),
 
+    executionTypedByVibest: Effect.fn("SessionStore.executionTypedByVibest")((id: string) =>
+      Effect.gen(function* () {
+        const execution = yield* openExecution(sql, id)
+
+        if (execution === undefined) return false
+
+        const [row] = yield* sql<{ typed: string | null }>`SELECT t.typed FROM execution t
+          WHERE t.session_id = ${id} AND t.id = ${execution}`
+
+        return row !== undefined && row.typed === null
+      }).pipe(Effect.orDie),
+    ),
+
     startObserved: Effect.fn("SessionStore.startObserved")(
       (id: string, typed: string | undefined, at: number, process?: number, _anonymous = false) =>
         tx(
