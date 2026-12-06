@@ -26,8 +26,46 @@ export const agyModels = (lines: ReadonlyArray<string>): ReadonlyArray<Harness.R
 export const agyConversation = (event: Schema.JsonObject): string | undefined =>
   Predicate.isString(event.conversationId) && event.conversationId !== "" ? event.conversationId : undefined
 
+const lineStep = (line: string): Schema.JsonObject | undefined => {
+  try {
+    return record(JSON.parse(line))
+  } catch {
+    return undefined
+  }
+}
+
+export const replyAfterLastUserInput = (transcript: string): string => {
+  let seenUser = false
+  let reply = ""
+
+  for (const line of transcript.split("\n")) {
+    if (line.trim() === "") continue
+    const step = lineStep(line)
+
+    if (step === undefined) return ""
+
+    if (step.type === "USER_INPUT") {
+      seenUser = true
+      reply = ""
+      continue
+    }
+
+    if (seenUser && step.source === "MODEL" && step.type === "PLANNER_RESPONSE" && step.status === "DONE")
+      reply = Predicate.isString(step.content) ? step.content : ""
+  }
+
+  return seenUser ? reply : ""
+}
+
+const stoppedChild = (event: Schema.JsonObject) => {
+  const root = event.rootConversationId
+  const conversation = agyConversation(event)
+
+  return Predicate.isString(root) && root !== "" && conversation !== undefined && root !== conversation
+}
+
 export const agyExecutionEnd = (event: Schema.JsonObject) => {
-  if (event.hookEventName !== "Stop" || event.continuationActive === true) return undefined
+  if (event.hookEventName !== "Stop" || event.continuationActive === true || stoppedChild(event)) return undefined
   const error = Predicate.isString(event.error) ? event.error : ""
   const conversation = agyConversation(event)
 

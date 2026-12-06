@@ -162,7 +162,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H10",
     tier: "agent",
     title:
-      "agy (real): vibest run agy completes its execution at agy's Stop hook, with no reply text and the conversation id recorded from its SessionStart; a send is the next execution; after its pane closes a send resumes the same conversation (it still knows the word it was given)",
+      "agy (real): vibest run agy completes its execution at agy's Stop hook, with the reply taken from agy's transcript and the conversation id recorded from its SessionStart; a send is the next execution; after its pane closes a send resumes the same conversation (it still knows the word it was given)",
     run: async (w, evidence) => {
       const binary = await signedIn(w)
       await w.stopServer()
@@ -176,7 +176,10 @@ const checks: ReadonlyArray<Check> = [
           async () => (await executionState(w, id)) === "completed",
         )
         const first = await latest(w, id)
-        expect(first?.status === "completed" && first.message === "", `the first result: ${JSON.stringify(first)}`)
+        expect(
+          first?.status === "completed" && first.message.includes("PONG-AGY-1"),
+          `the first result: ${JSON.stringify(first)}`,
+        )
         expect(
           (await serverLog(w)).includes(`execution end ${id} (agy, completed)`),
           "the execution did not end at agy's Stop hook",

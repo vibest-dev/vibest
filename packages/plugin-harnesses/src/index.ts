@@ -1,4 +1,4 @@
-import { agy } from "./agy.ts"
+import { agy } from "./agy-transcript.node.ts"
 import { claude } from "./claude.ts"
 import { cursor } from "./cursor.ts"
 import { grok } from "./grok.ts"

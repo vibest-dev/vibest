@@ -72,7 +72,11 @@ named `agy`.
 ## H10. An agy session runs on its reports
 
 `vibest run agy -- <task>` starts agy with the task after the system prompt; the session records agy's conversation id from
-its `SessionStart`, and the execution completes at agy's `Stop` (no reply text: `vibest peek` shows the answer). A
+its `SessionStart`, and the execution completes at agy's `Stop` with the reply from the transcript that `Stop` names
+(`transcriptPath`): after the last `USER_INPUT`, the content of the last step with source `MODEL`, type `PLANNER_RESPONSE`
+and status `DONE`. vibestd reads that file while handling the hook, on the machine where agy wrote it. The reply is empty,
+and the execution still ends, when the path is missing, not the one this `Stop` names, unreadable, or the file is not in
+that shape (an agy format change shows as no reply, not as the wrong text). `vibest peek` still shows the terminal. A
 `vibest send` while it is idle is the next execution. When its pane closes, the next send resumes the same conversation
 with `agy --conversation`.
 
