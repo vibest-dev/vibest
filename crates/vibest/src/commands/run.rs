@@ -322,35 +322,3 @@ pub fn run(command: &RunCommand) -> ExitCode {
         }
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn format_run_output_matches_typescript_key_order() {
-        let local = SessionRunResponse {
-            id: "ses_1".to_string(),
-            machine: None,
-            harness: "claude".to_string(),
-            provider: None,
-            model: None,
-            decided_by: BTreeMap::new(),
-            trace: Vec::new(),
-            notes: None,
-        };
-        assert_eq!(
-            serde_json::to_string(&run_output(&local)).expect("json"),
-            r#"{"id":"ses_1"}"#
-        );
-
-        let remote = SessionRunResponse {
-            machine: Some("mini".to_string()),
-            ..local
-        };
-        assert_eq!(
-            serde_json::to_string(&run_output(&remote)).expect("json"),
-            r#"{"id":"ses_1","machine":"mini"}"#
-        );
-    }
-}

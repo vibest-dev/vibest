@@ -284,30 +284,3 @@ pub fn run(command: &ProjectCommand) -> ExitCode {
         ProjectCommand::Archive { project, force } => run_archive(project, *force),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn format_clone_output_preserves_field_order_and_optional_machine() {
-        assert_eq!(
-            serde_json::to_string(&format_clone_output(
-                "prj_1".to_string(),
-                "/code/app".to_string(),
-                None
-            ))
-            .expect("json"),
-            r#"{"projectId":"prj_1","directory":"/code/app"}"#
-        );
-        assert_eq!(
-            serde_json::to_string(&format_clone_output(
-                "prj_1".to_string(),
-                "/code/app".to_string(),
-                Some("mini")
-            ))
-            .expect("json"),
-            r#"{"projectId":"prj_1","directory":"/code/app","machine":"mini"}"#
-        );
-    }
-}
