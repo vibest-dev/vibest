@@ -5,7 +5,7 @@ import { checking, machines, nextCommand, panes, run, spaces, window } from "her
 import { openTopbarTabContextMenu, processContextAction } from "../../shared/context-menu.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { RIGHT_PANEL } from "../../shared/layout-tree.ts"
-import { lightsShown, liveLayout } from "../../shared/live-metrics.ts"
+import { lightsShown, liveLayout } from "../../shared/live-layout.ts"
 import { EDGE, LIGHTS_INSET } from "../../shared/metrics.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
 import { isProjectTab, local, TAB_PREFIX } from "../../shared/project-space.ts"

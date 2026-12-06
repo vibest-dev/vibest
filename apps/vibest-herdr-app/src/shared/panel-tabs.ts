@@ -2,7 +2,7 @@ import { run, setShared, shared } from "herdr"
 
 import { openFiles, type PanelFile, sameFile, setOpenFiles, setShownFile, shownFile } from "./file-view.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
-import { liveLayout } from "./live-metrics.ts"
+import { liveLayout } from "./live-layout.ts"
 import { closeTab, type InspectorTab, type PanelTab, parseOpenTabs } from "./panel-tab-list.ts"
 
 export type { InspectorTab, PanelTab } from "./panel-tab-list.ts"

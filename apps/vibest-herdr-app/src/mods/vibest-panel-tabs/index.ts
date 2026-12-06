@@ -16,7 +16,7 @@ import {
 } from "../../shared/file-view.ts"
 import { icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "../../shared/layout-tree.ts"
-import { liveLayout } from "../../shared/live-metrics.ts"
+import { liveLayout } from "../../shared/live-layout.ts"
 import { EDGE } from "../../shared/metrics.ts"
 import { markPanelClosedNow, setPanelFocus } from "../../shared/panel-focus.ts"
 import {

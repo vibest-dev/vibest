@@ -17,7 +17,7 @@ import {
 } from "./context-menu-items.ts"
 import { openFiles, sameFile, setOpenFiles, setShownFile, shownFile } from "./file-view.ts"
 import { findNode, RIGHT_PANEL, RIGHT_STACK } from "./layout-tree.ts"
-import { liveLayout } from "./live-metrics.ts"
+import { liveLayout } from "./live-layout.ts"
 import { closeTab } from "./panel-tab-list.ts"
 import {
   closePanelFile,
