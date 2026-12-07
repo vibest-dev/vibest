@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "scripts": {
+    "lint": "cd ../.. && oxlint tools/bench"
+  },
   "dependencies": {
     "@effect/sql-sqlite-bun": "catalog:",
     "@vibest/core": "workspace:*",

@@ -9,7 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/runtime-rex"
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/runtime-rex",
+    "lint": "cd ../.. && oxlint packages/runtime-rex"
   },
   "dependencies": {
     "@effect/platform-node-shared": "catalog:",

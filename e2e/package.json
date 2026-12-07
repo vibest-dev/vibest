@@ -5,7 +5,8 @@
   "description": "End-to-end checks: the built binary, real herdr and harnesses, only the model mocked. Not published.",
   "type": "module",
   "scripts": {
-    "typecheck": "tsrs --noEmit --fast -p tsconfig.json"
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "lint": "cd .. && oxlint e2e"
   },
   "dependencies": {
     "@vibest/cli": "workspace:*",

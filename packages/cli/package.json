@@ -34,7 +34,8 @@
     "build": "bun script/build.ts",
     "pack:npm": "bun script/pack.ts",
     "typecheck": "tsrs --noEmit --fast",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/cli/"
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/cli/",
+    "lint": "cd ../.. && oxlint packages/cli"
   },
   "devDependencies": {
     "@vibest/client": "workspace:*",

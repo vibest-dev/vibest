@@ -35,6 +35,14 @@
     "@vibest/harness-grok#build": { "cache": false },
     "@vibest/harness-pi#build": { "cache": false },
     "@vibest/harness-opencode#build": { "cache": false },
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/tools/oxlint/**"],
+      "outputs": []
+    },
+    "//#lint:root": {
+      "inputs": ["$TURBO_DEFAULT$", "!crates/**", "!docs/**", "!**/*.md"],
+      "outputs": []
+    },
     "typecheck": {
       "dependsOn": ["^typecheck"]
     },
