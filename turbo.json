@@ -39,7 +39,7 @@
     },
     "vibest-herdr-app#build": { "outputs": ["dist/**"] },
     "@vibest/website#build": {
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**", "!$TURBO_ROOT$/docs/testing/**"],
       "outputs": ["dist/**"]
     },
     "dev": {
