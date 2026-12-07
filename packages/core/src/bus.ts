@@ -259,7 +259,7 @@ const make = Effect.gen(function* () {
     const last = yield* Option.match(yield* Ref.get(lastStamp), {
       onSome: Effect.succeed,
       onNone: () =>
-        sql<{ created: number }>`SELECT created FROM event ORDER BY position DESC LIMIT 1`.pipe(
+        sql<{ created: number | null }>`SELECT max(created) AS created FROM event`.pipe(
           Effect.map(([latest]) => latest?.created ?? Number.NEGATIVE_INFINITY),
         ),
     })
