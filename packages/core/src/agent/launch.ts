@@ -133,7 +133,7 @@ export const sessionCommand = Effect.fn("sessionCommand")(function* <E, R>(input
         agents: (yield* Agents.Service).all,
         mcpServers,
         preferences: text?.preferences ?? "",
-        memories: text?.memories ?? "",
+        memory: text?.memory ?? "",
       }),
   )
 

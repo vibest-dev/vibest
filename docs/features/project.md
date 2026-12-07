@@ -1,8 +1,12 @@
 # Projects
 
 Each repository (or directory of repositories) is a Project, with a `prj_` id (`VIBEST_PROJECT_ID`) and its own folder of knowledge (`VIBEST_PROJECT_DIR`, `~/.vibest/projects/<project-id>`; vibestd moves a folder named by an older project id there once when it upgrades the database):
-`preferences.md`, `notes.md` (the single living status brief of the Project), `memories/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed
-`pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports). Each Project also gets a
+`preferences.md`, `notes.md` (the single living status brief of the Project), `memory/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed
+`pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports). When vibestd starts, and again
+when a session starts in a Project, a folder still named `memories/` is folded into `memory/` and removed (P8). If
+`memory/` is not there yet, `memories/` is renamed. If both are present, each file under `memories/` moves to the same
+path in `memory/` when that path is free; an identical file is dropped; a file that differs is kept beside the existing
+one as `<name>.from-memories-<UTC timestamp><ext>`, and that name is logged. `memories/` does not remain. Each Project also gets a
 shared temporary scratchpad (`VIBEST_SCRATCHPAD_DIR`, under `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`,
 left in OS temp after `vibest archive` so parent agents and users can still inspect it) for temporary agent-to-agent
 handoffs, `--file` briefs, review notes, repro scripts, and scratch files. Each capability below says what it is and
@@ -11,7 +15,7 @@ when it counts as working.
 ## P7. A moved checkout
 
 `vibest project move <old-directory>`, run inside the repository at its new place, moves the Project recorded at the
-old directory there: the same Project, with its new path, its memories, its sessions and the worktrees vibest made
+old directory there: the same Project, with its new path, its memory, its sessions and the worktrees vibest made
 still working. vibest never detects a move itself: `vibest` at an unknown place is a new Project. The command is
 refused, changing nothing, when no Project is recorded at the old directory, when a Project is already recorded here,
 or when the old directory still exists. An agent may not run it.
@@ -21,12 +25,12 @@ or when the old directory still exists. An agent may not run it.
 A Pi entry session, a Pi subagent and a Claude subagent each write and read the Project's artifacts with their own file
 tools, without a permission prompt. Every Claude session also has all of Bash pre-approved (a rule the user sets to ask
 for Bash still asks). Custom path boundaries (such as refusing writes outside `VIBEST_PROJECT_DIR`) can be enforced by a user `session.tool.execute.before` plugin (G21). Every session's system prompt carries
-`preferences.md` and the curated memory index `memories/MEMORY.md` (capped at 100 lines and 8,000 bytes on a line
+`preferences.md` and the curated memory index `memory/MEMORY.md` (capped at 100 lines and 8,000 bytes on a line
 boundary, with a warning when truncated to compact under 70 lines; bootstrapped once newest-first up to 70 lines and
-5,600 bytes when `MEMORY.md` is missing and `memories/` holds `.md` files), while topic file bodies in
-`memories/<name>.md` and unindexed topic files stay out of the prompt and are read and searched on demand with file
-tools. Saving or updating a memory maintains both `memories/<name>.md` and
-its one-line entry in `memories/MEMORY.md`, updating or removing stale entries instead of only appending.
+5,600 bytes when `MEMORY.md` is missing and `memory/` holds `.md` files), while topic file bodies in
+`memory/<name>.md` and unindexed topic files stay out of the prompt and are read and searched on demand with file
+tools. Saving or updating a memory maintains both `memory/<name>.md` and
+its one-line entry in `memory/MEMORY.md`, updating or removing stale entries instead of only appending.
 
 ## P9. Creating a Project
 
@@ -77,6 +81,6 @@ nothing, and the CLI runs no git to find that out.
 `vibest project archive` hides a Project: `vibest project ls` no longer shows it (`--all` does, with `archivedAt`),
 its active automations are paused, exited unarchived sessions are archived (keeping any worktree that has changes), and
 its repository and Project folder stay byte-identical. It is refused while the Project has a live session; `--force`
-archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory, `vibest run`, `vibest project add` and `vibest project move`, creating an issue, or opening an attention item brings back the same Project with its memories, issues and history. A read does not: `vibest issue ls`, `vibest issue get`, `vibest attention ls`, `vibest project info` and `vibest project search` leave it archived and still return its data. When vibestd starts,
+archives live sessions too and names any worktree kept because it has changes. `vibest` in the Project's directory, `vibest run`, `vibest project add` and `vibest project move`, creating an issue, or opening an attention item brings back the same Project with its memory, issues and history. A read does not: `vibest issue ls`, `vibest issue get`, `vibest attention ls`, `vibest project info` and `vibest project search` leave it archived and still return its data. When vibestd starts,
 a Project whose directory is gone (its parent still there) and that has no live session is archived the same way. An
 agent may not archive or list Projects.

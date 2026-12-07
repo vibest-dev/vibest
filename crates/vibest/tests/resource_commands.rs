@@ -213,7 +213,8 @@ fn attention_reply_reads_stdin_and_rejects_blank_stdin() {
 #[test]
 fn resource_lists_harness_and_agent_match_queries_and_transforms() {
     let h = Harness::new("resources", false);
-    let harness_raw = r#"[{"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"opus","name":"Opus","default":true}],"version":"2.0.1","minVersion":"2.0.0"},{"harness":"pi","binary":"pi","problem":"missing","models":[]}]"#;
+    let harness_data = r#"[{"id":"claude","binary":"claude","version":"2.0.1","minVersion":"2.0.0","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"id":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]"#;
+    let harness_raw = r#"{"data":[{"id":"claude","binary":"claude","version":"2.0.1","minVersion":"2.0.0","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"id":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]}"#;
     assert_eq!(
         check_ok(
             &h,
@@ -223,11 +224,7 @@ fn resource_lists_harness_and_agent_match_queries_and_transforms() {
             "",
             harness_raw,
         ),
-        concat!(
-            r#"[{"harness":"claude","binary":"claude","available":true,"defaultModel":"opus","error":null,"version":"2.0.1","minVersion":"2.0.0"},"#,
-            r#"{"harness":"pi","binary":"pi","available":false,"defaultModel":null,"error":"missing","version":null,"minVersion":null}]"#,
-            "\n"
-        )
+        format!("{harness_data}\n")
     );
 
     let agent_raw = r#"{"agents":[{"id":"general","description":"Worker","plugin":"builtin","harness":null,"provider":null,"model":null,"mcpServers":null,"warnings":null,"system":"HIDDEN"}],"invalid":[{"id":null,"source":"/bad.md","error":"invalid frontmatter","plugin":"vibest.agent-files"}]}"#;

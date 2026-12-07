@@ -5,7 +5,7 @@ import type { StoredEvent } from "@vibest/protocol/schemas"
 import type { Attention } from "@vibest/schema/attention"
 import type { Issue } from "@vibest/schema/issue"
 import type { ProjectInfoResult } from "@vibest/schema/project"
-import type { HarnessChoice } from "@vibest/schema/session"
+import type { HarnessInfo } from "@vibest/schema/session"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, exec, home, readTextFile, setShared, shared } from "herdr"
 
@@ -74,8 +74,6 @@ type CallBody =
   | ResolveAttentionParams
   | ArchiveProjectParams
   | SendBody
-
-export type { HarnessChoice }
 
 export type VibestIssueStatus = Issue.Status
 
@@ -151,8 +149,15 @@ export const markSeen = async (id: string, finished: number): Promise<void> => {
   await call<object>("POST", `/api/session/${id}/seen`, { finished })
 }
 
+export interface HarnessChoice {
+  readonly harness: string
+  readonly problem: string | null
+}
+
 export const harnesses = async (machine: string): Promise<HarnessChoice[]> =>
-  (await call<HarnessChoice[]>("GET", "/api/harness", undefined, machine)) ?? []
+  ((await call<{ readonly data: readonly HarnessInfo[] }>("GET", "/api/harness", undefined, machine))?.data ?? []).map(
+    (info) => ({ harness: info.id, problem: info.status.type === "available" ? null : info.status.message }),
+  )
 
 export const archiveProject = async (projectId: string, machine: string, force = false): Promise<void> => {
   const body: ArchiveProjectParams = force ? { project: projectId, force: true } : { project: projectId }

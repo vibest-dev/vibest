@@ -181,6 +181,9 @@ impl TestPipe {
         let handler = Arc::new(on_conn);
 
         let server = thread::spawn(move || {
+            if accept_until_stopped(&listener, &server_stop).is_none() {
+                return;
+            }
             while let Some(stream) = accept_until_stopped(&listener, &server_stop) {
                 let handler = Arc::clone(&handler);
                 let stop_flag = Arc::clone(&server_stop);
@@ -623,13 +626,7 @@ fn malformed_req_head_and_smuggling_headers_return_rst_without_killing_pipe() {
 
 #[test]
 fn stalled_large_post_does_not_block_ping_or_rst_cancellation() {
-    let accepted = Arc::new(AtomicUsize::new(0));
-    let server_accepted = Arc::clone(&accepted);
-
-    let mut pipe = TestPipe::start("stalled-post", move |stream, stop| {
-        if server_accepted.fetch_add(1, Ordering::SeqCst) == 0 {
-            return;
-        }
+    let mut pipe = TestPipe::start("stalled-post", |stream, stop| {
         while !stop.load(Ordering::SeqCst) {
             thread::sleep(Duration::from_millis(20));
         }
@@ -705,11 +702,10 @@ fn early_upstream_close_before_req_end_recovers_and_keeps_pipe_healthy() {
     let server_count = Arc::clone(&count);
 
     let mut pipe = TestPipe::start("early-close", move |mut stream, _| {
-        let n = server_count.fetch_add(1, Ordering::SeqCst);
-        if n == 0 {
-            return;
-        }
-        if n % 2 == 1 {
+        if server_count
+            .fetch_add(1, Ordering::SeqCst)
+            .is_multiple_of(2)
+        {
             let _ = stream.write_all(
                 b"HTTP/1.1 413 Payload Too Large\r\nContent-Length: 4\r\nConnection: close\r\n\r\nfull",
             );

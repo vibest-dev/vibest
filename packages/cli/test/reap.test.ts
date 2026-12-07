@@ -4,12 +4,12 @@ import os from "node:os"
 import path from "node:path"
 
 import { assert, it } from "@effect/vitest"
-import { runVibest, runVibestd } from "@vibest/testkit/fakes"
+import { runVibest, runVibestd, stopRecorded } from "@vibest/testkit/fakes"
 import { Effect } from "effect"
 
 import * as Platform from "#platform"
 
-import { alive, endNoted, note, reapEndedRuns } from "../../../tools/reap.ts"
+import { alive, endNoted, note, parentPid, reapEndedRuns } from "../../../tools/reap.ts"
 
 const noteIn = (file: string, pid: number | undefined, marker: string) => {
   const saved = process.env.VIBEST_REAP_FILE
@@ -19,6 +19,11 @@ const noteIn = (file: string, pid: number | undefined, marker: string) => {
   if (saved === undefined) delete process.env.VIBEST_REAP_FILE
   else process.env.VIBEST_REAP_FILE = saved
 }
+
+it("a process name containing ) does not shift the Linux parent pid", () => {
+  assert.strictEqual(parentPid("12 (git) S 1 2"), "1")
+  assert.strictEqual(parentPid("12 (x) S 1) S 9 2"), "9")
+})
 
 it("cleanup of an ended run stops only the processes it recorded: not a reused pid, not a live run's process", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-reap-dir-"))
@@ -50,7 +55,39 @@ it("cleanup of an ended run stops only the processes it recorded: not a reused p
   }
 })
 
-it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and detached servers are noted and reaped", async () => {
+it("cleanup of a run also stops the detached processes whose environment carries its reap file, and no other run's", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-reap-env-"))
+  const ours = path.join(dir, "ours")
+  const theirs = path.join(dir, "theirs")
+
+  const detached = (file: string) =>
+    Number(
+      childProcess
+        .spawnSync("sh", ["-c", '"$0" -e "setTimeout(() => {}, 60000)" >/dev/null 2>&1 & echo $!', process.execPath], {
+          encoding: "utf8",
+          env: { ...process.env, VIBEST_REAP_FILE: file },
+        })
+        .stdout.trim(),
+    )
+
+  const left = detached(ours)
+  const other = detached(theirs)
+
+  try {
+    fs.writeFileSync(ours, "")
+    await endNoted(ours)
+
+    assert.isFalse(alive(left), "a detached process carrying this run's reap file was left running")
+    assert.isTrue(alive(other), "a process carrying another run's reap file was stopped")
+  } finally {
+    for (const pid of [left, other]) if (alive(pid)) process.kill(pid, "SIGKILL")
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and detached servers are noted and reaped", async ({
+  onTestFinished,
+}) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vibest-reap-forward-"))
   const home = path.join(dir, "home")
   const vibestHome = path.join(dir, "vibest")
@@ -59,55 +96,46 @@ it("runVibest forwards VIBEST_REAP_FILE and BUN_OPTIONS so spawned children and 
   const savedReap = process.env.VIBEST_REAP_FILE
   const savedBunOptions = process.env.BUN_OPTIONS
   const preload = `--preload=${path.resolve(import.meta.dirname, "../../../tools/reap-preload.ts")}`
-  let serverPid: number | undefined
 
-  const killBestEffort = (pid: number) => {
-    try {
-      process.kill(pid, "SIGKILL")
-    } catch (e) {
-      if (!(e instanceof Error) || !("code" in e) || e.code !== "ESRCH") throw e
-    }
-  }
-
-  try {
-    process.env.VIBEST_REAP_FILE = reapPath
-    process.env.BUN_OPTIONS = [savedBunOptions, preload].filter(Boolean).join(" ")
-
-    const fgRefused = await Effect.runPromise(
-      runVibestd(home, { HOME: home, VIBEST_HOME: vibestHome, VIBEST_SESSION_ID: "ses_reap_test" }).pipe(
-        Effect.provide(Platform.services),
-      ),
-    )
-
-    assert.strictEqual(fgRefused.code, 1)
-    assert.include(fgRefused.stderr, "Forbidden")
-    const afterCheck = fs.readFileSync(reapPath, "utf8")
-    assert.include(afterCheck, "main.ts")
-
-    const serverResult = await Effect.runPromise(
-      runVibest(home, { HOME: home, VIBEST_HOME: vibestHome }, ["server", "start"]).pipe(
-        Effect.provide(Platform.services),
-      ),
-    )
-
-    assert.strictEqual(serverResult.code, 0)
-    const info = JSON.parse(fs.readFileSync(path.join(vibestHome, "vibestd.pid"), "utf8")) as { pid?: number }
-    serverPid = info.pid
-    assert.isNumber(serverPid)
-    assert.isTrue(alive(serverPid!))
-    assert.include(fs.readFileSync(reapPath, "utf8"), `${serverPid}\t`)
-
-    await endNoted(reapPath)
-    assert.isFalse(alive(serverPid!))
-  } finally {
+  onTestFinished(async () => {
     if (savedReap === undefined) delete process.env.VIBEST_REAP_FILE
     else process.env.VIBEST_REAP_FILE = savedReap
 
     if (savedBunOptions === undefined) delete process.env.BUN_OPTIONS
     else process.env.BUN_OPTIONS = savedBunOptions
 
-    if (serverPid !== undefined && alive(serverPid)) killBestEffort(serverPid)
-
+    await Effect.runPromise(stopRecorded(path.join(vibestHome, "vibestd.pid")).pipe(Effect.provide(Platform.services)))
+    await endNoted(reapPath)
     fs.rmSync(dir, { recursive: true, force: true })
-  }
-}, 30_000)
+  })
+
+  process.env.VIBEST_REAP_FILE = reapPath
+  process.env.BUN_OPTIONS = [savedBunOptions, preload].filter(Boolean).join(" ")
+
+  const fgRefused = await Effect.runPromise(
+    runVibestd(home, { HOME: home, VIBEST_HOME: vibestHome, VIBEST_SESSION_ID: "ses_reap_test" }).pipe(
+      Effect.provide(Platform.services),
+    ),
+  )
+
+  assert.strictEqual(fgRefused.code, 1)
+  assert.include(fgRefused.stderr, "Forbidden")
+  const afterCheck = fs.readFileSync(reapPath, "utf8")
+  assert.include(afterCheck, "main.ts")
+
+  const serverResult = await Effect.runPromise(
+    runVibest(home, { HOME: home, VIBEST_HOME: vibestHome }, ["server", "start"]).pipe(
+      Effect.provide(Platform.services),
+    ),
+  )
+
+  assert.strictEqual(serverResult.code, 0)
+  const info = JSON.parse(fs.readFileSync(path.join(vibestHome, "vibestd.pid"), "utf8")) as { pid?: number }
+  const serverPid = info.pid
+  assert.isNumber(serverPid)
+  assert.isTrue(alive(serverPid!))
+  assert.include(fs.readFileSync(reapPath, "utf8"), `${serverPid}\t`)
+
+  await endNoted(reapPath)
+  assert.isFalse(alive(serverPid!))
+}, 60_000)

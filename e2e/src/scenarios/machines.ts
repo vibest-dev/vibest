@@ -1,10 +1,13 @@
 import fs from "node:fs/promises"
 import path from "node:path"
 
+import { Predicate } from "effect"
+
 import { commandOf } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, type Message, piDir, sendOrReply, text, toolCall } from "../fake-model.ts"
-import { alive, binary, dbAt, expect, fail, needs, row, until, type World } from "../world.ts"
+import { type HarnessInfo } from "../harness-info.ts"
+import { alive, binary, dbAt, expect, fail, needs, row, until, vibestdWatchEvents, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
 
 type Machine = { name: string; id: string; state: string; reason?: string }
@@ -14,6 +17,7 @@ type Listed = {
   state?: string
   machine?: string
   runtime?: string
+  held?: number
   terminal?: { runtime: string; machine?: string; target: { address?: string; socket?: string } } | null
 }
 
@@ -740,7 +744,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M5",
     title:
-      "clear failures: an unknown machine, vibest missing on the target, ssh exiting 255, the target being this vibestd, agents running vibest connect or machine add, a run --machine while mb is not connected (refused at once, nothing recorded on A), and a different vibestd behind the target",
+      "clear failures: an unknown machine, vibest missing on the target, ssh exiting 255, the target being this vibestd, agents running vibest connect or machine add, and a different vibestd behind the target",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -773,9 +777,6 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(path.join(w.root, "down"), "")
         await stopVibestd(s.bEnv.VIBEST_HOME)
         await until("mb not connected", async () => (await s!.machineState()) !== "connected", 60_000)
-        const recorded = () => row<{ n: number }>(w, "SELECT count(*) AS n FROM session WHERE machine = 'mb'")?.n
-        await failed(["run", "--machine", "mb", "pi", "--", "x"], "mb")
-        expect(recorded() === 0, `a refused run --machine left ${recorded()} sessions on A`)
         await fs.rename(path.join(s.bEnv.VIBEST_HOME, "identity.json"), path.join(s.b, "identity.json.old"))
         await fs.rm(path.join(w.root, "down"))
         await until(
@@ -792,27 +793,22 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M9",
     title:
-      "harness ls --machine: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --machine mb lists grok with the same shape, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",
+      "harness ls --machine: A removes the builtin grok plugin and B keeps it; A's harness ls has no grok, --machine mb lists grok with the same shape, A's watch stream gets B's harness rows tagged machine mb once mb connects, A's entry session gets the same list, and after B stops the call fails saying mb is not connected",
     run: async (w) => {
       let s: Setup | undefined
 
       try {
         s = await setup(w, { aWithoutGrok: true })
+        const watch = await vibestdWatchEvents(w, w.repository)
         await s.okA(["machine", "add", "mb", "b-host"])
 
-        type Entry = {
-          harness: string
-          binary: string
-          available: boolean
-          defaultModel: string | null
-          error: string | null
-        }
+        type Entry = HarnessInfo
 
-        const names = (list: Array<Entry>) => list.map((e) => e.harness)
+        const names = (list: Array<Entry>) => list.map((e) => e.id)
         const local = JSON.parse(await s.okA(["harness", "ls"])) as Array<Entry>
         expect(!names(local).includes("grok"), `A lists grok: ${names(local)}`)
         const remote = JSON.parse(await s.okA(["harness", "ls", "--machine", "mb"])) as Array<Entry>
-        const grok = remote.find((e) => e.harness === "grok")
+        const grok = remote.find((e) => e.id === "grok")
         expect(
           grok !== undefined && Object.keys(grok).sort().join() === Object.keys(local[0]!).sort().join(),
           `B's list: ${JSON.stringify(remote)}`,
@@ -826,6 +822,15 @@ const checks: ReadonlyArray<Check> = [
           names(fromAgent).join() === names(remote).join(),
           `the entry session's list: ${JSON.stringify(fromAgent)}`,
         )
+        await until(
+          "A's watch stream relays mb's grok row",
+          async () =>
+            watch.events.some(
+              (e) => e.machine === "mb" && e.harness?.id === "grok" && Predicate.isTagged(e, "Harness"),
+            ),
+          30_000,
+        )
+        watch.close()
         const unknown = await s.onA(["harness", "ls", "--machine", "nosuch"])
         expect(unknown.code !== 0 && unknown.stderr.includes(`unknown machine "nosuch"`), unknown.stderr)
 

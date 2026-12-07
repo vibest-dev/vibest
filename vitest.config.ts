@@ -4,6 +4,7 @@ export default defineConfig({
   ssr: { resolve: { conditions: ["bun", "import", "default"] } },
   test: {
     globalSetup: ["./vitest.globalSetup.ts"],
+    reporters: ["default", "./tools/failed-tests.ts"],
     setupFiles: ["./vitest.setup.ts"],
     include: [
       "packages/*/test/**/*.test.ts",

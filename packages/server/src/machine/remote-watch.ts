@@ -56,6 +56,18 @@ const make = Effect.gen(function* () {
       }),
     )
 
+  const relayHarnesses = (name: string) =>
+    machines
+      .ask(name, (client) => client["server.harness"]["harness.list"]({ query: {} }))
+      .pipe(
+        Effect.flatMap(({ data }) =>
+          Effect.forEach(data, (harness) => fanout.publish(Listing.WatchEvents.Harness({ harness, machine: name })), {
+            discard: true,
+          }),
+        ),
+        Effect.catch((cause) => Effect.logWarning("remote harness rows not read", { machine: name, cause })),
+      )
+
   const applyRemoteEvent = (name: string, mirror: Mirror, event: WatchEvent) =>
     Match.value(event).pipe(
       Match.tagsExhaustive({
@@ -94,6 +106,7 @@ const make = Effect.gen(function* () {
                   yield* fanout.publish(Listing.WatchEvents.Session({ session }))
               }),
             )
+            yield* relayHarnesses(name)
           }),
         Project: ({ project }) => {
           const tagged: ProjectRow = { ...project, machine: name }
@@ -121,6 +134,7 @@ const make = Effect.gen(function* () {
         },
         Machine: () => Effect.void,
         MachineRemoved: () => Effect.void,
+        Harness: ({ harness }) => fanout.publish(Listing.WatchEvents.Harness({ harness, machine: name })),
       }),
     )
 

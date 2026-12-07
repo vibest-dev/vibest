@@ -1,5 +1,5 @@
 {
-  "protocol": 24,
+  "protocol": 26,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -100,6 +100,14 @@
       "open",
       "remote"
     ],
+    "harness.get": [
+      "open",
+      "remote"
+    ],
+    "harness.models": [
+      "open",
+      "remote"
+    ],
     "harness.setup": "user",
     "harness.install": "user",
     "runtime.doctor": "open",
@@ -176,7 +184,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "24"
+      "version": "26"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -1466,7 +1474,7 @@
                       "notes": {
                         "type": "string"
                       },
-                      "memories": {
+                      "memory": {
                         "type": "string"
                       },
                       "artifacts": {
@@ -1477,7 +1485,7 @@
                       "directory",
                       "preferences",
                       "notes",
-                      "memories",
+                      "memory",
                       "artifacts"
                     ],
                     "additionalProperties": false
@@ -1574,7 +1582,7 @@
               "schema": {
                 "type": "string",
                 "enum": [
-                  "memories",
+                  "memory",
                   "artifacts"
                 ]
               },
@@ -1835,12 +1843,16 @@
                                         "items": {
                                           "type": "string"
                                         }
+                                      },
+                                      "message": {
+                                        "type": "string"
                                       }
                                     },
                                     "required": [
                                       "_tag",
                                       "machine",
-                                      "machines"
+                                      "machines",
+                                      "message"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -2596,6 +2608,24 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "held": {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "Infinity",
+                                    "-Infinity",
+                                    "NaN"
+                                  ]
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -3253,6 +3283,24 @@
                         "anyOf": [
                           {
                             "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "held": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "Infinity",
+                              "-Infinity",
+                              "NaN"
+                            ]
                           },
                           {
                             "type": "null"
@@ -3969,7 +4017,7 @@
               }
             },
             "422": {
-              "description": "NoProject | NoCommit | PromptTooLarge | NotInRepository | NoCallingSession | NoHarnessChosen",
+              "description": "NoProject | NoCommit | PromptTooLarge | HarnessUnavailable | NotInRepository | NoCallingSession | NoHarnessChosen",
               "content": {
                 "application/json": {
                   "schema": {
@@ -3982,6 +4030,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/PromptTooLargeEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/NotInRepositoryEncoded"
@@ -4018,16 +4069,13 @@
               }
             },
             "503": {
-              "description": "MachineUnavailable | HarnessUnavailable | NoRuntime | PluginsNotActive | RuntimeUnreachable | DaemonStopping",
+              "description": "MachineUnavailable | NoRuntime | PluginsNotActive | RuntimeUnreachable | DaemonStopping",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/NoRuntimeEncoded"
@@ -5181,7 +5229,7 @@
               }
             },
             "422": {
-              "description": "NotInRepository | NoHarnessChosen",
+              "description": "NotInRepository | NoHarnessChosen | HarnessUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5191,6 +5239,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/NoHarnessChosenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
                       }
                     ]
                   }
@@ -5208,7 +5259,7 @@
               }
             },
             "503": {
-              "description": "PluginsNotActive | RuntimeUnreachable | HarnessUnavailable | NoRuntime | DaemonStopping",
+              "description": "PluginsNotActive | RuntimeUnreachable | NoRuntime | DaemonStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5218,9 +5269,6 @@
                       },
                       {
                         "$ref": "#/components/schemas/RuntimeUnreachableEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/NoRuntimeEncoded"
@@ -5400,6 +5448,48 @@
                           {
                             "type": "string",
                             "minLength": 1
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "notes": {
+                        "anyOf": [
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "plugin": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "message": {
+                                  "type": "string"
+                                },
+                                "fix": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "message"
+                              ],
+                              "additionalProperties": false
+                            }
                           },
                           {
                             "type": "null"
@@ -6056,13 +6146,16 @@
               }
             },
             "422": {
-              "description": "HandoffRefused | NoHarnessChosen",
+              "description": "HandoffRefused | HarnessUnavailable | NoHarnessChosen",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
                         "$ref": "#/components/schemas/HandoffRefusedEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/NoHarnessChosenEncoded"
@@ -6090,7 +6183,7 @@
               }
             },
             "503": {
-              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | HarnessUnavailable | PluginsNotActive | DaemonStopping",
+              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | PluginsNotActive | DaemonStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -6103,9 +6196,6 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/PluginsNotActiveEncoded"
@@ -7939,19 +8029,22 @@
                 }
               }
             },
-            "503": {
-              "description": "HarnessUnavailable | DaemonStopping",
+            "422": {
+              "description": "HarnessUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
-                      }
-                    ]
+                    "$ref": "#/components/schemas/HarnessUnavailableEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "DaemonStopping",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
                   }
                 }
               }
@@ -8021,19 +8114,22 @@
                 }
               }
             },
-            "503": {
-              "description": "HarnessUnavailable | DaemonStopping",
+            "422": {
+              "description": "HarnessUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
-                      }
-                    ]
+                    "$ref": "#/components/schemas/HarnessUnavailableEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "DaemonStopping",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
                   }
                 }
               }
@@ -8125,7 +8221,7 @@
                 }
               }
             },
-            "503": {
+            "422": {
               "description": "HarnessUnavailable",
               "content": {
                 "application/json": {
@@ -8827,14 +8923,6 @@
           "operationId": "harness.list",
           "parameters": [
             {
-              "name": "provider",
-              "in": "query",
-              "schema": {
-                "type": "string"
-              },
-              "required": false
-            },
-            {
               "name": "machine",
               "in": "query",
               "schema": {
@@ -8851,102 +8939,19 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "harness": {
-                          "type": "string"
-                        },
-                        "binary": {
-                          "type": "string"
-                        },
-                        "problem": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "models": {
-                          "type": "array",
-                          "items": {
-                            "type": "object",
-                            "properties": {
-                              "provider": {
-                                "anyOf": [
-                                  {
-                                    "type": "string"
-                                  },
-                                  {
-                                    "type": "null"
-                                  }
-                                ]
-                              },
-                              "model": {
-                                "type": "string"
-                              },
-                              "name": {
-                                "type": "string"
-                              },
-                              "default": {
-                                "type": "boolean"
-                              }
-                            },
-                            "required": [
-                              "provider",
-                              "model",
-                              "name",
-                              "default"
-                            ],
-                            "additionalProperties": false
-                          }
-                        },
-                        "version": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "minVersion": {
-                          "anyOf": [
-                            {
-                              "type": "string"
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
-                        },
-                        "update": {
-                          "anyOf": [
-                            {
-                              "type": "array",
-                              "items": {
-                                "type": "string"
-                              }
-                            },
-                            {
-                              "type": "null"
-                            }
-                          ]
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Harness.Info"
                         }
-                      },
-                      "required": [
-                        "harness",
-                        "binary",
-                        "problem",
-                        "models"
-                      ],
-                      "additionalProperties": false
-                    }
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ],
+                    "additionalProperties": false
                   }
                 }
               }
@@ -9009,7 +9014,266 @@
               }
             }
           },
-          "summary": "List harnesses"
+          "summary": "List harnesses: whether each can start and the state of its model list"
+        }
+      },
+      "/api/harness/{harnessID}": {
+        "get": {
+          "tags": [
+            "harness"
+          ],
+          "operationId": "harness.get",
+          "parameters": [
+            {
+              "name": "harnessID",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            },
+            {
+              "name": "machine",
+              "in": "query",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              },
+              "required": false
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "$ref": "#/components/schemas/Harness.Info"
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ForbiddenEncoded"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "HarnessNotFound | UnknownMachine",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/HarnessNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "MachineIncompatible | ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MachineIncompatibleEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "MachineUnavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/MachineUnavailableEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "Get one harness"
+        }
+      },
+      "/api/harness/{harnessID}/model": {
+        "get": {
+          "tags": [
+            "harness"
+          ],
+          "operationId": "harness.models",
+          "parameters": [
+            {
+              "name": "harnessID",
+              "in": "path",
+              "schema": {
+                "type": "string"
+              },
+              "required": true
+            },
+            {
+              "name": "provider",
+              "in": "query",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
+            },
+            {
+              "name": "machine",
+              "in": "query",
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              },
+              "required": false
+            }
+          ],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/Harness.Model"
+                        }
+                      }
+                    },
+                    "required": [
+                      "data"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ForbiddenEncoded"
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "HarnessNotFound | UnknownMachine",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/HarnessNotFoundEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/UnknownMachineEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "MachineIncompatible | ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/MachineIncompatibleEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "422": {
+              "description": "HarnessUnavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HarnessUnavailableEncoded"
+                  }
+                }
+              }
+            },
+            "502": {
+              "description": "HarnessListingFailed",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HarnessListingFailedEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "MachineUnavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/MachineUnavailableEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "summary": "List a harness's models from the kept list; waits only for the harness's first listing, at most 15 seconds"
         }
       },
       "/api/harness/setup": {
@@ -9122,7 +9386,7 @@
                 }
               }
             },
-            "503": {
+            "422": {
               "description": "HarnessUnavailable",
               "content": {
                 "application/json": {
@@ -9193,7 +9457,7 @@
                 }
               }
             },
-            "503": {
+            "422": {
               "description": "HarnessUnavailable",
               "content": {
                 "application/json": {
@@ -17902,6 +18166,24 @@
                                           }
                                         ]
                                       },
+                                      "held": {
+                                        "anyOf": [
+                                          {
+                                            "type": "number"
+                                          },
+                                          {
+                                            "type": "string",
+                                            "enum": [
+                                              "Infinity",
+                                              "-Infinity",
+                                              "NaN"
+                                            ]
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
                                       "parentId": {
                                         "anyOf": [
                                           {
@@ -18679,6 +18961,24 @@
                                         }
                                       ]
                                     },
+                                    "held": {
+                                      "anyOf": [
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "Infinity",
+                                            "-Infinity",
+                                            "NaN"
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
                                     "parentId": {
                                       "anyOf": [
                                         {
@@ -18908,6 +19208,36 @@
                               "required": [
                                 "_tag",
                                 "name"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "_tag": {
+                                  "type": "string",
+                                  "enum": [
+                                    "Harness"
+                                  ]
+                                },
+                                "harness": {
+                                  "$ref": "#/components/schemas/Harness.Info"
+                                },
+                                "machine": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "minLength": 1
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "_tag",
+                                "harness"
                               ],
                               "additionalProperties": false
                             }
@@ -19265,6 +19595,220 @@
           ],
           "additionalProperties": false
         },
+        "Harness.Info": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "binary": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            },
+            "minVersion": {
+              "type": "string"
+            },
+            "status": {
+              "$ref": "#/components/schemas/Harness.Status"
+            },
+            "listing": {
+              "$ref": "#/components/schemas/Harness.Listing"
+            }
+          },
+          "required": [
+            "id",
+            "binary",
+            "status",
+            "listing"
+          ],
+          "additionalProperties": false
+        },
+        "Harness.Listing": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "pending"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "listed"
+                  ]
+                },
+                "listedAt": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "type",
+                "listedAt"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "failed"
+                  ]
+                },
+                "reason": {
+                  "$ref": "#/components/schemas/Harness.ListingReason"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "listedAt": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "retryAt": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "type",
+                "reason",
+                "message",
+                "listedAt",
+                "retryAt"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "Harness.ListingReason": {
+          "type": "string",
+          "enum": [
+            "timeout",
+            "no-list",
+            "failed"
+          ]
+        },
+        "Harness.Status": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "available"
+                  ]
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "missing"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "outdated"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                },
+                "update": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "type",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "setup"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "message"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "plugin"
+                  ]
+                },
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
         "SessionState": {
           "type": "string",
           "enum": [
@@ -19339,12 +19883,16 @@
               "items": {
                 "type": "string"
               }
+            },
+            "message": {
+              "type": "string"
             }
           },
           "required": [
             "_tag",
             "machine",
-            "machines"
+            "machines",
+            "message"
           ],
           "additionalProperties": false
         },
@@ -20187,6 +20735,24 @@
                     "anyOf": [
                       {
                         "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "held": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "Infinity",
+                          "-Infinity",
+                          "NaN"
+                        ]
                       },
                       {
                         "type": "null"
@@ -24553,12 +25119,107 @@
             },
             "message": {
               "type": "string"
+            },
+            "status": {
+              "$ref": "#/components/schemas/Harness.Status"
             }
           },
           "required": [
             "_tag",
             "harness",
             "message"
+          ],
+          "additionalProperties": false
+        },
+        "HarnessListingFailedEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "HarnessListingFailed"
+              ]
+            },
+            "harness": {
+              "type": "string"
+            },
+            "reason": {
+              "$ref": "#/components/schemas/Harness.ListingReason"
+            },
+            "message": {
+              "type": "string"
+            },
+            "listedAt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "retryAt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "_tag",
+            "harness",
+            "reason",
+            "message",
+            "listedAt",
+            "retryAt"
+          ],
+          "additionalProperties": false
+        },
+        "HarnessNotFoundEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "HarnessNotFound"
+              ]
+            },
+            "harness": {
+              "type": "string"
+            },
+            "harnesses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "harness",
+            "harnesses",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "Harness.Model": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "default": {
+              "type": "boolean"
+            },
+            "provider": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "default"
           ],
           "additionalProperties": false
         },
