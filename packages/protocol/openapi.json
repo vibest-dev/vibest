@@ -1,5 +1,5 @@
 {
-  "protocol": 25,
+  "protocol": 26,
   "capabilities": {
     "http": true,
     "requests": true,
@@ -184,7 +184,7 @@
     "openapi": "3.1.0",
     "info": {
       "title": "vibest HttpApi",
-      "version": "25"
+      "version": "26"
     },
     "paths": {
       "/api/daemon/ping": {
@@ -1474,7 +1474,7 @@
                       "notes": {
                         "type": "string"
                       },
-                      "memories": {
+                      "memory": {
                         "type": "string"
                       },
                       "artifacts": {
@@ -1485,7 +1485,7 @@
                       "directory",
                       "preferences",
                       "notes",
-                      "memories",
+                      "memory",
                       "artifacts"
                     ],
                     "additionalProperties": false
@@ -1575,7 +1575,7 @@
               "schema": {
                 "type": "string",
                 "enum": [
-                  "memories",
+                  "memory",
                   "artifacts"
                 ]
               },

@@ -102,7 +102,7 @@ fn posts_headers_and_echoes_200_body() {
     assert_eq!(captured.request_line, "POST /api/hook/grok/guard HTTP/1.1");
     assert_eq!(
         captured.headers.get("vibest-protocol").map(String::as_str),
-        Some("25")
+        Some(vibest_sock::PROTOCOL.to_string().as_str())
     );
     assert_eq!(
         captured.headers.get("vibest-caller").map(String::as_str),
