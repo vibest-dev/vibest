@@ -674,6 +674,79 @@ describe("vibest run --machine and remote sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     )
 
+    it.effect("a session waiting for mb that mb cannot run is refused when mb is back: its sender is told once", () =>
+      Effect.gen(function* () {
+        const { net, a, b, entryId, asEntry } = yield* twoMachines({ b: { sessions: (s) => s } })
+        yield* away(net, a)
+
+        const ran = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+          }),
+        )
+
+        const told = Effect.map(a.run(inboxOf(entryId)), (rows) =>
+          rows.filter((row) => row.content.includes("mb refused it")),
+        )
+
+        for (const _ of [1, 2]) {
+          net.route("b-host", b.layout.socket)
+          yield* untilVirtual(
+            a.cli(a.raw["server.machine"]["machine.list"]({})),
+            (rows) => rows[0]?.state === "connected",
+          )
+          yield* untilVirtual(told, (rows) => rows.length >= 1)
+          yield* away(net, a)
+        }
+
+        const rows = yield* told
+
+        assert.lengthOf(rows, 1)
+        assert.include(rows[0]!.content, "mb refused it: no harness to inherit")
+        assert.lengthOf(yield* b.run(inboxOf(onB(ran.id))), 0)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
+
+    it.effect("a session mb fails on with a defect stays waiting and does not hold back the other sessions on mb", () =>
+      Effect.gen(function* () {
+        const { net, a, b, asEntry } = yield* twoMachines({
+          b: {
+            sessionStore: (store) => ({
+              ...store,
+              insertSession: (row, ...rest) =>
+                row.name === "broken" ? Effect.die("a store constraint") : store.insertSession(row, ...rest),
+            }),
+          },
+        })
+
+        yield* away(net, a)
+
+        const run = (name: string) =>
+          asEntry(
+            a.raw["server.session"]["session.run"]({
+              payload: { agent: "general", machine: "mb", prompt: "x", name, callerEnv: {} },
+            }),
+          )
+
+        const broken = yield* run("broken")
+        const fine = yield* run("fine")
+        net.route("b-host", b.layout.socket)
+        yield* untilVirtual(b.run(inboxOf(onB(fine.id))), (rows) => rows.length === 1)
+
+        const sending = yield* Effect.forkChild(
+          asEntry(a.raw["server.session"]["session.send"]({ params: { id: fine.id }, payload: { message: "m1" } })),
+        )
+
+        yield* untilVirtual(b.run(inboxOf(onB(fine.id))), (rows) => rows.length === 2)
+        const sent = yield* Fiber.join(sending)
+
+        assert.isUndefined(sent.notes?.find((note) => note.message.startsWith("held for mb")))
+
+        const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ query: {} }))
+        assert.strictEqual(listed.sessions.find((row) => row.id === broken.id)?.state, "waiting for machine")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
+
     it.effect("a send to a session that still waits for mb while mb reconnects is held, not refused", () =>
       Effect.gen(function* () {
         const { gate, sessionStore } = gated()
