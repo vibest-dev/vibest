@@ -15,7 +15,8 @@
     "mcp": true,
     "codemode": true,
     "automation": true,
-    "harnessSetup": true
+    "harnessSetup": true,
+    "heapDump": true
   },
   "access": {
     "daemon.ping": [
@@ -170,7 +171,8 @@
     "watch.subscribe": [
       "user",
       "remote"
-    ]
+    ],
+    "debug.heapDump": "cli"
   },
   "openapi": {
     "openapi": "3.1.0",
@@ -19039,49 +19041,124 @@
           },
           "summary": "Subscribe to live watch stream"
         }
+      },
+      "/api/debug/heap-dump": {
+        "post": {
+          "tags": [
+            "debug"
+          ],
+          "operationId": "debug.heapDump",
+          "parameters": [],
+          "security": [],
+          "responses": {
+            "200": {
+              "description": "Success",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "InvalidRequestError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvalidRequestErrorEncoded"
+                  }
+                }
+              }
+            },
+            "403": {
+              "description": "Forbidden | InvalidCaller",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/ForbiddenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/InvalidCallerEncoded"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "404": {
+              "description": "NoSuchSession",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/NoSuchSessionEncoded"
+                  }
+                }
+              }
+            },
+            "409": {
+              "description": "ProtocolRejected",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                  }
+                }
+              }
+            },
+            "500": {
+              "description": "UnknownError",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Write vibestd's JavaScript heap snapshot (Bun's JSON format) to a new owner-only file and return its path once the file is complete. Pauses vibestd while the heap serializes and briefly costs extra memory. The snapshot can hold credentials, prompts and file contents.",
+          "summary": "Write a heap snapshot",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Absolute path of the snapshot file on this machine; it must not exist yet. Defaults to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot."
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": true
+          }
+        }
       }
     },
     "components": {
       "schemas": {
-        "InvalidRequestErrorEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "InvalidRequestError"
-              ]
-            },
-            "message": {
-              "type": "string"
-            },
-            "kind": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "field": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "_tag",
-            "message"
-          ],
-          "additionalProperties": false
-        },
         "ProtocolRejectedEncoded": {
           "type": "object",
           "properties": {
@@ -19163,17 +19240,66 @@
           ],
           "additionalProperties": false
         },
-        "WatchLaggedEncoded": {
+        "UnknownErrorEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "WatchLagged"
+                "UnknownError"
               ]
             },
             "message": {
               "type": "string"
+            },
+            "ref": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "_tag",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "InvalidRequestErrorEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "InvalidRequestError"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "kind": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "field": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -19224,6 +19350,25 @@
           "required": [
             "_tag",
             "method",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "WatchLaggedEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "WatchLagged"
+              ]
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
             "message"
           ],
           "additionalProperties": false
@@ -25091,6 +25236,9 @@
       },
       {
         "name": "watch"
+      },
+      {
+        "name": "debug"
       }
     ]
   }

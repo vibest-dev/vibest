@@ -6,6 +6,7 @@ import { AttentionGroup, type AttentionEndpoint } from "./groups/attention.ts"
 import { AutomationGroup, type AutomationEndpoint } from "./groups/automation.ts"
 import { CodeModeGroup, type CodeModeEndpoint } from "./groups/codemode.ts"
 import { CredentialGroup, type CredentialEndpoint } from "./groups/credential.ts"
+import { DebugGroup, type DebugEndpoint } from "./groups/debug.ts"
 import { EventGroup, type EventEndpoint } from "./groups/event.ts"
 import { GenerateGroup, type GenerateEndpoint } from "./groups/generate.ts"
 import { HarnessGroup, type HarnessEndpoint } from "./groups/harness.ts"
@@ -52,6 +53,7 @@ export const VibestApi = HttpApi.make("server")
   .add(RemoteGroup)
   .add(EventGroup)
   .add(WatchGroup)
+  .add(DebugGroup)
   .annotateMerge(
     OpenApi.annotations({
       title: "vibest HttpApi",
@@ -68,6 +70,7 @@ export type DefinedEndpoint =
   | AutomationEndpoint
   | CodeModeEndpoint
   | CredentialEndpoint
+  | DebugEndpoint
   | EventEndpoint
   | GenerateEndpoint
   | HarnessEndpoint

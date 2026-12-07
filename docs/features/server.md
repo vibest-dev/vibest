@@ -73,3 +73,12 @@ names it. With no vibestd running it says so and exits 0. Only the user runs it.
 ## D14. Request counts
 
 `vibest doctor` shows the requests vibestd answered since it started, most frequent first, each as a count with its method, route as the API declares it (`/api/session/:id`; a path no route matches counts as `(unmatched)`) and status.
+
+## D15. Heap snapshot
+
+`vibest server heap-dump [file]` has the running vibestd write its JavaScript heap snapshot (Bun's JSON format) and prints
+the file's absolute path. Without a file it goes to `heap/vibestd-<UTC time>.heapsnapshot` in the vibest home, a folder
+only the user can open; a relative file is taken from the caller's directory. The file is owner-only (`0600`), a
+snapshot never overwrites an existing file (the command refuses and says so), and nothing of it goes to the log. Only
+the user runs it, on this machine; an agent is refused. The help says the file holds secrets, that writing it pauses
+vibestd and costs extra memory for a moment, and that nothing deletes the files.

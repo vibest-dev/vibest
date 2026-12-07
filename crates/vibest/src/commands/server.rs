@@ -2,14 +2,18 @@ pub(crate) mod replace;
 pub(crate) mod restart_agents;
 pub mod status;
 
+use std::env;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use vibest_api::types::PingResult;
+use vibest_api::types::{
+    DebugHeapDumpRequest, DebugHeapDumpResponse, PingResult, capabilities, endpoints,
+};
 use vibest_api::{
-    ApiError, Client, ServerOptions, ensure_server, log_path_in, socket_path_in, vibest_home,
+    ApiError, CallerHeaders, Client, ServerOptions, ensure_server, log_path_in, socket_path_in,
+    vibest_home,
 };
 use vibest_update::{UpdateError, probe_binary_version, shell_quote};
 
@@ -20,9 +24,10 @@ use crate::commands::server::replace::{
     replace_server, send_stop_request, wait_for_old_stop,
 };
 use crate::commands::server::restart_agents::{RestartCaller, restart_agents};
-use crate::rpc::{write_stderr_line, write_stdout_line};
+use crate::rpc::{ping_has_capability, write_stderr_line, write_stdout_line};
 
 const VERSION_PROBE_TIMEOUT: Duration = Duration::from_secs(15);
+const HEAP_DUMP_TIMEOUT: Duration = Duration::from_secs(300);
 
 #[derive(Debug, Clone, PartialEq, Eq, clap::Subcommand)]
 pub enum ServerCommand {
@@ -40,6 +45,17 @@ pub enum ServerCommand {
         about = "Replace the running vibestd with this vibest, after you confirm. May refuse while work is still finishing. Then asks whether to restart agents still on the old version, keeping their conversations"
     )]
     Restart,
+    #[command(
+        about = "Write vibestd's JavaScript heap snapshot to a new file and print its path",
+        long_about = "Write vibestd's JavaScript heap snapshot (Bun's JSON format, read by Safari Web Inspector) to a new file and print its absolute path. Without FILE it goes to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot. It never overwrites a file.\n\nThe file holds everything in vibestd's memory, secrets included: it is created owner-only (0600) and must not be shared unredacted. Writing it pauses vibestd and briefly costs extra memory. The files are large and nothing deletes them: delete them yourself when done. Only the user runs it."
+    )]
+    HeapDump {
+        #[arg(
+            value_name = "FILE",
+            help = "Where to write the snapshot; a relative path is from the current directory. It must not exist yet"
+        )]
+        file: Option<PathBuf>,
+    },
 }
 
 pub fn run(command: &ServerCommand) -> ExitCode {
@@ -48,6 +64,7 @@ pub fn run(command: &ServerCommand) -> ExitCode {
         ServerCommand::Stop => run_stop(),
         ServerCommand::Status => status::run(),
         ServerCommand::Restart => run_restart(),
+        ServerCommand::HeapDump { file } => run_heap_dump(file.as_deref()),
     }
 }
 
@@ -114,6 +131,54 @@ fn run_stop() -> ExitCode {
             ));
         }
         write_stdout_line(&format!("vibestd stopped on {}", socket.display()));
+        Ok(())
+    });
+
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            write_stderr_line(&message);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_heap_dump(file: Option<&Path>) -> ExitCode {
+    if let Err(message) = check_user_only("server heap-dump") {
+        write_stderr_line(&message);
+        return ExitCode::FAILURE;
+    }
+
+    let result = block_on(async {
+        let cwd = env::current_dir().map_err(|error| format!("current directory: {error}"))?;
+        let path = file
+            .map(|file| {
+                std::path::absolute(file)
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .map_err(|error| format!("{}: {error}", file.display()))
+            })
+            .transpose()?;
+        let socket = socket_path_in(&vibest_home());
+        let client = Client::unix(&socket).map_err(|error| error.to_string())?;
+        let Ok(ping) = client.ping().await else {
+            return Err(format!("vibestd is not running on {}", socket.display()));
+        };
+        if !ping_has_capability(&ping, capabilities::HEAP_DUMP) {
+            return Err(format!(
+                "{} cannot write a heap snapshot; run vibest server restart to replace it with this vibest",
+                described(&ping)
+            ));
+        }
+        let reply = client
+            .with_headers(CallerHeaders::cli(cwd.to_string_lossy().into_owned()))
+            .with_timeout(HEAP_DUMP_TIMEOUT)
+            .post_json::<DebugHeapDumpRequest, DebugHeapDumpResponse>(
+                endpoints::DEBUG_HEAP_DUMP.path,
+                &DebugHeapDumpRequest { path },
+            )
+            .await
+            .map_err(|error| error.to_string())?;
+        write_stdout_line(&reply.path);
         Ok(())
     });
 

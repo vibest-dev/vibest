@@ -29,6 +29,7 @@ pub mod capabilities {
     pub const CODEMODE: &str = "codemode";
     pub const EVENTS: &str = "events";
     pub const HARNESS_SETUP: &str = "harnessSetup";
+    pub const HEAP_DUMP: &str = "heapDump";
     pub const HTTP: &str = "http";
     pub const LOAD: &str = "load";
     pub const MCP: &str = "mcp";
@@ -209,6 +210,12 @@ pub mod endpoints {
         id: "daemon.stop",
         method: HttpMethod::Post,
         path: "/api/daemon/stop",
+        sse: false,
+    };
+    pub const DEBUG_HEAP_DUMP: Endpoint = Endpoint {
+        id: "debug.heapDump",
+        method: HttpMethod::Post,
+        path: "/api/debug/heap-dump",
         sse: false,
     };
     pub const EVENT_SUBSCRIBE: Endpoint = Endpoint {
@@ -722,6 +729,7 @@ pub mod endpoints {
         CREDENTIAL_ACTIVATE,
         DAEMON_PING,
         DAEMON_STOP,
+        DEBUG_HEAP_DUMP,
         EVENT_SUBSCRIBE,
         EXPERIMENTAL_GENERATE_DECISIONS,
         HARNESS_LIST,
@@ -3270,6 +3278,16 @@ pub struct UnknownAgentEncoded {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnknownErrorEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub message: String,
+    #[serde(rename = "ref")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#ref: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UnknownMachineEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
@@ -3526,6 +3544,17 @@ pub struct DaemonStopRequest {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DaemonStopResponse {
     pub instance: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DebugHeapDumpRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DebugHeapDumpResponse {
+    pub path: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

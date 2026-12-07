@@ -9,6 +9,14 @@ import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { alive, compiledCli, expect, until, type World } from "../world.ts"
 
+type HeapSnapshot = {
+  readonly version?: number
+  readonly type?: string
+  readonly nodes?: ReadonlyArray<number>
+  readonly edges?: ReadonlyArray<number>
+  readonly nodeClassNames?: ReadonlyArray<string>
+}
+
 type ServerStatus = { status: string; pid?: number | null; version?: string; socket: string; log: string }
 
 const running = (w: World) => w.json<ServerStatus>(["server", "status"])
@@ -287,6 +295,66 @@ const checks: ReadonlyArray<Check> = [
       const doctor = await w.vibest(["doctor"])
       const section = doctor.stdout.split("Requests since vibestd started (most frequent)\n")[1] ?? ""
       expect(/\d+ {2}GET \/api\/daemon\/ping 200\n/.test(section), `doctor shows no request counts: ${doctor.stdout}`)
+    },
+  },
+  {
+    id: "D15",
+    title:
+      "D15 server heap-dump writes a valid owner-only heap snapshot to the heap folder or to a path relative to the caller, never overwrites a file, and refuses an agent",
+    run: async (w) => {
+      await w.ok(["server", "start"])
+      const mode = async (file: string) => (await fs.stat(file)).mode & 0o777
+
+      const snapshotAt = async (file: string) => {
+        expect((await mode(file)) === 0o600, `${file} has mode ${(await mode(file)).toString(8)}`)
+        const parsed = JSON.parse(await fs.readFile(file, "utf8")) as HeapSnapshot
+        expect(
+          Predicate.isNumber(parsed.version) &&
+            Predicate.isString(parsed.type) &&
+            Array.isArray(parsed.nodes) &&
+            parsed.nodes.length > 0 &&
+            Array.isArray(parsed.edges) &&
+            Array.isArray(parsed.nodeClassNames),
+          `${file} is not a heap snapshot: ${Object.keys(parsed).join(", ")}`,
+        )
+      }
+
+      {
+        const written = (await w.ok(["server", "heap-dump"])).trim()
+        const heap = path.join(w.vibestHome, "heap")
+        expect(
+          path.dirname(written) === heap && /^vibestd-.+\.heapsnapshot$/.test(path.basename(written)),
+          `default snapshot path: ${written}`,
+        )
+        expect((await mode(heap)) === 0o700, `heap folder has mode ${(await mode(heap)).toString(8)}`)
+        await snapshotAt(written)
+      }
+
+      {
+        const wanted = path.join(w.repository, "here.heapsnapshot")
+        const written = (await w.ok(["server", "heap-dump", "here.heapsnapshot"])).trim()
+        await snapshotAt(wanted)
+        expect(
+          path.isAbsolute(written) && (await fs.realpath(written)) === (await fs.realpath(wanted)),
+          `relative snapshot written to ${written}, not ${wanted}`,
+        )
+        const before = await fs.readFile(wanted)
+        const again = await w.vibest(["server", "heap-dump", "here.heapsnapshot"])
+        expect(
+          again.code !== 0 && again.stderr.includes("already exists"),
+          `second heap-dump to the same file: ${again.code} ${again.stdout}${again.stderr}`,
+        )
+        expect((await fs.readFile(wanted)).equals(before), "the existing snapshot was overwritten")
+        await fs.rm(wanted)
+      }
+
+      {
+        const agent = await w.vibest(["server", "heap-dump"], {
+          env: { VIBEST_SESSION_ID: "ses_0000000000000000000000000" },
+        })
+
+        expect(agent.code !== 0, `heap-dump as an agent exited 0: ${agent.stdout}`)
+      }
     },
   },
 ]
