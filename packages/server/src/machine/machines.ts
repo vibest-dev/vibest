@@ -770,6 +770,9 @@ const make = Effect.gen(function* () {
         machine: name,
         machines: (yield* remoteStore.machines).map((machine) => machine.name),
       })
+    const entry = entries.get(name)
+
+    if (entry?.state === "different") return yield* unavailable(name, entry)
 
     return row
   })

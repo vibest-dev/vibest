@@ -107,7 +107,9 @@ A `vibest run --machine` while B is not connected is accepted the same way: the 
 note, `vibest ls` shows `waiting for machine` (the machine's reason is under `machines`), and A sends it when B is
 connected again. A `vibest send` to a session on B while B is not connected is accepted and kept on A, and A sends it on
 the next connection, after the sessions waiting for B, under the same request id: B admits it once. `send --steer`,
-`interrupt`, `peek`, `result` and `stop` are about now: they fail at once while B is not connected.
+`interrupt`, `peek`, `result` and `stop` are about now: they fail at once while B is not connected. A machine whose
+target now answers as a different vibestd is not a gap to wait across: `run --machine` and `send` to it fail at once
+saying to remove the machine and add it again.
 
 ## M17. B refuses a session
 

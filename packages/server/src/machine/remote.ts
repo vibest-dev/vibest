@@ -23,6 +23,7 @@ import type { RemoteEdge } from "@vibest/protocol/groups/remote"
 import type { RemoteSessionSync, RunPayload } from "@vibest/protocol/payloads"
 import { REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
 import type { SessionInfo } from "@vibest/protocol/schemas"
+import type { AgentFrom } from "@vibest/schema/event"
 import { Layout } from "@vibest/schema/layout"
 import { type ListedMachine, MachineFailed, PROMPT_MAX, PromptTooLarge } from "@vibest/schema/machine"
 import { ProjectCloneFailed } from "@vibest/schema/project"
@@ -378,6 +379,17 @@ const make = Effect.gen(function* () {
         f: Forwarded<A, E>,
       ) => Effect.map(relay(at, project, by, f), (row): A => (row === null ? row : { ...row, machine: at.machine })),
     ),
+
+    hold: <E>(at: At, content: string, request: string, from: AgentFrom | undefined, away: E) =>
+      Effect.gen(function* () {
+        const machine = yield* machines
+          .known(at.machine)
+          .pipe(Effect.catchTag("UnknownMachine", () => Effect.fail(away)))
+
+        yield* remoteStore.holdSend({ remoteId: machine.remoteId, recipient: at.id, content, request, from })
+
+        return { id: at.id, machine: at.machine }
+      }),
 
     link: Effect.fn("Remote.link")(edgesTo("remote.link")),
 
