@@ -1,3 +1,5 @@
+/// <reference types="bun" />
+
 import fs from "node:fs/promises"
 
 import { Effect, FileSystem, Option, type PlatformError, Predicate } from "effect"

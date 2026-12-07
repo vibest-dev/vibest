@@ -1,5 +1,4 @@
 {
   "extends": "@vibest/tsconfig/neutral.json",
-  "compilerOptions": { "types": ["bun"] },
   "include": ["src"]
 }
