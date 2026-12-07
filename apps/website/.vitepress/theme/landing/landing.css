@@ -523,6 +523,7 @@
 }
 
 .runtime figcaption {
+  text-wrap: pretty;
   margin-top: 16px;
   max-width: 50ch;
   font-size: 15px;
