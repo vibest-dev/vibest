@@ -119,12 +119,7 @@ export const claudeShadow = async (dir: string, profile: Profile, from: UserPath
   return dir
 }
 
-export type PiProvider = {
-  readonly baseUrl: string
-  readonly models?: ReadonlyArray<string>
-  readonly api?: string
-  readonly apiKey?: string
-}
+export type PiProvider = { readonly baseUrl: string; readonly models?: ReadonlyArray<string> }
 
 const strings = (...values: ReadonlyArray<Schema.Json | undefined>): Array<string> =>
   values.flatMap((v) =>
@@ -157,8 +152,8 @@ export const piShadow = async (
           name,
           {
             baseUrl: p.baseUrl,
-            apiKey: p.apiKey ?? "fake",
-            api: p.api ?? "openai-completions",
+            apiKey: "fake",
+            api: "openai-completions",
             models: (p.models ?? ["m"]).map((id) => ({ id, contextWindow: 100_000, maxTokens: 1000 })),
           },
         ]),

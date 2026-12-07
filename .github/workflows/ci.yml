@@ -4,21 +4,18 @@ on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
 
-# E2E runs pnpm verify in CI, split into jobs the way release.yml runs it: e2e-build builds once (the binary, the
-# linux-x64 curl archive and npm tarballs); each e2e · <suite> job runs its areas' gate checks on the curl install, e2e · npm
-# the install and launch checks on the npm install, e2e · rex the checks that need Rex (a macOS app) on macOS, and
-# e2e · agent the agent tier. Every job uploads its evidence (report.json per run). An agent verifying a change pushes
-# its branch, or runs gh workflow run ci.yml --ref <branch>, and reads this run and its e2e-evidence-* artifacts.
-# The checks left out, and why (E2E_ELSEWHERE; the Linux jobs also leave RX1 RX2 RX5 H19-rex to e2e · rex):
+# The gate checks the Linux e2e jobs leave to another place, and why:
+#   RX1 RX2 RX5 H19-rex: they need Rex, a macOS app; e2e · rex runs them on macOS.
+#   U18-npm U18-npm-prefix U18-pnpm U18-bun U20: they install the npm tarballs pnpm verify packs; pnpm verify runs them.
 #   H19-hc: on the runners a send right after vibest interrupt is often lost (OpenCode never asks the model for it and the
-#     execution ends lost after 18 s), 2 of 7 runs on 2026-12-07; a suspected defect to decide (I-135).
+#     execution ends lost after 18 s), 2 of 7 runs on 2026-12-07; a suspected defect to decide (I-135), run it locally.
+# Agent-tier checks (a real model, the agy and grok sign-ins) are not run in CI: pnpm e2e --tier agent, locally.
 env:
-  E2E_ELSEWHERE: H19-hc
+  E2E_ELSEWHERE: RX1,RX2,RX5,H19-rex,U18-npm,U18-npm-prefix,U18-pnpm,U18-bun,U20,H19-hc
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -30,7 +27,7 @@ jobs:
     # suite. The host binary is an ELF.
     # This job does not execute the macOS binary or an installed linux package.
     if: >-
-      github.event_name != 'pull_request' ||
+      github.event_name == 'push' ||
       (
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
@@ -72,11 +69,9 @@ jobs:
       - run: pnpm run format:check
       - run: pnpm run test
 
-  # Builds once what the e2e jobs run: the binary and harness plugins of this tree (for pnpm e2e), and the linux-x64 curl
-  # archive and npm tarballs (for pnpm verify's curl and npm installs).
   e2e-build:
     if: >-
-      github.event_name != 'pull_request' ||
+      github.event_name == 'push' ||
       (
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
@@ -96,18 +91,16 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: pnpm run build
-      - run: bun script/pack.ts --target linux-x64 --packs "$RUNNER_TEMP/release/npm" --archives "$RUNNER_TEMP/release/github"
-        working-directory: packages/cli
-      - run: tar -cf e2e-build.tar packages/cli/dist packages/cli/harnesses -C "$RUNNER_TEMP" release
+      - run: tar -cf cli-build.tar packages/cli/dist packages/cli/harnesses
       - uses: actions/upload-artifact@v7
         with:
-          name: e2e-build
-          path: e2e-build.tar
+          name: cli-build
+          path: cli-build.tar
           retention-days: 1
 
-  # pnpm verify's curl leg: every gate check of the suite's areas on the curl install of e2e-build's archive, with real
-  # herdr, herdr-core and harnesses and only the model faked, one check at a time (the suites of release.yml,
-  # e2e/test/suites.test.ts). --strict fails a skip: every gate check runs, except those named above.
+  # pnpm e2e on this build, with real herdr, herdr-core and harnesses and only the model faked, one job per suite of
+  # areas (the suites of release.yml, e2e/test/suites.test.ts), one check at a time as there. --strict fails a skip:
+  # every gate check runs, except those E2E_ELSEWHERE names.
   e2e:
     name: e2e · ${{ matrix.suite.name }}
     needs: e2e-build
@@ -134,15 +127,12 @@ jobs:
       - uses: ./.github/actions/setup
       - uses: actions/download-artifact@v8
         with:
-          name: e2e-build
-      - run: tar -xf e2e-build.tar && rm e2e-build.tar && mv release "$RUNNER_TEMP/release"
+          name: cli-build
+      - run: tar -xf cli-build.tar && rm cli-build.tar
       - uses: ./.github/actions/e2e-tools
-      - run: >-
-          pnpm run verify --stage e2e --leg curl --jobs 1 --elsewhere "$E2E_ELSEWHERE,RX1,RX2,RX5,H19-rex"
-          --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
-          ${{ matrix.suite.areas }}
+      - run: pnpm e2e --strict --jobs 1 --elsewhere "$E2E_ELSEWHERE" ${{ matrix.suite.areas }}
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: failure()
         with:
           name: e2e-evidence-${{ matrix.suite.name }}
           path: |
@@ -151,79 +141,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # pnpm verify's npm leg: the install and launch checks on the npm install of e2e-build's tarballs.
-  e2e-npm:
-    name: e2e · npm
-    needs: e2e-build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - uses: actions/download-artifact@v8
-        with:
-          name: e2e-build
-      - run: tar -xf e2e-build.tar && rm e2e-build.tar && mv release "$RUNNER_TEMP/release"
-      - uses: ./.github/actions/e2e-tools
-      - run: >-
-          pnpm run verify --stage e2e --leg npm --jobs 1 --elsewhere "$E2E_ELSEWHERE"
-          --keep-archive "$RUNNER_TEMP/release/github" --packs "$RUNNER_TEMP/release/npm"
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: e2e-evidence-npm
-          path: |
-            e2e/evidence
-            /tmp/vbe-*/vibest/vibestd.log
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # The agent tier on this tree's build. A check that needs a real model runs only where its secrets are set (never for
-  # a pull request from a fork); the step names what it leaves out.
-  e2e-agent:
-    name: e2e · agent
-    needs: e2e-build
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-      - uses: actions/download-artifact@v8
-        with:
-          name: e2e-build
-      - run: tar -xf e2e-build.tar && rm e2e-build.tar && mv release "$RUNNER_TEMP/release"
-      - uses: ./.github/actions/e2e-tools
-      - env:
-          FX_TCPA_KEY: ${{ secrets.FX_TCPA_KEY }}
-          VIBEST_E2E_GLM_URL: ${{ secrets.VIBEST_E2E_GLM_URL }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          ids=H17
-          if [ -n "$FX_TCPA_KEY" ] && [ -n "$VIBEST_E2E_GLM_URL" ]; then ids="$ids H21"
-          else echo "::warning::H21 not run: the secrets FX_TCPA_KEY and VIBEST_E2E_GLM_URL are not set"; fi
-          if [ -n "$GEMINI_API_KEY" ]; then ids="$ids agy"
-          else echo "::warning::agy (H9-H14) not run: the secret GEMINI_API_KEY is not set"; fi
-          pnpm e2e --strict --tier agent --jobs 1 $ids
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: e2e-evidence-agent
-          path: |
-            e2e/evidence
-            /tmp/vbe-*/vibest/vibestd.log
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # The checks that need Rex, a macOS app: the gate checks on the curl install of a darwin-arm64 archive built here, then
-  # the agent-tier ones (a real Pi model) where their secrets are set.
+  # The checks that need Rex, a macOS app.
   e2e-macos:
     name: e2e · rex
     if: >-
-      github.event_name != 'pull_request' ||
+      github.event_name == 'push' ||
       (
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
@@ -242,18 +164,11 @@ jobs:
           restore-keys: turbo-${{ runner.os }}-
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - run: pnpm run build
       - uses: ./.github/actions/e2e-tools
-      - run: pnpm run verify --stage build,archive,e2e --leg curl --jobs 1 rex H19-rex
-      - env:
-          FX_TCPA_KEY: ${{ secrets.FX_TCPA_KEY }}
-          VIBEST_E2E_GLM_URL: ${{ secrets.VIBEST_E2E_GLM_URL }}
-        run: |
-          if [ -z "$FX_TCPA_KEY" ] || [ -z "$VIBEST_E2E_GLM_URL" ]; then
-            echo "::warning::RX3 RX4 not run: the secrets FX_TCPA_KEY and VIBEST_E2E_GLM_URL are not set"; exit 0
-          fi
-          pnpm e2e --strict --tier agent --jobs 1 RX3 RX4
+      - run: pnpm e2e --strict --jobs 1 rex H19-rex
       - uses: actions/upload-artifact@v7
-        if: always()
+        if: failure()
         with:
           name: e2e-evidence-rex
           path: |
@@ -264,7 +179,7 @@ jobs:
 
   rust:
     if: >-
-      github.event_name != 'pull_request' ||
+      github.event_name == 'push' ||
       (
         github.event.pull_request.head.repo.full_name == github.repository &&
         contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
