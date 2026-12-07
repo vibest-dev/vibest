@@ -25,6 +25,9 @@ failed), no evidence folder exists; create `e2e/evidence/<ISO time>-features/` f
 
 For a release verification, run `pnpm verify --no-cache`, so every E2E check runs on this commit.
 
+CI runs the same gate checks of `pnpm e2e` on every pull request (AGENTS.md, Verifying a change); a CI run on this
+commit is evidence for the checks it ran, but not for the curl and npm legs of `pnpm verify`.
+
 ## 3. Map script results to capabilities
 
 `bun e2e/src/main.ts --list` prints every E2E check's id, area, tier and `covers`. A check is about the capability whose
