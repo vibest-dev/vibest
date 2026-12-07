@@ -441,7 +441,11 @@ fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
         ),
         ("GET", "/api/harness") => (
             "200 OK",
-            r#"[{"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"sonnet","name":"Sonnet","default":true}]},{"harness":"pi","binary":"pi","problem":"pi model discovery failed: pi gave no model list: Error: offline","models":[],"version":"0.1.0","minVersion":"0.2.0","update":["pi","update"]}]"#.to_string(),
+            r#"[{"harness":"claude","binary":"claude","problem":null},{"harness":"pi","binary":"pi","problem":"pi model discovery failed: pi gave no model list: Error: offline","version":"0.1.0","minVersion":"0.2.0","update":["pi","update"]}]"#.to_string(),
+        ),
+        ("GET", "/api/harness/claude/models") => (
+            "200 OK",
+            r#"{"harness":"claude","models":[{"provider":null,"model":"sonnet","name":"Sonnet","default":true}],"problem":null,"listedAt":1}"#.to_string(),
         ),
         ("POST", "/api/runtime/doctor") => (
             "200 OK",
