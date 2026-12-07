@@ -23,7 +23,7 @@ at its end; the curl leg's folder name ends in `-curl`, the npm leg's in `-npm`.
 not a reason to stop: record it and go on. When `pnpm verify` stops before E2E (build, typecheck, test, pack or install
 failed), no evidence folder exists; create `e2e/evidence/<ISO time>-features/` for the report (§5).
 
-For a release verification, run `pnpm verify --no-cache`, so every E2E check runs on this commit.
+For a release verification, run `pnpm verify --no-cache`: it forces every turbo task and every E2E check to run on this commit. A plain `pnpm verify` replays unchanged build, typecheck and test tasks from turbo's cache, and a replay counts as a run ([.agents/rules/turbo.md](../../rules/turbo.md)).
 
 CI runs the same gate checks of `pnpm e2e` on every pull request (AGENTS.md, Verifying a change); a CI run on this
 commit is evidence for the checks it ran, but not for the curl and npm legs of `pnpm verify`.

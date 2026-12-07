@@ -1,40 +1,62 @@
 {
   "$schema": "https://turborepo.com/schema.v2.json",
+  "cacheMaxAge": "5d",
+  "cacheMaxSize": "20GB",
+  "concurrency": "2",
   "globalDependencies": [
+    "mise.toml",
     "tools/tsconfig/base.json",
     "tools/tsconfig/neutral.json",
     "tools/tsconfig/web-globals.d.ts",
     "packages/testkit/src/**",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "tools/failed-tests.ts"
   ],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", "bin/vibest", "harnesses/**"]
+      "outputs": ["dist/**"]
     },
     "@vibest/cli#build": {
       "dependsOn": ["^build"],
-      "passThroughEnv": ["VIBEST_RUST_BINS_DIR", "CARGO_TARGET_DIR"],
+      "env": ["VIBEST_RUST_BINS_DIR"],
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/.cargo/config.toml",
         "$TURBO_ROOT$/Cargo.toml",
         "$TURBO_ROOT$/Cargo.lock",
+        "$TURBO_ROOT$/rust-toolchain.toml",
         "$TURBO_ROOT$/crates/**",
+        "!$TURBO_ROOT$/crates/*/tests/**",
         "$TURBO_ROOT$/packages/harness-*/src/**",
         "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
         "$TURBO_ROOT$/tools/harness-files.ts",
         "$TURBO_ROOT$/skills/**"
       ],
-      "outputs": ["dist/**", "bin/vibest", "harnesses/**"]
+      "outputs": ["dist/**", "harnesses/**"]
     },
     "vibest-herdr-app#build": { "outputs": ["dist/**"] },
-    "@vibest/harness-claude#build": { "cache": false },
-    "@vibest/harness-agy#build": { "cache": false },
-    "@vibest/harness-grok#build": { "cache": false },
-    "@vibest/harness-pi#build": { "cache": false },
-    "@vibest/harness-opencode#build": { "cache": false },
+    "@vibest/harness-claude#build": { "dependsOn": ["^build"], "outputs": [".claude-plugin/**", "hooks/register.mjs"] },
+    "@vibest/harness-agy#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
+      "outputs": ["vibest/**"]
+    },
+    "@vibest/harness-grok#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
+      "outputs": ["plugin.json", "hooks/**"]
+    },
+    "@vibest/harness-pi#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "@vibest/harness-opencode#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/tools/oxlint/**"],
+      "outputs": []
+    },
+    "//#lint:root": {
+      "inputs": ["$TURBO_DEFAULT$", "!crates/**", "!docs/**", "!**/*.md"],
+      "outputs": []
+    },
     "typecheck": {
       "dependsOn": ["^typecheck"]
     },
@@ -62,6 +84,13 @@
     "@vibest/harness-grok#test": {
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "outputs": []
+    },
+    "//#test:oxlint": {
+      "inputs": ["tools/oxlint/**", ".oxlintrc.json"],
+      "outputs": []
+    },
+    "@vibest/e2e#test": {
+      "cache": false
     },
     "//#e2e": {
       "dependsOn": ["@vibest/cli#build"],

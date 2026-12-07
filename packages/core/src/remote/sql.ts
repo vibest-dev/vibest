@@ -117,13 +117,25 @@ export const remoteName = (sql: SqlClient.SqlClient, id: string) =>
   sql<{ name: string }>`SELECT name FROM machine WHERE remote_id = ${id}
     UNION ALL SELECT name FROM remote WHERE id = ${id}`.pipe(Effect.map((rows) => rows[0]?.name))
 
+export const heldFor = (sql: SqlClient.SqlClient, remote: string) =>
+  sql<{ id: string; recipient: string; content: string } & FromSql>`SELECT id, recipient, content,
+      from_session, from_agent, from_title, from_machine
+    FROM outbox WHERE remote_id = ${remote} AND acked_at IS NULL AND session_id = recipient ORDER BY seq`.pipe(
+    Effect.map((rows) =>
+      rows.map(({ fromSession, fromAgent, fromTitle, fromMachine, ...row }) => ({
+        ...row,
+        from: fromOf({ fromSession, fromAgent, fromTitle, fromMachine }),
+      })),
+    ),
+  )
+
 export const outboxOf = (sql: SqlClient.SqlClient, remote: string, after: number, limit: number) =>
   sql<Omit<OutboxRow, "from"> & FromSql>`SELECT o.id, o.seq, o.session_id, o.kind, o.content,
       o.from_session, o.from_agent, o.from_title, o.from_machine, o.created_at,
       coalesce(o.recipient, s.origin_session) AS report_to
     FROM outbox o LEFT JOIN session s ON s.id = o.session_id
     WHERE o.remote_id = ${remote} AND o.acked_at IS NULL AND o.seq > ${after}
-      AND coalesce(o.recipient, s.origin_session) IS NOT NULL
+      AND coalesce(o.recipient, s.origin_session) IS NOT NULL AND o.session_id IS NOT o.recipient
     ORDER BY o.seq LIMIT ${limit}`.pipe(
     Effect.map((rows) =>
       rows.map(({ fromSession, fromAgent, fromTitle, fromMachine, ...row }): OutboxRow => ({

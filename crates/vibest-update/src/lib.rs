@@ -7,9 +7,9 @@ pub mod shadow;
 pub mod target;
 
 pub use download::{
-    Checksum, DownloadProgress, DownloadedFile, build_http_client, download_and_verify,
-    download_file, extract_tar_gz, fetch_expected_checksum, find_expected_checksum,
-    format_megabytes, parse_checksums, sha256_bytes, sha256_file, verify_sha256,
+    DownloadProgress, DownloadedFile, build_http_client, download_and_verify, download_file,
+    extract_tar_gz, fetch_expected_checksum, find_expected_checksum, format_megabytes,
+    parse_checksums, sha256_bytes, sha256_file, verify_sha256,
 };
 pub use error::UpdateError;
 pub use method::{

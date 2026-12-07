@@ -68,6 +68,69 @@ const checks: ReadonlyArray<Check> = [
     },
   },
   {
+    id: "M16-away",
+    title:
+      "work sent while mb is away waits: run --machine answers with the id and a note, A's ls shows it waiting for machine, a send to it is accepted with a note that it is held for mb and A's ls counts it as held, peek, interrupt and stop fail at once naming mb; once mb is back B has the session once and the first message and the send each arrive once",
+    run: async (w) => {
+      let s: Setup | undefined
+
+      try {
+        s = await setup(w)
+        await s.okA(["machine", "add", "mb", "b-host"])
+        await s.cut()
+
+        const ran = await w.viaEntry(["run", "--machine", "mb", "pi", "--", ask("awayrun")], {
+          env: s.aEnv,
+          asIs: true,
+        })
+
+        expect(ran.code === 0, `run --machine while mb is away: ${ran.code} ${ran.stdout}${ran.stderr}`)
+
+        const printed = JSON.parse(ran.stdout) as { id: string; machine?: string; notes?: Array<string> }
+        expect(
+          printed.machine === "mb" && printed.notes?.some((n) => n.includes("mb did not take it yet")) === true,
+          `run --machine printed ${ran.stdout}`,
+        )
+        const waiting = await s.listedOnA(printed.id)
+        expect(
+          waiting.length === 1 && waiting[0]!.state === "waiting for machine",
+          `A's ls while mb is away: ${JSON.stringify(waiting)}`,
+        )
+        const held = JSON.parse(await s.okA(["send", printed.id, "--", ask("awaysend")])) as { notes?: Array<string> }
+        expect(
+          held.notes?.some((n) => n.includes("held for mb")) === true,
+          `send while mb is away printed ${JSON.stringify(held)}`,
+        )
+        const counted = await s.listedOnA(printed.id)
+        expect(counted[0]?.held === 1, `A's ls counts the held send: ${JSON.stringify(counted)}`)
+
+        for (const args of [
+          ["peek", printed.id],
+          ["interrupt", printed.id],
+          ["stop", printed.id],
+        ]) {
+          const r = await s.onA(args)
+          expect(r.code !== 0 && r.stderr.includes("mb"), `vibest ${args[0]} while mb is away: ${r.code} ${r.stderr}`)
+        }
+
+        expect(s.copiesOnB(printed.id) === 0, "B has the session while it was away")
+        await s.reconnect()
+        await until("B has the session", () => s!.copiesOnB(printed.id) === 1, 60_000)
+        await until("the first notice", () => s!.notices(printed.id, "awayrun") === 1, 120_000)
+        await until("the held send's notice", () => s!.notices(printed.id, "awaysend") === 1, 120_000)
+        await Bun.sleep(2_000)
+        expect(
+          s.copiesOnB(printed.id) === 1 &&
+            s.notices(printed.id, "awayrun") === 1 &&
+            s.notices(printed.id, "awaysend") === 1,
+          "a second session or a repeated notice",
+        )
+      } finally {
+        await s?.stop()
+      }
+    },
+  },
+  {
     id: "M16-restart",
     title:
       "A's vibestd stops while B's session.start.before plugin holds a new session: once A is started again the run prints the shared id, B has exactly one session with that id, and its first message and a later send each arrive once",

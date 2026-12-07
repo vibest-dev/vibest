@@ -4,6 +4,7 @@ import {
   ListedMachine,
   MachineFailed,
   MachineIncompatible,
+  MachineNote,
   MachineUnavailable,
   NoCommit,
   NoProject,
@@ -230,7 +231,7 @@ const endpoints = HttpApiGroup.make("server.session").add(
   HttpApiEndpoint.post("session.send", "/api/session/:id/send", {
     params: Schema.Struct({ id: Schema.String }),
     payload: SendBody,
-    success: SessionRef,
+    success: Schema.Struct({ ...SessionRef.fields, notes: Schema.optional(Schema.Array(MachineNote)) }),
     error: [...PROCESS_ERRORS],
   })
     .middleware(AdmissionMiddleware)

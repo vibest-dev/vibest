@@ -17,6 +17,8 @@ pnpm e2e [area…]             # scripted checks: the built binary, real herdr a
 pnpm verify [area…]          # the superset: all of the above, then the E2E checks on a curl and an npm install of this checkout
 ```
 
+How to run and when to force a run: [.agents/rules/turbo.md](.agents/rules/turbo.md).
+
 Where E2E runs: CI (`.github/workflows/ci.yml`) runs every gate check of `pnpm e2e` on each pull request and push to
 main, on GitHub-hosted runners with the harnesses and runtimes pinned in `.github/actions/e2e-tools`: one Linux job
 per suite of areas, and one macOS job for the checks that need Rex. `E2E_ELSEWHERE` in ci.yml names the checks the

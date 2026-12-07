@@ -128,6 +128,7 @@ export const SessionInfo = Schema.Struct({
   ),
   machine: Schema.optional(MachineName),
   view: Schema.optional(Schema.String),
+  held: Schema.optional(Schema.Number),
 })
 
 export type SessionInfo = typeof SessionInfo.Type

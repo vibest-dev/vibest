@@ -136,6 +136,7 @@ const killedMidExecution = async (
     const message = ask("queued")
     await p.vibestSend(sub, message)
     await until("the send queued", () => p.sendRow(sub, message)?.status === "pending", 15_000)
+    await until("the harness reported its pid", () => p.pid(sub) !== null, 30_000)
     const t0 = Date.now()
     await kill(p, sub)
     await until(
@@ -209,10 +210,8 @@ const checks: ReadonlyArray<Check> = [
       let pane = ""
 
       const { p, sub } = await killedMidExecution(w, evidence, "s22", async (p, id) => {
-        const pid = p.pid(id)
-        expect(pid !== null, `no pid recorded for ${id}`)
         pane = p.pane(id)
-        process.kill(pid!, "SIGKILL")
+        process.kill(p.pid(id)!, "SIGKILL")
       })
 
       try {
