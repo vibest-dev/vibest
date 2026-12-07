@@ -1,7 +1,9 @@
+import { Attention } from "@vibest/schema/attention"
+import { Issue } from "@vibest/schema/issue"
 import { describe, expect, it } from "vitest"
 
 import type { ProjectGroup } from "../../shared/project-groups.ts"
-import type { VibestSession } from "../../shared/vibest-model.ts"
+import type { VibestMachine, VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
 import {
   activeProjectMember,
@@ -36,7 +38,7 @@ const makeSession = (overrides: Partial<VibestSession> = {}): VibestSession => (
 })
 
 const makeIssue = (number: number, status: VibestIssueStatus, overrides: Partial<VibestIssue> = {}): VibestIssue => ({
-  id: `tsk_${number}`,
+  id: Issue.ID.make(`iss_${number}`),
   projectId: "prj_1",
   number,
   title: `Issue ${number}`,
@@ -128,7 +130,7 @@ describe("panel-data", () => {
   })
 
   it("returns only disconnected machines that belong to the selected project group", () => {
-    const machines = [
+    const machines: VibestMachine[] = [
       { name: "local", state: "connected", reason: "" },
       { name: "mac-mini", state: "unreachable", reason: "ssh timed out" },
       { name: "work.home", state: "unreachable", reason: "cannot reach 192.168.1.8" },
@@ -143,7 +145,7 @@ describe("panel-data", () => {
 
 describe("reloading a project's issues", () => {
   const issue: VibestIssue = {
-    id: "i1",
+    id: Issue.ID.make("iss_1"),
     projectId: "p",
     number: 1,
     title: "t",
@@ -155,7 +157,7 @@ describe("reloading a project's issues", () => {
   }
 
   const item: VibestAttention = {
-    id: "a1",
+    id: Attention.ID.make("att_1"),
     projectId: "p",
     sessionId: null,
     issueId: null,
@@ -198,7 +200,7 @@ describe("reloading a project's issues", () => {
 
 describe("agentCards", () => {
   const issue = (number: number, sessions: readonly string[]): VibestIssue => ({
-    id: `iss_${number}`,
+    id: Issue.ID.make(`iss_${number}`),
     projectId: "prj_1",
     number,
     title: `Issue ${number}`,
@@ -235,7 +237,7 @@ describe("agentCards", () => {
 
     const attention: VibestAttention[] = [
       {
-        id: "att_1",
+        id: Attention.ID.make("att_1"),
         projectId: "prj_1",
         sessionId: "c",
         issueId: null,
@@ -245,7 +247,7 @@ describe("agentCards", () => {
         resolvedAt: null,
       },
       {
-        id: "att_2",
+        id: Attention.ID.make("att_2"),
         projectId: "prj_1",
         sessionId: "a",
         issueId: null,
@@ -271,7 +273,7 @@ describe("agentCards", () => {
 describe("issueBoard", () => {
   it("gives a column to each status that has issues, and names the statuses that have none", () => {
     const issue = (number: number, status: VibestIssueStatus): VibestIssue => ({
-      id: `iss_${number}`,
+      id: Issue.ID.make(`iss_${number}`),
       projectId: "prj_1",
       number,
       title: `Issue ${number}`,
@@ -294,7 +296,7 @@ describe("issueBoard", () => {
 
 describe("focusOf", () => {
   const issue = (number: number, status: VibestIssueStatus, sessions: readonly string[]): VibestIssue => ({
-    id: `iss_${number}`,
+    id: Issue.ID.make(`iss_${number}`),
     projectId: "prj_1",
     number,
     title: `Issue ${number}`,
@@ -305,7 +307,7 @@ describe("focusOf", () => {
     updatedAt: 1,
   })
 
-  const row = (id: string, name: string, status: string) => ({
+  const row = (id: string, name: string, status: VibestSession["status"]) => ({
     session: makeSession({ id, name, parentId: "top", status }),
     depth: 0,
   })
@@ -315,7 +317,7 @@ describe("focusOf", () => {
 
     const attention: VibestAttention[] = [
       {
-        id: "att_1",
+        id: Attention.ID.make("att_1"),
         projectId: "prj_1",
         sessionId: "w",
         issueId: null,

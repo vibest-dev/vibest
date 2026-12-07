@@ -1,11 +1,16 @@
 import net from "net"
 
+import type { LaunchPayload, LaunchSuccess, SendBody } from "@vibest/protocol/payloads"
+import type { StoredEvent } from "@vibest/protocol/schemas"
+import type { Attention } from "@vibest/schema/attention"
+import type { Issue } from "@vibest/schema/issue"
+import type { HarnessChoice } from "@vibest/schema/session"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, exec, home, readTextFile, setShared, shared } from "herdr"
 
 import { REMOTE_READER } from "./remote-reader.ts"
 import { SseResponse } from "./sse.ts"
-import { addTurnReply, type SessionEvent, type TurnReply, turnReplyOf } from "./turn-replies.ts"
+import { addTurnReply, type TurnReply, turnReplyOf } from "./turn-replies.ts"
 import { LOCAL, type VibestState } from "./vibest-model.ts"
 import { applyFrame, emptyState } from "./watch-state.ts"
 
@@ -40,18 +45,6 @@ const auth = (d: Daemon) => ({
   "vibest-protocol": String(d.protocol),
 })
 
-interface LaunchParams {
-  readonly projectId: string
-  readonly harness: string
-  readonly runtime: string
-  readonly focus: boolean
-  readonly fresh: boolean
-}
-
-interface Launched {
-  readonly sessionId: string
-}
-
 interface SeenParams {
   readonly finished: number
 }
@@ -69,42 +62,21 @@ interface ArchiveProjectParams {
   readonly force?: boolean
 }
 
-interface SendParams {
-  readonly message: string
-}
-
 type CallBody =
-  | LaunchParams
+  | LaunchPayload
   | SeenParams
   | ReplyAttentionParams
   | ResolveAttentionParams
   | ArchiveProjectParams
-  | SendParams
+  | SendBody
 
-export type VibestIssueStatus = "backlog" | "todo" | "in_progress" | "in_review" | "blocked" | "done" | "canceled"
+export type { HarnessChoice }
 
-export interface VibestIssue {
-  readonly id: string
-  readonly projectId: string
-  readonly number: number
-  readonly title: string
-  readonly status: VibestIssueStatus
-  readonly sessions: readonly string[]
-  readonly artifacts: readonly string[]
-  readonly createdAt: number
-  readonly updatedAt: number
-}
+export type VibestIssueStatus = Issue.Status
 
-export interface VibestAttention {
-  readonly id: string
-  readonly projectId: string
-  readonly sessionId: string | null
-  readonly issueId: string | null
-  readonly summary: string
-  readonly createdAt: number
-  readonly updatedAt: number
-  readonly resolvedAt: number | null
-}
+export type VibestIssue = Issue.Info
+
+export type VibestAttention = Attention.Info
 
 export class VibestdError extends Error {
   constructor(
@@ -176,8 +148,8 @@ const call = async <T>(
   return reply
 }
 
-export const launch = async (params: LaunchParams, machine: string): Promise<string | null> =>
-  (await call<Launched>("POST", "/api/session/launch", params, machine))?.sessionId ?? null
+export const launch = async (params: LaunchPayload, machine: string): Promise<string | null> =>
+  (await call<typeof LaunchSuccess.Type>("POST", "/api/session/launch", params, machine))?.sessionId ?? null
 
 export const sendMessage = async (id: string, message: string, machine: string): Promise<void> => {
   await call<object>("POST", `/api/session/${encodeURIComponent(id)}/send`, { message }, machine)
@@ -185,11 +157,6 @@ export const sendMessage = async (id: string, message: string, machine: string):
 
 export const markSeen = async (id: string, finished: number): Promise<void> => {
   await call<object>("POST", `/api/session/${id}/seen`, { finished })
-}
-
-export interface HarnessChoice {
-  readonly harness: string
-  readonly problem: string | null
 }
 
 export const harnesses = async (machine: string): Promise<HarnessChoice[]> =>
@@ -373,7 +340,7 @@ export class TurnReplies {
         if (bytes === null || this.following !== sessionId) return
 
         const found = sse.messages(bytes).flatMap((body): TurnReply[] => {
-          const event: SessionEvent = JSON.parse(body)
+          const event: StoredEvent = JSON.parse(body)
           const reply = turnReplyOf(event)
 
           return reply === null ? [] : [reply]

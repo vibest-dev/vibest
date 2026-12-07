@@ -118,6 +118,7 @@ export const SIGNAL = {
   inspectorBadges: "vibest.inspector-badges",
   contextAction: "vibest.context-action",
   filesAction: "vibest.files-action",
+  quoteAction: "vibest.quote-action",
   projectArchiveAction: "vibest.project-archive-action",
 } as const
 

@@ -1,29 +1,31 @@
+import type { StoredEvent } from "@vibest/protocol/schemas"
+import type { SessionEvent } from "@vibest/schema/session-event"
+
 export interface TurnReply {
   readonly id: string
   readonly created: number
   readonly reply: string
 }
 
-const TURN_ENDED = new Set([
+type TurnEnded =
+  | SessionEvent.ExecutionSucceeded
+  | SessionEvent.ExecutionFailed
+  | SessionEvent.ExecutionInterrupted
+  | SessionEvent.ExecutionUnresolved
+
+const TURN_ENDED: ReadonlySet<string> = new Set<TurnEnded["type"]>([
   "session.execution.succeeded",
   "session.execution.failed",
   "session.execution.interrupted",
   "session.execution.unresolved",
 ])
 
-export interface SessionEvent {
-  readonly id?: string
-  readonly type?: string
-  readonly created?: number
-  readonly data?: { readonly reply?: string | null } | null
-}
+const isTurnEnded = (event: StoredEvent): event is TurnEnded => TURN_ENDED.has(event.type)
 
-export const turnReplyOf = (event: SessionEvent | null): TurnReply | null => {
-  const reply = event?.data?.reply ?? ""
+export const turnReplyOf = (event: StoredEvent): TurnReply | null => {
+  const reply = isTurnEnded(event) ? (event.data.reply ?? "") : ""
 
-  if (!TURN_ENDED.has(event?.type ?? "") || reply.trim() === "") return null
-
-  return { id: event?.id ?? "", created: event?.created ?? 0, reply }
+  return reply.trim() === "" ? null : { id: event.id, created: event.created, reply }
 }
 
 export const addTurnReply = (replies: readonly TurnReply[], next: TurnReply): TurnReply[] =>

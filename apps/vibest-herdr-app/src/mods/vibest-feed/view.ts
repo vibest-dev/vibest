@@ -3,6 +3,7 @@ import { type Color, type Context, div, type Element, svg } from "gpui-kit"
 import type { PaneInfo } from "herdr"
 
 import { card, chevronButton, foldRow } from "../../shared/card.ts"
+import type { MenuPlace } from "../../shared/context-menu.ts"
 import { BUTTON, ICON, icon, iconButton, SMALL_ICON } from "../../shared/icon-button.ts"
 import { paneHeader } from "../../shared/pane-header.ts"
 import { SMALL, TEXT } from "../../shared/text-size.ts"
@@ -19,8 +20,11 @@ import {
   INLINE_GAP_TIGHT,
   PANEL_INSET,
   RADIUS,
+  RADIUS_SMALL,
   ROW_HEIGHT,
   SECTION_GAP,
+  TAG_INSET_X,
+  hoverFill,
 } from "../../shared/tokens.ts"
 import {
   type FeedRow,
@@ -42,6 +46,10 @@ export interface FeedUi {
   toggleOpen(id: string, cx: Context): void
   toggleRun(key: string, cx: Context): void
   send(cx: Context): void
+  select(id: string, text: string | null, end: MenuPlace | null): void
+  quote(reply: TurnReply, cx: Context): void
+  readonly quotes: readonly string[]
+  removeQuote(index: number, cx: Context): void
 }
 
 export interface FeedState {
@@ -57,11 +65,8 @@ export interface FeedState {
   readonly now: number
 }
 
-const SEND = 28
 const BAND_INSET_Y = SECTION_GAP / 2
 const BODY_INSET_END = CARD_INSET_X - CARD_INSET_ACTION
-const COMPOSER_INSET = 4
-const COMPOSER_INSET_X = 16
 
 interface Card {
   readonly reply: TurnReply
@@ -75,7 +80,7 @@ interface Card {
 const attribute = (text: string, color: Color): Element =>
   div().flex_none().text_size(SMALL()).text_color(color).child(text)
 
-const cardHeader = (t: Theme, item: Card, action: Element): Element =>
+const cardHeader = (t: Theme, item: Card, ui: FeedUi, action: Element): Element =>
   h_flex()
     .h(BUTTON)
     .gap(INLINE_GAP)
@@ -91,13 +96,24 @@ const cardHeader = (t: Theme, item: Card, action: Element): Element =>
         .text_color(t.muted)
         .child(item.shown ? "" : replyLine(item.reply.reply, item.query)),
     )
+    .when(item.shown, (el) =>
+      el.child(
+        iconButton(t, `reply-quote-${item.reply.id}`, "mods/vibest-feed/quote.svg", (cx) => ui.quote(item.reply, cx)),
+      ),
+    )
     .child(action)
 
-const cardBody = (t: Theme, item: Card): Element =>
+const cardBody = (t: Theme, item: Card, ui: FeedUi): Element =>
   div()
     .text_size(TEXT())
     .text_color(item.unread ? t.foreground : t.muted)
-    .child(TextView.markdown(`reply-text-${item.reply.id}`, item.reply.reply).selectable(true))
+    .child(
+      TextView.markdown(`reply-text-${item.reply.id}`, item.reply.reply)
+        .selectable(true)
+        .on_selection_change((selection) =>
+          ui.select(item.reply.id, selection?.text ?? null, selection?.position ?? null),
+        ),
+    )
 
 const replyCard = (t: Theme, shown: boolean): ReturnType<typeof v_flex> =>
   card(t, v_flex().flex_none(), shown ? "raised" : "quiet")
@@ -110,10 +126,15 @@ const unreadReply = (t: Theme, item: Card, ui: FeedUi): Element =>
       cardHeader(
         t,
         item,
+        ui,
         iconButton(t, `reply-read-${item.reply.id}`, "check", (cx) => ui.markRead([item.reply.id], cx)),
       ),
     )
-    .child(div().pr(BODY_INSET_END).child(cardBody(t, item)))
+    .child(
+      div()
+        .pr(BODY_INSET_END)
+        .child(cardBody(t, item, ui)),
+    )
 
 const readReply = (t: Theme, item: Card, ui: FeedUi): Element =>
   replyCard(t, item.shown)
@@ -122,9 +143,15 @@ const readReply = (t: Theme, item: Card, ui: FeedUi): Element =>
         .id(`reply-${item.reply.id}`)
         .cursor_pointer()
         .on_click((_e, cx) => ui.toggleOpen(item.reply.id, cx))
-        .child(cardHeader(t, item, chevronButton(item.shown))),
+        .child(cardHeader(t, item, ui, chevronButton(item.shown))),
     )
-    .when(item.shown, (el) => el.child(div().pr(BODY_INSET_END).child(cardBody(t, item))))
+    .when(item.shown, (el) =>
+      el.child(
+        div()
+          .pr(BODY_INSET_END)
+          .child(cardBody(t, item, ui)),
+      ),
+    )
 
 interface Cards {
   readonly numbers: ReadonlyMap<string, number>
@@ -200,6 +227,32 @@ const searchBar = (t: Theme, state: FeedState, ui: FeedUi): Element =>
 const note = (t: Theme, text: string): Element =>
   div().px(CARD_INSET_X).py(CARD_INSET_Y).text_size(TEXT()).text_color(t.muted).child(text)
 
+const quoteToken = (t: Theme, label: string, selected: boolean): Element =>
+  h_flex()
+    .px(TAG_INSET_X)
+    .gap(INLINE_GAP_TIGHT)
+    .items_center()
+    .rounded(RADIUS_SMALL)
+    .bg(selected ? hoverFill(t) : t.hover)
+    .text_size(SMALL())
+    .text_color(t.muted)
+    .child(svg("mods/vibest-feed/quote.svg").size(SMALL_ICON).flex_none().text_color(t.dim))
+    .child(label)
+
+const quoteChip = (t: Theme, quoted: string, index: number, ui: FeedUi): Element =>
+  h_flex()
+    .h(ROW_HEIGHT)
+    .pl(CONTROL_INSET_X)
+    .gap(INLINE_GAP_TIGHT)
+    .items_center()
+    .rounded(RADIUS_SMALL)
+    .bg(t.hover)
+    .child(svg("mods/vibest-feed/quote.svg").size(SMALL_ICON).flex_none().text_color(t.dim))
+    .child(
+      div().flex_1().min_w(0).truncate().text_size(SMALL()).text_color(t.muted).child(quoted.replaceAll(/\s+/g, " ")),
+    )
+    .child(iconButton(t, `feed-quote-remove-${index}`, "x", (cx) => ui.removeQuote(index, cx)))
+
 const composer = (t: Theme, ui: FeedUi): Element => {
   const tall = ui.tall
 
@@ -211,54 +264,69 @@ const composer = (t: Theme, ui: FeedUi): Element => {
     .gap(CARD_PART_GAP)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .child(
-      h_flex()
-        .pl(COMPOSER_INSET_X)
-        .pr(COMPOSER_INSET)
-        .py(COMPOSER_INSET)
-        .gap(tall ? INLINE_GAP_TIGHT : INLINE_GAP)
-        .items_end()
-        .when(tall, (el) =>
-          el
-            .flex_col()
-            .pl(CARD_INSET_X)
-            .pr(0)
-            .pt(2 * COMPOSER_INSET),
-        )
-        .rounded(SEND / 2 + COMPOSER_INSET)
+      v_flex()
+        .py(CARD_INSET_Y)
+        .gap(CARD_PART_GAP)
+        .rounded(RADIUS)
         .border(1)
         .border_color(t.border)
         .bg(t.background)
-        .child(
-          h_flex()
-            .min_w(0)
-            .min_h(SEND)
-            .items_center()
-            .when(tall, (el) => el.w_full())
-            .when(!tall, (el) => el.flex_1())
-            .child(Textarea.new(ui.input).w_full().text_size(TEXT()).text_color(t.foreground)),
+        .when(ui.quotes.length > 0, (el) =>
+          el.child(
+            v_flex()
+              .pl(CARD_INSET_Y)
+              .pr(CARD_INSET_Y)
+              .gap(CARD_STACK_GAP)
+              .children(ui.quotes.map((quoted, index) => quoteChip(t, quoted, index, ui))),
+          ),
         )
         .child(
           h_flex()
-            .id("feed-send")
-            .size(SEND)
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .when(tall, (el) => el.mr(COMPOSER_INSET))
-            .bg(ui.sending ? t.hover : t.foreground)
-            .text_color(ui.sending ? t.dim : t.background)
-            .when(!ui.sending, (el) =>
-              el
-                .cursor_pointer()
-                .hover((s) => s.opacity(0.85))
-                .on_click((_e, cx) => ui.send(cx)),
+            .pl(CARD_INSET_X)
+            .pr(tall ? 0 : CARD_INSET_Y)
+            .gap(tall ? INLINE_GAP_TIGHT : INLINE_GAP)
+            .items_end()
+            .when(tall, (el) => el.flex_col())
+            .child(
+              h_flex()
+                .min_w(0)
+                .min_h(BUTTON)
+                .items_center()
+                .when(tall, (el) => el.w_full())
+                .when(!tall, (el) => el.flex_1())
+                .child(
+                  Textarea.new(ui.input)
+                    .w_full()
+                    .text_size(TEXT())
+                    .text_color(t.foreground)
+                    .token((quoted) =>
+                      quoteToken(t, quoted.token.label ?? quoted.token.text, quoted.selected).h(quoted.line_height),
+                    ),
+                ),
             )
-            .child(svg("mods/vibest-feed/arrow-up.svg").size(ICON)),
+            .child(
+              h_flex()
+                .id("feed-send")
+                .size(BUTTON)
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .rounded(RADIUS)
+                .when(tall, (el) => el.mr(CARD_INSET_Y))
+                .bg(ui.sending ? t.hover : t.foreground)
+                .text_color(ui.sending ? t.dim : t.background)
+                .when(!ui.sending, (el) =>
+                  el
+                    .cursor_pointer()
+                    .hover((s) => s.opacity(0.85))
+                    .on_click((_e, cx) => ui.send(cx)),
+                )
+                .child(svg("mods/vibest-feed/arrow-up.svg").size(ICON)),
+            ),
         ),
     )
     .when(ui.note !== "", (el) =>
-      el.child(div().px(COMPOSER_INSET_X).text_size(SMALL()).text_color(t.blocked).child(ui.note)),
+      el.child(div().px(CARD_INSET_X).text_size(SMALL()).text_color(t.blocked).child(ui.note)),
     )
 }
 

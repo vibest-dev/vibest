@@ -27,7 +27,10 @@ export interface MenuSpaceAgentRow {
   readonly argv: readonly string[]
 }
 
-export const menuHarnessRows = (choices: readonly HarnessChoice[], known: readonly Program[]): MenuHarnessRow[] => {
+export const menuHarnessRows = (
+  choices: readonly Pick<HarnessChoice, "harness" | "problem">[],
+  known: readonly Program[],
+): MenuHarnessRow[] => {
   let shortcut = 0
 
   return choices.map((choice) => {

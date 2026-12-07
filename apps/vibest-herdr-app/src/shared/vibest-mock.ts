@@ -24,7 +24,7 @@ const session = (
   projectId: string,
   machine: string,
   name: string,
-  status: string,
+  status: VibestSession["status"],
   ago: number,
   now: number,
   id = `${projectId}-${name.toLowerCase().replaceAll(" ", "-")}`,

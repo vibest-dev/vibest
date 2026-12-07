@@ -13,6 +13,7 @@ export type ContextMenuAction =
   | { readonly kind: "open-new-menu"; readonly projectKey: string; readonly defaultMachine: string | null }
   | { readonly kind: "open-space"; readonly directory: string; readonly machine: string }
   | { readonly kind: "copy-text"; readonly text: string }
+  | { readonly kind: "quote-reply"; readonly text: string }
   | { readonly kind: "open-finder"; readonly path: string; readonly reveal?: boolean }
   | { readonly kind: "open-file"; readonly file: PanelFile }
   | { readonly kind: "show-panel-tab"; readonly tab: PanelTab }
@@ -84,6 +85,10 @@ export const nextContextIndex = (
 
   return actions[next] ?? null
 }
+
+export const replySelectionItems = (text: string): ContextMenuItem[] => [
+  { kind: "action", id: "quote-reply", label: "Quote in reply", action: { kind: "quote-reply", text } },
+]
 
 export interface ProjectContextInput {
   readonly group: ProjectGroup

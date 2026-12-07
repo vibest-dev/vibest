@@ -82,8 +82,9 @@ padding, not dividers. Dragging resizes within each node's `min` and `max`, and 
   linted; porting it to TypeScript is open work.
 
 Types come from herdr-app 0.1.18's own `herdr.d.ts` and `gpui-kit.d.ts`, vendored unchanged in
-`types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. Wire types of vibestd's `Watch` come from
-`@vibest/protocol/schemas` as type-only imports.
+`types/herdr-app-0.1.18/`; `tsconfig.json` maps `herdr` to the first. The types of what vibestd sends and takes
+(`Watch` events, stored session events, issues, attention items, harness choices, launch and send payloads) come from
+`@vibest/protocol` and `@vibest/schema` as type-only imports in `src/shared/`; a mod takes them from there.
 
 The mods run in herdr-app's gpui-kit JavaScript: no Node, Effect or `setTimeout`, and a mod cannot import files from
 another mod's folder, so `build.ts` empties `dist/`, bundles each `src/mods/*/index.ts` it finds on its own into

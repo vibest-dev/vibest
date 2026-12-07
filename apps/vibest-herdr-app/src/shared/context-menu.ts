@@ -12,6 +12,7 @@ import {
   type PanelTabContextTarget,
   panelTabContextItems,
   projectContextItems,
+  replySelectionItems,
   type TopbarContextTab,
   topbarTabContextItems,
 } from "./context-menu-items.ts"
@@ -37,10 +38,16 @@ import { SIGNAL } from "./view-state-slots.ts"
 
 const CONTEXT_ACTION_KEY = SIGNAL.contextAction
 const FILES_ACTION_KEY = SIGNAL.filesAction
+const QUOTE_ACTION_KEY = SIGNAL.quoteAction
 const ARCHIVE_ACTION_KEY = SIGNAL.projectArchiveAction
 const MENU_WIDTH = 210
 
-export const openContextMenu = (items: readonly ContextMenuItem[]): void => {
+export interface MenuPlace {
+  readonly x: number
+  readonly y: number
+}
+
+export const openContextMenu = (items: readonly ContextMenuItem[], at: MenuPlace | null = null): void => {
   if (items.length === 0) return
 
   openOverlay({
@@ -48,7 +55,7 @@ export const openContextMenu = (items: readonly ContextMenuItem[]): void => {
     kind: "popup",
     width: MENU_WIDTH,
     height: contextMenuHeight(items),
-    at: "pointer",
+    at: at ?? "pointer",
     props: { items },
   })
 }
@@ -111,6 +118,20 @@ export const openFileToolbarContextMenu = (input: Omit<FileToolbarContextInput, 
   const isMac = window()?.platform === "macos"
 
   openContextMenu(fileToolbarContextItems({ ...input, isMac }))
+}
+
+export const openReplySelectionMenu = (text: string, end: MenuPlace | null): void => {
+  openContextMenu(replySelectionItems(text), end)
+}
+
+export const consumeQuoteAction = (): string | null => {
+  const raw = String(shared(QUOTE_ACTION_KEY) ?? "")
+
+  if (raw === "") return null
+
+  setShared(QUOTE_ACTION_KEY, null)
+
+  return raw
 }
 
 export const consumeFilesAction = (): "files-toggle-md" | "files-toggle-wrap" | null => {
@@ -228,6 +249,11 @@ export const executeContextAction = (action: ContextMenuAction): void => {
     case "files-toggle-md":
     case "files-toggle-wrap":
       setShared(FILES_ACTION_KEY, action.kind)
+
+      return
+
+    case "quote-reply":
+      setShared(QUOTE_ACTION_KEY, action.text)
 
       return
 

@@ -2,13 +2,23 @@ import { InputState, TextareaState } from "gpui-base"
 import { type AsyncContext, type Context, type Element, View } from "gpui-kit"
 import { checking, home, panes } from "herdr"
 
-import { composerTall } from "../../shared/composer.ts"
+import {
+  addQuote,
+  composerTall,
+  inlineQuote,
+  messageWithQuotes,
+  sentText,
+  shownText,
+  tokenSpacing,
+} from "../../shared/composer.ts"
+import { consumeQuoteAction, type MenuPlace, openReplySelectionMenu } from "../../shared/context-menu.ts"
 import { markRepliesRead, readReplies, sessionKey } from "../../shared/feed-view.ts"
 import { findNode } from "../../shared/layout-tree.ts"
 import { liveLayout } from "../../shared/live-layout.ts"
 import { projectGroups } from "../../shared/project-groups.ts"
 import { focusedProjectTarget } from "../../shared/project-tabs-store.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
+import type { TurnReply } from "../../shared/turn-replies.ts"
 import { LOCAL, type VibestSession } from "../../shared/vibest-model.ts"
 import { sendMessage, SharedVibestState, TurnReplies } from "../../shared/vibest-source.ts"
 import { type FeedUi, feedView } from "./view.ts"
@@ -23,6 +33,10 @@ export default class Feed extends View implements FeedUi {
   openRuns: Set<string>
   sending = false
   tall = false
+  selected: { readonly id: string; readonly text: string } | null = null
+  quotes: readonly string[] = []
+  quoteCount = 0
+  carried: Readonly<Record<string, string>> = {}
   read: Set<string>
   readKey: string | null
   note = ""
@@ -35,6 +49,10 @@ export default class Feed extends View implements FeedUi {
     this.openRuns = new Set()
     this.sending = false
     this.tall = false
+    this.selected = null
+    this.quotes = []
+    this.quoteCount = 0
+    this.carried = {}
     this.read = new Set()
     this.readKey = null
     this.note = ""
@@ -60,7 +78,7 @@ export default class Feed extends View implements FeedUi {
   }
 
   followInput(): boolean {
-    const tall = composerTall(this.input.value())
+    const tall = composerTall(shownText(this.input.content()))
     const flipped = tall !== this.tall
 
     this.tall = tall
@@ -110,9 +128,57 @@ export default class Feed extends View implements FeedUi {
     cx.notify()
   }
 
+  select(id: string, text: string | null, end: MenuPlace | null): void {
+    if (text === null) {
+      if (this.selected?.id === id) this.selected = null
+
+      return
+    }
+
+    this.selected = { id, text }
+    openReplySelectionMenu(text, end)
+  }
+
+  insertQuote(text: string): void {
+    this.quoteCount += 1
+
+    const id = `quote-${this.quoteCount}`
+    const quoted = inlineQuote(text)
+    const token = { id, text: quoted.label, label: quoted.label }
+
+    this.carried = { ...this.carried, [id]: quoted.text }
+
+    this.cx.timer.after(0, (later) => {
+      const range = this.input.selected_range()
+      const spacing = tokenSpacing(this.input.value(), range.start, range.end)
+      const start = range.start + spacing.before.length
+      const end = start + token.text.length
+
+      this.input.focus()
+      this.input.set_selected_range(range)
+      this.input.replace(spacing.before)
+      this.input.replace_range_with_token({ start, end: start }, token)
+      this.input.set_selected_range({ start: end, end })
+      this.input.replace(spacing.after)
+      this.followInput()
+      later.notify()
+    })
+  }
+
+  removeQuote(index: number, cx: Context): void {
+    this.quotes = this.quotes.filter((_quoted, at) => at !== index)
+    cx.notify()
+  }
+
+  quote(reply: TurnReply, cx: Context): void {
+    this.quotes = addQuote(this.quotes, reply.reply)
+    this.input.focus()
+    cx.notify()
+  }
+
   send(cx: Context): void {
     const session = this.session()
-    const message = this.input.value().trim()
+    const message = messageWithQuotes(this.quotes, sentText(this.input.content(), this.carried))
 
     if (session === null || message === "" || this.sending) return
 
@@ -124,6 +190,8 @@ export default class Feed extends View implements FeedUi {
       try {
         await sendMessage(session.id, message, session.machine)
         this.input.set_value("")
+        this.quotes = []
+        this.carried = {}
         this.followInput()
       } catch {
         this.note = "Couldn't send the message"
@@ -138,7 +206,13 @@ export default class Feed extends View implements FeedUi {
     const session = this.session()
     const here = session !== null && session.machine === LOCAL
 
-    if (!checking()) this.replies.follow(here ? session.id : null, this.cx)
+    if (!checking()) {
+      this.replies.follow(here ? session.id : null, this.cx)
+
+      const quoted = consumeQuoteAction()
+
+      if (quoted !== null) this.insertQuote(quoted)
+    }
 
     return feedView(
       themeColors(),

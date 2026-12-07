@@ -1,18 +1,18 @@
+import type { ProjectRepository } from "@vibest/protocol/schemas"
+import type { MachineState } from "@vibest/schema/machine"
+import type { ProjectActivity } from "@vibest/schema/project"
+import type { AgentStatus } from "@vibest/schema/session"
+
 export const LOCAL = "local"
 
-export type Activity = "blocked" | "working" | "done" | "idle"
-
-export interface Repository {
-  readonly path: string
-  readonly identity: string | null
-}
+export type Activity = ProjectActivity
 
 export interface VibestProject {
   readonly id: string
   readonly machine: string
   readonly directory: string
   readonly activity: Activity
-  readonly repositories: readonly Repository[]
+  readonly repositories: readonly ProjectRepository[]
   readonly changedAt: number
 }
 
@@ -24,7 +24,7 @@ export interface VibestSession {
   readonly name: string
   readonly agent: string
   readonly harness: string
-  readonly status: string
+  readonly status: AgentStatus
   readonly branch: string
   readonly terminal: string | null
   readonly lastActive: number | null
@@ -34,7 +34,7 @@ export interface VibestSession {
 
 export interface VibestMachine {
   readonly name: string
-  readonly state: string
+  readonly state: MachineState
   readonly reason: string
 }
 
@@ -50,4 +50,4 @@ const RANK = { blocked: 4, working: 3, done: 2, idle: 1 } as const satisfies Rec
 export const loudest = (activities: readonly Activity[]): Activity =>
   activities.reduce((best, activity) => (RANK[activity] > RANK[best] ? activity : best), "idle")
 
-export const isBusy = (status: string): boolean => status === "working" || status === "blocked"
+export const isBusy = (status: AgentStatus): boolean => status === "working" || status === "blocked"
