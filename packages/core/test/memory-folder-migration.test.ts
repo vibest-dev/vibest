@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun"
 import { assert, describe, it } from "@effect/vitest"
 import { migrateProjectMemory } from "@vibest/core/project/memory-folder"
 import { tempDirectory } from "@vibest/testkit/fakes"
-import { Effect, FileSystem, Path } from "effect"
+import { Effect, FileSystem, Path, PlatformError } from "effect"
 
 const write = (root: string, rel: string, content: string) =>
   Effect.gen(function* () {
@@ -27,6 +27,29 @@ const keptBeside = (dir: string, prefix: string) =>
 
     return names.find((name) => name.startsWith(prefix))
   })
+
+const refused = (code: "EPERM" | "ENOTSUP") => {
+  const tag = code === "EPERM" ? "PermissionDenied" : "Unknown"
+
+  return PlatformError.systemError({
+    _tag: tag,
+    module: "FileSystem",
+    method: "link",
+    syscall: "link",
+    cause: { code },
+  })
+}
+
+const denied = (method: string) => {
+  const tag = "PermissionDenied"
+
+  return PlatformError.systemError({
+    _tag: tag,
+    module: "FileSystem",
+    method,
+    syscall: method,
+  })
+}
 
 describe("memory folder", () => {
   it.effect("renames memories/ when memory/ is absent, including a nested file", () =>
@@ -135,10 +158,22 @@ describe("memory folder", () => {
       yield* fs.makeDirectory(path.join(projectDir, "memory"), { recursive: true })
       yield* fs.makeDirectory(memories, { recursive: true })
 
-      yield* migrateProjectMemory(fs, projectDir, {
-        afterListing: (dir) =>
-          (dir === memories ? fs.writeFileString(sneak, "sneak\n") : Effect.void).pipe(Effect.ignore),
-      })
+      let reads = 0
+
+      const racing: FileSystem.FileSystem = {
+        ...fs,
+        readDirectory: (dir, options) => {
+          if (dir !== memories || options?.recursive === true) return fs.readDirectory(dir, options)
+
+          reads += 1
+
+          const listed = fs.readDirectory(dir, options)
+
+          return reads === 2 ? listed.pipe(Effect.tap(() => fs.writeFileString(sneak, "sneak\n"))) : listed
+        },
+      }
+
+      yield* migrateProjectMemory(racing, projectDir)
 
       assert.strictEqual(yield* fs.readFileString(sneak), "sneak\n")
       assert.isTrue(yield* fs.exists(memories))
@@ -154,9 +189,13 @@ describe("memory folder", () => {
       yield* write(projectDir, "memories/note.md", "older\n")
       yield* fs.makeDirectory(path.join(projectDir, "memory"), { recursive: true })
 
-      yield* migrateProjectMemory(fs, projectDir, {
-        beforeLink: (from, to) => (to === dest ? fs.writeFileString(dest, "raced\n") : Effect.void).pipe(Effect.ignore),
-      })
+      const racing: FileSystem.FileSystem = {
+        ...fs,
+        link: (from, to) =>
+          to === dest ? fs.writeFileString(dest, "raced\n").pipe(Effect.andThen(fs.link(from, to))) : fs.link(from, to),
+      }
+
+      yield* migrateProjectMemory(racing, projectDir)
 
       assert.strictEqual(yield* fs.readFileString(dest), "raced\n")
       const kept = yield* keptBeside(path.join(projectDir, "memory"), "note.from-memories-")
@@ -175,10 +214,22 @@ describe("memory folder", () => {
       yield* write(projectDir, "memories/same.md", "same bytes\n")
       yield* write(projectDir, "memory/same.md", "same bytes\n")
 
-      yield* migrateProjectMemory(fs, projectDir, {
-        afterCompare: (file) =>
-          (file === src ? fs.writeFileString(src, "same bytes\nplus\n") : Effect.void).pipe(Effect.ignore),
-      })
+      let reads = 0
+
+      const racing: FileSystem.FileSystem = {
+        ...fs,
+        readFile: (file) => {
+          if (file !== src) return fs.readFile(file)
+
+          reads += 1
+
+          return reads === 2
+            ? fs.writeFileString(src, "same bytes\nplus\n").pipe(Effect.andThen(fs.readFile(file)))
+            : fs.readFile(file)
+        },
+      }
+
+      yield* migrateProjectMemory(racing, projectDir)
 
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/same.md")), "same bytes\n")
       const kept = yield* keptBeside(path.join(projectDir, "memory"), "same.from-memories-")
@@ -205,6 +256,76 @@ describe("memory folder", () => {
       assert.strictEqual(kept.length, 1)
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory", kept[0]!, "a.md")), "inside\n")
       yield* gone(path.join(projectDir, "memories"))
+    }).pipe(Effect.provide(BunServices.layer)),
+  )
+
+  it.effect("a file system without hard links renames the file into memory/", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+
+      for (const code of ["EPERM", "ENOTSUP"] as const) {
+        const projectDir = path.join(yield* tempDirectory("vibest-memory-nolink-"), "prj")
+        yield* write(projectDir, "memories/note.md", "older\n")
+        yield* fs.makeDirectory(path.join(projectDir, "memory"), { recursive: true })
+
+        let links = 0
+
+        const refusing: FileSystem.FileSystem = {
+          ...fs,
+          link: () => {
+            links += 1
+
+            return Effect.fail(refused(code))
+          },
+        }
+
+        yield* migrateProjectMemory(refusing, projectDir)
+        yield* migrateProjectMemory(refusing, projectDir)
+
+        assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/note.md")), "older\n")
+        yield* gone(path.join(projectDir, "memories"))
+        assert.strictEqual(links, 1)
+      }
+    }).pipe(Effect.provide(BunServices.layer)),
+  )
+
+  it.effect("a file that can neither be linked nor renamed is left in place after one attempt", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const projectDir = path.join(yield* tempDirectory("vibest-memory-stuck-"), "prj")
+      const src = path.join(projectDir, "memories/note.md")
+      yield* write(projectDir, "memories/note.md", "older\n")
+      yield* fs.makeDirectory(path.join(projectDir, "memory"), { recursive: true })
+
+      let links = 0
+      let renames = 0
+
+      const refusing: FileSystem.FileSystem = {
+        ...fs,
+        link: () => {
+          links += 1
+
+          return Effect.fail(refused("EPERM"))
+        },
+        rename: (from, to) => {
+          if (from === src) {
+            renames += 1
+
+            return Effect.fail(denied("rename"))
+          }
+
+          return fs.rename(from, to)
+        },
+      }
+
+      yield* migrateProjectMemory(refusing, projectDir)
+
+      assert.strictEqual(yield* fs.readFileString(src), "older\n")
+      assert.isFalse(yield* fs.exists(path.join(projectDir, "memory/note.md")))
+      assert.strictEqual(links, 1)
+      assert.strictEqual(renames, 1)
     }).pipe(Effect.provide(BunServices.layer)),
   )
 })

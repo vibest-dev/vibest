@@ -1,23 +1,15 @@
-declare const require: (id: string) => { readonly rmdir: (dir: string) => Promise<void> }
+import fs from "node:fs/promises"
 
-const { rmdir } = require("node:fs/promises")
+import { Effect, FileSystem, Option, type PlatformError, Predicate } from "effect"
 
-import { Effect, FileSystem, Option } from "effect"
-
-export interface Probe {
-  readonly afterListing?: (dir: string) => Effect.Effect<void>
-  readonly beforeLink?: (from: string, to: string) => Effect.Effect<void>
-  readonly afterCompare?: (src: string) => Effect.Effect<void>
-}
-
-const isDirectory = (fs: FileSystem.FileSystem, target: string) =>
-  fs.stat(target).pipe(
+const isDirectory = (files: FileSystem.FileSystem, target: string) =>
+  files.stat(target).pipe(
     Effect.map((info) => info.type === "Directory"),
     Effect.orElseSucceed(() => false),
   )
 
-const exists = (fs: FileSystem.FileSystem, target: string) =>
-  fs.stat(target).pipe(
+const exists = (files: FileSystem.FileSystem, target: string) =>
+  files.stat(target).pipe(
     Effect.as(true),
     Effect.orElseSucceed(() => false),
   )
@@ -38,70 +30,108 @@ const sidePath = (dest: string, when: string, n: number) => {
 
 const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, i) => byte === b[i])
 
-const linkNew = (fs: FileSystem.FileSystem, from: string, to: string) =>
-  fs.link(from, to).pipe(
-    Effect.as(true),
-    Effect.catch((_error) => Effect.succeed(false)),
-  )
+const linkRefused = (error: PlatformError.PlatformError) => {
+  const code = Predicate.hasProperty(error.reason.cause, "code") ? error.reason.cause.code : undefined
 
-const unlink = (fs: FileSystem.FileSystem, target: string) => fs.remove(target).pipe(Effect.ignore)
+  return code === "EPERM" || code === "ENOTSUP"
+}
 
-const keepBeside = (fs: FileSystem.FileSystem, src: string, dest: string, rel: string, probe?: Probe) =>
+const unlink = (files: FileSystem.FileSystem, target: string) => files.remove(target).pipe(Effect.ignore)
+
+const moveToAbsent = (files: FileSystem.FileSystem, src: string, dest: string) =>
+  Effect.gen(function* () {
+    const linkError = yield* files.link(src, dest).pipe(
+      Effect.as<PlatformError.PlatformError | undefined>(undefined),
+      Effect.catchTag("PlatformError", (error) => Effect.succeed(error)),
+    )
+
+    if (linkError === undefined) {
+      yield* unlink(files, src)
+
+      return "moved" as const
+    }
+
+    const destExists = yield* exists(files, dest)
+
+    if (Predicate.isTagged(linkError.reason, "AlreadyExists") || (linkRefused(linkError) && destExists)) {
+      return "taken" as const
+    }
+
+    if (linkRefused(linkError)) {
+      const renamed = yield* files.rename(src, dest).pipe(
+        Effect.as(true),
+        Effect.catch(() => Effect.succeed(false)),
+      )
+
+      if (renamed) return "moved" as const
+    }
+
+    return "stuck" as const
+  })
+
+const couldNotMove = (rel: string) => Effect.logWarning(`could not move memories/${rel}`)
+
+const keepBeside = (files: FileSystem.FileSystem, src: string, dest: string, rel: string) =>
   Effect.gen(function* () {
     const when = stamp()
 
     for (let n = 0; n < 100; n++) {
       const side = sidePath(dest, when, n)
+      const placed = yield* moveToAbsent(files, src, side)
 
-      if (probe?.beforeLink !== undefined) yield* probe.beforeLink(src, side).pipe(Effect.ignore)
+      if (placed === "taken") continue
 
-      const linked = yield* linkNew(fs, src, side)
+      if (placed === "moved") {
+        yield* Effect.logWarning(`kept memories/${rel} as ${side}`)
 
-      if (!linked) continue
-      yield* unlink(fs, src)
-      yield* Effect.logWarning(`kept memories/${rel} as ${side}`)
+        return
+      }
+
+      yield* couldNotMove(rel)
 
       return
     }
+
+    yield* couldNotMove(rel)
   })
 
-const placeFile = (fs: FileSystem.FileSystem, src: string, dest: string, rel: string, probe?: Probe) =>
+const placeFile = (files: FileSystem.FileSystem, src: string, dest: string, rel: string) =>
   Effect.gen(function* () {
     const slash = dest.lastIndexOf("/")
 
-    if (slash > 0) yield* fs.makeDirectory(dest.slice(0, slash), { recursive: true }).pipe(Effect.ignore)
+    if (slash > 0) yield* files.makeDirectory(dest.slice(0, slash), { recursive: true }).pipe(Effect.ignore)
 
-    if (probe?.beforeLink !== undefined) yield* probe.beforeLink(src, dest).pipe(Effect.ignore)
+    const placed = yield* moveToAbsent(files, src, dest)
 
-    if (yield* linkNew(fs, src, dest)) {
-      yield* unlink(fs, src)
+    if (placed === "moved") return
+
+    if (placed === "stuck") {
+      yield* couldNotMove(rel)
 
       return
     }
 
-    if (!(yield* exists(fs, src))) return
+    if (!(yield* exists(files, src))) return
 
-    const before = yield* fs.readFile(src).pipe(Effect.option)
-    const current = yield* fs.readFile(dest).pipe(Effect.option)
+    const before = yield* files.readFile(src).pipe(Effect.option)
+    const current = yield* files.readFile(dest).pipe(Effect.option)
 
     if (Option.isNone(before)) return
 
-    if (probe?.afterCompare !== undefined) yield* probe.afterCompare(src).pipe(Effect.ignore)
-
     if (Option.isSome(current) && equal(before.value, current.value)) {
-      const again = yield* fs.readFile(src).pipe(Effect.option)
+      const again = yield* files.readFile(src).pipe(Effect.option)
 
       if (Option.isSome(again) && equal(before.value, again.value)) {
-        yield* unlink(fs, src)
+        yield* unlink(files, src)
 
         return
       }
     }
 
-    yield* keepBeside(fs, src, dest, rel)
+    yield* keepBeside(files, src, dest, rel)
   })
 
-const removeIfEmpty = (files: FileSystem.FileSystem, dir: string, probe?: Probe): Effect.Effect<void> =>
+const removeIfEmpty = (files: FileSystem.FileSystem, dir: string): Effect.Effect<void> =>
   Effect.gen(function* () {
     const names = yield* files.readDirectory(dir).pipe(Effect.orElseSucceed(() => undefined))
 
@@ -110,15 +140,13 @@ const removeIfEmpty = (files: FileSystem.FileSystem, dir: string, probe?: Probe)
     for (const name of names) {
       const child = `${dir}/${name}`
 
-      if (yield* isDirectory(files, child)) yield* removeIfEmpty(files, child, probe)
+      if (yield* isDirectory(files, child)) yield* removeIfEmpty(files, child)
     }
-
-    if (probe?.afterListing !== undefined) yield* probe.afterListing(dir).pipe(Effect.ignore)
 
     const left = yield* files.readDirectory(dir).pipe(Effect.orElseSucceed(() => ["kept"]))
 
     if (left.length === 0) {
-      yield* Effect.tryPromise({ try: () => rmdir(dir), catch: () => undefined }).pipe(Effect.ignore)
+      yield* Effect.tryPromise({ try: () => fs.rmdir(dir), catch: () => undefined }).pipe(Effect.ignore)
     }
   })
 
@@ -154,7 +182,7 @@ const keepDirectoryBeside = (files: FileSystem.FileSystem, src: string, dest: st
     )
 
     if (!moved) {
-      yield* Effect.tryPromise({ try: () => rmdir(side), catch: () => undefined }).pipe(Effect.ignore)
+      yield* Effect.tryPromise({ try: () => fs.rmdir(side), catch: () => undefined }).pipe(Effect.ignore)
 
       return
     }
@@ -164,66 +192,65 @@ const keepDirectoryBeside = (files: FileSystem.FileSystem, src: string, dest: st
     )
   })
 
-const fold = (fs: FileSystem.FileSystem, legacy: string, current: string, probe?: Probe) =>
+const fold = (files: FileSystem.FileSystem, legacy: string, current: string) =>
   Effect.gen(function* () {
-    const names = yield* fs.readDirectory(legacy, { recursive: true }).pipe(Effect.orElseSucceed(() => []))
+    const names = yield* files.readDirectory(legacy, { recursive: true }).pipe(Effect.orElseSucceed(() => []))
     const blocked: Array<string> = []
 
     for (const rel of names) {
       const normalized = rel.split(/[/\\]/).join("/")
       const src = `${legacy}/${normalized}`
 
-      if (!(yield* isDirectory(fs, src))) continue
+      if (!(yield* isDirectory(files, src))) continue
       const dest = `${current}/${normalized}`
 
-      if ((yield* exists(fs, dest)) && !(yield* isDirectory(fs, dest))) blocked.push(normalized)
+      if ((yield* exists(files, dest)) && !(yield* isDirectory(files, dest))) blocked.push(normalized)
     }
 
     for (const rel of blocked.sort((a, b) => a.length - b.length)) {
       const src = `${legacy}/${rel}`
 
-      if (yield* isDirectory(fs, src)) yield* keepDirectoryBeside(fs, src, `${current}/${rel}`, rel)
+      if (yield* isDirectory(files, src)) yield* keepDirectoryBeside(files, src, `${current}/${rel}`, rel)
     }
 
-    const left = yield* fs.readDirectory(legacy, { recursive: true }).pipe(Effect.orElseSucceed(() => []))
+    const left = yield* files.readDirectory(legacy, { recursive: true }).pipe(Effect.orElseSucceed(() => []))
 
     for (const rel of [...left].sort()) {
       const normalized = rel.split(/[/\\]/).join("/")
       const src = `${legacy}/${normalized}`
-      const info = yield* fs.stat(src).pipe(Effect.option)
+      const info = yield* files.stat(src).pipe(Effect.option)
 
       if (Option.isNone(info) || info.value.type === "Directory") continue
 
-      yield* placeFile(fs, src, `${current}/${normalized}`, normalized, probe)
+      yield* placeFile(files, src, `${current}/${normalized}`, normalized)
     }
 
-    yield* removeIfEmpty(fs, legacy, probe)
+    yield* removeIfEmpty(files, legacy)
   })
 
 export const migrateProjectMemory = Effect.fn("migrateProjectMemory")(function* (
-  fs: FileSystem.FileSystem,
+  files: FileSystem.FileSystem,
   projectDir: string,
-  probe?: Probe,
 ) {
   const legacy = `${projectDir}/memories`
   const current = `${projectDir}/memory`
 
-  if (!(yield* isDirectory(fs, legacy))) return
+  if (!(yield* isDirectory(files, legacy))) return
 
-  if (!(yield* exists(fs, current))) {
-    const renamed = yield* fs.rename(legacy, current).pipe(
+  if (!(yield* exists(files, current))) {
+    const renamed = yield* files.rename(legacy, current).pipe(
       Effect.as(true),
-      Effect.catch((_error) => Effect.succeed(false)),
+      Effect.catch(() => Effect.succeed(false)),
     )
 
-    if (renamed || !(yield* isDirectory(fs, legacy))) return
+    if (renamed || !(yield* isDirectory(files, legacy))) return
   }
 
-  if (!(yield* isDirectory(fs, current))) {
-    yield* keepDirectoryBeside(fs, legacy, current, "")
+  if (!(yield* isDirectory(files, current))) {
+    yield* keepDirectoryBeside(files, legacy, current, "")
 
     return
   }
 
-  yield* fold(fs, legacy, current, probe)
+  yield* fold(files, legacy, current)
 })
