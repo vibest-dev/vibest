@@ -241,7 +241,7 @@ if (import.meta.main) {
   if (positionals.length === 0) {
     const cliCode = await buildBinaries([{ outfile: "dist/vibestd" }], {
       noBytecode: values["no-bytecode"],
-      harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "harnesses"),
+      harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "dist", "harnesses"),
       prebuiltHarnesses: prebuiltHarnesses !== undefined,
     })
 
@@ -260,7 +260,7 @@ if (import.meta.main) {
 
   const exitCode = await buildBinaries([{ outfile: outfile!, target: matched?.bunTarget }], {
     noBytecode: values["no-bytecode"],
-    harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "harnesses"),
+    harnessesDir: prebuiltHarnesses ?? path.join(cliDir, "dist", "harnesses"),
     prebuiltHarnesses: prebuiltHarnesses !== undefined,
   })
 

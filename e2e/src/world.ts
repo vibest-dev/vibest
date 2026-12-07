@@ -62,7 +62,7 @@ const target = () => {
     binary: compiled,
     compiled,
     compiledCli: path.join(checkout, "packages/cli/dist/vibestd"),
-    harnesses: path.join(checkout, "packages/cli/harnesses"),
+    harnesses: path.join(checkout, "packages/cli/dist/harnesses"),
   }
 }
 

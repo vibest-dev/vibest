@@ -56,7 +56,7 @@ It ships inside `@vibest/cli` and is loaded only into the Claude sessions vibest
 ## Build
 
 This package is private: the plugin is published as part of `@vibest/cli`, whose build writes it to
-`packages/cli/harnesses/claude` (`script/build-harnesses.ts`).
+`packages/cli/dist/harnesses/claude` (`script/build-harnesses.ts`).
 
     bun script/build.ts <outdir>           # the complete plugin directory in <outdir>
     bun run build                           # the generated files in place, for the tests

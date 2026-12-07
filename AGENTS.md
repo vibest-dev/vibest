@@ -11,7 +11,7 @@ or a breaking change, propose a concrete plan to the owner rather than bolting o
 ## Verifying a change
 
 ```sh
-pnpm install && pnpm build   # packages/cli/dist/vibest and its harness plugins in packages/cli/harnesses/
+pnpm install && pnpm build   # packages/cli/dist/vibest and its harness plugins in packages/cli/dist/harnesses/
 pnpm typecheck && pnpm test  # fakes, no model; the live tests below run only when herdr, hc or Pi is on PATH
 pnpm e2e [area…]             # scripted checks: the built binary, real herdr and harnesses
 pnpm verify [area…]          # the superset: all of the above, then the E2E checks on a curl and an npm install of this checkout
