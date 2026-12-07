@@ -20,7 +20,7 @@ pnpm verify [area…]          # the superset: all of the above, then the E2E ch
 How to run and when to force a run: [.agents/rules/turbo.md](.agents/rules/turbo.md).
 
 Unit tests run no git: they state the repository facts they need on the in-memory `FakeGit`
-(`packages/testkit/src/fake-git.ts`). The exceptions are `packages/core-test/test/git.test.ts`, which tests the live `Git`
+(`packages/core/fakes/fake-git.ts`). The exceptions are `packages/core-test/test/git.test.ts`, which tests the live `Git`
 layer against real git with its own `HOME` and identity, `e2e/test/release-build.test.ts`, which reads this checkout's
 git, and the live herdr tests
 `packages/runtime-herdr-test/test/runtime-herdr-subagent.test.ts`, `runtime-herdr-entry.test.ts`, `runtime-herdr-contract.test.ts` and `runtime-herdr-close.test.ts`, which are skipped without herdr
