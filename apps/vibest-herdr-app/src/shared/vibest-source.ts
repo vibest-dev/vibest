@@ -1,5 +1,6 @@
 import net from "net"
 
+import type { WatchEvent } from "@vibest/protocol/schemas"
 import type { AsyncContext } from "gpui-kit"
 import { appHome, exec, home, readTextFile, setShared, shared } from "herdr"
 
@@ -172,13 +173,17 @@ export const markSeen = async (id: string, finished: number): Promise<void> => {
   await call<object>("POST", `/api/session/${id}/seen`, { finished })
 }
 
+type HarnessInfo = Extract<WatchEvent, { readonly _tag: "Harness" }>["harness"]
+
 export interface HarnessChoice {
   readonly harness: string
   readonly problem: string | null
 }
 
 export const harnesses = async (machine: string): Promise<HarnessChoice[]> =>
-  (await call<HarnessChoice[]>("GET", "/api/harness", undefined, machine)) ?? []
+  ((await call<{ readonly data: readonly HarnessInfo[] }>("GET", "/api/harness", undefined, machine))?.data ?? []).map(
+    (info) => ({ harness: info.id, problem: info.status.type === "available" ? null : info.status.message }),
+  )
 
 export const archiveProject = async (projectId: string, machine: string, force = false): Promise<void> => {
   const body: ArchiveProjectParams = force ? { project: projectId, force: true } : { project: projectId }

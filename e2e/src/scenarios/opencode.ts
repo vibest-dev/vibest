@@ -3,6 +3,7 @@ import path from "node:path"
 
 import type { Check } from "../check.ts"
 import { entryRun, type Message, piDir, reply, sseHeaders, text, toolCall } from "../fake-model.ts"
+import { type HarnessInfo, type HarnessModel, usable } from "../harness-info.ts"
 import { expect, needs, row, rows, runId, SESSIONS, Skip, until, type World } from "../world.ts"
 import { isolatedCore } from "./hc.ts"
 import { project } from "./inbox.ts"
@@ -306,20 +307,15 @@ const listed: Check = {
     if (!Bun.which("opencode", { PATH: w.env().PATH ?? "" })) throw new Skip("opencode is not on PATH")
     await w.ok(["server", "start"])
 
-    const entries = await w.json<
-      Array<{ harness: string; binary: string; available: boolean; version: string | null }>
-    >(["harness", "ls"], { timeoutMs: 120_000 })
+    const entries = await w.json<Array<HarnessInfo>>(["harness", "ls"], { timeoutMs: 120_000 })
 
-    const entry = entries.find((h) => h.harness === "opencode")
-    expect(entry?.binary === "opencode" && entry.available && !!entry.version, `harness ls: ${JSON.stringify(entry)}`)
+    const entry = entries.find((h) => h.id === "opencode")
+    expect(entry?.binary === "opencode" && usable(entry) && !!entry.version, `harness ls: ${JSON.stringify(entry)}`)
 
-    const models = await w.json<{ models: Array<{ harness: string; provider?: string; model: string }> }>(
-      ["harness", "models", "opencode"],
-      { timeoutMs: 120_000 },
-    )
+    const models = await w.json<Array<HarnessModel>>(["harness", "models", "opencode"], { timeoutMs: 120_000 })
 
     expect(
-      models.models.some((m) => m.harness === "opencode" && !!m.provider && m.model !== ""),
+      models.some((m) => !!m.provider && m.id !== ""),
       `opencode models: ${JSON.stringify(models).slice(0, 400)}`,
     )
   },

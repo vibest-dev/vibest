@@ -237,7 +237,7 @@ export const SessionHandler = HttpApiBuilder.group(VibestApi, "server.session", 
         const machineRow = yield* remoteStore.machineNamed(ref.machine)
 
         if (machineRow === undefined)
-          return yield* new UnknownMachine({
+          return yield* UnknownMachine.of({
             machine: ref.machine,
             machines: (yield* remoteStore.machines).map((m) => m.name),
           })

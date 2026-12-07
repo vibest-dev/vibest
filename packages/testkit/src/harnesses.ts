@@ -1,5 +1,5 @@
 import { Harness } from "@vibest/core/harness"
-import { normalizeModels } from "@vibest/core/harness/models"
+import { ListingFailed, normalizeModels } from "@vibest/core/harness/models"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import type { HarnessDefinition, HarnessesDomain } from "@vibest/core/plugin/domains"
@@ -227,14 +227,24 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
     install: () => Effect.void,
     version: () => Effect.succeed(undefined),
     models: (id, provider) =>
-      options.unusable?.includes(id)
-        ? Effect.fail(new HarnessUnavailable({ harness: id, message: "Not logged in" }))
-        : Effect.succeed(
-            normalizeModels(id, provider, [
-              { model: "fake-model", default: true },
-              ...["fake-strong", ...(options.models ?? [])].map((model) => ({ model, default: false })),
-            ]),
-          ),
+      Effect.succeed(
+        options.unusable?.includes(id)
+          ? { models: [], failure: new ListingFailed({ reason: "no-list", message: "Not logged in" }), listedAt: 0 }
+          : {
+              models: normalizeModels(id, provider, [
+                { model: "fake-model", default: true },
+                ...["fake-strong", ...(options.models ?? [])].map((model) => ({ model, default: false })),
+              ]),
+              failure: null,
+              listedAt: 0,
+            },
+      ),
+    listing: (id) =>
+      Effect.succeed(
+        options.unusable?.includes(id)
+          ? { type: "failed", reason: "no-list", message: "Not logged in", listedAt: 0, retryAt: 30_000 }
+          : { type: "listed", listedAt: 0 },
+      ),
   })
 
 export const subscriptionsLayer = Subscriptions.testLayer.pipe(Layer.provide(harnessLayer()))

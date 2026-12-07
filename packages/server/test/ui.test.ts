@@ -377,7 +377,18 @@ describe("local UI HTTP+SSE server", () => {
           )
 
         assert.isArray(yield* call("GET", "/api/machine"))
-        assert.isArray(yield* call("GET", "/api/harness"))
+
+        const harnesses = (yield* call("GET", "/api/harness")) as {
+          readonly data: ReadonlyArray<{ readonly id: string }>
+        }
+
+        const first = harnesses.data[0]!.id
+
+        assert.strictEqual(
+          ((yield* call("GET", `/api/harness/${first}`)) as { readonly data: { readonly id: string } }).data.id,
+          first,
+        )
+        assert.isArray(((yield* call("GET", `/api/harness/${first}/model`)) as { readonly data: unknown }).data)
         assert.isObject(yield* call("GET", "/api/agent"))
 
         const opened = (yield* call("POST", "/api/project/open", { directory: repo })) as {

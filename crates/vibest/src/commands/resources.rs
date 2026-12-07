@@ -14,64 +14,11 @@ pub enum ResourceCommand {
     AgentLs { machine: Option<String> },
 }
 
-fn take_optional_str(obj: &mut Map<String, Value>, key: &str) -> Option<Value> {
-    match obj.shift_remove(key) {
-        Some(val) if val.is_string() || val.is_null() => Some(val),
-        Some(_) => None,
-        None => Some(Value::Null),
-    }
-}
-
-fn transform_harness_list(value: Value) -> Option<Value> {
-    let Value::Array(items) = value else {
+fn harness_data(value: Value) -> Option<Value> {
+    let Value::Object(mut obj) = value else {
         return None;
     };
-    let mut out = Vec::with_capacity(items.len());
-    for item in items {
-        let Value::Object(mut obj) = item else {
-            return None;
-        };
-        let harness = obj.shift_remove("harness")?;
-        let binary = obj.shift_remove("binary")?;
-        let problem = obj.shift_remove("problem")?;
-        if !harness.is_string()
-            || !binary.is_string()
-            || !(problem.is_null() || problem.is_string())
-        {
-            return None;
-        }
-        let available = Value::Bool(problem.is_null());
-        let Value::Array(models) = obj.shift_remove("models")? else {
-            return None;
-        };
-        let mut default_model = Value::Null;
-        for model in models {
-            let Value::Object(mut entry) = model else {
-                return None;
-            };
-            let is_default = entry.get("default")?.as_bool()?;
-            let model_name = entry.shift_remove("model")?;
-            if !model_name.is_string() {
-                return None;
-            }
-            if is_default && default_model.is_null() {
-                default_model = model_name;
-            }
-        }
-        let version = take_optional_str(&mut obj, "version")?;
-        let min_version = take_optional_str(&mut obj, "minVersion")?;
-
-        let mut row = Map::with_capacity(7);
-        row.insert("harness".to_string(), harness);
-        row.insert("binary".to_string(), binary);
-        row.insert("available".to_string(), available);
-        row.insert("defaultModel".to_string(), default_model);
-        row.insert("error".to_string(), problem);
-        row.insert("version".to_string(), version);
-        row.insert("minVersion".to_string(), min_version);
-        out.push(Value::Object(row));
-    }
-    Some(Value::Array(out))
+    obj.shift_remove("data").filter(Value::is_array)
 }
 
 fn transform_agent_list(value: Value) -> Option<Value> {
@@ -111,7 +58,7 @@ pub fn run(command: &ResourceCommand) -> ExitCode {
     match command {
         ResourceCommand::HarnessLs { machine } => {
             let route = build_query("/api/harness", &[("machine", machine.as_deref())]);
-            execute_get_json_line(&route, transform_harness_list)
+            execute_get_json_line(&route, harness_data)
         }
         ResourceCommand::AgentLs { machine } => {
             let route = build_query("/api/agent", &[("machine", machine.as_deref())]);
@@ -127,16 +74,12 @@ mod tests {
     #[test]
     fn transform_harness_and_agent_lists_match_typescript_json() {
         let raw_harnesses: Value = serde_json::from_str(
-            r#"[
-                {"harness":"claude","binary":"claude","problem":null,"models":[{"provider":null,"model":"sonnet","name":"Sonnet","default":false},{"provider":null,"model":"opus","name":"Opus","default":true}],"version":"2.1.0","minVersion":"2.0.0","update":["claude","update"]},
-                {"harness":"pi","binary":"pi","problem":"not found","models":[]}
-            ]"#,
+            r#"{"data":[{"id":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]}"#,
         )
         .expect("parse harnesses");
-        let transformed = transform_harness_list(raw_harnesses).expect("transform harnesses");
         assert_eq!(
-            serde_json::to_string(&transformed).expect("serialize"),
-            r#"[{"harness":"claude","binary":"claude","available":true,"defaultModel":"opus","error":null,"version":"2.1.0","minVersion":"2.0.0"},{"harness":"pi","binary":"pi","available":false,"defaultModel":null,"error":"not found","version":null,"minVersion":null}]"#
+            serde_json::to_string(&harness_data(raw_harnesses).expect("data")).expect("serialize"),
+            r#"[{"id":"pi","binary":"pi","status":{"type":"missing","message":"pi is not on PATH"},"listing":{"type":"pending"}}]"#
         );
 
         let raw_agents: Value = serde_json::from_str(
