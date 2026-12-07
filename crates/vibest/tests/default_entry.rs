@@ -345,10 +345,10 @@ async fn default_no_runtime_detected_falls_back_to_choose_runtime_and_harness() 
             ),
             ("GET", "/api/harness") => (
                 200,
-                json!([
-                    { "harness": "claude", "binary": "claude", "problem": null, "models": [] },
-                    { "harness": "pi", "binary": "pi", "problem": null, "models": [] }
-                ])
+                json!({ "data": [
+                    { "id": "claude", "binary": "claude", "status": { "type": "available" }, "listing": { "type": "pending" } },
+                    { "id": "pi", "binary": "pi", "status": { "type": "available" }, "listing": { "type": "pending" } }
+                ] })
                 .to_string(),
             ),
             ("POST", "/api/session/launch") => {

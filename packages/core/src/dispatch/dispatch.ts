@@ -20,7 +20,7 @@ import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, 
 import { Bus } from "../bus.ts"
 import { type NewSession, type SessionRow, harnessIdOf, limitText, runtimeOf, archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
-import { harnessCatalog, harnessOptions, Harness, preflight } from "../harness.ts"
+import { harnessList, Harness, preflight, startableOptions } from "../harness.ts"
 import { Harnesses, unprovided } from "../harness/registry.ts"
 import { Identity } from "../identity.ts"
 import { Inbox } from "../inbox.ts"
@@ -351,7 +351,7 @@ export const make = Effect.gen(function* () {
           harness: input.harness,
           provider: input.provider,
           model: input.model,
-          harnesses: yield* harnessOptions.pipe(
+          harnesses: yield* startableOptions.pipe(
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
           ),
@@ -365,10 +365,10 @@ export const make = Effect.gen(function* () {
 
       const { provider, model } = decision
 
-      const runnableHere = harnessCatalog.pipe(
+      const runnableHere = harnessList.pipe(
         Effect.provideService(Harness.Service, harness),
         Effect.provideService(Harnesses.Service, harnesses),
-        Effect.map((choices) => choices.filter((choice) => choice.problem === null).map((choice) => choice.harness)),
+        Effect.map((rows) => rows.filter((row) => row.status.type === "available").map((row) => row.id)),
       )
 
       if (decision.harness === undefined) return yield* new NoHarnessChosen({ runnable: yield* runnableHere })

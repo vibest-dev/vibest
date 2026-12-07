@@ -99,6 +99,13 @@ export const ProjectChanged = Event.ephemeral({
   },
 })
 
+export const HarnessChanged = Event.ephemeral({
+  type: "harness.changed",
+  schema: {
+    harness: Schema.String,
+  },
+})
+
 export const EphemeralDefinitions = Event.inventory(
   TerminalState,
   TerminalExited,
@@ -107,6 +114,7 @@ export const EphemeralDefinitions = Event.inventory(
   DrainReleased,
   SessionChanged,
   ProjectChanged,
+  HarnessChanged,
   McpEvent.StatusChanged,
   McpEvent.ToolsChanged,
   McpEvent.ResourcesChanged,

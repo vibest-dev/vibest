@@ -27,6 +27,7 @@
     "vibest/no-module-let": "error",
     "vibest/no-src-tests": "error",
     "vibest/package-imports": "error",
+    "vibest/core-no-node": "error",
     "eslint/no-unused-vars": "error",
     "eslint/no-unused-expressions": [
       "error",

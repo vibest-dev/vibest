@@ -13,14 +13,14 @@ export class UnknownMachine extends Schema.TaggedError<UnknownMachine>()(
   {
     machine: Schema.String,
     machines: Schema.Array(Schema.String),
+    message: Schema.String,
   },
   { httpApiStatus: 404 },
 ) {
-  override get message() {
-    const known =
-      this.machines.length === 0 ? "none is added (vibest machine add)" : `machines: ${this.machines.join(", ")}`
+  static of({ machine, machines }: { readonly machine: string; readonly machines: ReadonlyArray<string> }) {
+    const known = machines.length === 0 ? "none is added (vibest machine add)" : `machines: ${machines.join(", ")}`
 
-    return `unknown machine ${JSON.stringify(this.machine)}; ${known}`
+    return new UnknownMachine({ machine, machines, message: `unknown machine ${JSON.stringify(machine)}; ${known}` })
   }
 }
 

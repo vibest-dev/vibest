@@ -4,22 +4,24 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Duration;
 
+use futures_util::future::join_all;
 use vibest_api::types::{
     AgentListResponse, CodemodeDeclarationsQuery, CodemodeDeclarationsResponse,
-    HarnessListResponse, PROTOCOL, PingResult, PluginListResponseItem,
-    PluginListResponseItemStatus, RuntimeDoctorRequest, RuntimeDoctorResponse,
-    ServerConcurrencyResponse, ServerRequestsResponse, endpoints,
+    HarnessListResponse, HarnessListing, HarnessStatus, PROTOCOL, PingResult,
+    PluginListResponseItem, PluginListResponseItemStatus, RuntimeDoctorRequest,
+    RuntimeDoctorResponse, ServerConcurrencyResponse, ServerRequestsResponse, endpoints,
 };
 use vibest_api::{
     ApiError, CallerHeaders, Client, ServerOptions, ensure_server, socket_path_in, vibest_home,
 };
-use vibest_update::{Finding, FindingMark, extra_vibests, is_outdated, update_notice_from_env};
+use vibest_update::{Finding, FindingMark, extra_vibests, update_notice_from_env};
 
 pub use self::format::{
     DoctorSection, agent_definition_findings, doctor_verdict, plain_harness_problem, render_report,
     runtime_sections,
 };
 use crate::VERSION;
+use crate::commands::catalog::models_of;
 use crate::commands::server::{block_on, ping_pid, ping_protocol};
 use crate::rpc::{write_stderr_line, write_stdout_line};
 
@@ -198,50 +200,60 @@ async fn check_harnesses(
         .get_json::<HarnessListResponse>(endpoints::HARNESS_LIST.path)
         .await
     {
+        let rows = rows.data;
         width = rows
             .iter()
-            .map(|row| row.harness.chars().count())
+            .map(|row| row.id.chars().count())
             .max()
             .unwrap_or(0);
         usable = rows
             .iter()
-            .filter(|row| row.problem.is_none())
-            .map(|row| row.harness.clone())
+            .filter(|row| row.status == HarnessStatus::Available)
+            .map(|row| row.id.clone())
             .collect();
-        rows.iter()
-            .map(|row| match row.problem.as_deref() {
-                None => {
-                    let default_model = row
-                        .models
-                        .iter()
-                        .find(|model| model.default)
-                        .map(|model| model.model.as_str())
-                        .unwrap_or("chosen by the harness");
-                    Finding {
-                        mark: FindingMark::Ok,
-                        text: format!(
-                            "{:<width$}  {} models, default {default_model}",
-                            row.harness,
-                            row.models.len()
-                        ),
-                        fix: None,
-                    }
+        join_all(rows.iter().map(|row| async move {
+            let problem = |text: String, fix: Option<String>| Finding {
+                mark: FindingMark::Problem,
+                text: format!("{:<width$}  {text}", row.id),
+                fix,
+            };
+            match (&row.status, &row.listing) {
+                (HarnessStatus::Available, HarnessListing::Failed { message, .. }) => {
+                    problem(plain_harness_problem(&row.id, message), None)
                 }
-                Some(problem) => Finding {
-                    mark: FindingMark::Problem,
-                    text: format!(
-                        "{:<width$}  {}",
-                        row.harness,
-                        plain_harness_problem(&row.harness, problem)
-                    ),
-                    fix: row
-                        .update
-                        .as_ref()
-                        .filter(|_| is_outdated(row.version.as_deref(), row.min_version.as_deref()))
-                        .map(|argv| argv.join(" ")),
+                (HarnessStatus::Available, _) => match models_of(client, &row.id, None).await {
+                    Ok(listed) => {
+                        let default_model = listed
+                            .data
+                            .iter()
+                            .find(|model| model.default)
+                            .map(|model| model.id.as_str())
+                            .unwrap_or("chosen by the harness");
+                        Finding {
+                            mark: FindingMark::Ok,
+                            text: format!(
+                                "{:<width$}  {} models, default {default_model}",
+                                row.id,
+                                listed.data.len()
+                            ),
+                            fix: None,
+                        }
+                    }
+                    Err(error) => problem(error.to_string(), None),
                 },
-            })
-            .collect()
+                (HarnessStatus::Outdated { message, update }, _) => problem(
+                    plain_harness_problem(&row.id, message),
+                    update.as_ref().map(|argv| argv.join(" ")),
+                ),
+                (
+                    HarnessStatus::Missing { message }
+                    | HarnessStatus::Setup { message }
+                    | HarnessStatus::Plugin { message },
+                    _,
+                ) => problem(plain_harness_problem(&row.id, message), None),
+            }
+        }))
+        .await
     } else {
         vec![harness_note("did not answer")]
     };
