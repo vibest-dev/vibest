@@ -1,11 +1,12 @@
 import { assert, describe } from "@effect/vitest"
 import { terminalOf, exitedAt } from "@vibest/core/database/rows"
 import { Integration } from "@vibest/core/harness/integration"
+import { directoryLock } from "@vibest/core/session/locks"
 import { SessionStore } from "@vibest/core/session/store"
 import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository, type TestOptions } from "@vibest/testkit/session"
 import { runInput, idleSession, sessionWorktree, test } from "@vibest/testkit/sessions-helpers"
-import { Deferred, Effect, Fiber, FileSystem, HashMap } from "effect"
+import { Deferred, Effect, Exit, Fiber, FileSystem, HashMap } from "effect"
 import { TestClock } from "effect/testing"
 
 import { FakeProcesses } from "../fakes/fake-processes.ts"
@@ -26,8 +27,9 @@ describe.concurrent("Session", () => {
   const heldAdmission = () => {
     const reached = Deferred.makeUnsafe<void>()
     const go = Deferred.makeUnsafe<void>()
-    const checked = Deferred.makeUnsafe<boolean>()
-    const state = { armed: false, owner: "", inserted: false }
+    const contended = Deferred.makeUnsafe<void>()
+    const state = { armed: false, watched: "" }
+    const holders = new Map<string, number>()
 
     const options: TestOptions = {
       sessionStore: (sessionStore) => ({
@@ -39,35 +41,34 @@ describe.concurrent("Session", () => {
                 Effect.andThen(sessionStore.runByRequest(...args)),
               )
             : sessionStore.runByRequest(...args),
-        insertSession: (...args) =>
-          sessionStore.insertSession(...args).pipe(
-            Effect.tap(() =>
-              Effect.sync(() => {
-                state.inserted = state.armed
-              }),
-            ),
-          ),
-        othersLiveInDirectory: (id) =>
-          (state.armed && id === state.owner ? Deferred.succeed(checked, state.inserted) : Effect.void).pipe(
-            Effect.andThen(sessionStore.othersLiveInDirectory(id)),
-          ),
+      }),
+      sessionLocks: (locks) => ({
+        ...locks,
+        withLock: (key) => (effect) =>
+          Effect.suspend(() => {
+            if (state.armed && key === state.watched && (holders.get(key) ?? 0) > 0)
+              Deferred.doneUnsafe(contended, Exit.void)
+
+            return locks.withLock(key)(
+              Effect.sync(() => holders.set(key, (holders.get(key) ?? 0) + 1)).pipe(
+                Effect.andThen(effect),
+                Effect.ensuring(Effect.sync(() => holders.set(key, holders.get(key)! - 1))),
+              ),
+            )
+          }),
       }),
     }
 
     return {
       options,
-      arm: (owner: string) =>
+      arm: (directory: string) =>
         Effect.sync(() => {
           state.armed = true
-          state.owner = owner
+          state.watched = directoryLock(directory)
         }),
       reached: Deferred.await(reached),
       release: Deferred.succeed(go, undefined).pipe(Effect.asVoid),
-      checkedBeforeRelease: Deferred.await(checked).pipe(
-        Effect.as(true),
-        Effect.raceFirst(TestClock.withLive(Effect.sleep("1 second")).pipe(Effect.as(false))),
-      ),
-      sawBorrower: Deferred.await(checked),
+      contended: Deferred.await(contended).pipe(Effect.timeout("5 seconds"), TestClock.withLive),
     }
   }
 
@@ -94,7 +95,7 @@ describe.concurrent("Session", () => {
       }
 
       const held = borrowThroughExited ? heldThroughExited : heldThroughOwner
-      yield* held.arm(owner.id)
+      yield* held.arm((yield* owner.sessionStore.sessionDirectory(owner.id))!)
       const cwd = yield* processes.holdCwd()
       const split = yield* herdr.hold("open")
       const reset = Effect.all([cwd.release(), split.release(), held.release], { discard: true }).pipe(Effect.ignore)
@@ -105,13 +106,13 @@ describe.concurrent("Session", () => {
 
         yield* held.reached
         const archiving = yield* Effect.forkChild(owner.sessions.archive(owner.id))
-        yield* TestClock.adjust("30 seconds")
-        assert.isFalse(yield* held.checkedBeforeRelease, "archive read the directory's sessions during the admission")
+        yield* held.contended
         yield* held.release
         yield* cwd.reached
         yield* cwd.release()
         const archived = (yield* Fiber.join(archiving))!
-        assert.isTrue(yield* held.sawBorrower)
+        const borrower = (yield* sessionsInDirectory(owner.id)).find((s) => exitedAt(s) === null)!
+        assert.include(archived.reasons.join("\n"), borrower.id)
         assert.strictEqual(archived.worktree, "kept")
         assert.isTrue(yield* fs.exists(worktree))
         yield* split.release()
