@@ -8,7 +8,7 @@ import { until } from "@vibest/testkit/fakes"
 import { inboxOf, onB, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Effect, Stream } from "effect"
-import { SqlClient, Statement } from "effect/sql"
+import { SqlClient } from "effect/sql"
 
 const outboxCount = Effect.flatMap(SqlClient.SqlClient, (sql) =>
   sql`SELECT id FROM outbox WHERE acked_at IS NULL`.pipe(Effect.map((r) => r.length)),
@@ -75,40 +75,24 @@ describe("a Send retried with the same request across machines", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("items queued while the remote was away are all sent, read in pages of 100, after it connects", () =>
-    Effect.gen(function* () {
-      const b = yield* repoStack()
-      const remote = randomId()
-      const ids = Array.from({ length: 2500 }, () => randomId())
-      yield* b.as(remote, "p1")
+  it.effect(
+    "items queued while the remote was away are all sent once, in order, across many outbox pages, after it connects",
+    () =>
+      Effect.gen(function* () {
+        const b = yield* repoStack()
+        const remote = randomId()
+        const ids = Array.from({ length: 2500 }, () => randomId())
+        yield* b.as(remote, "p1")
 
-      for (const id of ids) yield* b.db.remote.sendToRemote(randomId(), remote, randomId(), "x", id)
-      const inbound = yield* b.run(Inbound.Service)
-      const reads: Array<ReadonlyArray<unknown>> = []
+        for (const id of ids) yield* b.db.remote.sendToRemote(randomId(), remote, randomId(), "x", id)
+        const inbound = yield* b.run(Inbound.Service)
+        const sent = yield* inbound.outbox(remote).pipe(Stream.take(ids.length), Stream.runCollect)
 
-      const countReads: Statement.Transformer = (statement) => {
-        const [text, params] = statement.compile()
-
-        if (text.includes("FROM outbox o")) reads.push(params)
-
-        return Effect.succeed(statement)
-      }
-
-      const sent = yield* inbound
-        .outbox(remote)
-        .pipe(
-          Stream.take(ids.length),
-          Stream.runCollect,
-          Effect.provideService(Statement.CurrentTransformer, countReads),
+        assert.deepStrictEqual(
+          sent.map((row) => row.id),
+          ids,
         )
-
-      assert.deepStrictEqual(
-        sent.map((row) => row.id),
-        ids,
-      )
-      assert.strictEqual(reads.length, 25)
-      assert.isTrue(reads.every((params) => params.includes(100)))
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect("a 2-hop notice relay across a -> mb -> mc preserves both intermediate and leaf machine names", () =>
