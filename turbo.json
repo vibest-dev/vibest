@@ -3,6 +3,7 @@
   "cacheMaxAge": "7d",
   "cacheMaxSize": "10GB",
   "globalDependencies": [
+    "mise.toml",
     "tools/tsconfig/base.json",
     "tools/tsconfig/neutral.json",
     "tools/tsconfig/web-globals.d.ts",

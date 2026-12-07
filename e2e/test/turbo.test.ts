@@ -3,16 +3,20 @@ import path from "node:path"
 
 const root = path.join(import.meta.dir, "../..")
 
-const inputsOf = (task: string) => {
-  const dry = Bun.spawnSync(["pnpm", "exec", "turbo", "run", "build", "--dry=json"], { cwd: root })
-  const text = dry.stdout.toString()
+const dryRun = () => {
+  const text = Bun.spawnSync(["pnpm", "exec", "turbo", "run", "build", "--dry=json"], { cwd: root }).stdout.toString()
 
-  const summary = JSON.parse(text.slice(text.indexOf("{"))) as {
+  return JSON.parse(text.slice(text.indexOf("{"))) as {
+    globalCacheInputs: { files: Record<string, string> }
     tasks: ReadonlyArray<{ taskId: string; inputs: Record<string, string> }>
   }
-
-  return Object.keys(summary.tasks.find((each) => each.taskId === task)!.inputs)
 }
+
+const inputsOf = (task: string) => Object.keys(dryRun().tasks.find((each) => each.taskId === task)!.inputs)
+
+test("every key holds the tool versions mise.toml pins", () => {
+  expect(Object.keys(dryRun().globalCacheInputs.files)).toContain("mise.toml")
+})
 
 test("the CLI build key holds the Rust toolchain and sources, not the integration tests cargo build never compiles", () => {
   const inputs = inputsOf("@vibest/cli#build")
