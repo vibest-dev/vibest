@@ -65,40 +65,50 @@ test("the agy and grok build keys hold the shared harness file writer", () => {
   expect(Object.keys(task("@vibest/harness-grok#build").inputs)).toContain("../../tools/harness-files.ts")
 })
 
-const lintedDirectories = () => {
-  const lintText = Bun.spawnSync(["pnpm", "exec", "turbo", "run", "lint", "--dry=json"], {
-    cwd: root,
-  }).stdout.toString()
+const lintText = Bun.spawnSync(["pnpm", "exec", "turbo", "run", "lint", "--dry=json"], { cwd: root }).stdout.toString()
 
-  const lint: { tasks: ReadonlyArray<{ package: string; directory: string; command: string }> } = JSON.parse(
-    lintText.slice(lintText.indexOf("{")),
-  )
+const lintTasks: ReadonlyArray<{ package: string; directory: string; command: string }> = JSON.parse(
+  lintText.slice(lintText.indexOf("{")),
+).tasks
 
-  return lint.tasks
-    .filter((each) => each.package !== "//" && each.command !== "<NONEXISTENT>")
-    .map((each) => `${each.directory}/`)
-}
+const linted = new Set(
+  lintTasks.flatMap((each) => (each.package !== "//" && each.command !== "<NONEXISTENT>" ? [each.directory] : [])),
+)
 
-const skippedByLintRoot = () => {
+const lintRootPatterns = () => {
   const scripts: Record<string, string> = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).scripts
 
-  return [...scripts["lint:root"]!.matchAll(/--ignore-pattern '([^']+)\/\*\*'/g)].map((match) => `${match[1]!}/`)
+  return [...scripts["lint:root"]!.matchAll(/--ignore-pattern '([^']+)'/g)].map((match) => match[1]!)
 }
 
-test("every file lint:root skips is linted by its workspace package's lint task", () => {
-  const linted = lintedDirectories()
-  const skipped = skippedByLintRoot()
+const holdsScripts = (directory: string): boolean =>
+  fs
+    .readdirSync(directory, { withFileTypes: true })
+    .some((entry) =>
+      entry.isDirectory()
+        ? entry.name !== "node_modules" && entry.name !== "dist" && holdsScripts(path.join(directory, entry.name))
+        : /\.[cm]?[jt]sx?$/.test(entry.name),
+    )
 
-  expect(skipped.length).toBeGreaterThan(0)
+test("lint:root skips only whole folders, and each is linted by its workspace package's lint task", () => {
+  const patterns = lintRootPatterns()
 
-  const files = Bun.spawnSync(["git", "ls-files", "*.[jt]s", "*.[cm][jt]s", "*.[jt]sx"], { cwd: root })
-    .stdout.toString()
-    .trim()
-    .split("\n")
+  expect(patterns.length).toBeGreaterThan(0)
+  expect(patterns.filter((pattern) => !/^[a-z0-9-]+(\/[a-z0-9-]+)?\/\*\*$/.test(pattern))).toEqual([])
 
-  expect(
-    files.filter(
-      (file) => skipped.some((prefix) => file.startsWith(prefix)) && !linted.some((prefix) => file.startsWith(prefix)),
-    ),
-  ).toEqual([])
+  const folders = patterns.map((pattern) => pattern.slice(0, -"/**".length))
+  const workspaces = new Set(lintTasks.flatMap((each) => (each.package === "//" ? [] : [each.directory])))
+
+  const uncovered = folders.flatMap((folder) =>
+    workspaces.has(folder)
+      ? linted.has(folder) || !holdsScripts(path.join(root, folder))
+        ? []
+        : [folder]
+      : fs
+          .readdirSync(path.join(root, folder), { withFileTypes: true })
+          .flatMap((entry) => (entry.isDirectory() ? [`${folder}/${entry.name}`] : []))
+          .filter((child) => holdsScripts(path.join(root, child)) && !linted.has(child)),
+  )
+
+  expect(uncovered).toEqual([])
 })
