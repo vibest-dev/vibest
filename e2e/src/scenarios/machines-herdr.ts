@@ -5,7 +5,8 @@ import { note } from "../../../tools/reap.ts"
 import type { Check } from "../check.ts"
 import { ask, delegatingModel, piDir } from "../fake-model.ts"
 import { binary, dbAt, expect, herdrPane, needs, runId, until, type World } from "../world.ts"
-import { cloneB, fakeSsh, noticesOf, sh, stopVibestd, subModel, vibestOn } from "./machines.ts"
+import { fakeSsh, sh } from "./fake-ssh.ts"
+import { cloneB, noticesOf, stopVibestd, subModel, vibestOn } from "./machines.ts"
 
 type Listed = {
   id: string
