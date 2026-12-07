@@ -41,6 +41,9 @@ shows them by number. `vibest run --issue <n>` puts the new session on the issue
 session is on no issue. `vibest issue get <n>` lists the issue's sessions the way `vibest ls --issue <n>` does, each with
 the issues it is on and its state. An artifact is `artifacts/<path>` or an http(s) URL: an absolute path or one that leaves
 `artifacts/` is refused.
+The local interface, which acts for the user and has no repository of its own, names the Project by its directory to
+list its issues or get one (`issue.list`, `issue.get` with `directory`) and to read its info (`project.info`); without
+a directory it is told the call needs a project, and a session that names a directory is refused.
 
 ## P11. Attention queue
 
@@ -49,6 +52,8 @@ so the queue holds one item per agent. Only the user can `vibest attention reply
 user's message and resolves the item. An agent can withdraw only its own item. An item also resolves when the user sends that agent a message or types into its terminal, when its issue
 becomes done or canceled, and when its agent is archived; `vibest attention ls --all` shows resolved items with
 when they were resolved.
+The local interface lists a Project's items and resolves them (`attention.list`, `attention.resolve`) by naming the
+Project's directory, as it does to reply.
 
 ## S14. Several repositories
 

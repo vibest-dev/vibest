@@ -876,14 +876,6 @@ pub struct AttentionOpenInput {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct AttentionResolveInput {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub all: Option<bool>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum AutomationAction {
     #[serde(rename = "prompt")]
@@ -3386,6 +3378,8 @@ pub enum AttentionListQueryAll {
 pub struct AttentionListQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub all: Option<AttentionListQueryAll>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
 }
 
 pub type AttentionListResponse = Vec<AttentionInfo>;
@@ -3394,7 +3388,15 @@ pub type AttentionOpenRequest = AttentionOpenInput;
 
 pub type AttentionOpenResponse = AttentionInfo;
 
-pub type AttentionResolveRequest = AttentionResolveInput;
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AttentionResolveRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub all: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
+}
 
 pub type AttentionResolveResponse = Vec<AttentionInfo>;
 
@@ -3720,6 +3722,8 @@ pub struct IntegrationOauthCompleteRequest {
 pub struct IssueListQuery {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub status: Option<IssueStatus>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
 }
 
 pub type IssueListResponse = Vec<IssueInfo>;
@@ -3727,6 +3731,12 @@ pub type IssueListResponse = Vec<IssueInfo>;
 pub type IssueCreateRequest = IssueCreateInput;
 
 pub type IssueCreateResponse = IssueInfo;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct IssueGetQuery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
+}
 
 pub type IssueGetResponse = IssueDetail;
 
@@ -4112,6 +4122,12 @@ pub struct ProjectCreateResponseFoldersItem {
 pub struct ProjectCreateResponse {
     pub directory: String,
     pub folders: Vec<ProjectCreateResponseFoldersItem>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProjectInfoQuery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub directory: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

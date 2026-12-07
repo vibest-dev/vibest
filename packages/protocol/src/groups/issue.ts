@@ -70,7 +70,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
     }),
   ),
   HttpApiEndpoint.get("issue.list", "/api/issue", {
-    query: { status: Schema.optional(Issue.Status) },
+    query: { status: Schema.optional(Issue.Status), directory: Schema.optional(Schema.String) },
     success: Schema.Array(Issue.Info),
     error: [Forbidden, NotInRepository],
   }).pipe(
@@ -80,11 +80,13 @@ const endpoints = HttpApiGroup.make("server.issue").add(
         output: "array",
         about: "This project's issues, by number",
         fields: { status: "Only issues with this status" },
+        hide: ["directory"],
       },
     }),
   ),
   HttpApiEndpoint.get("issue.get", "/api/issue/:ref", {
     params: refParam,
+    query: { directory: Schema.optional(Schema.String) },
     success: IssueDetail,
     error: [Forbidden, NotInRepository, Issue.NoSuchIssue, Issue.AmbiguousIssue, Issue.InvalidIssue],
   }).pipe(
@@ -95,6 +97,7 @@ const endpoints = HttpApiGroup.make("server.issue").add(
         about: "One issue, with its sessions listed as vibest ls --issue lists them",
         args: ["ref"],
         fields: { ref: { ...ISSUE_REF, nonEmpty: false } },
+        hide: ["directory"],
       },
     }),
   ),

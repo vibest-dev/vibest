@@ -42,13 +42,16 @@ export const AttentionHandler = HttpApiBuilder.group(VibestApi, "server.attentio
       )
       .handle("attention.resolve", ({ payload }) =>
         Effect.gen(function* () {
-          const project = yield* scope("attention.resolve")
+          const { directory, ...input } = payload
+          const project = yield* scope("attention.resolve", directory)
 
-          return yield* attention.resolve(project.id, payload, yield* actorOf)
+          return yield* attention.resolve(project.id, input, yield* actorOf)
         }),
       )
       .handle("attention.list", ({ query }) =>
-        scope("attention.list").pipe(Effect.flatMap((project) => attention.list(project.id, query.all === true))),
+        scope("attention.list", query.directory).pipe(
+          Effect.flatMap((project) => attention.list(project.id, query.all === true)),
+        ),
       )
   }),
 )

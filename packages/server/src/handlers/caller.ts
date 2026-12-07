@@ -102,7 +102,21 @@ export const make = Effect.gen(function* () {
       return here
     })
 
-  const scope = (method: MethodOf<"agent">) => agent(method).pipe(Effect.flatMap((c) => projectOf(c, method)))
+  const scope = (method: MethodOf<"agent">, directory?: string) =>
+    agent(method).pipe(
+      Effect.flatMap((c) =>
+        directory === undefined
+          ? projectOf(c, method)
+          : Predicate.isTagged(c, "Session")
+            ? Effect.fail(
+                new Forbidden({
+                  method,
+                  message: `${method} names no directory from a session; a session works in its own project`,
+                }),
+              )
+            : resolveAt(directory),
+      ),
+    )
 
   const machineFromCaller = (
     method: "session.launch" | "session.run",

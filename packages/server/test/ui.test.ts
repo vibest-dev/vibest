@@ -271,6 +271,54 @@ describe("local UI HTTP+SSE server", () => {
       }).pipe(Effect.provide(servedWithUi())),
   )
 
+  it.live("a user caller names the project by its directory for issues, attention and project info", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const info = Option.getOrThrow(yield* Ui.Service)
+        const repo = yield* makeRepository
+        const entry = yield* asEntry(yield* client, repo)
+        const issue = yield* entry["server.issue"]["issue.create"]({ payload: { title: "seen by the interface" } })
+        yield* entry["server.attention"]["attention.open"]({ payload: { summary: "pick one" } })
+
+        const headers = {
+          [TOKEN_HEADER]: info.token,
+          [PROTOCOL_HEADER]: String(PROTOCOL),
+        }
+
+        const ask = (method: string, path: string, body?: RequestBody) =>
+          httpReq(info.port, method, path, headers, body)
+
+        const at = `directory=${encodeURIComponent(repo)}`
+
+        const listed = yield* ask("GET", `/api/issue?${at}`)
+        assert.strictEqual(listed.status, 200, listed.body)
+        assert.deepStrictEqual(
+          (JSON.parse(listed.body) as ReadonlyArray<{ readonly id: string }>).map((row) => row.id),
+          [issue.id],
+        )
+
+        const got = yield* ask("GET", `/api/issue/${issue.number}?${at}`)
+        assert.strictEqual(got.status, 200, got.body)
+        assert.strictEqual((JSON.parse(got.body) as { readonly id: string }).id, issue.id)
+
+        const items = yield* ask("GET", `/api/attention?${at}`)
+        assert.strictEqual(items.status, 200, items.body)
+        assert.lengthOf(JSON.parse(items.body) as ReadonlyArray<unknown>, 1)
+
+        const resolved = yield* ask("POST", "/api/attention/resolve", { all: true, directory: repo })
+        assert.strictEqual(resolved.status, 200, resolved.body)
+        assert.lengthOf(JSON.parse(resolved.body) as ReadonlyArray<unknown>, 1)
+
+        const project = yield* ask("GET", `/api/project/info?${at}`)
+        assert.strictEqual(project.status, 200, project.body)
+
+        const nowhere = yield* ask("GET", "/api/issue")
+        assert.strictEqual(nowhere.status, 403)
+        assert.match(nowhere.body, /issue\.list needs a project/)
+      }),
+    ).pipe(Effect.provide(servedWithUi())),
+  )
+
   it.live("strips non-protocol headers and never mutates session integration state", () =>
     Effect.scoped(
       Effect.gen(function* () {
