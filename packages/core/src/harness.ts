@@ -506,7 +506,7 @@ export const warmUp = Effect.gen(function* () {
   yield* Effect.forEach(
     rows.filter((r) => r.problem === null),
     (r) => harness.models(r.harness, null),
-    { concurrency: "unbounded", discard: true },
+    { concurrency: 2, discard: true },
   )
 })
 

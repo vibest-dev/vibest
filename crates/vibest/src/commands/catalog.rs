@@ -34,7 +34,7 @@ struct ListedModel<'a> {
 struct Listed<'a> {
     harness: &'a str,
     #[serde(rename = "listedAt")]
-    listed_at: Option<f64>,
+    listed_at: Option<i64>,
     problem: Option<String>,
 }
 
@@ -78,7 +78,7 @@ fn build_models_output<'a>(answers: &'a [(String, Answer)]) -> ModelsOutput<'a> 
             Answer::Listed(listed) => {
                 harnesses.push(Listed {
                     harness,
-                    listed_at: Some(listed.listed_at),
+                    listed_at: Some(listed.listed_at as i64),
                     problem: listed.problem.clone(),
                 });
                 for model in &listed.models {
