@@ -34,6 +34,7 @@
     "@vibest/harness-agy#build": { "cache": false },
     "@vibest/harness-grok#build": { "cache": false },
     "@vibest/harness-pi#build": { "cache": false },
+    "@vibest/harness-opencode#build": { "cache": false },
     "typecheck": {
       "dependsOn": ["^typecheck"]
     },
