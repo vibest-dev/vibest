@@ -1,7 +1,3 @@
-/// <reference types="bun" />
-
-import fs from "node:fs/promises"
-
 import { Effect, FileSystem, Option, type PlatformError, Predicate } from "effect"
 
 const isDirectory = (files: FileSystem.FileSystem, target: string) =>
@@ -147,9 +143,7 @@ const removeIfEmpty = (files: FileSystem.FileSystem, dir: string): Effect.Effect
 
     const left = yield* files.readDirectory(dir).pipe(Effect.orElseSucceed(() => ["kept"]))
 
-    if (left.length === 0) {
-      yield* Effect.tryPromise({ try: () => fs.rmdir(dir), catch: () => undefined }).pipe(Effect.ignore)
-    }
+    if (left.length === 0) yield* files.remove(dir).pipe(Effect.ignore)
   })
 
 const reserve = (files: FileSystem.FileSystem, dir: string) =>
@@ -184,7 +178,7 @@ const keepDirectoryBeside = (files: FileSystem.FileSystem, src: string, dest: st
     )
 
     if (!moved) {
-      yield* Effect.tryPromise({ try: () => fs.rmdir(side), catch: () => undefined }).pipe(Effect.ignore)
+      yield* files.remove(side).pipe(Effect.ignore)
 
       return
     }
