@@ -47,6 +47,14 @@
     },
     "@vibest/harness-pi#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
     "@vibest/harness-opencode#build": { "dependsOn": ["^build"], "outputs": ["dist/**"] },
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json", "$TURBO_ROOT$/tools/oxlint/**"],
+      "outputs": []
+    },
+    "//#lint:root": {
+      "inputs": ["$TURBO_DEFAULT$", "!crates/**", "!docs/**", "!**/*.md"],
+      "outputs": []
+    },
     "typecheck": {
       "dependsOn": ["^typecheck"]
     },
