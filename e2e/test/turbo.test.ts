@@ -38,6 +38,13 @@ const workspaceImports = (directory: string) => {
   return names
 }
 
+test("rust-toolchain.toml pins the Rust that mise.toml pins", () => {
+  const toml = (file: string) =>
+    Bun.TOML.parse(fs.readFileSync(path.join(root, file), "utf8")) as Record<string, Record<string, string>>
+
+  expect(toml("rust-toolchain.toml").toolchain!.channel).toBe(toml("mise.toml").tools!.rust!)
+})
+
 test("every key holds the tool versions mise.toml pins", () => {
   expect(Object.keys(dry.globalCacheInputs.files)).toContain("mise.toml")
 })
