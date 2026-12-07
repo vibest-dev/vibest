@@ -185,7 +185,7 @@ export const withSession = <A, E, R>(
     started.add(name)
 
     const child = childProcess.spawn("herdr", ["--session", name, "server"], {
-      env: herdrChildEnv(),
+      env: { ...herdrChildEnv(), SHELL: "/bin/sh" },
       detached: true,
       stdio: "ignore",
     })

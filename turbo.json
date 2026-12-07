@@ -9,7 +9,8 @@
     "tools/tsconfig/neutral.json",
     "tools/tsconfig/web-globals.d.ts",
     "packages/testkit/src/**",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "tools/failed-tests.ts"
   ],
   "tasks": {
     "build": {

@@ -6,7 +6,7 @@ import path from "node:path"
 import { detectPlatformTarget } from "@vibest/cli/platform-target"
 import { Predicate, type Schema } from "effect"
 
-import { alive, commandOf, note } from "../../tools/reap.ts"
+import { alive, commandOf, note, startedAt } from "../../tools/reap.ts"
 import { entryModel, entryRunMessage, nextEntryRun } from "./fake-model.ts"
 import { herdrConfigSessions, removeStoppedSession, sessionNamesForWorld, worldTmpBase } from "./runner/cleanup.ts"
 import { vibestd } from "./world-http.ts"
@@ -526,20 +526,25 @@ export class World {
   private async noteServer(home: string | undefined) {
     if (home === undefined) return
     const text = await fsPromises.readFile(path.join(home, "vibestd.pid"), "utf8").catch(() => "")
-    let parsed: { pid?: Schema.Json; command?: Schema.Json }
+    let parsed: { pid?: Schema.Json; startedAt?: Schema.Json }
 
     try {
-      parsed = JSON.parse(text) as { pid?: Schema.Json; command?: Schema.Json }
+      parsed = JSON.parse(text) as { pid?: Schema.Json; startedAt?: Schema.Json }
     } catch {
       return
     }
 
-    if (!Predicate.isNumber(parsed.pid) || !Array.isArray(parsed.command) || this.servers.get(home) === parsed.pid)
+    if (
+      !Predicate.isNumber(parsed.pid) ||
+      !Predicate.isNumber(parsed.startedAt) ||
+      this.servers.get(home) === parsed.pid
+    )
       return
-    const marker = parsed.command.filter(Predicate.isString).join(" ")
+    const command = commandOf(parsed.pid).trim()
+    const lead = parsed.startedAt - Date.parse(startedAt(parsed.pid))
 
-    if (marker === "" || !commandOf(parsed.pid).includes(marker)) return
-    note(parsed.pid, marker, this.root)
+    if (command === "" || !(lead > -1_000 && lead < 60_000)) return
+    note(parsed.pid, command, this.root)
     this.servers.set(home, parsed.pid)
   }
 
