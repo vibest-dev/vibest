@@ -707,44 +707,60 @@ describe("vibest run --machine and remote sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     )
 
-    it.effect("a session mb fails on with a defect stays waiting and does not hold back the other sessions on mb", () =>
-      Effect.gen(function* () {
-        const { net, a, b, asEntry } = yield* twoMachines({
-          b: {
-            sessionStore: (store) => ({
-              ...store,
-              insertSession: (row, ...rest) =>
-                row.name === "broken" ? Effect.die("a store constraint") : store.insertSession(row, ...rest),
-            }),
-          },
-        })
+    it.effect(
+      "a session mb fails on with a defect stays waiting with its sends held, and holds back nothing else on mb",
+      () =>
+        Effect.gen(function* () {
+          const defect = { on: true }
 
-        yield* away(net, a)
+          const { net, a, b, asEntry } = yield* twoMachines({
+            b: {
+              sessionStore: (store) => ({
+                ...store,
+                insertSession: (row, ...rest) =>
+                  defect.on && row.name === "broken"
+                    ? Effect.die("a store constraint")
+                    : store.insertSession(row, ...rest),
+              }),
+            },
+          })
 
-        const run = (name: string) =>
-          asEntry(
-            a.raw["server.session"]["session.run"]({
-              payload: { agent: "general", machine: "mb", prompt: "x", name, callerEnv: {} },
-            }),
-          )
+          yield* away(net, a)
 
-        const broken = yield* run("broken")
-        const fine = yield* run("fine")
-        net.route("b-host", b.layout.socket)
-        yield* untilVirtual(b.run(inboxOf(onB(fine.id))), (rows) => rows.length === 1)
+          const run = (name: string) =>
+            asEntry(
+              a.raw["server.session"]["session.run"]({
+                payload: { agent: "general", machine: "mb", prompt: "x", name, callerEnv: {} },
+              }),
+            )
 
-        const sending = yield* Effect.forkChild(
-          asEntry(a.raw["server.session"]["session.send"]({ params: { id: fine.id }, payload: { message: "m1" } })),
-        )
+          const send = (id: string, message: string) =>
+            asEntry(a.raw["server.session"]["session.send"]({ params: { id }, payload: { message } }))
 
-        yield* untilVirtual(b.run(inboxOf(onB(fine.id))), (rows) => rows.length === 2)
-        const sent = yield* Fiber.join(sending)
+          const broken = yield* run("broken")
+          const fine = yield* run("fine")
+          net.route("b-host", b.layout.socket)
+          yield* untilVirtual(b.run(inboxOf(onB(fine.id))), (rows) => rows.length === 1)
 
-        assert.isUndefined(sent.notes?.find((note) => note.message.startsWith("held for mb")))
+          const toFine = yield* Effect.forkChild(send(fine.id, "m1"))
 
-        const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ query: {} }))
-        assert.strictEqual(listed.sessions.find((row) => row.id === broken.id)?.state, "waiting for machine")
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+          assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, fine.id), (sent) => sent.length === 1), ["m1"])
+          assert.isUndefined((yield* Fiber.join(toFine)).notes?.find((note) => note.message.startsWith("held for mb")))
+
+          const toBroken = yield* send(broken.id, "m2")
+
+          assert.include(toBroken.notes?.[0]?.message, `held for mb: ${broken.id} is not on mb yet`)
+          yield* send(fine.id, "m3")
+          assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, fine.id), (sent) => sent.length === 2), ["m1", "m3"])
+
+          const listed = yield* asEntry(a.raw["server.session"]["session.list"]({ query: {} }))
+
+          assert.strictEqual(listed.sessions.find((row) => row.id === broken.id)?.state, "waiting for machine")
+          defect.on = false
+          yield* away(net, a)
+          net.route("b-host", b.layout.socket)
+          assert.deepStrictEqual(yield* untilVirtual(sendsOn(b, broken.id), (sent) => sent.length === 1), ["m2"])
+        }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     )
 
     it.effect("a send to a session that still waits for mb while mb reconnects is held, not refused", () =>
