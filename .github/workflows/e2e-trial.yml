@@ -36,64 +36,11 @@ jobs:
       - run: pnpm install --frozen-lockfile --prefer-offline
       - run: pnpm run build
       - run: tar -cf cli-build.tar packages/cli/dist packages/cli/harnesses
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cli-build
           path: cli-build.tar
           retention-days: 3
-
-  probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    env:
-      SHELL: /bin/zsh
-    steps:
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26.13.0
-      - name: zsh
-        if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q zsh lsof && sudo ln -sf /usr/bin/zsh /bin/zsh || true
-      - name: grok
-        run: |
-          curl -fsSL https://x.ai/cli/install.sh | bash || echo "grok install failed"
-          ls ~/.grok/bin || true
-          ~/.grok/bin/grok --version || true
-          timeout 60 ~/.grok/bin/grok models </dev/null; echo "grok models exit $?"
-      - name: agy
-        run: |
-          curl -fsSL https://antigravity.google/cli/install.sh | bash || echo "agy install failed"
-          ~/.local/bin/agy --version || true
-          timeout 60 ~/.local/bin/agy --output-format json models </dev/null; echo "agy models exit $?"
-      - name: rex
-        if: runner.os == 'macOS'
-        run: |
-          brew install --cask rex-app || echo "rex install failed"
-          ls -la /Applications | grep -i rex || true
-          B="/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
-          ls -la "$B" || true
-          "$B" version || true
-      - name: claude
-        run: |
-          npm install -g @anthropic-ai/claude-code@2.1.337
-          claude --version
-      - name: pi opencode
-        run: |
-          npm install -g @earendil-works/pi-coding-agent@1.8.0 @opencode/cli@2.4.5
-          pi --version; opencode --version
-      - name: herdr hc
-        run: |
-          mkdir -p ~/.local/bin
-          os=$(uname -s | tr A-Z a-z | sed s/darwin/macos/); arch=$(uname -m | sed s/arm64/aarch64/)
-          curl -fsSL -o ~/.local/bin/herdr https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-$os-$arch
-          chmod +x ~/.local/bin/herdr
-          ~/.local/bin/herdr --version
-          curl -fsSL https://releases.herdr.dev/core/install.sh | HC_VERSION=0.1.23 sh
-          ~/.local/bin/hc --version
 
   e2e:
     needs: build
@@ -126,9 +73,9 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
-      - run: sudo apt-get update -q && sudo apt-get install -y -q zsh lsof && sudo ln -sf /usr/bin/zsh /bin/zsh
+      - run: sudo apt-get update -q && sudo apt-get install -y -q zsh lsof
       - run: pnpm install --frozen-lockfile --prefer-offline
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: cli-build
       - run: tar -xf cli-build.tar && rm cli-build.tar
@@ -139,7 +86,7 @@ jobs:
           curl -fsSL -o ~/.local/bin/herdr https://github.com/herdrdev/herdr/releases/download/v0.9.5/herdr-linux-x86_64
           chmod +x ~/.local/bin/herdr
           curl -fsSL https://releases.herdr.dev/core/install.sh | HC_VERSION=0.1.23 sh
-          curl -fsSL https://x.ai/cli/install.sh | bash || true
+          curl -fsSL https://x.ai/cli/unified/install.sh | bash -s 2.0.13
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           echo "$HOME/.local/npm/bin" >> "$GITHUB_PATH"
           echo "$HOME/.grok/bin" >> "$GITHUB_PATH"
@@ -149,7 +96,7 @@ jobs:
           zsh -l -i -c 'command -v herdr hc pi claude opencode grok node bun'
       - run: pnpm e2e ${{ matrix.areas }}
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-evidence-${{ strategy.job-index }}
           path: e2e/evidence
