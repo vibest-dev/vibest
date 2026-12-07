@@ -209,7 +209,7 @@ export {
 
 export const pingOf = (socket: string) =>
   Effect.gen(function* () {
-    for (let attempt = 0; attempt < 40; attempt++) {
+    for (let attempt = 0; attempt < 160; attempt++) {
       const ping = yield* readPing(socket)
 
       if (Option.isSome(ping)) return ping.value
