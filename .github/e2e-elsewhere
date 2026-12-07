@@ -5,6 +5,7 @@ RX2 all needs Rex, a macOS app: ci.yml's e2e · rex runs it on macOS; release.ym
 RX5 all needs Rex, a macOS app: ci.yml's e2e · rex runs it on macOS; release.yml has no macOS E2E job
 H19-rex all needs Rex, a macOS app: ci.yml's e2e · rex runs it on macOS; release.yml has no macOS E2E job
 H19-hc all a send right after vibest interrupt is often lost on the runners (2 of 7 runs, 2026-12-07): a suspected product defect, to be decided (I-135)
+G16 all races vibestd's plugin reload: a reload between the folder move and the vibest.json write drops the plugin and sets it up again (twice in 17 CI runs, 2026-12-07); whether set-up-once must hold across that gap is to be decided (I-135)
 U18-npm ci installs the npm tarballs pnpm verify packs: release.yml's verify legs run it
 U18-npm-prefix ci installs the npm tarballs pnpm verify packs: release.yml's verify legs run it
 U18-pnpm ci installs the npm tarballs pnpm verify packs: release.yml's verify legs run it
