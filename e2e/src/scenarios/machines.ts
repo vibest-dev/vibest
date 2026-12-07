@@ -9,6 +9,7 @@ import { ask, delegatingModel, type Message, piDir, sendOrReply, text, toolCall 
 import { type HarnessInfo } from "../harness-info.ts"
 import { alive, binary, dbAt, expect, fail, needs, row, until, vibestdWatchEvents, type World } from "../world.ts"
 import { configurePlugins } from "../world/plugins.ts"
+import { fakeSsh, sh, sshChildren } from "./fake-ssh.ts"
 
 type Machine = { name: string; id: string; state: string; reason?: string }
 
@@ -45,36 +46,6 @@ const plausible = (load: MachineLoad | undefined) =>
 type MachineView = {
   runtimes?: Array<{ kind: string; status: string; here: { visible: boolean; as?: string; note?: string } }>
 }
-
-export const sh = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
-
-export const fakeSsh = (root: string, exports: string, empty: string) =>
-  [
-    "#!/bin/sh",
-    `[ "$1" = -G ] && { [ "$3" = gh-shop ] && echo "hostname Example.com" || echo "hostname $3"; exit 0; }`,
-    `printf '%s\\n' "$*" >> ${sh(path.join(root, "ssh.log"))}`,
-    `echo $$ >> ${sh(path.join(root, "ssh.pids"))}`,
-    `[ -e ${sh(path.join(root, "down"))} ] && { echo "ssh: connect to host b-host port 22: Connection refused" >&2; exit 255; }`,
-    "host=",
-    "while [ $# -gt 0 ]; do",
-    '  case "$1" in',
-    "    -O) exit 0;;",
-    "    -[bcDEeFIiJLlmopQRSWw]) shift 2;;",
-    "    -[bcDEeFIiJLlmopQRSWw]*) shift;;",
-    '    --) shift; [ -z "$host" ] && { host=$1; shift; }; break;;',
-    "    -*) shift;;",
-    '    *) [ -n "$host" ] && break; host=$1; shift;;',
-    "  esac",
-    "done",
-    'command="$*"',
-    'case "$host" in',
-    `  *refused-host*) echo "ssh: connect to host refused-host port 22: Connection refused" >&2; exit 255;;`,
-    `  *bare-host*) exec env -i HOME=${sh(empty)} PATH=/usr/bin:/bin sh -c "$command";;`,
-    `  *self-host*) exec sh -c "$command";;`,
-    "esac",
-    `exec env ${exports} sh -c "$command"`,
-    "",
-  ].join("\n")
 
 export const subModel = () => {
   const held = new Map<string, () => void>()
@@ -365,10 +336,10 @@ export const setup = async (
   const machineState = async () => (JSON.parse(await okA(["machine", "ls"])) as Array<Machine>)[0]?.state
 
   const cut = async () => {
-    const pids = (await fs.readFile(path.join(w.root, "ssh.pids"), "utf8")).trim().split("\n").map(Number)
+    const pids = await sshChildren(w.root)
     await fs.writeFile(path.join(w.root, "down"), "")
 
-    for (const pid of pids) if (alive(pid) && commandOf(pid).includes("vibest")) process.kill(pid, "SIGKILL")
+    for (const pid of pids) process.kill(pid, "SIGKILL")
     await until("mb not connected", async () => (await machineState()) !== "connected", 30_000)
   }
 
@@ -661,10 +632,10 @@ const checks: ReadonlyArray<Check> = [
 
         const second = await s.run("heldtwo")
         await until("B's model got the second task", () => s!.subs.asked("heldtwo"), 120_000)
-        const pids = (await fs.readFile(path.join(w.root, "ssh.pids"), "utf8")).trim().split("\n").map(Number)
+        const pids = await sshChildren(w.root)
         await fs.writeFile(path.join(w.root, "down"), "")
 
-        for (const pid of pids) if (alive(pid) && commandOf(pid).includes("vibest")) process.kill(pid, "SIGKILL")
+        for (const pid of pids) process.kill(pid, "SIGKILL")
         await until(
           "mb not connected in A's ls",
           async () =>
