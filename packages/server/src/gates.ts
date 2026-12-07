@@ -141,7 +141,7 @@ export const checkProtocol = (sessionStore: SessionStore.Interface, read: Read, 
           protocol: GENERATION,
           version,
           message: `the calling machine speaks generation ${generation ?? "none"}, this vibestd ${version} speaks generation ${GENERATION}`,
-          action: "vibest machine update",
+          action: "vibest update",
         },
       }
     }

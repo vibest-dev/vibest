@@ -79,7 +79,7 @@ Exposure:
 
 `vibest machine add <name> <ssh target>` (user only) connects once, with a 30 s limit: `Ping` (the generation must be
 this one, else `MachineIncompatible` "<name> runs vibest <v> (generation <n>, this machine <m>); <advice>", the advice
-naming the older side: `run vibest machine update <name>`, `update this machine`, or `install one release on both
+naming the older side: `run vibest update on <name>`, `update this machine`, or `install one release on both
 machines`), then
 `Remote.Hello`. Only then is the `machine` row inserted, with B's identity id, and that first connection becomes the
 supervised one (add dials once); a failure records nothing. It is refused when B answers this vibestd's

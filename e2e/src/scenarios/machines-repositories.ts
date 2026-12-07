@@ -116,7 +116,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M12",
     title:
-      "a B on another release: A shows it incompatible naming the side to update (this machine when B is newer, vibest machine update mb when B is older), run --machine answers with the id and that note and waits, B starts nothing, and once B runs this release A connects again by itself and the session starts there",
+      "a B on another release: A shows it incompatible naming the side to update (this machine when B is newer, vibest update on mb when B is older), run --machine answers with the id and that note and waits, B starts nothing, and once B runs this release A connects again by itself and the session starts there",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -160,12 +160,12 @@ const checks: ReadonlyArray<Check> = [
         await shown("update this machine")
 
         await bRuns(olderBin)
-        await shown("run vibest machine update mb")
+        await shown("run vibest update on mb")
 
         const ran = await w.viaEntry(["run", "--machine", "mb", "pi", "--", "mold"], { env: s.aEnv, asIs: true })
         const printed = JSON.parse(ran.stdout || "{}") as { id?: string; notes?: Array<string> }
         expect(
-          ran.code === 0 && printed.notes?.some((n) => n.includes("run vibest machine update mb")) === true,
+          ran.code === 0 && printed.notes?.some((n) => n.includes("run vibest update on mb")) === true,
           `run --machine to an older mb: ${ran.code} ${ran.stdout}${ran.stderr}`,
         )
         const waiting = await s.listedOnA(printed.id!)

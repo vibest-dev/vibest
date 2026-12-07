@@ -49,6 +49,8 @@ export type ListScope =
 
 export const ListScope = Data.taggedEnum<ListScope>()
 
+class SyncRefused extends Data.TaggedError("SyncRefused")<{ readonly message: string }> {}
+
 export type Links = {
   readonly from: ReadonlyArray<string>
   readonly to: ReadonlyArray<string>
@@ -211,8 +213,8 @@ const make = Effect.gen(function* () {
         client["server.remote"]["remote.sessionSync"]({ payload }),
       ).pipe(
         Effect.catchTags({
-          Forbidden: (e) => Effect.fail(new MachineFailed({ message: e.message })),
-          NoSuchSession: (e) => Effect.fail(new MachineFailed({ message: e.message })),
+          Forbidden: (e) => Effect.fail(new SyncRefused({ message: e.message })),
+          NoSuchSession: (e) => Effect.fail(new SyncRefused({ message: e.message })),
         }),
       )
     })
@@ -269,7 +271,11 @@ const make = Effect.gen(function* () {
   const push = (machine: string, id: string, extra?: RemotePort.SyncExtra) =>
     sending.withLock(machine)(
       (extra?.archived === true ? dropHeldTo(machine, id, `${id} was archived`) : Effect.void).pipe(
-        Effect.andThen(pushNow(machine, id, extra)),
+        Effect.andThen(
+          pushNow(machine, id, extra).pipe(
+            Effect.catchTag("SyncRefused", (e) => Effect.fail(new MachineFailed({ message: e.message }))),
+          ),
+        ),
         Effect.tap((answer) =>
           extra?.handoff === undefined && extra?.archived !== true ? settle(machine, id, answer) : Effect.void,
         ),
@@ -288,11 +294,16 @@ const make = Effect.gen(function* () {
 
           yield* pushNow(machine, id).pipe(
             Effect.flatMap((answer) => settle(machine, id, answer)),
-            Effect.catchTag("MachineFailed", (e) =>
-              Effect.logWarning(
-                `${machine} did not take session ${id}; it is sent again on the next connection: ${e.message}`,
-              ),
-            ),
+            Effect.catchTags({
+              SyncRefused: (e) =>
+                Effect.logWarning(`${machine} refused session ${id}: ${e.message}`).pipe(
+                  Effect.andThen(refuse(machine, id, e.message)),
+                ),
+              MachineFailed: (e) =>
+                Effect.logWarning(
+                  `${machine} did not take session ${id}; it is sent again on the next connection: ${e.message}`,
+                ),
+            }),
           )
         }
 

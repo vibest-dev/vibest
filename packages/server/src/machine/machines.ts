@@ -116,7 +116,7 @@ export const advice = (name: string, theirs: string, here: string) => {
   const order = compareVersions(theirs, here)
 
   return order < 0
-    ? `run vibest machine update ${name}`
+    ? `run vibest update on ${name}`
     : order > 0
       ? "update this machine (vibest update)"
       : "install one release on both machines"
