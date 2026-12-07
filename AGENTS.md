@@ -28,7 +28,7 @@ there, they run locally. A pull request's full E2E is CI's; locally, run the che
 (`pnpm e2e <area|id>`).
 
 Unit tests run no git: they state the repository facts they need on the in-memory `FakeGit`
-(`packages/testkit/src/fake-git.ts`). The exceptions are `packages/core/test/git.test.ts`, which tests the live `Git`
+(`packages/core/fakes/fake-git.ts`). The exceptions are `packages/core/test/git.test.ts`, which tests the live `Git`
 layer against real git with its own `HOME` and identity, `e2e/test/release-build.test.ts`, which reads this checkout's
 git, and the live herdr tests
 `packages/runtime-herdr/test/runtime-herdr-subagent.test.ts`, `runtime-herdr-entry.test.ts`, `runtime-herdr-contract.test.ts` and `runtime-herdr-close.test.ts`, which are skipped without herdr

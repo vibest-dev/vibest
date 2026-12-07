@@ -182,6 +182,7 @@ try {
       "./host": null,
       "./promise/adapter": null,
       "./testing": null,
+      "./fakes/*": null,
     },
     publishConfig: pkg.publishConfig,
     ...(Object.keys(remainingDeps).length > 0 ? { dependencies: remainingDeps } : undefined),

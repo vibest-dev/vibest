@@ -187,7 +187,7 @@ modules' names, except a domain facade re-exporting its own domain, see below).
 
 Top-level `skills/` (`@vibest/skills`) holds the builtin Agent Skills (`core`, `delegate`, `mcp`, `pipeline`); platform packages (`@vibest/cli-<os>-<cpu>[-musl]`) are generated dynamically at pack time by `packages/cli/script/pack.ts`.
 
-**Dependencies.** What each package's `src` may import of the workspace is one map in `tools/oxlint/package-imports.mjs`;
+**Dependencies.** What each package's `src` may import of the workspace is one map in `tools/oxlint/imports/package-imports.mjs`;
 oxlint's `vibest/package-imports` enforces it: it checks static
 imports, re-exports, dynamic `import()` and type queries (`import("…").T`) in each package's `src`, refuses a relative
 path that leaves the package. Bun stays behind `platform/` directories, `bun.ts` / `*.bun.ts` adapters and `packages/platform-bun`

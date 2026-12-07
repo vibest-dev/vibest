@@ -6,8 +6,9 @@ import util from "node:util"
 import type { BunPlugin } from "bun"
 
 import pkg from "../package.json" with { type: "json" }
-import { packDirectoryArchive } from "../src/assets-archive.ts"
+import { packFiles } from "../src/assets-archive.ts"
 import { detectPlatformTarget, PLATFORM_TARGETS, type PlatformTarget } from "../src/platform-target.ts"
+import { skillFiles } from "./skill-files.ts"
 
 const cliDir = path.dirname(import.meta.dir)
 const repoDir = path.resolve(cliDir, "../..")
@@ -70,12 +71,6 @@ export const buildRustEntrypoint = (outfile: string, target?: PlatformTarget): n
   return 0
 }
 
-const SIGNALS: ReadonlyArray<readonly [NodeJS.Signals, number]> = [
-  ["SIGHUP", 1],
-  ["SIGINT", 2],
-  ["SIGTERM", 15],
-]
-
 const EXEC_ARGV = ["--smol", "--use-system-ca", "--no-warnings", "--"]
 
 export const prepareAssetsArchive = (harnessesDir?: string, prebuilt = false) => {
@@ -99,15 +94,27 @@ export const prepareAssetsArchive = (harnessesDir?: string, prebuilt = false) =>
       }
     }
 
-    const archive = packDirectoryArchive([
-      { prefix: "harnesses", dir: targetHarnessesDir },
-      { prefix: "skills", dir: path.join(repoDir, "skills") },
+    const harnessFiles = fs
+      .readdirSync(targetHarnessesDir, { recursive: true, encoding: "utf8" })
+      .map((rel) => rel.split(path.sep).join("/"))
+      .filter((rel) => fs.statSync(path.join(targetHarnessesDir, rel)).isFile())
+
+    const archive = packFiles([
+      ...harnessFiles.map((rel) => ({ path: `harnesses/${rel}`, file: path.join(targetHarnessesDir, rel) })),
+      ...skillFiles().map(({ rel, file }) => ({ path: `skills/${rel}`, file })),
     ])
 
-    const archivePath = path.join(stageDir, "vibest-assets.bin")
-    fs.writeFileSync(archivePath, archive)
+    const hash = new Bun.CryptoHasher("sha256").update(archive).digest("hex").slice(0, 16)
+    const archivePath = path.join(cliDir, "dist", `vibest-assets-${hash}.bin`)
+    fs.mkdirSync(path.dirname(archivePath), { recursive: true })
+    const tmp = `${archivePath}.${process.pid}.tmp`
+    fs.writeFileSync(tmp, archive)
+    fs.renameSync(tmp, archivePath)
 
-    return { archivePath, cleanup: () => fs.rmSync(stageDir, { recursive: true, force: true }) }
+    return {
+      archivePath,
+      cleanup: () => fs.rmSync(stageDir, { recursive: true, force: true }),
+    }
   } catch (error) {
     fs.rmSync(stageDir, { recursive: true, force: true })
     throw error
@@ -140,7 +147,6 @@ interface CompileOptions {
   readonly out: string
   readonly archivePath: string
   readonly bytecode: boolean
-  readonly bytecodeOrder?: ReadonlyArray<string> | undefined
   readonly jitPolicy?: number | undefined
   readonly target?: Bun.Build.CompileTarget | undefined
 }
@@ -148,7 +154,6 @@ interface CompileOptions {
 type CompileObject = Exclude<NonNullable<Bun.BuildConfig["compile"]>, boolean | Bun.Build.CompileTarget>
 
 type ExtendedCompileOptions = CompileObject & {
-  bytecodeOrder?: Array<string>
   jitPolicy?: number
 }
 
@@ -165,8 +170,6 @@ const compileBinary = async (options: CompileOptions): Promise<number> => {
   }
 
   if (options.target) compile.target = options.target
-
-  if (options.bytecodeOrder && options.bytecodeOrder.length > 0) compile.bytecodeOrder = [...options.bytecodeOrder]
 
   if (options.jitPolicy !== undefined) compile.jitPolicy = options.jitPolicy
 
@@ -191,51 +194,6 @@ const compileBinary = async (options: CompileOptions): Promise<number> => {
   return 0
 }
 
-const isolatedEnv = (pgoHome: string) =>
-  Object.fromEntries([
-    ...Object.entries(process.env).filter(
-      ([key, value]) => value !== undefined && !key.startsWith("VIBEST_") && key !== "BUN_BYTECODE_ORDER_OUT",
-    ),
-    ["VIBEST_HOME", pgoHome],
-  ])
-
-const readServerPid = (pgoHome: string): number | undefined => {
-  const pidFile = path.join(pgoHome, "vibestd.pid")
-
-  if (!fs.existsSync(pidFile)) return undefined
-
-  const match = /"pid"\s*:\s*(\d+)/.exec(fs.readFileSync(pidFile, "utf8"))
-
-  return match ? Number(match[1]) : undefined
-}
-
-const stopTempServer = (pgoHome: string) => {
-  const pid = readServerPid(pgoHome)
-
-  if (pid === undefined) return
-
-  try {
-    process.kill(pid, "SIGTERM")
-  } catch {
-    return
-  }
-
-  for (let i = 0; i < 60; i++) {
-    try {
-      process.kill(pid, 0)
-      Bun.sleepSync(50)
-    } catch {
-      return
-    }
-  }
-
-  try {
-    process.kill(pid, "SIGKILL")
-  } catch {
-    return
-  }
-}
-
 export const buildBinaries = async (
   jobs: ReadonlyArray<BuildJob>,
   options: {
@@ -248,149 +206,19 @@ export const buildBinaries = async (
   const { archivePath } = prepared
 
   try {
-    if (options.noBytecode) {
-      for (const job of jobs) {
-        const code = await compileBinary({
-          out: path.resolve(cliDir, job.outfile),
-          archivePath,
-          bytecode: false,
-          target: job.target,
-        })
-
-        if (code !== 0) return code
-      }
-
-      return 0
-    }
-
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "vpgo-"))
-    const pgoHome = path.join(tempDir, "h")
-    fs.mkdirSync(pgoHome, { recursive: true })
-
-    let activeChild: Bun.Subprocess | undefined
-    let cleaned = false
-
-    const cleanup = () => {
-      if (cleaned) return
-      cleaned = true
-      stopTempServer(pgoHome)
-      fs.rmSync(tempDir, { recursive: true, force: true })
-    }
-
-    const handlers = SIGNALS.map(([signal, code]) => {
-      const handler = () => {
-        try {
-          activeChild?.kill(signal)
-        } catch {}
-
-        cleanup()
-        prepared.cleanup()
-        process.exit(128 + code)
-      }
-
-      process.on(signal, handler)
-
-      return [signal, handler] as const
-    })
-
-    try {
-      const probeBin = path.join(tempDir, "vibest-probe")
-
-      const probeExit = await compileBinary({
-        out: probeBin,
+    for (const job of jobs) {
+      const code = await compileBinary({
+        out: path.resolve(cliDir, job.outfile),
         archivePath,
-        bytecode: true,
+        bytecode: !options.noBytecode,
+        jitPolicy: options.noBytecode ? undefined : 100,
+        target: job.target,
       })
 
-      if (probeExit !== 0) return probeExit
-
-      const baseEnv = isolatedEnv(pgoHome)
-      const fgOrderFile = path.join(tempDir, "order-foreground.txt")
-
-      const fgProc = Bun.spawn([probeBin], {
-        cwd: tempDir,
-        env: { ...baseEnv, BUN_BYTECODE_ORDER_OUT: fgOrderFile },
-        stdin: "ignore",
-        stdout: "ignore",
-        stderr: "pipe",
-      })
-
-      activeChild = fgProc
-
-      try {
-        const sockPath = path.join(pgoHome, "vibest.sock")
-        const deadline = Date.now() + 15_000
-
-        while (Date.now() < deadline && !fs.existsSync(sockPath) && fgProc.exitCode === null) {
-          await Bun.sleep(50)
-        }
-
-        if (fgProc.exitCode !== null) {
-          const stderr = await new Response(fgProc.stderr).text()
-          process.stderr.write(`PGO probe \`vibestd\` exited early (${fgProc.exitCode}):\n${stderr}`)
-
-          return fgProc.exitCode === 0 ? 1 : fgProc.exitCode
-        }
-
-        if (!fs.existsSync(sockPath)) {
-          try {
-            fgProc.kill("SIGKILL")
-          } catch {}
-
-          const [, stderr] = await Promise.all([fgProc.exited, new Response(fgProc.stderr).text()])
-
-          process.stderr.write(`PGO probe \`vibestd\` timed out waiting for ${sockPath}:\n${stderr}`)
-
-          return 1
-        }
-
-        fgProc.kill("SIGTERM")
-
-        const killTimer = setTimeout(() => {
-          try {
-            fgProc.kill("SIGKILL")
-          } catch {}
-        }, 5_000)
-
-        let result: readonly [number, string]
-
-        try {
-          result = await Promise.all([fgProc.exited, new Response(fgProc.stderr).text()])
-        } finally {
-          clearTimeout(killTimer)
-        }
-
-        const [exitCode, stderr] = result
-
-        if (exitCode !== 0 && exitCode !== 130) {
-          process.stderr.write(`PGO probe \`vibestd\` exited ${exitCode}:\n${stderr}`)
-
-          return exitCode
-        }
-      } finally {
-        activeChild = undefined
-      }
-
-      const orderFiles = fs.existsSync(fgOrderFile) && fs.statSync(fgOrderFile).size > 0 ? [fgOrderFile] : []
-
-      for (const job of jobs) {
-        const code = await compileBinary({
-          out: path.resolve(cliDir, job.outfile),
-          archivePath,
-          bytecode: true,
-          bytecodeOrder: orderFiles,
-          jitPolicy: 100,
-          target: job.target,
-        })
-
-        if (code !== 0) return code
-      }
-
-      return 0
-    } finally {
-      for (const [signal, handler] of handlers) process.off(signal, handler)
-      cleanup()
+      if (code !== 0) return code
     }
+
+    return 0
   } finally {
     prepared.cleanup()
   }

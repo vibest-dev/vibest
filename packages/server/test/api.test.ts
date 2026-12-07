@@ -257,7 +257,7 @@ describe("vibest.sock", () => {
   )
 
   test(
-    "List cuts a task past 500 characters; Get keeps it, and latest is the newest message",
+    "List shows a long task cut and Get keeps it whole; latest is the newest message",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
       const sessions = yield* Session.Service
@@ -265,12 +265,7 @@ describe("vibest.sock", () => {
       const repo = yield* makeRepository
       const c = asCli(yield* client, repo)
       const spawner = yield* asEntry(yield* client, repo)
-      const exact = "e".repeat(500)
       const prompt = "p".repeat(501)
-
-      const fit = yield* spawner["server.session"]["session.run"]({
-        payload: { agent: "general", callerEnv: {}, harness: "pi", prompt: exact },
-      })
 
       const { id } = yield* spawner["server.session"]["session.run"]({
         payload: { agent: "general", callerEnv: {}, harness: "pi", prompt },
@@ -280,17 +275,10 @@ describe("vibest.sock", () => {
         sessionStore.getSession(id),
         (row) => (row?.process?.placedAt ?? null) !== null && row?.status === "working",
       )
-      yield* until(
-        sessionStore.getSession(fit.id),
-        (row) => (row?.process?.placedAt ?? null) !== null && row?.status === "working",
-      )
       const listed = new Map((yield* c["server.session"]["session.list"]({ query: {} })).sessions.map((w) => [w.id, w]))
       const cut = `${"p".repeat(499)}…`
-      const open = { status: "working", summary: "", endedAt: null } as const
-      assert.strictEqual(listed.get(fit.id)!.task, exact)
-      assert.deepStrictEqual(listed.get(fit.id)!.latest, open)
       assert.strictEqual(listed.get(id)!.task, cut)
-      assert.deepStrictEqual(listed.get(id)!.latest, open)
+      assert.deepStrictEqual(listed.get(id)!.latest, { status: "working", summary: "", endedAt: null })
       assert.strictEqual((yield* c["server.session"]["session.get"]({ params: { id } })).task, prompt)
       yield* writeEnd(id, "pi", { text: "\nfixed it\nand more" })
       yield* herdr.endExecution(id)

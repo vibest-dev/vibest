@@ -448,8 +448,7 @@ const make = Effect.gen(function* () {
           if (Predicate.isTagged(e, "PipeIncompatible") && !e.message.startsWith("pipe closed"))
             return Effect.fail(
               new MachineDown({
-                stop: "mismatch",
-                message: `${name} runs an older vibest; run vibest update there`,
+                message: `${name} ${e.message}; check its shell startup files: nothing may print to stdout before vibest connect`,
               }),
             )
 

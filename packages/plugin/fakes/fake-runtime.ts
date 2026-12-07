@@ -1,5 +1,6 @@
-import { type Launch, Runtime as R } from "@vibest/plugin/effect"
 import { Context, Deferred, Effect, HashMap, Layer, Option, PubSub, Ref, Schema } from "effect"
+
+import { type Launch, Runtime as R } from "../src/effect/index.ts"
 
 type Runtime = R.RuntimeDefinition
 
@@ -37,6 +38,7 @@ export interface FakeRuntimeOptions {
   readonly offline?: string
   readonly noFocus?: boolean
   readonly splits?: boolean
+  readonly screen?: string
 }
 
 export interface RuntimeCalls {
@@ -501,7 +503,7 @@ export class FakeRuntime extends Context.Service<
             terminal.id,
             Effect.flatMap(Ref.get(panes), (map): Effect.Effect<string, R.RuntimeError> =>
               HashMap.has(map, terminal.id)
-                ? Effect.succeed("pane tail")
+                ? Effect.succeed(options.screen ?? "pane tail")
                 : new R.RuntimeError({ code: "not_found", message: `read: not_found` }),
             ),
           ),

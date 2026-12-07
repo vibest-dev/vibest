@@ -661,9 +661,10 @@ const checks: ReadonlyArray<Check> = [
 
         const second = await s.run("heldtwo")
         await until("B's model got the second task", () => s!.subs.asked("heldtwo"), 120_000)
-        const pids = (await fs.readFile(path.join(w.root, "ssh.pids"), "utf8")).trim().split("\n")
+        const pids = (await fs.readFile(path.join(w.root, "ssh.pids"), "utf8")).trim().split("\n").map(Number)
         await fs.writeFile(path.join(w.root, "down"), "")
-        process.kill(Number(pids.at(-1)), "SIGKILL")
+
+        for (const pid of pids) if (alive(pid) && commandOf(pid).includes("vibest")) process.kill(pid, "SIGKILL")
         await until(
           "mb not connected in A's ls",
           async () =>
