@@ -208,6 +208,12 @@ jobs:
           fi
           { echo "version=$version"; echo "dist_tag=$dist_tag"; echo "channel=$channel"; } >> "$GITHUB_OUTPUT"
           echo "Release $version ($channel) of $(git rev-parse HEAD) under the npm dist-tag $dist_tag" >> "$GITHUB_STEP_SUMMARY"
+      - name: The gate checks the e2e jobs leave out
+        run: |
+          {
+            echo "### Gate checks NOT RUN in this release (.github/e2e-elsewhere)"
+            awk '!/^#/ && $2 == "all" { id = $1; $1 = $2 = $3 = ""; sub(/^ +/, ""); print "- " id ": " $0 }' .github/e2e-elsewhere
+          } >> "$GITHUB_STEP_SUMMARY"
 
   rust-darwin:
     needs: plan
