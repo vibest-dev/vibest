@@ -4,6 +4,8 @@ import path from "node:path"
 
 import { Effect, Option, Predicate } from "effect"
 
+import { STABLE_CALLS } from "../src/access.ts"
+
 export interface Schema {
   readonly type?: string
   readonly enum?: ReadonlyArray<string | number | boolean | null>
@@ -86,8 +88,6 @@ interface Walk {
   readonly found: Array<Finding>
   readonly seen: Set<string>
 }
-
-export const BOOTSTRAP: ReadonlySet<string> = new Set(["daemon.ping", "daemon.stop"])
 
 const REFUSED = "a caller that sends it is refused"
 const MISSING = "a reader that expects it fails"
@@ -546,7 +546,7 @@ export interface Verdict {
   readonly fails: boolean
 }
 
-const forbidden = (finding: Finding) => BOOTSTRAP.has(finding.endpoint) && !finding.newOptionalField
+const forbidden = (finding: Finding) => STABLE_CALLS.has(finding.endpoint) && !finding.newOptionalField
 
 export const check = (old: Contract, next: Contract): Verdict => {
   const findings = compare(old, next)
@@ -564,7 +564,7 @@ export const report = (old: Contract, next: Contract, { findings, fails }: Verdi
   const breaking = findings.filter((finding) => finding.breaking)
 
   const marker = (endpoint: string) =>
-    BOOTSTRAP.has(endpoint) ? " [stable]" : remote(old, endpoint) || remote(next, endpoint) ? " [remote]" : ""
+    STABLE_CALLS.has(endpoint) ? " [stable]" : remote(old, endpoint) || remote(next, endpoint) ? " [remote]" : ""
 
   const lines = findings
     .toSorted((a, b) => Number(b.breaking) - Number(a.breaking))

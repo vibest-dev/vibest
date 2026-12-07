@@ -3,8 +3,9 @@ import { protocolHeaders } from "@vibest/client/client"
 import { withHeaders } from "@vibest/client/unix-http"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { SessionStore } from "@vibest/core/session/store"
-import { ACCESS, REMOTE_CALLS } from "@vibest/protocol/access"
+import { ACCESS, REMOTE_CALLS, STABLE_CALLS } from "@vibest/protocol/access"
 import { VibestApi } from "@vibest/protocol/api"
+import { RemoteCallsMiddleware } from "@vibest/protocol/middleware"
 import { remoteHeaders, sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeMutual } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
@@ -272,9 +273,23 @@ describe("vibest.sock access and endpoint coverage", () => {
       yield* remote["server.remote"]["remote.hello"]({ payload: { id: remoteId, name: "r", callsMe: "a" } })
 
       for (const [method, call] of [...protectedCalls(remote), ...openCalls(remote)].filter(
-        ([m]) => !REMOTE_CALLS.has(m),
+        ([m]) => !REMOTE_CALLS.has(m) && !STABLE_CALLS.has(m),
       ))
         assert.strictEqual(yield* refusal(call), `InvalidCaller: a remote vibestd may not call ${method}`, method)
+      assert.isTrue(REMOTE_CALLS.has("daemon.ping"))
+      assert.match(
+        yield* refusal(remote["server.server"]["daemon.stop"]({ payload: { instance: "x" } })),
+        /^Forbidden: only the user stops vibestd/,
+      )
+      assert.deepStrictEqual([...STABLE_CALLS].sort(), ["daemon.ping", "daemon.stop"])
+
+      for (const endpoint of Object.values(VibestApi.groups).flatMap((group) => Object.values(group.endpoints)))
+        assert.strictEqual(
+          endpoint.middlewares.has(RemoteCallsMiddleware),
+          !STABLE_CALLS.has(endpoint.identifier),
+          endpoint.identifier,
+        )
+
       const entryBefore = yield* sessionStore.latestRoot((yield* sessionStore.getSession(id))!.projectId)
 
       const entryCalls: ReadonlyArray<Effect.Effect<unknown, { readonly _tag: string }>> = [

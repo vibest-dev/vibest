@@ -418,16 +418,6 @@
                   }
                 }
               }
-            },
-            "403": {
-              "description": "InvalidCaller",
-              "content": {
-                "application/json": {
-                  "schema": {
-                    "$ref": "#/components/schemas/InvalidCallerEncoded"
-                  }
-                }
-              }
             }
           },
           "summary": "Ping server"

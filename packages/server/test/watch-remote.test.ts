@@ -10,7 +10,13 @@ import { HarnessGroup } from "@vibest/protocol/groups/harness"
 import { RemoteGroup } from "@vibest/protocol/groups/remote"
 import { ServerGroup } from "@vibest/protocol/groups/server"
 import { WatchGroup } from "@vibest/protocol/groups/watch"
-import { AdmissionMiddleware, Caller, CallerMiddleware, ProtocolMiddleware } from "@vibest/protocol/middleware"
+import {
+  AdmissionMiddleware,
+  Caller,
+  CallerMiddleware,
+  ProtocolMiddleware,
+  RemoteCallsMiddleware,
+} from "@vibest/protocol/middleware"
 import { remoteHeaders } from "@vibest/protocol/protocol"
 import type { WatchEvent } from "@vibest/protocol/schemas"
 import { randomId } from "@vibest/schema/id"
@@ -162,6 +168,7 @@ const fakeRemoteSocket = (options: {
     const noopMiddleware = Layer.mergeAll(
       Layer.succeed(AdmissionMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(ProtocolMiddleware, (httpEffect) => httpEffect),
+      Layer.succeed(RemoteCallsMiddleware, (httpEffect) => httpEffect),
       Layer.succeed(CallerMiddleware, (httpEffect) =>
         Effect.provideService(httpEffect, Caller, { _tag: "Cli" as const, repositoryRoot: dir }),
       ),
