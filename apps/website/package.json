@@ -1,0 +1,21 @@
+{
+  "name": "@vibest/website",
+  "version": "0.0.2-dev",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "vitepress build",
+    "dev": "vitepress dev",
+    "typecheck": "tsrs --noEmit --fast",
+    "lint": "cd ../.. && oxlint apps/website"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1"
+  },
+  "devDependencies": {
+    "@vibest/docs": "workspace:*",
+    "vitepress": "1.6.4"
+  }
+}

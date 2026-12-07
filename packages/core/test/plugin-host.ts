@@ -4,8 +4,9 @@ import { Hooks } from "@vibest/core/plugin/hooks"
 import { Layout } from "@vibest/schema/layout"
 import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
-import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/testkit/harnesses"
 import { Context, type Duration, Effect, Layer, type Schema } from "effect"
+
+import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "../fakes/harnesses.ts"
 
 export const candidate = (
   source: string,

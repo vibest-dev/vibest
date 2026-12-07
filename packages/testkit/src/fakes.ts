@@ -2,10 +2,24 @@ import net from "node:net"
 
 import { readPing, withHeaders as withRequestHeaders } from "@vibest/client/client"
 import { App } from "@vibest/core/app"
+import { entryPending, projectOf, tempDirectory } from "@vibest/core/fakes/directory"
+import { FakeGit } from "@vibest/core/fakes/fake-git"
+import { FakeProcesses } from "@vibest/core/fakes/fake-processes"
+import {
+  AGY,
+  CLAUDE,
+  GROK,
+  HARNESSES,
+  PI,
+  harnessesLayer,
+  runtimesLayer,
+  subscriptionsLayer,
+} from "@vibest/core/fakes/harnesses"
 import { Processes } from "@vibest/core/runtime/processes"
 import { Secret } from "@vibest/core/secret/secret"
 import { SessionStore } from "@vibest/core/session/store"
 import * as Platform from "@vibest/platform-bun/bun"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { NOT_CHECKED } from "@vibest/protocol/schemas"
 import { Identifier } from "@vibest/schema/identifier"
 import { Layout } from "@vibest/schema/layout"
@@ -16,11 +30,6 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { commandOf, note } from "../../../tools/reap.ts"
 import { agentsLayer } from "./agents.ts"
-import { entryPending, projectOf, tempDirectory } from "./directory.ts"
-import { FakeGit } from "./fake-git.ts"
-import { FakeProcesses } from "./fake-processes.ts"
-import { FakeRuntime } from "./fake-runtime.ts"
-import { AGY, CLAUDE, GROK, HARNESSES, PI, harnessesLayer, runtimesLayer, subscriptionsLayer } from "./harnesses.ts"
 
 export const VERSION = "0.0.0-local"
 
@@ -205,7 +214,7 @@ export {
   untilVirtual,
   writeEnd,
   yieldToIo,
-} from "./observe.ts"
+} from "@vibest/core/fakes/observe"
 
 export const pingOf = (socket: string) =>
   readPing(socket).pipe(

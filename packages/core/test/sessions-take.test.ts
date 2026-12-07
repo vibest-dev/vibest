@@ -4,11 +4,7 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import { projectOf } from "@vibest/testkit/directory"
-import { FakeProcesses } from "@vibest/testkit/fake-processes"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { HARNESSES, PULLING_PI } from "@vibest/testkit/harnesses"
-import { until } from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository, restartSessions } from "@vibest/testkit/session"
 import { runInput, test as plainTest } from "@vibest/testkit/sessions-helpers"
 import { Effect, Fiber, FileSystem, Ref } from "effect"
@@ -16,6 +12,10 @@ import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
+import { projectOf } from "../fakes/directory.ts"
+import { FakeProcesses } from "../fakes/fake-processes.ts"
+import { HARNESSES, PULLING_PI } from "../fakes/harnesses.ts"
+import { until } from "../fakes/observe.ts"
 
 const test: typeof plainTest = (name, program, options) =>
   plainTest(name, program, { ...options, harnesses: [...HARNESSES, PULLING_PI] })

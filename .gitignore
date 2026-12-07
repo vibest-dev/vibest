@@ -5,6 +5,7 @@ packages/cli/test/.tmp/
 packages/core/test/.tmp*/
 packages/cli/.*.bun-build
 .turbo/
+apps/website/.vitepress/cache/
 packages/cli/.cache/
 packages/harness-claude/.cache/
 packages/harness-claude/hooks/register.mjs
