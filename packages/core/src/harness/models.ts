@@ -1,6 +1,6 @@
 import type { Harness as PluginHarness } from "@vibest/plugin/effect"
-import { HarnessUnavailable } from "@vibest/schema/session"
-import { Config, Effect, Predicate, Schema, Stream } from "effect"
+import type { HarnessListingReason } from "@vibest/schema/session"
+import { Cause, Config, Data, Effect, Predicate, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import type { HarnessDefinition } from "../plugin/domains.ts"
@@ -17,6 +17,11 @@ export const Model = Schema.Struct({
 export type Model = typeof Model.Type
 
 export type RawModel = PluginHarness.RawModel
+
+export class ListingFailed extends Data.TaggedError("ListingFailed")<{
+  readonly reason: HarnessListingReason
+  readonly message: string
+}> {}
 
 export const MODELS_TIMEOUT = "15 seconds"
 export const MODELS_OUTPUT_LIMIT = 1024 * 1024
@@ -44,11 +49,8 @@ export const listModels = Effect.fn("listModels")(function* (
   provider: string | null,
   env?: Readonly<Record<string, string>>,
 ) {
-  const { id, binary, checkProvider, models: lister } = adapter
-  const unavailable = (message: string) => new HarnessUnavailable({ harness: id, message })
-  const providerError = checkProvider?.(provider)
-
-  if (providerError) return yield* unavailable(providerError)
+  const { id, binary, models: lister } = adapter
+  const noList = (message: string) => new ListingFailed({ reason: "no-list", message })
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const cwd = yield* Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
 
@@ -57,7 +59,7 @@ export const listModels = Effect.fn("listModels")(function* (
       ? "ignore"
       : Stream.concat(Stream.make(new TextEncoder().encode(lister.request)), Stream.never)
 
-  const tooMuch = unavailable(`${binary} printed more than ${MODELS_OUTPUT_LIMIT} bytes while listing its models`)
+  const tooMuch = noList(`${binary} printed more than ${MODELS_OUTPUT_LIMIT} bytes while listing its models`)
 
   const lines = yield* Effect.scoped(
     Effect.gen(function* () {
@@ -99,7 +101,17 @@ export const listModels = Effect.fn("listModels")(function* (
   ).pipe(
     Effect.timeout(MODELS_TIMEOUT),
     Effect.mapError((e) =>
-      Predicate.isTagged(e, "HarnessUnavailable") ? e : unavailable(`${binary} did not list its models: ${e.message}`),
+      Predicate.isTagged(e, "ListingFailed")
+        ? e
+        : Cause.isTimeoutError(e)
+          ? new ListingFailed({
+              reason: "timeout",
+              message: `${binary} did not list its models within ${MODELS_TIMEOUT}`,
+            })
+          : new ListingFailed({
+              reason: "failed",
+              message: `${binary} could not be run to list its models: ${e.message}`,
+            }),
     ),
   )
 
@@ -108,13 +120,13 @@ export const listModels = Effect.fn("listModels")(function* (
   if (!raw) {
     const last = lines.findLast((l) => l.trim())?.trim()
 
-    return yield* unavailable(`${binary} gave no model list${last ? `: ${last}` : ""}`)
+    return yield* noList(`${binary} gave no model list${last ? `: ${last}` : ""}`)
   }
 
   const models = normalizeModels(id, provider, raw)
 
   if (models.length === 0)
-    return yield* unavailable(`${binary} lists no models${provider ? ` for provider "${provider}"` : ""}`)
+    return yield* noList(`${binary} lists no models${provider ? ` for provider "${provider}"` : ""}`)
 
   return models
 })

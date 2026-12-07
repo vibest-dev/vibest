@@ -2030,10 +2030,23 @@ pub enum HarnessListing {
     },
     #[serde(rename = "failed")]
     Failed {
+        reason: HarnessListingReason,
+        message: String,
         #[serde(rename = "listedAt")]
         listed_at: i64,
-        message: String,
+        #[serde(rename = "retryAt")]
+        retry_at: i64,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HarnessListingReason {
+    #[serde(rename = "timeout")]
+    Timeout,
+    #[serde(rename = "no-list")]
+    NoList,
+    #[serde(rename = "failed")]
+    Failed,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2069,9 +2082,12 @@ pub struct HarnessListingFailedEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
     pub harness: String,
+    pub reason: HarnessListingReason,
+    pub message: String,
     #[serde(rename = "listedAt")]
     pub listed_at: i64,
-    pub message: String,
+    #[serde(rename = "retryAt")]
+    pub retry_at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2079,6 +2095,7 @@ pub struct HarnessNotFoundEncoded {
     #[serde(rename = "_tag")]
     pub tag: String,
     pub harness: String,
+    pub harnesses: Vec<String>,
     pub message: String,
 }
 
@@ -2088,6 +2105,8 @@ pub struct HarnessUnavailableEncoded {
     pub tag: String,
     pub harness: String,
     pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub status: Option<HarnessStatus>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -3366,6 +3385,7 @@ pub struct UnknownMachineEncoded {
     pub tag: String,
     pub machine: String,
     pub machines: Vec<String>,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

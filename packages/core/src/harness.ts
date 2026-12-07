@@ -1,4 +1,5 @@
 import type { HarnessOption, Harness as PluginHarness } from "@vibest/plugin/effect"
+import { InvalidRequestError } from "@vibest/schema/error"
 import { EmbeddedAssets, Layout, VibestCommand } from "@vibest/schema/layout"
 import { firstVersion, isOutdated } from "@vibest/schema/semver"
 import type { HarnessInfo, HarnessListing, HarnessModel, HarnessSetup, HarnessStatus } from "@vibest/schema/session"
@@ -25,7 +26,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { Bus, HarnessChanged } from "./bus.ts"
 import { PlatformNode } from "./effect/platform.ts"
 import { writeAtomic } from "./effect/private-file.ts"
-import { listModels, type Model } from "./harness/models.ts"
+import { ListingFailed, listModels, type Model } from "./harness/models.ts"
 import { Harnesses, unprovided } from "./harness/registry.ts"
 import type { HarnessDefinition } from "./plugin/domains.ts"
 
@@ -68,14 +69,14 @@ const modelCacheKey = (id: string, provider: string | null, env?: Readonly<Recor
   ])
 
 interface Listed {
-  readonly models: Result.Result<ReadonlyArray<Model>, HarnessUnavailable>
+  readonly models: Result.Result<ReadonlyArray<Model>, ListingFailed>
   readonly stamp: string
   readonly listedAt: number
 }
 
 export interface ModelListing {
   readonly models: ReadonlyArray<Model>
-  readonly problem: string | null
+  readonly failure: ListingFailed | null
   readonly listedAt: number
 }
 
@@ -150,13 +151,21 @@ export const make = Effect.gen(function* () {
 
       const models = yield* (
         definition === undefined
-          ? Effect.fail(unprovided(id, harnesses.all))
+          ? Effect.fail(new ListingFailed({ reason: "failed", message: unprovided(id, harnesses.all).message }))
           : listModels(definition, providerName === "" ? null : providerName, Object.fromEntries(entries)).pipe(
               Effect.provide(pinned),
             )
       ).pipe(Effect.result)
 
       const listed: Listed = { models, stamp, listedAt: yield* Clock.currentTimeMillis }
+
+      if (Result.isFailure(models))
+        yield* Effect.logWarning("harness model listing failed", {
+          harness: id,
+          provider: providerName,
+          reason: models.failure.reason,
+          message: models.failure.message,
+        })
 
       if (key === modelCacheKey(id, null)) {
         latest.set(id, listed)
@@ -356,7 +365,7 @@ export const make = Effect.gen(function* () {
 
       return {
         models: Result.getOrElse(listed.models, () => []),
-        problem: Result.isFailure(listed.models) ? listed.models.failure.message : null,
+        failure: Result.isFailure(listed.models) ? listed.models.failure : null,
         listedAt: listed.listedAt,
       }
     }),
@@ -374,7 +383,13 @@ export const make = Effect.gen(function* () {
 
       return Result.isSuccess(known.models)
         ? ({ type: "listed", listedAt: known.listedAt } as const)
-        : ({ type: "failed", listedAt: known.listedAt, message: known.models.failure.message } as const)
+        : ({
+            type: "failed",
+            reason: known.models.failure.reason,
+            message: known.models.failure.message,
+            listedAt: known.listedAt,
+            retryAt: known.listedAt + Duration.toMillis(FAILED_MODELS_TTL),
+          } as const)
     }),
   })
 })
@@ -454,7 +469,8 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
   const installed = yield* Effect.flatMap(Service, (harness) => harness.version(id))
   const status = yield* statusOf(definition, installed)
 
-  if (status.type !== "available") return yield* new HarnessUnavailable({ harness: id, message: status.message })
+  if (status.type !== "available")
+    return yield* new HarnessUnavailable({ harness: id, message: status.message, status })
 })
 
 const infoOf = Effect.fn("Harness.infoOf")(function* (definition: HarnessDefinition) {
@@ -478,7 +494,13 @@ const found = (id: string) =>
     const definition = harnesses.find(id)
 
     return definition === undefined
-      ? Effect.fail(new HarnessNotFound({ harness: id, message: unprovided(id, harnesses.all).message }))
+      ? Effect.fail(
+          new HarnessNotFound({
+            harness: id,
+            harnesses: harnesses.all.map((loaded) => loaded.id),
+            message: unprovided(id, harnesses.all).message,
+          }),
+        )
       : Effect.succeed(definition)
   })
 
@@ -491,14 +513,25 @@ export const harnessGet = Effect.fn("Harness.harnessGet")(function* (id: string)
 })
 
 export const harnessModels = Effect.fn("Harness.harnessModels")(function* (id: string, provider: string | null) {
-  yield* found(id)
+  const providerError = (yield* found(id)).checkProvider?.(provider)
+
+  if (providerError) return yield* new InvalidRequestError({ message: providerError, kind: "Query", field: "provider" })
   yield* startable(id, provider)
-  const listing = yield* Effect.flatMap(Service, (harness) => harness.models(id, provider))
+  const { models, failure, listedAt } = yield* Effect.flatMap(Service, (harness) => harness.models(id, provider))
 
-  if (listing.problem !== null)
-    return yield* new HarnessListingFailed({ harness: id, listedAt: listing.listedAt, message: listing.problem })
+  if (failure !== null) {
+    const retryAt = listedAt + Duration.toMillis(FAILED_MODELS_TTL)
 
-  return listing.models.map((m): HarnessModel => ({
+    return yield* new HarnessListingFailed({
+      harness: id,
+      reason: failure.reason,
+      message: `${failure.message}; vibest lists it again on the first request after ${new Date(retryAt).toISOString()}`,
+      listedAt,
+      retryAt,
+    })
+  }
+
+  return models.map((m): HarnessModel => ({
     id: m.model,
     name: m.name,
     default: m.default,
@@ -513,10 +546,10 @@ export const preflight = Effect.fn("Harness.preflight")(function* (
   env?: Readonly<Record<string, string>>,
 ) {
   yield* startable(id, provider)
-  const { models, problem } = yield* Effect.flatMap(Service, (harness) => harness.models(id, provider, env))
+  const { models, failure } = yield* Effect.flatMap(Service, (harness) => harness.models(id, provider, env))
   const unavailable = (message: string) => new HarnessUnavailable({ harness: id, message })
 
-  if (problem !== null) return yield* unavailable(`${id} model discovery failed: ${problem}`)
+  if (failure !== null) return yield* unavailable(`${id} model discovery failed: ${failure.message}`)
 
   if (model !== null && !models.some((m) => m.model === model)) {
     const choices = models.map((m) => (m.provider ? `${m.provider}/${m.model}` : m.model)).join(", ")

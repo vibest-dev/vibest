@@ -110,15 +110,6 @@ export type HarnessId = string
 export const addPluginHint =
   "a harness comes from a plugin: add one that provides it to `plugins` in vibest.json in the vibest home"
 
-export class HarnessUnavailable extends Schema.TaggedError<HarnessUnavailable>()(
-  "HarnessUnavailable",
-  {
-    harness: Schema.String,
-    message: Schema.String,
-  },
-  { httpApiStatus: 503 },
-) {}
-
 export class RuntimeUnreachable extends Schema.TaggedError<RuntimeUnreachable>()(
   "RuntimeUnreachable",
   {
@@ -305,10 +296,32 @@ export const HarnessStatus = Schema.Union([
 
 export type HarnessStatus = typeof HarnessStatus.Type
 
+export class HarnessUnavailable extends Schema.TaggedError<HarnessUnavailable>()(
+  "HarnessUnavailable",
+  {
+    harness: Schema.String,
+    message: Schema.String,
+    status: Schema.optionalKey(HarnessStatus),
+  },
+  { httpApiStatus: 422 },
+) {}
+
+export const HarnessListingReason = Schema.Literals(["timeout", "no-list", "failed"]).annotate({
+  identifier: "Harness.ListingReason",
+})
+
+export type HarnessListingReason = typeof HarnessListingReason.Type
+
 export const HarnessListing = Schema.Union([
   Schema.Struct({ type: Schema.tag("pending") }),
   Schema.Struct({ type: Schema.tag("listed"), listedAt: Schema.Int }),
-  Schema.Struct({ type: Schema.tag("failed"), listedAt: Schema.Int, message: Schema.String }),
+  Schema.Struct({
+    type: Schema.tag("failed"),
+    reason: HarnessListingReason,
+    message: Schema.String,
+    listedAt: Schema.Int,
+    retryAt: Schema.Int,
+  }),
 ]).pipe(Schema.toTaggedUnion("type"), Schema.annotate({ identifier: "Harness.Listing" }))
 
 export type HarnessListing = typeof HarnessListing.Type
@@ -328,6 +341,7 @@ export class HarnessNotFound extends Schema.TaggedError<HarnessNotFound>()(
   "HarnessNotFound",
   {
     harness: Schema.String,
+    harnesses: Schema.Array(Schema.String),
     message: Schema.String,
   },
   { httpApiStatus: 404 },
@@ -337,8 +351,10 @@ export class HarnessListingFailed extends Schema.TaggedError<HarnessListingFaile
   "HarnessListingFailed",
   {
     harness: Schema.String,
-    listedAt: Schema.Int,
+    reason: HarnessListingReason,
     message: Schema.String,
+    listedAt: Schema.Int,
+    retryAt: Schema.Int,
   },
   { httpApiStatus: 502 },
 ) {}

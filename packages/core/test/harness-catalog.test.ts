@@ -8,11 +8,11 @@ import type { Harness as HarnessPlugin } from "@vibest/plugin/effect"
 import { Layout } from "@vibest/schema/layout"
 import { harnessesLayer } from "@vibest/testkit/harnesses"
 import { memoryBus } from "@vibest/testkit/unit-helpers"
-import { ConfigProvider, Effect, Fiber, Layer, PubSub } from "effect"
+import { ConfigProvider, Effect, Fiber, Layer, Predicate, PubSub } from "effect"
 import { TestClock } from "effect/testing"
 
 import { Bus, HarnessChanged } from "../src/bus.ts"
-import { FAILED_MODELS_TTL, Harness, harnessGet, harnessList } from "../src/harness.ts"
+import { FAILED_MODELS_TTL, Harness, harnessGet, harnessList, harnessModels } from "../src/harness.ts"
 import { MODELS_TIMEOUT } from "../src/harness/models.ts"
 
 const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
@@ -98,7 +98,7 @@ describe("harness availability and models", () => {
         ],
       )
       yield* TestClock.adjust(MODELS_TIMEOUT)
-      assert.include((yield* Fiber.join(hanging)).problem, "hang did not list its models")
+      assert.include((yield* Fiber.join(hanging)).failure?.message, "hang did not list its models")
       const listing = (yield* harnessGet("hang")).listing
       assert.strictEqual(listing.type, "failed")
       assert.include(listing.type === "failed" ? listing.message : "", "hang did not list its models")
@@ -118,19 +118,19 @@ describe("harness availability and models", () => {
         const first = yield* Effect.forkChild(models("hang"))
         yield* w.started("hang")
         yield* TestClock.adjust(MODELS_TIMEOUT)
-        const failed = (yield* Fiber.join(first)).problem
+        const failed = (yield* Fiber.join(first)).failure?.message
         assert.include(failed, "hang did not list its models")
 
-        assert.strictEqual((yield* models("hang")).problem, failed)
+        assert.strictEqual((yield* models("hang")).failure?.message, failed)
         assert.strictEqual(w.probes("hang"), 1)
 
         w.signIn()
         yield* TestClock.adjust(FAILED_MODELS_TTL)
-        assert.strictEqual((yield* models("hang")).problem, failed)
+        assert.strictEqual((yield* models("hang")).failure?.message, failed)
 
         const fixed = (): Effect.Effect<ReadonlyArray<string>, never, Harness.Service> =>
           Effect.flatMap(models("hang"), (listing) =>
-            listing.problem === null
+            listing.failure === null
               ? Effect.succeed(listing.models.map((m) => m.model))
               : Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 10))).pipe(Effect.andThen(fixed())),
           )
@@ -175,4 +175,38 @@ describe("harness availability and models", () => {
       assert.strictEqual(w.probes("old"), 1)
     }).pipe(Effect.provide(w.layer))
   })
+
+  it.effect(
+    "the models call fails explicitly: unknown, cannot start, and a failed listing with its reason and retry time",
+    () => {
+      const w = world()
+
+      return Effect.gen(function* () {
+        const unknown = yield* Effect.flip(harnessModels("nosuch", null))
+        assert.isTrue(
+          Predicate.isTagged(unknown, "HarnessNotFound") &&
+            ["quick", "hang", "old"].every((id) => unknown.harnesses.includes(id)),
+          JSON.stringify(unknown),
+        )
+
+        const old = yield* Effect.flip(harnessModels("old", null))
+        assert.isTrue(
+          Predicate.isTagged(old, "HarnessUnavailable") && old.status?.type === "outdated",
+          JSON.stringify(old),
+        )
+
+        const hanging = yield* Effect.forkChild(Effect.flip(harnessModels("hang", null)))
+        yield* w.started("hang")
+        yield* TestClock.adjust(MODELS_TIMEOUT)
+        const failed = yield* Fiber.join(hanging)
+        assert.isTrue(
+          Predicate.isTagged(failed, "HarnessListingFailed") &&
+            failed.reason === "timeout" &&
+            failed.retryAt - failed.listedAt === 30_000 &&
+            failed.message.includes("hang did not list its models within 15 seconds"),
+          JSON.stringify(failed),
+        )
+      }).pipe(Effect.provide(w.layer))
+    },
+  )
 })

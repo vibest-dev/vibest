@@ -537,13 +537,16 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
         expect(
           refused.code !== 0 &&
             refused.stdout.trim() === "" &&
-            refused.stderr.includes("HarnessListingFailed") &&
-            refused.stderr.includes("did not list its models"),
+            refused.stderr.includes("HarnessListingFailed: ") &&
+            refused.stderr.includes("did not list its models within 15 seconds"),
           `harness models grok: ${refused.code} ${refused.stderr}${refused.stdout}`,
         )
         const failed = (await w.json<Array<HarnessInfo>>(["harness", "ls"])).find((h) => h.id === "grok")
         expect(
-          failed?.listing.type === "failed" && failed.listing.message.includes("did not list its models"),
+          failed?.listing.type === "failed" &&
+            failed.listing.reason === "timeout" &&
+            failed.listing.retryAt > failed.listing.listedAt &&
+            failed.listing.message.includes("did not list its models"),
           `harness ls after the failure: ${JSON.stringify(failed)}`,
         )
       } finally {

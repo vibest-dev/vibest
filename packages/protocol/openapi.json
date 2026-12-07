@@ -1829,12 +1829,16 @@
                                         "items": {
                                           "type": "string"
                                         }
+                                      },
+                                      "message": {
+                                        "type": "string"
                                       }
                                     },
                                     "required": [
                                       "_tag",
                                       "machine",
-                                      "machines"
+                                      "machines",
+                                      "message"
                                     ],
                                     "additionalProperties": false
                                   },
@@ -3963,7 +3967,7 @@
               }
             },
             "422": {
-              "description": "NoProject | NoCommit | PromptTooLarge | NotInRepository | NoCallingSession | NoHarnessChosen",
+              "description": "NoProject | NoCommit | PromptTooLarge | HarnessUnavailable | NotInRepository | NoCallingSession | NoHarnessChosen",
               "content": {
                 "application/json": {
                   "schema": {
@@ -3976,6 +3980,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/PromptTooLargeEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/NotInRepositoryEncoded"
@@ -4012,16 +4019,13 @@
               }
             },
             "503": {
-              "description": "MachineUnavailable | HarnessUnavailable | NoRuntime | PluginsNotActive | RuntimeUnreachable | DaemonStopping",
+              "description": "MachineUnavailable | NoRuntime | PluginsNotActive | RuntimeUnreachable | DaemonStopping",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/NoRuntimeEncoded"
@@ -5175,7 +5179,7 @@
               }
             },
             "422": {
-              "description": "NotInRepository | NoHarnessChosen",
+              "description": "NotInRepository | NoHarnessChosen | HarnessUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5185,6 +5189,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/NoHarnessChosenEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
                       }
                     ]
                   }
@@ -5202,7 +5209,7 @@
               }
             },
             "503": {
-              "description": "PluginsNotActive | RuntimeUnreachable | HarnessUnavailable | NoRuntime | DaemonStopping",
+              "description": "PluginsNotActive | RuntimeUnreachable | NoRuntime | DaemonStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -5212,9 +5219,6 @@
                       },
                       {
                         "$ref": "#/components/schemas/RuntimeUnreachableEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/NoRuntimeEncoded"
@@ -6050,13 +6054,16 @@
               }
             },
             "422": {
-              "description": "HandoffRefused | NoHarnessChosen",
+              "description": "HandoffRefused | HarnessUnavailable | NoHarnessChosen",
               "content": {
                 "application/json": {
                   "schema": {
                     "anyOf": [
                       {
                         "$ref": "#/components/schemas/HandoffRefusedEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/NoHarnessChosenEncoded"
@@ -6084,7 +6091,7 @@
               }
             },
             "503": {
-              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | HarnessUnavailable | PluginsNotActive | DaemonStopping",
+              "description": "RuntimeUnreachable | NoRuntime | MachineUnavailable | PluginsNotActive | DaemonStopping",
               "content": {
                 "application/json": {
                   "schema": {
@@ -6097,9 +6104,6 @@
                       },
                       {
                         "$ref": "#/components/schemas/MachineUnavailableEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
                       },
                       {
                         "$ref": "#/components/schemas/PluginsNotActiveEncoded"
@@ -7933,19 +7937,22 @@
                 }
               }
             },
-            "503": {
-              "description": "HarnessUnavailable | DaemonStopping",
+            "422": {
+              "description": "HarnessUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
-                      }
-                    ]
+                    "$ref": "#/components/schemas/HarnessUnavailableEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "DaemonStopping",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
                   }
                 }
               }
@@ -8015,19 +8022,22 @@
                 }
               }
             },
-            "503": {
-              "description": "HarnessUnavailable | DaemonStopping",
+            "422": {
+              "description": "HarnessUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/DaemonStoppingEncoded"
-                      }
-                    ]
+                    "$ref": "#/components/schemas/HarnessUnavailableEncoded"
+                  }
+                }
+              }
+            },
+            "503": {
+              "description": "DaemonStopping",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DaemonStoppingEncoded"
                   }
                 }
               }
@@ -8119,7 +8129,7 @@
                 }
               }
             },
-            "503": {
+            "422": {
               "description": "HarnessUnavailable",
               "content": {
                 "application/json": {
@@ -9140,6 +9150,16 @@
                 }
               }
             },
+            "422": {
+              "description": "HarnessUnavailable",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HarnessUnavailableEncoded"
+                  }
+                }
+              }
+            },
             "502": {
               "description": "HarnessListingFailed",
               "content": {
@@ -9151,18 +9171,11 @@
               }
             },
             "503": {
-              "description": "HarnessUnavailable | MachineUnavailable",
+              "description": "MachineUnavailable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/HarnessUnavailableEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/MachineUnavailableEncoded"
-                      }
-                    ]
+                    "$ref": "#/components/schemas/MachineUnavailableEncoded"
                   }
                 }
               }
@@ -9281,7 +9294,7 @@
                 }
               }
             },
-            "503": {
+            "422": {
               "description": "HarnessUnavailable",
               "content": {
                 "application/json": {
@@ -9352,7 +9365,7 @@
                 }
               }
             },
-            "503": {
+            "422": {
               "description": "HarnessUnavailable",
               "content": {
                 "application/json": {
@@ -19497,22 +19510,40 @@
                     "failed"
                   ]
                 },
+                "reason": {
+                  "$ref": "#/components/schemas/Harness.ListingReason"
+                },
+                "message": {
+                  "type": "string"
+                },
                 "listedAt": {
                   "type": "integer",
                   "minimum": -9007199254740991,
                   "maximum": 9007199254740991
                 },
-                "message": {
-                  "type": "string"
+                "retryAt": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
                 }
               },
               "required": [
                 "type",
+                "reason",
+                "message",
                 "listedAt",
-                "message"
+                "retryAt"
               ],
               "additionalProperties": false
             }
+          ]
+        },
+        "Harness.ListingReason": {
+          "type": "string",
+          "enum": [
+            "timeout",
+            "no-list",
+            "failed"
           ]
         },
         "Harness.Status": {
@@ -19690,12 +19721,16 @@
               "items": {
                 "type": "string"
               }
+            },
+            "message": {
+              "type": "string"
             }
           },
           "required": [
             "_tag",
             "machine",
-            "machines"
+            "machines",
+            "message"
           ],
           "additionalProperties": false
         },
@@ -24885,6 +24920,9 @@
             },
             "message": {
               "type": "string"
+            },
+            "status": {
+              "$ref": "#/components/schemas/Harness.Status"
             }
           },
           "required": [
@@ -24906,20 +24944,30 @@
             "harness": {
               "type": "string"
             },
+            "reason": {
+              "$ref": "#/components/schemas/Harness.ListingReason"
+            },
+            "message": {
+              "type": "string"
+            },
             "listedAt": {
               "type": "integer",
               "minimum": -9007199254740991,
               "maximum": 9007199254740991
             },
-            "message": {
-              "type": "string"
+            "retryAt": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
             }
           },
           "required": [
             "_tag",
             "harness",
+            "reason",
+            "message",
             "listedAt",
-            "message"
+            "retryAt"
           ],
           "additionalProperties": false
         },
@@ -24935,6 +24983,12 @@
             "harness": {
               "type": "string"
             },
+            "harnesses": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
             "message": {
               "type": "string"
             }
@@ -24942,6 +24996,7 @@
           "required": [
             "_tag",
             "harness",
+            "harnesses",
             "message"
           ],
           "additionalProperties": false

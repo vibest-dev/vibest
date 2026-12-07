@@ -12,7 +12,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
-import { Forbidden } from "../errors.ts"
+import { Forbidden, InvalidRequestError } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware, UserMiddleware } from "../middleware.ts"
 
 const endpoints = HttpApiGroup.make("server.harness").add(
@@ -44,6 +44,7 @@ const endpoints = HttpApiGroup.make("server.harness").add(
     success: Schema.Struct({ data: Schema.Array(HarnessModel) }),
     error: [
       Forbidden,
+      InvalidRequestError,
       HarnessNotFound,
       HarnessUnavailable,
       HarnessListingFailed,

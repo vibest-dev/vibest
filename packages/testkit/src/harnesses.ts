@@ -1,5 +1,5 @@
 import { Harness } from "@vibest/core/harness"
-import { normalizeModels } from "@vibest/core/harness/models"
+import { ListingFailed, normalizeModels } from "@vibest/core/harness/models"
 import { Harnesses } from "@vibest/core/harness/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import type { HarnessDefinition, HarnessesDomain } from "@vibest/core/plugin/domains"
@@ -229,20 +229,20 @@ export const harnessLayer = (options: HarnessStandIn = {}) =>
     models: (id, provider) =>
       Effect.succeed(
         options.unusable?.includes(id)
-          ? { models: [], problem: "Not logged in", listedAt: 0 }
+          ? { models: [], failure: new ListingFailed({ reason: "no-list", message: "Not logged in" }), listedAt: 0 }
           : {
               models: normalizeModels(id, provider, [
                 { model: "fake-model", default: true },
                 ...["fake-strong", ...(options.models ?? [])].map((model) => ({ model, default: false })),
               ]),
-              problem: null,
+              failure: null,
               listedAt: 0,
             },
       ),
     listing: (id) =>
       Effect.succeed(
         options.unusable?.includes(id)
-          ? { type: "failed", listedAt: 0, message: "Not logged in" }
+          ? { type: "failed", reason: "no-list", message: "Not logged in", listedAt: 0, retryAt: 30_000 }
           : { type: "listed", listedAt: 0 },
       ),
   })

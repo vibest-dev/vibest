@@ -441,7 +441,7 @@ fn doctor_queries_server_formats_all_sections_and_emits_update_notice() {
         ),
         ("GET", "/api/harness") => (
             "200 OK",
-            r#"{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"id":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run pi update","update":["pi","update"]},"listing":{"type":"pending"}},{"id":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","listedAt":1,"message":"grok gave no model list: Error: offline"}}]}"#.to_string(),
+            r#"{"data":[{"id":"claude","binary":"claude","status":{"type":"available"},"listing":{"type":"listed","listedAt":1}},{"id":"pi","binary":"pi","version":"0.1.0","minVersion":"0.2.0","status":{"type":"outdated","message":"pi 0.1.0 is too old (requires >= 0.2.0). Run pi update","update":["pi","update"]},"listing":{"type":"pending"}},{"id":"grok","binary":"grok","status":{"type":"available"},"listing":{"type":"failed","reason":"no-list","message":"grok gave no model list: Error: offline","listedAt":1,"retryAt":30001}}]}"#.to_string(),
         ),
         ("GET", "/api/harness/claude/model") => (
             "200 OK",

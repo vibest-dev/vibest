@@ -9,7 +9,7 @@ export type HarnessInfo = {
   listing:
     | { type: "pending" }
     | { type: "listed"; listedAt: number }
-    | { type: "failed"; listedAt: number; message: string }
+    | { type: "failed"; reason: "timeout" | "no-list" | "failed"; message: string; listedAt: number; retryAt: number }
 }
 
 export type HarnessModel = { id: string; name: string; default: boolean; provider?: string }
