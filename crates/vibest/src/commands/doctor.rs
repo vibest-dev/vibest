@@ -5,23 +5,23 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use vibest_api::types::{
-    capabilities, endpoints, AgentListResponse, CodemodeDeclarationsQuery,
-    CodemodeDeclarationsResponse, HarnessListResponse, PingResult, PluginListResponseItem,
-    PluginListResponseItemStatus, RuntimeDoctorRequest, RuntimeDoctorResponse, ServerConcurrencyResponse,
-    ServerRequestsResponse, PROTOCOL,
+    AgentListResponse, CodemodeDeclarationsQuery, CodemodeDeclarationsResponse,
+    HarnessListResponse, PROTOCOL, PingResult, PluginListResponseItem,
+    PluginListResponseItemStatus, RuntimeDoctorRequest, RuntimeDoctorResponse,
+    ServerConcurrencyResponse, ServerRequestsResponse, capabilities, endpoints,
 };
 use vibest_api::{
-    ensure_server, socket_path_in, vibest_home, ApiError, CallerHeaders, Client, ServerOptions,
+    ApiError, CallerHeaders, Client, ServerOptions, ensure_server, socket_path_in, vibest_home,
 };
-use vibest_update::{extra_vibests, is_outdated, update_notice_from_env, Finding, FindingMark};
+use vibest_update::{Finding, FindingMark, extra_vibests, is_outdated, update_notice_from_env};
 
 pub use self::format::{
-    agent_definition_findings, doctor_verdict, plain_harness_problem, render_report,
-    runtime_sections, DoctorSection,
+    DoctorSection, agent_definition_findings, doctor_verdict, plain_harness_problem, render_report,
+    runtime_sections,
 };
+use crate::VERSION;
 use crate::commands::server::{block_on, ping_pid, ping_protocol};
 use crate::rpc::{write_stderr_line, write_stdout_line};
-use crate::VERSION;
 
 const DOCTOR_QUERY_TIMEOUT: Duration = Duration::from_secs(120);
 

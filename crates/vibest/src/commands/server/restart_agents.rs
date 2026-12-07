@@ -2,8 +2,8 @@ use std::env;
 use std::path::Path;
 use std::time::Duration;
 
-use vibest_api::types::{endpoints, AgentOutdatedResponse, AgentRestartRequest};
-use vibest_api::{socket_path_in, vibest_home, CallerHeaders, Client};
+use vibest_api::types::{AgentOutdatedResponse, AgentRestartRequest, endpoints};
+use vibest_api::{CallerHeaders, Client, socket_path_in, vibest_home};
 
 use crate::ask::{ask_yes_no, is_interactive};
 use crate::rpc::{format_incompatible_server, ping_matches_protocol, write_stdout_line};
