@@ -5,13 +5,14 @@ import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import { InboxStore } from "@vibest/core/inbox/store"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { until, writeEnd } from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { harnessOf, runInput, runWorking, sqlNotices, test, limited } from "@vibest/testkit/sessions-helpers"
 import { Effect, HashMap } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
+
+import { until, writeEnd } from "../fakes/observe.ts"
 
 describe.concurrent("Session", () => {
   test(
