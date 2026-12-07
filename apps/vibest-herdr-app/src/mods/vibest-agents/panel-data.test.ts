@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { ProjectGroup } from "../../shared/project-groups.ts"
 import type { VibestSession } from "../../shared/vibest-model.ts"
 import type { VibestAttention, VibestIssue, VibestIssueStatus } from "../../shared/vibest-source.ts"
+import { emptyState } from "../../shared/watch-state.ts"
 import {
   activeProjectMember,
   artifactRelPath,
@@ -11,6 +12,7 @@ import {
   projectOfflineMachines,
   sessionChipInfo,
   failedBundle,
+  isListed,
   loadedBundle,
   type ProjectBundle,
 } from "./panel-data.ts"
@@ -122,6 +124,17 @@ describe("panel-data", () => {
 
     expect(sessionChipInfo("ses_abc123456789", [s])).toEqual({ session: s, label: "Builder" })
     expect(sessionChipInfo("ses_missing99999", [s])).toEqual({ session: null, label: "ses_missin" })
+  })
+
+  it("treats a project that left the feed, as an archive does, as no longer listed", () => {
+    const [local, remote] = group.members
+    const state = { ...emptyState(""), projects: [local!.project] }
+
+    expect([isListed(state, local!), isListed(state, remote!), isListed({ ...state, projects: [] }, local!)]).toEqual([
+      true,
+      false,
+      false,
+    ])
   })
 
   it("returns only disconnected machines that belong to the selected project group", () => {

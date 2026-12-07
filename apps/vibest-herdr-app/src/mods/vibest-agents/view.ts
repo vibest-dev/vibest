@@ -47,7 +47,7 @@ export interface InspectorUi {
   toggleReply(id: string, cx: Context): void
   submitReply(id: string, cx: Context): void
   dismissAttention(id: string, cx: Context): void
-  openArtifact(path: string): void
+  openArtifact(rel: string): void
 }
 
 const ELSEWHERE = "Issues, attention and notes are not available for a project on another machine."
@@ -304,13 +304,7 @@ const attentionCard = (
     )
 }
 
-const issueRow = (
-  t: Theme,
-  issue: VibestIssue,
-  group: ProjectGroup | undefined,
-  artifacts: string | null,
-  ui: InspectorUi,
-): Element => {
+const issueRow = (t: Theme, issue: VibestIssue, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
   const hasLinks = issue.sessions.length > 0 || issue.artifacts.length > 0
 
   return v_flex()
@@ -363,7 +357,7 @@ const issueRow = (
                 `issue-art-${issue.id}-${idx}`,
                 rel ?? ref,
                 "file-text",
-                rel === null || artifacts === null ? null : () => ui.openArtifact(`${artifacts}/${rel}`),
+                rel === null ? null : () => ui.openArtifact(rel),
               )
             }),
           ),
@@ -408,13 +402,7 @@ const agentsBody = (t: Theme, shown: Selected | null, state: VibestState, now: n
     )
 }
 
-const issueSection = (
-  t: Theme,
-  g: IssueGroup,
-  group: ProjectGroup | undefined,
-  artifacts: string | null,
-  ui: InspectorUi,
-): Element => {
+const issueSection = (t: Theme, g: IssueGroup, group: ProjectGroup | undefined, ui: InspectorUi): Element => {
   const open = isClosedIssue(g.status) === ui.flipped.has(g.status)
 
   return v_flex()
@@ -445,7 +433,7 @@ const issueSection = (
         )
         .child(String(g.issues.length)),
     )
-    .when(open, (el) => el.children(g.issues.map((issue) => issueRow(t, issue, group, artifacts, ui))))
+    .when(open, (el) => el.children(g.issues.map((issue) => issueRow(t, issue, group, ui))))
 }
 
 const issuesBody = (
@@ -502,7 +490,7 @@ const issuesBody = (
     .when(!loading && note === "" && groups.length === 0 && attention.length === 0, (el) =>
       el.child(div().px(ROW_X).text_size(TEXT()).text_color(t.muted).child("No issues in this project yet.")),
     )
-    .children(groups.map((g) => issueSection(t, g, group, bundle?.info?.artifacts ?? null, ui)))
+    .children(groups.map((g) => issueSection(t, g, group, ui)))
 }
 
 const notesBody = (t: Theme, member: MachineMember | null, bundle: ProjectBundle | null): Element => {
@@ -510,7 +498,15 @@ const notesBody = (t: Theme, member: MachineMember | null, bundle: ProjectBundle
 
   if (member.machine !== LOCAL) return paneText(t, ELSEWHERE)
 
-  if (bundle?.notes) return markdownView(`notes-${bundle.memberKey}`, bundle.notes, t.foreground)
+  if (bundle?.notes) {
+    return v_flex()
+      .flex_1()
+      .min_h(0)
+      .when(bundle.issuesNote !== "", (el) =>
+        el.child(div().px(PANE_TEXT_X).pt(PANE_TEXT_Y).text_size(SMALL()).text_color(t.dim).child(bundle.issuesNote)),
+      )
+      .child(markdownView(`notes-${bundle.memberKey}`, bundle.notes, t.foreground))
+  }
 
   if (!bundle || bundle.loadedAt === 0) return paneText(t, bundle?.issuesNote || "Loading…")
 

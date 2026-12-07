@@ -98,10 +98,7 @@ export interface VibestAttention {
 }
 
 export interface VibestProjectInfo {
-  readonly directory: string
-  readonly preferences: string
   readonly notes: string
-  readonly memories: string
   readonly artifacts: string
 }
 

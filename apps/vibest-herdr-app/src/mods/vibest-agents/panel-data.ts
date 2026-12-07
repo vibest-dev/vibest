@@ -1,5 +1,5 @@
 import type { MachineMember, ProjectGroup } from "../../shared/project-groups.ts"
-import type { VibestMachine, VibestSession } from "../../shared/vibest-model.ts"
+import type { VibestMachine, VibestSession, VibestState } from "../../shared/vibest-model.ts"
 import type {
   ProjectSnapshot,
   VibestAttention,
@@ -39,6 +39,9 @@ export const failedBundle = (bundle: ProjectBundle, message: string): ProjectBun
   loading: false,
   issuesNote: message,
 })
+
+export const isListed = (state: VibestState, member: MachineMember): boolean =>
+  state.projects.some((p) => p.id === member.project.id && p.machine === member.machine)
 
 export const activeProjectMember = (
   group: ProjectGroup | null | undefined,

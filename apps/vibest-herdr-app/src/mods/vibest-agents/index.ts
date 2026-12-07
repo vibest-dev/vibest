@@ -10,7 +10,14 @@ import { selected } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
 import { LOCAL } from "../../shared/vibest-model.ts"
 import { projectSnapshot, replyAttention, resolveAttention, SharedVibestState } from "../../shared/vibest-source.ts"
-import { activeProjectMember, failedBundle, type InspectorTab, loadedBundle, type ProjectBundle } from "./panel-data.ts"
+import {
+  activeProjectMember,
+  failedBundle,
+  isListed,
+  type InspectorTab,
+  loadedBundle,
+  type ProjectBundle,
+} from "./panel-data.ts"
 import { type InspectorUi, inspectorBadges, inspectorView, shownGroup } from "./view.ts"
 
 const CLOCK_MS = 30_000
@@ -97,7 +104,7 @@ export default class Agents extends View {
   refreshMember(member: MachineMember): void {
     const key = memberKeyOf(member)
 
-    if (member.machine !== LOCAL) return
+    if (member.machine !== LOCAL || !isListed(this.feed.state, member)) return
 
     if (this.inFlight.has(key)) {
       this.again.add(key)
@@ -278,7 +285,11 @@ export default class Agents extends View {
       },
       submitReply: (id, cx) => this.submitReply(id, cx),
       dismissAttention: (id, cx) => this.dismissAttention(id, cx),
-      openArtifact: (path) => showPanelFile({ path, on: null }),
+      openArtifact: (rel) => {
+        const folder = bundle?.info?.artifacts
+
+        if (folder) showPanelFile({ path: `${folder}/${rel}`, on: null })
+      },
     }
 
     return inspectorView(themeColors(), chosen, member, bundle, state, this.now, ui)
