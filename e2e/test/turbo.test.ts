@@ -1,0 +1,28 @@
+import { expect, test } from "bun:test"
+import path from "node:path"
+
+const root = path.join(import.meta.dir, "../..")
+
+const inputsOf = (task: string) => {
+  const dry = Bun.spawnSync(["pnpm", "exec", "turbo", "run", "build", "--dry=json"], { cwd: root })
+  const text = dry.stdout.toString()
+
+  const summary = JSON.parse(text.slice(text.indexOf("{"))) as {
+    tasks: ReadonlyArray<{ taskId: string; inputs: Record<string, string> }>
+  }
+
+  return Object.keys(summary.tasks.find((each) => each.taskId === task)!.inputs)
+}
+
+test("the CLI build key holds the Rust toolchain and sources, not the integration tests cargo build never compiles", () => {
+  const inputs = inputsOf("@vibest/cli#build")
+
+  expect(inputs).toContain("../../rust-toolchain.toml")
+  expect(inputs).toContain("../../crates/vibest/src/lib.rs")
+  expect(inputs.filter((file) => /^\.\.\/\.\.\/crates\/[^/]+\/tests\//.test(file))).toEqual([])
+})
+
+test("the agy and grok build keys hold the shared harness file writer", () => {
+  expect(inputsOf("@vibest/harness-agy#build")).toContain("../../tools/harness-files.ts")
+  expect(inputsOf("@vibest/harness-grok#build")).toContain("../../tools/harness-files.ts")
+})

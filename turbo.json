@@ -1,5 +1,7 @@
 {
   "$schema": "https://turborepo.com/schema.v2.json",
+  "cacheMaxAge": "7d",
+  "cacheMaxSize": "10GB",
   "globalDependencies": [
     "tools/tsconfig/base.json",
     "tools/tsconfig/neutral.json",
@@ -10,7 +12,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": ["dist/**", "bin/vibest", "harnesses/**"]
+      "outputs": ["dist/**"]
     },
     "@vibest/cli#build": {
       "dependsOn": ["^build"],
@@ -20,21 +22,29 @@
         "$TURBO_ROOT$/.cargo/config.toml",
         "$TURBO_ROOT$/Cargo.toml",
         "$TURBO_ROOT$/Cargo.lock",
+        "$TURBO_ROOT$/rust-toolchain.toml",
         "$TURBO_ROOT$/crates/**",
+        "!$TURBO_ROOT$/crates/*/tests/**",
         "$TURBO_ROOT$/packages/harness-*/src/**",
         "$TURBO_ROOT$/packages/harness-*/{script,hooks}/**",
         "$TURBO_ROOT$/packages/harness-*/{package.json,README.md,LICENSE}",
         "$TURBO_ROOT$/tools/harness-files.ts",
         "$TURBO_ROOT$/skills/**"
       ],
-      "outputs": ["dist/**", "bin/vibest", "harnesses/**"]
+      "outputs": ["dist/**", "harnesses/**"]
     },
     "vibest-herdr-app#build": { "outputs": ["dist/**"] },
-    "@vibest/harness-claude#build": { "cache": false },
-    "@vibest/harness-agy#build": { "cache": false },
-    "@vibest/harness-grok#build": { "cache": false },
-    "@vibest/harness-pi#build": { "cache": false },
-    "@vibest/harness-opencode#build": { "cache": false },
+    "@vibest/harness-claude#build": { "outputs": [".claude-plugin/**", "hooks/register.mjs"] },
+    "@vibest/harness-agy#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
+      "outputs": ["vibest/**"]
+    },
+    "@vibest/harness-grok#build": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/harness-files.ts"],
+      "outputs": ["plugin.json", "hooks/**"]
+    },
+    "@vibest/harness-pi#build": { "outputs": ["dist/**"] },
+    "@vibest/harness-opencode#build": { "outputs": ["dist/**"] },
     "typecheck": {
       "dependsOn": ["^typecheck"]
     },
