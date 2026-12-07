@@ -804,7 +804,6 @@ const checks: ReadonlyArray<Check> = [
           harness: string
           binary: string
           available: boolean
-          defaultModel: string | null
           error: string | null
         }
 

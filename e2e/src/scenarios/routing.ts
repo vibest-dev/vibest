@@ -498,6 +498,53 @@ export default Plugin.define({ id: "user-${n + 1}", effect: () => Effect.void })
       }
     },
   },
+  {
+    id: "H23",
+    title:
+      "a harness whose model listing hangs holds up nothing else: right after vibestd starts, `vibest harness ls` answers at once, `vibest run pi` starts without waiting on it, and `vibest harness models grok` then names the failure",
+    run: async (w) => {
+      needs("pi", "herdr")
+      const { model, dir } = await fakePi(w, "hang")
+      const bin = path.join(w.root, "hanging-bin")
+
+      try {
+        await fs.mkdir(bin)
+        await fs.writeFile(
+          path.join(bin, "grok"),
+          '#!/bin/sh\n[ "$1" = models ] && exec sleep 600\necho grok 1.0.0\n',
+          {
+            mode: 0o755,
+          },
+        )
+        const serverEnv = { PI_CODING_AGENT_DIR: dir, PATH: `${bin}:${w.env().PATH}` }
+        await w.freshServer({ env: serverEnv })
+        await w.entry({ processEnv: serverEnv })
+
+        const listStarted = Date.now()
+        const grok = (await w.json<Array<Listed>>(["harness", "ls"])).find((h) => h.harness === "grok")
+        const listTook = Date.now() - listStarted
+        expect(grok?.available === true && listTook < 5_000, `harness ls took ${listTook} ms: ${JSON.stringify(grok)}`)
+
+        const runStarted = Date.now()
+        const id = await runId(w, ["pi", "--", ask("unheld")])
+        const runTook = Date.now() - runStarted
+        expect(runTook < 10_000, `vibest run pi took ${runTook} ms while grok's model listing hangs`)
+        await resultOf(w, id, "unheld")
+
+        const listed = await w.json<{
+          models: Array<unknown>
+          harnesses: Array<{ harness: string; problem: string | null }>
+        }>(["harness", "models", "grok"], { timeoutMs: 60_000 })
+
+        expect(
+          listed.models.length === 0 && listed.harnesses[0]?.problem?.includes("did not list its models") === true,
+          `harness models grok: ${JSON.stringify(listed)}`,
+        )
+      } finally {
+        model.stop()
+      }
+    },
+  },
 ]
 
 export default checks

@@ -5,15 +5,16 @@ counts as working.
 
 ## H1. Listing harnesses
 
-`vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode) with its binary, whether it can start, and its
-default model. A harness whose CLI is missing says so. `--machine <name>` lists another machine's harnesses (see
-[machines.md](machines.md) M9). The list is the whole machine's; the default model is the harness's global default, which a repository's
-own harness settings may change in its project, and vibest does not read them.
+`vibest harness ls` shows one entry per loaded harness (Claude, Pi, agy, grok and opencode) with its binary and whether it can start.
+A harness whose CLI is missing says so. `--machine <name>` lists another machine's harnesses (see
+[machines.md](machines.md) M9). The list is the whole machine's and never waits on a harness listing its models (H23).
 
 ## H2. Listing models
 
-`vibest harness models <harness>` and `vibest harness models` list a non-empty set of models for each installed harness; a
-harness that is not installed is left out.
+`vibest harness models <harness>` and `vibest harness models` list a non-empty set of models for each installed harness,
+and for each harness when vibest listed them (`listedAt`) or why it could not (`problem`); a harness that cannot start is named
+with its problem and no models. vibestd lists every harness's models once when it starts, keeps a list for 5 minutes (30 seconds
+after a failure) and lists again in the background when someone asks after that; a reader gets the kept list at once.
 
 ## H3. Doctor
 
@@ -171,3 +172,10 @@ an OpenCode session's first task and a later `vibest send` each complete with th
 
 With no model named by vibest and none in OpenCode's config, a send that resumes an OpenCode session runs on that session's
 own model, even after another session ran on a different model.
+
+## H23. One slow harness holds up nothing else
+
+A harness whose model listing hangs or fails holds up nothing else: right after vibestd starts, `vibest harness ls` answers at
+once and `vibest run` with another harness starts without waiting on it. `vibest harness models <harness>` then names the
+failure (a listing is given up after 15 seconds). Routing still offers such a harness; a session started with it is refused
+before launch with the reason its models could not be listed.

@@ -8,7 +8,10 @@ const HARNESSES = ["claude", "pi", "agy", "grok", "opencode"] as const
 
 type Listed = { harness: string; binary: string; available: boolean; error: string | null }
 
-type Models = { models: Array<{ harness: string; model: string }>; errors?: Array<string> }
+type Models = {
+  models: Array<{ harness: string; model: string }>
+  harnesses: Array<{ harness: string; listedAt: number | null; problem: string | null }>
+}
 
 const listed = (w: World) => w.json<Array<Listed>>(["harness", "ls"], { timeoutMs: 120_000 })
 
@@ -77,8 +80,12 @@ const checks: ReadonlyArray<Check> = [
       for (const h of installed) {
         const r = await w.json<Models>(["harness", "models", h], { timeoutMs: 120_000, unlogged: true })
         expect(
-          r.models.length > 0 && r.models.every((m) => m.harness === h),
-          `${h}: ${r.models.length} models, errors ${JSON.stringify(r.errors ?? [])}`,
+          r.models.length > 0 &&
+            r.models.every((m) => m.harness === h) &&
+            r.harnesses.length === 1 &&
+            r.harnesses[0]!.problem === null &&
+            r.harnesses[0]!.listedAt! > 0,
+          `${h}: ${r.models.length} models, ${JSON.stringify(r.harnesses)}`,
         )
       }
 
