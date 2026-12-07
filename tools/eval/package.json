@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "eval": "bun src/main.ts",
-    "typecheck": "tsrs --noEmit --fast -p tsconfig.json"
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run tools/eval"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

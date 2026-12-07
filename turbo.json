@@ -63,6 +63,13 @@
       "dependsOn": ["^typecheck", "@vibest/cli#build"],
       "outputs": []
     },
+    "//#test:oxlint": {
+      "inputs": ["tools/oxlint/**", ".oxlintrc.json"],
+      "outputs": []
+    },
+    "@vibest/e2e#test": {
+      "cache": false
+    },
     "//#e2e": {
       "dependsOn": ["@vibest/cli#build"],
       "inputs": ["e2e/src/**"],
