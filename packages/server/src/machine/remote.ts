@@ -280,7 +280,15 @@ const make = Effect.gen(function* () {
           const row = yield* sessionStore.away(id)
 
           if (row === undefined || row.refused) continue
-          yield* settle(machine, id, yield* pushNow(machine, id))
+
+          yield* pushNow(machine, id).pipe(
+            Effect.flatMap((answer) => settle(machine, id, answer)),
+            Effect.catchTag("MachineFailed", (e) =>
+              Effect.logWarning(`${machine} refused session ${id}: ${e.message}`).pipe(
+                Effect.andThen(refuse(machine, id, e.message)),
+              ),
+            ),
+          )
         }
 
         yield* machines.ask(machine, (client) =>
@@ -292,11 +300,9 @@ const make = Effect.gen(function* () {
     )
 
   const tellSender = (from: AgentFrom | null | undefined, message: string) =>
-    from === null || from === undefined || from.machine !== undefined
-      ? Effect.void
-      : Effect.flatMap(sessionStore.getSession(from.session), (sender) =>
-          sender === undefined ? Effect.void : inboxStore.insertNoticeTo(sender.id, message),
-        )
+    from === null || from === undefined
+      ? Effect.logWarning(`${message} (sent by the user)`)
+      : inboxStore.insertNoticeTo(from.session, message)
 
   const notDelivered = (recipient: string, machine: string, reason: string, content: string) =>
     `A message to ${recipient} on ${machine} was not delivered: ${reason}\n\n${content}`
@@ -352,6 +358,7 @@ const make = Effect.gen(function* () {
 
         if (Predicate.isTagged(err, "NoSuchSession") || Predicate.isTagged(err, "Forbidden")) {
           yield* remoteStore.ackOutbox(row.remoteId, [held.id])
+          yield* Effect.logWarning(`${machine}: dropped a held send for ${held.recipient}: ${err.message}`)
           yield* tellSender(held.from, notDelivered(held.recipient, machine, err.message, held.content))
           continue
         }

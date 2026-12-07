@@ -803,6 +803,56 @@ describe("vibest run --machine and remote sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
     )
 
+    it.effect(
+      "a session whose push fails on reconnect does not stop the reconnect: the others are sent and a later send goes live",
+      () =>
+        Effect.gen(function* () {
+          const poison = { id: undefined as string | undefined, seen: false }
+
+          const { net, a, b, asEntry } = yield* twoMachines({
+            a: {
+              sessionStore: (store) => ({
+                ...store,
+                away: (id) =>
+                  id === poison.id
+                    ? Effect.suspend(() => {
+                        poison.seen = !poison.seen
+
+                        return poison.seen ? store.away(id) : Effect.succeed(undefined)
+                      })
+                    : store.away(id),
+              }),
+            },
+          })
+
+          const run = (prompt: string) =>
+            asEntry(
+              a.raw["server.session"]["session.run"]({
+                payload: { agent: "general", machine: "mb", prompt, callerEnv: {} },
+              }),
+            )
+
+          const one = yield* run("x")
+          const two = yield* run("y")
+          yield* until(b.run(inboxOf(onB(two.id))), (rows) => rows.length === 1)
+          yield* away(net, a)
+          poison.id = one.id
+          net.route("b-host", b.layout.socket)
+
+          yield* untilVirtual(
+            a.cli(a.raw["server.machine"]["machine.list"]({})),
+            (rows) => rows[0]?.state === "connected",
+          )
+
+          const sent = yield* asEntry(
+            a.raw["server.session"]["session.send"]({ params: { id: two.id }, payload: { message: "m1" } }),
+          )
+
+          assert.isUndefined(sent.notes, "the send goes live, not held")
+          assert.deepStrictEqual(yield* sendsOn(b, two.id), ["m1"])
+        }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+    )
+
     it.effect("a held send one session cannot take yet does not hold up the others and goes with the next send", () =>
       Effect.gen(function* () {
         const busy = { id: undefined as string | undefined, once: true }

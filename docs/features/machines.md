@@ -113,7 +113,11 @@ sent; a later send to a session with a held message waits behind it. A held mess
 (busy, no runtime) does not hold up the others; it is tried again with the next send to B or the next connection. When
 B refuses a held message (no such session, not allowed), or the session is archived, or `vibest machine remove` drops
 it (the command says how many messages to which sessions), the sending session gets a notice that it was not
-delivered, with the message. `send --steer`,
+delivered, with the message; a message the user sent from a terminal has no session to tell, so its refusal is
+written to A's vibestd log and the session's `held` count goes down. A held message skipped because its session
+could not take it waits on A until the next send to B or the next connection, nothing retries it in between. When
+B refuses one of the sessions A sends it after a reconnect, that session is marked refused and A goes on with the
+others and the held messages. `send --steer`,
 `interrupt`, `peek`, `result` and `stop` are about now: they fail at once while B is not connected. A machine whose
 target now answers as a different vibestd is not a gap to wait across: `run --machine` and `send` to it fail at once
 saying to remove the machine and add it again.
