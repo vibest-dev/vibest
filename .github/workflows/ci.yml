@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+# What the Linux E2E jobs leave out, and why. The list is what still runs elsewhere:
+#   RX1 RX2 RX5 H19-rex: Rex is a macOS app; the e2e-macos job runs them.
+#   U18-npm U18-npm-prefix U18-pnpm U18-bun U20: they need the npm tarballs pnpm verify packs; pnpm verify runs them locally.
+# Agent-tier checks (a real model, the agy and grok sign-ins) run only locally, with pnpm e2e --tier agent.
+env:
+  E2E_ELSEWHERE: RX1,RX2,RX5,H19-rex,U18-npm,U18-npm-prefix,U18-pnpm,U18-bun,U20
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -59,7 +66,130 @@ jobs:
       - run: bun packages/protocol/script/compat.ts
       - run: pnpm run format:check
       - run: pnpm run test
-      # pnpm e2e needs a local herdr and the real CLIs, so it runs locally (pnpm e2e, pnpm verify), not here.
+
+  e2e-build:
+    if: >-
+      github.event_name == 'push' ||
+      (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.0
+          cache: pnpm
+      - uses: actions/cache@v6
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm run build
+      - run: tar -cf cli-build.tar packages/cli/dist packages/cli/harnesses
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cli-build
+          path: cli-build.tar
+          retention-days: 1
+
+  e2e:
+    # The gate checks of pnpm e2e on GitHub-hosted Linux, one job per group of areas, with real herdr, herdr-core and
+    # harnesses and only the model faked. --strict fails a skip: every check not in E2E_ELSEWHERE runs.
+    needs: e2e-build
+    strategy:
+      fail-fast: false
+      matrix:
+        areas:
+          - machines
+          - update automation
+          - delivery project codemode
+          - restart inbox
+          - hc plugins
+          - integration routing entry
+          - sessions agents secrets
+          - exits server opencode start harness providers auth terminal-status
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.0
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - uses: actions/download-artifact@v8
+        with:
+          name: cli-build
+      - run: tar -xf cli-build.tar && rm cli-build.tar
+      - uses: ./.github/actions/e2e-env
+      - run: pnpm e2e --strict --elsewhere "$E2E_ELSEWHERE" ${{ matrix.areas }}
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-evidence-${{ strategy.job-index }}
+          path: e2e/evidence
+          retention-days: 7
+
+  e2e-macos:
+    # The checks that need Rex, which is a macOS app.
+    if: >-
+      github.event_name == 'push' ||
+      (
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        contains(fromJSON(vars.TRUSTED_PR_AUTHORS || '[]'), github.event.pull_request.user.login)
+      )
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.0
+          cache: pnpm
+      - uses: actions/cache@v6
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: pnpm install --frozen-lockfile --prefer-offline
+      - run: pnpm run build
+      - uses: ./.github/actions/e2e-env
+      - run: pnpm e2e --strict rex H19-rex
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-evidence-macos
+          path: e2e/evidence
+          retention-days: 7
 
   rust:
     if: >-

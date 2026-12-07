@@ -1,0 +1,60 @@
+name: E2E environment
+description: The runtimes and harnesses E2E drives, at pinned versions, on the runner user's PATH and login shell.
+
+runs:
+  using: composite
+  steps:
+    - name: zsh as the login shell
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" = Linux ]; then
+          sudo apt-get update -q
+          sudo apt-get install -y -q zsh lsof
+        fi
+        sudo chsh -s /bin/zsh "$USER"
+        echo "SHELL=/bin/zsh" >> "$GITHUB_ENV"
+    - uses: actions/cache@v6
+      id: tools
+      with:
+        path: |
+          ~/.local/bin
+          ~/.local/npm
+          ~/.grok
+        key: e2e-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.github/actions/e2e-env/action.yml') }}
+    - name: Install the runtimes and harnesses
+      if: steps.tools.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p ~/.local/bin ~/.local/npm
+        npm install -g --prefix ~/.local/npm @anthropic-ai/claude-code@2.1.337 @earendil-works/pi-coding-agent@1.8.0 @opencode/cli@2.4.5
+        if [ "$RUNNER_OS" = Linux ]; then herdr=herdr-linux-x86_64 sum=14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d
+        else herdr=herdr-macos-aarch64 sum=fb77c2232a05a8035421382c894392f4174e4e38a18e48af3dd0290157c3a7e2; fi
+        curl -fsSL -o ~/.local/bin/herdr "https://github.com/herdrdev/herdr/releases/download/v0.9.5/$herdr"
+        echo "$sum  $HOME/.local/bin/herdr" | shasum -a 256 -c -
+        chmod +x ~/.local/bin/herdr
+        curl -fsSL https://releases.herdr.dev/core/install.sh | HC_VERSION=0.1.23 sh
+        curl -fsSL https://x.ai/cli/unified/install.sh | bash -s 2.0.13
+    - name: Rex
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        set -euo pipefail
+        curl -fsSL -o "$RUNNER_TEMP/rex.dmg" https://dl.superlogical.com/public/rex-app/stable/Rex-1.0.0-2275.dmg
+        echo "6c3919eec1b5cca825a98fcbbcc49369d9663ae091cf3ec81db4a14d40a46dbd  $RUNNER_TEMP/rex.dmg" | shasum -a 256 -c -
+        hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/rex" "$RUNNER_TEMP/rex.dmg"
+        cp -R "$RUNNER_TEMP/rex/Rex.app" /Applications/
+        hdiutil detach "$RUNNER_TEMP/rex"
+    - name: The login shell finds them
+      shell: bash
+      run: |
+        set -euo pipefail
+        tools="$HOME/.local/bin:$HOME/.local/npm/bin:$HOME/.grok/bin:$(dirname "$(command -v node)"):$(dirname "$(command -v bun)")"
+        printf 'export PATH=%s:$PATH\n' "$tools" > ~/.zshenv
+        if [ "$RUNNER_OS" = Linux ]; then zsh -c 'autoload -U compaudit && compaudit' | xargs -r sudo chmod g-w,o-w; fi
+        zsh -l -i -c 'herdr --version && hc --version && pi --version && claude --version && opencode --version && grok --version'
+    - name: Claude has been started once
+      shell: bash
+      run: |
+        printf '%s\n' '{"type":"control_request","request_id":"first-run","request":{"subtype":"initialize"}}' |
+          ANTHROPIC_API_KEY=sk-ant-e2e-fake ANTHROPIC_BASE_URL=http://127.0.0.1:9 zsh -l -c 'claude -p --no-session-persistence --input-format stream-json --output-format stream-json --verbose' > /dev/null

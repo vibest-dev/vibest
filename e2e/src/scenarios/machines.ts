@@ -203,6 +203,7 @@ export const setup = async (
 
   for (const dir of [bin, b, empty, ...["home", "tmp", "r", "s", "c"].map((d) => path.join(b, d))])
     await fs.mkdir(dir, { recursive: true })
+  await fs.writeFile(path.join(empty, ".zshrc"), "")
   const subs = subModel()
   const main = delegatingModel("pi")
   const piA = await piDir(w, "pi-a", main.url)
