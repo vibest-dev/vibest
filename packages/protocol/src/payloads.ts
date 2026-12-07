@@ -17,7 +17,7 @@ export const RunPayload = Schema.Struct({
   provider: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
   env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  agent: Schema.String,
+  agent: Schema.optional(Schema.String),
   callerEnv: Schema.Record(Schema.String, Schema.String),
   runtimeSession: Schema.optional(Schema.String),
   worktree: Schema.optional(Schema.String),
@@ -138,7 +138,7 @@ export const AttachSuccess = Schema.Struct({
 export const ClaimPayload = Schema.Struct({
   sessionId: Schema.optional(Schema.String),
   harness: Schema.optional(Schema.String),
-  agent: Schema.String,
+  agent: Schema.optional(Schema.String),
   agentNamed: Schema.optional(Schema.Boolean),
   fresh: Schema.Boolean,
   move: Schema.optional(Schema.Boolean),

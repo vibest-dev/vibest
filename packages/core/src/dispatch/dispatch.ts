@@ -16,8 +16,6 @@ import { SessionEvent, type SessionStart } from "@vibest/schema/session-event"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, FileSystem, Layer, Option, Ref, Schema, Semaphore, Stream } from "effect"
 
-import { definitionLaunch } from "../agent/launch.ts"
-import { Agents, unknownAgent } from "../agent/registry.ts"
 import { Bus } from "../bus.ts"
 import { type NewSession, type SessionRow, harnessIdOf, limitText, runtimeOf, archived } from "../database/rows.ts"
 import { PlatformNode } from "../effect/platform.ts"
@@ -82,7 +80,7 @@ export interface RunInput {
   readonly provider?: string | undefined
   readonly model?: string | undefined
   readonly env?: Record<string, string> | undefined
-  readonly agent: string
+  readonly agent?: string | undefined
   readonly worktree?: string | undefined
   readonly split?: string | undefined
   readonly runtime?: string | undefined
@@ -104,9 +102,10 @@ export interface AwayInput {
   readonly remote: string
   readonly start: SessionStart
   readonly projectId: string
+  readonly root: string
   readonly name: string
   readonly prompt: string
-  readonly agent: string
+  readonly agent?: string | undefined
   readonly harness?: string | undefined
   readonly provider?: string | undefined
   readonly model?: string | undefined
@@ -135,7 +134,6 @@ export const make = Effect.gen(function* () {
   const runtimes = yield* Runtimes.Service
   const harness = yield* Harness.Service
   const harnesses = yield* Harnesses.Service
-  const agents = yield* Agents.Service
   const plugins = yield* Plugins.Service
   const drain = yield* Drain.Service
   const fs = yield* FileSystem.FileSystem
@@ -297,17 +295,20 @@ export const make = Effect.gen(function* () {
 
       if (senderId === undefined) return yield* new NoCallingSession()
       const root = input.root
-      const agent = input.agent
-      const definition = agents.find(agent)
-
-      if (definition === undefined) return yield* unknownAgent(agent, agents)
-      const ownLaunch = definitionLaunch(definition, input)
 
       const parent =
         input.parentSessionId === undefined ? undefined : yield* sessionStore.getSession(input.parentSessionId)
 
       const parentRuntime = parent === undefined ? undefined : runtimeOf(parent) || undefined
-      const from = input.harness !== undefined || ownLaunch !== undefined ? undefined : parent
+
+      const inherit =
+        input.harness === undefined && parent !== undefined
+          ? {
+              harness: harnessIdOf(parent),
+              provider: input.provider ?? parent.process?.provider ?? undefined,
+              model: input.model ?? parent.process?.model ?? undefined,
+            }
+          : undefined
 
       const splitId = input.split
 
@@ -334,16 +335,19 @@ export const make = Effect.gen(function* () {
       const id = input.id ?? (yield* sessionStore.newSessionId)
       const { files, owned: attachmentsOwned } = yield* attach(input.projectId, id, input.files ?? [])
 
+      const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
+      const prompt = secrets.redact(input.prompt)
+      const facts = { project: root, parentSessionId: input.parentSessionId, prompt, files, issues }
+
+      const agent = input.agent ?? (yield* plugins.agent(facts))
+
       const decision = yield* plugins.start(
         {
-          project: root,
+          ...facts,
           agent,
-          parentSessionId: input.parentSessionId,
-          prompt: secrets.redact(input.prompt),
-          files,
-          harness: ownLaunch?.choice.harness ?? input.harness ?? (from === undefined ? undefined : harnessIdOf(from)),
-          provider: ownLaunch?.choice.provider ?? input.provider ?? from?.process?.provider ?? undefined,
-          model: ownLaunch?.choice.model ?? input.model ?? from?.process?.model ?? undefined,
+          harness: input.harness,
+          provider: input.provider,
+          model: input.model,
           harnesses: yield* harnessOptions.pipe(
             Effect.provideService(Harness.Service, harness),
             Effect.provideService(Harnesses.Service, harnesses),
@@ -352,9 +356,8 @@ export const make = Effect.gen(function* () {
           runtime: input.runtime ?? (splitFrom === undefined ? undefined : runtimeOf(splitFrom)),
           parentRuntime,
           machines: yield* machinesListing,
-          ...(boundIssue !== undefined && { issues: [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }] }),
         },
-        ownLaunch?.decidedBy,
+        inherit,
       )
 
       const { provider, model } = decision
@@ -378,8 +381,8 @@ export const make = Effect.gen(function* () {
       }
 
       const inheritedFrom =
-        from !== undefined && Object.keys(decision.decidedBy).length === 0 && decision.harness === harnessIdOf(from)
-          ? from.id
+        inherit !== undefined && Object.keys(decision.decidedBy).length === 0 && decision.harness === inherit.harness
+          ? parent?.id
           : undefined
 
       const routed = (e: HarnessUnavailable) =>
@@ -560,13 +563,21 @@ export const make = Effect.gen(function* () {
         input.request === undefined ? undefined : yield* sessionStore.runByRequest(input.projectId, input.request)
 
       if (retried !== undefined) return retried.id
+
       const id = yield* sessionStore.newSessionId
-      const { owned } = yield* attach(input.projectId, id, input.files ?? [])
+      const { files, owned } = yield* attach(input.projectId, id, input.files ?? [])
+
+      const issues = boundIssue && [{ ref: `I-${boundIssue.number}`, title: boundIssue.title }]
+      const prompt = secrets.redact(input.prompt)
+      const { root, parentSessionId } = input
+
+      const agent = input.agent ?? (yield* plugins.agent({ project: root, parentSessionId, prompt, files, issues }))
+
       const now = yield* Clock.currentTimeMillis
 
       const draft: Omit<NewSession, "projectId"> = {
         id,
-        agent: input.agent,
+        agent,
         name: input.name,
         harnessId: input.harness ?? "",
         provider: input.provider ?? null,
@@ -651,7 +662,6 @@ export const node = LayerNode.make({
     Bus.node,
     Admission.node,
     Secret.node,
-    Agents.node,
     SessionStore.node,
     InboxStore.node,
     Inbox.node,

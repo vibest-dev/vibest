@@ -1,8 +1,8 @@
-import { Agents } from "@vibest/core/agent/registry"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { Builtins, type Candidate, makeHost, type PluginLoader, Plugins } from "@vibest/core/plugin"
 import { Hooks } from "@vibest/core/plugin/hooks"
 import { Layout } from "@vibest/schema/layout"
+import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { harnessesLayer, runtimesLayer, subscriptionsLayer } from "@vibest/testkit/harnesses"
 import { Context, type Duration, Effect, Layer, type Schema } from "effect"
@@ -43,7 +43,7 @@ export const host = <A, E>(
     Effect.provide(subscriptionsLayer),
     Effect.provide(harnessesLayer()),
     Effect.provide(runtimesLayer),
-    Effect.provide(Agents.layer),
+    Effect.provide(agentsLayer),
     Effect.provide(memoryPluginHost),
     Effect.provide(Hooks.layer),
   )
@@ -56,7 +56,7 @@ export const supervise = (dir: string, loader: Layer.Layer<PluginLoader>, builti
     Layer.provide(harnessesLayer()),
     Layer.provide(Layer.effect(Layout, Layout.make(dir))),
     Layer.provide(runtimesLayer),
-    Layer.provide(Agents.layer),
+    Layer.provide(agentsLayer),
     Layer.provide(memoryPluginHost),
     Layer.provide(Hooks.layer),
     Layer.provide(Admission.layer),

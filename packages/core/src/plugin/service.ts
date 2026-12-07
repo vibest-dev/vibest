@@ -1,7 +1,10 @@
 import type * as VibestPlugin from "@vibest/plugin/effect"
 import type { MachineEvent } from "@vibest/plugin/effect"
 import type { SessionRefused, PluginInfo, PluginsNotActive, Routing } from "@vibest/schema/plugin"
+import type { UnknownAgent } from "@vibest/schema/session"
 import { Context, type Effect } from "effect"
+
+import type { LaunchChoice } from "../agent/launch.ts"
 
 export type MachineHook = keyof VibestPlugin.MachineHooks
 
@@ -23,10 +26,13 @@ export interface RunDecision extends Routing {
 }
 
 export interface Interface {
+  readonly agent: (
+    input: Omit<VibestPlugin.SessionAgent, "agent">,
+  ) => Effect.Effect<string, SessionRefused | PluginsNotActive>
   readonly start: (
     input: StartInput,
-    decidedBy?: Readonly<Record<string, string>>,
-  ) => Effect.Effect<RunDecision, SessionRefused | PluginsNotActive>
+    inherit?: LaunchChoice,
+  ) => Effect.Effect<RunDecision, SessionRefused | PluginsNotActive | UnknownAgent>
   readonly guard: (event: VibestPlugin.SessionToolExecuteBefore) => Effect.Effect<string | undefined>
   readonly list: Effect.Effect<ReadonlyArray<PluginInfo>>
   readonly settled: Effect.Effect<boolean>

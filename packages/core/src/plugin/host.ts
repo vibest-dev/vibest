@@ -114,6 +114,7 @@ export const make = Effect.gen(function* () {
     ) => hooks.register(name, { plugin, activation, stats, runtime, callback })
 
     const sessionRegistrations: SessionRegistrations = {
+      agent: (callback) => register("session.agent", callback),
       "start.before": (callback) => register("session.start.before", callback),
       "tool.execute.before": (callback) => register("session.tool.execute.before", callback),
     }

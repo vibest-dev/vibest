@@ -28,7 +28,7 @@ interface FakeSentMessage {
 }
 
 interface FakeRunCall {
-  readonly agent: string
+  readonly agent: string | undefined
   readonly prompt: string
   readonly request?: string | undefined
 }

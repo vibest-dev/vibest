@@ -8,6 +8,7 @@ import { Cause, Clock, Context, Duration, Effect, Exit, Layer, Option, Predicate
 export * as Hooks from "./hooks.ts"
 
 export interface Events {
+  readonly "session.agent": VibestPlugin.SessionAgent
   readonly "session.start.before": VibestPlugin.SessionStartBefore
   readonly "session.tool.execute.before": VibestPlugin.SessionToolExecuteBefore
   readonly "machine.connect": VibestPlugin.MachineEvent
@@ -15,6 +16,7 @@ export interface Events {
 }
 
 export interface Results extends Record<keyof Events, unknown> {
+  readonly "session.agent": void
   readonly "session.start.before": void
   readonly "session.tool.execute.before": void
   readonly "machine.connect": ReadonlyArray<VibestPlugin.MachineNote>
@@ -22,6 +24,7 @@ export interface Results extends Record<keyof Events, unknown> {
 }
 
 interface Failures extends Record<keyof Events, unknown> {
+  readonly "session.agent": VibestPlugin.SessionRefused
   readonly "session.start.before": VibestPlugin.SessionRefused
   readonly "session.tool.execute.before": VibestPlugin.ToolRefused
   readonly "machine.connect": never
@@ -63,6 +66,7 @@ export type Outcome<N extends Name> = { readonly ms: number } & (
 export const errorMessage = (cause: Cause.Cause<unknown>) => messageOf(Cause.squash(cause))
 
 const REFUSAL_TAG: Partial<Record<Name, "SessionRefused" | "ToolRefused">> = {
+  "session.agent": "SessionRefused",
   "session.start.before": "SessionRefused",
   "session.tool.execute.before": "ToolRefused",
 }
@@ -90,6 +94,7 @@ export class Service extends Context.Service<Service, Interface>()("vibest/Plugi
 
 export const layer = Layer.sync(Service, () => {
   let table: Table = {
+    "session.agent": [],
     "session.start.before": [],
     "session.tool.execute.before": [],
     "machine.connect": [],
@@ -168,7 +173,7 @@ export const run = Effect.fnUntraced(function* <N extends Name>(
 
 export type Stopped = { readonly plugin: string; readonly reason: string }
 
-type SessionName = "session.start.before"
+type SessionName = "session.agent" | "session.start.before"
 
 export const dispatch = Effect.fnUntraced(function* <N extends SessionName>(
   name: N,

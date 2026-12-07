@@ -1,7 +1,6 @@
 import module from "node:module"
 
 import { assert, describe, it } from "@effect/vitest"
-import { Agents } from "@vibest/core/agent/registry"
 import { Subscriptions } from "@vibest/core/harness/subscriptions"
 import {
   type Candidate,
@@ -14,6 +13,7 @@ import {
 } from "@vibest/core/plugin"
 import { Hooks } from "@vibest/core/plugin/hooks"
 import { Plugin } from "@vibest/plugin/effect"
+import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { runtimesLayer, harnessesLayer } from "@vibest/testkit/harnesses"
 import * as Platform from "@vibest/testkit/platform"
@@ -639,7 +639,7 @@ describe("plugins: supervisor", () => {
         Effect.provide(Hooks.layer),
         Effect.provide(harnessesLayer()),
         Effect.provide(runtimesLayer),
-        Effect.provide(Agents.layer),
+        Effect.provide(agentsLayer),
         Effect.provide(memoryPluginHost),
       )
     }),

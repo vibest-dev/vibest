@@ -1,5 +1,4 @@
 import { assert, describe, it } from "@effect/vitest"
-import { Agents } from "@vibest/core/agent/registry"
 import { harnessIdOf } from "@vibest/core/database/rows"
 import { makePlugins, PluginLoader, Plugins } from "@vibest/core/plugin"
 import { Session } from "@vibest/core/session"
@@ -15,6 +14,7 @@ import {
   type Registration,
 } from "@vibest/plugin/effect"
 import { isPublicEventType, type PublicDurableEvent } from "@vibest/schema/durable-event-manifest"
+import { agentsLayer } from "@vibest/testkit/agents"
 import { memoryPluginHost } from "@vibest/testkit/bun"
 import { projectOf } from "@vibest/testkit/directory"
 import { FakeRuntime } from "@vibest/testkit/fake-runtime"
@@ -95,6 +95,31 @@ describe("plugins: start hook", () => {
             if (e.prompt.startsWith("research:")) Object.assign(e, { harness: "claude", model: "claude-haiku-5-5" })
           }),
         ),
+      ],
+    },
+  )
+
+  test(
+    "an agent the caller named is final: session.agent is not asked, and it chooses only when none is named",
+    Effect.gen(function* () {
+      const repo = yield* makeRepository
+      const sessionStore = yield* SessionStore.Service
+      const named = yield* (yield* Session.Service).run(yield* runInput(repo, { harness: "pi" }))
+
+      const chosen = yield* (yield* Session.Service).run({
+        ...(yield* runInput(repo, { harness: "pi" })),
+        agent: undefined,
+      })
+
+      assert.strictEqual((yield* sessionStore.getSession(named.id))?.agent, "general")
+      assert.strictEqual((yield* sessionStore.getSession(chosen.id))?.agent, "coordinator")
+    }),
+    {
+      plugins: [
+        Plugin.define({
+          id: "override",
+          effect: (ctx) => ctx.session.hook("agent", (e) => Effect.sync(() => void (e.agent = "coordinator"))),
+        }),
       ],
     },
   )
@@ -244,7 +269,7 @@ describe("plugins: start hook", () => {
           ["current", "active"],
         ],
       )
-      const supported = "session.start.before, session.tool.execute.before"
+      const supported = "session.agent, session.start.before, session.tool.execute.before"
       assert.include(listed[3]!.error, `unsupported hook "session.session.launch"; supported: ${supported}`)
       assert.include(listed[4]!.error, `unsupported hook "session.worker.launch"`)
       assert.include(listed[5]!.error, `unsupported hook "session.session.start"`)
@@ -289,7 +314,7 @@ describe("plugins: start hook", () => {
       Effect.provide(subscriptionsLayer),
       Effect.provide(harnessesLayer()),
       Effect.provide(runtimesLayer),
-      Effect.provide(Agents.layer),
+      Effect.provide(agentsLayer),
       Effect.provide(memoryPluginHost),
     ),
   )
@@ -321,7 +346,7 @@ describe("plugins: start hook", () => {
       Effect.provide(subscriptionsLayer),
       Effect.provide(harnessesLayer()),
       Effect.provide(runtimesLayer),
-      Effect.provide(Agents.layer),
+      Effect.provide(agentsLayer),
       Effect.provide(memoryPluginHost),
     ),
   )
@@ -368,7 +393,7 @@ describe("plugins: start hook", () => {
         Effect.provide(subscriptionsLayer),
         Effect.provide(harnessesLayer()),
         Effect.provide(runtimesLayer),
-        Effect.provide(Agents.layer),
+        Effect.provide(agentsLayer),
         Effect.provide(memoryPluginHost),
       ),
   )

@@ -90,13 +90,22 @@ export interface HarnessOption {
 
 interface SessionContext {
   readonly project: string
-  readonly agent: string
   readonly parentSessionId: string | undefined
   readonly harnesses: ReadonlyArray<HarnessOption>
   readonly subscriptions: ReadonlyArray<Subscription>
 }
 
+export interface SessionAgent {
+  readonly project: string
+  readonly parentSessionId: string | undefined
+  readonly prompt: string
+  readonly files: ReadonlyArray<string>
+  readonly issues?: ReadonlyArray<IssueRef> | undefined
+  agent: string | undefined
+}
+
 export interface SessionStartBefore extends SessionContext {
+  readonly agent: string
   prompt: string
   readonly files: ReadonlyArray<string>
   harness: string | undefined
@@ -141,11 +150,13 @@ export interface SessionToolExecuteBefore {
 }
 
 export interface SessionHooks {
+  readonly agent: SessionAgent
   readonly "start.before": SessionStartBefore
   readonly "tool.execute.before": SessionToolExecuteBefore
 }
 
 export interface SessionFailures extends Record<keyof SessionHooks, unknown> {
+  readonly agent: SessionRefused
   readonly "start.before": SessionRefused
   readonly "tool.execute.before": ToolRefused
 }
