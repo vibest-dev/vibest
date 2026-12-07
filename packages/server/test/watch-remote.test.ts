@@ -108,7 +108,6 @@ const fakeRemoteSocket = (options: {
   readonly protocol: number
   readonly version: string
   readonly remoteWatch?: boolean
-  readonly harnessInfo?: boolean
   readonly harnesses?: () => ReadonlyArray<HarnessInfo>
   readonly id?: string
   readonly watch?: () => Stream.Stream<WatchEvent, WatchLagged>
@@ -126,7 +125,6 @@ const fakeRemoteSocket = (options: {
             protocol: options.protocol,
             capabilities: {
               ...(options.remoteWatch === true && { remoteWatch: true }),
-              ...(options.harnessInfo === true && { harnessInfo: true }),
             },
           }),
         )
@@ -575,7 +573,6 @@ describe("Watch with remote machines", () => {
           protocol: PROTOCOL,
           version: "0.0.2-dev",
           remoteWatch: true,
-          harnessInfo: true,
           harnesses: () => [remoteHarness(++reads)],
           watch: () => {
             watches++
@@ -622,66 +619,6 @@ describe("Watch with remote machines", () => {
         net.route("hb-host", remote.socket)
         yield* untilVirtual(harnessRows, (rows) => rows.length === 3)
         assert.deepStrictEqual(yield* harnessRows, ["hb pi 1", "hb pi 100", "hb pi 2"])
-      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
-  )
-
-  it.effect(
-    "a remote machine on a release without harness rows sends no Harness events and its harness list says to update it",
-    () =>
-      Effect.gen(function* () {
-        const net = new Net()
-        const a = yield* makeStack(net)
-        let reads = 0
-        let watches = 0
-
-        const old = yield* fakeRemoteSocket({
-          protocol: PROTOCOL,
-          version: "0.0.1-old",
-          remoteWatch: true,
-          harnesses: () => [remoteHarness(++reads)],
-          watch: () => {
-            watches++
-
-            return Stream.concat(
-              Stream.make(
-                Listing.WatchEvents.Snapshot({
-                  projects: [remoteProject("prj_000000000021OldRemote000")],
-                  sessions: [],
-                  machines: [],
-                }),
-              ),
-              Stream.never,
-            )
-          },
-        })
-
-        net.route("old-host", old.socket)
-        const seen: Array<WatchEvent> = []
-        yield* a.cli(a.raw["server.watch"]["watch.subscribe"]({})).pipe(
-          Effect.flatMap((stream) => stream.pipe(Stream.runForEach((event) => Effect.sync(() => seen.push(event))))),
-          Effect.forkScoped,
-        )
-
-        yield* a.cli(a.raw["server.machine"]["machine.add"]({ payload: { name: "old-box", target: "old-host" } }))
-        yield* untilVirtual(
-          Effect.sync(() => seen.some((e) => Predicate.isTagged(e, "Project") && e.project.machine === "old-box")),
-          (ok) => ok,
-        )
-
-        const refused = yield* Effect.flip(
-          a.cli(a.raw["server.harness"]["harness.list"]({ query: { machine: "old-box" } })),
-        )
-
-        assert.isTrue(
-          Predicate.isTagged(refused, "MachineIncompatible") &&
-            refused.message.includes(
-              "does not serve harness rows or harness watch events; run vibest update on old-box",
-            ),
-          JSON.stringify(refused),
-        )
-        assert.isFalse(seen.some((e) => Predicate.isTagged(e, "Harness")))
-        assert.strictEqual(reads, 0)
-        assert.strictEqual(watches, 1)
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 

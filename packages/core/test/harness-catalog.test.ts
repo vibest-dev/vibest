@@ -141,27 +141,38 @@ describe("harness availability and models", () => {
     },
   )
 
-  it.effect("lists again at once when the binary is replaced, and keeps the list while it is not", () => {
-    const w = world()
+  it.effect(
+    "lists again at once when the binary is replaced: the read that sees it announces the row as pending, the end of the listing announces it again",
+    () => {
+      const w = world()
 
-    return Effect.gen(function* () {
-      assert.deepStrictEqual(
-        (yield* models("quick")).models.map((m) => m.model),
-        ["quick-model"],
-      )
-      yield* models("quick")
-      assert.strictEqual(w.probes("quick"), 1)
+      return Effect.gen(function* () {
+        assert.deepStrictEqual(
+          (yield* models("quick")).models.map((m) => m.model),
+          ["quick-model"],
+        )
+        yield* models("quick")
+        assert.strictEqual(w.probes("quick"), 1)
 
-      w.install("quick", "echo quick-model-2")
-      fs.utimesSync(path.join(w.bin, "quick"), 2, 2)
+        w.install("quick", "echo quick-model-2")
+        fs.utimesSync(path.join(w.bin, "quick"), 2, 2)
 
-      assert.deepStrictEqual(
-        (yield* models("quick")).models.map((m) => m.model),
-        ["quick-model-2"],
-      )
-      assert.strictEqual(w.probes("quick"), 2)
-    }).pipe(Effect.provide(w.layer))
-  })
+        const changes = yield* Effect.flatMap(Bus.Service, (bus) => bus.subscribe([HarnessChanged]))
+        assert.strictEqual((yield* harnessGet("quick")).listing.type, "pending")
+        yield* harnessGet("quick")
+
+        assert.deepStrictEqual(
+          (yield* models("quick")).models.map((m) => m.model),
+          ["quick-model-2"],
+        )
+        assert.strictEqual(w.probes("quick"), 2)
+        assert.deepStrictEqual(
+          (yield* PubSub.takeAll(changes)).map((event) => event.data),
+          [{ harness: "quick" }, { harness: "quick" }],
+        )
+      }).pipe(Effect.provide(w.layer))
+    },
+  )
 
   it.effect("probes a harness's version once per list", () => {
     const w = world()

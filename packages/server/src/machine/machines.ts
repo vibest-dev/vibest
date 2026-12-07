@@ -73,11 +73,6 @@ const RETRY_MAX = Duration.seconds(120)
 const RETRY_RESET = Duration.seconds(60)
 const BACKOFF = Host.reconnectSchedule({ first: RETRY_FIRST, max: RETRY_MAX })
 
-export const harnessNeeds = (machine: string) => ({
-  capability: "harnessInfo",
-  message: `${machine} runs an older vibest that does not serve harness rows or harness watch events; run vibest update on ${machine}`,
-})
-
 export const RETRY = Schedule.fromStep(
   Effect.map(Schedule.toStep(BACKOFF), (initial) => {
     let step = initial

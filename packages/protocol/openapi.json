@@ -15,8 +15,7 @@
     "mcp": true,
     "codemode": true,
     "automation": true,
-    "harnessSetup": true,
-    "harnessInfo": true
+    "harnessSetup": true
   },
   "access": {
     "daemon.ping": [

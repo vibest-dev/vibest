@@ -52,7 +52,7 @@ const checks: ReadonlyArray<Check> = [
     id: "H1",
     covers: ["H2", "H3"],
     title:
-      "H1 harness ls (from vibestd): one entry per harness, a missing CLI says so; H2 harness models: a non-empty list for each installed harness; H3 doctor: grouped, one line per harness for vibest (binary, plugin, models) and one for herdr seeing its state, then a verdict",
+      "H1 harness ls (from vibestd): one entry per harness, a missing CLI says so; H2 harness models: a non-empty list for each installed harness; harness setup pi answers (pi needs none); H3 doctor: grouped, one line per harness for vibest (binary, plugin, models) and one for herdr seeing its state, then a verdict",
     run: async (w) => {
       const all = await listed(w)
       expect(
@@ -86,6 +86,12 @@ const checks: ReadonlyArray<Check> = [
           `${h}: listing ${JSON.stringify(info?.listing)}`,
         )
       }
+
+      const setup = await w.vibest(["harness", "setup", "pi"])
+      expect(
+        setup.code === 0 && !setup.stderr.includes("HarnessNotFound"),
+        `harness setup pi reaches /api/harness/setup, not /api/harness/{harnessID}: ${setup.code} ${setup.stderr}`,
+      )
 
       const out = await w.ok(["doctor"], { timeoutMs: 120_000 })
 

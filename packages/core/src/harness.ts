@@ -371,12 +371,20 @@ export const make = Effect.gen(function* () {
     }),
     listing: Effect.fn("Harness.listing")(function* (id) {
       const definition = harnesses.find(id)
+
+      if (definition === undefined) return { type: "pending" } as const
+      const stamp = yield* stampOf(definition.binary)
       const known = latest.get(id)
 
-      if (definition === undefined || known === undefined) return { type: "pending" } as const
+      if (known === undefined) return { type: "pending" } as const
 
-      if (known.stamp !== (yield* stampOf(definition.binary))) {
-        yield* refresh(modelCacheKey(id, null))
+      if (known.stamp !== stamp) {
+        const key = modelCacheKey(id, null)
+
+        if (!refreshing.has(key)) {
+          yield* refresh(key)
+          yield* bus.publish(HarnessChanged, { harness: id })
+        }
 
         return { type: "pending" } as const
       }

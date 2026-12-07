@@ -58,16 +58,13 @@ const make = Effect.gen(function* () {
 
   const relayHarnesses = (name: string) =>
     machines
-      .ask(name, (client) => client["server.harness"]["harness.list"]({ query: {} }), {
-        needs: Machines.harnessNeeds(name),
-      })
+      .ask(name, (client) => client["server.harness"]["harness.list"]({ query: {} }))
       .pipe(
         Effect.flatMap(({ data }) =>
           Effect.forEach(data, (harness) => fanout.publish(Listing.WatchEvents.Harness({ harness, machine: name })), {
             discard: true,
           }),
         ),
-        Effect.catchTag("MachineIncompatible", (e) => Effect.logInfo(e.message, { machine: name })),
         Effect.catch((cause) => Effect.logWarning("remote harness rows not read", { machine: name, cause })),
       )
 
