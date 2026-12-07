@@ -27,6 +27,7 @@ import machinesHerdr from "./scenarios/machines-herdr.ts"
 import machinesRepositories from "./scenarios/machines-repositories.ts"
 import machinesSessions from "./scenarios/machines-sessions.ts"
 import machines from "./scenarios/machines.ts"
+import opencode from "./scenarios/opencode.ts"
 import plugins from "./scenarios/plugins.ts"
 import project from "./scenarios/project.ts"
 import providers from "./scenarios/providers.ts"
@@ -72,6 +73,7 @@ const areas = {
   restart: [...restart, ...restartEntry, ...restartHc],
   hc: [...hc, ...hcTerminals],
   rex,
+  opencode,
   sessions,
   delivery: [...delivery, ...links, ...gaps.delivery],
   routing,

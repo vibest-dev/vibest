@@ -39,7 +39,19 @@ test("every E2E check names a capability that docs/features defines", async () =
 
 const rootOf = (id: string) => id.split("-")[0]!
 
-const skippedOnGate = new Set(["H16", "U18-npm", "U18-npm-prefix", "U18-pnpm", "U18-bun", "U20"])
+const skippedOnGate = new Set([
+  "H16",
+  "H18",
+  "H19-hc",
+  "H19-rex",
+  "H20",
+  "H22",
+  "U18-npm",
+  "U18-npm-prefix",
+  "U18-pnpm",
+  "U18-bun",
+  "U20",
+])
 
 const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["D9", "the npm leg of pnpm verify (U18-npm)"],
@@ -51,6 +63,11 @@ const provenElsewhere: ReadonlyArray<readonly [string, string]> = [
   ["H14", "agent tier"],
   ["H16", "needs grok installed"],
   ["H17", "agent tier"],
+  ["H18", "needs opencode installed"],
+  ["H19", "needs opencode installed"],
+  ["H20", "needs opencode installed"],
+  ["H22", "needs opencode installed"],
+  ["H21", "agent tier"],
   ["I16", "agent tier (H17)"],
   ["RX3", "agent tier"],
   ["RX4", "agent tier"],

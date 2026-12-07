@@ -1,0 +1,102 @@
+import type { Schema } from "effect"
+
+export interface Registration {
+  readonly dispose: () => Promise<void>
+}
+
+export interface PromptEvent {
+  readonly sessionID: string
+  readonly prompt: { readonly text: string }
+  readonly metadata?: { readonly vibest?: Schema.Json }
+}
+
+export interface ModelRef {
+  readonly providerID: string
+  readonly id: string
+}
+
+export interface ToolEvent {
+  readonly tool: string
+  readonly sessionID: string
+  readonly input?: Schema.JsonObject
+}
+
+export interface ExecutionEvent {
+  readonly type: string
+  readonly data: {
+    readonly sessionID: string
+    readonly error?: { readonly type: string; readonly message: string }
+    readonly reason?: string
+  }
+}
+
+export interface Message {
+  readonly type: string
+  readonly content?: ReadonlyArray<{ readonly type: string; readonly text?: string }>
+}
+
+export interface Context {
+  readonly options: { readonly session?: string; readonly model?: string; readonly resume?: boolean }
+  readonly location: { readonly directory: string }
+  readonly session: {
+    readonly hook: (name: "prompt", callback: (event: PromptEvent) => Promise<void>) => Promise<Registration>
+    readonly switchModel: (input: { readonly sessionID: string; readonly model: ModelRef }) => Promise<void>
+    readonly prompt: (input: {
+      readonly sessionID: string
+      readonly text: string
+      readonly metadata: { readonly vibest: Schema.JsonObject }
+      readonly delivery: "queue"
+    }) => Promise<void>
+    readonly context: (input: { readonly sessionID: string }) => Promise<ReadonlyArray<Message>>
+    readonly get: (input: { readonly sessionID: string }) => Promise<{ readonly parentID?: string }>
+  }
+  readonly model: {
+    readonly default: (input: { readonly location: { readonly directory: string } }) => Promise<{
+      readonly data?: ModelRef
+    }>
+  }
+  readonly tool: {
+    readonly hook: (name: "execute.before", callback: (event: ToolEvent) => Promise<void>) => Promise<Registration>
+  }
+  readonly event: {
+    readonly subscribe: (options: {
+      readonly types: ReadonlyArray<string>
+      readonly signal: AbortSignal
+    }) => AsyncIterable<ExecutionEvent>
+  }
+}
+
+export interface Editor {
+  readonly plainText: string
+  readonly focused: boolean
+  readonly traits?: { readonly owner?: string; readonly role?: string; readonly status?: unknown }
+}
+
+export interface Location {
+  readonly directory: string
+  readonly workspaceID?: string
+}
+
+export interface TuiContext {
+  readonly location: Location | undefined
+  readonly renderer: {
+    readonly currentFocusedEditor: Editor | null | undefined
+    readonly keyInput: {
+      readonly on: (event: "keypress" | "paste", listener: () => void) => void
+      readonly off: (event: "keypress" | "paste", listener: () => void) => void
+    }
+  }
+  readonly keymap: { readonly dispatch: (command: "prompt.submit") => void }
+  readonly data: {
+    readonly location: {
+      readonly sync: (location: Location) => Promise<void>
+      readonly agent: { readonly list: (location: Location) => ReadonlyArray<object> | undefined }
+      readonly model: { readonly list: (location: Location) => ReadonlyArray<object> | undefined }
+      readonly config: { readonly list: (location: Location) => ReadonlyArray<object> | undefined }
+    }
+  }
+  readonly ui: {
+    readonly router: { readonly current: () => { readonly type: string; readonly sessionID?: string } }
+    readonly model: { readonly current: () => object | undefined }
+  }
+}

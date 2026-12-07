@@ -112,9 +112,9 @@ export const make = Effect.gen(function* () {
     terminal: Terminal,
   ) {
     const adapter = harnesses.find(harnessIdOf(session))
-    const key = adapter?.interruptKey
+    const keys = adapter?.interruptKeys
     const clearKeys = adapter?.clearKeys
-    const stop = key === undefined ? Effect.void : h.send(terminal, { keys: [key] }).pipe(Effect.ignore)
+    const stop = keys === undefined ? Effect.void : h.send(terminal, { keys }).pipe(Effect.ignore)
     const open = yield* sessionStore.openExecution(session.id)
 
     const ownInput =

@@ -1,4 +1,4 @@
-import { agyPlugin, claudePlugin, grokPlugin, piPlugin } from "@vibest/plugin-harnesses"
+import { agyPlugin, claudePlugin, grokPlugin, opencodePlugin, piPlugin } from "@vibest/plugin-harnesses"
 import idleStop from "@vibest/plugin-idle-stop"
 import reportReminder from "@vibest/plugin-report-reminder"
 import type { Plugin } from "@vibest/plugin/effect"
@@ -56,6 +56,7 @@ export const pre = (
     const claude = yield* claudePlugin
     const agy = yield* agyPlugin(readTranscript)
     const grok = yield* grokPlugin
+    const opencode = yield* opencodePlugin
     const agentFiles = yield* agentFilesPlugin(home)
     const defaultHarness = yield* savedHarness(home, parseJsonc)
 
@@ -66,6 +67,7 @@ export const pre = (
       builtin(claude),
       builtin(agy),
       builtin(grok),
+      builtin(opencode),
       builtin(runtimeHerdrCore),
       builtin(runtimeHerdr),
       builtin(runtimeRex),

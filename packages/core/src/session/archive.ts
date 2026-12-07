@@ -26,7 +26,7 @@ export * as Archive from "./archive.ts"
 const interruptNote = (stopped: boolean) =>
   stopped
     ? "it was working: interrupted, then "
-    : `it did not stop within ${Duration.format(STOP_WAIT)} of the interrupt key; `
+    : `it did not stop within ${Duration.format(STOP_WAIT)} of the interrupt keys; `
 
 export const make = Effect.gen(function* () {
   const sessionStore = yield* SessionStore.Service
@@ -77,7 +77,7 @@ export const make = Effect.gen(function* () {
           const still = execution !== undefined && (yield* sessionStore.openExecution(id)) === execution
           reasons.push(
             !stopped
-              ? `it did not stop within ${Duration.format(STOP_WAIT)} of the interrupt key; its terminal closed anyway`
+              ? `it did not stop within ${Duration.format(STOP_WAIT)} of the interrupt keys; its terminal closed anyway`
               : still
                 ? `it did not confirm the interrupt within ${Duration.format(STOP_WAIT)}; its terminal closed anyway`
                 : "it was working: interrupted, then its terminal closed",
