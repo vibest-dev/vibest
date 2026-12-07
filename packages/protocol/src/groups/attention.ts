@@ -57,7 +57,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
       }),
     ),
   HttpApiEndpoint.post("attention.resolve", "/api/attention/resolve", {
-    payload: Attention.ResolveInput,
+    payload: Schema.Struct({ ...Attention.ResolveInput.fields, directory: Schema.optional(Schema.String) }),
     success: Schema.Array(Attention.Info),
     error: [...LOOKUP_ERRORS, Attention.InvalidAttention],
   }).pipe(
@@ -69,11 +69,12 @@ const endpoints = HttpApiGroup.make("server.attention").add(
           "Close an item without answering it (an agent withdraws its own question once it no longer needs it), or, for the user, every open item with --all",
         args: ["id"],
         fields: { id: ITEM_REF, all: "Every open item of this project (the user only)" },
+        hide: ["directory"],
       },
     }),
   ),
   HttpApiEndpoint.get("attention.list", "/api/attention", {
-    query: { all: Schema.optional(BooleanFromQuery) },
+    query: { all: Schema.optional(BooleanFromQuery), directory: Schema.optional(Schema.String) },
     success: Schema.Array(Attention.Info),
     error: [Forbidden, NotInRepository],
   }).pipe(
@@ -83,6 +84,7 @@ const endpoints = HttpApiGroup.make("server.attention").add(
         output: "array",
         about: "This project's open items, the most recently changed first",
         fields: { all: { help: "Resolved items too", default: false } },
+        hide: ["directory"],
       },
     }),
   ),

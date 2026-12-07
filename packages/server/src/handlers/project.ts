@@ -147,7 +147,7 @@ export const ProjectHandler = HttpApiBuilder.group(VibestApi, "server.project", 
           }
         }),
       )
-      .handle("project.info", () => scope("project.info").pipe(Effect.flatMap(project.info)))
+      .handle("project.info", ({ query }) => scope("project.info", query.directory).pipe(Effect.flatMap(project.info)))
       .handle("project.search", ({ query }) =>
         scope("project.search").pipe(Effect.flatMap((s) => project.search(s, query))),
       )

@@ -38,11 +38,11 @@ export const IssueHandler = HttpApiBuilder.group(VibestApi, "server.issue", (han
         }),
       )
       .handle("issue.list", ({ query }) =>
-        scope("issue.list").pipe(Effect.flatMap((project) => issues.list(project.id, query.status))),
+        scope("issue.list", query.directory).pipe(Effect.flatMap((project) => issues.list(project.id, query.status))),
       )
-      .handle("issue.get", ({ params }) =>
+      .handle("issue.get", ({ params, query }) =>
         Effect.gen(function* () {
-          const project = yield* scope("issue.get")
+          const project = yield* scope("issue.get", query.directory)
           const issue = yield* issues.get(project.id, params.ref)
           const away = yield* remote.list(yield* listScope(undefined), true)
 

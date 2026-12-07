@@ -546,9 +546,9 @@ describe("vibest run --machine and remote sessions", () => {
         assert.deepStrictEqual(unfiltered, { state: "running", issues: ["I-1"], machine: "mb" })
         assert.deepStrictEqual(yield* listed({ issue: "I-1" }), unfiltered)
 
-        const onIssue = (yield* asEntry(a.raw["server.issue"]["issue.get"]({ params: { ref: "I-1" } }))).sessions.find(
-          (session) => session.id === id,
-        )
+        const onIssue = (yield* asEntry(
+          a.raw["server.issue"]["issue.get"]({ params: { ref: "I-1" }, query: {} }),
+        )).sessions.find((session) => session.id === id)
 
         assert.deepStrictEqual(
           { state: onIssue?.state, issues: onIssue?.issues, machine: onIssue?.machine },

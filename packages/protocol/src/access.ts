@@ -36,20 +36,6 @@ const callsFor = (kind: Access): ReadonlyArray<string> =>
     .filter(([, access]) => kindsOf(access).includes(kind))
     .map(([method]) => method)
 
-export const UI_CALLS: ReadonlySet<string> = new Set([
-  ...callsFor("user"),
-  "session.send",
-  "session.link",
-  "session.unlink",
-  "session.interrupt",
-  "session.stop",
-  "session.archive",
-  "session.peek",
-  "session.get",
-  "harness.list",
-  "agent.list",
-])
-
 export const REMOTE_CALLS: ReadonlySet<string> = new Set(callsFor("remote"))
 
 export const FORWARDED_CALLS: ReadonlySet<string> = new Set(

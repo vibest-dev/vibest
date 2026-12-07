@@ -80,7 +80,7 @@ describe("vibest.sock access and endpoint coverage", () => {
           }),
         ],
         ["project.create", c["server.project"]["project.create"]({ payload: { directory: "x", from: ["y"] } })],
-        ["project.info", c["server.project"]["project.info"]({})],
+        ["project.info", c["server.project"]["project.info"]({ query: {} })],
         ["project.search", c["server.project"]["project.search"]({ query: { query: "x" } })],
         ["session.send", c["server.session"]["session.send"]({ params: { id }, payload: { message: "x" } })],
         ["session.interrupt", c["server.session"]["session.interrupt"]({ params: { id } })],
@@ -165,7 +165,7 @@ describe("vibest.sock access and endpoint coverage", () => {
         ["issue.create", c["server.issue"]["issue.create"]({ payload: { title: "t" } })],
         ["issue.update", c["server.issue"]["issue.update"]({ params: { ref: "1" }, payload: {} })],
         ["issue.list", c["server.issue"]["issue.list"]({ query: {} })],
-        ["issue.get", c["server.issue"]["issue.get"]({ params: { ref: "1" } })],
+        ["issue.get", c["server.issue"]["issue.get"]({ params: { ref: "1" }, query: {} })],
         ["attention.open", c["server.attention"]["attention.open"]({ payload: { summary: "s" } })],
         [
           "attention.reply",

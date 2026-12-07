@@ -1438,7 +1438,16 @@
             "project"
           ],
           "operationId": "project.info",
-          "parameters": [],
+          "parameters": [
+            {
+              "name": "directory",
+              "in": "query",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
+            }
+          ],
           "security": [],
           "responses": {
             "200": {
@@ -13560,6 +13569,14 @@
                 "$ref": "#/components/schemas/IssueStatus"
               },
               "required": false
+            },
+            {
+              "name": "directory",
+              "in": "query",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
             }
           ],
           "security": [],
@@ -13642,7 +13659,10 @@
             "about": "This project's issues, by number",
             "fields": {
               "status": "Only issues with this status"
-            }
+            },
+            "hide": [
+              "directory"
+            ]
           }
         }
       },
@@ -13815,6 +13835,14 @@
                 "type": "string"
               },
               "required": true
+            },
+            {
+              "name": "directory",
+              "in": "query",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
             }
           ],
           "security": [],
@@ -13922,7 +13950,10 @@
                 "help": "An issue: its number (1 or I-1) in this project, its id (iss_…), or a unique prefix of the id",
                 "nonEmpty": false
               }
-            }
+            },
+            "hide": [
+              "directory"
+            ]
           }
         }
       },
@@ -14051,6 +14082,14 @@
                 ]
               },
               "required": false
+            },
+            {
+              "name": "directory",
+              "in": "query",
+              "schema": {
+                "type": "string"
+              },
+              "required": false
             }
           ],
           "security": [],
@@ -14136,7 +14175,10 @@
                 "help": "Resolved items too",
                 "default": false
               }
-            }
+            },
+            "hide": [
+              "directory"
+            ]
           }
         }
       },
@@ -14418,7 +14460,26 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AttentionResolveInput"
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "all": {
+                      "type": "boolean"
+                    },
+                    "directory": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
                 }
               }
             },
@@ -14437,7 +14498,10 @@
                 "help": "An attention item id (att_…), or a unique prefix of one"
               },
               "all": "Every open item of this project (the user only)"
-            }
+            },
+            "hide": [
+              "directory"
+            ]
           }
         }
       },
@@ -19508,18 +19572,6 @@
             "_tag",
             "message"
           ],
-          "additionalProperties": false
-        },
-        "AttentionResolveInput": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "all": {
-              "type": "boolean"
-            }
-          },
           "additionalProperties": false
         },
         "AttentionOpenInput": {
