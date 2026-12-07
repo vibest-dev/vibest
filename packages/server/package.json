@@ -9,7 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/server"
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/server",
+    "lint": "cd ../.. && oxlint packages/server"
   },
   "dependencies": {
     "@vibest/client": "workspace:*",
