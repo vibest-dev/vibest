@@ -27,7 +27,7 @@ export { PipeIncompatible } from "./pipe-frame.ts"
 
 declare const TextDecoder: new () => { readonly decode: (input: Uint8Array) => string }
 
-const HANDSHAKE_TIMEOUT = Duration.seconds(5)
+const HANDSHAKE_TIMEOUT = Duration.seconds(30)
 const PING_INTERVAL = Duration.seconds(5)
 const PING_TIMEOUT = Duration.seconds(10)
 
@@ -183,7 +183,7 @@ export const pipeHttpClient = (socket: Socket.Socket) =>
     yield* Deferred.await(handshake).pipe(
       Effect.timeoutOrElse({
         duration: HANDSHAKE_TIMEOUT,
-        orElse: () => Effect.fail(new PipeIncompatible({ message: "peer did not answer HTTP pipe handshake in time" })),
+        orElse: () => Effect.fail(new Error("peer did not answer HTTP pipe handshake in time")),
       }),
     )
 
