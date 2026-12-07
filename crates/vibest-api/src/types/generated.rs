@@ -4137,8 +4137,6 @@ pub struct ProjectInfoResponse {
     pub notes: String,
     pub memory: String,
     pub artifacts: String,
-    #[serde(default)]
-    pub problem: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

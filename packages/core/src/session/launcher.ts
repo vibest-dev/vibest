@@ -2,7 +2,7 @@ import { Harness as PluginHarness } from "@vibest/plugin/effect"
 import { messageOf } from "@vibest/schema/error"
 import { randomId } from "@vibest/schema/id"
 import { Layout, VibestCommand } from "@vibest/schema/layout"
-import { LaunchFailed, NoSuchSession } from "@vibest/schema/session"
+import { NoSuchSession } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
 import { Cause, Clock, Context, Effect, Exit, FileSystem, Layer, Path, Ref } from "effect"
 import { ChildProcessSpawner } from "effect/process"
@@ -30,7 +30,7 @@ import { Inbox } from "../inbox.ts"
 import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { listProjectRepositories, projectRoot } from "../project/create.ts"
-import { memoryFolderConflict } from "../project/memory-folder.ts"
+import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { ProjectStore } from "../project/store.ts"
 import { Runtimes, type Runtime, type RuntimeError, type Terminal } from "../runtime/registry.ts"
 import { Secret } from "../secret/secret.ts"
@@ -519,10 +519,7 @@ export const make = Effect.gen(function* () {
 
   const start = Effect.fn("Launcher.start")(
     function* (h: Runtime, session: SessionRow, first: FirstInput, now: StartNow = {}) {
-      const conflict = yield* memoryFolderConflict(fs, layout.project(session.projectId))
-
-      if (conflict !== undefined) return yield* new LaunchFailed({ message: conflict })
-
+      yield* migrateProjectMemory(fs, layout.project(session.projectId))
       const { root, cwd } = yield* locate(session)
       const beside = now.splitFrom === undefined ? undefined : yield* splitRow(now.splitFrom)
       const near = beside === undefined ? undefined : terminalOf(beside)?.target

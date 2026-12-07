@@ -6,7 +6,6 @@ import type { SessionRefused, PluginsNotActive } from "@vibest/schema/plugin"
 import {
   AllocationFailed,
   type AmbiguousSession,
-  LaunchFailed,
   NoCallingSession,
   NoHarnessChosen,
   NoRuntime,
@@ -106,7 +105,6 @@ export interface Interface {
   ) => Effect.Effect<
     Accepted,
     | AllocationFailed
-    | LaunchFailed
     | HarnessUnavailable
     | NoCallingSession
     | UnknownAgent

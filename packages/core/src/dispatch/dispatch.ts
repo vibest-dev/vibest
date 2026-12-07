@@ -5,7 +5,6 @@ import { ProcessEvent } from "@vibest/schema/process-event"
 import {
   AllocationFailed,
   describeRun,
-  LaunchFailed,
   NoCallingSession,
   NoHarnessChosen,
   NoSuchSession,
@@ -29,7 +28,7 @@ import { InboxStore } from "../inbox/store.ts"
 import { IssueStore } from "../issue/store.ts"
 import { Plugins, type Routing } from "../plugin.ts"
 import { listProjectRepositories, type PinnedFolder } from "../project/create.ts"
-import { memoryFolderConflict } from "../project/memory-folder.ts"
+import { migrateProjectMemory } from "../project/memory-folder.ts"
 import { ProjectStore } from "../project/store.ts"
 import * as Reactor from "../reactor.ts"
 import type { RemoteStart } from "../remote/sql.ts"
@@ -294,10 +293,7 @@ export const make = Effect.gen(function* () {
 
   const run = Effect.fn("Dispatch.run")(
     function* (input: RunInput) {
-      const conflict = yield* memoryFolderConflict(fs, layout.project(input.projectId))
-
-      if (conflict !== undefined) return yield* new LaunchFailed({ message: conflict })
-
+      yield* migrateProjectMemory(fs, layout.project(input.projectId))
       const senderId = input.parentSessionId ?? input.origin?.reportTo
 
       if (senderId === undefined) return yield* new NoCallingSession()

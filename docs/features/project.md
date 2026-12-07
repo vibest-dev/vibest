@@ -2,11 +2,11 @@
 
 Each repository (or directory of repositories) is a Project, with a `prj_` id (`VIBEST_PROJECT_ID`) and its own folder of knowledge (`VIBEST_PROJECT_DIR`, `~/.vibest/projects/<project-id>`; vibestd moves a folder named by an older project id there once when it upgrades the database):
 `preferences.md`, `notes.md` (the single living status brief of the Project), `memory/`, and `artifacts/` (reserved strictly for human-facing deliverables: agreed
-`pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports). When vibestd starts, a
-project folder that still has `memories/` and no `memory/` is renamed once, files intact (P8). If both are present,
-vibestd starts, leaves both untouched, and that Project reports the conflict in `project.info` and `vibest doctor`.
-A session start there is refused until the files are moved from `memories/` into `memory/` and `memories/` is removed.
-Every other Project runs. Each Project also gets a
+`pipeline` plans, UI mockups, diagrams, acceptance reports, explicit user-requested reports). When vibestd starts, and again
+when a session starts in a Project, a folder still named `memories/` is folded into `memory/` and removed (P8). If
+`memory/` is not there yet, `memories/` is renamed. If both are present, each file under `memories/` moves to the same
+path in `memory/` when that path is free; an identical file is dropped; a file that differs is kept beside the existing
+one as `<name>.from-memories-<UTC timestamp><ext>`, and that name is logged. `memories/` does not remain. Each Project also gets a
 shared temporary scratchpad (`VIBEST_SCRATCHPAD_DIR`, under `<os.tmpdir()>/vibest-<uid>/<project-id>/scratchpad`,
 left in OS temp after `vibest archive` so parent agents and users can still inspect it) for temporary agent-to-agent
 handoffs, `--file` briefs, review notes, repro scripts, and scratch files. Each capability below says what it is and

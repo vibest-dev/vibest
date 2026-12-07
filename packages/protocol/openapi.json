@@ -1471,16 +1471,6 @@
                       },
                       "artifacts": {
                         "type": "string"
-                      },
-                      "problem": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
                       }
                     },
                     "required": [
@@ -1488,8 +1478,7 @@
                       "preferences",
                       "notes",
                       "memory",
-                      "artifacts",
-                      "problem"
+                      "artifacts"
                     ],
                     "additionalProperties": false
                   }
@@ -3995,18 +3984,11 @@
               }
             },
             "500": {
-              "description": "AllocationFailed | LaunchFailed",
+              "description": "AllocationFailed",
               "content": {
                 "application/json": {
                   "schema": {
-                    "anyOf": [
-                      {
-                        "$ref": "#/components/schemas/AllocationFailedEncoded"
-                      },
-                      {
-                        "$ref": "#/components/schemas/LaunchFailedEncoded"
-                      }
-                    ]
+                    "$ref": "#/components/schemas/AllocationFailedEncoded"
                   }
                 }
               }
