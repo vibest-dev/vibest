@@ -42,6 +42,20 @@ describe.concurrent("Session", () => {
   )
 
   test(
+    "a terminal that fails to open after the first execution opened closes that execution as not started, not failed",
+    Effect.gen(function* () {
+      const herdr = yield* FakeRuntime
+      const sessionStore = yield* SessionStore.Service
+      const opening = yield* herdr.hold("open")
+      const { id } = yield* (yield* Session.Service).run(yield* runInput(yield* makeRepository))
+      yield* opening.reached
+      yield* opening.release("failed")
+      const row = yield* until(sessionStore.getSession(id), (row) => row !== undefined && exitedAt(row) !== null)
+      assert.strictEqual(executionStateOf(row!), "not_started")
+    }),
+  )
+
+  test(
     "a usage limit at execution end fails the execution with its reset time, tells the creator once and leaves the agent running",
     Effect.gen(function* () {
       const herdr = yield* FakeRuntime
