@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "eval": "bun src/main.ts",
-    "typecheck": "tsrs --noEmit --fast -p tsconfig.json"
+    "typecheck": "tsrs --noEmit --fast -p tsconfig.json",
+    "lint": "cd ../.. && oxlint tools/eval"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

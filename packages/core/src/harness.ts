@@ -4,7 +4,21 @@ import { firstVersion, isOutdated } from "@vibest/schema/semver"
 import type { HarnessChoice, HarnessSetup } from "@vibest/schema/session"
 import { HarnessUnavailable } from "@vibest/schema/session"
 import { LayerNode } from "@vibest/util/layer-node"
-import { Cache, Clock, Config, Context, Duration, Effect, Exit, FileSystem, Layer, Option, Path, Schema } from "effect"
+import {
+  Cache,
+  Clock,
+  Config,
+  Context,
+  Duration,
+  Effect,
+  Exit,
+  FileSystem,
+  Layer,
+  Option,
+  Path,
+  Result,
+  Schema,
+} from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 
 import { PlatformNode } from "./effect/platform.ts"
@@ -27,6 +41,7 @@ export const cliEnv = (vibest: ReadonlyArray<string>, harness: string) =>
       )
 
 export const MODELS_TTL = Duration.minutes(5)
+export const FAILED_MODELS_TTL = Duration.seconds(30)
 const MODEL_CACHE_CAPACITY = 32
 
 const decodeModelCacheKey = Schema.decodeSync(
@@ -113,12 +128,17 @@ export const make = Effect.gen(function* () {
     const [id, providerName, entries] = decodeModelCacheKey(key)
     const definition = harnesses.find(id)
 
-    return definition === undefined
-      ? Effect.fail(unprovided(id, harnesses.all))
-      : listModels(definition, providerName === "" ? null : providerName, Object.fromEntries(entries)).pipe(
-          Effect.provide(pinned),
-          Effect.flatMap((models) => Effect.map(Clock.currentTimeMillis, (listedAt) => ({ models, listedAt }))),
-        )
+    const listing =
+      definition === undefined
+        ? Effect.fail(unprovided(id, harnesses.all))
+        : listModels(definition, providerName === "" ? null : providerName, Object.fromEntries(entries)).pipe(
+            Effect.provide(pinned),
+          )
+
+    return listing.pipe(
+      Effect.result,
+      Effect.flatMap((models) => Effect.map(Clock.currentTimeMillis, (listedAt) => ({ models, listedAt }))),
+    )
   }
 
   const cached = yield* Cache.makeWith(listOf, {
@@ -131,10 +151,7 @@ export const make = Effect.gen(function* () {
 
   const refresh = (key: string) =>
     listOf(key).pipe(
-      Effect.matchEffect({
-        onSuccess: (listed) => Cache.set(cached, key, listed),
-        onFailure: () => Cache.invalidate(cached, key),
-      }),
+      Effect.flatMap((listed) => Cache.set(cached, key, listed)),
       Effect.ensuring(Effect.sync(() => refreshing.delete(key))),
     )
 
@@ -282,14 +299,15 @@ export const make = Effect.gen(function* () {
     models: Effect.fn("Harness.models")(function* (id, provider, env) {
       const key = modelCacheKey(id, provider, env)
       const listed = yield* Cache.get(cached, key)
-      const stale = (yield* Clock.currentTimeMillis) - listed.listedAt >= Duration.toMillis(MODELS_TTL)
+      const lifetime = Result.isSuccess(listed.models) ? MODELS_TTL : FAILED_MODELS_TTL
+      const stale = (yield* Clock.currentTimeMillis) - listed.listedAt >= Duration.toMillis(lifetime)
 
       if (stale && !refreshing.has(key)) {
         refreshing.add(key)
         yield* Effect.forkIn(refresh(key), scope)
       }
 
-      return listed.models
+      return yield* Effect.fromResult(listed.models)
     }),
   })
 })
@@ -318,7 +336,11 @@ export const node = LayerNode.make({
   deps: [Harnesses.node, PlatformNode.childProcessSpawner, PlatformNode.fileSystem, PlatformNode.path],
 })
 
-export const startable = Effect.fn("Harness.startable")(function* (id: string, provider: string | null) {
+const admit = Effect.fn("Harness.admit")(function* (
+  id: string,
+  provider: string | null,
+  installed: string | undefined,
+) {
   const harness = yield* Service
   const harnesses = yield* Harnesses.Service
   const adapter = harnesses.find(id)
@@ -331,12 +353,8 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
 
   if (!(yield* harness.available(id))) return yield* unavailable(`${adapter.binary} is not on PATH`)
 
-  if (adapter.version !== undefined) {
-    const installed = yield* harness.version(id)
-
-    if (installed !== undefined && isOutdated(installed, adapter.version.min))
-      return yield* unavailable(tooOld(id, installed, adapter.version))
-  }
+  if (adapter.version !== undefined && installed !== undefined && isOutdated(installed, adapter.version.min))
+    return yield* unavailable(tooOld(id, installed, adapter.version))
 
   yield* harness.plugin(id)
   const pending = yield* harness.setup(id)
@@ -347,13 +365,18 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
     )
 })
 
-export const preflight = Effect.fn("Harness.preflight")(function* (
+export const startable = Effect.fn("Harness.startable")(function* (id: string, provider: string | null) {
+  const installed = yield* Effect.flatMap(Service, (harness) => harness.version(id))
+
+  yield* admit(id, provider, installed)
+})
+
+const discovered = Effect.fn("Harness.discovered")(function* (
   id: string,
   provider: string | null,
   model: string | null,
   env?: Readonly<Record<string, string>>,
 ) {
-  yield* startable(id, provider)
   const harness = yield* Service
   const unavailable = (message: string) => new HarnessUnavailable({ harness: id, message })
 
@@ -372,6 +395,17 @@ export const preflight = Effect.fn("Harness.preflight")(function* (
   return models
 })
 
+export const preflight = Effect.fn("Harness.preflight")(function* (
+  id: string,
+  provider: string | null,
+  model: string | null,
+  env?: Readonly<Record<string, string>>,
+) {
+  yield* startable(id, provider)
+
+  return yield* discovered(id, provider, model, env)
+})
+
 export const pendingSetups = Effect.fn("Harness.pendingSetups")(function* (only: string | undefined) {
   const harness = yield* Service
   const harnesses = yield* Harnesses.Service
@@ -387,41 +421,39 @@ export const pendingSetups = Effect.fn("Harness.pendingSetups")(function* (only:
   return plans.filter((plan) => plan !== undefined)
 })
 
-const versionFields = Effect.fn("Harness.versionFields")(function* (definition: HarnessDefinition) {
+const versionFields = (definition: HarnessDefinition, installed: string | undefined) => {
   const declared = definition.version
 
   if (declared === undefined) return {}
-  const installed = yield* Effect.flatMap(Service, (harness) => harness.version(definition.id))
 
   return {
     ...(installed !== undefined && { version: installed }),
     minVersion: declared.min,
     ...(declared.update !== undefined && { update: declared.update }),
   }
-})
+}
 
 export const harnessCatalog = Effect.flatMap(Harnesses.Service, (harnesses) =>
   Effect.forEach(
     harnesses.all,
-    (definition) => {
-      const { id, binary } = definition
+    (definition) =>
+      Effect.gen(function* () {
+        const { id, binary } = definition
+        const installed = yield* Effect.flatMap(Service, (harness) => harness.version(id))
 
-      return preflight(id, null, null).pipe(
-        Effect.map((models) => ({
-          problem: null,
-          models: models.map((m) => ({ provider: m.provider, model: m.model, name: m.name, default: m.default })),
-        })),
-        Effect.catchTag("HarnessUnavailable", (e) => Effect.succeed({ problem: e.message, models: [] })),
-        Effect.flatMap((found) =>
-          Effect.map(versionFields(definition), (fields): HarnessChoice => ({
-            harness: id,
-            binary,
-            ...found,
-            ...fields,
+        const found = yield* admit(id, null, installed).pipe(
+          Effect.andThen(discovered(id, null, null)),
+          Effect.map((models) => ({
+            problem: null,
+            models: models.map((m) => ({ provider: m.provider, model: m.model, name: m.name, default: m.default })),
           })),
-        ),
-      )
-    },
+          Effect.catchTag("HarnessUnavailable", (e) => Effect.succeed({ problem: e.message, models: [] })),
+        )
+
+        const choice: HarnessChoice = { harness: id, binary, ...found, ...versionFields(definition, installed) }
+
+        return choice
+      }),
     { concurrency: "unbounded" },
   ),
 )
