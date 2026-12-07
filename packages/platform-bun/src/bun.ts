@@ -509,7 +509,9 @@ export const replacements: LayerNode.Replacements = [
   CodeMode.hostNode.replace(Layer.succeed(CodeMode.Host, () => CodeModeRuntime.make())),
   VibestApiTools.httpConnectorNode.replace(platformNode),
   CodeMode.builtinToolsNode.replace(VibestApiTools.node),
-  HeapDump.snapshotNode.replace(Layer.succeed(HeapDump.Snapshot, () => JSON.stringify(Bun.generateHeapSnapshot()))),
+  HeapDump.snapshotNode.replace(
+    Layer.succeed(HeapDump.Snapshot, () => new Uint8Array(Bun.generateHeapSnapshot("v8", "arraybuffer"))),
+  ),
 ]
 
 export const app = (info: App.Interface) => App.node.replace(Layer.succeed(App.Service, info))

@@ -76,11 +76,12 @@ names it. With no vibestd running it says so and exits 0. Only the user runs it.
 
 ## D16. Heap snapshot
 
-`vibest server heap-dump [file]` has the running vibestd write its JavaScript heap snapshot (Bun's JSON format) and prints
-the file's absolute path. Without a file it goes to `heap/vibestd-<UTC time>.heapsnapshot` in the vibest home, a real
-folder (not a symbolic link, which is refused) set to mode `0700` on every dump; a relative file is taken from the caller's
-directory. The file is owner-only (`0600`). A file that already exists is refused (`HeapSnapshotExists`, never overwritten), and a folder
-that is missing or cannot be written is refused with the path and its cause (`HeapSnapshotUnwritable`); nothing of the
-snapshot goes to the log. Only the user runs it, on this machine; an agent is refused. The help says the file holds
-secrets, that vibestd answers nothing while it writes (about 40 seconds and 2 GB of extra memory for a 250 MB heap, so
-agent hooks and a remote machine's ping may time out), and that nothing deletes the files.
+`vibest server heap-dump [file]` has the running vibestd write its JavaScript heap snapshot in V8's format (Chrome
+DevTools opens it: Memory, Load) and prints the file's absolute path. Without a file it goes to
+`heap/vibestd-<UTC time>.heapsnapshot` in the vibest home, a real folder (not a symbolic link, which is refused) set to
+mode `0700` on every dump; a relative file is taken from the caller's directory. The file is owner-only (`0600`). A file
+that already exists is refused (`HeapSnapshotExists`, never overwritten), and a folder that is missing or cannot be
+written is refused with the path and its cause (`HeapSnapshotUnwritable`); nothing of the snapshot goes to the log. Only
+the user runs it, on this machine; an agent is refused. The help says the file holds secrets, that nothing deletes the
+files, and not to run it while agents work: vibestd answers nothing while it writes (seconds, and over a gigabyte of
+extra memory), so tool calls are refused, a turn can be marked lost and a delivery can fail meanwhile.

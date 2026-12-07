@@ -10,11 +10,10 @@ import type { Check } from "../check.ts"
 import { alive, compiledCli, expect, until, type World } from "../world.ts"
 
 type HeapSnapshot = {
-  readonly version?: number
-  readonly type?: string
+  readonly snapshot?: { readonly meta?: object; readonly node_count?: number; readonly edge_count?: number }
   readonly nodes?: ReadonlyArray<number>
   readonly edges?: ReadonlyArray<number>
-  readonly nodeClassNames?: ReadonlyArray<string>
+  readonly strings?: ReadonlyArray<string>
 }
 
 type ServerStatus = { status: string; pid?: number | null; version?: string; socket: string; log: string }
@@ -300,7 +299,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D16",
     title:
-      "D16 server heap-dump writes a valid owner-only heap snapshot to a 0700 heap folder (narrowed again on each dump, refused when a symlink) or to a path relative to the caller, refuses an existing file (HeapSnapshotExists) and a missing folder (HeapSnapshotUnwritable), and refuses an agent",
+      "D16 server heap-dump writes a valid owner-only V8 heap snapshot to a 0700 heap folder (narrowed again on each dump, refused when a symlink) or to a path relative to the caller, refuses an existing file (HeapSnapshotExists) and a missing folder (HeapSnapshotUnwritable), and refuses an agent",
     run: async (w) => {
       await w.ok(["server", "start"])
       const mode = async (file: string) => (await fs.stat(file)).mode & 0o777
@@ -309,12 +308,12 @@ const checks: ReadonlyArray<Check> = [
         expect((await mode(file)) === 0o600, `${file} has mode ${(await mode(file)).toString(8)}`)
         const parsed = JSON.parse(await fs.readFile(file, "utf8")) as HeapSnapshot
         expect(
-          Predicate.isNumber(parsed.version) &&
-            Predicate.isString(parsed.type) &&
+          Predicate.isObject(parsed.snapshot?.meta) &&
+            Predicate.isNumber(parsed.snapshot.node_count) &&
+            parsed.snapshot.node_count > 0 &&
             Array.isArray(parsed.nodes) &&
-            parsed.nodes.length > 0 &&
             Array.isArray(parsed.edges) &&
-            Array.isArray(parsed.nodeClassNames),
+            Array.isArray(parsed.strings),
           `${file} is not a heap snapshot: ${Object.keys(parsed).join(", ")}`,
         )
       }

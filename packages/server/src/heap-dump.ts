@@ -8,7 +8,7 @@ import type { PlatformError } from "effect/PlatformError"
 
 export * as HeapDump from "./heap-dump.ts"
 
-export class Snapshot extends Context.Service<Snapshot, () => string>()("vibest/HeapSnapshot") {}
+export class Snapshot extends Context.Service<Snapshot, () => Uint8Array>()("vibest/HeapSnapshot") {}
 
 export const snapshotNode = LayerNode.unbound(Snapshot)
 
@@ -70,7 +70,7 @@ export const make = Effect.gen(function* () {
     yield* Effect.scoped(
       Effect.gen(function* () {
         const handle = yield* fs.open(out, { flag: "wx", mode: 0o600 })
-        yield* handle.writeAll(new TextEncoder().encode(snapshot()))
+        yield* handle.writeAll(snapshot())
       }),
     ).pipe(
       Effect.catchReason("PlatformError", "AlreadyExists", () =>

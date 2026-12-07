@@ -366,7 +366,7 @@ export const sessionLayer = (replacements: LayerNode.Replacements = [], plugins 
       PlatformNode.layout.replace(home),
       App.node.replace(Layer.succeed(App.Service, { version: "test" })),
       UpdateCheck.node.replace(Layer.succeed(UpdateCheck.Service, Effect.succeed(NOT_CHECKED))),
-      HeapDump.snapshotNode.replace(Layer.succeed(HeapDump.Snapshot, () => "{}")),
+      HeapDump.snapshotNode.replace(Layer.succeed(HeapDump.Snapshot, () => new Uint8Array())),
       Runtimes.node.replace(runtimes),
       Harness.node.replace(harnessLayer()),
       Harnesses.node.replace(harnessesLayer()),
