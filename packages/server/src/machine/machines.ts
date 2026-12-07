@@ -1,6 +1,7 @@
 import { withHeaders } from "@vibest/client/client"
 import { connectPipe, type PipeClient } from "@vibest/client/pipe"
 import { App } from "@vibest/core/app"
+import { RemotePort } from "@vibest/core/dispatch/remote-port"
 import { Identity } from "@vibest/core/identity"
 import { errorMessage, type MachineHook, type PluginNote, Plugins } from "@vibest/core/plugin"
 import type { MachineRow } from "@vibest/core/remote/sql"
@@ -9,7 +10,7 @@ import { Runtimes } from "@vibest/core/runtime/registry"
 import { type Runtime } from "@vibest/plugin/effect"
 import { Host } from "@vibest/plugin/host"
 import type { DaemonStopping, InvalidCaller, InvalidRequestError, ProtocolRejected } from "@vibest/protocol/errors"
-import { GENERATION, REMOTE_BY_USER, remoteHeaders } from "@vibest/protocol/protocol"
+import { GENERATION, remoteHeaders } from "@vibest/protocol/protocol"
 import {
   AlreadyAdded,
   type ListedMachine,
@@ -207,6 +208,7 @@ type Entry = {
 
 const make = Effect.gen(function* () {
   const remoteStore = yield* RemoteStore.Service
+  const remotePort = yield* RemotePort.Service
   const self = yield* Identity.Service
   const { version: here } = yield* App.Service
 
@@ -488,52 +490,15 @@ const make = Effect.gen(function* () {
       const sep = item.recipient.indexOf(":")
 
       if (sep > 0) {
-        const targetRemoteId = item.recipient.slice(0, sep)
-        const targetSessionId = item.recipient.slice(sep + 1)
-        const targetMachine = yield* remoteStore.machineWithRemote(targetRemoteId)
-        const targetEntry = targetMachine === undefined ? undefined : entries.get(targetMachine.name)
-        const targetLink = targetEntry?.state === "connected" ? targetEntry.link : undefined
+        const settled = yield* remotePort.relay({
+          id: item.id,
+          remote: item.recipient.slice(0, sep),
+          session: item.recipient.slice(sep + 1),
+          content,
+          from,
+        })
 
-        if (targetLink !== undefined) {
-          const outcome = yield* Effect.result(
-            askLink(
-              targetLink,
-              "session.send",
-              (client) =>
-                client["server.session"]["session.send"]({
-                  params: { id: targetSessionId },
-                  payload: { message: content, request: item.id, from },
-                }),
-              "relay",
-              REMOTE_BY_USER,
-            ),
-          )
-
-          if (Predicate.isTagged(outcome, "Success")) {
-            yield* ack(link, item.id)
-
-            return
-          }
-
-          const err = outcome.failure
-
-          if (Predicate.isTagged(err, "NoSuchSession") || Predicate.isTagged(err, "Forbidden")) {
-            yield* Effect.logWarning(`${name}: dropped relayed ${item.kind} for ${targetSessionId}: ${err.message}`)
-            yield* ack(link, item.id)
-
-            return
-          }
-
-          yield* Effect.logWarning(
-            `${name}: relay of ${item.kind} for ${targetSessionId} failed transiently; leaving unacked`,
-          )
-
-          return
-        }
-
-        if (targetMachine !== undefined) return
-        yield* Effect.logWarning(`${name}: dropped a ${item.kind} for unknown remote ${targetRemoteId}`)
-        yield* ack(link, item.id)
+        if (settled) yield* ack(link, item.id)
 
         return
       }
@@ -969,5 +934,5 @@ export const layer = Layer.effect(Service, make)
 export const node = LayerNode.make({
   service: Service,
   layer: layer,
-  deps: [RemoteStore.node, machineTransportNode, Plugins.node, Runtimes.node, Identity.node, App.node],
+  deps: [RemoteStore.node, RemotePort.node, machineTransportNode, Plugins.node, Runtimes.node, Identity.node, App.node],
 })

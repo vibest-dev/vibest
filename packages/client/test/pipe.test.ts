@@ -40,6 +40,23 @@ describe("multiplexed HTTP pipe handshake", () => {
     }).pipe(Effect.scoped),
   )
 
+  it.effect("shows at most 120 bytes of it, with DEL, C1 and bidi controls escaped", () =>
+    Effect.gen(function* () {
+      const c2s = new stream.PassThrough()
+      c2s.resume()
+      const s2c = new stream.PassThrough()
+      s2c.write(`\u{7f}\u{85}\u{202e}${"x".repeat(200)}`)
+
+      const sock = yield* stdioSocket({
+        writable: stream.Writable.toWeb(c2s) as WritableStream<Uint8Array>,
+        readable: stream.Readable.toWeb(s2c) as ReadableStream<Uint8Array>,
+      })
+
+      const failed = yield* Effect.flip(connectPipe(sock))
+      assert.include(failed.message, `printed "\\u007f\\u0085\\u202e${"x".repeat(114)}" before`)
+    }).pipe(Effect.scoped),
+  )
+
   it.effect("fails fast with PipeIncompatible when a peer closes stdout before handshake", () =>
     Effect.gen(function* () {
       const c2s = new stream.PassThrough()
