@@ -22,8 +22,6 @@ const retryLockTimeout = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     schedule: LOCK_RETRY,
   })
 
-export const migrateMemoryFolder = migrateProjectMemory
-
 const migrateMemoryFolders = Effect.gen(function* () {
   const layout = yield* Effect.serviceOption(Layout)
   const fs = yield* Effect.serviceOption(FileSystem.FileSystem)
@@ -33,7 +31,7 @@ const migrateMemoryFolders = Effect.gen(function* () {
   if (!(yield* fs.value.exists(layout.value.projects))) return
 
   for (const name of yield* fs.value.readDirectory(layout.value.projects)) {
-    yield* migrateMemoryFolder(fs.value, layout.value.project(name))
+    yield* migrateProjectMemory(fs.value, layout.value.project(name))
   }
 })
 

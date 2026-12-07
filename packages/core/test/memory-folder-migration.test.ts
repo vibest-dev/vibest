@@ -20,6 +20,14 @@ const gone = (dir: string) =>
     assert.isFalse(yield* fs.exists(dir))
   })
 
+const keptBeside = (dir: string, prefix: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const names = yield* fs.readDirectory(dir)
+
+    return names.find((name) => name.startsWith(prefix))
+  })
+
 describe("memory folder", () => {
   it.effect("renames memories/ when memory/ is absent, including a nested file", () =>
     Effect.gen(function* () {
@@ -50,7 +58,7 @@ describe("memory folder", () => {
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/only-old.md")), "from memories\n")
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/only-new.md")), "already there\n")
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/same.md")), "same bytes\n")
-      assert.isFalse(yield* fs.exists(path.join(projectDir, "memory/same.from-memories-")))
+      assert.isUndefined(yield* keptBeside(path.join(projectDir, "memory"), "same.from-memories-"))
       yield* gone(path.join(projectDir, "memories"))
     }).pipe(Effect.provide(BunServices.layer)),
   )
@@ -113,6 +121,87 @@ describe("memory folder", () => {
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/a.md")), "a\n")
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/nested/b.md")), "b\n")
       assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/c.md")), "c\n")
+      yield* gone(path.join(projectDir, "memories"))
+    }).pipe(Effect.provide(BunServices.layer)),
+  )
+
+  it.effect("a file written after an empty listing is not deleted", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const projectDir = path.join(yield* tempDirectory("vibest-memory-rmdir-"), "prj")
+      const memories = path.join(projectDir, "memories")
+      const sneak = path.join(memories, "sneak.md")
+      yield* fs.makeDirectory(path.join(projectDir, "memory"), { recursive: true })
+      yield* fs.makeDirectory(memories, { recursive: true })
+
+      yield* migrateProjectMemory(fs, projectDir, {
+        afterListing: (dir) => (dir === memories ? fs.writeFileString(sneak, "sneak\n") : Effect.void),
+      })
+
+      assert.strictEqual(yield* fs.readFileString(sneak), "sneak\n")
+      assert.isTrue(yield* fs.exists(memories))
+    }).pipe(Effect.provide(BunServices.layer)),
+  )
+
+  it.effect("a file created at the destination before the link is not overwritten", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const projectDir = path.join(yield* tempDirectory("vibest-memory-link-"), "prj")
+      const dest = path.join(projectDir, "memory/note.md")
+      yield* write(projectDir, "memories/note.md", "older\n")
+      yield* fs.makeDirectory(path.join(projectDir, "memory"), { recursive: true })
+
+      yield* migrateProjectMemory(fs, projectDir, {
+        beforeLink: (from, to) => (to === dest ? fs.writeFileString(dest, "raced\n") : Effect.void),
+      })
+
+      assert.strictEqual(yield* fs.readFileString(dest), "raced\n")
+      const kept = yield* keptBeside(path.join(projectDir, "memory"), "note.from-memories-")
+      assert.ok(kept)
+      assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory", kept!)), "older\n")
+      yield* gone(path.join(projectDir, "memories"))
+    }).pipe(Effect.provide(BunServices.layer)),
+  )
+
+  it.effect("an append that lands during the identical-file check is kept", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const projectDir = path.join(yield* tempDirectory("vibest-memory-append-"), "prj")
+      const src = path.join(projectDir, "memories/same.md")
+      yield* write(projectDir, "memories/same.md", "same bytes\n")
+      yield* write(projectDir, "memory/same.md", "same bytes\n")
+
+      yield* migrateProjectMemory(fs, projectDir, {
+        afterCompare: (file) => (file === src ? fs.writeFileString(src, "same bytes\nplus\n") : Effect.void),
+      })
+
+      assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/same.md")), "same bytes\n")
+      const kept = yield* keptBeside(path.join(projectDir, "memory"), "same.from-memories-")
+      assert.ok(kept)
+      assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory", kept!)), "same bytes\nplus\n")
+      yield* gone(path.join(projectDir, "memories"))
+    }).pipe(Effect.provide(BunServices.layer)),
+  )
+
+  it.effect("a directory in memories/ whose path in memory/ is a file is kept beside it, once", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const path = yield* Path.Path
+      const projectDir = path.join(yield* tempDirectory("vibest-memory-dirfile-"), "prj")
+      yield* write(projectDir, "memory/x", "a file\n")
+      yield* write(projectDir, "memories/x/a.md", "inside\n")
+
+      yield* migrateProjectMemory(fs, projectDir)
+      yield* migrateProjectMemory(fs, projectDir)
+
+      assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory/x")), "a file\n")
+      const names = yield* fs.readDirectory(path.join(projectDir, "memory"))
+      const kept = names.filter((name) => name.startsWith("x.from-memories-"))
+      assert.strictEqual(kept.length, 1)
+      assert.strictEqual(yield* fs.readFileString(path.join(projectDir, "memory", kept[0]!, "a.md")), "inside\n")
       yield* gone(path.join(projectDir, "memories"))
     }).pipe(Effect.provide(BunServices.layer)),
   )
