@@ -4,7 +4,7 @@ import { Identity } from "@vibest/core/identity"
 import { RemoteStore } from "@vibest/core/remote/store"
 import { sessionHeaders } from "@vibest/protocol/protocol"
 import { EdgeDirected, EdgeMutual } from "@vibest/protocol/schemas"
-import { FakeRuntime, newSessionId, until, untilVirtual } from "@vibest/testkit/fakes"
+import { FakeRuntime, newSessionId, until, untilVirtual, yieldToIo } from "@vibest/testkit/fakes"
 import { inboxOf, outboxRows, peerSession, repoStack, twoMachines } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import type { TestOptions } from "@vibest/testkit/session"
@@ -15,7 +15,7 @@ const asSession =
   <A, E>(effect: Effect.Effect<A, E>) =>
     withHeaders(effect, sessionHeaders({ sessionId, projectId, repositoryRoot }))
 
-const threeMachinesLinked = (options: { readonly a?: TestOptions } = {}) =>
+const threeMachinesLinked = (options: { readonly a?: TestOptions; readonly b?: TestOptions } = {}) =>
   Effect.gen(function* () {
     const { net, a, b, asEntry } = yield* twoMachines(options)
     const c = yield* repoStack(net)
@@ -406,6 +406,7 @@ describe("cross-machine directed session graph", () => {
     const state = { armed: false }
 
     return {
+      armed: () => state.armed,
       arm: () => (state.armed = true),
       gate: (input: A) => {
         if (!state.armed || !match(input)) return false
@@ -469,10 +470,47 @@ describe("cross-machine directed session graph", () => {
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
+  it.effect(
+    "a crash after the relay notice is held and before B's item is acked tells the sender once after redelivery",
+    () =>
+      Effect.gen(function* () {
+        const ack = failOnce<string>(() => true)
+
+        const { a, b, c, rbId } = yield* threeMachinesLinked({
+          b: {
+            remoteStore: (store) => ({
+              ...store,
+              ackOutbox: (remoteId, ids) =>
+                ids.length > 0 && ack.gate(remoteId)
+                  ? Effect.die("crash before the ack")
+                  : store.ackOutbox(remoteId, ids),
+            }),
+          },
+        })
+
+        const ghost = newSessionId()
+        yield* b.db.session.linkSessions([{ from: rbId, to: ghost, remote: (yield* c.run(Identity.Service)).id }])
+        ack.arm()
+        yield* asSession(
+          rbId,
+          b.project,
+          b.directory,
+        )(b.raw["server.session"]["session.send"]({ params: { id: ghost }, payload: { message: "to nobody" } }))
+
+        yield* untilVirtual(
+          Effect.zip(b.run(outboxRows), a.run(heldOn("mb"))),
+          ([queued, held]) => !ack.armed() && queued.length === 0 && held.length === 0,
+        )
+        assert.lengthOf(yield* b.run(notDeliveredTo(rbId, ghost)), 1)
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
   it.effect("a send to a machine being removed is not held behind the removal", () =>
     Effect.gen(function* () {
       const entered = yield* Deferred.make<void>()
       const release = yield* Deferred.make<void>()
+      const reached = yield* Deferred.make<void>()
+      const held = yield* Deferred.make<void>()
       const gated = { on: false, calls: 0 }
 
       const { net, a, rcId, asEntry } = yield* threeMachinesLinked({
@@ -486,6 +524,14 @@ describe("cross-machine directed session graph", () => {
                     Effect.andThen(store.machineNamed(name)),
                   )
                 : store.machineNamed(name),
+            holdSend: (row) =>
+              gated.on
+                ? store.holdSend(row).pipe(Effect.tap(() => Deferred.succeed(held, undefined)))
+                : store.holdSend(row),
+            senderOf: (session) =>
+              gated.on
+                ? store.senderOf(session).pipe(Effect.tap(() => Deferred.succeed(reached, undefined)))
+                : store.senderOf(session),
           }),
         },
       })
@@ -514,10 +560,9 @@ describe("cross-machine directed session graph", () => {
         ),
       )
 
-      yield* Effect.raceFirst(
-        Fiber.await(sending),
-        Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 300))),
-      )
+      yield* Deferred.await(reached)
+
+      for (let tick = 0; tick < 50 && !(yield* Deferred.isDone(held)); tick++) yield* yieldToIo
       yield* Deferred.succeed(release, undefined)
       yield* Fiber.join(removing)
       const sent = yield* Fiber.join(sending)
