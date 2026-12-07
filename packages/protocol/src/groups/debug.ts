@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, HttpApiGroup, OpenApi } from "effect/http-api"
 
 import { described } from "../endpoint.ts"
-import { Forbidden, InvalidRequestError, UnknownError } from "../errors.ts"
+import { Forbidden, HeapSnapshotExists, HeapSnapshotUnwritable, InvalidRequestError } from "../errors.ts"
 import { CallerMiddleware, ProtocolMiddleware } from "../middleware.ts"
 
 const endpoints = HttpApiGroup.make("server.debug").add(
@@ -14,11 +14,11 @@ const endpoints = HttpApiGroup.make("server.debug").add(
       }),
     }),
     success: Schema.Struct({ path: Schema.String }),
-    error: [Forbidden, InvalidRequestError, UnknownError],
+    error: [Forbidden, InvalidRequestError, HeapSnapshotExists, HeapSnapshotUnwritable],
   }).pipe(
     described("Write a heap snapshot", "cli", {
       description:
-        "Write vibestd's JavaScript heap snapshot (Bun's JSON format) to a new owner-only file and return its path once the file is complete. Pauses vibestd while the heap serializes and briefly costs extra memory. The snapshot can hold credentials, prompts and file contents.",
+        "Write vibestd's JavaScript heap snapshot (Bun's JSON format) to a new owner-only file and return its path once the file is complete. vibestd answers no request while the heap serializes, about 40 seconds and about 2 GB of extra memory for a 250 MB heap. The snapshot can hold credentials, prompts and file contents.",
     }),
   ),
 )

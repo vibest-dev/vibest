@@ -300,7 +300,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "D16",
     title:
-      "D16 server heap-dump writes a valid owner-only heap snapshot to the heap folder or to a path relative to the caller, never overwrites a file, and refuses an agent",
+      "D16 server heap-dump writes a valid owner-only heap snapshot to a 0700 heap folder (narrowed again on each dump, refused when a symlink) or to a path relative to the caller, refuses an existing file (HeapSnapshotExists) and a missing folder (HeapSnapshotUnwritable), and refuses an agent",
     run: async (w) => {
       await w.ok(["server", "start"])
       const mode = async (file: string) => (await fs.stat(file)).mode & 0o777
@@ -331,6 +331,33 @@ const checks: ReadonlyArray<Check> = [
       }
 
       {
+        const heap = path.join(w.vibestHome, "heap")
+        await fs.chmod(heap, 0o755)
+        await snapshotAt((await w.ok(["server", "heap-dump"])).trim())
+        expect((await mode(heap)) === 0o700, `a widened heap folder stays at ${(await mode(heap)).toString(8)}`)
+        await fs.rm(heap, { recursive: true })
+        const elsewhere = path.join(w.root, "heap-elsewhere")
+        await fs.mkdir(elsewhere)
+        await fs.symlink(elsewhere, heap)
+        const linked = await w.vibest(["server", "heap-dump"])
+        expect(
+          linked.code !== 0 &&
+            linked.stderr.includes("HeapSnapshotUnwritable") &&
+            linked.stderr.includes("symbolic link"),
+          `heap-dump into a symlinked heap folder: ${linked.code} ${linked.stdout}${linked.stderr}`,
+        )
+        expect((await fs.readdir(elsewhere)).length === 0, "a snapshot was written through the symlink")
+        await fs.rm(heap)
+        const missing = await w.vibest(["server", "heap-dump", path.join(w.root, "no-such-folder", "x.heapsnapshot")])
+        expect(
+          missing.code !== 0 &&
+            missing.stderr.includes("HeapSnapshotUnwritable") &&
+            missing.stderr.includes("no-such-folder"),
+          `heap-dump into a missing folder: ${missing.code} ${missing.stdout}${missing.stderr}`,
+        )
+      }
+
+      {
         const wanted = path.join(w.repository, "here.heapsnapshot")
         const written = (await w.ok(["server", "heap-dump", "here.heapsnapshot"])).trim()
         await snapshotAt(wanted)
@@ -341,7 +368,7 @@ const checks: ReadonlyArray<Check> = [
         const before = await fs.readFile(wanted)
         const again = await w.vibest(["server", "heap-dump", "here.heapsnapshot"])
         expect(
-          again.code !== 0 && again.stderr.includes("already exists"),
+          again.code !== 0 && again.stderr.includes("HeapSnapshotExists") && again.stderr.includes("already exists"),
           `second heap-dump to the same file: ${again.code} ${again.stdout}${again.stderr}`,
         )
         expect((await fs.readFile(wanted)).equals(before), "the existing snapshot was overwritten")

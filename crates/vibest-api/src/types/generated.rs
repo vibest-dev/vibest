@@ -2007,6 +2007,23 @@ pub struct HarnessUnavailableEncoded {
     pub message: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HeapSnapshotExistsEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub path: String,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HeapSnapshotUnwritableEncoded {
+    #[serde(rename = "_tag")]
+    pub tag: String,
+    pub path: String,
+    pub cause: String,
+    pub message: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum IntegrationAttemptEncodedMode {
     #[serde(rename = "auto")]
@@ -3277,16 +3294,6 @@ pub struct UnknownAgentEncoded {
     pub known: Vec<UnknownAgentEncodedKnownItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub invalid: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct UnknownErrorEncoded {
-    #[serde(rename = "_tag")]
-    pub tag: String,
-    pub message: String,
-    #[serde(rename = "ref")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub r#ref: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

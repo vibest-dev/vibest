@@ -47,7 +47,7 @@ pub enum ServerCommand {
     Restart,
     #[command(
         about = "Write vibestd's JavaScript heap snapshot to a new file and print its path",
-        long_about = "Write vibestd's JavaScript heap snapshot (Bun's JSON format, read by Safari Web Inspector) to a new file and print its absolute path. Without FILE it goes to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot. It never overwrites a file.\n\nThe file holds everything in vibestd's memory, secrets included: it is created owner-only (0600) and must not be shared unredacted. Writing it pauses vibestd and briefly costs extra memory. The files are large and nothing deletes them: delete them yourself when done. Only the user runs it."
+        long_about = "Write vibestd's JavaScript heap snapshot (Bun's JSON format, read by Safari Web Inspector) to a new file and print its absolute path. Without FILE it goes to $VIBEST_HOME/heap/vibestd-<UTC time>.heapsnapshot. It never overwrites a file.\n\nThe file holds everything in vibestd's memory, secrets included: it is created owner-only (0600) and must not be shared unredacted. While it writes, vibestd answers nothing, so agent hooks and another machine's ping of it may time out: for a 250 MB heap expect about 40 seconds and about 2 GB of extra memory, less for a smaller heap. The files are large and nothing deletes them: delete them yourself when done. Only the user runs it."
     )]
     HeapDump {
         #[arg(

@@ -19222,27 +19222,34 @@
               }
             },
             "409": {
-              "description": "ProtocolRejected",
+              "description": "HeapSnapshotExists | ProtocolRejected",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/HeapSnapshotExistsEncoded"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ProtocolRejectedEncoded"
+                      }
+                    ]
                   }
                 }
               }
             },
-            "500": {
-              "description": "UnknownError",
+            "422": {
+              "description": "HeapSnapshotUnwritable",
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/UnknownErrorEncoded"
+                    "$ref": "#/components/schemas/HeapSnapshotUnwritableEncoded"
                   }
                 }
               }
             }
           },
-          "description": "Write vibestd's JavaScript heap snapshot (Bun's JSON format) to a new owner-only file and return its path once the file is complete. Pauses vibestd while the heap serializes and briefly costs extra memory. The snapshot can hold credentials, prompts and file contents.",
+          "description": "Write vibestd's JavaScript heap snapshot (Bun's JSON format) to a new owner-only file and return its path once the file is complete. vibestd answers no request while the heap serializes, about 40 seconds and about 2 GB of extra memory for a 250 MB heap. The snapshot can hold credentials, prompts and file contents.",
           "summary": "Write a heap snapshot",
           "requestBody": {
             "content": {
@@ -19273,6 +19280,56 @@
     },
     "components": {
       "schemas": {
+        "NoSuchSessionEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "NoSuchSession"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "id",
+            "message"
+          ],
+          "additionalProperties": false
+        },
+        "HeapSnapshotUnwritableEncoded": {
+          "type": "object",
+          "properties": {
+            "_tag": {
+              "type": "string",
+              "enum": [
+                "HeapSnapshotUnwritable"
+              ]
+            },
+            "path": {
+              "type": "string"
+            },
+            "cause": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "_tag",
+            "path",
+            "cause",
+            "message"
+          ],
+          "additionalProperties": false
+        },
         "ProtocolRejectedEncoded": {
           "type": "object",
           "properties": {
@@ -19331,16 +19388,16 @@
           ],
           "additionalProperties": false
         },
-        "NoSuchSessionEncoded": {
+        "HeapSnapshotExistsEncoded": {
           "type": "object",
           "properties": {
             "_tag": {
               "type": "string",
               "enum": [
-                "NoSuchSession"
+                "HeapSnapshotExists"
               ]
             },
-            "id": {
+            "path": {
               "type": "string"
             },
             "message": {
@@ -19349,36 +19406,7 @@
           },
           "required": [
             "_tag",
-            "id",
-            "message"
-          ],
-          "additionalProperties": false
-        },
-        "UnknownErrorEncoded": {
-          "type": "object",
-          "properties": {
-            "_tag": {
-              "type": "string",
-              "enum": [
-                "UnknownError"
-              ]
-            },
-            "message": {
-              "type": "string"
-            },
-            "ref": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "_tag",
+            "path",
             "message"
           ],
           "additionalProperties": false
