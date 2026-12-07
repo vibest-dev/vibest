@@ -10,8 +10,9 @@ import { harnessesLayer } from "@vibest/testkit/harnesses"
 import { ConfigProvider, Effect, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"
 
-import { Harness, harnessCatalog } from "../src/harness.ts"
+import { FAILED_MODELS_TTL, Harness, harnessCatalog } from "../src/harness.ts"
 import { MODELS_TIMEOUT } from "../src/harness/models.ts"
+import { Harnesses } from "../src/harness/registry.ts"
 
 const fake = (id: string): HarnessPlugin.HarnessDefinition => ({
   id,
@@ -46,9 +47,10 @@ const world = () => {
   process.env.PATH = `${bin}:${process.env.PATH}`
   install("quick", "echo quick-model")
   install("hang", "exec sleep 600")
+  install("old", "echo old 1.0.0")
 
   const layer = Harness.layer.pipe(
-    Layer.provideMerge(harnessesLayer([fake("quick"), fake("hang")])),
+    Layer.provideMerge(harnessesLayer([fake("quick"), fake("hang"), { ...fake("old"), version: { min: "2.0.0" } }])),
     Layer.provideMerge(Layer.effect(Layout, Layout.make(path.join(root, "vibest")))),
     Layer.provideMerge(BunServices.layer),
     Layer.provide(
@@ -68,7 +70,7 @@ const world = () => {
         : Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 10))).pipe(Effect.andThen(started(id))),
     )
 
-  return { layer, probes, started }
+  return { layer, probes, started, install }
 }
 
 describe("harness catalog", () => {
@@ -106,6 +108,56 @@ describe("harness catalog", () => {
 
       assert.strictEqual(w.probes("hang"), 1)
       assert.strictEqual(w.probes("quick"), 1)
+    }).pipe(Effect.provide(w.layer))
+  })
+
+  it.effect(
+    "remembers a failed discovery: later lists answer at once with the same problem, and a background retry clears it once the harness is fixed",
+    () => {
+      const w = world()
+
+      return Effect.gen(function* () {
+        const first = yield* Effect.forkChild(harnessCatalog)
+        yield* w.started("hang")
+        yield* TestClock.adjust(MODELS_TIMEOUT)
+        const failed = (yield* Fiber.join(first))[1]?.problem
+        assert.include(failed, "hang did not list its models")
+
+        assert.strictEqual((yield* harnessCatalog)[1]?.problem, failed)
+        assert.strictEqual(w.probes("hang"), 1)
+
+        w.install("hang", "echo hang-model")
+        yield* TestClock.adjust(FAILED_MODELS_TTL)
+        assert.strictEqual((yield* harnessCatalog)[1]?.problem, failed)
+
+        const fixed = (): Effect.Effect<ReadonlyArray<string>, never, Harness.Service | Harnesses.Service> =>
+          Effect.flatMap(harnessCatalog, ([, hang]) =>
+            hang?.problem === null
+              ? Effect.succeed(hang.models.map((m) => m.model))
+              : Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 10))).pipe(Effect.andThen(fixed())),
+          )
+
+        assert.deepStrictEqual(yield* fixed(), ["hang-model"])
+        assert.strictEqual(w.probes("hang"), 2)
+      }).pipe(Effect.provide(w.layer))
+    },
+  )
+
+  it.effect("probes a harness's version once per list", () => {
+    const w = world()
+
+    return Effect.gen(function* () {
+      const first = yield* Effect.forkChild(harnessCatalog)
+      yield* w.started("hang")
+      yield* w.started("quick")
+      yield* TestClock.adjust(MODELS_TIMEOUT)
+      yield* Fiber.join(first)
+      const before = w.probes("old")
+      const old = (yield* harnessCatalog)[2]
+
+      assert.strictEqual(old?.version, "1.0.0")
+      assert.include(old?.problem, "old 1.0.0 is too old")
+      assert.strictEqual(w.probes("old") - before, 1)
     }).pipe(Effect.provide(w.layer))
   })
 })
