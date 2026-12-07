@@ -12,6 +12,8 @@ import { REMOTE_READER } from "./remote-reader.ts"
 import { SseResponse } from "./sse.ts"
 import { addTurnReply, type TurnReply, turnReplyOf } from "./turn-replies.ts"
 import { LOCAL, type VibestState } from "./vibest-model.ts"
+import { SIGNAL } from "./view-state-slots.ts"
+import { LEASE_MS, leaseStep, parseLease } from "./watch-lease.ts"
 import { applyFrame, emptyState } from "./watch-state.ts"
 
 const RETRY_MS = 3000
@@ -243,29 +245,40 @@ export class SharedVibestState {
 
 export class VibestFeed {
   state: VibestState = { ...sharedState(String(shared(STATE) ?? "")), note: CONNECTING }
+  run = 0
 
   start(cx: AsyncContext): void {
-    this.set(cx, this.state)
-    this.follow(cx)
+    this.run += 1
+    this.state = { ...sharedState(String(shared(STATE) ?? "")), note: CONNECTING }
+    this.set(cx, this.state, this.run)
+    this.follow(cx, this.run)
   }
 
-  follow(cx: AsyncContext): void {
+  stop(): void {
+    this.run += 1
+  }
+
+  follow(cx: AsyncContext, run: number): void {
+    if (run !== this.run) return
+
     cx.spawn(async (task) => {
-      await this.watch(task).catch(() => this.set(task, { ...this.state, note: NOT_CONNECTED }))
-      task.timer.after(RETRY_MS, (again) => this.follow(again))
+      await this.watch(task, run).catch(() => this.set(task, { ...this.state, note: NOT_CONNECTED }, run))
+      task.timer.after(RETRY_MS, (again) => this.follow(again, run))
     })
   }
 
-  set(cx: AsyncContext, state: VibestState): void {
+  set(cx: AsyncContext, state: VibestState, run: number): void {
+    if (run !== this.run) return
+
     this.state = state
     setShared(STATE, JSON.stringify(state))
     cx.notify()
   }
 
-  async watch(cx: AsyncContext): Promise<void> {
+  async watch(cx: AsyncContext, run: number): Promise<void> {
     const d = await daemon()
 
-    if (!d) return this.set(cx, { ...this.state, note: NOT_CONNECTED })
+    if (!d) return this.set(cx, { ...this.state, note: NOT_CONNECTED }, run)
 
     const socket = await net.connect("127.0.0.1", d.port)
     const sse = new SseResponse()
@@ -277,10 +290,12 @@ export class VibestFeed {
       for (;;) {
         const bytes = await socket.read()
 
+        if (run !== this.run) return
+
         if (bytes === null) {
           if (sse.status !== 200) throw new Error(sse.refusal())
 
-          return this.set(cx, { ...this.state, note: "Reconnecting to vibest…" })
+          return this.set(cx, { ...this.state, note: "Reconnecting to vibest…" }, run)
         }
 
         const frames = sse.push(bytes)
@@ -289,6 +304,7 @@ export class VibestFeed {
           this.set(
             cx,
             frames.reduce((state, frame) => applyFrame(state, frame, Date.now()), this.state),
+            run,
           )
         }
 
@@ -296,6 +312,41 @@ export class VibestFeed {
       }
     } finally {
       socket.close()
+    }
+  }
+}
+
+const LEASE = SIGNAL.watchLease
+
+export class WatchOwner {
+  id = `${Date.now()}-${Math.random()}`
+  feed = new VibestFeed()
+  seen = new SharedVibestState()
+  owning = false
+
+  get state(): VibestState {
+    return this.owning ? this.feed.state : this.seen.state
+  }
+
+  start(cx: AsyncContext): void {
+    this.step(cx)
+    cx.timer.every(LEASE_MS, (tick) => this.step(tick))
+  }
+
+  step(cx: AsyncContext): void {
+    const now = Date.now()
+    const step = leaseStep(parseLease(String(shared(LEASE) ?? "")), this.id, this.owning, now)
+
+    if (step === "yield") {
+      this.owning = false
+      this.feed.stop()
+    }
+
+    if (step === "take" || step === "keep") setShared(LEASE, JSON.stringify({ owner: this.id, at: now }))
+
+    if (step === "take" && !this.owning) {
+      this.owning = true
+      this.feed.start(cx)
     }
   }
 }

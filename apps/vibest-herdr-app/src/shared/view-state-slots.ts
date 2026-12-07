@@ -119,6 +119,7 @@ export const SIGNAL = {
   contextAction: "vibest.context-action",
   filesAction: "vibest.files-action",
   quoteAction: "vibest.quote-action",
+  watchLease: "vibest.watch-lease",
   projectArchiveAction: "vibest.project-archive-action",
 } as const
 

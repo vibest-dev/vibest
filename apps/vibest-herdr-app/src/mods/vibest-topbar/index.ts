@@ -29,7 +29,7 @@ import {
   viewMode,
 } from "../../shared/session-ui.ts"
 import { themeColors } from "../../shared/theme-colors.ts"
-import { VibestFeed } from "../../shared/vibest-source.ts"
+import { WatchOwner } from "../../shared/vibest-source.ts"
 import { activeTopbarTab, topbarState, type TopbarTab } from "./topbar-state.ts"
 import { type TopbarUi, topbarView } from "./view.ts"
 
@@ -38,7 +38,7 @@ export default class Topbar extends View {
   scroll: ScrollHandle
   selectedKey: string | null = null
   selectedIndex = -1
-  feed: VibestFeed
+  feed: WatchOwner
   cx: AsyncContext
 
   init(_props: Record<string, never>, cx: AsyncContext): void {
@@ -46,7 +46,7 @@ export default class Topbar extends View {
     this.scroll = ScrollHandle.new()
     this.selectedKey = null
     this.selectedIndex = -1
-    this.feed = new VibestFeed()
+    this.feed = new WatchOwner()
     this.cx = cx
 
     if (checking()) return
