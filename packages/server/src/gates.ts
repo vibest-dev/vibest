@@ -13,6 +13,7 @@ import {
   type CallerIdentity,
   CallerMiddleware,
   ProtocolMiddleware,
+  RemoteCallsMiddleware,
   UserCaller,
   UserMiddleware,
 } from "@vibest/protocol/middleware"
@@ -166,8 +167,6 @@ export const resolveCaller = (
 
       if (Option.isSome(sessionId)) return yield* bad(`${method} claims remote and a session id`)
 
-      if (!REMOTE_CALLS.has(method)) return yield* bad(`a remote vibestd may not call ${method}`)
-
       if (method !== "remote.hello" && !(yield* remoteStore.remoteKnown(remote)))
         return yield* bad(`remote ${remote} has not said remote.hello; call it first`)
       const by = read(REMOTE_BY_HEADER)
@@ -242,6 +241,23 @@ const noteIntegration = (sessionStore: SessionStore.Interface, read: Read): Effe
 
     yield* sessionStore.noteIntegration(sessionId, integration, processOf(read))
   })
+
+export const RemoteCallsLive = Layer.succeed(
+  RemoteCallsMiddleware,
+  RemoteCallsMiddleware.of((effect, { endpoint }) =>
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest
+
+      if (reader(request.headers)(CALLER_HEADER) === "remote" && !REMOTE_CALLS.has(endpoint.identifier))
+        return yield* new InvalidCaller({
+          method: endpoint.identifier,
+          message: `a remote vibestd may not call ${endpoint.identifier}`,
+        })
+
+      return yield* effect
+    }),
+  ),
+)
 
 export const ProtocolMiddlewareLive = Layer.effect(
   ProtocolMiddleware,

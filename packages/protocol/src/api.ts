@@ -25,7 +25,7 @@ import { SessionGroup, type SessionEndpoint } from "./groups/session.ts"
 import { SubscriptionGroup, type SubscriptionEndpoint } from "./groups/subscription.ts"
 import { WatchGroup, type WatchEndpoint } from "./groups/watch.ts"
 import { WorktreeGroup, type WorktreeEndpoint } from "./groups/worktree.ts"
-import { SchemaErrorMiddleware } from "./middleware.ts"
+import { RemoteCallsMiddleware, SchemaErrorMiddleware } from "./middleware.ts"
 
 export const VibestApi = HttpApi.make("server")
   .add(ServerGroup)
@@ -59,6 +59,7 @@ export const VibestApi = HttpApi.make("server")
     }),
   )
   .middleware(SchemaErrorMiddleware)
+  .middleware(RemoteCallsMiddleware)
 
 export type VibestApi = typeof VibestApi
 
