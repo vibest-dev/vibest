@@ -73,3 +73,10 @@ names it. With no vibestd running it says so and exits 0. Only the user runs it.
 ## D14. Request counts
 
 `vibest doctor` shows the requests vibestd answered since it started, most frequent first, each as a count with its method, route as the API declares it (`/api/session/:id`; a path no route matches counts as `(unmatched)`) and status.
+
+## D15. Memory budget
+
+vibestd's memory does not grow with use. After a full collection, with an entry session and sessions started, sent
+messages and archived cycle after cycle, its footprint stays under 110 MB (160 MB as read without a collection), and from the second cycle on its live
+objects and JavaScript heap stay level. `bun e2e/src/memory/main.ts` measures the same thing at larger scale, with MCP
+calls, automation runs and Watch subscribers, and prints each phase's footprint, heap and object count.
