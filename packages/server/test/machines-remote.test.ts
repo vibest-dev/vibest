@@ -22,6 +22,7 @@ import {
 } from "@vibest/testkit/machines-fakes"
 import * as Platform from "@vibest/testkit/platform"
 import { Clock, Effect } from "effect"
+import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 const peerB = repoStack()
@@ -457,6 +458,52 @@ describe("vibest run --machine and remote sessions", () => {
       yield* untilVirtual(b.run(outboxRows), (rows) => rows.length === 0)
       assert.isTrue(cutOnce.done)
       assert.lengthOf(yield* a.run(inboxOf(entryId)), 1)
+    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+  )
+
+  it.effect("a send B admitted whose answer A lost is admitted once when A sends it again after reconnect", () =>
+    Effect.gen(function* () {
+      const cutOnce = { net: undefined as Net | undefined, done: false }
+
+      const { net, a, b, asEntry } = yield* twoMachines({
+        b: {
+          inboxStore: (inboxStore) => ({
+            ...inboxStore,
+            sendOnce: (...args) =>
+              inboxStore
+                .sendOnce(...args)
+                .pipe(
+                  Effect.tap(() =>
+                    cutOnce.done || cutOnce.net === undefined
+                      ? Effect.void
+                      : Effect.sync(() => (cutOnce.done = true)).pipe(Effect.andThen(cutOnce.net.cutAll("b-host"))),
+                  ),
+                ),
+          }),
+        },
+      })
+
+      const ran = yield* asEntry(
+        a.raw["server.session"]["session.run"]({
+          payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+        }),
+      )
+
+      const onBoth = Effect.flatMap(SqlClient.SqlClient, (sql) => sql`SELECT id FROM session WHERE id = ${onB(ran.id)}`)
+
+      yield* until(b.run(onBoth), (rows) => rows.length === 1)
+      cutOnce.net = net
+      yield* asEntry(a.raw["server.session"]["session.send"]({ params: { id: ran.id }, payload: { message: "again" } }))
+
+      const held = Effect.flatMap(
+        SqlClient.SqlClient,
+        (sql) => sql`SELECT id FROM outbox WHERE session_id = recipient AND acked_at IS NULL`,
+      )
+
+      yield* untilVirtual(a.run(held), (rows) => rows.length === 0)
+      assert.isTrue(cutOnce.done, "the line was cut after B admitted the send")
+      const again = (yield* b.run(inboxOf(onB(ran.id)))).filter((row) => row.content.includes("again"))
+      assert.lengthOf(again, 1, "B admitted the resent send once")
     }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
