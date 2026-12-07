@@ -1,7 +1,7 @@
 {
   "$schema": "https://turborepo.com/schema.v2.json",
-  "cacheMaxAge": "7d",
-  "cacheMaxSize": "10GB",
+  "cacheMaxAge": "5d",
+  "cacheMaxSize": "20GB",
   "globalDependencies": [
     "mise.toml",
     "tools/tsconfig/base.json",
