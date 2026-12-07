@@ -9,7 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/core"
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/core",
+    "lint": "cd ../.. && oxlint packages/core"
   },
   "dependencies": {
     "@opencode/ai": "catalog:",

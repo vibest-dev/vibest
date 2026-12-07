@@ -9,7 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit --fast && tsrs --noEmit --fast -p test/tsconfig.json",
-    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/mcp"
+    "test": "cd ../.. && bun ./node_modules/vitest/vitest.mjs run packages/mcp",
+    "lint": "cd ../.. && oxlint packages/mcp"
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
