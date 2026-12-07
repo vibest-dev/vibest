@@ -464,7 +464,7 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 14px 24px;
   margin-top: 28px;
 }
@@ -480,6 +480,13 @@
   border: 1px solid var(--edge);
   border-radius: 10px;
   box-sizing: border-box;
+}
+
+.install-note {
+  margin-top: 10px;
+  text-wrap: pretty;
+  font-size: 14px;
+  color: var(--mute);
 }
 
 .install code {
@@ -510,6 +517,7 @@
 }
 
 .docs-link {
+  margin-top: 12px;
   font-weight: 600;
   color: var(--text);
   text-decoration: underline;
@@ -1109,11 +1117,6 @@
 
 .finale h2 {
   margin-bottom: 8px;
-}
-
-.finale-npm {
-  font-size: 15px;
-  color: var(--mute);
 }
 
 .finale-command {

@@ -8,8 +8,6 @@ import type { Harness } from "./scene"
 import Story from "./Story.vue"
 import Teams from "./Teams.vue"
 
-const curl = "curl -fsSL https://github.com/vibest-dev/vibest/releases/latest/download/install.sh | sh"
-
 const film = ""
 
 const harnesses: readonly { id: Harness; name: string; banner: readonly string[]; note: string }[] = [
@@ -135,8 +133,7 @@ const harnesses: readonly { id: Harness; name: string; banner: readonly string[]
 
     <section class="finale">
       <h2>Install it, then type one word.</h2>
-      <Install :command="curl" />
-      <p class="finale-npm">Or with npm: <code>npm i -g @vibest/cli</code></p>
+      <Install />
       <p class="finale-command"><span class="prompt">~/your-repo %</span> vibest<span class="caret" /></p>
     </section>
 

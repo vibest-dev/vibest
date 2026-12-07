@@ -252,7 +252,7 @@ onBeforeUnmount(() => {
             each in its own terminal of the runtime you already use, and they report back.
           </p>
           <div class="actions">
-            <Install command="npm i -g @vibest/cli" />
+            <Install />
             <a class="docs-link" href="/features/entry">Read the docs</a>
           </div>
         </div>
