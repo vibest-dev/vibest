@@ -4,7 +4,7 @@ import path from "node:path"
 import { PROTOCOL } from "../../../packages/schema/src/version.ts"
 import type { Check } from "../check.ts"
 import { ask } from "../fake-model.ts"
-import { binary, expect, row, until, type World } from "../world.ts"
+import { binary, expect, until, type World } from "../world.ts"
 import { buildPackagedVibest } from "../world/packaged.ts"
 import { fakeSsh, setup, sh, stopVibestd, type Setup } from "./machines.ts"
 
@@ -109,7 +109,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M12",
     title:
-      "a B whose vibestd speaks the previous protocol: run --machine is refused on A with run vibest update on mb, A records no session and B starts nothing",
+      "a B whose vibestd speaks the previous protocol: run --machine answers with the id and a note naming run vibest update on mb, A's ls shows it waiting for machine, and B starts nothing",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -144,9 +144,17 @@ const checks: ReadonlyArray<Check> = [
           30_000,
         )
 
-        await s.refusedOnA("mold", "run vibest update on mb")
-        const recorded = row<{ n: number }>(w, "SELECT count(*) AS n FROM session WHERE machine = 'mb'")?.n
-        expect(recorded === 0, `A recorded ${recorded} sessions on mb`)
+        const ran = await w.viaEntry(["run", "--machine", "mb", "pi", "--", "mold"], { env: s.aEnv, asIs: true })
+        const printed = JSON.parse(ran.stdout || "{}") as { id?: string; notes?: Array<string> }
+        expect(
+          ran.code === 0 && printed.notes?.some((n) => n.includes("run vibest update on mb")) === true,
+          `run --machine to an older mb: ${ran.code} ${ran.stdout}${ran.stderr}`,
+        )
+        const waiting = await s.listedOnA(printed.id!)
+        expect(
+          waiting.length === 1 && waiting[0]!.state === "waiting for machine",
+          `A's ls with mb on an older protocol: ${JSON.stringify(waiting)}`,
+        )
         const started = s.bDb<{ n: number }>("SELECT count(*) AS n FROM session")?.n
         expect(started === 0, `B has ${started} sessions`)
       } finally {

@@ -277,8 +277,38 @@ const make = Effect.gen(function* () {
         yield* machines.ask(machine, (client) =>
           client["server.remote"]["remote.sessionReconcile"]({ payload: { sessions: ids } }),
         )
+        yield* sendHeld(machine)
       }),
     )
+
+  const sendHeld = (machine: string) =>
+    Effect.gen(function* () {
+      const row = yield* remoteStore.machineNamed(machine)
+
+      if (row === undefined) return
+
+      for (const held of yield* remoteStore.heldFor(row.remoteId)) {
+        const session = yield* sessionStore.getSession(held.recipient)
+
+        const sent = yield* Effect.result(
+          call(machine, session?.projectId ?? "", REMOTE_BY_USER, (client) =>
+            client["server.session"]["session.send"]({
+              params: { id: held.recipient },
+              payload: { message: held.content, request: held.id, ...(held.from !== null && { from: held.from }) },
+            }),
+          ),
+        )
+
+        if (Result.isFailure(sent)) {
+          const err = sent.failure
+
+          if (!Predicate.isTagged(err, "NoSuchSession") && !Predicate.isTagged(err, "Forbidden")) return yield* err
+          yield* Effect.logWarning(`${machine}: dropped a held send for ${held.recipient}: ${err.message}`)
+        }
+
+        yield* remoteStore.ackOutbox(row.remoteId, [held.id])
+      }
+    })
 
   const place = Effect.fn("Remote.place")(function* (
     machine: string,
@@ -286,7 +316,7 @@ const make = Effect.gen(function* () {
     from: { readonly project: string; readonly root: string; readonly session: string },
     links: Links,
   ) {
-    yield* machines.link(machine)
+    const machineRow = yield* machines.known(machine)
     const start = { ...(yield* pin(from.project)), ...(input.project !== undefined && { project: input.project }) }
     const runtime = input.runtime ?? callerKind(yield* runtimes.callers, input.callerEnv)
     const viewer = runtime === undefined ? undefined : (yield* runtimes.all).find((r) => r.id === runtime)
@@ -295,11 +325,6 @@ const make = Effect.gen(function* () {
       viewer?.locate === undefined || runtime === undefined
         ? undefined
         : yield* machines.ensure(machine, runtime, new Map(), true)
-
-    const machineRow = yield* remoteStore.machineNamed(machine)
-
-    if (machineRow === undefined)
-      return yield* new MachineFailed({ message: `${machine} was removed while the session was being placed` })
 
     const id = yield* dispatch.runAway({
       machine,

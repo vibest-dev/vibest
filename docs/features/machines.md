@@ -52,8 +52,9 @@ even when B keeps that checkout inside a project folder.
 
 ## M12. A B on an older protocol
 
-A `vibest run --machine` to a B whose vibest speaks an older protocol is refused on A with `run vibest update on <B>`;
-A records nothing and B starts nothing.
+A `vibest run --machine` to a B whose vibest speaks an older protocol answers with the session id and a note naming
+`run vibest update on <B>`; `vibest ls` on A shows the session `waiting for machine`, and B starts nothing until A
+connects to it again with an equal protocol.
 
 ## M13. Choosing B's project
 
@@ -99,11 +100,14 @@ Each vibestd detects its own machine `kind` (`server`, `cloud`, `linux`, `deskto
 
 `vibest run --machine <B>` writes A's session row (on machine B, with the commit and folders to start from), its links
 and its first input in one step, then sends the session to B, which keeps a copy under the same id; `--issue` works as
-it does here. A `vibest run --machine` while B is not connected is refused at once and records nothing. When B created
-the session but the connection dropped before A heard back, or A's vibestd stopped while sending it, the run (or A's next
-start) still answers with the session id, `vibest ls` shows it as `waiting for machine` until B confirms, and A sends
+it does here. When B created the session but the connection dropped before A heard back, or A's vibestd stopped while
+sending it, the run (or A's next start) still answers with the session id, `vibest ls` shows it as `waiting for machine` until B confirms, and A sends
 it again on the next connection: there is only ever one session with that id, and a message sent to it arrives once.
-`send`, `interrupt`, `peek`, `result` and `stop` fail while B is not connected.
+A `vibest run --machine` while B is not connected is accepted the same way: the run answers with the session id and a
+note, `vibest ls` shows `waiting for machine` (the machine's reason is under `machines`), and A sends it when B is
+connected again. A `vibest send` to a session on B while B is not connected is accepted and kept on A, and A sends it on
+the next connection, after the sessions waiting for B, under the same request id: B admits it once. `send --steer`,
+`interrupt`, `peek`, `result` and `stop` are about now: they fail at once while B is not connected.
 
 ## M17. B refuses a session
 

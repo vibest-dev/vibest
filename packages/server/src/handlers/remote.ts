@@ -9,6 +9,8 @@ import { Forbidden } from "@vibest/protocol/errors"
 import { Caller, type CallerIdentity } from "@vibest/protocol/middleware"
 import type { SendBody, RunPayload } from "@vibest/protocol/payloads"
 import { REMOTE_BY_USER, REMOTE_PROJECT_HEADER } from "@vibest/protocol/protocol"
+import type { AgentFrom } from "@vibest/schema/event"
+import { randomId } from "@vibest/schema/id"
 import { Context, Effect, Layer, Predicate } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 
@@ -96,6 +98,16 @@ const makeRouting = Effect.gen(function* () {
       return yield* forwarded(there.at, there.project, byOf(c))
     })
 
+  const hold = <E>(at: At, content: string, request: string, from: AgentFrom | undefined, away: E) =>
+    Effect.gen(function* () {
+      const machine = yield* remoteStore.machineNamed(at.machine)
+
+      if (machine === undefined) return yield* Effect.fail(away)
+      yield* remoteStore.holdSend({ remoteId: machine.remoteId, recipient: at.id, content, request, from })
+
+      return { id: at.id, machine: at.machine }
+    })
+
   const forwardSend = (
     p: SendBody & { readonly id: string },
     targetAt: At,
@@ -110,17 +122,21 @@ const makeRouting = Effect.gen(function* () {
           message: `${p.id} is on another machine; vibest send --steer reaches only sessions on this machine`,
         })
       const from = yield* senderHere(senderBy)
+      const request = p.request ?? randomId()
 
-      return yield* remote.forward(targetAt, project, forwardBy, (c, { id }) =>
-        c["server.session"]["session.send"]({
-          params: { id },
-          payload: {
-            message: p.message,
-            ...(p.request !== undefined && { request: p.request }),
-            ...(from !== undefined && { from }),
-          },
-        }),
-      )
+      return yield* remote
+        .forward(targetAt, project, forwardBy, (c, { id }) =>
+          c["server.session"]["session.send"]({
+            params: { id },
+            payload: { message: p.message, request, ...(from !== undefined && { from }) },
+          }),
+        )
+        .pipe(
+          Effect.catchTags({
+            MachineUnavailable: (e) => hold(targetAt, p.message, request, from, e),
+            MachineIncompatible: (e) => hold(targetAt, p.message, request, from, e),
+          }),
+        )
     })
 
   const linkedFrom = (caller: string, at: At) =>

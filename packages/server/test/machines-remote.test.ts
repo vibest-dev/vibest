@@ -349,71 +349,78 @@ describe("vibest run --machine and remote sessions", () => {
       }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
-  it.effect("the refused flags, an unknown machine and a machine that is not connected fail at once", () =>
-    Effect.gen(function* () {
-      const { net, a, asEntry } = yield* twoMachines()
+  it.effect(
+    "the refused flags and an unknown machine fail at once; a run to a machine that is not connected waits",
+    () =>
+      Effect.gen(function* () {
+        const { net, a, asEntry } = yield* twoMachines()
 
-      const there = yield* asEntry(
-        a.raw["server.session"]["session.run"]({
-          payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
-        }),
-      )
+        const there = yield* asEntry(
+          a.raw["server.session"]["session.run"]({
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
+          }),
+        )
 
-      const run = (more: Partial<Parameters<(typeof a.raw)["server.session"]["session.run"]>[0]["payload"]>) =>
-        Effect.flip(
+        const run = (more: Partial<Parameters<(typeof a.raw)["server.session"]["session.run"]>[0]["payload"]>) =>
+          Effect.flip(
+            asEntry(
+              a.raw["server.session"]["session.run"]({
+                payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {}, ...more },
+              }),
+            ),
+          )
+
+        assert.include((yield* run({ env: { A: "1" } })).message, "--env is not sent to another machine")
+        assert.include((yield* run({ runtimeSession: "s1" })).message, "--session is not sent to another machine")
+        assert.include(
+          (yield* run({ worktree: "ses_1" })).message,
+          "--worktree does not go with --machine: the directory is on this machine",
+        )
+        assert.include(
+          (yield* run({ split: "ses_1" })).message,
+          "--split does not go with --machine: its pane is on this machine",
+        )
+        assert.include((yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })).message, "at most 1048576 bytes (1 MiB)")
+        const big = yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })
+        assert.strictEqual(big._tag, "PromptTooLarge", "A refuses it before it records anything")
+
+        const nosuch = yield* Effect.flip(
           asEntry(
             a.raw["server.session"]["session.run"]({
-              payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {}, ...more },
+              payload: { agent: "general", machine: "nosuch", prompt: "x", callerEnv: {} },
             }),
           ),
         )
 
-      assert.include((yield* run({ env: { A: "1" } })).message, "--env is not sent to another machine")
-      assert.include((yield* run({ runtimeSession: "s1" })).message, "--session is not sent to another machine")
-      assert.include(
-        (yield* run({ worktree: "ses_1" })).message,
-        "--worktree does not go with --machine: the directory is on this machine",
-      )
-      assert.include(
-        (yield* run({ split: "ses_1" })).message,
-        "--split does not go with --machine: its pane is on this machine",
-      )
-      assert.include((yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })).message, "at most 1048576 bytes (1 MiB)")
-      const big = yield* run({ prompt: "x".repeat(PROMPT_MAX + 1) })
-      assert.strictEqual(big._tag, "PromptTooLarge", "A refuses it before it records anything")
+        assert.strictEqual(nosuch._tag, "UnknownMachine")
+        assert.strictEqual(nosuch.message, 'unknown machine "nosuch"; machines: mb')
 
-      const nosuch = yield* Effect.flip(
-        asEntry(
+        const missing = yield* Effect.flip(
+          asEntry(a.raw["server.session"]["session.get"]({ params: { id: "deadbeef" } })),
+        )
+
+        assert.strictEqual(missing._tag, "NoSuchSession")
+        assert.strictEqual(missing.message, "no session deadbeef")
+        net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
+        yield* net.cutAll("b-host")
+        yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "unreachable")
+
+        const down = yield* asEntry(
           a.raw["server.session"]["session.run"]({
-            payload: { agent: "general", machine: "nosuch", prompt: "x", callerEnv: {} },
+            payload: { agent: "general", machine: "mb", prompt: "x", callerEnv: {} },
           }),
-        ),
-      )
+        )
 
-      assert.strictEqual(nosuch._tag, "UnknownMachine")
-      assert.strictEqual(nosuch.message, 'unknown machine "nosuch"; machines: mb')
+        assert.strictEqual(down.machine, "mb")
+        assert.include(down.notes?.[0]?.message, "mb did not take it yet (mb is unreachable: ")
 
-      const missing = yield* Effect.flip(
-        asEntry(a.raw["server.session"]["session.get"]({ params: { id: "deadbeef" } })),
-      )
+        const forwarded = yield* Effect.flip(
+          asEntry(a.raw["server.session"]["session.get"]({ params: { id: there.id } })),
+        )
 
-      assert.strictEqual(missing._tag, "NoSuchSession")
-      assert.strictEqual(missing.message, "no session deadbeef")
-      net.fail("b-host", 255, "ssh: connect to host b-host port 22: Connection refused")
-      yield* net.cutAll("b-host")
-      yield* until(a.cli(a.raw["server.machine"]["machine.list"]({})), (rows) => rows[0]?.state === "unreachable")
-      const down = yield* run({})
-      assert.strictEqual(down._tag, "MachineUnavailable")
-      assert.include(down.message, "mb is unreachable: ")
-      assert.match(down.message, /closed|refused/)
-
-      const forwarded = yield* Effect.flip(
-        asEntry(a.raw["server.session"]["session.get"]({ params: { id: there.id } })),
-      )
-
-      assert.strictEqual(forwarded._tag, "MachineUnavailable")
-      assert.include(forwarded.message, "mb is unreachable")
-    }).pipe(Effect.scoped, Effect.provide(Platform.services)),
+        assert.strictEqual(forwarded._tag, "MachineUnavailable")
+        assert.include(forwarded.message, "mb is unreachable")
+      }).pipe(Effect.scoped, Effect.provide(Platform.services)),
   )
 
   it.effect("a pipe cut after A's commit and before B got the ack gives one notice after reconnect", () =>

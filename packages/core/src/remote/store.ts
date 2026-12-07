@@ -11,7 +11,16 @@ import { Projectors } from "../reactor.ts"
 import { noticeEnvelope, sessionEnvelope } from "../session/replies.ts"
 import { queryRemoteEdges } from "../session/sql-edges.ts"
 import { nearestAlive } from "../session/sql.ts"
-import { hasRemoteItem, listMachines, outboxOf, queueForRemote, remoteName, senderOf, type MachineRow } from "./sql.ts"
+import {
+  hasRemoteItem,
+  heldFor,
+  listMachines,
+  outboxOf,
+  queueForRemote,
+  remoteName,
+  senderOf,
+  type MachineRow,
+} from "./sql.ts"
 
 export * as RemoteStore from "./store.ts"
 
@@ -172,6 +181,8 @@ export const make = Effect.gen(function* () {
     projectCheckouts: sql<{ id: string; directory: string | null; path: string }>`SELECT p.id, p.directory, r.path
         FROM project p JOIN project_repository r ON r.project_id = p.id ORDER BY p.rowid, r.rowid`.pipe(Effect.orDie),
 
+    heldFor: Effect.fn("RemoteStore.heldFor")((remoteId: string) => heldFor(sql, remoteId).pipe(Effect.orDie)),
+
     outboxOf: Effect.fn("RemoteStore.outboxOf")((remoteId: string, after = 0, limit = -1) =>
       outboxOf(sql, remoteId, after, limit).pipe(Effect.orDie),
     ),
@@ -190,6 +201,33 @@ export const make = Effect.gen(function* () {
             }),
           )
       ).pipe(Effect.orDie),
+    ),
+
+    holdSend: Effect.fn("RemoteStore.holdSend")(
+      (row: {
+        readonly remoteId: string
+        readonly recipient: string
+        readonly content: string
+        readonly from?: AgentFrom | undefined
+        readonly request?: string | undefined
+      }) =>
+        tx(
+          Effect.gen(function* () {
+            const id = row.request ?? randomId()
+
+            if ((yield* sql`SELECT 1 FROM outbox WHERE id = ${id}`).length > 0) return
+
+            yield* publish(MachineEvent.OutboxQueued, {
+              id,
+              remoteId: row.remoteId,
+              session: row.recipient,
+              recipient: row.recipient,
+              kind: "send",
+              content: row.content,
+              ...(row.from !== undefined && { from: row.from }),
+            })
+          }),
+        ).pipe(Effect.orDie),
     ),
 
     noteRemote: Effect.fn("RemoteStore.noteRemote")((row: { readonly id: string; readonly name: string }) =>

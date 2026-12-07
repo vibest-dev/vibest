@@ -740,7 +740,7 @@ const checks: ReadonlyArray<Check> = [
   {
     id: "M5",
     title:
-      "clear failures: an unknown machine, vibest missing on the target, ssh exiting 255, the target being this vibestd, agents running vibest connect or machine add, a run --machine while mb is not connected (refused at once, nothing recorded on A), and a different vibestd behind the target",
+      "clear failures: an unknown machine, vibest missing on the target, ssh exiting 255, the target being this vibestd, agents running vibest connect or machine add, and a different vibestd behind the target",
     run: async (w) => {
       let s: Setup | undefined
 
@@ -773,9 +773,6 @@ const checks: ReadonlyArray<Check> = [
         await fs.writeFile(path.join(w.root, "down"), "")
         await stopVibestd(s.bEnv.VIBEST_HOME)
         await until("mb not connected", async () => (await s!.machineState()) !== "connected", 60_000)
-        const recorded = () => row<{ n: number }>(w, "SELECT count(*) AS n FROM session WHERE machine = 'mb'")?.n
-        await failed(["run", "--machine", "mb", "pi", "--", "x"], "mb")
-        expect(recorded() === 0, `a refused run --machine left ${recorded()} sessions on A`)
         await fs.rename(path.join(s.bEnv.VIBEST_HOME, "identity.json"), path.join(s.b, "identity.json.old"))
         await fs.rm(path.join(w.root, "down"))
         await until(
