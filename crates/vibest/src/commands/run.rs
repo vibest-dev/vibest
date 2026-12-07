@@ -84,10 +84,9 @@ pub struct RunCommand {
     pub project: Option<String>,
     #[arg(
         long,
-        default_value = "general",
-        help = "The agent definition: its system prompt and tool rules. An unknown id lists the registered ones"
+        help = "The agent definition: its system prompt and tool rules. An unknown id lists the registered ones. Leave it out for the default"
     )]
-    pub agent: String,
+    pub agent: Option<String>,
     #[arg(
         long = "file",
         help = "Attach this file. It is copied into the project folder for the new session, and the task's message names the copy in an <attachment> tag, outside the task text. Repeat for each file. A file over 10 MiB, or one that cannot be read, refuses the run"

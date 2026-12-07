@@ -320,7 +320,10 @@ export const make = (start: Effect.Success<typeof Start.make>) =>
             ? `${id} now runs on ${carrierLabel(choice)}${resumed ? ", resuming its earlier conversation there" : ""}${switched.failed === undefined ? "" : `; the old carrier could not be closed (${switched.failed}) and still runs`}`
             : `${id} will run on ${carrierLabel(choice)} when its next input starts it`,
         }
-      }).pipe(Effect.ensuring(sessionLive.endHandoff(id)))
+      }).pipe(
+        Effect.catchTag("UnknownAgent", (e) => new LaunchFailed({ message: e.message })),
+        Effect.ensuring(sessionLive.endHandoff(id)),
+      )
     }, provided)
 
     return handoff

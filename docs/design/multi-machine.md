@@ -134,8 +134,8 @@ Then B checks every commit before creating anything (`Git.hasCommit`: `git cat-f
 `Session.run` with A's session id: a single repository whose checkout is the project folder gets the worktree detached at its commit;
 a list, or a single repository inside a project folder, gets the multi-repository layout, one detached worktree per repository at A's commit under A's folder name, so paths in the task stay valid.
 Folder names that are not safe directory names, or repeat, are refused. B never clones, fetches or pulls. B learns a checkout with
-`vibest project add [dir]` (user only). The replica is an ordinary B session with no parent and no report-to: B's own
-`session.start.before` hooks choose for it, B's admission limit queues it, and B starts it, and resumes it after its
+`vibest project add [dir]` (user only). The replica is an ordinary B session with no parent and no report-to: it runs as
+the agent A's `session.agent` hooks chose (or `--agent` named), B's own `session.start.before` hooks choose its harness, B's admission limit queues it, and B starts it, and resumes it after its
 own restart, as it does a local session. Who started it is the `origin` of its `session.created` fact (remote,
 project, reportTo), kept in the session's `origin_*` columns (`reportTo` as `origin_session`): the session on A that
 ran `vibest run --machine`, carried in `vibest-remote-by`, or none when that is `user`. B writes the edges the sync

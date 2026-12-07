@@ -4097,7 +4097,14 @@
                       ]
                     },
                     "agent": {
-                      "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "callerEnv": {
                       "type": "object",
@@ -4319,7 +4326,6 @@
                   },
                   "required": [
                     "prompt",
-                    "agent",
                     "callerEnv"
                   ],
                   "additionalProperties": false
@@ -5242,7 +5248,14 @@
                       ]
                     },
                     "agent": {
-                      "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "agentNamed": {
                       "anyOf": [
@@ -5328,7 +5341,6 @@
                     }
                   },
                   "required": [
-                    "agent",
                     "fresh",
                     "terminal"
                   ],

@@ -22,7 +22,6 @@ use crate::commands::onboard::{
 };
 use crate::rpc::write_stderr_line;
 
-const DEFAULT_AGENT: &str = "coordinator";
 pub const NO_RUNTIME_DETECTED: &str = "no runtime was detected in this environment";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, clap::Args)]
@@ -49,7 +48,7 @@ pub struct DefaultCommand {
     pub model: Option<String>,
     #[arg(
         long,
-        help = "The agent definition a new entry conversation runs as (default coordinator; see vibest agent ls). A conversation keeps the agent it started with: naming another needs --new"
+        help = "The agent definition a new entry conversation runs as (see vibest agent ls). Leave it out for the default. A conversation keeps the agent it started with: naming another needs --new"
     )]
     pub agent: Option<String>,
     #[arg(long, help = SESSION_HELP)]
@@ -147,8 +146,6 @@ async fn send_attach(
     cmd: &DefaultCommand,
     caller_env: &BTreeMap<String, String>,
     runtime: Option<String>,
-    agent: &str,
-    agent_named: bool,
 ) -> Result<SessionAttachResponse, ApiError> {
     client
         .post_json(
@@ -159,8 +156,8 @@ async fn send_attach(
                 session_id: None,
                 fresh: Some(cmd.fresh),
                 detach: cmd.detach.then_some(true),
-                agent: agent_named.then(|| agent.to_string()),
-                agent_named: agent_named.then_some(true),
+                agent: cmd.agent.clone(),
+                agent_named: cmd.agent.is_some().then_some(true),
             },
         )
         .await
@@ -180,7 +177,6 @@ pub async fn run_default_with(
     }
 
     let agent_named = cmd.agent.is_some();
-    let agent = cmd.agent.as_deref().unwrap_or(DEFAULT_AGENT).to_string();
 
     if agent_named
         && ping
@@ -195,52 +191,37 @@ pub async fn run_default_with(
         ));
     }
 
-    let (placed, onboarded) = match send_attach(
-        client,
-        cmd,
-        &ctx.caller_env,
-        cmd.runtime.clone(),
-        &agent,
-        agent_named,
-    )
-    .await
-    {
-        Ok(found) => (found, false),
-        Err(ApiError::Tagged(tagged))
-            if cmd.runtime.is_none()
-                && tagged.tag == "LaunchFailed"
-                && tagged.message.starts_with(NO_RUNTIME_DETECTED) =>
-        {
-            let Some(chosen) = choose_runtime(
-                client,
-                ui,
-                ctx.env_cfg,
-                ChooseRuntimeOptions {
-                    reuse: true,
-                    save_without_asking: false,
-                },
-            )
-            .await?
-            else {
-                return Err(launch_failed(format!(
-                    "{}; or run vibest onboard",
-                    tagged.message
-                )));
-            };
-            let retried = send_attach(
-                client,
-                cmd,
-                &ctx.caller_env,
-                Some(chosen),
-                &agent,
-                agent_named,
-            )
-            .await
-            .map_err(|error| error.to_string())?;
-            (retried, true)
-        }
-        Err(error) => return Err(error.to_string()),
-    };
+    let (placed, onboarded) =
+        match send_attach(client, cmd, &ctx.caller_env, cmd.runtime.clone()).await {
+            Ok(found) => (found, false),
+            Err(ApiError::Tagged(tagged))
+                if cmd.runtime.is_none()
+                    && tagged.tag == "LaunchFailed"
+                    && tagged.message.starts_with(NO_RUNTIME_DETECTED) =>
+            {
+                let Some(chosen) = choose_runtime(
+                    client,
+                    ui,
+                    ctx.env_cfg,
+                    ChooseRuntimeOptions {
+                        reuse: true,
+                        save_without_asking: false,
+                    },
+                )
+                .await?
+                else {
+                    return Err(launch_failed(format!(
+                        "{}; or run vibest onboard",
+                        tagged.message
+                    )));
+                };
+                let retried = send_attach(client, cmd, &ctx.caller_env, Some(chosen))
+                    .await
+                    .map_err(|error| error.to_string())?;
+                (retried, true)
+            }
+            Err(error) => return Err(error.to_string()),
+        };
 
     if let SessionAttachResponsePlace::Terminal { ref runtime, .. } = placed.place {
         if let Some(ref session_name) = cmd.session {
@@ -289,8 +270,8 @@ pub async fn run_default_with(
                         harness: chosen_harness,
                         provider: cmd.provider.clone(),
                         model: cmd.model.clone(),
-                        agent: Some(agent),
-                        agent_named: Some(agent_named),
+                        agent: cmd.agent.clone(),
+                        agent_named: cmd.agent.is_some().then_some(true),
                         focus: Some(!cmd.detach),
                         caller_env: Some(ctx.caller_env.clone()),
                         runtime_session: cmd.session.clone(),
@@ -334,8 +315,8 @@ pub async fn run_default_with(
                     &SessionClaimRequest {
                         session_id: move_session_id,
                         harness: chosen_harness,
-                        agent,
-                        agent_named: Some(agent_named),
+                        agent: cmd.agent.clone(),
+                        agent_named: cmd.agent.is_some().then_some(true),
                         fresh: effective_fresh,
                         r#move: is_move.then_some(true),
                         terminal,

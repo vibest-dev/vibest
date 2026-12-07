@@ -95,8 +95,9 @@ whether the creator is the entry session or another session, and on another mach
 ## S42. Agent definitions
 
 Every session runs as an agent definition: an id, a description and a system prompt, optionally with a harness, provider, model and MCP servers;
-guard rules come from plugins, not from the definition. Bare `vibest` opens the entry session as `coordinator`; `vibest run` starts a
-`general` session unless `--agent` names another registered id, and on another machine the same id is looked up there. An
+guard rules come from plugins, not from the definition. The agent of a new session is the one `--agent` names, else it is chosen once, by the `session.agent` hooks on the
+machine that starts it: bare `vibest` opens the entry session as `coordinator` and `vibest run` starts a `general` session (builtin
+`vibest.agent`) unless `--agent` names another registered id; a run on another machine sends the chosen id, which is looked up there. An
 id that is not registered is refused with the registered ids listed (or, for an invalid file, its error), before any
 worktree or pane is made. A session may
 interrupt, peek at and archive only the sessions whose nearest unarchived creator it is; it sends along its links (S67).

@@ -201,8 +201,8 @@ async fn default_attach_to_claim_flow_moves_session_chdirs_and_prints_notices() 
     assert_eq!(calls[1].1["sessionId"], "ses_old");
     assert_eq!(calls[1].1["move"], true);
     assert_eq!(calls[1].1["fresh"], false);
-    assert_eq!(calls[1].1["agent"], "coordinator");
-    assert_eq!(calls[1].1["agentNamed"], false);
+    assert!(calls[1].1.get("agent").is_none());
+    assert!(calls[1].1.get("agentNamed").is_none());
     assert_eq!(calls[1].1["pid"], 9999.0);
 }
 
