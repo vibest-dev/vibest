@@ -1,14 +1,17 @@
 import { assert, describe } from "@effect/vitest"
 import { exitedAt, executionStateOf } from "@vibest/core/database/rows"
 import { Integration } from "@vibest/core/harness/integration"
+import { Harnesses } from "@vibest/core/harness/registry"
 import { Inbox } from "@vibest/core/inbox"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { PULLING_CLAUDE } from "@vibest/testkit/harnesses"
-import { replyOf, eventsOf, until, writeEnd, yieldToIo } from "@vibest/testkit/observe"
+import { executionEndFrom } from "@vibest/core/session/replies"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, runWorking, test } from "@vibest/testkit/sessions-helpers"
 import { Clock, Effect, Fiber, type Schema } from "effect"
 import { SqlClient } from "effect/sql"
+
+import { PULLING_CLAUDE } from "../fakes/harnesses.ts"
+import { replyOf, eventsOf, until, writeEnd, yieldToIo } from "../fakes/observe.ts"
 
 const executionComplete = (reply: string, execution?: number, reason = "answer") =>
   JSON.stringify({ hook_event_name: "ExecutionComplete", reason, last_assistant_message: reply, execution })
@@ -36,6 +39,18 @@ const ends = (id: string) =>
   )
 
 describe("observed execution end", () => {
+  test(
+    "an end reported by an integration harness waits for its execution to be accepted",
+    Effect.gen(function* () {
+      const harnesses = yield* Harnesses.Service
+      const pi = yield* harnesses.get("pi")
+      const observed = pi.executionEnd?.({ type: "agent_settled", text: "done" })
+      assert.strictEqual(pi.ready, "integration")
+      assert.isTrue(executionEndFrom(pi, observed!, 1).needsReady)
+    }),
+    { hooked: ["pi"] },
+  )
+
   test(
     "an interrupted end from a closed terminal is the exit: the execution fails as the harness exited and the queued send fails",
     Effect.gen(function* () {

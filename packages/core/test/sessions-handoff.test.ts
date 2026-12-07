@@ -6,9 +6,7 @@ import { InboxStore } from "@vibest/core/inbox/store"
 import { Drain } from "@vibest/core/runtime/drain"
 import { Session } from "@vibest/core/session"
 import { SessionStore } from "@vibest/core/session/store"
-import { projectOf } from "@vibest/testkit/directory"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { until } from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, runInput, test } from "@vibest/testkit/sessions-helpers"
 import { Effect } from "effect"
@@ -16,6 +14,8 @@ import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
+import { projectOf } from "../fakes/directory.ts"
+import { until } from "../fakes/observe.ts"
 
 const here = { runtime: RUNTIME, target: { id: "test/coord" } }
 

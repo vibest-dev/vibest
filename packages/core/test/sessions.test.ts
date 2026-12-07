@@ -7,18 +7,7 @@ import { Session } from "@vibest/core/session"
 import { SessionLive } from "@vibest/core/session/live"
 import { SessionLocks, terminalLock } from "@vibest/core/session/locks"
 import { SessionStore } from "@vibest/core/session/store"
-import { projectOf } from "@vibest/testkit/directory"
-import { FakeGit } from "@vibest/testkit/fake-git"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import {
-  atMostEntryTracked,
-  replyOf,
-  settleEntry,
-  settled,
-  until,
-  untilVirtual,
-  writeEnd,
-} from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import {
   entryOfProject,
@@ -34,6 +23,9 @@ import { Effect, Fiber, Ref } from "effect"
 import { TestClock } from "effect/testing"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
+import { projectOf } from "../fakes/directory.ts"
+import { FakeGit } from "../fakes/fake-git.ts"
+import { atMostEntryTracked, replyOf, settleEntry, settled, until, untilVirtual, writeEnd } from "../fakes/observe.ts"
 
 const entriesAtOneTerminal = Effect.gen(function* () {
   const herdr = yield* FakeRuntime

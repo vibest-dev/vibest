@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@vibest/schema": "workspace:*",
-    "@vibest/testkit": "workspace:*"
+    "@vibest/testkit": "workspace:*",
+    "@vibest/util": "workspace:*"
   }
 }

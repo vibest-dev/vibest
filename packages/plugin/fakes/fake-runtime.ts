@@ -1,5 +1,6 @@
-import { type Launch, Runtime as R } from "@vibest/plugin/effect"
 import { Context, Deferred, Effect, HashMap, Layer, Option, PubSub, Ref, Schema } from "effect"
+
+import { type Launch, Runtime as R } from "../src/effect/index.ts"
 
 type Runtime = R.RuntimeDefinition
 

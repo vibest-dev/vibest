@@ -1,7 +1,7 @@
 import { assert } from "@effect/vitest"
 import { Admission } from "@vibest/core/dispatch/admission"
 import { Session } from "@vibest/core/session"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { runInput, test } from "@vibest/testkit/sessions-helpers"
 import { Effect } from "effect"

@@ -2,13 +2,13 @@ import { assert, describe } from "@effect/vitest"
 import { exitedAt } from "@vibest/core/database/rows"
 import { Runtimes } from "@vibest/core/runtime/registry"
 import { Exits } from "@vibest/core/session/exits"
-import { FakeRuntime } from "@vibest/testkit/fake-runtime"
-import { settled, until } from "@vibest/testkit/observe"
+import { FakeRuntime } from "@vibest/plugin/fakes/fake-runtime"
 import { makeRepository } from "@vibest/testkit/session"
 import { idleSession, sessionWorktree, runInput, runWorking, sqlNotices, test } from "@vibest/testkit/sessions-helpers"
 import { Effect, FileSystem } from "effect"
 
 import { KIND as RUNTIME } from "../../runtime-herdr/src/terminal-runtime.ts"
+import { settled, until } from "../fakes/observe.ts"
 
 describe.concurrent("an exited session", () => {
   const exitedSession = Effect.gen(function* () {

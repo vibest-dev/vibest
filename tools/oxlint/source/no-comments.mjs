@@ -1,4 +1,4 @@
-import { parseDisableDirective } from "./no-restricted-disable.mjs"
+import { parseDisableDirective } from "./shared.mjs"
 
 const TYPESCRIPT_DIRECTIVE = /^\s*@ts-(?:expect-error|ignore|nocheck|check)\b/u
 const TRIPLE_SLASH_REFERENCE = /^\/\s*<reference\s/u

@@ -19,6 +19,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@vibest/core": "workspace:*"
+    "@vibest/core": "workspace:*",
+    "@vibest/util": "workspace:*"
   }
 }

@@ -1,6 +1,6 @@
 import path from "node:path"
 
-import { Predicate } from "effect"
+import { specifierOf } from "./shared.mjs"
 
 const allowed = {
   util: [],
@@ -52,27 +52,21 @@ const allowed = {
 
 const isWorkspace = (source) => /^(@vibest\/|#)/.test(source)
 
-const isTestkit = (source) => source === "@vibest/testkit" || source.startsWith("@vibest/testkit/")
+const isTestkit = (source) =>
+  source === "@vibest/testkit" || source.startsWith("@vibest/testkit/") || /^@vibest\/[^/]+\/fakes\//.test(source)
 
 const isTestFile = (file) =>
   /\/packages\/testkit\/src\//.test(file) ||
+  /\/packages\/[^/]+\/fakes\//.test(file) ||
   (!/\/packages\/[^/]+\/src\//.test(file) && (/\/test\//.test(file) || /\.test\.[cm]?[jt]sx?$/.test(file)))
 
 const permits = (entry, source) =>
   entry.startsWith("=") ? source === entry.slice(1) : source === entry || source.startsWith(`${entry}/`)
 
-export const specifierOf = (source) => {
-  if (Predicate.isString(source?.value)) return source.value
-
-  if (source?.type === "TemplateLiteral" && source.expressions.length === 0) return source.quasis[0].value.cooked
-
-  return undefined
-}
-
 export const packageImports = {
   create(context) {
     const file = context.filename.replaceAll("\\", "/")
-    const match = /^(.*\/(?:packages\/([^/]+)|(tools\/verify)))\/src\//.exec(file)
+    const match = /^(.*\/(?:packages\/([^/]+)|(tools\/verify)))\/(?:src|fakes)\//.exec(file)
     const allowTestkit = isTestFile(file)
 
     if (match === null && allowTestkit) return {}
@@ -88,7 +82,7 @@ export const packageImports = {
       if (!allowTestkit && isTestkit(source)) {
         context.report({
           node,
-          message: `@vibest/testkit is test-only and may only be imported under **/test/** or **/*.test.ts.`,
+          message: `@vibest/testkit and a package's fakes/ are test-only and may only be imported under **/test/** or **/*.test.ts.`,
         })
 
         return
@@ -97,7 +91,18 @@ export const packageImports = {
       if (list === undefined) return
 
       if (source.startsWith(".")) {
-        if (path.posix.resolve(path.posix.dirname(file), source).startsWith(`${root}/`)) return
+        const target = path.posix.resolve(path.posix.dirname(file), source)
+
+        if (!allowTestkit && target.startsWith(`${root}/fakes/`)) {
+          context.report({
+            node,
+            message: `${name}'s fakes/ are test-only and may only be imported under **/test/** or **/*.test.ts.`,
+          })
+
+          return
+        }
+
+        if (target.startsWith(`${root}/`)) return
         context.report({ node, message: `A relative import stays inside ${name}: import another package by its name.` })
 
         return
