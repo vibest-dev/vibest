@@ -345,10 +345,6 @@ export const startable = Effect.fn("Harness.startable")(function* (id: string, p
     return yield* unavailable(
       `not set up: ${pending.description}. Run vibest harness setup ${id} to review and apply the change to ${pending.file}`,
     )
-  const home = yield* Config.String("HOME").pipe(Config.withDefault(""), Effect.orDie)
-  const problem = yield* adapter.check?.(home) ?? Effect.succeed(undefined)
-
-  if (problem) return yield* unavailable(problem)
 })
 
 export const preflight = Effect.fn("Harness.preflight")(function* (
