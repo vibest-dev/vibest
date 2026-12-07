@@ -105,8 +105,15 @@ sending it, the run (or A's next start) still answers with the session id, `vibe
 it again on the next connection: there is only ever one session with that id, and a message sent to it arrives once.
 A `vibest run --machine` while B is not connected is accepted the same way: the run answers with the session id and a
 note, `vibest ls` shows `waiting for machine` (the machine's reason is under `machines`), and A sends it when B is
-connected again. A `vibest send` to a session on B while B is not connected is accepted and kept on A, and A sends it on
-the next connection, after the sessions waiting for B, under the same request id: B admits it once. `send --steer`,
+connected again. A `vibest send` to a session on B while B is not connected, or before A has sent B the sessions
+waiting for it after a reconnect, is accepted and kept on A: the send answers with a note that it is held for B,
+`vibest ls` counts it under `held` on the session's row, and A sends it on the next connection, after the sessions
+waiting for B, under the same request id: B admits it once. Messages to one session reach B in the order they were
+sent; a later send to a session with a held message waits behind it. A held message that one session cannot take now
+(busy, no runtime) does not hold up the others; it is tried again with the next send to B or the next connection. When
+B refuses a held message (no such session, not allowed), or the session is archived, or `vibest machine remove` drops
+it (the command says how many messages to which sessions), the sending session gets a notice that it was not
+delivered, with the message. `send --steer`,
 `interrupt`, `peek`, `result` and `stop` are about now: they fail at once while B is not connected. A machine whose
 target now answers as a different vibestd is not a gap to wait across: `run --machine` and `send` to it fail at once
 saying to remove the machine and add it again.

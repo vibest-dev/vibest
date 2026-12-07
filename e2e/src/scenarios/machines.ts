@@ -14,6 +14,7 @@ type Listed = {
   state?: string
   machine?: string
   runtime?: string
+  held?: number
   terminal?: { runtime: string; machine?: string; target: { address?: string; socket?: string } } | null
 }
 

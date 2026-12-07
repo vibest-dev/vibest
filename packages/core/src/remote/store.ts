@@ -181,6 +181,14 @@ export const make = Effect.gen(function* () {
     projectCheckouts: sql<{ id: string; directory: string | null; path: string }>`SELECT p.id, p.directory, r.path
         FROM project p JOIN project_repository r ON r.project_id = p.id ORDER BY p.rowid, r.rowid`.pipe(Effect.orDie),
 
+    heldTo: Effect.fn("RemoteStore.heldTo")((recipient: string) =>
+      sql<{ count: number }>`SELECT count(*) AS count FROM outbox
+          WHERE recipient = ${recipient} AND session_id = recipient AND acked_at IS NULL`.pipe(
+        Effect.map((rows) => rows[0]?.count ?? 0),
+        Effect.orDie,
+      ),
+    ),
+
     heldFor: Effect.fn("RemoteStore.heldFor")((remoteId: string) => heldFor(sql, remoteId).pipe(Effect.orDie)),
 
     outboxOf: Effect.fn("RemoteStore.outboxOf")((remoteId: string, after = 0, limit = -1) =>

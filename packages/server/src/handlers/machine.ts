@@ -6,11 +6,13 @@ import { HttpApiBuilder } from "effect/http-api"
 
 import { Load } from "../machine/load.ts"
 import { Machines } from "../machine/machines.ts"
+import { Remote } from "../machine/remote.ts"
 
 export const MachineHandler = HttpApiBuilder.group(VibestApi, "server.machine", (handlers) =>
   Effect.gen(function* () {
     const machines = yield* Machines.Service
     const load = yield* Load.Service
+    const remote = yield* Remote.Service
 
     return handlers
       .handle("machine.list", () => UserCaller.use(() => machines.listing))
@@ -37,6 +39,15 @@ export const MachineHandler = HttpApiBuilder.group(VibestApi, "server.machine", 
           return yield* machines.reading(machine)
         }),
       )
-      .handle("machine.remove", ({ params: { name } }) => UserCaller.use(() => machines.remove(name)))
+      .handle("machine.remove", ({ params: { name } }) =>
+        UserCaller.use(() =>
+          Effect.gen(function* () {
+            const dropped = yield* remote.dropHeld(name)
+            const removed = yield* machines.remove(name)
+
+            return { notes: [...dropped, ...removed.notes] }
+          }),
+        ),
+      )
   }),
 )

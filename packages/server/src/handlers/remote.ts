@@ -113,19 +113,7 @@ const makeRouting = Effect.gen(function* () {
       const from = yield* senderHere(senderBy)
       const request = p.request ?? randomId()
 
-      return yield* remote
-        .forward(targetAt, project, forwardBy, (c, { id }) =>
-          c["server.session"]["session.send"]({
-            params: { id },
-            payload: { message: p.message, request, ...(from !== undefined && { from }) },
-          }),
-        )
-        .pipe(
-          Effect.catchTags({
-            MachineUnavailable: (e) => remote.hold(targetAt, p.message, request, from, e),
-            MachineIncompatible: (e) => remote.hold(targetAt, p.message, request, from, e),
-          }),
-        )
+      return yield* remote.send(targetAt, project, forwardBy, { content: p.message, request, from })
     })
 
   const linkedFrom = (caller: string, at: At) =>

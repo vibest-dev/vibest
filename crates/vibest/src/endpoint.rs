@@ -298,6 +298,15 @@ fn queued(path: &str, value: &Value) -> Result<Value, String> {
         out.insert("machine".to_string(), Value::String(machine));
     }
     out.insert("queued".to_string(), Value::Bool(true));
+    let notes: Vec<Value> = sent
+        .notes
+        .into_iter()
+        .flatten()
+        .map(|note| Value::String(note.message))
+        .collect();
+    if !notes.is_empty() {
+        out.insert("notes".to_string(), Value::Array(notes));
+    }
     Ok(Value::Object(out))
 }
 
